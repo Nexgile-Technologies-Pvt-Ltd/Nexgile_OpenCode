@@ -87,7 +87,7 @@ export async function changePeople(tx: OrgTx, changing: Changing): Promise<Peopl
   if (!look && doing.does !== 'remind') await store.holdMembers(tx, ids)
   const about = await aboutPeople(tx, now)
   const found = new Map((await readPeople(tx, ids, about)).map((one) => [one.id, one]))
-  const { tiles } = await findPeople(tx, { query: { q: undefined, group: undefined, sort: 'role', down: false }, filters: [], after: 0, limit: 0 }, about, now)
+  const { tiles } = await findPeople(tx, { query: { q: undefined, group: undefined, sort: 'role', down: false }, filters: [], invitations: true, after: 0, limit: 0 }, about, now)
   const most = (await deps.usage.quotas.planOf(tx)).limits['members.max'] ?? null
   const room: Room = { owners: new Set(await store.ownersNow(tx)), seats: most === null ? null : most - tiles.used }
 

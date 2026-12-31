@@ -17,6 +17,7 @@ import { OWN_ROLE_LIMITS, RIGHT_IDS, type RightId } from '@nexgile/platform-clie
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { seedPeople } from './support/budgets.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { chooseForMember } from './support/member-row.ts'
 import { localStack } from './support/notifications.ts'
 import { signedInRequestContext } from './support/people.ts'
 import { budgetCounts, percentile, pressToShown } from './support/perf.ts'
@@ -165,12 +166,12 @@ test('an owner puts a role together, gives it, sees what somebody may do through
   await page.goto(`/o/${org.slug}/settings/members`)
   const row = page.locator('tr, li').filter({ has: page.locator('[data-member-name]', { hasText: 'Eddie Editor' }) }).first()
   await expect(row.locator('[data-member-own-role]')).toHaveText('Release lead')
-  await row.locator('[data-member-may-do]').click()
+  await chooseForMember(row, 'may-do', row.locator('[data-member-may-do]'))
   await expect(dialog(page, 'person-rights').locator('[data-person-right="cowork.merge"]')).toContainText('Release lead')
   await expectNoSeriousViolations(page)
   await shot(page, 'members-may-do')
   await page.keyboard.press('Escape')
-  await expect(row.locator('[data-member-may-do]')).toBeFocused()
+  await expect(row.locator('[data-member-may-do], [data-people-menu]')).toBeFocused()
 
   // take it from the token, then delete it: who has it gets another one
   await openRoles(page, org, id)

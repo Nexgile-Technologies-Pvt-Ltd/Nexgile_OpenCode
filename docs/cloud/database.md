@@ -2449,6 +2449,7 @@ The base tables:
   `signed_in_by`, the last sign-in with which they opened this organisation, `used_on`, and `token_used_on`; and to `organizations` since when they are known,
   `member_days_since`. Days, never a time. Expand only: columns that are null. `0684_member_days_indexes.sql` builds three indexes concurrently: `studio_versions_person` and
   `studio_runtime_use_person` for what one person did, and `usage_daily_person` for the use of some people over their days.
+  `0688_member_use_index.sql` builds the last one again, with `starts_with` in place of two borders: between them no key lies in a database that sorts as a language does.
 - `0685_chat_moves.sql` (CLI-5, [move a chat](move-a-chat.md)) adds, on the tenant convention, `chat_moves`, one row for each chat that a person sends from their computer into a
   workspace: how large it is, which parts of it arrived, how far it is and the id of the chat there. Not what the chat is called or holds. The rows go after 30 days, and with the workspace.
   Expand only: a new table.
@@ -2458,7 +2459,6 @@ The base tables:
   workspaces of an organisation have Docker and what it may use, with no row while nobody changed the usual; `workspace_containers`, whether the machine of a
   workspace can have it, as the runner said last; and `workspace_container_days`, for how long Docker ran in a workspace on a day and the most that it took of
   the memory and the disk, kept for 25 months. Expand only: new tables.
-  `0688_member_use_index.sql` builds the last one again, with `starts_with` in place of two borders: between them no key lies in a database that sorts as a language does.
 - `0689_studio_tool_texts_shut.sql` (TOL-3, [who opens a project](../agents/project-members.md)) gives the two tables of `0676` the policy `project_access` that every table below a project
   of Studio has: who may not open the project gets nothing of them, also not in the export of the organisation. Expand only: two policies.
 - `0691_pull_request_explanations.sql` (PRQ-4) adds `pull_request_explanations`, what the model of the organisation wrote about one commit of a pull request, who asked for it and what

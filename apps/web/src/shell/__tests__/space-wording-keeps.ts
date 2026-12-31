@@ -716,6 +716,14 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.home.welcome.invited': 'team',
   'web.home.welcome.invitedBy': 'team',
   'web.settings.members.inviteNotAllowed': 'team',
+  // SEE-5 (#2198): the list of the people and what each one uses; a personal space has no page of members
+  'web.settings.people.change.end.about': 'team',
+  'web.settings.people.change.take_out.about': 'team',
+  'web.settings.people.change.take_out.title': 'team',
+  'web.settings.people.column.role.more': 'team',
+  'web.settings.people.column.signed_in.more': 'team',
+  'web.settings.people.person.gone': 'team',
+  'web.settings.people.shown.isOn': 'team',
   'web.settings.network.readOnly': 'team',
   'web.settings.workspaces.transferNoOne': 'team',
   // SGN-2: a personal space has no guests; the emails to one name the organisation that shares, never the reader's space

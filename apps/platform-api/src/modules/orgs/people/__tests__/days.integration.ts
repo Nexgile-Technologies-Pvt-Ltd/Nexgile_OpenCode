@@ -12,6 +12,7 @@ import { authorize, callback, cookieHeader, me, setCookies, startSignIn } from '
 import { addMember, BASE, uniqueEmail, type Person } from '../../../../../test/helpers/two-orgs.ts'
 import { PlansFile } from '../../../usage/limits.ts'
 import { assignPlan, upsertPlans } from '../../../usage/plans.ts'
+import { memberDays } from '../days.ts'
 import { DAY, peopleWorld, type PeopleWorld } from './people-world.ts'
 
 setDefaultTimeout(60_000)
@@ -250,4 +251,40 @@ test('who signs in nowhere has never been here', async () => {
   await s.w.t.admin`insert into memberships (org_id, user_id, role) values (${s.A}, ${id}, 'viewer')`
   const { items: [line] } = await s.list({ q: 'Ready Made' })
   expect([line!.signedIn, line!.activeOn]).toEqual([{ state: 'never' }, null])
+})
+
+// last, because it needs two days, after which the sign-ins of the others are over
+test('their own sign-in says more than an app: the one of before stands, and an app that they let in later changes nothing about it', async () => {
+  const mia = await newcomer('mia')
+  const signedIn = today()
+  const use = async () => {
+    const app = await issueTestGrant({ db: s.w.t.db, userId: mia.userId, scopes: ['workspaces:connect'], resources: ['/api'], now: new Date(s.w.clock.now) })
+    expect((await s.ask(null, 'GET', '/workspaces', undefined, { authorization: `Bearer ${app.accessToken}` })).status).toBe(200)
+  }
+  s.later(DAY)
+  await use()
+  expect(await s.days(mia)).toMatchObject({ signed_in_on: today(), signed_in_by: 'app' })
+  await open(mia)
+  expect(await s.days(mia)).toMatchObject({ signed_in_on: signedIn, signed_in_by: 'account', used_on: today() })
+  s.later(DAY)
+  await use()
+  expect(await s.days(mia)).toMatchObject({ signed_in_on: signedIn, signed_in_by: 'account', used_on: today() })
+})
+
+test('ten requests at once ask the database once; after ten minutes, and when it could not be written, it is asked again', async () => {
+  let [asked, now, fails] = [0, 0, false]
+  const db = { withOrg: async () => { asked += 1; if (fails) throw new Error('away'); return true } }
+  const days = memberDays({ db: db as never, now: () => now, logger: { warn: () => {} } as never, isOn: () => true })
+  const token = { kind: 'api_token', tokenKind: 'personal', tokenId: 'one' } as never
+  const see = async (times: number): Promise<number> => {
+    for (let i = 0; i < times; i++) days.see(token, 'org', 'mia')
+    await days.settled()
+    return asked
+  }
+  expect([await see(10), await see(5)]).toEqual([1, 1])
+  now += 10 * 60_000
+  fails = true
+  expect([await see(5), await see(1)]).toEqual([2, 3])
+  fails = false
+  expect([await see(1), await see(5)]).toEqual([4, 4])
 })

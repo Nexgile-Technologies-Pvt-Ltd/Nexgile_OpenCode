@@ -553,6 +553,14 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // SEE-6: the kinds of actions and targets of the audit log, what stands above its list, the lines worth a look and the state of the seal: the page and the PDF say the same.
   'web.settings.people.file.*': 'apps/platform-api/src/modules/orgs/people/file.ts',
   'web.settings.people.way.*': 'apps/platform-api/src/modules/orgs/people/file.ts',
+  // SEE-5: what several are changed to, why somebody stays, what a filter of a column says and what somebody looks after.
+  'web.settings.people.change.*': 'apps/web/src/settings/pages/people/words.ts',
+  'web.settings.people.does.*': 'apps/web/src/settings/pages/people/words.ts',
+  'web.settings.people.kept.*': 'apps/web/src/settings/pages/people/words.ts',
+  'web.settings.people.leaves.*': 'apps/web/src/settings/pages/people/words.ts',
+  'web.settings.people.rule.*': 'apps/web/src/settings/pages/people/words.ts',
+  'web.settings.people.things.*': 'apps/web/src/settings/pages/people/words.ts',
+  'web.settings.people.line.*': 'apps/web/src/settings/pages/people/PersonCard.tsx',
   'web.settings.audit.kind.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
   'web.settings.audit.target.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
   'web.settings.audit.look.*': 'apps/web/src/settings/pages/audit-overview/words.ts',

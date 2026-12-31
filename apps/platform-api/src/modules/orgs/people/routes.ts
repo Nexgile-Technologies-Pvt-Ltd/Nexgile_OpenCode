@@ -4,6 +4,7 @@ import {
   PEOPLE_COLUMNS_ALWAYS, PEOPLE_LIMITS, peopleFilters, type ORG_PEOPLE_ROUTES, type PeopleColumn, type PeopleNumberColumn, type PeopleQuery, type PersonLine, type PersonNumbers,
 } from '@nexgile/platform-client'
 import { authorize, fileReaderOf, orgScope } from '../../../authz/authorize.ts'
+import { memberAllows } from '../../../authz/policy.ts'
 import type { Handlers, RateLimitRule } from '../../../http/bind-routes.ts'
 import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
@@ -59,6 +60,9 @@ export function orgPeopleHandlers(deps: AppDeps): Handlers<typeof ORG_PEOPLE_ROU
     return { columns: there(columns, about), filters }
   }
 
+  /** Whether they are told whom somebody has invited. */
+  const seesInvitations = (ctx: RequestContext): boolean => memberAllows(ctx.org!.standing, 'member.invite')
+
   async function lines(ctx: RequestContext, tx: OrgTx, rows: readonly PersonRow[], columns: readonly PeopleColumn[], about: About): Promise<{ items: PersonLine[]; withoutNumbers: boolean }> {
     const wanted = columns.filter(isNumber)
     const members = rows.flatMap(({ member }) => (member ? [member.userId] : []))
@@ -89,7 +93,7 @@ export function orgPeopleHandlers(deps: AppDeps): Handlers<typeof ORG_PEOPLE_ROU
         const { tx } = orgScope(ctx)
         const about = await aboutPeople(tx, deps.now())
         const { columns, filters } = questionOf(query, about)
-        const { ids, total, tiles } = await findPeople(tx, { query, filters, after: query.after, limit: PEOPLE_LIMITS.page }, about, deps.now())
+        const { ids, total, tiles } = await findPeople(tx, { query, filters, invitations: seesInvitations(ctx), after: query.after, limit: PEOPLE_LIMITS.page }, about, deps.now())
         const { items, withoutNumbers } = await lines(ctx, tx, await readPeople(tx, ids, about), columns, about)
         const most = (await deps.usage.quotas.planOf(tx)).limits['members.max'] ?? null
         ctx.responseHeaders.set('Cache-Control', 'no-store')
@@ -103,19 +107,20 @@ export function orgPeopleHandlers(deps: AppDeps): Handlers<typeof ORG_PEOPLE_ROU
     },
 
     'orgs.people.file': {
-      authz: { ...ADMINS, transaction: 'authz-only' }, rateLimit: FILES, audit: { none: 'members.exported is recorded with the columns and the number of its lines' },
+      authz: { ...ADMINS, transaction: 'authz-only' }, rateLimit: FILES, audit: { none: 'member.exported is recorded with the columns and the number of its lines' },
       async handle(ctx, { params, query: { separator, ...query } }) {
         const actor = actorOf(ctx)
+        const invitations = seesInvitations(ctx)
         const { table, today } = await deps.db.withOrg(params.orgId, async (tx) => {
           const about = await aboutPeople(tx, deps.now())
           const { columns, filters } = questionOf(query, about)
-          const { ids, total } = await findPeople(tx, { query, filters, after: 0, limit: PEOPLE_LIMITS.fileLines }, about, deps.now())
+          const { ids, total } = await findPeople(tx, { query, filters, invitations, after: 0, limit: PEOPLE_LIMITS.fileLines }, about, deps.now())
           if (total > PEOPLE_LIMITS.fileLines) throw wrong('query.where', `leaves more than ${PEOPLE_LIMITS.fileLines} people, which is the most for one file`)
           const { items, withoutNumbers } = await lines(ctx, tx, await readPeople(tx, ids, about), columns, about)
           // a file without them would look like a file of people who did nothing
           if (withoutNumbers) throw new ApiError('unavailable', 'The numbers could not be read just now. Try again in a moment.')
           await deps.auditSink.record({
-            orgId: tx.orgId, ...auditedAs(actor), action: 'members.exported', target: { type: 'organization', id: tx.orgId }, outcome: 'success', details: { columns: [...columns], lines: items.length },
+            orgId: tx.orgId, ...auditedAs(actor), action: 'member.exported', target: { type: 'organization', id: tx.orgId }, outcome: 'success', details: { columns: [...columns], lines: items.length },
           }, tx)
           return { table: peopleTable(items, columns, separator !== undefined), today: about.today }
         }, { userId: actor.userId, files: fileReaderOf(ctx.principal), name: 'orgs.people.file' })

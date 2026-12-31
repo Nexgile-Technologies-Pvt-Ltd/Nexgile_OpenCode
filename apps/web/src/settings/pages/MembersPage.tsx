@@ -18,23 +18,26 @@
  * - SGN-10 (while `specs.project_guests` is on): owners and admins set the last day of a membership (`LastDayDialog.tsx`).
  * - Owners and admins give a member rights on top of the role (`MemberRightsDialog.tsx`): an auditor reads the audit log, and while
  *   Studio is on, a Studio approver approves there.
+ * - SEE-5 (while `studio.gaps.org` is on): in place of the members and the invitations, whoever may change roles sees one list of both with what each one
+ *   uses, change several at once, save it as a file and open the page of one person (`people/PeopleList.tsx`). What one row can do is the same.
  * - SGN-8 (while `specs.deputies` is on): owners and admins see who stands in for whom, and set a deputy for somebody
  *   who cannot do it themselves; everybody's own are in their account.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CalendarClock, ChevronDown, Forward, LogOut, Mail, MailOpen, Plug, SearchX, ShieldCheck, UserMinus, UserPlus, UserRoundX, Users } from 'lucide-react'
-import { DELETION_GRACE_DAYS, ORG_ROLES, memberAllows, type InvitationSummary, type JoinRequest, type Member, type OrgRole, type PassOnResult, type RoleRequest } from '@nexgile/platform-client'
+import { CalendarClock, ChevronDown, Eye, Forward, LogOut, Mail, MailOpen, MailPlus, MailX, Plug, SearchX, ShieldCheck, UserMinus, UserPlus, UserRoundX, Users } from 'lucide-react'
+import { DELETION_GRACE_DAYS, ORG_ROLES, memberAllows, type InvitationSummary, type JoinRequest, type Member, type OrgRole, type PassOnResult, type PersonLine, type RoleRequest } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { accountInitials } from '../../cloud/agents/new-workspace'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ROLES_FLAG } from '../../roles/model'
 import { PersonRightsDialog } from '../../roles/PersonRights'
 import { nameProps } from '../../shell/display'
-import { useFlag, useProductFlags, useSetFlag } from '../../shell/flags'
+import { useFlag, useFlagOffByDefault, useProductFlags, useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
+import { useShellSearch } from '../../shell/router'
 import { sessionStore, useSession } from '../../shell/session'
 import { lastDay } from '../../guest/model'
 import { DeputiesBlock, DeputiesCard } from '../../specs/deputies/DeputiesBlock'
@@ -53,17 +56,25 @@ import { SettingsDialog } from '../components/SettingsDialog'
 import { ListCount, ListEmpty, ListSearch } from '../components/SettingsList'
 import { SettingsCard } from '../components/SettingsCard'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
+import { SettingsLoading } from '../components/SettingsLoading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { useSettled } from '../components/use-settled'
 import { formatDate } from '../format'
 import { InvitePeople } from '../invite/InvitePeople'
+import { settingsPath } from '../registry'
 import { JoinRequests } from './JoinRequests'
 import { RoleRequests } from './RoleRequests'
 import { LastDayDialog } from './LastDayDialog'
 import { MemberRightsDialog } from './MemberRightsDialog'
 import { canInvite, extraRightsFor, inviterName, matchingMembers, mayEndMembership, mayGiveRights, mayPassOnThings, maySeeRightsOf, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, MEMBERS_SEARCH_MAX, MEMBERS_SEARCH_WAIT_MS, sortInvitations, removeProblem, type ExtraRight, type MembersProblem } from './members-model'
+
+import { personOf, searchOfPerson } from './people/asked'
+import { PeopleList, type PeopleChange } from './people/PeopleList'
+import { PersonPage } from './people/PersonPage'
+import type { RowAction } from './people/RowMenu'
+import { SavePeople, type ShownPeople } from './people/SavePeople'
 
 const INVITE_HASH = '#invite'
 /** The page that was open when somebody pressed "Invite" in its Share (QAL-1). */
@@ -125,15 +136,26 @@ export default function MembersPage() {
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<OrgRole | ''>('')
   const [atInvite, setAtInvite] = useState(() => window.location.hash === INVITE_HASH)
+  const givesRoles = memberAllows(org, 'member.role.update') && !org.personal
+  // SEE-5: one list with what each one uses, for owners, admins and whoever else may change roles. Who may only invite has the lists of before
+  const large = useFlagOffByDefault('studio.gaps.org', org.orgId)
+  const wide = givesRoles ? large : 'off'
+  const address = useShellSearch()
+  const [shownPeople, setShownPeople] = useState<ShownPeople | null>(null)
+  const onShown = useCallback((asked: ShownPeople['asked'], columns: ShownPeople['columns']) => setShownPeople({ asked, columns }), [])
+  const [changed, setChanged] = useState<PeopleChange>({ at: 0 })
+  /** The list with what each one uses is read again; what is known already stands there at once. */
+  const tellPeople = (what: Omit<PeopleChange, 'at'> = {}) => setChanged(({ at }) => ({ at: at + 1, ...what }))
 
   const search = useSettled(query.trim().slice(0, MEMBERS_SEARCH_MAX), MEMBERS_SEARCH_WAIT_MS)
-  const [members, memberList] = usePagedList<Member>(`members:${org.orgId}:${roleFilter}:${search}`, cursor =>
-    platform.call('orgs.members.list', { params: { orgId: org.orgId }, query: { limit: 50, ...(search ? { q: search } : {}), ...(roleFilter ? { role: roleFilter } : {}), ...(cursor ? { cursor } : {}) } }),
+  const [members, memberList] = usePagedList<Member>(`members:${org.orgId}:${roleFilter}:${search}:${wide === 'off'}`, cursor =>
+    platform.call('orgs.members.list', { params: { orgId: org.orgId }, query: { limit: wide === 'off' ? 50 : 2, ...(search ? { q: search } : {}), ...(roleFilter ? { role: roleFilter } : {}), ...(cursor ? { cursor } : {}) } }),
   )
+  const listsInvitations = inviter && wide === 'off'
   const lastAnswer = useRef<{ orgId: string; members: typeof members } | null>(null)
   if (members.status === 'ready') lastAnswer.current = { orgId: org.orgId, members }
-  const [invitations, invitationList] = usePagedList<InvitationSummary>(`invitations:${org.orgId}:${inviter}`, cursor =>
-    inviter ? platform.call('orgs.invitations.list', { params: { orgId: org.orgId }, query: { limit: 50, ...(cursor ? { cursor } : {}) } }) : Promise.resolve({ items: [], nextCursor: null }),
+  const [invitations, invitationList] = usePagedList<InvitationSummary>(`invitations:${org.orgId}:${listsInvitations}`, cursor =>
+    listsInvitations ? platform.call('orgs.invitations.list', { params: { orgId: org.orgId }, query: { limit: 50, ...(cursor ? { cursor } : {}) } }) : Promise.resolve({ items: [], nextCursor: null }),
   )
 
   const deciding = inviter && !org.personal
@@ -141,7 +163,6 @@ export default function MembersPage() {
     deciding ? platform.call('orgs.joinRequests.list', { params: { orgId: org.orgId }, query: { limit: 25, ...(cursor ? { cursor } : {}) } }) : Promise.resolve({ items: [], nextCursor: null }),
   )
 
-  const givesRoles = memberAllows(org, 'member.role.update') && !org.personal
   const [roleRequests, roleRequestList] = usePagedList<RoleRequest>(`role-requests:${org.orgId}:${givesRoles}`, cursor =>
     givesRoles ? platform.call('orgs.roleRequests.list', { params: { orgId: org.orgId }, query: { limit: 25, ...(cursor ? { cursor } : {}) } }) : Promise.resolve({ items: [], nextCursor: null }),
   )
@@ -165,7 +186,7 @@ export default function MembersPage() {
     void memberList.refresh()
     left.refresh()
     requests.refresh()
-    if (inviter) void invitationList.refresh()
+    if (listsInvitations) void invitationList.refresh()
     if (deciding) void joinRequestList.refresh()
     if (givesRoles) void roleRequestList.refresh()
   }, MEMBERS_REFRESH_MS)
@@ -192,6 +213,7 @@ export default function MembersPage() {
     window.history.replaceState(window.history.state, '', window.location.pathname + (rest.size > 0 ? `?${rest}` : ''))
     setAtInvite(false)
     void invitationList.refresh()
+    tellPeople()
   }
 
   /** A refused action: its words above the tables; a 403 or 404 also reads the session or the list again. */
@@ -199,7 +221,10 @@ export default function MembersPage() {
     const found = membersProblem(error)
     setProblem(found)
     if (found.notAllowed) void sessionStore.refresh().catch(() => {})
-    if (found.gone) void memberList.refresh()
+    if (found.gone) {
+      void memberList.refresh()
+      tellPeople()
+    }
   }
 
   async function changeRole(member: Member, role: OrgRole) {
@@ -210,6 +235,7 @@ export default function MembersPage() {
     try {
       const updated = await platform.call('orgs.members.update', { params: { orgId: org.orgId, userId: member.userId }, body: { role } })
       memberList.update(items => items.map(m => (m.userId === updated.userId ? updated : m)))
+      tellPeople({ member: updated })
       setNotice(t('web.settings.members.roleChanged', { name: displayName(member), role: roleLabel(updated.role) }))
       // The person's own role: the session gives the pages they may see now
       if (member.userId === userId) await sessionStore.refresh().catch(() => {})
@@ -233,10 +259,12 @@ export default function MembersPage() {
 
   function removed(member: Member, result?: PassOnResult) {
     memberList.update(items => items.filter(m => m.userId !== member.userId))
+    tellPeople({ gone: member.userId })
     setProblem(null)
     setNotice([t('web.settings.members.removed', { name: displayName(member) }), ...(result ? resultLines(result).map(line => t(line.key, { count: line.count })) : [])].join(' '))
   }
 
+  const resending = useRef(false)
   const locale = i18n.language || 'en'
   const searchLabel = t(inviter ? 'web.settings.members.search' : 'web.settings.members.searchName')
   const needle = query.trim()
@@ -250,11 +278,16 @@ export default function MembersPage() {
     return <span className={`inline-flex rounded-full px-3 py-1 text-label-sm font-medium ${ROLE_TONES[role]}`}>{roleLabel(role)}</span>
   }
 
-  /** Below the role: the rights the member has on top of it, and the way to change them. Null: nothing to show. */
-  function rightsPart(m: Member) {
+  /** The rights the member has on top of the role, and whether somebody may change them here. */
+  function rightsOf(m: Member) {
     const offered = org.personal ? [] : extraRightsFor(m, studioOn)
-    const held = offered.filter(right => m[right])
-    const may = offered.length > 0 && mayGiveRights(org)
+    return { offered, held: offered.filter(right => m[right]), may: offered.length > 0 && mayGiveRights(org) }
+  }
+
+  /** Below the role: those rights, and the way to change them. Null: nothing to show. */
+  function rightsPart(m: Member, inMenu = false) {
+    const { offered, held, may: mayHere } = rightsOf(m)
+    const may = mayHere && !inMenu
     if (!may && held.length === 0) return null
     return (
       <>
@@ -278,6 +311,61 @@ export default function MembersPage() {
     )
   }
 
+  /** Below the name of a member. */
+  function aboutMember(m: Member) {
+    return (
+      <>
+        {m.email && m.displayName && <span className="block text-tertiary [overflow-wrap:anywhere]">{m.email}</span>}
+        {m.accountDeleted && <span className="block text-label-sm text-secondary" data-member-account-deleted="">{t('web.settings.members.accountDeleted', { days: DELETION_GRACE_DAYS })}</span>}
+        {m.endsOn && <span className="block text-label-sm text-secondary" data-member-ends={m.endsOn}>{t('web.settings.members.lastDay.until', { date: lastDay(m.endsOn, locale) })}</span>}
+        {m.roleGroup && <span className="block text-label-sm text-secondary [overflow-wrap:anywhere]" data-member-role-group={m.roleGroup}>{t('web.settings.members.roleFromGroup', { group: m.roleGroup })}</span>}
+      </>
+    )
+  }
+  const itsYou = <span className="ml-2 rounded-sm bg-sunken px-1.5 py-0.5 text-caption text-secondary">{t('web.settings.members.you')}</span>
+
+  const seesRightsOf = (m: Member): boolean => !m.accountDeleted && ownRolesOn && maySeeRightsOf(org, userId, m)
+  /** The role, to choose where somebody may, with the roles of the organisation's own and the rights on top of it. */
+  function roleCell(m: Member, inMenu = false) {
+    const controls = memberRowControls(org, userId, m)
+    const role = controls.roleOptions.length === 0 || m.accountDeleted ? <span data-member-role={m.role}>{roleBadge(m.role)}</span> : (
+      <div className={`relative inline-flex items-center rounded-full ${ROLE_TONES[m.role]}`}>
+        <select
+          value={m.role}
+          data-member-role={m.role}
+          aria-label={t('web.settings.members.roleOf', { name: displayName(m) })}
+          disabled={changing !== null}
+          onChange={event => void changeRole(m, event.target.value as OrgRole)}
+          className="h-8 cursor-pointer appearance-none rounded-full bg-transparent pl-3 pr-8 text-label-sm font-medium hover:bg-fill-hover disabled:cursor-wait"
+        >
+          {controls.roleOptions.map(role => <option className="bg-floating text-foreground" key={role} value={role}>{roleLabel(role)}</option>)}
+        </select>
+        <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2.5 size-3.5" />
+      </div>
+    )
+    const own = m.accountDeleted ? [] : (m.ownRoles ?? [])
+    const rights = m.accountDeleted ? null : rightsPart(m, inMenu)
+    const what = !inMenu && seesRightsOf(m) && (
+      <button
+        type="button"
+        className="inline-flex min-h-7 items-center rounded-md px-2 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground"
+        onClick={() => setDialog({ kind: 'may-do', member: m })}
+        aria-label={t('web.roles.holders.rightsOf', { name: displayName(m) })}
+        data-member-may-do=""
+      >
+        {t('web.roles.holders.rights')}
+      </button>
+    )
+    return rights || what || own.length > 0 ? (
+      <div className="member-rights flex flex-wrap items-center gap-1 lg:flex-col lg:items-start">
+        {role}
+        {own.map(name => <span key={name} className="inline-flex max-w-full rounded-full border border-border px-2.5 py-0.5 text-label-sm" data-member-own-role=""><span className="min-w-0 truncate" {...nameProps(name, 40)} /></span>)}
+        {rights}
+        {what}
+      </div>
+    ) : role
+  }
+
   const memberColumns: Column<Member>[] = [
     {
       key: 'name',
@@ -290,12 +378,9 @@ export default function MembersPage() {
           <div className="min-w-0">
             <span className="font-medium [overflow-wrap:anywhere]" data-member-name="">
               {displayName(m)}
-              {m.userId === userId && <span className="ml-2 rounded-sm bg-sunken px-1.5 py-0.5 text-caption text-secondary">{t('web.settings.members.you')}</span>}
+              {m.userId === userId && itsYou}
             </span>
-            {m.email && m.displayName && <span className="block text-tertiary [overflow-wrap:anywhere]">{m.email}</span>}
-            {m.accountDeleted && <span className="block text-label-sm text-secondary" data-member-account-deleted="">{t('web.settings.members.accountDeleted', { days: DELETION_GRACE_DAYS })}</span>}
-            {m.endsOn && <span className="block text-label-sm text-secondary" data-member-ends={m.endsOn}>{t('web.settings.members.lastDay.until', { date: lastDay(m.endsOn, locale) })}</span>}
-            {m.roleGroup && <span className="block text-label-sm text-secondary [overflow-wrap:anywhere]" data-member-role-group={m.roleGroup}>{t('web.settings.members.roleFromGroup', { group: m.roleGroup })}</span>}
+            {aboutMember(m)}
           </div>
         </div>
       ),
@@ -303,45 +388,7 @@ export default function MembersPage() {
     {
       key: 'role',
       header: t('web.settings.members.columnRole'),
-      cell: (m) => {
-        const controls = memberRowControls(org, userId, m)
-        const own = m.accountDeleted ? [] : (m.ownRoles ?? [])
-        const role = controls.roleOptions.length === 0 || m.accountDeleted ? <span data-member-role={m.role}>{roleBadge(m.role)}</span> : (
-          <div className={`relative inline-flex items-center rounded-full ${ROLE_TONES[m.role]}`}>
-            <select
-              value={m.role}
-              data-member-role={m.role}
-              aria-label={t('web.settings.members.roleOf', { name: displayName(m) })}
-              disabled={changing !== null}
-              onChange={event => void changeRole(m, event.target.value as OrgRole)}
-              className="h-8 cursor-pointer appearance-none rounded-full bg-transparent pl-3 pr-8 text-label-sm font-medium hover:bg-fill-hover disabled:cursor-wait"
-            >
-              {controls.roleOptions.map(role => <option className="bg-floating text-foreground" key={role} value={role}>{roleLabel(role)}</option>)}
-            </select>
-            <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2.5 size-3.5" />
-          </div>
-        )
-        const rights = m.accountDeleted ? null : rightsPart(m)
-        const what = !m.accountDeleted && ownRolesOn && maySeeRightsOf(org, userId, m) && (
-          <button
-            type="button"
-            className="inline-flex min-h-7 items-center rounded-md px-2 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground"
-            onClick={() => setDialog({ kind: 'may-do', member: m })}
-            aria-label={t('web.roles.holders.rightsOf', { name: displayName(m) })}
-            data-member-may-do=""
-          >
-            {t('web.roles.holders.rights')}
-          </button>
-        )
-        return rights || what || own.length > 0 ? (
-          <div className="member-rights flex flex-wrap items-center gap-1 lg:flex-col lg:items-start">
-            {role}
-            {own.map(name => <span key={name} className="inline-flex max-w-full rounded-full border border-border px-2.5 py-0.5 text-label-sm" data-member-own-role=""><span className="min-w-0 truncate" {...nameProps(name, 40)} /></span>)}
-            {rights}
-            {what}
-          </div>
-        ) : role
-      },
+      cell: m => roleCell(m),
     },
     { key: 'joined', header: t('web.settings.members.columnJoined'), wideOnly: 'lg', className: 'whitespace-nowrap text-tertiary', cell: m => formatDate(m.joinedAt, locale) ?? '' },
     {
@@ -404,17 +451,65 @@ export default function MembersPage() {
     },
   ]
 
+  /** SEE-5: what can be done with one row of the list with what each one uses. */
+  function actionsOf({ member: m, invitation: i }: PersonLine): RowAction[] {
+    if (i) {
+      return [
+        { name: 'resend', icon: MailPlus, label: t('web.settings.invitations.resend'), run: () => void resend(i) },
+        { name: 'revoke', icon: MailX, label: t('web.settings.invitations.revoke'), danger: true, run: () => setDialog({ kind: 'revoke', invitation: i }) },
+      ]
+    }
+    if (!m) return []
+    const controls = memberRowControls(org, userId, m)
+    const { offered, may } = rightsOf(m)
+    return [
+      ...(may && !m.accountDeleted ? [{ name: 'rights', icon: ShieldCheck, label: t('web.settings.members.rights.open'), run: () => setDialog({ kind: 'rights', member: m, offered }) }] : []),
+      ...(seesRightsOf(m) ? [{ name: 'may-do', icon: Eye, label: t('web.roles.holders.rights'), run: () => setDialog({ kind: 'may-do', member: m }) }] : []),
+      ...(lastDays && !m.accountDeleted && mayEndMembership(org, m) ? [{ name: 'last-day', icon: CalendarClock, label: t('web.settings.members.lastDay.action'), run: () => setDialog({ kind: 'last-day', member: m }) }] : []),
+      ...(handover && mayPassOnThings(org, m) ? [{ name: 'pass-on', icon: Forward, label: t('specs.handover.passOn'), run: () => setDialog({ kind: 'pass-on', member: m }) }] : []),
+      ...(controls.canLeave ? [{ name: 'leave', icon: LogOut, label: t('web.settings.members.leave'), danger: true, run: () => setDialog({ kind: 'leave' }) }] : []),
+      ...(controls.canRemove ? [{ name: 'remove', icon: UserMinus, label: t('web.settings.members.remove'), danger: true, run: () => setDialog({ kind: 'remove', member: m }) }] : []),
+    ]
+  }
+  async function resend(invitation: InvitationSummary) {
+    if (resending.current) return
+    resending.current = true
+    setProblem(null)
+    setNotice(null)
+    try {
+      const answer = await platform.call('orgs.invitations.resend', { params: { orgId: org.orgId, invitationId: invitation.id } })
+      setDialog({ kind: 'link', email: invitation.email, acceptUrl: answer.acceptUrl, emailed: answer.emailed !== false })
+      tellPeople()
+    } catch (error) {
+      refused(error)
+    } finally {
+      resending.current = false
+    }
+  }
+  const aboutLine = ({ member: m, invitation: i }: PersonLine) => (m ? <>{m.userId === userId && itsYou}{aboutMember(m)}</> : i && (
+    <span className={`block text-label-sm ${i.expired ? 'text-destructive' : 'text-secondary'}`} {...(i.expired && { 'data-invitation-expired': '' })}>
+      {t(i.expired ? 'web.settings.people.invitation.expired' : 'web.settings.people.invitation.until', { date: formatDate(i.expiresAt, locale) })}
+    </span>
+  ))
+
   if (inviter && atInvite) return <InvitePeople documentId={shownFirst()} onDone={closeInvite} onInvited={() => void invitationList.refresh()} />
+
+  const path = settingsPath(org.slug, 'members')!
+  const person = wide === 'on' ? personOf(address) : null
+  if (person) return <PersonPage key={person} orgId={org.orgId} orgSlug={org.slug} userId={person} back={`${path}${searchOfPerson(address, null)}`} roleLabel={roleLabel} />
 
   return (
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SettingsPageHeading title={t('web.settings.members.title')}>{t('web.settings.members.description')}</SettingsPageHeading>
+        <SettingsPageHeading title={t('web.settings.members.title')}>{t(wide === 'on' ? 'web.settings.people.intro' : 'web.settings.members.description')}</SettingsPageHeading>
         {inviter && (
-          <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={openInvite} data-invite-button="">
-            <UserPlus aria-hidden="true" className="size-4" />
-            {t('web.settings.members.invite')}
-          </PrimaryButton>
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:*:flex-1">
+            {wide === 'on' && <SavePeople orgId={org.orgId} shown={shownPeople} onProblem={setProblem} />}
+            <PrimaryButton className="min-h-9 gap-2" onClick={openInvite} data-invite-button="">
+              <UserPlus aria-hidden="true" className="size-4" />
+              {t('web.settings.members.invite')}
+            </PrimaryButton>
+          </div>
         )}
       </div>
       {atInvite && <Notice tone="info">{t('web.settings.members.inviteNotAllowed')}</Notice>}
@@ -427,7 +522,10 @@ export default function MembersPage() {
         onDecided={(said, letIn) => {
           setProblem(null)
           setNotice(said)
-          if (letIn) void memberList.refresh()
+          if (letIn) {
+            void memberList.refresh()
+            tellPeople()
+          }
         }}
       />
       <RoleRequests
@@ -437,7 +535,10 @@ export default function MembersPage() {
         onDecided={(said, given) => {
           setProblem(null)
           setNotice(said)
-          if (given) void memberList.refresh()
+          if (given) {
+            void memberList.refresh()
+            tellPeople()
+          }
         }}
       />
       {requests.items.length > 0 && (
@@ -461,47 +562,56 @@ export default function MembersPage() {
         mayPassOn={mayPassOn}
         frame={list => <SettingsCard id="settings-left-behind" icon={UserRoundX} title={t('specs.handover.left.title')} subtitle={t('specs.handover.left.description')}>{list}</SettingsCard>}
       />
-      <SettingsCard
-        id="settings-members"
-        icon={Users}
-        title={<>{t('web.settings.members.directory')}{shown.status === 'ready' && <ListCount count={shown.items.length} more={shown.hasMore} />}</>}
-        toolbar={
-          <div className="flex flex-wrap items-center gap-2">
-            <ListSearch label={searchLabel} value={query} onChange={setQuery} />
-            <select
-              aria-label={t('web.settings.members.filterRole')}
-              value={roleFilter}
-              onChange={event => setRoleFilter(event.target.value as OrgRole | '')}
-              className="h-9 rounded-md border border-border bg-background px-3 text-label-sm max-sm:w-full"
-            >
-              <option value="">{t('web.settings.members.allRoles')}</option>
-              {ORG_ROLES.map(role => <option key={role} value={role}>{roleLabel(role)}</option>)}
-            </select>
+      {wide === 'wait' && <SettingsLoading />}
+      {wide === 'on' && (
+        <PeopleList
+          orgId={org.orgId} orgName={org.name} path={path} changed={changed} viewer={org} roleLabel={roleLabel} lastDays={lastDays}
+          roleOf={({ member, invitation }) => (member ? roleCell(member, true) : invitation && roleBadge(invitation.role))} aboutOf={aboutLine} actionsOf={actionsOf} onShown={onShown}
+        />
+      )}
+      {wide === 'off' && (
+        <SettingsCard
+          id="settings-members"
+          icon={Users}
+          title={<>{t('web.settings.members.directory')}{shown.status === 'ready' && <ListCount count={shown.items.length} more={shown.hasMore} />}</>}
+          toolbar={
+            <div className="flex flex-wrap items-center gap-2">
+              <ListSearch label={searchLabel} value={query} onChange={setQuery} />
+              <select
+                aria-label={t('web.settings.members.filterRole')}
+                value={roleFilter}
+                onChange={event => setRoleFilter(event.target.value as OrgRole | '')}
+                className="h-9 rounded-md border border-border bg-background px-3 text-label-sm max-sm:w-full"
+              >
+                <option value="">{t('web.settings.members.allRoles')}</option>
+                {ORG_ROLES.map(role => <option key={role} value={role}>{roleLabel(role)}</option>)}
+              </select>
+            </div>
+          }
+        >
+          <div className={TABLE_LAYOUT}>
+            <SettingsTable
+              name="members"
+              caption={t('web.settings.members.caption', { org: org.name })}
+              columns={memberColumns}
+              snapshot={shown}
+              rowKey={m => m.userId}
+              rowLabel={m => `${displayName(m)}, ${roleLabel(m.role)}`}
+              emptyText={needle || roleFilter
+                ? <ListEmpty icon={SearchX} title={t('web.settings.table.noMatch')} />
+                : <ListEmpty icon={Users} title={t('web.settings.members.empty')} />}
+              onLoadMore={() => void memberList.loadMore()}
+              onRetry={() => void (members.status === 'error' ? memberList.load() : memberList.loadMore())}
+            />
           </div>
-        }
-      >
-        <div className={TABLE_LAYOUT}>
-          <SettingsTable
-            name="members"
-            caption={t('web.settings.members.caption', { org: org.name })}
-            columns={memberColumns}
-            snapshot={shown}
-            rowKey={m => m.userId}
-            rowLabel={m => `${displayName(m)}, ${roleLabel(m.role)}`}
-            emptyText={needle || roleFilter
-              ? <ListEmpty icon={SearchX} title={t('web.settings.table.noMatch')} />
-              : <ListEmpty icon={Users} title={t('web.settings.members.empty')} />}
-            onLoadMore={() => void memberList.loadMore()}
-            onRetry={() => void (members.status === 'error' ? memberList.load() : memberList.loadMore())}
-          />
-        </div>
-      </SettingsCard>
+        </SettingsCard>
+      )}
       {deputies && session && (
         <DeputiesCard id="settings-deputies" title={t('specs.deputies.title')} subtitle={t('specs.deputies.descriptionOthers')}>
           <DeputiesBlock client={platform} orgId={org.orgId} me={{ userId, displayName: session.user.displayName }} scope={{ kind: 'org' }} isAlone={inviters.complete && inviters.people.length < 2} />
         </DeputiesCard>
       )}
-      {inviter && (
+      {listsInvitations && (
         <SettingsCard
           id="settings-invitations"
           icon={Mail}
@@ -553,13 +663,13 @@ export default function MembersPage() {
           onClose={() => setDialog(null)}
           onSaved={(saved) => {
             memberList.update(items => items.map(m => (m.userId === saved.userId ? saved : m)))
+            tellPeople({ member: saved })
             setProblem(null)
             setNotice(saved.endsOn ? t('web.settings.members.lastDay.saved', { name: displayName(saved), date: lastDay(saved.endsOn, locale) }) : t('web.settings.members.lastDay.cleared', { name: displayName(saved) }))
             setDialog(null)
           }}
         />
       )}
-      {dialog?.kind === 'may-do' && <PersonRightsDialog orgId={org.orgId} userId={dialog.member.userId} name={displayName(dialog.member)} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'rights' && (
         <MemberRightsDialog
           orgId={org.orgId}
@@ -569,6 +679,7 @@ export default function MembersPage() {
           onClose={() => setDialog(null)}
           onSaved={(updated) => {
             memberList.update(items => items.map(m => (m.userId === updated.userId ? updated : m)))
+            tellPeople({ member: updated })
             setProblem(null)
             setNotice(t('web.settings.members.rights.saved', { name: displayName(updated) }))
             setDialog(null)
@@ -612,12 +723,14 @@ export default function MembersPage() {
             const invitation = dialog.invitation
             await platform.call('orgs.invitations.revoke', { params: { orgId: org.orgId, invitationId: invitation.id } })
             invitationList.update(items => items.filter(i => i.id !== invitation.id))
+            tellPeople({ gone: invitation.id })
             setProblem(null)
             setNotice(t('web.settings.invitations.revoked', { email: invitation.email }))
             setDialog(null)
           }}
         />
       )}
+      {dialog?.kind === 'may-do' && <PersonRightsDialog orgId={org.orgId} userId={dialog.member.userId} name={displayName(dialog.member)} onClose={() => setDialog(null)} />}
     </SettingsColumn>
   )
 }

@@ -1019,7 +1019,7 @@ export const AUDIT_ACTIONS = {
     description: "A member's role changed.",
     sample: { from: 'viewer', to: 'editor' },
   },
-  'members.exported': {
+  'member.exported': {
     targetType: ORG,
     details: z.strictObject({ columns: z.array(z.enum(PEOPLE_COLUMNS)).max(PEOPLE_COLUMNS.length), lines: Count }),
     description: 'Somebody saved the list of the members as a file, with their addresses. `columns`: what it says about each of them. `lines`: how many people are in it.',

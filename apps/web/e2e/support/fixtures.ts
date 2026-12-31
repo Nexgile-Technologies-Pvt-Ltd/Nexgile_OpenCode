@@ -521,10 +521,11 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
   orgOwner: ['owner@acme.test', { option: true }],
 
   org: async ({ page, orgOwner }, use, testInfo) => {
-    // Sign in to /account, a page with no organisation in it: the run shares one cached session per person, so "/"
+    // Sign in to a page that asks nothing of any organisation: the run shares one cached session per person, so "/"
     // would open the organisation that session last used, which may be another worker's test organisation; its
-    // polls (the workspace list, the flags) then get 404 when that test deletes it, and fail this test
-    const owner = await signInAs(page, orgOwner, '/account')
+    // polls (the workspace list, the flags) then get 404 when that test deletes it, and fail this test. Neither /account:
+    // it reads the switches of every organisation of the person, those of the other workers' tests with them
+    const owner = await signInAs(page, orgOwner, '/unsubscribe')
     const hex = randomBytes(4).toString('hex')
     const name = `E2E ${testInfo.workerIndex} ${hex}`
     const slug = `e2e-${testInfo.workerIndex}-${hex}`

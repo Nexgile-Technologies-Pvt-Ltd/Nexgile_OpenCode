@@ -385,7 +385,7 @@ audit rows until retention or OPS-07 removes them.
 | `org.deleted` | `organization` | `invitations_revoked` |  | An organisation was deleted (soft delete; its data goes when retention or OPS-07 removes it). |
 | `org.transferred` | `user` | `from_user_id`, `previous_role` | `org.transferred` (org) | Ownership moved to another member; the previous owner became an admin. |
 | `member.role_changed` | `user` | `from`, `to` | `member.role_changed` (org) | A member's role changed. |
-| `members.exported` | `organization` | `columns`, `lines` |  | Somebody saved the list of the members as a file, with their addresses. `columns`: what it says about each of them. `lines`: how many people are in it. |
+| `member.exported` | `organization` | `columns`, `lines` |  | Somebody saved the list of the members as a file, with their addresses. `columns`: what it says about each of them. `lines`: how many people are in it. |
 | `member.left` | `user` | `role` | `member.left` (org) | A member left the organisation. |
 | `member.domain_joined` | `user` | `role` | `member.joined` (org) | A person joined by themselves, because their confirmed address is at a domain of the organisation that lets its people join. |
 | `member.end_changed` | `user` | `from`, `to` |  | The last day of a membership was set, moved or taken away (null: none), by the actor (SGN-10). |
