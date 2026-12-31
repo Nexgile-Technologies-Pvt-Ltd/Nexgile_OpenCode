@@ -24,6 +24,8 @@ describe('the audit events of a setup that was taken over', () => {
   test('there is none when nothing was taken over or it was refused, and a full outbox loses no answer', async () => {
     const none = setupImportOverrides(() => { throw new Error('no event expected') })
     expect(await none['setupImport:take']!(async () => ({ taken: [], problems: [] }))(ctx)).toEqual({ taken: [], problems: [] } as never)
+    // A second press: it was there already
+    expect(await none['setupImport:take']!(async () => ({ taken: [{ id: 'person:claude:command:ship', becomes: 'x', wasHere: true }], problems: [] }))(ctx)).toMatchObject({ problems: [] })
     await expect(none['setupImport:letRun']!(async () => { throw new Error('changed') })(ctx) as Promise<unknown>).rejects.toThrow('changed')
     expect(await none['setupImport:setKeys']!(async () => ['x'])(ctx)).toEqual(['x'] as never)
   })

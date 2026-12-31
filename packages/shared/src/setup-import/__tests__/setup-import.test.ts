@@ -259,6 +259,7 @@ describe('two at once', () => {
       expect(result.problems).toEqual([]);
       expect(result.taken).toHaveLength(3);
     }
+    expect(results.map(result => result.taken.filter(item => !item.wasHere).length).sort()).toEqual([0, 0, 3]);
     expect(hooksIn(readFileSync(join(config, 'hooks.json'), 'utf-8')).hooks).toHaveLength(1);
     expect(existsSync(join(config, 'setup-import.lock'))).toBe(false);
   });

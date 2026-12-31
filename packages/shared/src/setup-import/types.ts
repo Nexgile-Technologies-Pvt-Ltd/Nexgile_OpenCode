@@ -125,8 +125,8 @@ export interface SetupSwitchedOff {
   print: string;
 }
 
-/** `source`: under which number its keys are entered */
-export interface SetupTaken { id: string; becomes: string; source?: string }
+/** `source`: under which number its keys are entered. `wasHere`: nothing was written, it was there already, from another window or a second press. */
+export interface SetupTaken { id: string; becomes: string; source?: string; wasHere?: true }
 /** `detail`: with `locked` the folder, with `failed` what the system said */
 export interface SetupProblem { id: string; reason: 'changed' | 'gone' | 'locked' | 'full' | 'failed' | 'noRight'; detail?: string }
 export interface SetupTakeResult {
