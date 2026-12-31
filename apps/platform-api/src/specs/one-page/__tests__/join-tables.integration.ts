@@ -46,7 +46,7 @@ const STAYS: Record<string, string> = {
     feedback_themes.feature_id fork_comparison_items.document_id knowledge_files.document_id lost_programs.document_id old_spec_decisions.document_id old_spec_findings.document_id
     old_system_publications.document_ids parity_items.old_feature_id parity_plans.new_feature_id parity_plans.old_feature_id parity_targets.feature_id past_work_items.feature_id
     product_merge_rows.feature_id project_goals.document_id recovery_documents.document_id recovery_documents.feature_id recovery_features.document_id recovery_tree_changes.feature_ids
-    rule_checks.document_id rule_sample_layers.document_id rule_sample_rules.document_id rule_verdicts.document_id rule_verdicts.recovery_document_id skill_proposals.made_skill_id
+    rule_checks.document_id rule_reason_pairs.document_id rule_reason_rules.document_id rule_sample_layers.document_id rule_sample_rules.document_id rule_verdicts.document_id rule_verdicts.recovery_document_id skill_proposals.made_skill_id
     skill_proposals.skill_id spec_api_change_plans.document_id spec_documents.design_feature_id spec_documents.parent_id spec_project_area_features.document_id`,
   'worked out from the text, again for the page of the feature': `
     depth_check_requirements.document_id depth_checks.document_id design_standard_checks.document_id design_standard_results.document_id feature_rules.document_id
