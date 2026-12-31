@@ -48,8 +48,11 @@ const altJ = (page: Page) => page.keyboard.press('Alt+KeyJ')
 /** Its button. A narrow page has it behind the three dots of its bar. */
 const wayToAgent = (page: Page) => page.locator('[data-agent-drawer-toggle], [data-page-bar-menu]').filter({ visible: true }).first()
 async function pressAgent(page: Page): Promise<void> {
-  if (!(await toggle(page).isVisible())) await page.locator('[data-page-bar-menu]').click()
-  await toggle(page).filter({ visible: true }).click()
+  // a button that comes late (Connection map) may push it behind the dots just now
+  await expect(async () => {
+    if (!(await toggle(page).isVisible())) await page.locator('[data-page-bar-menu]').click({ timeout: 2_000 })
+    await toggle(page).filter({ visible: true }).click({ timeout: 2_000 })
+  }).toPass({ timeout: 30_000 })
 }
 
 async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'>): Promise<void> {
