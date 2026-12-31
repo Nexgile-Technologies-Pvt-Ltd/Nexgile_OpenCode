@@ -35,6 +35,11 @@ import { spaceServer, type SpaceServer } from './publish/server.ts'
 import { Refused, Server } from './server.ts'
 import { sharePointSource } from './sharepoint/source.ts'
 import type { Source, SourceState } from './sources.ts'
+import { Authority } from './systems/authority.ts'
+import { checkSystem } from './systems/check.ts'
+import { isWebKind } from './systems/config.ts'
+import { urlOf } from './systems/connect.ts'
+import { SystemWork, type SystemWorkDeps } from './systems/work.ts'
 import { VERSION } from './version.ts'
 import { Worker, type WorkerSource } from './worker.ts'
 
@@ -57,6 +62,8 @@ interface Opened {
   git: GitWorkServer[]
   jira: TrackerWorkServer<JiraServer>[]
   publish: TrackerWorkServer<SpaceServer>[]
+  /** What the systems need besides who sends an answer again (MCH-12). */
+  systems: Omit<SystemWorkDeps, 'log'>
   close(): Promise<void>
 }
 
@@ -100,13 +107,17 @@ export function open(config: RelayConfig, proxy: string | undefined, now: () => 
   const tracker = <S extends JiraServer | SpaceServer>(server: S): TrackerWorkServer<S> => ({ ref: server.ref, told: server.told, server: isListed(config.hosts, server.told.address) ? server : null })
   const jira = config.jira.map((one) => tracker(jiraServer(one, network, now)))
   const publish = config.publish.map((one) => tracker(spaceServer(one, readersOf(config, one), network, now)))
+  const server = new Server(config.server, { proxy: config.proxy ?? proxy, ca })
+  // of a database only one that the relay signs in to: else the program and the database speak to each other alone
+  const answered = config.systems.filter((s) => s.kind === 'https' || (s.kind === 'postgres' && s.signIn !== null)).flatMap((s) => s.hosts)
   return {
     config,
     git,
     jira,
     publish,
-    server: new Server(config.server, { proxy: config.proxy ?? proxy, ca }),
+    server,
     sources,
+    systems: { server, systems: config.systems, authority: answered.length > 0 ? Authority.in(config.state, answered, now) : null, connect: { hosts: config.hosts, ca } },
     async close() {
       for (const d of directories.values()) await d.close()
       index?.close()
@@ -156,6 +167,26 @@ const JIRA_ADVICE: Readonly<Record<string, string>> = { not_jira: 'what answers 
 const SPACE_ADVICE: Readonly<Record<string, string>> = { wrong_answer: 'what answers at this address is not Confluence', places_closed: 'the space does not exist, or this account may not open it' }
 
 const notListed = (address: string) => `"${entryFor(address)}" is not in "hosts" of the file, so nothing was called`
+
+/** The same word of a system that programs in a workspace reach. */
+const SYSTEM_ADVICE: Readonly<Record<string, string>> = {
+  certificate_unknown: 'its certificate is not one that this computer trusts ("certificates" in the file), or the database cannot encrypt ("encryption" in the file)',
+  unreachable: 'its host does not answer at this port',
+  wrong_answer: 'what answers at this address is something else',
+}
+
+/** Looks at each system that programs in a workspace may reach, says what is there, and answers how much is wrong. */
+async function checkSystems({ systems, connect }: Opened['systems']): Promise<number> {
+  let wrong = 0
+  for (const system of systems) {
+    const problem = await checkSystem(system, connect)
+    if (problem) wrong++
+    const also = system.hosts.filter((h) => h !== system.host)
+    const what = isWebKind(system.kind) ? system.rules.map((r) => `${r.methods?.join(', ') ?? 'every method'} of ${r.path || ''}${r.isBelow ? '/*' : ''}`).join('; ') : 'a connection'
+    say(`System ${system.ref} (${system.address}): ${problem ? `NOT USED, ${problem === 'host_not_listed' ? notListed(urlOf(system)) : (SYSTEM_ADVICE[problem] ?? ADVICE[problem] ?? problem)}.` : `can be reached: ${what}${also.length > 0 ? `, also as ${also.join(', ')}` : ''}. ${system.signIn ? 'The relay signs in.' : 'The program signs in itself.'}`}`)
+  }
+  return wrong
+}
 
 /** Looks at each Jira, says what is there, and answers what Nexgile is told and how much is wrong. */
 async function checkJira(jira: readonly TrackerWorkServer<JiraServer>[]): Promise<{ told: RelayTracker[]; wrong: number }> {
@@ -213,7 +244,7 @@ async function checkSpaces(publish: readonly TrackerWorkServer<SpaceServer>[]): 
   return { told, wrong }
 }
 
-async function check({ config, sources, git, jira, publish, server }: Opened): Promise<number> {
+async function check({ config, sources, git, jira, publish, systems, server }: Opened): Promise<number> {
   let wrong = 0
   const told: RelaySource[] = []
   for (const { ref, name, kind, source } of sources) {
@@ -253,6 +284,7 @@ async function check({ config, sources, git, jira, publish, server }: Opened): P
   const jiras = await checkJira(jira)
   const spaces = await checkSpaces(publish)
   wrong += jiras.wrong + spaces.wrong
+  wrong += await checkSystems(systems)
   const trackers = [...jiras.told, ...spaces.told]
   // without its directory a source is read, and nobody is told who may open its files
   for (const [name, { address }] of Object.entries(config.directories)) {
@@ -260,7 +292,7 @@ async function check({ config, sources, git, jira, publish, server }: Opened): P
     wrong++
     say(`Directory ${name}: NOT USED, ${notListed(address)}.`)
   }
-  if (sources.length + git.length + trackers.length === 0) say('The file names no source, no Git server, no Jira and no space to publish to yet.')
+  if (sources.length + git.length + trackers.length + config.systems.length === 0) say('The file names no source, no Git server, no Jira, no space to publish to and no system yet.')
   const me = readIdentity(config.state)
   if (!me) {
     say('This relay is not paired yet: make a code in Nexgile, under Settings, Connections.')
@@ -285,7 +317,7 @@ function health(config: RelayConfig): number {
   return Date.now() - written < 4 * BEAT_MS ? 0 : 1
 }
 
-async function run({ config, server, sources, git, jira, publish }: Opened): Promise<number> {
+async function run({ config, server, sources, git, jira, publish, systems }: Opened): Promise<number> {
   const alive = aliveIn(config)
   mkdirSync(config.state, { recursive: true, mode: 0o700 })
   writeFileSync(alive, '')
@@ -303,7 +335,7 @@ async function run({ config, server, sources, git, jira, publish }: Opened): Pro
   for (const signal of ['SIGTERM', 'SIGINT']) signals.once(signal, () => stop.abort())
   // the Windows service (windows/Service.cs) has no signal to send: it closes the input, and so does its end
   if (process.env.NEXGILE_RELAY_STOPS_WITH_INPUT === '1') process.stdin.once('close', () => stop.abort()).once('end', () => stop.abort()).resume()
-  consoleLog.info('relay.started', { version: VERSION, sources: sources.length, git: git.length, jira: jira.length, publish: publish.length })
+  consoleLog.info('relay.started', { version: VERSION, sources: sources.length, git: git.length, jira: jira.length, publish: publish.length, systems: config.systems.length })
   const identity = () => {
     const me = readIdentity(config.state)
     // a key is of no use at another address, and must not be tried there
@@ -311,7 +343,7 @@ async function run({ config, server, sources, git, jira, publish }: Opened): Pro
   }
   const temp = join(config.state, 'temp')
   const send = (once: () => Promise<void>, forMs: number) => worker.send(once, forMs)
-  const worker: Worker = new Worker({ server, identity, sources, temp, log: consoleLog, git: new GitWork({ server, servers: git, trackers: [...jira, ...publish], temp, log: consoleLog, send }) })
+  const worker: Worker = new Worker({ server, identity, sources, temp, log: consoleLog, git: new GitWork({ server, servers: git, trackers: [...jira, ...publish], temp, log: consoleLog, send }), systems: new SystemWork({ ...systems, log: consoleLog }) })
   const webhooks = config.webhooks ? listenForWebhooks(config.webhooks, { servers: config.git.map((one, i) => ({ config: one, server: git[i]!.server })), nexgile: server, identity, log: consoleLog, send }) : null
   await worker.run(stop.signal)
   await webhooks?.stop()

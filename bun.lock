@@ -187,6 +187,7 @@
         "@nexgile/platform-client": "workspace:*",
         "@nexgile/server-core": "workspace:*",
         "@nexgile/shared": "workspace:*",
+        "@nexgile/tunnel": "workspace:*",
         "@smithy/signature-v4": "5.7.6",
         "jose": "^6.3.1",
         "pyright": "1.1.414",
@@ -306,6 +307,7 @@
         "@nexgile/spec-model": "workspace:*",
         "@nexgile/text-recognition": "workspace:*",
         "@nexgile/text-vectors": "workspace:*",
+        "@nexgile/tunnel": "workspace:*",
         "@node-saml/node-saml": "5.2.0",
         "@resvg/resvg-wasm": "2.6.2",
         "@ts-audio/aac": "0.3.0",
@@ -335,10 +337,11 @@
     },
     "apps/relay": {
       "name": "@nexgile/relay",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "dependencies": {
         "@nexgile/document-systems": "workspace:*",
         "@nexgile/platform-client": "workspace:*",
+        "@nexgile/tunnel": "workspace:*",
         "ldapts": "9.3.11",
         "zod": "4.6.7",
       },
@@ -900,6 +903,13 @@
       "dependencies": {
         "@huggingface/tokenizers": "0.3.0",
         "onnxruntime-node": "1.31.1",
+      },
+    },
+    "packages/tunnel": {
+      "name": "@nexgile/tunnel",
+      "version": "0.0.0",
+      "dependencies": {
+        "zod": "4.6.7",
       },
     },
     "packages/ui": {
@@ -1621,6 +1631,8 @@
     "@nexgile/text-recognition": ["@nexgile/text-recognition@workspace:packages/text-recognition"],
 
     "@nexgile/text-vectors": ["@nexgile/text-vectors@workspace:packages/text-vectors"],
+
+    "@nexgile/tunnel": ["@nexgile/tunnel@workspace:packages/tunnel"],
 
     "@nexgile/ui": ["@nexgile/ui@workspace:packages/ui"],
 

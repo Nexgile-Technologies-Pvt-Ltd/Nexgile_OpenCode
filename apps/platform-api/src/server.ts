@@ -3,7 +3,8 @@
  * runner API, operator routes). Never put the internal listener on a public address.
  *
  * WebSocket routes: Bun.serve takes one `websocket` handler object per server, so every WebSocket endpoint of the
- * public listener registers here with `registerWebSocketRoute` (PLT-08's gateway, SPC-02's collaboration socket).
+ * public listener registers here with `registerWebSocketRoute` (PLT-08's gateway, SPC-02's collaboration socket). The internal
+ * listener has a registry of its own, for the connections of runners to systems (MCH-12); the same holds for them.
  * The public `fetch` calls the `upgrade` of the first route whose `match` accepts the URL, before Hono; a `Response`
  * from `upgrade` is sent (no upgrade) with X-Request-Id and the security headers added, `{ data }` upgrades with
  * `ws.data = { ...data, kind, requestId, clientIp }`. Hono's middleware
@@ -90,6 +91,9 @@ export function websocketOptions(config: Pick<PlatformConfig, 'gateway'>): { max
   return { ...WEBSOCKET_OPTIONS, maxPayloadLength: config.gateway.maxMessageBytes, backpressureLimit: config.gateway.maxOutboundQueueBytes + BACKPRESSURE_HEADROOM_BYTES }
 }
 
+/** The internal listener's: what another copy of platform-api sends for a machine (MCH-9) is the largest. `relay/systems/sockets.ts` holds its own to less. */
+const INTERNAL_WEBSOCKET_OPTIONS = { ...WEBSOCKET_OPTIONS, maxPayloadLength: 1024 * 1024, backpressureLimit: 64 * 1024 * 1024 } as const
+
 export class WebSocketRouteRegistry {
   private readonly routes: AnyWebSocketRoute[] = []
 
@@ -130,10 +134,12 @@ export interface StartServersOptions {
   publicApp: PlatformApp
   internalApp: PlatformApp | null
   webSockets?: WebSocketRouteRegistry
+  /** Those of the internal listener. */
+  internalWebSockets?: WebSocketRouteRegistry
 }
 
-/** What a WebSocket of the internal listener carries (own-machines/peers.ts). */
-type InternalSocket = PeerSocket['data']
+/** What a WebSocket of the internal listener carries: that of another copy (own-machines/peers.ts), or of a registered route. */
+type InternalSocket = PeerSocket['data'] | WebSocketData
 
 export interface RunningServers {
   public: Server<WebSocketData>
@@ -180,7 +186,7 @@ function finishUpgradeAnswer(res: Response, config: PlatformConfig, req: Request
   return out
 }
 
-export function startServers({ deps, publicApp, internalApp, webSockets = defaultWebSocketRoutes }: StartServersOptions): RunningServers {
+export function startServers({ deps, publicApp, internalApp, webSockets = defaultWebSocketRoutes, internalWebSockets = new WebSocketRouteRegistry() }: StartServersOptions): RunningServers {
   const { config, logger, lifecycle } = deps
   const forTrials = trialFront(deps)
   const forHosted = hostedFront(deps)
@@ -244,8 +250,8 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
     return undefined
   }
 
-  const dispatch = (ws: ServerWebSocket<WebSocketData>, event: 'open' | 'message' | 'close' | 'drain' | 'pong', ...args: unknown[]) => {
-    const route = webSockets.byKind(ws.data?.kind)
+  const dispatch = (routes: WebSocketRouteRegistry, ws: ServerWebSocket<WebSocketData>, event: 'open' | 'message' | 'close' | 'drain' | 'pong', ...args: unknown[]) => {
+    const route = routes.byKind(ws.data?.kind)
     if (!route) {
       if (event !== 'close') ws.close(1011, 'unknown route')
       return
@@ -256,6 +262,38 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
     } catch (err) {
       logger.error('WebSocket handler failed', { event: 'websocket_handler_failed', kind: route.kind, request_id: ws.data.requestId, reason: event, err })
       if (event === 'open' || event === 'message') ws.close(1011, 'internal error')
+    }
+  }
+
+  /** What a listener does with the sockets of its routes. */
+  const handlersOf = (routes: WebSocketRouteRegistry) => ({
+    open(ws: ServerWebSocket<WebSocketData>) {
+      sockets.add(ws)
+      dispatch(routes, ws, 'open')
+    },
+    message(ws: ServerWebSocket<WebSocketData>, message: string | Buffer) {
+      dispatch(routes, ws, 'message', message)
+    },
+    close(ws: ServerWebSocket<WebSocketData>, code: number, reason: string) {
+      sockets.delete(ws)
+      dispatch(routes, ws, 'close', code, reason)
+    },
+    drain(ws: ServerWebSocket<WebSocketData>) {
+      dispatch(routes, ws, 'drain')
+    },
+    pong(ws: ServerWebSocket<WebSocketData>, data: Buffer) {
+      dispatch(routes, ws, 'pong', data)
+    },
+  })
+
+  /** The internal listener's two kinds of WebSockets: one of a registered route says which it is. */
+  const eitherOf = (peers: AppDeps['ownMachines']['peers']['handlers'], routes: ReturnType<typeof handlersOf>) => {
+    const isRoute = (ws: ServerWebSocket<InternalSocket>): ws is ServerWebSocket<WebSocketData> => 'kind' in ws.data
+    return {
+      open: (ws: ServerWebSocket<InternalSocket>) => (isRoute(ws) ? routes.open(ws) : peers.open(ws as PeerSocket)),
+      message: (ws: ServerWebSocket<InternalSocket>, message: string | Buffer) => (isRoute(ws) ? routes.message(ws, message) : peers.message(ws as PeerSocket, message)),
+      drain: (ws: ServerWebSocket<InternalSocket>) => (isRoute(ws) ? routes.drain(ws) : peers.drain(ws as PeerSocket)),
+      close: (ws: ServerWebSocket<InternalSocket>, code: number, reason: string) => (isRoute(ws) ? routes.close(ws, code, reason) : peers.close(ws as PeerSocket)),
     }
   }
 
@@ -299,26 +337,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
       deps.errorReporter.capture(err, { route: 'unmatched' })
       return toErrorResponse(new ApiError('internal'), Bun.randomUUIDv7())
     },
-    websocket: {
-      ...websocketOptions(config),
-      open(ws) {
-        sockets.add(ws)
-        dispatch(ws, 'open')
-      },
-      message(ws, message) {
-        dispatch(ws, 'message', message)
-      },
-      close(ws, code, reason) {
-        sockets.delete(ws)
-        dispatch(ws, 'close', code, reason)
-      },
-      drain(ws) {
-        dispatch(ws, 'drain')
-      },
-      pong(ws, data) {
-        dispatch(ws, 'pong', data)
-      },
-    },
+    websocket: { ...websocketOptions(config), ...handlersOf(webSockets) },
   })
   logger.info('Public listener started', { event: 'listening', listener: 'public', host: config.host, port: publicServer.port })
 
@@ -340,17 +359,19 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
             if (!(await peers.mayEnter(req))) return finish(toErrorResponse(new ApiError('unauthenticated'), resolveRequestId(null)))
             return server.upgrade(req, { data: {} }) ? undefined : finish(toErrorResponse(new ApiError('bad_request', 'Expected a WebSocket upgrade request.'), resolveRequestId(null)))
           }
+          const route = internalWebSockets.match(new URL(req.url))
+          if (route) return await handleUpgrade(route, req, server as Server<WebSocketData>)
           return finish(await internalApp.app.fetch(req, { socketIp: server.requestIP(req)?.address }))
         } finally {
           inFlight--
         }
       },
-      websocket: { maxPayloadLength: 1024 * 1024, idleTimeout: 120, backpressureLimit: 64 * 1024 * 1024, ...peers.handlers },
       error(err) {
         logger.error('Unhandled server error', { event: 'request_failed', listener: 'internal', err })
         deps.errorReporter.capture(err, { route: 'unmatched' })
         return toErrorResponse(new ApiError('internal'), Bun.randomUUIDv7())
       },
+      websocket: { ...INTERNAL_WEBSOCKET_OPTIONS, ...eitherOf(peers.handlers, handlersOf(internalWebSockets)) },
     })
     logger.info('Internal listener started', { event: 'listening', listener: 'internal', host: config.internalHost, port: internalServer.port, tls: config.internalTls !== null })
     deps.ownMachines.serve({ internal: internalApp, public: publicApp }, internalServer.port ?? config.internalPort)

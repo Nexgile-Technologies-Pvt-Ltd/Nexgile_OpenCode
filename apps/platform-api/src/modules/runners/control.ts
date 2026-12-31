@@ -155,6 +155,8 @@ export interface RunnerControlOptions {
   logger: Logger
   metrics: Pick<HttpMetrics, 'runnerRegister' | 'runnerCredentialsRefused' | 'runnerEvents' | 'runnerEventsRejected'>
   auditSink: AuditSink
+  /** MCH-12: the systems in the company's network that the workspace reaches; none when left out. */
+  systems?: () => { forRunner(tx: OrgTx, workspaceId: string): Promise<{ version: string; open: readonly unknown[]; closed: readonly unknown[] } | null> }
   /** The provider of `RUNNER_PROVIDER` (PLT-07): the runner's view of the platform's URLs. */
   provider: () => RunnerProvider | null
   keys: Pick<KeyServices, 'workspaceKeys' | 'secrets' | 'signWithPlatformKey'>
@@ -459,7 +461,10 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         // WEB-17: the organisation's AI settings version; the runner fetches `ai-settings` again when it differs.
         const aiVersion = await aiSettingsVersion(tx)
         const spend = (await o.budgets?.stateFor(tx)) ?? null
-        return { ws, diskWarning, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
+        // MCH-12: the same for what the workspace reaches in the company's network; nothing is said where nothing is offered
+        const systems = await o.systems?.().forRunner(tx, p.workspaceId)
+        const systemsVersion = systems && systems.open.length + systems.closed.length > 0 ? systems.version : undefined
+        return { ws, diskWarning, systemsVersion, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
@@ -480,6 +485,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       aiSettingsVersion: out.aiVersion,
       ...features,
       ...(out.spend ? { spend: out.spend } : {}),
+      ...(out.systemsVersion !== undefined ? { systemsVersion: out.systemsVersion } : {}),
     }
   }
 

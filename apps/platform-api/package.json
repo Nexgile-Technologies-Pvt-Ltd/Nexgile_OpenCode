@@ -46,6 +46,7 @@
     "@nexgile/spec-model": "workspace:*",
     "@nexgile/text-recognition": "workspace:*",
     "@nexgile/text-vectors": "workspace:*",
+    "@nexgile/tunnel": "workspace:*",
     "@node-saml/node-saml": "5.2.0",
     "@resvg/resvg-wasm": "2.6.2",
     "@ts-audio/aac": "0.3.0",

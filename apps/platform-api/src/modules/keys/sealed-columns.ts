@@ -37,6 +37,7 @@ export const LEAVE_BY_THEMSELVES: Record<string, string> = {
   'relay_orders.order_encrypted': 'deleted when the order ends, at the latest when it expires',
   'relay_orders.answer_encrypted': 'deleted when it is read, at the latest when the order expires',
   'relay_parts.body_encrypted': 'deleted when it is read, at the latest when its order expires',
+  'relay_tunnel_parts.body_encrypted': 'deleted when it is read, at the latest three minutes after its connection ended',
 }
 
 export const SEALED_COLUMNS: readonly SealedColumn[] = [

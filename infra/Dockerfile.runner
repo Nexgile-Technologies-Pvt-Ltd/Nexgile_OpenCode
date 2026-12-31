@@ -70,6 +70,7 @@ COPY packages/spec-editor/package.json packages/spec-editor/
 COPY packages/spec-model/package.json packages/spec-model/
 COPY packages/text-recognition/package.json packages/text-recognition/
 COPY packages/text-vectors/package.json packages/text-vectors/
+COPY packages/tunnel/package.json packages/tunnel/
 COPY packages/ui/package.json packages/ui/
 # The code graph engine, which bun.lock names as a file (packages/code-graph)
 COPY packages/code-graph/vendor/ packages/code-graph/vendor/

@@ -4430,6 +4430,30 @@ company (`company-git.ts`), Git itself as a workspace runs it and this service, 
 traffic recorded. `RELAY_TEST_CLONE_MB` sets the size of its big repository, `RELAY_TEST_CUTS` how often a clone is cut at random. No test
 ran against a real GitLab or Bitbucket behind a relay yet (#1104).
 
+### Systems in a company's network
+
+`src/relay/systems/` (MCH-12, #2337; migration `0631_private_network.sql`; [ADR 0047](../../docs/adr/0047-systems-in-the-company-network.md), for a
+customer's IT [docs/cloud/inner-systems.md](../../docs/cloud/inner-systems.md)): what programs in a workspace reach in the customer's network through
+the relay, one system at a time.
+
+- **What a relay offers** (`PUT /api/v1/relay/systems`, `service.ts`): the systems of its file and the certificate of its own authority. A
+  system that is another one now (`digestOf` in `rules.ts`: kind, address, names, port) is closed. A name that a workspace needs for Nexgile, for its
+  packages or for its AI model is refused (`takenHosts`), whatever the file says.
+- **For whom one is open** (`routes.ts`, `store.ts`): `network.systems.*`, for Owners and Admins, signed in. Rule sets (CTL-6) are not there yet.
+- **A runner** hears in each heartbeat which version of the list there is (`systemsVersion`), and reads the list with `runner.systems`: names, ports,
+  certificates and whom to ask, never where a system is.
+- **A connection** (`tunnels.ts`, `sockets.ts`): the runner opens a WebSocket on the internal listener, the relay gets an order `tunnel` and opens one on
+  the public listener. Both speak `packages/tunnel/src/index.ts`. Each new connection asks the database whether it may be; those that are open are
+  asked about every 20 seconds, and at once when something changed (`relay_systems`, `workspace_access`).
+- **Two processes** (`crossing.ts`): the relay's line can come to another process than the runner's. It is told so and tries again, and the third
+  time what both say goes through `relay_tunnel_parts`, encrypted with the organisation's key.
+- **The record** (`relay_system_uses`): one row an hour for each person, workspace and system. `relay/jobs.ts` deletes it after 90 days.
+
+Rollout flag `cloud.private_network` (off; [kill switches](../../docs/runbooks/kill-switches.md#cloudprivate_network)), with `specs.knowledge_relay` and
+`specs.knowledge_connections`. Audit: `network.system_access_changed`. Metrics: `relay_tunnels_total`, `relay_tunnels_open`,
+`relay_tunnel_open_seconds`, `relay_tunnel_bytes_total`. Tests: `systems.integration.ts`, and `tunnels.integration.ts` with two copies of this
+service in one process.
+
 ### Demands
 
 `src/specs/demands/` (SCP-1, #1047 and #1048; SCP-2, #1049; migrations `0201_demands.sql`, `0216_demand_requirements.sql` and

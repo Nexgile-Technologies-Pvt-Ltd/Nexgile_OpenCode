@@ -51,6 +51,8 @@ import { registerTokenJobs } from './modules/git/token-jobs.ts'
 import { registerTokenValidateJobs } from './modules/git/token-validate.ts'
 import { registerFlagJobs } from './flags/jobs.ts'
 import { createGateway, type Gateway, type GatewayOptions } from './modules/gateway/index.ts'
+import { registerInnerSystemsExportPart } from './relay/systems/privacy.ts'
+import { relayTunnelRoute, runnerTunnelRoute } from './relay/systems/sockets.ts'
 import { registerGatewayJobs } from './modules/gateway/jobs.ts'
 import { countWorkspaceConnections } from './modules/gateway/registry.ts'
 import { registerDisabledFeaturesSource } from './modules/runners/heartbeat.ts'
@@ -702,6 +704,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // to the process-wide ones.
   let gateway: Gateway | null = null
   let webSockets = defaultWebSocketRoutes
+  const internalWebSockets = new WebSocketRouteRegistry()
   if (config.roles.has('api')) {
     const gw = createGateway(deps, options.gateway)
     webSockets = new WebSocketRouteRegistry(defaultWebSocketRoutes)
@@ -714,6 +717,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     await gw.start()
     // Closes every browser connection with 4108 and its runner connection with 1001, then marks the rows closed.
     deps.lifecycle.onShutdown('gateway.connections', () => gw.shutdown())
+    // MCH-12: the line of a relay for a program's connection; the program's own comes from its runner, on the internal listener
+    webSockets.register(relayTunnelRoute(deps))
+    internalWebSockets.register(runnerTunnelRoute(deps))
     gateway = gw
   }
   // The worker role runs the service without the socket, so jobs can change live documents (applyServerChange).
@@ -918,7 +924,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('specs.table_texts', () => closeTableTexts())
   deps.lifecycle.onShutdown('studio.reading', () => closePackageReading())
   deps.lifecycle.onShutdown('studio.text_checks', () => closeTextChecks())
-  const servers = startServers({ deps, publicApp, internalApp, webSockets })
+  const servers = startServers({ deps, publicApp, internalApp, webSockets, internalWebSockets })
 
   let worker: WorkerHandle | null = null
   if (config.roles.has('worker')) {
@@ -1349,6 +1355,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerWorkspaceLineExportPart()
     // AUT-1: the addresses that a person made for tasks
     registerTaskAddressesExportPart()
+    registerInnerSystemsExportPart()
     registerTestsExportPart()
     // SCN-1: the list of findings, and what a person said about them
     registerSecurityExportParts(deps.git)

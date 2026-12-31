@@ -83,6 +83,7 @@ import {
   KNOWLEDGE_SOURCE_URL_MAX_CHARS,
   KNOWLEDGE_SOURCE_VERSION_MAX_CHARS,
   KNOWLEDGE_CONNECTION_LIMITS,
+  NETWORK_LIMITS,
   RELAY_LIMITS,
   KNOWLEDGE_READERS_MAX_PEOPLE,
   KNOWLEDGE_SOURCE_ASK_MAX_CHARS,
@@ -326,7 +327,8 @@ import { PLACE_REQUESTS_PER_ORG_HOUR, PREVIEWS_PER_ORG_HOUR } from '../../apps/p
 import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/connections/service.ts'
 import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
 import { TRANSCRIBE_RUN_MS } from '../../apps/platform-api/src/knowledge/recordings/job.ts'
-import { RELAY_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/relay/routes.ts'
+import { RELAY_REQUESTS_PER_MINUTE, RELAY_TUNNELS_PER_MINUTE } from '../../apps/platform-api/src/relay/routes.ts'
+import { SYSTEM_LIMITS as INNER_SYSTEM_LIMITS } from '../../apps/platform-api/src/relay/systems/rules.ts'
 import { LISTED_TAKEN_BACK } from '../../apps/platform-api/src/studio/releases/store.ts'
 import { LOOK_LIMITS } from '../../apps/platform-api/src/studio/skills/repository.ts'
 import { TRIAL_REQUESTS } from '../../apps/platform-api/src/studio/hosted/door.ts'
@@ -601,7 +603,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['relay.part', 'RPO-9'],
   ['relay.end', 'RPO-9'],
   ['relay.event', 'RPO-9'],
+  ['relay.systems', 'MCH-12'],
   ['relay.*', 'SRC-10'],
+  ['network.systems.*', 'MCH-12'],
   ['git.relays.list', 'RPO-9'],
   ['specs.knowledgeConnections.validity.*', 'TRC-4'],
   ['specs.knowledgeConnections.owner.*', 'TRC-5'],
@@ -2017,6 +2021,14 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Jiras and spaces to publish to of one relay', key: 'relay', limit: num(RELAY_LIMITS.trackers), window: '—', over: 'the relay does not start with such a file, and says so', owner: 'SRC-10' },
     { what: 'Projects that the file of a relay lists for one Jira', key: 'connection', limit: num(RELAY_LIMITS.trackerProjects), window: '—', over: 'the relay does not start with such a file, and says so; `*` stands for all', owner: 'SRC-10' },
     { what: 'Repositories of one Git server behind a relay', key: 'connection', limit: num(RELAY_LIMITS.gitRepositories), window: '—', over: 'the others are left out, and the connection says so', owner: 'RPO-9' },
+    { what: 'Systems of one relay that programs in workspaces reach', key: 'relay', limit: num(RELAY_LIMITS.systems), window: '—', over: 'the relay does not start with such a file, and says so', owner: 'MCH-12' },
+    { what: 'Names of one such system', key: 'system', limit: num(RELAY_LIMITS.systemNames), window: '—', over: 'the relay does not start with such a file, and says so', owner: 'MCH-12' },
+    { what: 'Workspaces, and repositories, that such a system is open for by name', key: 'system', limit: num(NETWORK_LIMITS.openings), window: '—', over: '400 `validation_failed`; **All workspaces** has no limit', owner: 'MCH-12' },
+    { what: 'Connections of programs through one relay at the same time', key: 'relay', limit: num(RELAY_LIMITS.tunnelsAtOnce), window: '—', over: 'the next one is turned down, and the command says why; the file of the relay can say less for a system (`"connections"`)', owner: 'MCH-12' },
+    { what: "Connections of programs into the company's network at the same time", key: 'workspace', limit: num(INNER_SYSTEM_LIMITS.perWorkspace), window: '—', over: 'the next one is turned down, and the command says why', owner: 'MCH-12' },
+    { what: "Tries to connect into the company's network", key: 'workspace', limit: num(INNER_SYSTEM_LIMITS.triesPerMinute), window: '1 minute', over: 'the command says to try again in a minute', owner: 'MCH-12' },
+    { what: "What a workspace sends and gets from the company's network, all connections together", key: 'workspace', limit: bytes(INNER_SYSTEM_LIMITS.bytesPerSecond), window: '1 s', over: 'it goes on more slowly; nothing is lost', owner: 'MCH-12' },
+    { what: 'Lines that a relay opens for connections of programs', key: 'relay', limit: num(RELAY_TUNNELS_PER_MINUTE), window: '1 minute', over: '429 `rate_limited`; the command says that the relay did not answer', owner: 'MCH-12' },
     { what: 'Requests to Git servers that a relay works on at the same time', key: 'relay', limit: num(RELAY_LIMITS.gitAtOnce), window: '—', over: 'the others wait; after 45 seconds Git is told to try again in a minute', owner: 'RPO-9' },
     { what: 'Requests of workspaces to Git servers behind a relay', key: 'workspace', limit: num(GIT_RELAY_PER_WORKSPACE_MINUTE), window: '1 minute', over: '429 `rate_limited` with `Retry-After`', owner: 'RPO-9' },
     { what: 'The same, from one address', key: 'IP address', limit: num(GIT_RELAY_PER_ADDRESS_MINUTE), window: '1 minute', over: '429 `rate_limited` with `Retry-After`', owner: 'RPO-9' },

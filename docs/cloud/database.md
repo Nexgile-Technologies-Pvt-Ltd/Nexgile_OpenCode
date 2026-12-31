@@ -2305,6 +2305,10 @@ The base tables:
   of a workspace as its runner told them last, so that a message can be checked while it sleeps; `cowork_task_starts`, what can start a task, such as an address,
   of which only a SHA-256 is kept; `cowork_task_messages`, what came in for a task in the last 30 days and what became of it; and `cowork_task_queues`, the
   workspaces with messages that wait, and which server looks after each now. They go with the workspace. Expand only: new tables.
+- `0631_private_network.sql` (MCH-12, [systems in the company's network](inner-systems.md)) adds what a relay offers to the programs in
+  workspaces and for whom it is open (`relay_systems`, `relay_system_openings`, and `systems_authority` and `systems_told_at` at `relays`), the
+  connections that are open now (`relay_tunnels`), what they say while their two ends came to two instances (`relay_tunnel_parts`, encrypted and
+  without a log), and who used which system how much, by the hour (`relay_system_uses`, kept for 90 days). Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2648,7 +2652,8 @@ Channels in use:
 | `spec_collab_rights` | the project's id, or `org:<orgId>` | every change of who may read or write | every instance checks its open documents |
 | `agent_chat` | `<chatId>:<messageId>:<seq>` | every change of an agent's answer | the chat's open pages |
 | `relay_orders` | the relay's id | a request that goes on to a customer's Git server | the instance the relay asks for work; it also looks every second or so |
-| `relay_answers` | the order's id | the relay's answer | the instance that waits for it; it also looks by itself |
+| `relay_answers` | the order's id, or `tunnel:<connection id>` with the end that something is there for | the relay's answer; a connection to a system whose two lines came to two instances (MCH-12) | the instance that waits for it; it also looks by itself |
+| `relay_systems` (MCH-12) | the organisation's id | another list of systems from a relay, or a system opened or closed | every instance that has connections of the organisation asks whether they may go on; it also does so every 20 seconds |
 | `studio_link` (STU-12) | the id of a connected Runtime | an order for it, an order that was stopped, something that a person said to a try, another list of releases, its key taken back | the instance where the Runtime's question is open; it also looks every 2 seconds |
 | `studio_orders` (STU-12) | the order's id | the end of an order | the instance that waits for it |
 

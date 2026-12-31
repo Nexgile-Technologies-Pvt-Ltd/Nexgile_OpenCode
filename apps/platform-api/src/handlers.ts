@@ -51,6 +51,7 @@ import { unusedCodeHandlers } from './specs/unused-code/routes.ts'
 import { figmaHandlers } from './specs/frames/routes.ts'
 import { ownMachineHandlers } from './modules/own-machines/handlers.ts'
 import { relayHandlers } from './relay/routes.ts'
+import { networkHandlers } from './relay/systems/routes.ts'
 import { publishingHandlers } from './specs/publishing/routes.ts'
 import { trackerHandlers } from './trackers/routes.ts'
 import { ticketFieldHandlers } from './trackers/field-routes.ts'
@@ -176,6 +177,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...knowledgeConnectionHandlers(deps),
     ...relayHandlers(deps),
     ...ownMachineHandlers(deps),
+    ...networkHandlers(deps),
     ...knowledgeRemovalHandlers(deps),
     ...knowledgeMailHandlers(deps),
     ...knowledgeThreadHandlers(deps),

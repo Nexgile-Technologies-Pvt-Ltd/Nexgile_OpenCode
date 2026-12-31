@@ -185,6 +185,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.trials.stop` (POST /api/v1/me/trials/:trialId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
 | `me.tryPlace.find` (GET /api/v1/me/studio/try-place) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MDL-4 |
 | `me.update` (PATCH /api/v1/me) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `network.systems.list` (GET /api/v1/orgs/:orgId/network/systems) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-12 |
+| `network.systems.setAccess` (PUT /api/v1/orgs/:orgId/network/systems/:systemId/access) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-12 |
+| `network.systems.uses` (GET /api/v1/orgs/:orgId/network/systems/:systemId/uses) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-12 |
 | `notifications.unsubscribe` (POST /api/v1/notifications/unsubscribe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `notifications.unsubscribe.describe` (POST /api/v1/notifications/unsubscribe/describe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `oauth.authorize` (GET /api/v1/oauth/authorize) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
@@ -275,6 +278,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `relay.pair` (POST /api/v1/relay/pair) | IP address | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
 | `relay.pair` (POST /api/v1/relay/pair) | all callers together | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
 | `relay.part` (PUT /api/v1/relay/orders/:orderId/parts/:part) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-9 |
+| `relay.systems` (PUT /api/v1/relay/systems) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-12 |
 | `relay.work` (POST /api/v1/relay/work) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
 | `repositories.branches.list` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/branches) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `repositories.list` (GET /api/v1/orgs/:orgId/repositories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
@@ -312,6 +316,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.specsAccess` (POST /internal/v1/runner/specs-access) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | CWK-1 |
 | `runner.spend` (POST /internal/v1/runner/spend) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `runner.tasks` (POST /internal/v1/runner/tasks) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `runner.systems` (GET /internal/v1/runner/systems) | runner instance | 900 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.workspace` (GET /internal/v1/runner/workspace) | runner instance | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `scim.config` (GET /api/v1/orgs/:orgId/scim/v2/ServiceProviderConfig) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `scim.groups.create` (POST /api/v1/orgs/:orgId/scim/v2/Groups) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
@@ -2396,6 +2401,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `relay.file` | request | 480 MiB | — | 413 `payload_too_large` | SRC-10 |
 | A request body of `relay.pair` | request | 4 KiB | — | 413 `payload_too_large` | SRC-10 |
 | A request body of `relay.part` | request | 2 MiB | — | 413 `payload_too_large` | RPO-9 |
+| A request body of `relay.systems` | request | 2 MiB | — | 413 `payload_too_large` | MCH-12 |
 | A request body of `relay.work` | request | 64 KiB | — | 413 `payload_too_large` | SRC-10 |
 | A request body of `runner.codeIndex.report` | request | 1 MiB | — | 413 `payload_too_large` | CIX-5 |
 | A request body of `runner.events` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
@@ -3207,6 +3213,14 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Jiras and spaces to publish to of one relay | relay | 20 | — | the relay does not start with such a file, and says so | SRC-10 |
 | Projects that the file of a relay lists for one Jira | connection | 500 | — | the relay does not start with such a file, and says so; `*` stands for all | SRC-10 |
 | Repositories of one Git server behind a relay | connection | 2,000 | — | the others are left out, and the connection says so | RPO-9 |
+| Systems of one relay that programs in workspaces reach | relay | 1,000 | — | the relay does not start with such a file, and says so | MCH-12 |
+| Names of one such system | system | 20 | — | the relay does not start with such a file, and says so | MCH-12 |
+| Workspaces, and repositories, that such a system is open for by name | system | 200 | — | 400 `validation_failed`; **All workspaces** has no limit | MCH-12 |
+| Connections of programs through one relay at the same time | relay | 400 | — | the next one is turned down, and the command says why; the file of the relay can say less for a system (`"connections"`) | MCH-12 |
+| Connections of programs into the company's network at the same time | workspace | 100 | — | the next one is turned down, and the command says why | MCH-12 |
+| Tries to connect into the company's network | workspace | 1,500 | 1 minute | the command says to try again in a minute | MCH-12 |
+| What a workspace sends and gets from the company's network, all connections together | workspace | 200 MiB | 1 s | it goes on more slowly; nothing is lost | MCH-12 |
+| Lines that a relay opens for connections of programs | relay | 12,000 | 1 minute | 429 `rate_limited`; the command says that the relay did not answer | MCH-12 |
 | Requests to Git servers that a relay works on at the same time | relay | 16 | — | the others wait; after 45 seconds Git is told to try again in a minute | RPO-9 |
 | Requests of workspaces to Git servers behind a relay | workspace | 600 | 1 minute | 429 `rate_limited` with `Retry-After` | RPO-9 |
 | The same, from one address | IP address | 3,000 | 1 minute | 429 `rate_limited` with `Retry-After` | RPO-9 |

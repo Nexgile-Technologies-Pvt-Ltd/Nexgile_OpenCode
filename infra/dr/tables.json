@@ -980,6 +980,21 @@
   "relay_parts": {
     "optional": true
   },
+  "relay_system_openings": {
+    "optional": true
+  },
+  "relay_system_uses": {
+    "optional": true
+  },
+  "relay_systems": {
+    "optional": true
+  },
+  "relay_tunnel_parts": {
+    "optional": true
+  },
+  "relay_tunnels": {
+    "optional": true
+  },
   "relays": {
     "optional": true
   },

@@ -338,6 +338,18 @@ export const FLAGS = [
     enforcedIn: 'modules/git/person/service.ts (PersonGit.choiceOf, which every use asks) and modules/git/identity-handlers.ts (the choice, 403 feature_disabled), per organisation',
   },
   {
+    key: 'cloud.private_network',
+    description:
+      "Systems inside customers' networks for the programs in their workspaces (MCH-12): while on for an organisation, a relay of theirs says which package servers, APIs and databases its file offers, an Owner or Admin opens each one for workspaces or repositories under Settings, Network access, and the commands there reach it by its ordinary name. Off by default, because it lets commands into a customer's network: it is turned on for one organisation at a time, and needs specs.knowledge_relay and specs.knowledge_connections. Off: 403 feature_disabled for the page and for a relay's list, a workspace hears of no system, and a connection that is open is ended within 20 seconds with a sentence that says why. What was opened for whom stays.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-27',
+    gates: { routes: ['network.systems.list', 'network.systems.setAccess', 'network.systems.uses'] },
+    enforcedIn: 'relay/systems/service.ts (requireOn, forRunner), relay/systems/tunnels.ts (each connection when it is opened, and every 20 seconds) and relay/systems/sockets.ts, per organisation',
+  },
+  {
     key: 'cloud.own_machines',
     description:
       "Machines that an organisation connects itself (MCH-9, docs/cloud/own-machines.md): while on for an organisation, its Owners and Admins pair machines in their own network, and a new workspace can run on one of them, with its code and its disk there. Off by default: it is turned on for one organisation at a time, after its steps on #2294. Off: 403 feature_disabled for every route of the machines and for a new workspace on one, a program is told so and tries again later, and a workspace that is on such a machine cannot be reached until the switch is on again. Nothing on the machine is deleted.",

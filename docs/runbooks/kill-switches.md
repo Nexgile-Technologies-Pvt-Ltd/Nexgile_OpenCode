@@ -328,6 +328,26 @@ Owners and Admins say what the organisation and each person may spend, and work 
 - **What keeps working**: the limits of the plan and the day limits of agents, and the page of the use.
 - **Back on**: the same command as for the offer. What was used while it was off is not counted for a person; the page of the use has it.
 
+### cloud.private_network
+
+Not a kill switch: the rollout of systems in a customer's network for the commands in its workspaces (MCH-12,
+[ADR 0047](../adr/0047-systems-in-the-company-network.md)), off by default. While it is on for an organisation, its Owners and Admins see under
+**Settings, Network access** what their relays offer, and open each system for workspaces or repositories
+([the guide](../cloud/inner-systems.md)).
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.private_network --allow-org <slug> …`. It needs `specs.knowledge_relay` and
+  `specs.knowledge_connections` too. A relay that runs already says what its file offers at its next look, within five minutes, or as soon as it is
+  started again.
+- **When to take it away**: a workspace reached something in a customer's network that it should not, or the connections slow the service down
+  (`relay_tunnels_open`, `relay_tunnel_bytes_total`). `bun run admin flags kill cloud.private_network …`, or `--remove-allow-org <slug>` for one
+  organisation. To stop one relay only, whoever looks after it stops the program, or its Owner or Admin removes the connection. To stop one system,
+  an Owner or Admin closes it.
+- **What people see**: the card is gone from **Settings, Network access**. A command that asks for such a system prints "… cannot be reached: the way
+  into your network is turned off for now." Connections that are open are ended within 20 seconds with the same sentence. A relay is told
+  `feature_disabled` for its list, and tries again every five minutes.
+- **What keeps working**: documents, Git servers and Jira through the same relay, and everything that a workspace reaches on the public internet.
+- **Back on**: `--allow-org <slug>` again. What was opened for whom is as it was, and so is the record of who used what.
+
 ### specs.enabled
 
 - **When**: the Specs product is broken in a way that damages data, or under attack.

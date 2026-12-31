@@ -272,6 +272,28 @@ export const TABLE_FILES: Record<string, TableFile> = {
         and (${afterId(after, 'machine_id')}::uuid is null or (machine_id, user_id) > (${afterId(after, 'machine_id')}::uuid, ${afterId(after, 'user_id')}::uuid))
       order by machine_id, user_id limit ${limit}`,
   },
+  // MCH-12: the systems in the company's network, for whom each one is open, and who used which one how much
+  relay_systems: {
+    columns: ['id', 'org_id', 'relay_id', 'ref', 'place', 'kind', 'name', 'address', 'hosts', 'port', 'reads_only', 'is_limited', 'signs_in', 'problem', 'gone_at', 'open_for', 'opened_by', 'opened_at', 'version', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_relay_systems')<Row>`
+      select id, org_id, relay_id, ref, place, kind, name, address, hosts, port, reads_only, is_limited, signs_in, problem, gone_at, open_for, opened_by, opened_at, version, created_at
+      from relay_systems where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  relay_system_openings: {
+    columns: ['id', 'org_id', 'system_id', 'workspace_id', 'repository_id'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_relay_system_openings')<Row>`
+      select id, org_id, system_id, workspace_id, repository_id
+      from relay_system_openings where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  relay_system_uses: {
+    columns: ['id', 'org_id', 'system_id', 'system_name', 'relay_name', 'workspace_id', 'workspace_name', 'person', 'hour', 'connections', 'requests', 'refused', 'bytes_up', 'bytes_down', 'first_at', 'last_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_relay_system_uses')<Row>`
+      select id, org_id, system_id, system_name, relay_name, workspace_id, workspace_name, person, hour, connections, requests, refused, bytes_up, bytes_down, first_at, last_at
+      from relay_system_uses where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
   // TIM-4: what waits for a workspace or works in one; `resume` is the job that goes on with it, ids that the others name already
   workspace_line: {
     columns: ['id', 'org_id', 'workspace_id', 'project_id', 'kind', 'rank', 'subject', 'user_id', 'start_reason', 'actor_type', 'actor_id', 'state', 'blocked_by', 'asked_at', 'started_at', 'begun_at', 'ended_at', 'end_reason'],
@@ -786,6 +808,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     cowork_tasks: ['task_id'],
     cowork_task_starts: ['org_id', 'workspace_id', 'task_id', 'kind', 'made_by', 'made_at'],
     cowork_task_messages: ['org_id', 'workspace_id', 'task_id', 'again_of', 'received_at', 'in_name_of'],
+    // systems-used.json (MCH-12's part, relay/systems/privacy.ts): which systems in the company's network the person's programs used
+    relay_system_uses: ['org_id', 'system_name', 'workspace_name', 'person', 'first_at', 'last_at', 'connections', 'requests', 'bytes_up', 'bytes_down'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // test-comments.json, test-results.json, test-bugs.json and work-reasons.json (QAL-4's part, testing/privacy.ts): what the person wrote while they tested, and their reasons

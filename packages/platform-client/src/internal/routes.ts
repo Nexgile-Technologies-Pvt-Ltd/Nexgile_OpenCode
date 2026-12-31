@@ -27,6 +27,7 @@
  * POST /internal/v1/runner/person-git/pull  runner.personGitPull         the session token (PRQ-6)
  * POST /internal/v1/runner/spend            runner.spend                 the session token (CTL-1)
  * POST /internal/v1/runner/tasks            runner.tasks                 the session token (AUT-1)
+ * GET  /internal/v1/runner/systems          runner.systems               the session token (MCH-12)
  * POST /internal/v1/runner/run-films                           runner.runFilms.begin     the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/pictures/:place   runner.runFilms.picture   the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/parts/:partNumber runner.runFilms.part      the session token (CWK-5)
@@ -79,6 +80,7 @@ import { LIBRARY_SKILLS_ROUTE, RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE, RunnerLibrary
 import { RunnerSpendRequest, RunnerSpendResponse, SPEND_ROUTE } from './spend.ts'
 import { RunnerSpecsAccess, RunnerSpecsAccessRequest, SPECS_ACCESS_ROUTE } from './specs-access.ts'
 import { RUNNER_TASKS_ROUTE, RunnerTasksRequest, RunnerTasksResponse } from './task-starts.ts'
+import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
 export const RUNNER_AUTH_REFUSALS = ['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'] as const
@@ -334,6 +336,15 @@ export const RUNNER_ROUTES = {
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // MCH-12: the systems of the company's network that programs in the workspace reach (their connections: SYSTEMS_TUNNEL_PATH).
+  'runner.systems': defineRoute({
+    id: 'runner.systems',
+    method: 'GET',
+    path: `/internal/v1/runner/${SYSTEMS_ROUTE}`,
+    response: RunnerSystems,
+    auth: 'runner',
+    scope: 'none',
   }),
   // CWK-5: the film of how a cloud run's change was tried out (internal/run-films.ts).
   'runner.runFilms.begin': defineRoute({

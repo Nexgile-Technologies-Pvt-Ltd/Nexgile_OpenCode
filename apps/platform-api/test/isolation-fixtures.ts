@@ -5402,6 +5402,22 @@ function libraryWorkspaceFixture(): IsolationFixture {
   }
 }
 
+/** MCH-12: a system in A's network that a relay of A offers, and one hour of its use. */
+async function aNetworkSystem(ctx: TwoOrgContext) {
+  const { admin } = ctx.world.t
+  const c = await aDocumentConnection(ctx)
+  const [relay, id, workspace] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]
+  const [name, host] = [`A secret system ${++n}`, `a-secret-system-${n}.internal`]
+  await admin`insert into relays (id, org_id, connection_id) values (${relay}, ${A(ctx)}, ${c.id})`
+  await admin`
+    insert into relay_systems (id, org_id, relay_id, ref, place, kind, name, address, hosts, port, reads_only, is_limited, signs_in, digest)
+    values (${id}, ${A(ctx)}, ${relay}, ${`a-secret-${n}`}, 0, 'https', ${name}, ${`https://${host}`}, array[${host}], 443, true, false, false, ${'d'.repeat(43)})`
+  await admin`
+    insert into relay_system_uses (id, org_id, system_id, system_name, relay_name, workspace_id, workspace_name, hour, connections, first_at, last_at)
+    values (${crypto.randomUUID()}, ${A(ctx)}, ${id}, ${name}, 'A secret relay', ${workspace}, 'A secret workspace', date_trunc('hour', now()), 1, now(), now())`
+  return { id, ids: [c.id, id, name, host, workspace, 'A secret relay', 'A secret workspace'] }
+}
+
 const KNOWLEDGE_UPLOAD_BODY = { files: [{ name: 'added-by-b.md', contentType: 'text/markdown', sizeBytes: 5, sha256: createHash('sha256').update('hello').digest('hex') }] }
 
 export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
@@ -5670,6 +5686,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.gitCredentials': { exempt: "a runner's session token names its workspace and organisation; repository ids of another workspace are 403 (runner-control.integration.ts)" },
   'runner.protectorKey': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
   'runner.secrets': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
+  'runner.systems': { exempt: "a runner's session token names its workspace and organisation; takes no id (src/relay/systems/__tests__/systems.integration.ts: a workspace hears of its own organisation's systems alone)" },
   'runner.aiSettings': { exempt: "a runner's session token names its workspace and organisation; takes no id (ai-settings.integration.ts: another organisation's and another workspace's connections never reach it)" },
   'runner.librarySkills.list': { exempt: "a runner's session token names its workspace and organisation; takes no id (skills-library.integration.ts: a runner of another workspace gets that workspace's list, never this one's)" },
   'runner.librarySkills.bundle': { exempt: "a runner's session token names its workspace and organisation; a name and version outside its own list are 404 (skills-library.integration.ts)" },
@@ -5779,6 +5796,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'relay.file': {
     exempt: "signed with the key of one relay; another relay's order is a 404 and gets no bytes (src/relay/__tests__/relay.integration.ts)",
+  },
+  // MCH-12: which systems in the company's network it offers
+  'relay.systems': {
+    exempt: "signed with the key of one relay, whose organisation it is; takes no organisation id, and a request without a signature answers 401 (src/relay/systems/__tests__/systems.integration.ts)",
   },
   // RPO-9: what the relay asks and tells about requests to Git servers
   'relay.body': {
@@ -5934,6 +5955,26 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       const server = { ref: `a-secret-ref-${++n}`, name: `A secret Git server ${n}`, kind: 'gitlab', address: `https://a-secret-git-${n}.internal`, webhooks: false, list: 'a'.repeat(16), problem: null }
       await ctx.world.t.admin`insert into relays (id, org_id, connection_id, git_hosts) values (${crypto.randomUUID()}, ${A(ctx)}, ${c.id}, ${JSON.stringify([server])}::text::jsonb)`
       return { input: { params: { orgId: A(ctx) } }, ids: [c.id, server.ref, server.name, server.address] }
+    },
+  },
+  // MCH-12: the names and addresses of the systems in A's network, for whom each is open, and who used it
+  'network.systems.list': {
+    setup: async (ctx) => {
+      const s = await aNetworkSystem(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: {} }, ids: s.ids }
+    },
+  },
+  'network.systems.setAccess': {
+    setup: async (ctx) => {
+      const s = await aNetworkSystem(ctx)
+      const body = { openFor: 'all', version: 1 }
+      return { input: { params: { orgId: A(ctx), systemId: s.id }, body }, ids: s.ids, mixed: { params: { orgId: B(ctx), systemId: s.id }, body } }
+    },
+  },
+  'network.systems.uses': {
+    setup: async (ctx) => {
+      const s = await aNetworkSystem(ctx)
+      return { input: { params: { orgId: A(ctx), systemId: s.id }, query: {} }, ids: s.ids, mixed: { params: { orgId: B(ctx), systemId: s.id }, query: {} } }
     },
   },
   // PLT-06: B's people get 404 for A's organisation, and B's admin in B for A's connection, before any host is called

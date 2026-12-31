@@ -66,6 +66,7 @@ COPY packages/spec-editor/package.json packages/spec-editor/
 COPY packages/spec-model/package.json packages/spec-model/
 COPY packages/text-recognition/package.json packages/text-recognition/
 COPY packages/text-vectors/package.json packages/text-vectors/
+COPY packages/tunnel/package.json packages/tunnel/
 COPY packages/ui/package.json packages/ui/
 
 # Production dependencies of platform-api only: no devDependencies, no optional native packages, no lifecycle scripts.
@@ -221,6 +222,7 @@ COPY packages/spec-editor/src packages/spec-editor/src
 COPY packages/spec-model/src packages/spec-model/src
 COPY packages/text-recognition/src packages/text-recognition/src
 COPY packages/text-vectors/src packages/text-vectors/src
+COPY packages/tunnel/src packages/tunnel/src
 COPY packages/ui/src packages/ui/src
 COPY apps/platform-api/src apps/platform-api/src
 # STU-3: the guide of the package format, which Studio's assistant reads
@@ -234,6 +236,7 @@ COPY infra/abuse/blocklist.txt infra/abuse/blocklist.txt
 # (docker-egress-wiring.ts); the kubernetes provider (OPS-11 M2) reads both too, the profile for its pods' security
 # context and the gateway for each sandbox's egress gateway pod
 COPY infra/runner/security/profile.json infra/runner/security/seccomp-runner.json infra/runner/security/docker-egress.ts      infra/runner/security/fly-init.sh \
+     infra/runner/security/provider-hosts.json \
      infra/runner/security/
 COPY NOTICE /app/
 # OPS-14: the notices in /usr/share/doc/nexgile, then the Debian packages appended to the list (after the last step that

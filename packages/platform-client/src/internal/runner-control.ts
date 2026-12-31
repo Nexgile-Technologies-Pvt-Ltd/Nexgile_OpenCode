@@ -183,6 +183,8 @@ export const RunnerHeartbeatResponse = z.object({
   enabledFeatures: z.array(z.string().max(100)).max(50).optional(),
   /** CTL-1: budgets in money; absent while the organisation has none, and from platforms before them. */
   spend: RunnerSpendState.optional(),
+  /** MCH-12: of the systems in the company's network (systems.ts); the runner fetches the list again when it differs. Absent: there are none. */
+  systemsVersion: z.string().min(1).max(64).optional(),
 })
 export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
 
