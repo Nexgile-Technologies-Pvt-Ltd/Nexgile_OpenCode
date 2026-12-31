@@ -18260,6 +18260,10 @@ export interface ApiRoutes {
       held: number
       agents: number
       alsoAt: string | null
+      alsoAtServices: Array<{
+        kind: string
+        title: string
+      }>
       objectedAt: string | null
       next: string | null
       timeZone: string

@@ -148506,6 +148506,25 @@
                         "null"
                       ]
                     },
+                    "alsoAtServices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "title"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "objectedAt": {
                       "anyOf": [
                         {
@@ -148537,6 +148556,7 @@
                     "held",
                     "agents",
                     "alsoAt",
+                    "alsoAtServices",
                     "objectedAt",
                     "next",
                     "timeZone"

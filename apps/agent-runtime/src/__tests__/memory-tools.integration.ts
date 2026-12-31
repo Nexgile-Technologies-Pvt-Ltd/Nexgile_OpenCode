@@ -24,7 +24,7 @@ let ann: TestCaller
 let adam: TestCaller
 let eve: TestCaller
 
-const inFinance = (text: string): string => withFeatures('memory', 'settings', 'connections')(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n')
+const inFinance = (text: string): string => withFeatures('memory', 'settings', 'connections')(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n    memory: { people: { customer_id: email } }\n')
 const PARTS: NonNullable<Parameters<TestInstallation['start']>[0]>['parts'] = ({ memoryServices, areaSettingsPart }) => [areaSettingsPart, memoryServices]
 beforeAll(async () => {
   for (const one of [ledger, facts]) await one.service.open()
@@ -92,10 +92,15 @@ test('an administrator looks at the tools, joins them as proposed, and the memor
   expect(looked.body.tools[0]).toMatchObject({ name: 'add_memory', description: 'Stores one memory.', problem: null, fields: expect.arrayContaining([{ name: 'content', description: null, isRequired: true, kinds: ['string'], choices: null }, { name: 'infer', description: null, isRequired: false, kinds: ['boolean'], choices: null }]) })
   expect([ledger.kept.size, (await at()).service]).toEqual([0, null])
 
+  // whom an entry is about learns where it is, and that no other company has it
+  const mia = await addPerson(program, 'Mia', {}, { email: 'C-1' })
+  const mine = async () => (await call(program, mia, 'GET', '/api/v1/areas/finance/my-memory')).body
+  expect(await mine()).toMatchObject({ count: 2, alsoAt: null, alsoAtServices: [] })
   const answer = await connect(ledger, { join: looked.body.proposal })
   expect([answer.status, answer.body]).toEqual([200, { state: 'connected', foundAfterMs: null }])
   const { service } = await become('used')
   expect(service).toMatchObject({ title: hostOf(ledger), address: ledger.setting({ isDirect: true }).address, without: [], key: 'kept', isBroken: false, away: null, counts: { there: 2, waiting: 0 }, tried: { problem: null, lines: expect.any(Array) } })
+  expect(await mine()).toMatchObject({ count: 2, alsoAt: 'MCP server', alsoAtServices: [{ kind: 'mcp', title: 'MCP server' }] })
   // with what the trial has found out about the answers
   expect(service.join).toEqual(ledger.joined())
   expect(shown()).toEqual(['Has a dog.', 'Pays with an invoice.'])
