@@ -32,9 +32,14 @@ describe('what the pages of a run are called (WHL-3)', () => {
     }
   })
 
+  test('a name with a bar in it has none in its title, else a table or a link would end there', () => {
+    const f = (id: string, name: string) => ({ id, parentId: null, code: id.toUpperCase(), name })
+    expect([...pageTitles([f('a', 'Yes | no'), f('b', 'Yes / no'), f('c', '|Orders|')]).values()].sort()).toEqual(['/ Orders /', 'Yes / no', 'Yes / no (B)'])
+  })
+
   test('two features with one name: the one below another says whose it is', () => {
     const titles = pageTitles([feature('ord', 'Orders'), feature('s1', 'Settings', { parentId: 'ord' }), feature('set', 'settings '), feature('ret', 'Returns'), feature('s2', 'Settings', { parentId: 'ret' }), feature('s3', 'SETTINGS', { parentId: 'ret' })])
-    expect(Object.fromEntries(titles)).toEqual({ ord: 'Orders', ret: 'Returns', s1: 'Settings (Orders)', set: 'settings ', s2: 'Settings (Returns)', s3: 'SETTINGS (S3)' })
+    expect(Object.fromEntries(titles)).toEqual({ ord: 'Orders', ret: 'Returns', s1: 'Settings (Orders)', set: 'settings', s2: 'Settings (Returns)', s3: 'SETTINGS (S3)' })
   })
 
   const own: OwnPage[] = [
@@ -75,11 +80,18 @@ describe('the links between the pages of a run (WHL-3)', () => {
   const find = pageFinder([
     { title: 'Returns', name: 'returns', address: `${base}/features/returns` },
     { title: 'Lists [A] and B', name: 'lists', address: `${base}/features/lists` },
+    { title: 'Yes | no', name: 'yes-no', address: `${base}/features/yes-no` },
   ])
 
   test('a page in double brackets becomes a link, by its title or its name', () => {
     expect(withPageLinks('See [[Returns]], [[returns|what comes back]] and [[RETURNS]].', find)).toBe(`See [Returns](${base}/features/returns), [what comes back](${base}/features/returns) and [Returns](${base}/features/returns).`)
     expect(withPageLinks('[[lists]]', find)).toBe(`[Lists \\[A\\] and B](${base}/features/lists)`)
+  })
+
+  test('a title with brackets or a line of its own', () => {
+    const link = `[Lists \\[A\\] and B](${base}/features/lists)`
+    expect(withPageLinks('See [[Lists [A] and B]], [[Lists [A] and B|all]] and [[Yes | no]].', find)).toBe(`See ${link}, [all](${base}/features/lists) and [Yes | no](${base}/features/yes-no).`)
+    expect(withPageLinks('[[Gone [x]]] and x[[1]][2]', find)).toBe('Gone [x] and x1[2]')
   })
 
   test('what is no page stays as words', () => {
@@ -93,20 +105,22 @@ describe('the links between the pages of a run (WHL-3)', () => {
   })
 
   test('a link to a page that never came is plain words, and every other link stays', () => {
-    const there = new Set([`${base}/features/returns`])
+    // the addresses hold the origin of the web app, and its pages are looked up by their path: the app may have moved since
+    const project = new URL(base).pathname
+    const there = new Set([`${project}/features/returns`])
     const text = [
       `[Returns](${base}/features/returns), [Stock \\[A\\] \`x\`](${base}/features/stock) and [its design](${base}/design/stock-design#part)`,
       `[Returns](${base}/features/returns?tab=1#REQ-RET-001) [plan](${base}/s/plan/tasks) [out](https://example.test/features/stock)`,
       `\`[Stock](${base}/features/stock)\``,
     ].join('\n')
-    expect(withoutLostLinks(text, base, (a) => there.has(a))).toBe(
+    expect(withoutLostLinks(text, project, (path) => there.has(path))).toBe(
       [
         `[Returns](${base}/features/returns), Stock [A] \`x\` and its design`,
         `[Returns](${base}/features/returns?tab=1#REQ-RET-001) [plan](${base}/s/plan/tasks) [out](https://example.test/features/stock)`,
         `\`[Stock](${base}/features/stock)\``,
       ].join('\n'),
     )
-    expect(withoutLostLinks('nothing', base, () => false)).toBe('nothing')
+    expect(withoutLostLinks('nothing', project, () => false)).toBe('nothing')
   })
 
   test('a long text of brackets takes no time', () => {

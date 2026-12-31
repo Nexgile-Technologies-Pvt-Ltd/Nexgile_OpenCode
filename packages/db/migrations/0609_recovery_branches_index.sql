@@ -1,5 +1,5 @@
 -- migrate: no-transaction
--- WHL-3 (#2246): the names of 0606, each once in its run, and one page and one design of each feature. Built while runs go on; a build that
+-- WHL-3 (#2246): the names of 0608, each once in its run, and one page and one design of each feature. Built while runs go on; a build that
 -- failed leaves an index that is not valid, so it goes first.
 drop index concurrently if exists recovery_features_page_key;
 create unique index concurrently recovery_features_page_key on recovery_features (org_id, run_id, page_name) where page_name is not null;

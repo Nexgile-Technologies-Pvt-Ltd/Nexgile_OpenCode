@@ -4,7 +4,7 @@
 -- recovery_features.page_name: what the page of the feature is called, settled before any branch writes, so that no two branches take one name
 -- and a page can link to one that is not written yet; its design is `<page_name>-design`. Null: nobody writes it, or it has a page already.
 --
--- recovery_documents.feature_id: the feature of the tree that the page is of. Each has one page and one design (0607). Null: a run without a
+-- recovery_documents.feature_id: the feature of the tree that the page is of. Each has one page and one design (0609). Null: a run without a
 -- tree, or one from before this.
 --
 -- recovery_areas.max_cost_usd: what the whole branch may cost, when a person said so. Null: the budget of the run is its limit.

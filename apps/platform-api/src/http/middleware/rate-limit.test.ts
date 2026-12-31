@@ -3,7 +3,8 @@ import { defineRoute } from '@nexgile/platform-client'
 import { z } from 'zod'
 import { buildTestApp } from '../../../test/helpers/test-app.ts'
 import { publicHandler } from '../../../test/helpers/routes.ts'
-import { MemoryRateLimitStore, rateLimitSubject, scaledRateLimitStore } from './rate-limit.ts'
+import type { Principal } from '../context.ts'
+import { MemoryRateLimitStore, rateLimitMiddleware, rateLimitSubject, scaledRateLimitStore, type RateLimitRule } from './rate-limit.ts'
 
 const limited = defineRoute({ id: 'things.limited', method: 'GET', path: '/api/v1/limited', response: z.strictObject({ ok: z.boolean() }), auth: 'public', scope: 'none' })
 
@@ -68,6 +69,20 @@ describe('rate limits', () => {
       expect([res.status, res.headers.get('ratelimit-limit'), res.headers.get('ratelimit-remaining')]).toEqual([200, '3', String(3 - i)])
     }
     expect((await t.request('/api/v1/limited', { socketIp: '4.4.4.4' })).status).toBe(429)
+  })
+
+  test("two rules for different callers count apart: the product's own agents ('agents') and everybody else ('apps')", async () => {
+    const store = new MemoryRateLimitStore({ cleanupIntervalMs: 0 })
+    const rules: RateLimitRule[] = [{ key: 'user', limit: 1, windowSeconds: 60, callers: 'apps' }, { key: 'user', limit: 2, windowSeconds: 60, callers: 'agents' }]
+    const run = async (principal: Partial<Principal>) => {
+      const held: Record<string, unknown> = { principal, clientIp: '4.4.4.4', log: { warn: () => {} } }
+      const c = { get: (k: string) => held[k], res: new Response() }
+      return rateLimitMiddleware(limited, rules, store, { inc: () => {} } as never)(c as never, async () => {}).then(() => c.res.headers.get('ratelimit-limit'), (e: { code: string }) => e.code)
+    }
+    const agent = { kind: 'oauth' as const, userId: 'u1', clientId: 'nexgile-specs-agent' }
+    expect([await run(agent), await run(agent), await run(agent)]).toEqual(['2', '2', 'rate_limited'])
+    for (const other of [{ ...agent, clientId: 'another-app' }, { kind: 'user' as const, userId: 'u2' }]) expect([await run(other), await run(other)]).toEqual(['1', 'rate_limited'])
+    expect(await run({ ...agent, userId: 'u3' })).toBe('2')
   })
 
   test('a limit of 1 allows exactly one request', async () => {

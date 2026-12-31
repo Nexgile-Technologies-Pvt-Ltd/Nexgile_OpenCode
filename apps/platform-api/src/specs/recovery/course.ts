@@ -101,8 +101,9 @@ export function branchesAtOnce(o: { plan: number | null; own: number | null }): 
 
 // ---- what an answer may cost ----
 
-/** An answer learns that its money is over after a step that cost some more. So this part of the budget is given to none, and the run stays below it. */
+/** An answer learns that its money is over after a step that cost some more. So this part of the budget, and of a day's money, is given to none, and the run stays below it. */
 const KEPT_BACK = 0.03
+export const keptBack = (limitUsd: number): number => limitUsd * KEPT_BACK
 /** What an answer needs at least, before a page of the run says what one costs. */
 const LEAST_USD = 0.1
 
@@ -114,7 +115,7 @@ export interface MoneyLeft {
   spentUsd: number
   /** What the answers that work now may cost. */
   reservedUsd: number
-  /** What the organisation's long runs may still cost today, without what works now. */
+  /** What the organisation's long runs may still cost today, without what works now and what is kept back. */
   dayLeftUsd: number
   /** What a page of this run cost until now; null: there is none yet. */
   pageUsd: number | null
@@ -126,7 +127,7 @@ export function leastOf(pageUsd: number | null, mostUsd: number): number {
 }
 
 /** What is left of the budget for answers that begin now. */
-export const budgetLeft = (m: Pick<MoneyLeft, 'budgetUsd' | 'spentUsd' | 'reservedUsd'>): number => usd(m.budgetUsd * (1 - KEPT_BACK) - m.spentUsd - m.reservedUsd)
+export const budgetLeft = (m: Pick<MoneyLeft, 'budgetUsd' | 'spentUsd' | 'reservedUsd'>): number => usd(m.budgetUsd - keptBack(m.budgetUsd) - m.spentUsd - m.reservedUsd)
 
 /**
  * What the next answer may cost: its part of what is left, when `starting` of them begin now; at most `mostUsd` (the limit of an answer, and of

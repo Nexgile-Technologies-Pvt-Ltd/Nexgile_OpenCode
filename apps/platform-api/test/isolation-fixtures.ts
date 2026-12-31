@@ -1880,13 +1880,20 @@ function recoveryPageFixture(): IsolationFixture {
       const params = made.input.params as { orgId: string; projectId: string; messageId: string; proposalId: string }
       const owner = ctx.members.A.owner.userId
       const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
-      const run = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => createRecoveryRun(ctx.world.t.db, tx, sctx, { userId: owner, source: 'person' }, { enabled: true, mayCheck: true, mayPlan: true, treeOn: false, maySetBudget: true }, params.projectId, { budgetUsd: 7 }), { userId: owner })
       const [featureId, areaId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const run = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const run = await createRecoveryRun(ctx.world.t.db, tx, sctx, { userId: owner, source: 'person' }, { enabled: true, mayCheck: true, mayPlan: true, treeOn: false, maySetBudget: true }, params.projectId, { budgetUsd: 7 })
+          await insertRecoveryAreas(tx, run, [{ id: areaId, position: 1, name: 'A secret branch', repositoryId: null, repositoryName: 'a-secret/repository', paths: [{ path: 'a-secret-folder/', files: 1 }], files: 1, state: 'waiting', reason: null, commitSha: null, branch: { features: [featureId], neighbours: [], others: [] } }], new Date(sctx.now()))
+          return run
+        },
+        { userId: owner },
+      )
       const sql = ctx.world.t.admin
       await sql`update recovery_runs set tree_version = 1, state = 'running', started_at = now() where id = ${run.id}`
-      await sql`insert into recovery_areas (id, org_id, run_id, position, name, files, state, branch) values (${areaId}, ${ctx.orgA.id}, ${run.id}, 1, 'A secret branch', 0, 'done', ${{ features: [featureId], neighbours: [], others: 0 }})`
       await sql`insert into recovery_documents (id, org_id, run_id, area_id, kind, name, title, title_key, message_id, proposal_id, created_at)
-        values (${Bun.randomUUIDv7()}, ${ctx.orgA.id}, ${run.id}, ${areaId}, 'feature', 'a-secret-page', 'A secret page', ${'a'.repeat(64)}, ${params.messageId}, 'p2', now())`
+        values (${Bun.randomUUIDv7()}, ${ctx.orgA.id}, ${run.id}, ${areaId}, 'feature', 'a-secret-page', 'A secret page', 'a secret page', ${params.messageId}, 'p2', now())`
       const input = { params: { ...params, runId: run.id } }
       return { input, ids: [...made.ids, run.id, areaId, 'A secret branch', 'A secret page'], mixed: underB(ctx, input) }
     },

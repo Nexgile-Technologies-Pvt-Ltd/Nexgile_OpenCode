@@ -269,7 +269,11 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
       // The token is the person's and every tool checks the person's role through SPC-01's authorizeSpecs. A personal
       // API token (HND-04) is its owner's; a service token never gets here (auth.ts).
       authz: async (ctx) => (ctx.principal.kind === 'oauth' || (ctx.principal.kind === 'api_token' && ctx.principal.tokenKind === 'personal') ? 'allow' : 'deny'),
-      rateLimit: { key: 'user', limit: deps.config.mcp.callsPerHourPerUser, windowSeconds: 3600 },
+      // WHL-3: the product's own agents count apart, so that six helpers that write at once neither stop each other nor the person's own apps
+      rateLimit: [
+        { key: 'user', limit: deps.config.mcp.callsPerHourPerUser, windowSeconds: 3600, callers: 'apps' },
+        { key: 'user', limit: deps.config.mcp.agentCallsPerHourPerUser, windowSeconds: 3600, callers: 'agents' },
+      ],
       audit: { none: 'the request changes nothing itself; each tool records what it changes through the SPC services and the tool call (HND-01 step 6)' },
       async handle(ctx, { bodyStream }) {
         const { principal, tokenClient } = await callerOf(ctx)

@@ -297,6 +297,7 @@ import { APART_MAX, COMPARED_TOGETHER, ONE_SIDED, REPAIR_ROUNDS } from '../../ap
 import { AREA_TIMEOUT_MS, MAP_MAX_USD, MAP_TIMEOUT_MS, MAP_TRIES, ROUNDS_PER_TRY } from '../../apps/platform-api/src/specs/recovery/work.ts'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
+import type { RateLimitRule } from '../../apps/platform-api/src/http/middleware/rate-limit.ts'
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
 import { BURST_FACTOR, USER_MESSAGES_PER_SECOND } from '../../apps/platform-api/src/modules/gateway/limits.ts'
 import { OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE } from '../../apps/platform-api/src/modules/oauth/auth.ts'
@@ -890,6 +891,13 @@ export function duration(seconds: number): string {
   return `${num(seconds)} s`
 }
 
+/** Whose requests a rule counts, when not everybody's. */
+const CALLER_NAMES: Record<NonNullable<RateLimitRule['callers']>, string> = {
+  session: 'signed in (not a token)',
+  apps: "without the product's own agents",
+  agents: "only the product's own agents",
+}
+
 const KEY_NAMES: Record<CountedKey, string> = {
   ip: 'IP address',
   user: 'person',
@@ -929,7 +937,7 @@ function routeArea(routes: readonly RouteLimits[]): LimitArea {
     for (const rule of r.rules) {
       limits.push({
         what,
-        key: rule.callers === 'session' ? `${KEY_NAMES[rule.key]}, signed in (not a token)` : KEY_NAMES[rule.key],
+        key: rule.callers ? `${KEY_NAMES[rule.key]}, ${CALLER_NAMES[rule.callers]}` : KEY_NAMES[rule.key],
         limit: num(rule.limit),
         window: duration(rule.windowSeconds),
         over: r.countedBy === 'gateway' ? `${RATE_LIMITED}, before the upgrade` : RATE_LIMITED,
@@ -1790,6 +1798,7 @@ function mcpRows(c: PlatformConfig): Limit[] {
   const row = (what: string, key: string, value: number, variable: string): Limit => ({ what, key, limit: withVariable(num(value), variable), window: '1 hour', over: RATE_LIMITED, owner: 'HND-01', variables: [variable] })
   return [
     row('MCP requests (`POST /mcp`), every app together', 'person', m.callsPerHourPerUser, 'MCP_CALLS_PER_HOUR_PER_USER'),
+    row("MCP requests of the product's own agents that work for one person (Ask the agent, the helpers of a run), all answers together", 'person', m.agentCallsPerHourPerUser, 'MCP_AGENT_CALLS_PER_HOUR_PER_USER'),
     row('MCP tool calls of one app', 'OAuth grant', m.callsPerHourPerGrant, 'MCP_CALLS_PER_HOUR_PER_GRANT'),
     row("MCP tool calls that change something (status, links, comments, suggestions) of one app; an Ask the agent answer's are bounded by its own limits instead (AGT-2.3)", 'OAuth grant', m.writesPerHourPerGrant, 'MCP_WRITES_PER_HOUR_PER_GRANT'),
     {

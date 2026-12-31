@@ -319,7 +319,7 @@ export async function claimDocument(
     const rows = await tx.named('specs.recovery.document_taken')<DocumentRow>`
       select ${DOCUMENT(tx)} from recovery_documents
       where org_id = ${tx.orgId} and run_id = ${doc.runId} and (name = ${doc.name} or (kind = ${doc.kind} and title_key = ${key}))
-        and not (kind = ${doc.kind} and name = ${doc.name} and (area_id = ${doc.areaId} or feature_id = ${doc.featureId ?? null}::uuid))
+        and not (kind = ${doc.kind} and name = ${doc.name} and (area_id = ${doc.areaId} or coalesce(feature_id = ${doc.featureId ?? null}::uuid, false)))
       order by name = ${doc.name} desc limit 1`
     return rows[0]
   }

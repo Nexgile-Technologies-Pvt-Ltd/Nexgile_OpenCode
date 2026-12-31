@@ -57,7 +57,7 @@ import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, S
 import { workReading, type ReadingEnv } from './reading.ts'
 import { COMPARISONS_MOST, textsToCompare } from './compare.ts'
 import { branchesNow, moneyOf, mostOf, pageUsd, readyBranches, settleBranch, type BranchEnv } from './branch-work.ts'
-import { budgetLeft, leastOf, shareOf } from './course.ts'
+import { budgetLeft, keptBack, leastOf, shareOf } from './course.ts'
 import { isAnythingLeft, leftToRead } from './source-state.ts'
 import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
 import { MAP_CHAT_TITLE, MAP_TEXT, mapAnswerOf } from './run-map.ts'
@@ -340,7 +340,9 @@ async function settle(tx: OrgTx, run: RunRow, job: JobRow, message: Ended, at: D
       next.mapState = 'answered'
     } else if (map?.state === 'found') error = 'no_answer'
   } else if (area && run.treeVersion > 0) {
-    const end = await settleBranch(tx, run, area, job, { error, calledOff, cannotSee: message?.toolsUnreachable ?? false, questions: message?.questions?.length ?? 0, costUsd }, at)
+    // the runner takes an answer also while the model refuses every call
+    const answered = message !== null && (costUsd > 0 || message.text !== '' || message.stepCount > 0 || (message.toolCalls ?? 0) > 0)
+    const end = await settleBranch(tx, run, area, job, { error, calledOff, answered, cannotSee: message?.toolsUnreachable ?? false, questions: message?.questions?.length ?? 0, costUsd }, at)
     ;({ error, goesOn } = end)
     next.failures = end.failures
     await writeArea(tx, { ...end.area, costUsd: usd(end.area.costUsd) }, at)
@@ -448,8 +450,8 @@ async function agentOf(env: Pick<RecoveryWorkEnv, 'chat' | 'flagEnabled'>, tx: O
  * An answer of a tree takes what is left, so there is room for it as long as it can bring something.
  */
 async function dayHasRoom(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow, at: Date): Promise<{ room: boolean; later: boolean; limitUsd: number }> {
-  const { leftUsd, areaUsd, reservedUsd } = await dayLimitOf(env, tx, run, at)
-  if (run.treeVersion > 0) return { room: usd(leftUsd - reservedUsd) >= leastOf(null, areaUsd), later: leftUsd >= areaUsd, limitUsd: areaUsd }
+  const { limitUsd, leftUsd, areaUsd, reservedUsd } = await dayLimitOf(env, tx, run, at)
+  if (run.treeVersion > 0) return { room: usd(leftUsd - keptBack(limitUsd) - reservedUsd) >= leastOf(null, areaUsd), later: leftUsd >= areaUsd, limitUsd: areaUsd }
   return { room: usd(leftUsd - reservedUsd) >= areaUsd, later: leftUsd >= areaUsd, limitUsd: areaUsd }
 }
 

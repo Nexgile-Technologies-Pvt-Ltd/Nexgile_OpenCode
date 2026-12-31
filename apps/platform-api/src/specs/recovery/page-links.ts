@@ -45,14 +45,16 @@ function outsideCode(markdown: string, pattern: RegExp, change: (found: string) 
 const escapeText = (text: string): string => text.replace(/[\\[\]]/g, '\\$&')
 const linkTo = (words: string, page: LinkedPage): string => `[${escapeText(words)}](${page.address})`
 
-/** `[[Title]]` or `[[Title|other words]]`; a reference to code (`#[[file:…]]`) is none. */
-const NAMED = /(?<!#)\[\[[^[\]\n]{1,600}\]\]/g
+/** `[[Title]]` or `[[Title|other words]]`, also of a title with brackets of its own (`[[Orders [old]]]`); a reference to code (`#[[file:…]]`) is none. */
+const NAMED = /(?<!#)\[\[(?:[^[\]\n]|\[[^[\]\n]{0,200}\]){1,600}\]\]/g
 
 /** The text with a link in place of each page that it names. `find`: a page by its title or its name; null: there is none, and the words stay. */
 export function withPageLinks(markdown: string, find: (named: string) => LinkedPage | null): string {
   if (!markdown.includes('[[')) return markdown
   return outsideCode(markdown, NAMED, (found) => {
-    const [named, ...words] = found.slice(2, -2).split('|')
+    const whole = found.slice(2, -2)
+    // a title may have such a line in it
+    const [named, ...words] = find(whole.trim()) ? [whole] : whole.split('|')
     const page = find(named!.trim())
     const said = words.join('|').trim() || (page?.title ?? named!.trim())
     return page ? linkTo(said, page) : said

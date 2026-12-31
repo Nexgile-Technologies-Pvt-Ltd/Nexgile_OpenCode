@@ -39,8 +39,12 @@ export function newPageNames(features: readonly NamedFeature[], taken: ReadonlyS
   return out
 }
 
+/** A name with a `|` in it would end early in a table, in a link (`[[Title|other words]]`) and in the lists of a prompt. */
+const withoutBars = (name: string): string => name.replace(/\s*\|\s*/g, ' / ').trim()
+
 /** The title of each page: the name of its feature. Where two features have one name, the one below another says whose it is, since a title stands once in a run. */
-export function pageTitles(features: readonly NamedFeature[]): Map<string, string> {
+export function pageTitles(tree: readonly NamedFeature[]): Map<string, string> {
+  const features = tree.map((f) => ({ ...f, name: withoutBars(f.name) }))
   const byId = new Map(features.map((f) => [f.id, f]))
   const out = new Map<string, string>()
   const used = new Set<string>()

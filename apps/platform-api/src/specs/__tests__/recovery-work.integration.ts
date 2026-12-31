@@ -121,6 +121,13 @@ let refuse: (place: string) => Error | null = () => null
 const noMerge: Act = { text: 'No such pair.\n\n```json\n{ "merges": [] }\n```', costUsd: 0.1 }
 const titleOf = (place: string) => `Feature of ${place.replace(/[^a-z0-9]+/gi, ' ').trim() || 'everything'}`
 /** An area: one feature and its design. */
+/** A branch: what is left of its pages, as its lines say it (WHL-3). */
+const branch: Script = (t) => ({
+  docs: [...t.req.prompt.matchAll(/^\d+\. (Doing [A-Z0-9-]+)\n {3}To write: (.*)$/gm)].flatMap(([, title, left]): Doc[] => [
+    ...(/\bits page(?! is there)/.test(left!) ? [{ title: title! }] : []),
+    ...(/\bits design(?! is there)/.test(left!) ? [{ title: `Design of ${title}`, type: 'system_design' as const }] : []),
+  ]),
+})
 const usual: Script = (t) => (t.place === 'merge' ? noMerge : { docs: [{ title: titleOf(t.place) }, { title: `Design of ${titleOf(t.place)}`, type: 'system_design' }] })
 let script: Script = usual
 
@@ -149,8 +156,10 @@ function sendHandler(args: unknown[]): unknown {
   const refused = refuse(place)
   if (refused) throw refused
   const working = turns.filter((t) => !t.ended)
-  if (working.length >= RECOVERY_LIMITS.areasAtOnce) problems.push('more than two answers at once')
-  if (working.some((t) => t.req.reads?.repository === req.reads?.repository && t.req.chatId !== req.chatId && t.place !== 'merge' && place !== 'merge')) problems.push(`two answers in ${req.reads?.repository}`)
+  // WHL-3: the branches of a tree write side by side, also in one repository
+  const isBranch = req.prompt.includes('<untrusted_features>')
+  if (working.length >= (isBranch ? RECOVERY_LIMITS.branchesAtOnce : RECOVERY_LIMITS.areasAtOnce)) problems.push('too many answers at once')
+  if (!isBranch && working.some((t) => t.req.reads?.repository === req.reads?.repository && t.req.chatId !== req.chatId && t.place !== 'merge' && place !== 'merge')) problems.push(`two answers in ${req.reads?.repository}`)
   if (!req.reads) problems.push('an answer without its places')
   let seq = 0
   const t: AgentTurn = {
@@ -477,10 +486,7 @@ describe('the branches of a tree (WHL-1)', () => {
       [2, 'Doing ORD', names.alpha, 70, [{ path: 'src/orders/', files: 70 }]],
       [3, 'Doing OLD-NEW', names.beta, 55, [{ path: 'app/', files: 55 }]],
     ])
-    script = (t) => {
-      const own = [...t.req.prompt.matchAll(/^\d+\. (Doing [A-Z-]+)$/gm)].map((m) => m[1]!)
-      return { docs: own.flatMap((title): Doc[] => [{ title }, { title: `Design of ${title}`, type: 'system_design' }]) }
-    }
+    script = branch
     await pass(ids, 60, isOver(ids))
     expect(problems).toEqual([])
     expect(await run(ids)).toMatchObject({ state: 'done', way: 'tree', areas: { done: 3, failed: 0 }, merges: [] })
@@ -489,7 +495,7 @@ describe('the branches of a tree (WHL-1)', () => {
 
     const [first] = turns.filter((t) => t.req.prompt.includes('1. Doing CAT\n'))
     expect(first!.req.reads).toEqual({ repository: names.alpha, places: ['/'] })
-    expect(first!.req.prompt).toContain('2. Doing CAT-REV\n   What a person does with it: People do CAT-REV.\n   Under: Doing CAT\n   Its code: src/reviews/ (30 files)')
+    expect(first!.req.prompt).toContain('2. Doing CAT-REV\n   To write: its page and its design\n   The ids of its rules: REQ-CAT-REV-001, REQ-CAT-REV-002 and so on\n   What a person does with it: People do CAT-REV.\n   Under: Doing CAT\n   Its code: src/reviews/ (30 files)')
     expect(/<untrusted_neighbours>([\s\S]*?)<\/untrusted_neighbours>/.exec(first!.req.prompt)![1]!.trim().split('\n')).toEqual(['- Doing ORD | People do ORD.', '- Doing OLD-NEW | People do OLD-NEW.'])
     expect(turns.find((t) => t.req.prompt.includes('1. Doing ORD\n'))!.req.prompt).toContain('src/mail.ts (another feature describes it: read it only)')
     // what a person left out is nowhere
@@ -521,7 +527,7 @@ describe('the branches of a tree (WHL-1)', () => {
     const [first] = await inOrg((tx) => readAreas(tx, ids.runId))
     const codes = (list: readonly string[]) => list.map((id) => tree.features.find((f) => f.id === id)!.code)
     expect([first!.name, codes(first!.branch!.features), codes(first!.branch!.neighbours)]).toEqual(['Doing CAT', ['CAT', 'CAT-B'], ['CAT-A', 'ORD']])
-    script = (t) => ({ docs: [...t.req.prompt.matchAll(/^\d+\. (Doing [A-Z-]+)$/gm)].map((m) => ({ title: m[1]! })) })
+    script = branch
     await pass(ids, 30, isOver(ids))
     expect(await run(ids)).toMatchObject({ state: 'paused', pause: 'part', areas: { done: 1 } })
     ok(await approve(ids))
@@ -539,10 +545,10 @@ describe('the branches of a tree (WHL-1)', () => {
 
     const ids = await withTree([{ code: 'CAT', hasPage: true, parts: [{ code: 'CAT-REV' }] }])
     ok(await approve(ids))
-    script = (t) => ({ docs: [...t.req.prompt.matchAll(/^\d+\. (Doing [A-Z-]+)$/gm)].map((m) => ({ title: m[1]! })) })
+    script = branch
     await pass(ids, 30, isOver(ids))
     const [turn] = turns.filter((t) => t.req.prompt.includes('1. Doing CAT-REV\n'))
-    expect(turn!.req.prompt).toContain('- Doing CAT | its page is there: doing-cat | People do CAT.')
+    expect(turn!.req.prompt).toContain('- Doing CAT | its page is there | People do CAT.')
     expect((await documents(ids)).filter((d) => d.kind === 'feature').map((d) => d.title)).toEqual(['Doing CAT-REV'])
   })
 })

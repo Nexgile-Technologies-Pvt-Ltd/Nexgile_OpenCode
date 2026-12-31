@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { afterAnswer, branchesAtOnce, budgetLeft, leastOf, pagesLeft, pagesOfBranch, shareOf, type AnswerEnd, type MoneyLeft } from '../course.ts'
+import { afterAnswer, branchesAtOnce, budgetLeft, isBranchSpent, keptBack, leastOf, pagesLeft, pagesOfBranch, shareOf, type AnswerEnd, type MoneyLeft } from '../course.ts'
 
 describe('what a branch has to write (WHL-3)', () => {
   test('a page and a design for each feature, in the order of the branch', () => {
@@ -51,7 +51,6 @@ describe('what comes after an answer (WHL-3)', () => {
 
   test('a server that was started again says nothing at all', () => {
     expect(after({ error: 'lost', tries: 1 })).toEqual({ state: 'waiting', tries: 1, lastError: 'lost', goesOn: false, isFailure: false })
-    expect(after({ error: 'canceled', tries: 1 })).toMatchObject({ state: 'waiting', tries: 1, isFailure: false })
   })
 })
 
@@ -91,6 +90,15 @@ describe('what an answer may cost (WHL-3)', () => {
       expect(reservedUsd).toBeLessThanOrEqual(budgetUsd * 0.97 + 1e-5)
       expect(began).toBeGreaterThanOrEqual(Math.min(6, Math.floor((budgetUsd * 0.97) / 0.1)))
     }
+  })
+
+  test('three percent of a limit are kept back, since an answer ends after the step that passed its money', () => {
+    expect([keptBack(100), keptBack(1)]).toEqual([3, 0.03])
+  })
+
+  test('a branch with a limit of its own is spent when less is left than any answer needs; one without a limit never is', () => {
+    const spent = (maxCostUsd: number | null, costUsd: number) => isBranchSpent({ maxCostUsd, costUsd })
+    expect([spent(null, 1_000), spent(1, 0), spent(1, 0.95), spent(1, 0.96), spent(1, 1.2)]).toEqual([false, false, false, true, true])
   })
 
   test('with less than a page costs nothing begins', () => {

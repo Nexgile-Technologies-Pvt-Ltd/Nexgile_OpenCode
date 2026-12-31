@@ -3,6 +3,7 @@
  * either the request answers 429 with `Retry-After` and no tool runs. A batch counts each message.
  */
 import { describe, expect, test } from 'bun:test'
+import { testConfig } from '../../config.ts'
 import { MemoryRateLimitStore } from '../../http/middleware/rate-limit.ts'
 import { mcpTokenPrincipal } from '../actor.ts'
 import { chargeGrant, chargeOf, limitKeyOf } from '../limits.ts'
@@ -81,5 +82,17 @@ describe('POST /mcp past the grant limits', () => {
     const batch = await s.request({ body: [call('add_comment'), call('suggest_spec_change', 2)] })
     expect(batch.status).toBe(429)
     expect(s.logs().some((l) => l.event === 'rate_limited' && l.reason === 'grant_writes')).toBe(true)
+  })
+
+  test("the product's own agents (WHL-3: up to six write at once) have a limit of their own for the person, and use up nothing of the person's apps", async () => {
+    const mcp = { callsPerHourPerUser: 2, agentCallsPerHourPerUser: 4 }
+    const app = await setup({ mcp })
+    for (const status of [200, 200, 429]) expect((await app.request({ body: call('whoami') })).status).toBe(status)
+    const agent = await setup({ mcp, clientId: SPECS_AGENT_CLIENT_ID, scopes: ['specs:read'] })
+    for (const status of [200, 200, 200, 200, 429]) expect((await agent.request({ body: call('whoami') })).status).toBe(status)
+    expect(agent.logs().some((l) => l.event === 'rate_limited' && l.reason === 'user')).toBe(true)
+    // both by default: 12,000 beside 1,200
+    const byDefault = testConfig().mcp
+    expect([byDefault.callsPerHourPerUser, byDefault.agentCallsPerHourPerUser]).toEqual([1200, 12_000])
   })
 })

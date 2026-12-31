@@ -759,7 +759,7 @@ async function asBranchPage(deps: McpToolDeps, ctx: McpToolContext, place: TurnP
   if (!turn.recovery || !branch?.branch || given.change || (kind !== 'feature' && kind !== 'system_design')) return { input: given }
   const run = { id: turn.recovery.runId, projectId }
   return inOrg(deps, ctx, org, 'propose_document', async (tx) => {
-    const page = await settledPage(tx, run, branch, { kind, title: given.title, name: given.name })
+    const page = await settledPage(tx, run, branch, { kind, title: given.title, name: given.name, messageId: turn.messageId })
     if ('refused' in page) throw new McpToolFailure('invalid_input', page.refused)
     const { parent: _, ...input } = given
     const markdown = withPageLinks(given.markdown, await findPages(tx, run, issuerOf(deps.app.config.publicUrl)))

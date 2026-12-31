@@ -26,6 +26,8 @@ export interface TreePage {
   parentId: string | null
   code: string
   title: string
+  /** Its title in the tree: another one when somebody wrote its page by hand meanwhile. */
+  called: string
   /** Of the page that is there, or that a branch writes; null: it is not approved yet. */
   name: string | null
   /** The page that the project has of it, from before the run or written by hand since; no page of this run. */
@@ -90,7 +92,7 @@ export async function treePages(tx: OrgTx, run: RunRef): Promise<TreePage[]> {
     const settled = f.approvedAt === null ? null : (names.get(f.id) ?? null)
     // what somebody wrote by hand meanwhile is the page of its feature: no branch writes a second one
     const own = f.documentId === null ? (byTitle.get(titleKey(title)) ?? (settled === null ? undefined : byName.get(settled))) : byId.get(f.documentId)
-    return { id: f.id, parentId: f.parentId, code: f.code, title: own?.title ?? title, name: own?.name ?? settled, documentId: own?.id ?? f.documentId, hasDesign: settled !== null && others.has(designNameOf(settled)) }
+    return { id: f.id, parentId: f.parentId, code: f.code, title: own?.title ?? title, called: title, name: own?.name ?? settled, documentId: own?.id ?? f.documentId, hasDesign: settled !== null && others.has(designNameOf(settled)) }
   })
 }
 
@@ -118,6 +120,25 @@ export async function writtenPages(tx: OrgTx, runId: string, features?: readonly
     const missing = page ? titlesLeft(page) : []
     return { ...d, missing, isWhole: missing.length === 0 }
   })
+}
+
+/**
+ * How many pages an answer brought further: whole ones, and those that have a title more than an earlier answer of the same chat left. An
+ * answer that only says again what is there brought nothing, else it would be followed by the next one until the money is gone.
+ */
+export async function broughtBy(tx: OrgTx, messageId: string, written: readonly RunPage[]): Promise<number> {
+  const own = written.filter((p) => p.messageId === messageId)
+  const begun = own.filter((p) => !p.isWhole)
+  if (begun.length === 0) return own.length
+  const [now, ...before] = await tx.named('specs.recovery.pages_before')<{ pages: unknown }>`
+    select o.written_pages as pages from spec_agent_chat_messages m join spec_agent_chat_messages o on o.org_id = m.org_id and o.chat_id = m.chat_id and o.created_at <= m.created_at and jsonb_array_length(o.written_pages) > 0
+    where m.org_id = ${tx.orgId} and m.id = ${messageId} order by o.id = m.id desc, o.created_at desc limit 20`
+  const isSame = begun.filter((p) => {
+    const key = pagesOf(now?.pages).find((s) => s.proposalId === p.proposalId)?.key
+    const last = before.flatMap((r) => pagesOf(r.pages)).find((s) => s.key === key)
+    return last !== undefined && titlesLeft(last).length <= p.missing.length
+  })
+  return own.length - isSame.length
 }
 
 export interface BranchState {
@@ -180,7 +201,7 @@ export interface SettledPage {
 }
 
 /** What a page of a branch is called and goes under; a text for the agent when it is none of its branch, or is there already. */
-export async function settledPage(tx: OrgTx, run: RunRef, area: Pick<AreaRow, 'branch'>, asked: AskedPage): Promise<SettledPage | { refused: string }> {
+export async function settledPage(tx: OrgTx, run: RunRef, area: Pick<AreaRow, 'branch'>, asked: AskedPage & { /** The answer that proposes it. */ messageId: string }): Promise<SettledPage | { refused: string }> {
   const tree = await treePages(tx, run)
   const byId = new Map(tree.map((p) => [p.id, p]))
   const own = (area.branch?.features ?? []).flatMap((id): OwnPage[] => {
@@ -196,6 +217,8 @@ export async function settledPage(tx: OrgTx, run: RunRef, area: Pick<AreaRow, 'b
   if (isDesign ? hasDesign : documentId !== null) return { refused: `title: somebody wrote ${what} themselves already. Nothing was proposed. Leave it out, and write what is left of this branch.` }
   const before = (await writtenPages(tx, run.id, [featureId])).find((w) => w.kind === asked.kind)
   if (before && before.documentId !== null) return { refused: `title: a person took over ${what} already, and it is theirs now. Nothing was proposed. Leave it out, and write what is left of this branch.` }
+  // (its own answer may still correct what it wrote)
+  if (before?.isWhole && before.messageId !== asked.messageId) return { refused: `title: ${what} is written already, by an earlier answer of this branch. Nothing was proposed. Leave it as it is, and write what is left of this branch.` }
   if (!isDesign) return { featureId, name, title: page.title, parent: (parentId === null ? undefined : byId.get(parentId))?.name ?? null }
   // a title stands once in a run, so a design is called after its feature, and what was begun keeps its title
   const title = before?.title ?? (titleKey(asked.title).includes(titleKey(page.title)) ? asked.title : `${page.title} design`)
@@ -207,8 +230,13 @@ export async function findPages(tx: OrgTx, run: RunRef, origin: string): Promise
   const there = await tx.named('specs.recovery.pages_linked')<{ kind: string; name: string; title: string }>`
     select kind, name, title from spec_documents where org_id = ${tx.orgId} and project_id = ${run.projectId} and spec_id is null and kind in ('feature', 'system_design') and name is not null and deleted_at is null
     union all select kind, name, title from recovery_documents where org_id = ${tx.orgId} and run_id = ${run.id} and document_id is null`
-  // (the last one of a title counts: a feature before a design)
-  const all = [...there.toSorted((a, b) => Number(a.kind === 'feature') - Number(b.kind === 'feature')), ...(await treePages(tx, run)).flatMap((p) => (p.name ? [{ kind: 'feature', name: p.name, title: p.title }] : []))]
+  const tree = (await treePages(tx, run)).flatMap(({ name, title, called }) => (name ? [{ name, title, called }] : []))
+  // (the last one of a title counts: a feature before a design, and what a page is called now before what the tree calls it)
+  const all = [
+    ...tree.map((p) => ({ kind: 'feature', name: p.name, title: p.called })),
+    ...there.toSorted((a, b) => Number(a.kind === 'feature') - Number(b.kind === 'feature')),
+    ...tree.map((p) => ({ kind: 'feature', name: p.name, title: p.title })),
+  ]
   const project = `${origin}${await projectPath(tx, run.projectId)}`
   return pageFinder(all.map((p) => ({ name: p.name, title: p.title, address: pagePath(project, p.kind, p.name) })))
 }
