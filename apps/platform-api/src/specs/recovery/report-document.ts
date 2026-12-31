@@ -89,6 +89,7 @@ export function reportDocument(report: RecoveryReport, words: ReportWords): JSON
         ['criteria', number(w.criteria)],
         ['edges', number(w.edges)],
         ['designs', number(w.designs)],
+        ...(w.products === 0 ? [] : [['products', number(w.products)]]),
         ...(w.parts === null ? [] : [['parts', number(w.parts)]]),
         ...(checked ? [['checked', t('specs.recovery.report.numbers.agree', { agree: number(checked.agree + checked.decided), all: number(checked.all) })]] : []),
         ...(report.costUsd === null ? [] : [['cost', money(report.costUsd)]]),

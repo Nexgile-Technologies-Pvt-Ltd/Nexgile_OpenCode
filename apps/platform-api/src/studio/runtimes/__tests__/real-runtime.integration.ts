@@ -16,10 +16,11 @@ import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
+import { ProcessBoxes } from '@nexgile/agent-runtime/box/testing'
 import { openStore, type Store } from '@nexgile/agent-runtime/store'
 import { brokenRulesFor, COMPANY_SECRET, companyServer } from '@nexgile/agent-runtime/testing'
 import { compareChange } from '@nexgile/agent-spec/improve'
-import { StudioAllRuntimes, StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioModelChoice, StudioRelease, StudioRuleMeasured, StudioRuleMeasures, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers, StudioUseReport } from '@nexgile/platform-client'
+import { StudioAllRuntimes, StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioJudgeRuns, StudioJudgeTry, StudioModelChoice, StudioRelease, StudioRuleMeasured, StudioRuleMeasures, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers, StudioUseReport } from '@nexgile/platform-client'
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
@@ -28,6 +29,7 @@ import { type Asked, type ScriptAnswer, startScriptedModel } from '../../../../.
 import { movesDatabaseClock } from '../../../../../agent-runtime/src/__tests__/moved-database-clock.ts'
 import { createInstallation, type TestInstallation } from '../../../../../agent-runtime/src/__tests__/test-program.ts'
 import { until } from '../../../../../agent-runtime/src/__tests__/test-runs.ts'
+import { answeringBoxes } from '../../../../../agent-runtime/src/__tests__/made-up-boxes.ts'
 import { objectsOf } from '../../../../../agent-runtime/src/objects-part.ts'
 import type { Program } from '../../../../../agent-runtime/src/program.ts'
 import type { OrgsWorld, Person, TwoOrgContext, WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -43,6 +45,7 @@ import { improveEnv } from '../../improve/routes.ts'
 import { newsTeller } from '../../improve/all/news.ts'
 import { groupsKeeper, improveKeeper } from '../../improve/told.ts'
 import { measurementKeeper } from '../../judges/measure.ts'
+import { tryKeeper } from '../../judges/tries.ts'
 import { roundKeeper } from '../../rounds/told.ts'
 import { keepersWithTries } from '../../pick-model/keeper.ts'
 import { reportKeeper } from '../../releases/test-runs.ts'
@@ -362,7 +365,7 @@ beforeAll(async () => {
   }
   link = new StudioLinkService({
     db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { ...keepersWithTries({ now: () => w.clock.now }, { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }) }), simulate: roundKeeper, classify: classesKeeper({ ...keeping, ...keys }), groups: groupsKeeper({ now: () => w.clock.now, ...keys, tellNews: newsTeller({ notifier: w.deps.notifier, enabled: () => true }) }), improve: improveKeeper({ now: () => w.clock.now, ...keys }) }, ...keys,
+    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { ...keepersWithTries({ now: () => w.clock.now }, { tests: reportKeeper({ ...keeping, ...keys }), judge: tryKeeper({ ...keeping, ...keys }, measurementKeeper({ ...keeping, ...keys })) }), simulate: roundKeeper, classify: classesKeeper({ ...keeping, ...keys }), groups: groupsKeeper({ now: () => w.clock.now, ...keys, tellNews: newsTeller({ notifier: w.deps.notifier, enabled: () => true }) }), improve: improveKeeper({ now: () => w.clock.now, ...keys }) }, ...keys,
   })
   app = w.app({ deps: { studioLink: link } })
   openStudio()
@@ -1662,6 +1665,107 @@ test.skipIf(!hasOpenssl)('a model for a new agent: proposed from what the compan
     settings = before
     writeFileSync(settingsFile, settings)
     await command('studio', 'leave')
+  }
+}, 300_000)
+
+/** A judge that is a program: does an answer name a day? The words stand among its own values. */
+const DAYS = `def judge(seen, days=()):
+    text = seen["output"]["text"]
+    named = [day for day in days if day in text]
+    print("looked at", len(text), "letters")
+    return {"mark": "right" if named else "wrong", "reason": "It names " + named[0] + "." if named else "It names no day."}
+`
+const DAYS_FILE = { id: 'names-a-day', title: 'Names a day', code: { language: 'python', script: 'names-a-day', values: { days: ['the 14th', 'the 1st'] } }, sees: [], for: 'every_test' }
+test.skipIf(!hasOpenssl)('a judge that is a program: it judges the tests of a draft in a box of the company, and then what the agents wrote there, also when the program is killed, and nothing of the work leaves (EVA-5)', async () => {
+  const before = settings
+  let isOpen = true
+  let asked = 0
+  const boxes = new ProcessBoxes()
+  const service = await answeringBoxes(async (one) => {
+    asked++
+    while (!isOpen) await Bun.sleep(50)
+    return await boxes.run(one)
+  })
+  if (!settings.includes('testDatabase:')) letTestsRun()
+  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests, try]\n')
+    .replace(/^( {2}try-out:\n(?: {4}.*\n)*? {4}forTests: true\n)/m, '$1    features: [sealed_box]\n')
+    .replace(/^ {4}try-out: \{ .*\}$/m, '    try-out: { main: { connection: own, model: made-up, prices: { input: "1.00", output: "2.00" } } }') + service.settings
+  writeFileSync(settingsFile, settings)
+  Object.assign(t.env, service.env)
+  Object.assign(environment, service.env)
+  await command('studio', 'leave')
+  model.refuses = null
+  model.script = async ({ input }): Promise<ScriptAnswer> => ({ says: { text: String(input.text).includes('due') ? 'Please pay by the 14th.' : 'We take care of all refunds.' } })
+  try {
+    arrived.length = 0
+    const { id, code, shown } = await makeRuntime('Nordstern VI')
+    const first = await startRuntime()
+    expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+    await untilShown('Studio hears of the areas', async () => (await shown()).areas.length === 3)
+    const caseOf = (name: string, text: string) => ({ path: `tests/${name}.yaml`, content: `id: ${name}\ntitle: ${name}\nagent: helper\ninput: { text: ${text} }\nexpect: { output: ["len(\${output.text}) > 0"] }\n` })
+    const draft = await r.approved([
+      ...packageFiles().filter(({ path }) => path !== 'tests/small.yaml'), caseOf('when-is-it-due', 'When is it due'), caseOf('who-are-you', 'Who are you'),
+      { path: 'judges/names-a-day.yaml', content: JSON.stringify(DAYS_FILE) }, { path: 'scripts/names-a-day.py', content: DAYS },
+    ])
+    const editor = await r.fresh(c.members.A.editor)
+    const place = { runtimeId: id, area: 'try-out' }
+
+    // ── in the tests the judge says which answer names no day: each of them ran three times
+    const pressed = await r.call(editor, 'POST', draft, '/test-runs', { version: (await r.files(draft)).version, ...place })
+    expect([pressed.status, pressed.body.error]).toEqual([201, undefined])
+    const last = async () => (await r.page(draft)).tests.last!
+    await untilShown('the report came', async () => !['waiting', 'running'].includes((await last()).state), 90_000)
+    expect(await last()).toMatchObject({ id: pressed.body.id, state: 'done', message: null })
+    expect([asked, (await r.page(draft)).report!.notPassed.map((one) => one.id)]).toEqual([6, ['who-are-you']])
+
+    // ── somebody changes the program and tries it on what the agents wrote in these tests. Nobody has allowed code in the area itself yet, so no program runs
+    const tries = async (method: string, rest: string, status: number, body?: unknown) => {
+      const answer = await r.call(editor, method, draft, `/judges/try${rest}`, body)
+      expect([rest, answer.status, answer.body.error]).toEqual([rest, status, undefined])
+      return answer.body
+    }
+    expect(StudioJudgeRuns.parse(await tries('GET', '', 200))).toMatchObject({ tests: { runs: 2, leftOut: 0 }, tries: 0 })
+    asked = 0
+    const text = DAYS.replace('"It names no day."', '"Nobody can say when."')
+    const start = async () => StudioJudgeTry.parse(await tries('POST', '', 201, { name: 'names-a-day', file: DAYS_FILE, code: { language: 'python', text }, from: 'tests', ...place })).id
+    const now = async (id: string) => StudioJudgeTry.parse(await tries('GET', `/${id}`, 200))
+    const isOver = async (id: string) => !['waiting', 'running'].includes((await now(id)).state)
+    const refused = await start()
+    await untilShown('it is over', async () => await isOver(refused))
+    expect([(await now(refused)).rows.map(({ said }) => said?.mark ?? null), asked]).toEqual([[null, null], 0])
+    expect(JSON.stringify(await now(refused))).toContain('No administrator of this area has allowed that code runs here.')
+
+    // ── the administrator of the area allows it, and the Runtime is killed in the middle
+    const administrator = await addPerson(first.program, 'Adele Personenname', { 'try-out': ['administrator'] }, { endsAt: new Date(w.clock.now + 30 * DAY) })
+    const allowed = await call(first.program, administrator, 'PUT', '/api/v1/areas/try-out/box', { isOn: true, reason: 'Die Prüfer der Entwürfe sind Programme' })
+    expect([allowed.status, allowed.body.error]).toEqual([200, undefined])
+    isOpen = false
+    const tried = await start()
+    await until('the program is in its box', () => asked > 0, 40_000)
+    expect(await first.stop('SIGKILL')).not.toBe(0)
+    isOpen = true
+    const second = await startRuntime()
+    await pass(3 * MINUTE)
+    await untilShown('the marks came', async () => await isOver(tried), 60_000)
+    const done = await now(tried)
+    expect([done.state, done.message]).toEqual(['done', null])
+    expect(done.rows.map(({ test, said }) => [test, said?.mark, said?.reason])).toEqual([['when-is-it-due', 1, 'It names the 14th.'], ['who-are-you', 0, 'Nobody can say when.']])
+    expect(done.rows[0]!.seen).toContain('Please pay by the 14th.')
+    expect(done.rows[0]!.said!.printed).toContain('looked at 23 letters')
+    expect(second.log.filter(({ level }) => level === 'error')).toEqual([])
+
+    // ── what the agents wrote in tests came along, and no word of the company, its people or its boxes
+    const all = arrived.map((one) => one.text).join('\n')
+    expect(all).toContain('Please pay by the 14th.')
+    const secrets = Object.entries(environment).filter(([name]) => /KEY|LOGIN|URL/.test(name)).map(([, value]) => value)
+    for (const word of ['Personenname', 'Die Prüfer der Entwürfe', 'nordstern.test', business.url, model.url, t.folder, 'nexgile_tests_', ...secrets]) expect([word, all.includes(word)]).toEqual([word, false])
+    expect(await second.stop()).toBe(0)
+  } finally {
+    isOpen = true
+    settings = before
+    writeFileSync(settingsFile, settings)
+    await command('studio', 'leave')
+    await service.stop()
   }
 }, 300_000)
 

@@ -17,6 +17,7 @@ test('every word that the service or a Runtime can say has a text', () => {
     for (const word of words) expect(i18n.exists(`studio.contentRules.${part}.${word}`), `${part}.${word}`).toBe(true)
   }
   expect(signWords(t, { kind: 'own', number: '4' })).toBe('own word 4')
+  expect([signWords(t, { kind: 'date', number: '1', shown: '21 April 2026' }), signWords(t, { kind: 'date', number: '2' })]).toEqual(['21 April 2026', 'date 2'])
   expect([L.chars, L.finds, L.exampleChars, L.hidden, L.words, L.note]).toEqual([TRIED_LIMITS.chars, TRIED_LIMITS.finds, EXAMPLE_LIMITS.chars, EXAMPLE_LIMITS.hidden, EXAMPLE_LIMITS.words, EXAMPLE_LIMITS.note])
 })
 

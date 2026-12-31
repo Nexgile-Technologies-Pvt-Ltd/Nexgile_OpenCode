@@ -3,7 +3,7 @@
  * them. What is in the fields stays while somebody looks at another page.
  */
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { CONTENT_HARMS, CONTENT_SHAPES, HARM_LEVELS } from '@nexgile/agent-spec/content'
+import { CONTENT_HARMS, CONTENT_SHAPES, HARM_LEVELS, HIDDEN_DATES, HIDDEN_LINKS } from '@nexgile/agent-spec/content'
 import type { Answer } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { QUESTIONS_OF_SET, SET_NAMES, SETS } from '../../rules/sets.ts'
@@ -20,7 +20,7 @@ import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import {
-  asText, CONDITIONS, type Condition, DATA_RULES, type DataRule, FIRST_DRAFT, HARM_RULES, type HarmRule, MAPS, type MapKept, NEW_ALLOWED, NEW_OWN, NEW_TOOL, NEW_TOPIC, NEW_WORDED, openDraft, type PolicyDraft, type Problems, TOOL_RULES, type ToolRule, TOPIC_RULES,
+  asText, CONDITIONS, type Condition, DATA_RULES, type DataRule, FIRST_DRAFT, HARM_RULES, type HarmRule, isHidden, MAPS, type MapKept, NEW_ALLOWED, NEW_OWN, NEW_TOOL, NEW_TOPIC, NEW_WORDED, openDraft, type PolicyDraft, type Problems, TOOL_RULES, type ToolRule, TOPIC_RULES,
   type TopicRule, type Unit, UNITS, valueOf,
 } from '../form.ts'
 import { settingOf } from '../words.ts'
@@ -173,6 +173,8 @@ function PolicyFields({ draft, problems, change }: FieldsProps) {
             <RuleOf key={kind} label={t(`content.kind.${kind}`)} rules={DATA_RULES} chosen={draft.data[kind]} name={(rule) => t(`content.rule.${rule}`)} set={(rule: DataRule) => change({ ...draft, data: { ...draft.data, [kind]: rule } })} />
           ))}
         </div>
+        {isHidden(draft.data.date) && <RuleOf label={t('content.hiddenAs.date')} rules={HIDDEN_DATES} chosen={draft.as.date} name={(as) => t(`content.hiddenAs.date.${as}`)} set={(date) => change({ ...draft, as: { ...draft.as, date } })} />}
+        {isHidden(draft.data.link) && <RuleOf label={t('content.hiddenAs.link')} rules={HIDDEN_LINKS} chosen={draft.as.link} name={(as) => t(`content.hiddenAs.link.${as}`)} set={(link) => change({ ...draft, as: { ...draft.as, link } })} />}
         <div className="space-y-2">
           <Tick label={t('guard.form.orders')} isOn={draft.orders} set={(orders) => change({ ...draft, orders })} />
           <Tick label={t('guard.form.sense')} isOn={draft.sense} set={(sense) => change({ ...draft, sense })} />

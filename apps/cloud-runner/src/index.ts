@@ -1058,7 +1058,9 @@ if (sandboxForced) {
   }
   machine = new WorkspaceMachine({
     launch: launcher.launch, dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir, workspaceRoot: cfg.workspaceRoot,
-    memoryMb: cgroupLimitMb(), commandNproc: limits.nproc, extraCertificates: process.env.NODE_EXTRA_CA_CERTS,
+    memoryMb: cgroupLimitMb(), commandNproc: limits.nproc,
+    // Those of the company's machine, and those of the relays into its network (MCH-12)
+    extraCertificates: [process.env.NODE_EXTRA_CA_CERTS, innerSystems?.certificates].filter(file => file !== undefined),
     offer: session ? session.registration.containers : WITHOUT_PLATFORM, timeScale: cfg.timeScale,
     tell: session
       ? (event) => {

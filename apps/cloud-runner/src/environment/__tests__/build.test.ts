@@ -258,7 +258,7 @@ check: grep hello node_modules/lib/said
       ['features.ghcr.io/devcontainers/features/node:1', 'used', 'there_already'], ['features.ghcr.io/devcontainers/features/docker-in-docker:2', 'used', 'there_already'],
       ['features.ghcr.io/acme/f/go:1.mounts', 'not_used', 'our_image'],
     ])
-    expect(text(s)).toContain('Step 3: Feature ghcr.io/acme/f/audit:1: ghcr.io/acme/f/audit with LEVEL=high, REPORT=false')
+    expect(text(s)).toContain('Step 3: Feature ghcr.io/acme/f/audit:1: with LEVEL=high, REPORT=false')
     expect(text(s)).not.toContain(SECRET)
   })
 

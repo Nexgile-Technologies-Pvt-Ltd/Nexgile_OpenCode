@@ -26,11 +26,16 @@
  * PUT    /judges/:ready/severity                                     studio.judges.severity      studio.runtime.manage
  * POST   /projects/:projectId/judges/:judgeId/measure                studio.judges.measure       studio.package.edit
  * POST   /projects/:projectId/judges/:judgeId/measure/:id/stop       studio.judges.stop          studio.package.edit
+ *
+ * A judge that is a program (EVA-5) has six more routes: ./studio-judge-programs.ts.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioMessage, StudioPerson, StudioSaved } from './studio-projects.ts'
+import {
+  StudioJudgeCode, StudioJudgeDecide, StudioJudgeLanguage, StudioJudgeMayDecide, StudioJudgePropose, StudioJudgeRuns, StudioJudgeTry, StudioJudgeTryNew, StudioJudgeVersionState,
+} from './studio-judge-programs.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_JUDGE_LIMITS = {
@@ -111,9 +116,15 @@ export const StudioJudgeInfo = z.strictObject({
   title: z.string(),
   /** One line about it. */
   about: z.string(),
-  /** The newest one. */
+  /** The newest one that projects can take, or while there is none the newest that waits. */
   version: JudgeVersion,
   counts: StudioJudgeCounts,
+  /** Of the program that is the judge (EVA-5). Null: a model judges, or a ready program. */
+  language: StudioJudgeLanguage.nullable(),
+  /** Of this version. */
+  state: StudioJudgeVersionState,
+  /** The version whose program nobody else has read yet. */
+  waiting: JudgeVersion.nullable(),
   /** What it looks at: "answer", "calls", "talk" and the others of `LOOKS_AT` of `@nexgile/agent-spec/judges`. */
   looksAt: z.array(z.string().max(40)).max(20),
   /** Of the newest version. Null: it was not measured, or a program judges. */
@@ -132,7 +143,12 @@ export type StudioJudgeInfo = z.infer<typeof StudioJudgeInfo>
 export const StudioJudgeList = z.strictObject({ judges: z.array(StudioJudgeInfo), /** Of the organisation. */ limit: Count })
 export type StudioJudgeList = z.infer<typeof StudioJudgeList>
 
-export const StudioJudgeVersion = z.strictObject({ version: JudgeVersion, note: z.string(), writtenBy: StudioPerson.nullable(), writtenAt: Timestamp, agreement: StudioJudgeAgreement.nullable() })
+export const StudioJudgeVersion = z.strictObject({
+  version: JudgeVersion, note: z.string(), writtenBy: StudioPerson.nullable(), writtenAt: Timestamp, agreement: StudioJudgeAgreement.nullable(),
+  state: StudioJudgeVersionState,
+  /** Who has read its program, and what they said. Null for one that needs nobody, and while it waits. */
+  decidedBy: StudioPerson.nullable(), decidedAt: Timestamp.nullable(), reason: z.string(),
+})
 export type StudioJudgeVersion = z.infer<typeof StudioJudgeVersion>
 
 /** A project that has a judge, and in which version. */
@@ -141,8 +157,15 @@ export type StudioJudgeUse = z.infer<typeof StudioJudgeUse>
 
 export const StudioJudge = z.strictObject({
   judge: StudioJudgeInfo,
-  /** The newest version. */
+  /** Of `judge.version`. */
   file: JudgeFile,
+  /** The program that is the judge. */
+  code: StudioJudgeCode.nullable(),
+  /** The version that waits for somebody who reads its program. */
+  waits: z.strictObject({
+    version: JudgeVersion, file: JudgeFile, code: StudioJudgeCode, note: z.string(), writtenBy: StudioPerson.nullable(), writtenAt: Timestamp,
+    mayDecide: StudioJudgeMayDecide,
+  }).nullable(),
   /** The newest one first. Empty for one that comes with the program. */
   versions: z.array(StudioJudgeVersion),
   /** Those with an older version first. */
@@ -160,7 +183,7 @@ export const StudioJudge = z.strictObject({
 })
 export type StudioJudge = z.infer<typeof StudioJudge>
 
-export const StudioJudgeAt = z.strictObject({ version: JudgeVersion, file: JudgeFile, note: z.string() })
+export const StudioJudgeAt = z.strictObject({ version: JudgeVersion, file: JudgeFile, code: StudioJudgeCode.nullable(), note: z.string() })
 export type StudioJudgeAt = z.infer<typeof StudioJudgeAt>
 
 /**
@@ -297,8 +320,10 @@ export const StudioProjectJudge = z.strictObject({
   /** Null: nobody can read the file. */
   title: z.string().nullable(),
   counts: StudioJudgeCounts.nullable(),
-  /** The judge of the library that it is. Null: one of this project alone. */
-  of: z.strictObject({ id: StudioJudgeId, version: JudgeVersion, newest: JudgeVersion, /** It asks something else here. */ changed: z.boolean() }).nullable(),
+  /** Of the program that is the judge (EVA-5). */
+  language: StudioJudgeLanguage.nullable(),
+  /** The judge of the library that it is. Null: one of this project alone. `newest`: the newest version that projects can take. `state`: of this version. */
+  of: z.strictObject({ id: StudioJudgeId, version: JudgeVersion, newest: JudgeVersion, /** It asks something else here. */ changed: z.boolean(), state: StudioJudgeVersionState }).nullable(),
   /** It judges every test in which an agent works. One that compares with a known answer judges only the tests that name it: it is on when it is there. */
   isOn: z.boolean(),
   /** Tests that name it. */
@@ -408,6 +433,7 @@ const JUDGE = `${JUDGES}/:judgeId` as const
 const ANSWERS = `${JUDGE}/answers` as const
 const OF_PROJECT = '/api/v1/orgs/:orgId/studio/projects/:projectId/judges'
 const MEASURE = `${OF_PROJECT}/:judgeId/measure` as const
+const TRY = `${OF_PROJECT}/try` as const
 const ofOrg = z.strictObject({ orgId: Id })
 const ofJudge = z.strictObject({ orgId: Id, judgeId: StudioJudgeId })
 /** One that the organisation wrote: nobody changes the others. */
@@ -415,6 +441,7 @@ const ofOwn = z.strictObject({ orgId: Id, judgeId: Id })
 const ofAnswer = z.strictObject({ orgId: Id, judgeId: StudioJudgeId, answerId: AnswerId })
 const ofOwnAnswer = z.strictObject({ orgId: Id, judgeId: StudioJudgeId, answerId: Id })
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
+const ofTry = z.strictObject({ orgId: Id, projectId: Id, id: Id })
 const ofMeasured = z.strictObject({ orgId: Id, projectId: Id, judgeId: StudioJudgeId })
 
 export const STUDIO_JUDGE_ROUTES = {
@@ -435,5 +462,11 @@ export const STUDIO_JUDGE_ROUTES = {
   'studio.judges.setSeverity': defineRoute({ ...studioWrite, id: 'studio.judges.setSeverity', ...STUDIO_PACKAGE_WORK, method: 'PUT', path: `${OF_PROJECT}/severity`, params: ofProject, body: StudioJudgeSeveritiesSet, response: StudioSaved }),
   'studio.judges.severity': defineRoute({ ...studioPeople('settings'), id: 'studio.judges.severity', method: 'PUT', path: `${JUDGE}/severity`, params: z.strictObject({ orgId: Id, judgeId: z.enum(STUDIO_READY_JUDGES) }), body: StudioJudgeSeverityWrite, response: StudioJudge }),
   'studio.judges.measure': defineRoute({ ...studioWrite, id: 'studio.judges.measure', method: 'POST', path: MEASURE, params: ofMeasured, body: StudioJudgeMeasure, response: StudioJudgeMeasurement, status: 201, idempotency: 'supported' }),
+  'studio.judges.propose': defineRoute({ ...studioWrite, id: 'studio.judges.propose', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${OF_PROJECT}/propose`, params: ofProject, body: StudioJudgePropose, response: StudioJudge, idempotency: 'supported' }),
+  'studio.judges.decide': defineRoute({ ...studioPeople('approve_rule'), id: 'studio.judges.decide', method: 'POST', path: `${JUDGE}/versions/:version/decide`, params: z.strictObject({ orgId: Id, judgeId: Id, version: z.coerce.number().int().min(1).max(L.versionNumber) }), body: StudioJudgeDecide, response: StudioJudge, idempotency: 'supported' }),
+  'studio.judges.runs': defineRoute({ ...studioRead, id: 'studio.judges.runs', method: 'GET', path: TRY, params: ofProject, response: StudioJudgeRuns }),
+  'studio.judges.try': defineRoute({ ...studioWrite, id: 'studio.judges.try', ...STUDIO_PACKAGE_WORK, method: 'POST', path: TRY, params: ofProject, body: StudioJudgeTryNew, response: StudioJudgeTry, status: 201, idempotency: 'supported' }),
+  'studio.judges.tried': defineRoute({ ...studioRead, id: 'studio.judges.tried', method: 'GET', path: `${TRY}/:id`, params: ofTry, response: StudioJudgeTry }),
+  'studio.judges.stopTry': defineRoute({ ...studioWrite, id: 'studio.judges.stopTry', method: 'POST', path: `${TRY}/:id/stop`, params: ofTry, response: StudioJudgeTry }),
   'studio.judges.stop': defineRoute({ ...studioWrite, id: 'studio.judges.stop', method: 'POST', path: `${MEASURE}/:id/stop`, params: z.strictObject({ orgId: Id, projectId: Id, judgeId: StudioJudgeId, id: Id }), response: StudioJudgeMeasurement }),
 } as const

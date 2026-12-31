@@ -24,6 +24,8 @@ export const rowsOf = (text: string, least: number): number => Math.min(14, Math
 /** How far the words are on their way to the platform. Said aloud only when something is wrong. */
 export function Stored({ text, host, whenStored }: { text: Text; host: string; whenStored: string }) {
   const { t } = useTranslation()
+  // it waits for the person to say which words stay
+  if (text.other) return null
   const isUnsaved = isUnsavedText(text)
   const refusal = text.error === null ? null : writingRefusal(text.error, host)
   if (refusal && isUnsaved) return <span role="alert" className="min-w-0 text-label-sm wrap-anywhere text-destructive" data-not-stored="">{t('web.pullRequests.write.notStored')} {!refusal.silent && t(refusal.key, refusal.values)}</span>
@@ -62,8 +64,9 @@ export interface DraftCardProps {
 export const DraftCard = memo(function DraftCard({ store, id, name, host, startRepair, onLeave }: DraftCardProps) {
   const { t } = useTranslation()
   const label = useId()
-  const text = useSyncExternalStore(store.subscribe, () => store.text(id), () => null)
-  const isLocked = useSyncExternalStore(store.subscribe, () => store.now().isLocked, () => false)
+  const [textNow, isLockedNow] = [() => store.text(id), () => store.now().isLocked]
+  const text = useSyncExternalStore(store.subscribe, textNow, textNow)
+  const isLocked = useSyncExternalStore(store.subscribe, isLockedNow, isLockedNow)
   const card = useRef<HTMLLIElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const [isAsking, setAsking] = useState(false)
@@ -75,7 +78,8 @@ export const DraftCard = memo(function DraftCard({ store, id, name, host, startR
     if (!isOpen || !at) return
     at.focus({ preventScroll: true })
     at.setSelectionRange(at.value.length, at.value.length)
-    at.scrollIntoView({ block: 'nearest' })
+    // with the buttons under it
+    card.current?.scrollIntoView({ block: 'nearest' })
   }, [isOpen])
   if (!text) return null
   const { known, at, body } = text
@@ -107,9 +111,9 @@ export const DraftCard = memo(function DraftCard({ store, id, name, host, startR
   const refusal = error === null ? null : writingRefusal(error, host)
   const button = 'min-h-9 max-sm:min-h-11'
   return (
-    <li ref={card} className={`${CARD} flex list-none flex-col gap-2 p-3 font-sans`} aria-labelledby={label} onKeyDown={(event) => { if (isAsking && event.key === 'Escape') { event.stopPropagation(); stay() } }} data-draft={id} data-lost={isLost ? '' : undefined}>
+    <li ref={card} className={`${CARD} flex scroll-my-3 list-none flex-col gap-2 p-3 font-sans`} aria-labelledby={label} onKeyDown={(event) => { if (isAsking && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); stay() } }} data-draft={id} data-lost={isLost ? '' : undefined}>
       <div className="flex min-w-0 items-center gap-2">
-        <span aria-hidden="true" className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-warning-tint text-label-sm font-semibold text-warning">{initialsOf(name)}</span>
+        <span aria-hidden="true" className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-info-tint text-label-sm font-semibold text-info">{initialsOf(name)}</span>
         <p id={label} className="min-w-0 flex-1 text-label font-semibold wrap-anywhere">{title}</p>
         <Pill tone="waits" name="draft">{t('web.pullRequests.write.draft')}</Pill>
       </div>

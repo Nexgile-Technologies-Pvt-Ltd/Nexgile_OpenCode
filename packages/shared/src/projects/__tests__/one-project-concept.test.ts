@@ -153,7 +153,9 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isChatKey = (key: string) => key === 'web.settings.connections.slack.sentIn' || key === 'web.settings.connections.teams.sentIn';
   // KNW-6 (#1945): and of Teams, Zoom and Google Meet that people choose in a Specs project which of their meetings come there
   // SWI-2: and where a Google app has its APIs turned on, which Google calls a project
-  const isMeetingsKey = (key: string) => ['chosen', 'readers', 'apisOff'].some((name) => key === `web.settings.connections.meetings.${name}`);
+  const isMeetingsKey = (key: string) => ['chosen', 'readers', 'signInHelp', 'apisOff'].some((name) => key === `web.settings.connections.meetings.${name}`);
+  // SCN-3 (#2358): and what SonarQube, Snyk and GitLab call a project, on the page of other scanners and where a finding says that it went with one
+  const isScannerKey = (key: string) => key.startsWith('web.security.scanners.') || key === 'web.security.history.because.takenOut';
   // and of any other system over MCP that its agent is let in for each Specs project
   const isMcpKey = (key: string) => key.startsWith('web.settings.connections.mcp.');
   // SRC-17 (#920): and of a place to publish to that Specs projects choose it, and which of them do
@@ -213,7 +215,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isScannerKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });

@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { madeUpOwnMemory, type MadeUpOwnOptions } from '@nexgile/agent-runtime/testing'
+import { testCertificates } from '@nexgile/agent-runtime/telemetry/testing'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
@@ -157,4 +158,35 @@ test('without a key, at an address that the area does not allow, or where nobody
   const broken = await connect()
   expect([broken.status, JSON.stringify(broken.body).includes(own.key)]).toEqual([400, false])
   expect((await at()).service).toBeNull()
+}, 60_000)
+
+test('with a certificate of the own authority of the company: it is reached when the settings of the Runtime name the authority, and the page says so when they do not', async () => {
+  const { ca, server } = await testCertificates()
+  const secure = Bun.serve({
+    port: 0, hostname: 'localhost', tls: { key: server.key, cert: server.cert },
+    async fetch(request) {
+      const { pathname, search } = new URL(request.url)
+      const answer = await fetch(`${own.service.url}${pathname}${search}`, { method: request.method, headers: { authorization: request.headers.get('authorization') ?? '', 'content-type': 'application/json' }, body: request.body === null ? undefined : await request.text() })
+      return new Response(await answer.text(), { status: answer.status, headers: { 'content-type': 'application/json' } })
+    },
+  })
+  const address = `https://localhost:${secure.port}`
+  const connected = async (network: string) => {
+    const other = await createInstallation((text) => `${finance('    connectionHosts: [localhost]\n')(text)}${network}`)
+    try {
+      await Bun.write(`${other.folder}/ca.pem`, ca)
+      const there = await other.start({ parts: PARTS, fetch: undefined })
+      const admin = await addPerson(there, 'Ada', { finance: ['administrator'] })
+      return await call(there, admin, 'PUT', `${PATH}/own`, { address, key: { value: own.key }, textsLeaveTheNetwork: true, replaces: null, reason: 'The memory of the whole company is there.' })
+    } finally {
+      await other.drop()
+    }
+  }
+  try {
+    const [refused, taken] = [await connected('network: { insideHosts: [localhost] }\n'), await connected('network: { insideHosts: [localhost], certificates: [./ca.pem] }\n')]
+    expect([refused.status, refused.body.error.reason, refused.body.error.fields[0]]).toEqual([400, 'away', { field: 'address', message: expect.stringMatching(/^The certificate of this address is not trusted \([A-Z_]+\)\. For a company's own certificate authority, add its certificate to the settings of the network\.$/) }])
+    expect([taken.status, taken.body]).toEqual([200, { state: 'connected', foundAfterMs: null }])
+  } finally {
+    await secure.stop(true)
+  }
 }, 60_000)

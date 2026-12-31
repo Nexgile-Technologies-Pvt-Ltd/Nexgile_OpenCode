@@ -96,7 +96,7 @@ describe('who reads it', () => {
     // nothing of the case goes along
     expect(askedForPages()[0]).not.toContain(`S-${orders}`)
     const [read] = (await eventsOf(run, 'file.page_read')) as unknown as [{ costUsd: string }]
-    expect(read).toMatchObject({ file, page: 1, reader: 'main', model: 'made-up', pieces: 1, unsure: 0, why: null })
+    expect(read).toMatchObject({ file, page: 1, reader: 'main', model: 'own made-up', pieces: 1, unsure: 0, why: null })
     expect(Number(read.costUsd)).toBeGreaterThan(0)
     const [spent] = (await shop.t.owner`select trim_scale(usd)::text as usd, pages from page_reading_costs where area_id = 'finance'`) as [{ usd: string; pages: number }]
     expect(spent).toEqual({ usd: read.costUsd, pages: 1 })

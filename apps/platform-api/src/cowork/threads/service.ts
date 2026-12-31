@@ -238,7 +238,8 @@ const PICTURES: Readonly<Record<string, (b: Uint8Array) => boolean>> = {
 const isText = (mediaType: string): boolean => mediaType.startsWith('text/') || mediaType === 'application/json'
 const mb = (bytes: number): string => `${bytes / 1024 / 1024} MB`
 
-function checkedFiles(files: readonly OutsideFileInput[] | undefined): ThreadFile[] {
+/** The files as they are kept, or why they are not taken. */
+export function checkedFiles(files: readonly OutsideFileInput[] | undefined): ThreadFile[] {
   const list = files ?? []
   if (list.length > L.files) throw invalid('files', `must be at most ${L.files}`)
   let all = 0

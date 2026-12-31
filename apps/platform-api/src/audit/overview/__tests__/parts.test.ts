@@ -108,7 +108,7 @@ const GIVES_NONE: Readonly<Record<string, readonly string[]>> = {
     'sso.domain.added', 'sso.domain.verified', 'sso.provider.created', 'sso.provider.updated', 'sso.provider.tested', 'sso.provider.activated', 'sso.settings.changed', 'guest.settings_changed',
     'oauth.client_registered', 'oauth.client_changed',
   ],
-  'a program gets no more than the person has who allowed it': ['oauth.grant_created'],
+  'a program gets no more than the person has who allowed it': ['oauth.grant_created', 'api_token.workspaces_named'],
   'it changes no right that is there': ['studio.access.new_projects', 'studio.group.created', 'studio.group.changed', 'studio.giving.allowed'],
 }
 

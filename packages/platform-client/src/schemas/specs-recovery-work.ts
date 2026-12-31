@@ -57,6 +57,8 @@ export const RecoveryHelper = z.strictObject({
   doing: z.strictObject({ what: z.enum(RECOVERY_DOING), name: Name.nullable(), since: Timestamp }).nullable(),
   startedAt: Timestamp.nullable(),
   endedAt: Timestamp.nullable(),
+  /** How long its answers worked until `at`. A pause of the run, and the rest after a try that failed, are not in it. */
+  workedMs: Count,
   /** The features that have a page or, for `designs`, a design of it, the pages of the product, or the one page of the design, and how many it is to write (null: nobody knows before). */
   pages: Count,
   wanted: Count.nullable(),

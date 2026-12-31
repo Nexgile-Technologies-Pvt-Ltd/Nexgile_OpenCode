@@ -203,6 +203,7 @@ COPY packages/agent-runtime/src/contracts packages/agent-runtime/src/contracts
 COPY packages/agent-runtime/src/chat packages/agent-runtime/src/chat
 # WIS-4: the databases that a chat can ask, with what they need of the Runtime (docs/cloud/data-connections.md).
 # packages/agent-runtime/src/connectors/sql/alone/__tests__/imports.test.ts says when something is missing.
+COPY packages/agent-runtime/src/bytes packages/agent-runtime/src/bytes
 COPY packages/agent-runtime/src/connectors packages/agent-runtime/src/connectors
 COPY packages/agent-runtime/src/files packages/agent-runtime/src/files
 COPY packages/agent-runtime/src/http packages/agent-runtime/src/http

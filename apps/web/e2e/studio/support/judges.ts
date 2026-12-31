@@ -33,9 +33,11 @@ export async function markLetters(request: APIRequestContext, org: StudioOrg, ju
 export type JudgeOrder = Extract<StudioLinkOrder, { do: 'judge' }>
 export class JudgeRuntime extends MadeUpRuntime {
   /** Connects one whose area for tests has a model for the role `judge`. */
-  static async connect(request: APIRequestContext, org: StudioOrg, name: string, over: Partial<Pick<MadeUpRuntime, 'link' | 'takes' | 'areas'>> = {}): Promise<JudgeRuntime> {
+  static async connect<T extends JudgeRuntime>(
+    this: new (...of: ConstructorParameters<typeof MadeUpRuntime>) => T, request: APIRequestContext, org: StudioOrg, name: string, over: Partial<Pick<MadeUpRuntime, 'link' | 'takes' | 'areas'>> = {},
+  ): Promise<T> {
     const { pairing } = await platformClient(request).call('studio.runtimes.create', { params: { orgId: org.id }, body: { name } })
-    const runtime = new JudgeRuntime({ fetch: (url, init) => fetch(url.replace('http://api.test', stack.api), init) }, { get now() { return Date.now() } })
+    const runtime = new this({ fetch: (url, init) => fetch(url.replace('http://api.test', stack.api), init) }, { get now() { return Date.now() } })
     Object.assign(runtime, { link: 2, takes: ['releases', 'tests'], areas: [REAL_AREA, { ...TEST_AREA, models: [{ role: 'judge', model: 'careful-1' }, { role: 'main', model: 'careful-1' }] }] }, over)
     expect((await runtime.pair(pairing.code)).status).toBe(200)
     await runtime.news()

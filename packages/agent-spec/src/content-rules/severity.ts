@@ -12,6 +12,7 @@ export const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const satisfi
 const VALUES: Readonly<Record<string, Severity>> = {
   secret: 'critical', card: 'high', iban: 'high', us_ssn: 'high', tax_id: 'high', national_id: 'high', health_id: 'high', passport: 'high', driving_licence: 'high', bank_code: 'high',
   name: 'medium', address: 'medium', email: 'medium', phone: 'medium', birth_date: 'medium', user_name: 'medium', location: 'medium', number_plate: 'medium', ip_address: 'low', mac_address: 'low',
+  link: 'low', date: 'low', time: 'low', age: 'low', device_number: 'medium',
 }
 const MARKS: Readonly<Record<string, Severity>> = { speaks_to_model: 'high', unseen_text: 'high', coded_part: 'medium', foreign_sign: 'medium', topic: 'medium', invisible_characters: 'low' }
 const THEN: Readonly<Record<string, Severity>> = { note: 'low', hide: 'medium', approval: 'medium', ask: 'high', refuse: 'high' }

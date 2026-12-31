@@ -16,7 +16,7 @@ import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { tellProblems } from '../alert-problems.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
-import { AREA_VALUES, type AreaSettings, CALL_MAKERS, CONFIRM_WITHIN_DAYS, contentSchema, fitRulesOf, judgeMissing, NEEDS_A_JUDGE, NEEDS_ANSWER_SOURCES, NEEDS_ORGANIZATION_RULES, NEEDS_TOPICS_SORTED, problemOfImproving, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
+import { AREA_VALUES, type AreaSettings, CALL_MAKERS, CONFIRM_WITHIN_DAYS, contentSchema, judgeMissing, NEEDS_A_JUDGE, NEEDS_ANSWER_SOURCES, NEEDS_TOPICS_SORTED, problemOfImproving, problemsOfChecks, readValue, type Settings, waitingRules, withoutPlaces } from '../settings.ts'
 import { alertsKind } from './alerts.ts'
 import { guardsKind } from './guards.ts'
 import { channelsKind } from './channels.ts'
@@ -143,7 +143,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       needs: (id, would, now) => [
         ...(would.topics.length > 0 && !(JUDGE in (now('models') as object)) ? [{ path: ['topics'], message: 'needs a model that says whether a text is about them: "models.judge"' }] : []),
         ...(would.sources && !byId.get(id)?.features.includes('answer_sources') ? [{ path: ['sources'], message: NEEDS_ANSWER_SOURCES }] : []),
-        ...(byId.get(id)?.features.includes('organization_rules') ? [] : fitRulesOf(would).map((rule) => ({ path: [rule], message: NEEDS_ORGANIZATION_RULES }))),
+        ...(byId.get(id)?.features.includes('organization_rules') ? [] : waitingRules(would)),
         ...(judgeMissing(would, now('models') as object) === null ? [] : [{ path: ['judged'], message: `${NEEDS_A_JUDGE}: "models.${judgeMissing(would, now('models') as object)}"` }]),
         ...(would.onlyTopics.length > 0 && ![JUDGE, EMBEDDING_ROLE].some((role) => role in (now('models') as object)) ? [{ path: ['onlyTopics'], message: NEEDS_TOPICS_SORTED }] : []),
       ],

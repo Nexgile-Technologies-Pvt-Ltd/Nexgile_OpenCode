@@ -492,7 +492,7 @@ them in dependency order and waits for each health check before the services tha
 | `fake-gitlab` | `bun --watch infra/dev/fake-gitlab/server.ts`, only with `--gitlab=fake` | 4111 (HTTPS) | `GET /healthz` over TLS on 127.0.0.1 | off by default (RUN-19) |
 | `fake-llm` | `bun infra/dev/fake-llm.ts` | 4120 | `GET /v1/models` | always on |
 | `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange, tokens of their own per sign-in, refresh with rotation, RFC 7009 revocation at `/revoke`) and `GET /api/search` for API sources, for source sign-ins; `--token-lifetime <s>` (default 3600). Tests read one sign-in's counts, never a token, at `GET /_dev/sign-in?state=…` and shorten its tokens' lifetime with `POST` there before Approve | 4130 | `GET /healthz` | always on (WEB-16) |
-| `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, a made-up Google, a made-up Notion, a made-up Slack, two made-up Confluences, two made-up Jiras, two made-up GitHubs, two made-up GitLabs with issues, a made-up Linear and two libraries of policies with an MCP server ([Fake document systems](#fake-document-systems)); also the push service of made-up browsers ([on the phone](on-the-phone.md)) | 4140 | `GET /healthz` | always on (SRC-2) |
+| `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, a made-up Google, a made-up Notion, a made-up Slack, two made-up Confluences, two made-up Jiras, two made-up GitHubs, two made-up GitLabs with issues, a made-up Linear, two libraries of policies with an MCP server and three scanners ([Fake document systems](#fake-document-systems), [Made-up scanners](#made-up-scanners)); also the push service of made-up browsers ([on the phone](on-the-phone.md)) | 4140 | `GET /healthz` | always on (SRC-2) |
 | `fake-azure-devops` | `bun --watch infra/dev/fake-azure-devops.ts --port 4141`: a made-up Azure DevOps organisation and the Microsoft tenant that signs in to it ([Fake Azure DevOps](#fake-azure-devops)) | 4141 | `GET /healthz` | always on (RPO-3) |
 | `fake-bitbucket` | `bun --watch infra/dev/fake-bitbucket.ts --port 4142`: a made-up workspace of Bitbucket Cloud and a made-up Data Center server ([Fake Bitbucket](#fake-bitbucket)) | 4142 | `GET /healthz` | always on (RPO-4) |
 | `fake-open-git` | `bun --watch infra/dev/fake-open-git.ts --port 4143`: made-up repositories that everybody can read ([Fake open Git hosts](#fake-open-git-hosts)) | 4143 | `GET /healthz` | always on (BLD-7) |
@@ -790,6 +790,7 @@ and 1003, and the three Globex people installation 1002 as well.
 | `POST /_dev/repos/:owner/:repo/template` `{ template }`, `.../protected-branches` `{ branches }`, `POST /_dev/accounts/:login/repository-creation` `{ allowed }` | No auth (SCP-9). Marks the repository as a template or not (`is_template`); sets which branches answer `protected: true`; and lets the page `/new` create repositories in the account or refuse. |
 | `POST /_dev/repos/:owner/:repo/visibility` `{ private }` | No auth (SAG-06). Makes the repository public or private (private by default); its webhooks' `repository.private` and REST answers follow, so the public-repository rule of drift checks can be tested. |
 | `POST /_dev/repos/:owner/:repo/change` `{ full_name?, default_branch?, archived? }` | No auth (QAL-1). What somebody does in the settings of a repository on GitHub: gives it another name or account (the old address then answers 301), another default branch, or archives it (it can only be read) and takes it out again. Sends `repository` `renamed`, `transferred`, `edited`, `archived` or `unarchived`. |
+| `POST /_dev/repos/:owner/:repo/alerts` `{ code?, secret?, package?, off?, analysed?, fixed?, artifact?, permissions? }` | No auth (SCN-3). What GitHub itself found there: alerts about code, secrets and packages, a list that is not switched on, what is repaired, SARIF files as the artifact of a workflow, and the rights that the App has for them ([Made-up scanners](#made-up-scanners)). |
 | `GET /app/hook/deliveries[?status=failure&per_page=&cursor=]`, `POST /app/hook/deliveries/:id/attempts` | The App's JWT (QAL-1). What the App was sent, with what became of it, newest first; and one of them once more. Stop platform-api for a moment, and `github.deliveries.lost` has something to ask for. |
 | `POST /_dev/pulls/:owner/:repo/:n/checks` `{ conclusion }`, `.../reviews` `{ state }` | No auth (SPC-12). Sets the check run `ci` on its head (`pending`, `success` or `failure`; GraphQL's rollup follows) and sends `check_suite` `requested` or `completed` naming the pull request; or adds a review (`APPROVED` or `CHANGES_REQUESTED`, by `acme-owner`) and sends `pull_request_review` `submitted`. |
 | `POST`, `GET`, `DELETE /_dev/faults` | Repository faults (WEB-04): `POST` `{ "kind": "git", "repository": "<owner>/<repo>", "status": 503 }` makes Git smart HTTP for that repository (clone, fetch, push) answer the status, 400 to 599, until cleared; a second fault for the same repository replaces the first. With `"delayMs": 45000` each Git request waits that long first, and with `"status": 0` it is then answered as usual (a slow host, or a very large repository). `GET` lists them; `DELETE` clears every fault. The API (`/repos/...`) is not touched. Tests started with `startFakeGitHub` use `setFault()` and `clearFaults()`. |
@@ -954,6 +955,27 @@ gitlab fail -d '{"status":503,"times":3}'                          # the next th
 ```
 
 The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`--gitlab=fake`).
+
+## Made-up scanners
+
+The [scanners of an organisation](other-scanners.md) (SCN-3) can be tried without an account anywhere. `fake-documents` also answers as a SonarQube of a company (`https://sonar.fabrikam.test`, key
+`made-up-sonarqube-key`), the SonarQube of the cloud (organisation `fabrikam`, key `made-up-sonarcloud-key`) and Snyk (organisation `4a18d42f-0706-4ad0-b127-24078731fbed`, key `made-up-snyk-key`). Each one refuses what the real one
+refuses, and the link to the document that says so stands in its code (`apps/platform-api/test/fakes/fake-scanners.ts`).
+
+```sh
+# a project for a repository, with entries: of SonarQube (also "hotspots"), or of Snyk
+curl -d '{"of":"sonarqube","repository":"https://github.com/acme/warehouse","entries":[{"rule":"typescript:S5131","message":"Change this code.","file":"src/a.ts","line":3}]}' http://127.0.0.1:4140/_dev/scanner
+curl -d '{"of":"snyk","repository":"https://github.com/acme/warehouse","entries":[{"key":"SNYK-JS-LODASH-1040724","title":"Command Injection","severity":"high","dependency":{"name":"lodash","version":"4.17.15","fixedIn":"4.17.21"}}]}' http://127.0.0.1:4140/_dev/scanner
+curl -d '{"id":"<id>"}' http://127.0.0.1:4140/_dev/scannerentry                                                 # how an entry stands there now
+curl -d '{"id":"<id>","set":{"status":"RESOLVED","resolution":"FIXED"}}' http://127.0.0.1:4140/_dev/scannerentry   # what somebody, or the next scan, did there
+curl -d '{"of":"snyk","key":"another-key","readOnly":true}' http://127.0.0.1:4140/_dev/scannerkey
+curl -d '{"match":{"host":"sonar.fabrikam.test","times":3},"fault":{"kind":"status","status":429,"retryAfter":120}}' http://127.0.0.1:4140/_dev/fail
+# what GitHub and GitLab find themselves
+curl -H 'content-type: application/json' -d '{"package":[{"name":"lodash","range":"< 4.17.21","fixedIn":"4.17.21"}]}' http://127.0.0.1:4110/_dev/repos/acme/warehouse/alerts
+gitlab findings -d '{"project":"acme/platform/api","entries":[{"title":"SQL injection","severity":"HIGH","file":"src/a.ts","line":3}]}'
+```
+
+`http://127.0.0.1:4140/_dev` lists what else each command takes.
 
 ## A made-up shop to ask
 

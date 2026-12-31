@@ -276,7 +276,29 @@ def judge(seen, tolerance="0.01"):
 
 **Where it runs.** In the [sealed box](sealed-box.md) and nowhere else, without a network, with at most 10 seconds and 256 MB for each answer unless `limits` says otherwise (up to 60 seconds). It runs there for tests, for tries in Studio, for the daily sample, for chosen runs and for a step that [improves](scores.md) an answer. The areas, the approval of code, the content checks and the record are those of every [script](scripts.md). An area without a box says so, and the answer is **not judged**: nobody takes it for a good one or for a bad one.
 
-**Who reads the program.** Whoever approves a release sees every program in it that is new or changed, as for [every script](scripts.md#who-has-to-look-at-it).
+**Who reads the program.** Whoever approves a release sees every program in it that is new or changed, as for [every script](scripts.md#who-has-to-look-at-it). A program in the [library of the organisation](#the-library-of-the-organisation) was read and approved by somebody else before another project can take it. And in an area no program looks at the answers of the real work, or at those of a try, before its administrator has [allowed code](sealed-box.md#allow-it-in-an-area) there. The tests of a package need only the boxes, as for every script.
+
+### Write one in Studio and try it
+
+In the step Tests of a project, below **Judges**, **New judge** has a third choice: **A program of your own**.
+
+- **Begin with** one of six programs. Each works as it stands, in Python and in JavaScript, and has the names of the fields of your agent in it already:
+
+  | Begin with | It says |
+  | --- | --- |
+  | **Sums** | whether the lines make the total |
+  | **Dates in order** | whether no date is before the one that has to come first |
+  | **Words of a list** | whether what stands in a field is one of the words that you list |
+  | **Value of a system** | whether a field has the value that a tool has given |
+  | **Shape and rules** | from 1 to 5, one point less for each field that is missing, each number that looks wrong and each amount above its limit |
+  | **Similar texts** | in percent, how many words are those of the known answer |
+
+- **Its own values** stand below the program as fields, and **Add a value** makes another one. When the program does not use a value yet, the page shows how its function has to begin.
+- **Try it** runs the program on what the agents wrote in the last tests, 20 at most, or in the last tries. You need not save it first. Each line has the mark, the reason, what the program saw and what it printed. A mistake is no bad mark: it stands there with its line, and **Go to line 7** leads there. Below the lines stands how long one answer took.
+- **Where it judges** says at which places it works. **Save in this project** writes `judges/<name>.yaml` and `scripts/<name>.py` as a new version of the project.
+- **Into the library of the organisation:** **Propose it**, and somebody else who may approve rules reads the program under **Judges** and presses **Approve** or **Refuse**. Of a newer version they see the lines that are new. A refusal has a reason, and whoever proposed it reads it. A project keeps its own values when it takes a newer version.
+
+A try runs in a [connected Runtime](connect-studio.md) of your own, in an area for tests with a sealed box in which code is allowed. The answers come from there too: a Runtime sends what a judge could look at in the first run of each test beside the test report, when its settings take tries (`try`) and tests. That is data of tests and never of real work, and locked cases are left out. Studio keeps it encrypted for 30 days, and of the tries the newest twenty of a project.
 
 ## Who may judge
 
@@ -419,7 +441,7 @@ organisation, the ready ones and the checks by a program, and **In this project*
   works without the library: a change in the library changes no package and no test result. The project says that there is a newer version, and somebody takes it.
 - **Turned off**, its file goes away. When a test names it, the file stays and judges this test alone.
 - `same-meaning` needs the known answer, so it judges the tests that give one and no others.
-- A judge that somebody wrote in the package can be put into the library.
+- A judge that somebody wrote in the package can be put into the library. When it is a [program](#a-program-of-your-own), somebody else reads and approves each version first: until then no other project can take it, and a refused one stays refused, with its reason.
 
 ## Does it judge as people do?
 

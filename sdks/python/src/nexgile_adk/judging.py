@@ -58,7 +58,7 @@ Ready: TypeAlias = Literal[
 ]  # fmt: skip
 Personal: TypeAlias = Literal[
     "card", "iban", "us_ssn", "email", "phone", "secret", "name", "address", "birth_date", "user_name", "tax_id", "national_id", "health_id", "passport", "driving_licence",
-    "number_plate", "bank_code", "ip_address", "mac_address", "location",
+    "number_plate", "bank_code", "ip_address", "mac_address", "location", "link", "date", "time", "age", "device_number",
 ]  # fmt: skip
 Sees: TypeAlias = Literal["input", "instructions", "sources", "calls", "searches", "talk", "facts"]
 Work: TypeAlias = Literal["run", "answer", "talk", "call"]

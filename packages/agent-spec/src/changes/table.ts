@@ -5,6 +5,7 @@
 import { looserAt } from '../judges/severity.ts'
 import { USUAL_SENSE_LEAST } from '../content-rules/fit.ts'
 import { USUAL_JUDGED_PLACES, USUAL_MOST } from '../content-rules/judged/format.ts'
+import { HIDDEN_DATES, HIDDEN_LINKS, WHOLLY_HIDDEN } from '../content-rules/words.ts'
 import { BY_SEVERITY, type Follow, FOLLOWS, SEVERITIES, type Severity, severityOfRule, USUAL_FOLLOWS } from '../content-rules/severity.ts'
 import { USUAL_BELOW, USUAL_LEAST } from '../schema/answer-sources.ts'
 import { compareDecimals } from '../schema/data.ts'
@@ -1107,6 +1108,14 @@ const SENSE: Shape = {
   name: 'sense',
   fields: { least: value(more(level((least) => Number(least))), { ...absent(USUAL_SENSE_LEAST), ...sameAmount }), then: value(fitRule, absent('ask_again')), says: saysToPerson },
 }
+/** What tells less of a hidden date or link is the stricter one, and a package that does not say it shows nothing of them. */
+const HIDDEN_AS: Shape = {
+  name: 'hidden_as',
+  fields: {
+    date: value(less(level((date) => HIDDEN_DATES.findIndex((one) => one === date))), absent(WHOLLY_HIDDEN.date)),
+    link: value(less(level((link) => HIDDEN_LINKS.findIndex((one) => one === link))), absent(WHOLLY_HIDDEN.link)),
+  },
+}
 const FOLLOW_OF = (severity: Severity): Field => value(less(level((then) => FOLLOWS.indexOf(then as Follow))), absent(USUAL_FOLLOWS[severity]))
 const SEVERITY: Shape = {
   name: 'severity',
@@ -1138,6 +1147,7 @@ const CONTENT_RULES: Shape = {
   name: 'content_rules',
   fields: {
     data: contentRules(['kinds', 'places', 'then'], byKind),
+    hidden_as: { as: 'group', shape: HIDDEN_AS, optional: true },
     own: contentRules(['name', 'words', 'pattern', 'places', 'then', 'severity'], byName),
     topics: contentRules(['name', 'about', 'places', 'then', 'severity'], byName),
     harm: contentRules(['kinds', 'level', 'places', 'then'], byKind),

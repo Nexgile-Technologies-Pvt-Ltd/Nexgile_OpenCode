@@ -24,6 +24,7 @@ import { registerSpecsOrgExportPart } from '../../specs/org-export.ts'
 import { registerDifferencesExportPart } from '../../drift/differences/index.ts'
 import { registerRunChangesExportPart } from '../../handoff/privacy.ts'
 import { registerCoworkThreadsExportPart } from '../../cowork/threads/privacy.ts'
+import { registerChatAccountsExportPart } from '../../cowork/chat/privacy.ts'
 import { registerTaskAddressesExportPart } from '../../cowork/task-starts/privacy.ts'
 import { registerSourceSignInsExportPart } from '../../modules/person-sources/privacy.ts'
 import { registerWorkspaceLineExportPart } from '../../modules/runners/line/privacy.ts'
@@ -100,6 +101,7 @@ beforeAll(async () => {
   registerCoworkThreadsExportPart()
   registerWorkspaceLineExportPart()
   registerTaskAddressesExportPart()
+  registerChatAccountsExportPart()
   registerSourceSignInsExportPart()
   registerInnerSystemsExportPart()
   registerThreadMachinesExportPart()

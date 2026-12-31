@@ -33,6 +33,8 @@ export const FLAG_KEYS = [
   'cloud.task_starts',
   // DOR-7: a ticket that is assigned to the agent, or a comment that mentions it, gives it work
   'cloud.ticket_agents',
+  // DOR-4: threads that people start and follow from a chat program
+  'cloud.chat_programs',
   'cloud.browser_tool',
   'cloud.terminal',
   'cloud.signin',

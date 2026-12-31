@@ -64,6 +64,8 @@ another file of that format, or `none`.
   `docker-outside-of-docker`, since every workspace has [Docker](docker-in-a-workspace.md).
 - Not used are mounts, rights and commands that run at each start of a container. So the desktop, `sshd` and the like are installed, and a command starts them.
 - In the home folder a feature writes to the folders of tools, as every step. The log names what it wrote elsewhere, which is not kept.
+- `az`, `gcloud`, `kubectl`, `helm` and `aws` keep their settings in `~/.local/config`, since no command reaches `~/.azure`, `~/.kube` and `~/.aws`. Their
+  variables (`AZURE_CONFIG_DIR`, `CLOUDSDK_CONFIG`, `KUBECONFIG`, `AWS_CONFIG_FILE`) are set; one that the repository sets itself is kept.
 - `ghcr.io/devcontainers/features/nix` does not work: it needs a folder `/nix` that a workspace does not have.
 
 ## Several repositories together

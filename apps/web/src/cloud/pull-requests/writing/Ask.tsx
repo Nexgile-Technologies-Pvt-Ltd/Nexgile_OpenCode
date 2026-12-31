@@ -141,7 +141,7 @@ export function Ask({ client, at, head, places, host, about, onAbout, fieldId, t
         <div className="relative min-w-0">
           <textarea
             id={fieldId} dir="auto" rows={rowsOf(words, 1)} maxLength={PULL_REQUEST_REVIEW_LIMITS.questionChars} value={words} onChange={({ target }) => setWords(target.value)} onKeyDown={onKeyDown} enterKeyHint="send" aria-label={says} aria-describedby={hint}
-            placeholder={says} className={`${FIELD} block min-h-10 w-full py-2 pe-12 max-sm:min-h-11`} data-ask-field=""
+            placeholder={says} className={`${FIELD} block min-h-10 w-full resize-none py-2 pe-12 max-sm:min-h-11`} data-ask-field=""
           />
           <button type="button" onClick={send} disabled={busy || words.trim() === ''} aria-label={t('web.pullRequests.ask.send')} title={t('web.pullRequests.ask.send')} className={`absolute end-1 bottom-1 inline-grid size-8 place-items-center rounded-md text-accent disabled:text-tertiary max-sm:size-9 ${FOCUS}`} data-ask-send=""><SendHorizontal aria-hidden="true" className="size-4 rtl:rotate-180" /></button>
         </div>

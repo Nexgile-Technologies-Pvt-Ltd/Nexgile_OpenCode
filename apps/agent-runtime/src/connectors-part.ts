@@ -6,6 +6,7 @@ import { needsEventSecret } from '@nexgile/agent-connectors/all'
 import { mirrorSecret, siteSecretName, sitesWithSignIn } from '@nexgile/agent-connectors/secrets'
 import { z } from 'zod'
 import { machineNow } from '@nexgile/agent-runtime/clock'
+import { SHAPES_BY_CHOICE } from '@nexgile/agent-spec/content'
 import type { PackagesFrom } from '@nexgile/agent-spec/schema'
 import { connectorsOf, type Connectors, type ConnectorsParts, needsNoSecret } from '@nexgile/agent-runtime/connectors'
 import { A2aSettingsSchema } from '@nexgile/agent-runtime/connectors/a2a'
@@ -171,6 +172,8 @@ export function checkSwitches({ connections, features }: { connections: readonly
     if (place) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', ...place], message: 'is a new part of MCP servers, which is off in this area. Write "features: [mcp]" beside "connections" to switch it on', input: undefined })
     const files = features.includes('files') ? null : kind === 'sftp' ? 'kind' : kind === 'sharepoint' && settings.files !== undefined ? 'files' : null
     if (files) ctx.addIssue({ code: 'custom', path: ['connections', name, ...(files === 'kind' ? ['kind'] : ['settings', 'files'])], message: `is about files${files === 'kind' ? ' on a server' : ' in SharePoint'}, and those are off in this area. Write "features: [files]" beside "connections" to switch them on`, input: undefined })
+    const chosen = features.includes('organization_rules') || !Array.isArray(settings.hide) ? -1 : settings.hide.findIndex((one: unknown) => (SHAPES_BY_CHOICE as readonly unknown[]).includes(one))
+    if (chosen !== -1) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'hide', String(chosen)], message: 'is found by a part that is off in this area. Write "features: [organization_rules]" beside "connections" to switch it on', input: undefined })
     if (features.includes('connections')) continue
     if (kind === 'git') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a server of Git repositories, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
     if (kind === 'app') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a ready connection, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })

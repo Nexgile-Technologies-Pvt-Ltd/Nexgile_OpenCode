@@ -689,8 +689,11 @@ export interface AgentsDevOptions {
 }
 
 const BUN = process.execPath
-/** The Runtime as its image starts it: without the settings that the repository has for Bun. */
-export const RUNTIME = [BUN, '--no-env-file', '--config=infra/dev/agents-program.toml', 'apps/agent-runtime/src/main.ts']
+/**
+ * The Runtime as its image starts it: without the settings that the repository has for Bun. The whole path, because the Runtime starts itself a second
+ * time with the same options, in the folder of its settings, for the tests of a draft (apps/agent-runtime/src/studio-program.ts).
+ */
+export const RUNTIME = [BUN, '--no-env-file', `--config=${resolve(import.meta.dir, '../infra/dev/agents-program.toml')}`, 'apps/agent-runtime/src/main.ts']
 const local = (port: number, path = '') => `http://127.0.0.1:${port}${path}`
 
 export function portFree(port: number): Promise<boolean> {

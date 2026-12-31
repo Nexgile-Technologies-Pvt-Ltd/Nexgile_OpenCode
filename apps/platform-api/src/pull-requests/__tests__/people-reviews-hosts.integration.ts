@@ -14,6 +14,8 @@ beforeAll(async () => {
 afterAll(() => x?.close(), 60_000)
 beforeEach(() => {
   Object.assign(x.state, { around: undefined, identity: 'person', refused: [] })
+  // the made-up hosts have the real time, and a test before may have waited for tries of later
+  x.w.clock.now = Date.now()
 })
 
 const twelve = (over: Record<number, string> = {}) => `${Array.from({ length: 12 }, (_, i) => over[i + 1] ?? `line ${i + 1}`).join('\n')}\n`

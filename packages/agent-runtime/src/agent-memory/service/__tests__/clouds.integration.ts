@@ -120,6 +120,26 @@ describe.each(SERVICES)('%s', (_name, kind, special) => {
     expect(await recalled()).toEqual([])
   })
 
+  test('it answers 500 in the middle of forgetting a person: that stands open until it is proven, and is asked for again and again', async () => {
+    await fill(['Has a dog.', 'Limit 100.', 'Pays late.'])
+    await fill(['Has a cat.'], 'C-2')
+    await used()
+    const { memories } = await one.desk.list('finance', { text: 'C-1', package: null, agent: null, after: null, limit: 10 })
+    await one.desk.deleteSubject('finance', memories.find(({ about }) => about?.is === 'plain' && about.value === 'C-1')!.id, 'She asked for it.', OLGA)
+    // one answer is right, and none after it
+    cloud().does.next = [undefined as never, ...Array.from({ length: 500 }, () => ({ status: 500 }))]
+    await deleteOnward(one.options, 'finance')
+    await rounds(3, MINUTE)
+    await deleteOnward(one.options, 'finance')
+    const open = () => w.t.store.inArea('finance', (tx) => listOpenMemoryDeletions(tx))
+    expect([(await counts()).goes! > 0, (await open()).length, await recalled()]).toEqual([true, 1, []])
+    expect((await one.serviceDesk.state('finance')).row?.awaySince).not.toBeNull()
+    cloud().does.next = []
+    await rounds(3, 11 * MINUTE)
+    await deleteOnward(one.options, 'finance')
+    expect([one.there(), await counts(), await open()]).toEqual([['Has a cat.'], { there: 1 }, []])
+  })
+
   test('what somebody changes or deletes over there is noticed: no agent gets it, and a person decides', async () => {
     await used(['Limit 100.', 'Has moved.'])
     const [limit, moved] = ['Limit 100.', 'Has moved.'].map((text) => [...cloud().kept.values()].find((entry) => entry.text.startsWith(text))!)
@@ -185,6 +205,31 @@ describe.each(SERVICES)('%s', (_name, kind, special) => {
     expect([await counts(), await recalled('moved')]).toEqual([{ waits: 1 }, ['Has moved.']])
     await rounds(6, 20_000)
     expect([await counts(), one.there(), cloud().kept.size, await troubles()]).toEqual([{ there: 1 }, ['Has moved.'], 1, []])
+  })
+
+  test('corrected before the service has shown it: it is on its way there, and nobody has deleted it', async () => {
+    Object.assign(one.does, { showsLateMs: MINUTE, listsLateMs: MINUTE })
+    await fill(['Limit 100.'])
+    await one.connect()
+    await one.round()
+    expect(await counts()).toEqual({ waits: 1 })
+    const [memory] = (await one.desk.list('finance', { text: null, package: null, agent: null, after: null, limit: 5 })).memories
+    expect(await one.desk.correct('finance', memory!.id, { number: 1, version: 1 }, { text: 'Limit 200.', reason: 'New contract.' }, OLGA)).toBe('done')
+    await rounds(2, 6_000)
+    expect(await counts()).toEqual({ waits: 1 })
+    await rounds(6, 30_000)
+    expect([one.there(), await counts()]).toEqual([['Limit 200.'], { there: 1 }])
+  })
+
+  test('a program was killed before it could send it: whoever finds it later sends it, and waits until the service shows it', async () => {
+    Object.assign(one.does, { showsLateMs: MINUTE, listsLateMs: MINUTE })
+    await used()
+    await remember('Has a dog.')
+    await w.sql`update memory_outside set tried_at = ${new Date(w.clock.at - 20 * MINUTE)}`
+    await rounds(3, 6_000)
+    expect(await counts()).toEqual({ waits: 1 })
+    await rounds(6, 30_000)
+    expect([one.there(), await counts()]).toEqual([['Has a dog.'], { there: 1 }])
   })
 
   test('left while its lists are behind: what opens by its id alone at first is deleted all the same', async () => {

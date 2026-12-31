@@ -4,6 +4,7 @@
  * Everything on it belongs to one commit. A new one is told, and comes when somebody asks for it: nothing moves under the eyes of whoever reads.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
 import type { PullRequestExplanation, PullRequestFile, PullRequestPlace } from '@nexgile/platform-client'
@@ -193,7 +194,9 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
   const reading = useMemo(() => steps.flatMap((one) => one.files), [steps])
   const isFileOpen = (index: number) => { const file = shown?.files[index]; return file !== undefined && (opened.get(file.path) ?? isOpenAtFirst(file)) }
   const marking = useMarking({ all, files: shown?.files ?? NO_FILES, order: reading, isOpen: isFileOpen, spot, spotIndex, turn, place: files })
-  const { marks, picked } = marking
+  const { picked } = marking
+  // nobody sees what is marked in a file that is folded
+  const marks = marking.marks && isFileOpen(marking.marks.index) ? marking.marks : null
 
   // ── what somebody says about it ──
   const paths = useMemo(() => new Set(shown?.files.map((file) => file.path)), [shown])
@@ -220,6 +223,7 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
     marking.pick(marks.index, { ...next, by: 'quiet' })
     focusSoon(() => cardOf(marks.index)?.querySelector<HTMLElement>('[data-one-more]') ?? cardOf(marks.index)?.querySelector<HTMLElement>('[data-comment-here]'))
   }
+  const goOnAt = useRef<number | null>(null)
   const act = useRef({ comment, askAbout, oneMore })
   act.current = { comment, askAbout, oneMore }
   const { mayComment, mayAsk } = writing
@@ -227,7 +231,8 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
   const tools = useMemo(() => marks && <LineTools marks={marks} onComment={mayComment ? () => act.current.comment() : null} onAsk={mayAsk ? () => act.current.askAbout() : null} onMore={moreOf(all, marks) ? () => act.current.oneMore() : null} />, [marks, mayComment, mayAsk, all])
   /** One of their comments, from the list of the decision. */
   const goToComment = (text: Text) => {
-    setSheet(null)
+    // closed first, so that it has given the focus back before the comment takes it
+    flushSync(() => setSheet(null))
     const place = text.known?.place ?? (text.at && 'place' in text.at ? text.at.place : null)
     const index = place && shown ? shown.files.findIndex((file) => file.path === place.path) : -1
     if (place && index >= 0) {
@@ -273,7 +278,15 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
   /** The whole review with the keys, while the focus is on the page and in no field (`Keys`). */
   const onKey = (event: KeyboardEvent) => {
     const { target, key } = event
-    if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || event.nativeEvent.isComposing || !(target instanceof HTMLElement) || target.closest(WRITES)) return
+    if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || event.nativeEvent.isComposing || !(target instanceof HTMLElement)) return
+    if (key === 'Escape' && target.closest('[data-panel="beside"]')) {
+      // out of the fields, to where they read
+      if (marks) marking.back()
+      else cardOf(goOnAt.current ?? reading[0] ?? -1)?.querySelector<HTMLElement>('[data-toggle]')?.focus()
+      event.preventDefault()
+      return
+    }
+    if (target.closest(WRITES)) return
     const card = target.closest<HTMLElement>('[data-file]')
     switch (key.toLowerCase()) {
       case 'j': case 'k': marking.goToFile(key.toLowerCase() === 'j' ? 1 : -1); break
@@ -294,9 +307,9 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
       case 'a': if (!writing.mayAsk) return; askAbout(); break
       case 'f': openPart('decide'); break
       case 'escape': {
-        if (!(target instanceof HTMLTableRowElement) || !card) return
+        if (!marks) return
         marking.clear()
-        card.querySelector<HTMLElement>('[data-toggle]')?.focus({ preventScroll: true })
+        if (target instanceof HTMLTableRowElement) card?.querySelector<HTMLElement>('[data-toggle]')?.focus({ preventScroll: true })
         break
       }
       default: return
@@ -326,6 +339,7 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
   }
 
   const goOn = shown ? nextToRead(steps, shown.files) : null
+  goOnAt.current = goOn
   const atFile = spotIndex >= 0 ? spotIndex : goOn
   const current = atFile === null ? null : steps.find((one) => one.files.includes(atFile))?.id ?? null
   const offer = !isSame && (told?.length ?? 0) > 0 && <button type="button" className={`${LINK} min-h-8 self-start text-start max-sm:min-h-11`} onClick={() => setOrder({ order: told ?? [] })} data-take-order="">{t('web.pullRequests.order.take')}</button>

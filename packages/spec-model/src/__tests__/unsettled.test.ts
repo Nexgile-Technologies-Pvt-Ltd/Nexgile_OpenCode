@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { SPEC_LANGUAGES } from '../ears-languages.ts';
-import { decidedFlagLines, isUnsettledHeading, notLookedAt, openFlagLines, questionKey, restsOnMarkdown, settledHeading, settledMarkdown, unsettledHeading, unsettledIn, unsettledMarkdown, withoutUnsettled, withUnsettled, type PromptFlag, type Unsettled } from '../unsettled.ts';
+import { decidedFlagLines, isUnsettledHeading, notLookedAt, openFlagLines, questionKey, restsOnMarkdown, settledHeading, settledMarkdown, unsettledHeading, unsettledIn, unsettledMarkdown, withoutUnsettled, withUnsettled, type PromptFlag, type Unsettled, withoutFlagKeys } from '../unsettled.ts';
 
 const flag = (over: Partial<Unsettled> = {}): Unsettled => ({
   question: 'How long can a paid order be cancelled?',
@@ -175,6 +175,13 @@ describe('the flags in a prompt', () => {
 
   test('what it does not have is no line', () => {
     expect(openFlagLines([{ ...open, number: null, line: '', says: null, wrote: null, answers: [], kind: 'missing' }])).toEqual(['- `F1` something is missing: How long can a paid order be cancelled?']);
+  });
+
+  test('a text for people has none of the keys: the number of the point stands there, or its question', () => {
+    const flags = [{ ...open, key: '46eca3b2' }, { ...open, key: 'f9f51a2f', number: null, question: 'Who *pays*?' }, { ...open, key: 'bee1a991', number: 'AC-ORD-2.1' }, { ...open, key: 'a63610d3', number: 'AC-ORD-2.1', question: 'And then?' }];
+    expect(withoutFlagKeys('Reason not known (open 46eca3b2); see `46eca3b2`.', flags)).toBe('Reason not known (open AC-ORD-1.4); see AC-ORD-1.4.');
+    expect(withoutFlagKeys('Open point f9f51a2f, bee1a991 and a63610d3', flags)).toBe('Open point "Who \\*pays\\*?", "How long can a paid order be cancelled?" and "And then?"');
+    for (const same of ['', 'Commit 565115cc says so.', 'x46eca3b2 46eca3b2f 46eca3b2-1 #46eca3b20']) expect(withoutFlagKeys(same, flags)).toBe(same);
   });
 
   test('a decided one says what was decided, or that nobody wrote it down', () => {

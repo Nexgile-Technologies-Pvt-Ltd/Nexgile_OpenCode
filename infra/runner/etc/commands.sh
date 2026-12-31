@@ -36,6 +36,10 @@ export GOPROXY="${GOPROXY:-https://proxy.golang.org|direct}"
 if [ -S /tmp/.X11-unix/X0 ]; then
   export DISPLAY="${DISPLAY:-:0}" ELECTRON_DISABLE_SANDBOX=1 NO_AT_BRIDGE=1 XLOCALEDIR=/usr/share/X11/locale XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.local/config}"
 fi
+# The programs of the clouds and of Kubernetes (a feature of a Dev Container installs them) write their settings into folders
+# of the home folder that no command reaches (sensitivePaths in sandbox/session-sandbox.ts), and end with an error there
+export AZURE_CONFIG_DIR="${AZURE_CONFIG_DIR:-$HOME/.local/config/azure}" CLOUDSDK_CONFIG="${CLOUDSDK_CONFIG:-$HOME/.local/config/gcloud}" KUBECONFIG="${KUBECONFIG:-$HOME/.local/config/kube/config}"
+export AWS_CONFIG_FILE="${AWS_CONFIG_FILE:-$HOME/.local/config/aws/config}" AWS_SHARED_CREDENTIALS_FILE="${AWS_SHARED_CREDENTIALS_FILE:-$HOME/.local/config/aws/credentials}"
 # Docker in the workspace (docs/cloud/docker-in-a-workspace.md). The same as dockerCommandEnv in sandbox/settings.ts, which
 # commands without a bash get. Also while it is turned off: a terminal that is open goes on when somebody turns it on.
 if [ -d /tmp/.nexgile-docker/shared ]; then

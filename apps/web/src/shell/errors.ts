@@ -117,6 +117,13 @@ export function invalidPaths(error: unknown): string[] {
     .map(path => path.replace(/^body\./, ''))
 }
 
+/** Why the fields were refused, where the answer names a reason for one. */
+export const invalidReasons = (error: unknown): string[] =>
+  issuesOf(error).flatMap((issue) => {
+    const reason = issue && typeof issue === 'object' ? (issue as { reason?: unknown }).reason : undefined
+    return typeof reason === 'string' ? [reason] : []
+  })
+
 /**
  * An error the session already handles: a 401 (the tab signs out or signs in again), a 403
  * `org_suspended` (the session is read again and the suspension page shows, OPS-13), a 403

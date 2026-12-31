@@ -20,6 +20,7 @@ import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import type { AreaChange } from './dialogs'
 import { AREA_FILTERS, areaErrorKey, BRANCH_NOW_KEYS, canChange, canReview, commitKey, filterKey, isOver, PAGE_KIND_KEYS, shownAreas, usd, waitsForReview, type AreaFilter, type RecoveryQuery } from './model'
 import { AreaBadge, PlaceName, usePersonName } from './parts'
+import { useRunWords } from './tree-words'
 
 export const AREAS_SHOWN = 100
 
@@ -66,7 +67,7 @@ function useSummary() {
 export const areaRowId = (areaId: string): string => `recovery-area-${areaId}`
 
 export const AreaRow = memo(function AreaRow({ area, runState, withRepository, peopleOf, mayPlan, mayCreate, chatHref, designHref, isBranch = false, onAsk }: RowProps) {
-  const { t } = useTranslation()
+  const t = useRunWords(isBranch ? 'tree' : undefined)
   const id = useId()
   const person = usePersonName()
   const summary = useSummary()
@@ -146,7 +147,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
 })
 
 export function AreaList({ run, areas, owners, peopleOf, query, userId, mayCreate, chatHref, designHref, onQuery, onAsk }: { run: RecoveryRun; areas: readonly RecoveryArea[]; /** The code owners that the plan names, and who they are here (RPO-12). */ owners: ReadonlyMap<string, InRun>; peopleOf: ReadonlyMap<string, CodeOwner['people']>; query: Pick<RecoveryQuery, 'show' | 'repository' | 'owner'>; userId: string; /** Whether the person may create documents in the project. */ mayCreate: boolean; chatHref(chatId: string): string; designHref: RowProps['designHref']; onQuery(next: Partial<RecoveryQuery>): void; onAsk: RowProps['onAsk'] }) {
-  const { t } = useTranslation()
+  const t = useRunWords(run.way)
   const id = useId()
   const { show, repository, owner } = query
   const [limit, setLimit] = useState(AREAS_SHOWN)

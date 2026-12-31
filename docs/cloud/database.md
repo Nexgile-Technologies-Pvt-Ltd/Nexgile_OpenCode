@@ -2517,7 +2517,21 @@ The base tables:
 - `0714_chat_moves_out.sql` (CLI-6, [move a chat](move-a-chat.md)) makes room in `chat_moves` for a chat that a person brings from a workspace to
   their computer (`way` 'to_computer'): `from_chat_id`, the states `packing` and `ready`, three more reasons of a failure, and a size that is not known before the file is
   made. Expand only: the code of before reads the rows of the other way.
-- `0715_pull_request_own_reviews.sql` (PRQ-5, [ask, comment and approve on the page of a pull request](review-pull-requests.md)) adds four tables on the tenant convention.
+- `0715_security_sources.sql` (SCN-3, [other scanners](other-scanners.md)) adds six tables on the tenant convention: `security_sources`, a scanner that is read, with its key
+  encrypted with the organisation's key; `security_source_projects`, what it calls a project and which repository that is; `security_source_pages`, what a reading that is under
+  way brought so far; `security_source_entries`, one entry of it and which finding it became, with the state on both sides; and `security_batches` with `security_batch_pieces`,
+  a group of findings that is repaired and each of its pull requests. `security_settings.repairs_at_once` says how many of those are open at one moment, and
+  `security_findings.reach` with its three columns whether the program reaches a weak place. Expand only: new tables, and columns that may be empty or have a usual value.
+- `0716_cowork_chat.sql` (DOR-4, [chat programs](chat-programs.md)) adds six tables on the tenant convention, with `guest_limit`. `cowork_chat_programs`: a chat program that is
+  connected, its login encrypted by the organisation's key. `cowork_chat_rooms`: the channels in which its bot is, with their repository, who may start and what is shown.
+  `cowork_chat_accounts`: who wrote to the bot, and whose account it is; the link goes with the membership. `cowork_chat_conversations`: which conversation is which thread.
+  `cowork_chat_events`: what the program said, once for each of its numbers (`unique (org_id, program_id, key)`), and `cowork_chat_messages`: what the bot says, once for each
+  place in a conversation (`unique (org_id, program_id, place, slot)`). All of it goes with the program. Expand only: new tables.
+- `0717_judges_with_programs.sql` (EVA-5, [a judge that is a program](../agents/judges.md#a-program-of-your-own)) gives `studio_judge_versions` the text of the
+  program and its language, whether somebody else has approved it, who that was, when and why; every version of before is open, as it was. It adds two tables on
+  the tenant convention with `project_access`: `studio_judge_tries`, on which runs somebody tried such a judge and what it said, both encrypted, and
+  `studio_judged_runs`, what a judge could look at in the last tests of a project, encrypted. The rows of both go after 30 days, and with their project. Expand only.
+- `0718_pull_request_own_reviews.sql` (PRQ-5, [ask, comment and approve on the page of a pull request](review-pull-requests.md)) adds four tables on the tenant convention.
   `pull_request_own_reviews` and `pull_request_drafts`: the review that one person writes about one pull request, and its comments, until they stand at the Git host, with how
   far the sending is. `pull_request_questions`: what they asked, and the answer. `pull_request_repairs`: which thread repairs a comment or a check. The first three go with
   the person's membership, all of them with the pull request. `org_git_settings.approve_own`, off by default: people may approve their own pull requests. Expand only.

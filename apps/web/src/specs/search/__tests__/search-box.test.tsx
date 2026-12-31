@@ -42,7 +42,7 @@ describe('the search box', () => {
   })
 
   test('a result says its project only when it is another one than that of the page', () => {
-    const state = { ...IDLE_SEARCH, query: 'lantern', status: 'ready' as const, found: [passage] }
+    const state = { ...IDLE_SEARCH, query: 'lantern', status: 'done' as const, found: [passage] }
     expect(box({ value: 'lantern', open: true, state, here: passage.hit.projectKey })).not.toContain('data-project-key')
     for (const here of [undefined, 'OTHER']) expect(box({ value: 'lantern', open: true, state, here })).toContain(`data-project-key="${passage.hit.projectKey}"`)
   })

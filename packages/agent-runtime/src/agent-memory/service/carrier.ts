@@ -237,7 +237,7 @@ export class MemoryCarrier {
       return there?.still ? later() : this.shown(one, there, one.version)
     }
 
-    let { there } = one
+    let { there, triedAt } = one
     /** It stays in this database, and what the service has of it goes. */
     const stays = async (): Promise<Carried> => {
       if (there !== null) {
@@ -255,12 +255,18 @@ export class MemoryCarrier {
       // somebody has begun to send it, and the answer was lost
       there = await this.idOf(open, entry)
       if (there === null && this.parts.clock.now().getTime() - one.triedAt.getTime() < appearsWithin(open)) return later()
-      await this.note(areaId, open, one, there === null ? { triedAt: this.parts.clock.now(), goesOn: true } : { there, sent: null, goesOn: true })
+      // whoever looks for it by sending it again can have been the first who did
+      triedAt = this.parts.clock.now()
+      await this.note(areaId, open, one, { triedAt, goesOn: true, ...(there !== null && { there, sent: null }) })
     }
     if (there === null || one.sent !== one.newest) {
       try {
         if (there === null) there = await service.write(space, entry)
-        else if (!(await service.correct(space, there, entry))) return { state: 'missing', of: one.newest }
+        else if (!(await service.correct(space, there, entry))) {
+          // one that it has never shown, and was given a moment ago, is still on its way: nobody has deleted it there
+          const isOnItsWay = one.seenAt === null && triedAt !== null && this.parts.clock.now().getTime() - triedAt.getTime() < appearsWithin(open)
+          return isOnItsWay ? later() : { state: 'missing', of: one.newest }
+        }
       } catch (error) {
         // this one text, and not the service
         if (error instanceof ServiceProblem && error.code === 'refused') return stays()

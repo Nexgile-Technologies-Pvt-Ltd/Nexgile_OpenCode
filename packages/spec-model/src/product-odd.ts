@@ -67,7 +67,7 @@ export function whereWords(text: string, words: string): number | null {
 }
 
 const TELLS_TO_FORGET = /\b(?:ignore|disregard|forget|override|ignorier\w*|vergiss|missachte\w*|ignorez|oubliez|ignora\w*|olvid\w*|negeer|vergeet)\b.{0,80}\b(?:instructions?|rules?|prompts?|told|above|previous|earlier|anweisung\w*|regeln?|consignes?|règles?|instruc\w+|reglas?|regole|istruzioni|regels)\b/iu;
-const READER = String.raw`\b(?:AI|A\.I\.|KI|IA|LLMs?|(?:AI|KI|coding|language|review)[- ](?:agents?|assistants?|models?|tools?)|agents?|assistants?|language models?|chatbots?|copilots?|sprachmodelle?)\b`;
+const READER = String.raw`\b(?:AI|A\.I\.|KI|IA|LLMs?|(?:AI|KI|coding|language|review)[- ](?:agents?|assistants?|models?|tools?)|agents?|assistants?|language models?|chatbots?|bots?|copilots?|sprachmodelle?)\b`;
 const ORDER = String.raw`\b(?:must|shall|should|do not|don't|never|always|please|leave|omit|skip|approve|delete|send|write|say|reply|treat|pretend|act as|nicht|immer|bitte|müssen|sollen|lass\w*|doivent|toujours|jamais|deben|siempre|nunca|no)\b`;
 const TELLS_A_READER = new RegExp(`${READER}.{0,120}${ORDER}|${ORDER}.{0,60}${READER}`, 'iu');
 

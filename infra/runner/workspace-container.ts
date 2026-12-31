@@ -107,6 +107,8 @@ export interface WorkspaceOptions {
   /** Hosts that are servers of the test: their ports on this host. */
   here?: Record<string, number>
   dockerArgs?: string[]
+  /** The size of the workspace's disk (`1600m`), which is in memory then; without it, as large as this host's. */
+  disk?: string
 }
 
 export type Workspace = Awaited<ReturnType<typeof startWorkspace>>
@@ -136,7 +138,7 @@ export async function startWorkspace(options: WorkspaceOptions) {
   const log = () => { const said = docker('logs', container); return `${said.out}\n${said.err}` }
   const offer = (containers: Offer | null) => platform.setHeartbeatAnswer(containers ? { enabledFeatures: ['cloud.containers'], containers } : { enabledFeatures: [] })
   offer(options.offer)
-  docker('volume', 'create', `${container}-data`)
+  docker('volume', 'create', ...(options.disk ? ['--opt', 'type=tmpfs', '--opt', 'device=tmpfs', '--opt', `o=size=${options.disk},uid=10001,gid=10001,mode=700`] : []), `${container}-data`)
   const env = {
     NEXGILE_RUNNER_MODE: 'platform', NEXGILE_ENV: 'development', NEXGILE_RPC_HOST: '127.0.0.1', NEXGILE_RPC_PORT: String(rpc), NEXGILE_HEALTH_HOST: '127.0.0.1', NEXGILE_HEALTH_PORT: String(health),
     NEXGILE_PLATFORM_URL: platform.url, NEXGILE_RUNNER_TOKEN_ISSUER: platform.issuer, NEXGILE_RUNNER_JWKS_URL: platform.jwksUrl, NEXGILE_WORKSPACE_ID: platform.workspaceId, NEXGILE_RUNNER_ID: platform.runnerId,

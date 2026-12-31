@@ -695,7 +695,12 @@ package = agent_package(
     description="Every field of the format at least once.\nIt is no sensible process.\n",
     owner=MIA,
     content_rules=content.rules(
-        data=[content.data("name", "birth_date", places=["from_outside", "to_model"], then="hide"), content.data("iban", then="refuse")],
+        data=[
+            content.data("name", "birth_date", places=["from_outside", "to_model"], then="hide"),
+            content.data("iban", then="refuse"),
+            content.data("date", "link", places=["to_model"], then="hide"),
+        ],
+        hidden_as=content.hidden_as(date="moved", link="person"),
         own=[content.own("Price list", words=["Preisliste 2027", "price list 2027"], pattern="K-[0-9]{6}", places=["to_system"], then="ask", severity="critical")],
         topics=[
             content.topic(

@@ -584,6 +584,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // SCN-1: what a finding is about, and the two kinds of files that the list is written into.
   'web.security.area.*': 'apps/web/src/cloud/security/words.ts',
   'web.security.write.*': 'apps/web/src/cloud/security/FileDialogs.tsx',
+  'web.security.batch.by.*': 'apps/web/src/cloud/security/group-words.ts',
   // WIS-4: the databases that a chat can ask: the fields of each kind with their help and their mistakes, how an account signs in, what became of a question, and what a chat gets of a column.
   'web.data.fields.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
   'web.data.hints.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
@@ -789,6 +790,10 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.harm.role.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
   'studio.contentRules.harm.rule.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
   'studio.contentRules.harm.says.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
+  // GRD-7: what a model still reads of a hidden date and of a hidden link.
+  'studio.contentRules.hiddenAs.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.hiddenAs.date.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.hiddenAs.link.*': 'apps/web/src/studio/content-rules/words.ts',
   // GRD-4: rules in words that a model judges, by what follows, where they hold and why a text was not judged.
   'studio.contentRules.judged.away.*': 'apps/web/src/studio/content-rules/AgainstStandards.tsx',
   'studio.contentRules.judged.cost.*': 'apps/web/src/studio/content-rules/judged-words.ts',
@@ -924,6 +929,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.judges.lines.*': 'apps/web/src/studio/judges/JudgeForm.tsx',
   'studio.judges.looksAt.*': 'apps/web/src/studio/judges/words.ts',
   'studio.judges.page.*': 'apps/web/src/studio/judges/JudgeFacts.tsx',
+  'studio.judges.program.begin.*': 'apps/web/src/studio/judges/program-draft.ts',
+  'studio.judges.program.value.kinds.*': 'apps/web/src/studio/judges/ProgramValues.tsx',
   'studio.judges.realWork.*': 'apps/web/src/studio/judges/JudgeForm.tsx',
   'studio.judges.sees.*': 'apps/web/src/studio/judges/JudgeForm.tsx',
   'studio.judges.texts.*': 'apps/web/src/studio/judges/AddAnswers.tsx',

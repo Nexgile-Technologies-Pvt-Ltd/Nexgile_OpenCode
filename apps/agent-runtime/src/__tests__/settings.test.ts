@@ -354,6 +354,19 @@ describe('what happens with personal data in texts', () => {
     expect(read(content('{}')).areas[0]!.content.sources).toBeNull()
   })
 
+  test('kinds of values that an area asks for by name need the part that finds them, and each one is said with its place (GRD-7)', () => {
+    const rules = content('{ places: { to_model: { date: hide, email: hide }, input: { age: refuse } }, hiddenAs: { date: moved }, notKept: [card, link] }')
+    const part = expect.stringContaining('"organization_rules" under "features"')
+    expect(problems(rules)).toMatchObject([
+      { field: 'areas.finance.content.places.input.age', message: part }, { field: 'areas.finance.content.places.to_model.date', message: part },
+      { field: 'areas.finance.content.hiddenAs.date', message: part }, { field: 'areas.finance.content.notKept.1', message: part },
+    ])
+    const there = read(rules.replace('    content:', '    features: [organization_rules]\n    content:')).areas[0]!.content
+    expect([there.places.to_model.date, there.places.input.age, there.hiddenAs, there.notKept]).toEqual(['hide', 'refuse', { date: 'moved', link: 'whole' }, ['card', 'link']])
+    // whoever asks for none of them is asked for nothing, and nobody looks for them
+    expect(read(content('{ places: { to_model: { email: hide } } }')).areas[0]!.content.places.to_model).toMatchObject({ email: 'hide', date: 'let_through', link: 'let_through', time: 'let_through', age: 'let_through', device_number: 'let_through' })
+  })
+
   test('topics of the agents, and texts without sense, need the part that looks at a text first, and the topics a model that knows what it is about', () => {
     const rules = content('{ onlyTopics: { topics: [{ name: Parcels, about: Where a parcel is. }] }, sense: {} }')
     const sorted = expect.stringContaining('"models.judge", or "models.embedding"')

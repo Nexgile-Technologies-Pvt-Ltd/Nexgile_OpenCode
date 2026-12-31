@@ -19,6 +19,7 @@ test('what is written becomes a policy, and comes back the same', () => {
     title: 'Shop chat', map: { kept: 'program', minutes: 180 }, perMinute: 600, usdPerDay: '2.50',
     tools: [{ tool: 'pay', value: 'amount', moreThan: '1000', then: 'ask', reason: 'More than 1,000 EUR.' }, { tool: 'send-*', notTo: ['acme.example', '*.acme.example'], then: 'refuse' }, { tool: 'delete', then: 'refuse' }],
   })
+  expect((value.rules as { hidden_as: object }).hidden_as).toEqual({ date: 'moved', link: 'person' })
   expect((value.tools as object[])[2]).toEqual({ tool: 'delete', then: 'refuse' })
   expect((value.rules as { own: object[] }).own).toEqual([{ name: 'Price list', words: ['secret price', 'rebate 40', 'list B'], pattern: 'P-[0-9]{4}', then: 'refuse' }])
   expect((value.rules as { judged: object }).judged).toEqual({
@@ -27,8 +28,16 @@ test('what is written becomes a policy, and comes back the same', () => {
   })
   expect(valueIn(draftOf(value)!)).toEqual(value)
 })
-test('the first draft is a policy already', () => {
+test('the first draft is a policy already, and it looks for no kind that is asked for by name', () => {
   expect(problemsIn(FIRST_DRAFT)).toEqual([])
+  expect(JSON.stringify(valueIn(FIRST_DRAFT))).not.toMatch(/"(?:link|date|time|age|device_number|hidden_as)"/)
+})
+test('how a date is hidden is only written where one is hidden, and one that is said without a hidden date has no field', () => {
+  const as = { date: 'moved', link: 'person' } as const
+  const rulesOf = (date: PolicyDraft['data']['date']) => valueIn({ ...FIRST_DRAFT, data: { ...FIRST_DRAFT.data, date }, as }).rules as { hidden_as?: object }
+  expect([rulesOf('hide').hidden_as, rulesOf('ask').hidden_as, rulesOf('note').hidden_as, rulesOf('let_through').hidden_as]).toEqual([{ date: 'moved' }, { date: 'moved' }, undefined, undefined])
+  expect(draftOf({ rules: { data: [{ kinds: ['date'], then: 'hide' }], hidden_as: { date: 'year' } } })!.as).toEqual({ date: 'year', link: 'whole' })
+  for (const hidden_as of [{ date: 'year' }, { link: 'person' }, { date: 'of a newer one' }]) expect([hidden_as, draftOf({ rules: { data: [{ kinds: ['iban'], then: 'hide' }], hidden_as } })]).toEqual([hidden_as, null])
 })
 test('a list that somebody has added and left empty is told, each at its own field', () => {
   expect(problemsIn({ own: [NEW_OWN], topics: [NEW_TOPIC], only: [NEW_ALLOWED], tools: [NEW_TOOL], worded: [NEW_WORDED] })).toEqual(

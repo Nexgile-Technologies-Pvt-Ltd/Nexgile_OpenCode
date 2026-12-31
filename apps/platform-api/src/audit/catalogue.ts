@@ -25,6 +25,7 @@ import { KNOWLEDGE_FILE_CONTENT_TYPES } from '@nexgile/platform-client/schemas/s
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import { REFUSALS } from '../modules/own-machines/wire/messages.ts'
 import {
+  CHAT_ROOM_WHO,
   AUDIT_LOOK_KINDS,
   CODE_FINDING_SAID_STATES,
   CODE_FINDING_SEVERITIES,
@@ -237,6 +238,7 @@ import {
   PLACE_CHANGES,
   TRANSITION_CHANGES,
   CLOSING_CHANGES,
+  FINDING_SOURCE_KINDS,
   RETIREMENT_CHANGES,
   PRODUCT_MERGE_CHANGES,
   PARITY_LEVELS,
@@ -314,6 +316,7 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+const SecuritySettings = { acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM), repairsAtOnce: Count } as const
 /** A ready skill with its version and its language, as the head of a copy names it (BLD-6). */
 const ReadyCopy = z.string().max(80).regex(/^[a-z][a-z0-9-]{0,63} \d{1,3}\.\d{1,3} (?:en|de)$/)
 /** One system of a connection that is tried by itself (`TRY_PLACES`). */
@@ -558,6 +561,9 @@ const CloudRunDetails = z.strictObject({
   spentUsd: z.number().min(0).max(1_000_000).optional(),
   durationMs: Count.optional(),
 })
+/** DOR-4: which chat program (`slack`), and whose account in it; never its number or name there. */
+const ChatKind = z.string().max(40)
+const ChatAccountDetails = z.strictObject({ programId: Uuid, kind: ChatKind, userId: Uuid })
 /** DOR-1: a thread from outside: its door, where it works, how it stands and what it cost; never its title, task, messages or reports. */
 const CoworkThreadDetails = z.strictObject({
   door: z.enum(COWORK_THREAD_DOORS),
@@ -5038,8 +5044,8 @@ export const AUDIT_ACTIONS = {
   },
   'security.finding_state_changed': {
     targetType: 'security_finding',
-    details: z.strictObject({ repositoryId: Uuid, from: z.enum(CODE_FINDING_STATES), to: z.enum(CODE_FINDING_SAID_STATES), until: z.iso.date().optional() }),
-    description: 'Someone said where a security finding stands: that it is confirmed, repaired, no problem, or accepted until a day. The reason that they gave stands at the finding and not here.',
+    details: z.strictObject({ repositoryId: Uuid, from: z.enum(CODE_FINDING_STATES), to: z.enum(CODE_FINDING_SAID_STATES), until: z.iso.date().optional(), source: z.string().max(100).optional() }),
+    description: 'Someone said where a security finding stands: that it is confirmed, repaired, no problem, or accepted until a day; or it was said in the scanner that `source` names. The reason that they gave stands at the finding and not here.',
     sample: { repositoryId: '01a2273d-97a2-7000-9e62-918f72541c95', from: 'new', to: 'accepted', until: '2027-01-31' },
   },
   'security.finding_assigned': {
@@ -5068,9 +5074,52 @@ export const AUDIT_ACTIONS = {
   },
   'security.settings_changed': {
     targetType: 'organization',
-    details: z.strictObject({ acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM), before: z.strictObject({ acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM) }) }),
-    description: 'An owner or an admin changed who may accept a security finding, or from which severity on owners and admins are told of a new one.',
-    sample: { acceptNeedsAdmin: true, tellFrom: 'high', before: { acceptNeedsAdmin: false, tellFrom: 'high' } },
+    details: z.strictObject({ ...SecuritySettings, before: z.strictObject(SecuritySettings) }),
+    description: 'An owner or an admin changed who may accept a security finding, from which severity on owners and admins are told of a new one, or how many pull requests of repairs in groups may be open at once.',
+    sample: { acceptNeedsAdmin: true, tellFrom: 'high', repairsAtOnce: 5, before: { acceptNeedsAdmin: false, tellFrom: 'high', repairsAtOnce: 5 } },
+  },
+  // SCN-3: other scanners. No row holds an address or a key, or what an entry says
+  'security.source_added': {
+    targetType: 'security_source',
+    details: z.strictObject({ kind: z.enum(FINDING_SOURCE_KINDS), calledAs: z.string().max(60), writesBack: z.boolean() }),
+    description: 'An owner or an admin connected another scanner whose findings are taken into the list: its kind, how the list calls it, and whether what is said here is written there.',
+    sample: { kind: 'sonarqube', calledAs: 'SonarQube', writesBack: true },
+  },
+  'security.source_changed': {
+    targetType: 'security_source',
+    details: z.strictObject({ kind: z.enum(FINDING_SOURCE_KINDS), calledAs: z.string().max(60), takesNew: z.boolean(), writesBack: z.boolean(), isPaused: z.boolean(), accessRenewed: z.boolean() }),
+    description: 'An owner or an admin changed how another scanner is read: whether its new projects are taken too, whether states are written there, whether it rests, and whether it got a new key (never the key).',
+    sample: { kind: 'snyk', calledAs: 'Snyk', takesNew: true, writesBack: false, isPaused: true, accessRenewed: false },
+  },
+  'security.source_removed': {
+    targetType: 'security_source',
+    details: z.strictObject({ kind: z.enum(FINDING_SOURCE_KINDS), calledAs: z.string().max(60) }),
+    description: 'An owner or an admin took another scanner away. Its key is deleted; what it found stays in the list.',
+    sample: { kind: 'github', calledAs: 'GitHub' },
+  },
+  'security.source_project_changed': {
+    targetType: 'security_source',
+    details: z.strictObject({ projectId: Uuid, repositoryId: Uuid.nullable(), isOn: z.boolean() }),
+    description: 'An owner or an admin said which repository a project of another scanner is, or whether it is read.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541d23', repositoryId: '01a2273d-97a2-7000-9e62-918f72541c95', isOn: true },
+  },
+  'security.state_written': {
+    targetType: 'security_finding',
+    details: z.strictObject({ repositoryId: Uuid, source: z.string().max(100), state: z.enum(['open', 'not_a_problem', 'accepted']), refused: Code.optional() }),
+    description: 'Nexgile wrote to another scanner what a person said about a finding, or the scanner did not take it (`refused` says why).',
+    sample: { repositoryId: '01a2273d-97a2-7000-9e62-918f72541c95', source: 'SonarQube', state: 'accepted' },
+  },
+  'security.batch_started': {
+    targetType: 'organization',
+    details: z.strictObject({ batchId: Uuid, group: z.string().max(200), pullRequests: Count, findings: Count }),
+    description: 'Someone let agents repair a group of security findings: which group, with how many pull requests, and how many findings it is about. Each of its repairs has a row of its own.',
+    sample: { batchId: '01a2273d-97a2-7000-9e62-918f72541d24', group: 'packages', pullRequests: 3, findings: 27 },
+  },
+  'security.batch_stopped': {
+    targetType: 'organization',
+    details: z.strictObject({ batchId: Uuid, leftOut: Count }),
+    description: 'Someone stopped the repair of a group: how many of its pull requests will not begin any more.',
+    sample: { batchId: '01a2273d-97a2-7000-9e62-918f72541d24', leftOut: 2 },
   },
   // SCN-2: no row holds what was found, or what the team wrote for a search
   'code_search.started': {
@@ -5420,6 +5469,55 @@ export const AUDIT_ACTIONS = {
     details: CoworkThreadDetails,
     description: 'Such a thread ended: finished, failed or stopped, with its error code and what it spent. A message lets it go on, and then it ends once more.',
     sample: { door: 'api', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', state: 'finished', spentUsd: 1.2345 },
+  },
+  // DOR-4: chat programs (ids, kinds and settings; never a name, a login or what somebody wrote).
+  'cowork_chat.program_connected': {
+    targetType: 'cowork_chat_program',
+    details: z.strictObject({ kind: ChatKind, isNew: z.boolean() }),
+    description: 'Someone connected a chat program, or gave its bot a new login, so that people can start threads of Cowork there.',
+    sample: { kind: 'slack', isNew: true },
+  },
+  'cowork_chat.program_changed': {
+    targetType: 'cowork_chat_program',
+    details: z.strictObject({ kind: ChatKind, paused: z.boolean() }),
+    description: 'Someone paused the bot of a chat program, or let it go on.',
+    sample: { kind: 'slack', paused: true },
+  },
+  'cowork_chat.program_removed': {
+    targetType: 'cowork_chat_program',
+    details: z.strictObject({ kind: ChatKind }),
+    description: 'Someone removed a chat program, with the links of its people and the settings of its channels.',
+    sample: { kind: 'slack' },
+  },
+  'cowork_chat.room_changed': {
+    targetType: 'cowork_chat_room',
+    details: z.strictObject({ programId: Uuid, kind: ChatKind, repositoryId: Uuid.nullable(), who: z.enum(CHAT_ROOM_WHO), showsReports: z.boolean(), showsCode: z.boolean(), showsCost: z.boolean() }),
+    description: "Someone changed a channel of a chat program: the repository that threads work in, who may start one, or what its messages show.",
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', repositoryId: '01a2273d-97a2-7000-9e62-918f72541cb3', who: 'linked', showsReports: true, showsCode: false, showsCost: false },
+  },
+  'cowork_chat.account_linked': {
+    targetType: 'cowork_chat_account',
+    details: ChatAccountDetails,
+    description: 'Someone linked their account in a chat program: what they write to the bot there is done with their rights.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', userId: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'cowork_chat.account_refused': {
+    targetType: 'cowork_chat_account',
+    details: ChatAccountDetails,
+    description: 'A wrong number was given for the link of an account in a chat program; after a few of them the link ends.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', userId: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'cowork_chat.account_unlinked': {
+    targetType: 'cowork_chat_account',
+    details: ChatAccountDetails,
+    description: 'An account in a chat program is linked with nobody any more, by its person or by somebody who looks after the connections.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', userId: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'cowork_chat.approval_answered': {
+    targetType: 'cowork_thread',
+    details: z.strictObject({ programId: Uuid, kind: ChatKind, workspaceId: Uuid, answer: z.enum(['approve', 'allow_thread', 'deny']) }),
+    description: 'Someone answered from a chat program what a thread asked to be allowed (never what it wants to do).',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', answer: 'approve' },
   },
   // SAG-07: Rebuild index (ids only).
   'code_index.rebuild_requested': {
@@ -8998,9 +9096,22 @@ export const AUDIT_ACTIONS = {
   // QUA-1: the library of judges (ids, numbers and which kind it is; never a word of a judge, an answer or a reason, and never a mark)
   'studio.judge.written': {
     targetType: 'studio_judge',
-    details: z.strictObject({ version: Count, kind: z.enum(['yes_no', 'percent', 'points', 'levels', 'program']) }),
-    description: 'A person wrote a judge of the organisation, or a new version of it. No project has it before somebody takes it there. `kind`: how it counts, or that a program looks at the answer.',
+    details: z.strictObject({ version: Count, kind: z.enum(['yes_no', 'percent', 'points', 'levels', 'program']), projectId: Uuid.optional(), language: z.enum(['python', 'javascript']).optional() }),
+    description: 'A person wrote a judge of the organisation, or a new version of it. No project has it before somebody takes it there. `kind`: how it counts, or that a ready program looks at the answer. `language`: the judge is a program of its own, which came out of the project `projectId`, and it waits until a second person has read it.',
     sample: { version: 2, kind: 'points' },
+  },
+  // EVA-5: a judge that is a program (never a word of the program, and never what it said)
+  'studio.judge.decided': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ number: Count, decision: z.enum(['approve', 'refuse']), own: z.boolean() }),
+    description: 'A person approved the program of a version of a judge in the library, so that projects can take it, or refused it. `own`: they wrote it themselves, which only somebody who is alone in the organisation can approve.',
+    sample: { number: 2, decision: 'approve', own: false },
+  },
+  'studio.judge.tried': {
+    targetType: 'studio_project',
+    details: z.strictObject({ orderId: Uuid, from: z.enum(['tests', 'tries']), answers: Count, language: z.enum(['python', 'javascript']), version: Count }),
+    description: 'A person let a judge that is a program look at the last runs of a project, in the sealed box of an area for tests. `from`: the last tests, or the last tries of its drafts. `answers`: how many it looked at. `orderId`: the order for the connected Runtime.',
+    sample: { orderId: '0192f0c1-1111-7000-8000-000000000004', from: 'tests', answers: 20, language: 'python', version: 12 },
   },
   'studio.judge.deleted': {
     targetType: 'studio_judge',

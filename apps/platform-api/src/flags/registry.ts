@@ -97,6 +97,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
       'studio.judges.list', 'studio.judges.create', 'studio.judges.get', 'studio.judges.write', 'studio.judges.version', 'studio.judges.delete',
       'studio.judges.answers', 'studio.judges.addAnswers', 'studio.judges.answer', 'studio.judges.mark', 'studio.judges.deleteAnswer',
       'studio.judges.ofProject', 'studio.judges.use', 'studio.judges.takeAll', 'studio.judges.setSeverity', 'studio.judges.severity', 'studio.judges.measure', 'studio.judges.stop',
+      'studio.judges.propose', 'studio.judges.decide', 'studio.judges.runs', 'studio.judges.try', 'studio.judges.tried', 'studio.judges.stopTry',
       'studio.caseTests.list', 'studio.caseTests.get', 'studio.caseTests.take', 'studio.caseTests.decline',
       'studio.testReports.list', 'studio.testReports.get', 'studio.testReports.file',
       'studio.tests.change', 'studio.tests.ask', 'studio.tests.takeBack', 'studio.tests.accept', 'studio.tests.decline', 'studio.tests.saved', 'studio.tests.lookSaved', 'studio.tests.keepSaved',
@@ -120,7 +121,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
     enforcedIn: 'modules/api-tokens/handlers.ts (a new token with a right for Studio)',
   },
   flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, notes on the picture, flows that call another project, decision tables that several projects use, and the design of emails to people outside. While it is off, no Runtime hears of a new design.', routes: ['studio.versions.download', ...Object.keys(STUDIO_NOTE_ROUTES), ...Object.keys(STUDIO_TRY_PIN_ROUTES), ...Object.keys(STUDIO_CLASS_ROUTES), ...Object.keys(STUDIO_PACKAGES_ROUTES), ...Object.keys(STUDIO_DECISION_TABLE_ROUTES), ...Object.keys(STUDIO_MAIL_DESIGN_ROUTES)], enforcedIn: 'studio/tries/routes.ts (the pinned answers of a try)' },
-  sbx: { about: 'Sealed box: code and a computer in a closed place.', routes: [] },
+  sbx: { about: 'Sealed box: code and a computer in a closed place. While it is off, nobody proposes a judge that is a program, approves one or tries one.', routes: [], enforcedIn: 'studio/judges/routes.ts (a judge that is a program)' },
   lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms. The library of skills holds folders with files and small programs, taken in from a zip, from Git or from the address of a public repository, whose versions a second person approves. 25 ready skills come with the service. Short tours show the first project and the larger new parts. The app store has ready projects for six industries, one list of all projects and a search in the words of people. A project has branches, on which people work side by side, each with the one of its name in the repository; and a new repository can be made for it.', routes: [...Object.keys(STUDIO_REGISTRY_ROUTES), ...Object.keys(STUDIO_SKILL_ROUTES), ...Object.keys(STUDIO_SKILL_SOURCE_ROUTES), ...Object.keys(STUDIO_READY_SKILL_ROUTES), ...Object.keys(STUDIO_TOUR_ROUTES), ...Object.keys(STUDIO_GIVEN_ROUTES), ...Object.keys(STUDIO_BRANCH_ROUTES), 'studio.git.owners', 'studio.git.make'], enforcedIn: 'studio/git (the branches of the repository, and a first commit for an empty one), studio/texts (a new version of a shared text waits for its approval only while it is on), studio/store/routes.ts (the ready projects for one industry, and those that other organisations gave)' },
   mem: { about: 'Memory: what agents remember, and the pages that show it.', routes: [] },
   hst: {
@@ -185,7 +186,7 @@ export const FLAGS = [
   },
   {
     key: 'cloud.findings',
-    description: 'The page Security in Cowork: one list of what is weak in the code of an organisation, from every source, with its repair (SCN-1). Off: the page and its routes are not there, and no source brings anything into the list; what is in it stays.',
+    description: 'The page Security in Cowork: one list of what is weak in the code of an organisation, from every source, with its repair (SCN-1), also of other scanners that it reads, and in groups (SCN-3). Off: the page and its routes are not there, no scanner is read or written to, and no source brings anything into the list; what is in it stays.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
@@ -195,9 +196,11 @@ export const FLAGS = [
       routes: [
         'security.findings.list', 'security.findings.get', 'security.findings.state', 'security.findings.assign', 'security.findings.severity', 'security.groups.list', 'security.numbers.get', 'security.file.get', 'security.file.take',
         'security.repairs.start', 'security.settings.get', 'security.settings.set',
+        'security.sources.list', 'security.sources.add', 'security.sources.change', 'security.sources.remove', 'security.sources.read', 'security.sources.projects', 'security.sources.project',
+        'security.batches.offer', 'security.batches.list', 'security.batches.start', 'security.batches.stop',
       ],
     },
-    enforcedIn: 'security/findings/take.ts (what sources bring), follow.ts (what Git hosts tell) and tell.ts (messages, and the end of an acceptance)',
+    enforcedIn: 'security/findings/take.ts (what sources bring), follow.ts (what Git hosts tell), tell.ts (messages, and the end of an acceptance), security/sources/jobs.ts (other scanners) and security/batches/run.ts (repair in groups)',
   },
   {
     key: 'cloud.weakness_search',
@@ -293,6 +296,19 @@ export const FLAGS = [
     expires: '2027-06-28',
     gates: { routes: ['ticketStarts.list', 'ticketStarts.read', 'ticketStarts.update', 'ticketStarts.updateWriting'] },
     enforcedIn: '`ticketAgentsOn` of automations/ticket-starts (decide.ts: nothing starts and no comment is taken; news.ts: only agents that work hear of their tickets). `cloud.start_outside`, `specs.trackers`, `specs.tracker_sync` and `specs.tracker_sending` stop it too',
+  },
+  {
+    key: 'cloud.chat_programs',
+    description:
+      'Threads of Cowork that people start and follow from a chat program (DOR-4): they mention the bot, it asks what it needs to know with buttons, and one message there follows the thread. Off: the bot hears and says nothing, and the page Settings, Chat programs is not there; threads that it started go on in the app; what is connected and who is linked stays.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['chatPrograms.list', 'chatPrograms.connect', 'chatPrograms.update', 'chatPrograms.check', 'chatPrograms.problems', 'chatPrograms.remove', 'chatPrograms.rooms', 'chatPrograms.readRoom', 'chatPrograms.updateRoom', 'chatPrograms.people', 'chatPrograms.unlink', 'chatPrograms.lookAtLink', 'chatPrograms.claimLink'] },
+    enforcedIn: '`chatProgramsOn` of cowork/chat (hear.ts: an event is refused, once its program proved to have sent it; desk.ts: what came before waits; say.ts: nothing is said; jobs.ts: nothing is swept). `cloud.start_outside` stops it too',
   },
   {
     key: 'cloud.browser_tool',

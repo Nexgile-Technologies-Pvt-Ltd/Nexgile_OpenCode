@@ -253,7 +253,7 @@ test('whoever answers for data protection reads on the page everything that a Ru
     await viewer.keyboard.press('Enter')
     await expect(list.locator('[data-sent="numbers"]')).toBeVisible()
     // each kind has its line. `src/studio/runtimes/__tests__/what-is-sent.test.tsx` holds them against the messages, field by field
-    expect(await list.locator('[data-sent]').evaluateAll((lines) => lines.map((line) => line.getAttribute('data-sent')))).toEqual(['itself', 'areas', 'numbers', 'now', 'console', 'rules', 'proofs', 'asked', 'cases'])
+    expect(await list.locator('[data-sent]').evaluateAll((lines) => lines.map((line) => line.getAttribute('data-sent')))).toEqual(['itself', 'areas', 'numbers', 'use', 'now', 'console', 'rules', 'judges', 'proofs', 'asked', 'cases'])
     await expect(list.getByText(en('studio.runtimes.sent.never'))).toBeVisible()
     await expectNoSidewaysScroll(viewer, `what a Runtime sends, ${colorScheme}`)
     await expectNoSeriousViolations(viewer)

@@ -40,9 +40,9 @@ function Code({ text, other, side }: { text: string; other: string | null; side:
   )
 }
 
-const NUMBER = 'px-2 text-end align-top text-tertiary select-none tabular-nums before:content-[attr(data-n)]'
+const NUMBER = 'group-data-[can-mark]/lines:cursor-pointer px-2 text-end align-top text-tertiary select-none tabular-nums before:content-[attr(data-n)]'
 /** One column: both numbers in one cell, on a phone the newer one of them. */
-const NUMBERS = 'pe-2 align-top whitespace-nowrap text-tertiary select-none tabular-nums before:inline-block before:w-10 before:text-end before:content-[attr(data-o)] after:inline-block after:w-12 after:text-end after:content-[attr(data-n)] max-sm:before:hidden max-sm:after:w-10'
+const NUMBERS = 'group-data-[can-mark]/lines:cursor-pointer pe-2 align-top whitespace-nowrap text-tertiary select-none tabular-nums before:inline-block before:w-10 before:text-end before:content-[attr(data-o)] after:inline-block after:w-12 after:text-end after:content-[attr(data-n)] max-sm:before:hidden max-sm:after:w-10'
 const CODE = 'relative ps-6 pe-3 align-top whitespace-pre-wrap wrap-anywhere [tab-size:4] before:absolute before:start-2 before:content-[attr(data-sign-of)] before:select-none'
 const SIDES: Readonly<Record<DiffLine['kind'], { sign: string; look: string }>> = { both: { sign: '', look: '' }, old: { sign: '−', look: 'bg-[var(--diff-del)]' }, new: { sign: '+', look: 'bg-[var(--diff-add)]' } }
 
@@ -176,9 +176,10 @@ export interface Picked extends Marked {
 function rowAt(place: HTMLElement | null, { side, active }: Marked): HTMLElement | null {
   return place?.querySelector<HTMLElement>(`tr[data-${side}="${active}"]`) ?? null
 }
-/** The line of the cell with the numbers that somebody pressed. */
-function lineAt(target: EventTarget, isSideBySide: boolean): { side: Side; line: number } | null {
-  const cell = target instanceof Element ? target.closest<HTMLTableCellElement>('td[data-n]') : null
+/** The line whose numbers somebody pressed. A finger, which does not hit a number, presses anywhere on the line. */
+function lineAt(target: EventTarget, isSideBySide: boolean, isTouch = false): { side: Side; line: number } | null {
+  if (!(target instanceof Element) || (isTouch && target.closest('button, a'))) return null
+  const cell = target.closest<HTMLTableCellElement>(isTouch ? 'tr[data-new] > td, tr[data-old] > td' : 'td[data-n]')
   const row = cell?.closest('tr')
   if (!cell || !row) return null
   const side: Side = isSideBySide ? (cell.cellIndex < 2 ? 'old' : 'new') : row.dataset.kind === 'old' ? 'old' : 'new'
@@ -224,10 +225,11 @@ export const DifferenceView = memo(function DifferenceView({ path, hunks, isSide
 
   // ── marking ──
   const drag = useRef<{ side: Side; line: number } | null>(null)
+  const isTouch = useRef(false)
   const now = useRef(picked)
   now.current = picked
   const onNumber = (event: MouseEvent | PointerEvent) => {
-    const at = lineAt(event.target, isSideBySide)
+    const at = lineAt(event.target, isSideBySide, isTouch.current)
     if (!at || !onPick || event.button !== 0) return
     const next = event.shiftKey ? extended(hunks, now.current ?? (spot ? { side: spot.side, anchor: spot.from, active: spot.to } : null), at.side, at.line) : markOne(at.side, at.line)
     onPick({ ...next, by: 'pointer' })
@@ -252,6 +254,7 @@ export const DifferenceView = memo(function DifferenceView({ path, hunks, isSide
       onPointerDown={(event) => {
         const { target } = event
         setChoose(isSideBySide && target instanceof Element ? ((target.closest('[data-side]')?.getAttribute('data-side') as Side | null | undefined) ?? null) : null)
+        isTouch.current = event.pointerType === 'touch'
         // a finger that moves here scrolls the page
         drag.current = event.pointerType === 'mouse' && event.button === 0 && !event.shiftKey && onPick ? lineAt(target, isSideBySide) : null
       }}

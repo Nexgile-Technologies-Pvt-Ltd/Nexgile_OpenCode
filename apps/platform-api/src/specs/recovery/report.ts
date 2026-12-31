@@ -26,7 +26,7 @@ import { unlookedOfRun } from '../depth/check-left.ts'
 import { fullDepthOf } from '../full-depth.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
-import { ordersFor } from './orders.ts'
+import { ordersFor, type OrdersReader } from './orders.ts'
 import { isWaiting, linesOfRun, pointsOf, type LinesFor, type RunLine } from './report-lines.ts'
 import { pagesOfReport, type ReportPage } from './report-pages.ts'
 import { changesOf, pagesOfLine } from './report-change-view.ts'
@@ -280,16 +280,15 @@ async function leftOutOf(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Pro
 }
 
 /** WLK-2: what the run noticed and nobody has to decide: texts that speak to agents, and files about another product. */
-async function oddOf(tx: OrgTx, run: RunRow, userId: string): Promise<Pick<RecoveryReport, 'odd'>> {
-  const orders = await ordersFor(tx, run, userId)
+async function oddOf(tx: OrgTx, run: RunRow, viewer: OrdersReader): Promise<Pick<RecoveryReport, 'odd'>> {
+  const orders = await ordersFor(tx, run, viewer)
   const others = run.treeVersion === 0 ? [] : (await readBeside(tx, run.id)).read.filter((r) => r.otherProduct && r.id !== null)
-  const open = others.length > 0 ? await readableKnowledgeFiles(tx, userId, others.map((r) => r.id!), { countingIn: run.projectId, whenUnchecked: 'leave_out' }) : null
+  const open = others.length > 0 ? await readableKnowledgeFiles(tx, viewer.userId, others.map((r) => r.id!), { countingIn: run.projectId, whenUnchecked: 'leave_out' }) : null
   const products = others.flatMap((r) => (open?.has(r.id!) ? [{ fileId: r.id!, file: open.get(r.id!)!.name, ...r.otherProduct! }] : []))
   return orders.length + products.length > 0 ? { odd: { orders, products } } : {}
 }
 
-export interface ReportViewer {
-  userId: string
+export interface ReportViewer extends OrdersReader {
   mayEdit: boolean
   /** Open points are switched on: without them nobody can be asked. */
   mayAsk: boolean
@@ -312,6 +311,7 @@ export function writtenOf(pages: readonly ReportPage[]): Omit<RecoveryReport['wr
   return {
     features: there.filter((p) => p.kind === 'feature').length,
     designs: there.filter((p) => p.kind === 'system_design').length,
+    products: there.filter((p) => p.kind === 'product').length,
     requirements: sum('requirements'),
     criteria: sum('criteria'),
     edges: sum('edges'),
@@ -358,7 +358,7 @@ export async function reportJson(db: Db, tx: OrgTx, run: RunRow, viewer: ReportV
     // of a run that works everything may still come
     missing: run.state === 'running' ? [] : await missingOf(tx, run, viewer.userId, all),
     leftOut: await leftOutOf(tx, run, areas),
-    ...(await oddOf(tx, run, viewer.userId)),
+    ...(await oddOf(tx, run, viewer)),
     counts: countLines(lines),
     lines: shown.map((l) => lineJson(l, people, { mayKnow: knows.get(l.id), pages: pagesOfLine(l, pages), change: changes.get(l.id) })),
     more: standing(lines.slice(shown.length)).length,

@@ -87,11 +87,13 @@ export interface FakeGithubHelpers {
   /** `GET /repos/:owner/:repo/pulls/:number/files`: the files a pull request changes. */
   pullRequestFiles(repo: string, number: number): Promise<Array<{ filename: string; status: string; additions: number; deletions: number }>>
   /** The comments beside the lines of a pull request, and the answers under them (PRQ-1). */
-  reviewComments(repo: string, number: number): Promise<Array<{ id: number; path: string; line: number | null; body: string; in_reply_to_id?: number }>>
+  reviewComments(repo: string, number: number): Promise<Array<{ id: number; path: string; line: number | null; start_line?: number | null; side?: 'LEFT' | 'RIGHT'; body: string; in_reply_to_id?: number; user: { login: string } }>>
+  /** `GET /repos/:owner/:repo/pulls/:number/reviews`: the reviews of a pull request (PRQ-5). */
+  reviews(repo: string, number: number): Promise<Array<{ id: number; user: { login: string }; state: string; body: string; commit_id: string }>>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
   openPullRequest(repo: string, pr: { title: string; head: string; body?: string; base?: string; draft?: boolean; labels?: string[]; files?: Record<string, string | null>; author?: string }): Promise<number>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/<change>`: the change made and its webhook sent. */
-  changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'ask' | 'close' | 'comment', body?: Record<string, unknown>): Promise<void>
+  changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'ask' | 'needs' | 'answer' | 'resolve' | 'close' | 'comment', body?: Record<string, unknown>): Promise<void>
   /** SYNC-6's `POST /_dev/repos/:owner/:repo/collaborators`: a person's role on the repository (`none` takes it away). */
   setCollaboratorRole(repo: string, login: string, role: 'admin' | 'maintain' | 'write' | 'triage' | 'read' | 'none'): Promise<void>
   /** QAL-1's `POST /_dev/repos/:owner/:repo/change`: the repository has another name from now on, and its webhook is sent. */
@@ -325,6 +327,9 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     },
     async reviewComments(repo, number) {
       return get(repo, `/pulls/${number}/comments?per_page=100`)
+    },
+    async reviews(repo, number) {
+      return get(repo, `/pulls/${number}/reviews?per_page=100`)
     },
     async openPullRequest(repo, pr) {
       const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pr) })

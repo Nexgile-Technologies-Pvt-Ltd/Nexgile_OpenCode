@@ -31,6 +31,7 @@ import { isBeingWritten } from './run-work'
 import { RunView } from './RunView'
 import { START_SAYS, START_TITLE } from './start-words'
 import { StartForm, StartReader, useGoOnWords } from './StartForm'
+import { runWords } from './tree-words'
 
 export function Runs({ runs, hrefOf }: { runs: RecoveryRunList['items']; hrefOf(id: string): string }) {
   const { t } = useTranslation()
@@ -48,7 +49,7 @@ export function Runs({ runs, hrefOf }: { runs: RecoveryRunList['items']; hrefOf(
             <span className="text-foreground/70">
               {isCheckRun(r)
                 ? t('specs.recovery.runs.rules', { count: r.rules?.all ?? 0, done: formatNumber(r.rules ? rulesChecked(r.rules) : 0), rules: formatNumber(r.rules?.all ?? 0), cost: costOf(r) })
-                : t('specs.recovery.runs.areas', { count: areasOf(r), done: formatNumber(r.areas.done), areas: formatNumber(areasOf(r)), cost: costOf(r) })}
+                : runWords(t, r.way)('specs.recovery.runs.areas', { count: areasOf(r), done: formatNumber(r.areas.done), areas: formatNumber(areasOf(r)), cost: costOf(r) })}
             </span>
           </li>
         ))}

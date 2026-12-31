@@ -7,7 +7,7 @@ import { type ContentChecksOptions, keepsFromModels, rulesForFiles, type RulesFo
 import type { Clock, ContentOf, ContentPlace, RunScope } from '@nexgile/agent-runtime/contracts'
 import { BroughtFiles, type FetchFile, type FileRules, Files, ScannerAway, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
 import type { ShownToModels } from '@nexgile/agent-runtime/people'
-import { AskedPages, createPageShower, type PagePieces, type PageShower, PapersOfFiles, PieceCorrections, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
+import { AskedPages, createPageReader, createPageShower, type Languages, type PagePieces, type PageReader, type PageShower, PapersOfFiles, PieceCorrections, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
 import type { ForgettingEngine, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type FileGiver, listAreas, settleTroubles, type Store, type WholeRoom } from '@nexgile/agent-runtime/store'
 import { fileOfSheet, type SheetFile, type SheetFileKind, type SheetToFile } from '@nexgile/agent-runtime/sheets'
@@ -46,6 +46,9 @@ export type FileDesk = Files & {
   broughtBy(areaId: string, by: FileGiver): BroughtFiles
   /** The text of scans and photos, page by page, what people say about it, and the pages as pictures. */
   pages: ReadPages
+  /** Who recognises the words on a page, and in which languages. */
+  words: PageReader
+  languagesOf(areaId: string): Languages
   corrections: WordCorrections
   /** What else was found on a page, and what people say about it (BLD-4). */
   pieces: PagePieces
@@ -84,7 +87,9 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
     mostOf: (area) => spaces.get(area) ?? null,
     onError: (area, error) => log.error('files_not_deleted_yet', { area, ...errorWords(error) }),
   })
-  const pagesRead = new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf: (areaId) => picturesIn(areaId).languages, pieces })
+  const words = createPageReader()
+  const languagesOf = (areaId: string): Languages => picturesIn(areaId).languages
+  const pagesRead = new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf, reader: words, pieces })
   const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, hasRoom: (area, size) => ofArea.hasRoom(area, size), room, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
     ofArea,
@@ -97,6 +102,8 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
     lookedBy: (areaId: string) => rulesIn(areaId).scanner?.name ?? null,
     broughtBy: (areaId: string, by: FileGiver) => new BroughtFiles(files, fetchForEvent, areaId, by),
     pages: pagesRead,
+    words,
+    languagesOf,
     corrections: new WordCorrections({ store, record, clock, keys: settings.encryptionKeys }),
     pieces,
     pieceCorrections: new PieceCorrections({ store, record, clock, keys: settings.encryptionKeys }),

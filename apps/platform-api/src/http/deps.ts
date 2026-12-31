@@ -62,7 +62,10 @@ import { createPackagePlaces, type PackagePlaces } from '../studio/reading/place
 import { RELEASES } from '../studio/releases/list.ts'
 import { classesKeeper } from '../studio/classes/measure.ts'
 import { hostedHeard } from '../studio/hosted/real/heard.ts'
+import type { JudgeEnv } from '../studio/judges/answers.ts'
 import { measurementKeeper } from '../studio/judges/measure.ts'
+import { judgesPrograms } from '../studio/judges/on.ts'
+import { tryKeeper } from '../studio/judges/tries.ts'
 import { newsTeller } from '../studio/improve/all/news.ts'
 import { groupsKeeper, improveKeeper } from '../studio/improve/told.ts'
 import { keepersWithTries } from '../studio/pick-model/keeper.ts'
@@ -127,6 +130,7 @@ import { cookieNames } from '../modules/identity/cookie.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
 import { MemoryRateLimitStore, scaledRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
+import { CHAT_PROGRAM_KINDS, type ChatProgramKind } from '../cowork/chat/kinds.ts'
 import { DEV_RECOMMENDED_DIR, devRecommendedCatalogue } from '../automations/dev-recommended.ts'
 import { SHIPPED_CATALOGUE, type RecommendedCatalogue } from '../automations/recommended-catalogue.ts'
 import { containersOffer } from '../containers/index.ts'
@@ -291,6 +295,8 @@ export interface AppDeps {
    * `infra/.data/dev-recommended-automations/` are offered too (automations/dev-recommended.ts).
    */
   recommendedAutomations: RecommendedCatalogue
+  /** DOR-4: the chat programs that can be connected; tests pass a made-up one. */
+  chatProgramKinds: readonly ChatProgramKind[]
 }
 
 /** The error reporter SENTRY_DSN asks for; a DSN that cannot be used is logged, and nothing is reported then. */
@@ -422,6 +428,10 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     })
   const packagePlaces = overrides.packagePlaces ?? createPackagePlaces({ connections: config.database.poolMax })
   const rulesOfUnits = rulesForRuntimes(orgRulesHold(flags))
+  const judgeEnv: JudgeEnv = {
+    ...studioEnv({ auditSink, db: ownDb, flags, now }),
+    encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+  }
   const studioLink =
     overrides.studioLink ??
     new StudioLinkService({
@@ -434,7 +444,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       enabled: (orgId) => flags.isEnabled(STUDIO_FLAG, { orgId }),
       testsWanted: (orgId) => 
         flags.isEnabled('studio.gaps.cnx', { orgId })
-          ? (tx, runtimeId, wanted) => runTestsFor({ audit: auditSink, now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value) }, tx, runtimeId, wanted)
+          ? (tx, runtimeId, wanted) => runTestsFor({ audit: auditSink, now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), triesPrograms: (org) => judgesPrograms(flags, { orgId: org }) }, tx, runtimeId, wanted)
           : null,
       takesCases: (orgId) => flags.isEnabled('studio.gaps.qua', { orgId }),
       releases: RELEASES,
@@ -446,11 +456,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       objects: () => objects,
       keepers: {
         ...keepersWithTries({ now }, {
-          tests: reportKeeper(studioEnv({ auditSink, db: ownDb, flags, now })),
-          judge: measurementKeeper({
-            ...studioEnv({ auditSink, db: ownDb, flags, now }),
-            encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
-          }),
+          tests: reportKeeper(judgeEnv),
+          judge: tryKeeper(judgeEnv, measurementKeeper(judgeEnv)),
         }),
         simulate: roundKeeper,
         groups: groupsKeeper({
@@ -671,6 +678,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     studioLink,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
     // AUTO-2.2: in development, also the entries of infra/.data/dev-recommended-automations/ (browser tests, trying an entry)
+    chatProgramKinds: overrides.chatProgramKinds ?? CHAT_PROGRAM_KINDS,
     recommendedAutomations: overrides.recommendedAutomations ?? (config.env === 'development' ? devRecommendedCatalogue(DEV_RECOMMENDED_DIR, logger) : SHIPPED_CATALOGUE),
     oauth,
     legal: overrides.legal ?? createLegalGate({ db, now }),

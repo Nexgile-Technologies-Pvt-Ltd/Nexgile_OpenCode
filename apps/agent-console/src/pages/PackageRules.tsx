@@ -27,10 +27,11 @@ const LOOKS: Record<Rule, string> = { refuse: 'bg-destructive-tint text-destruct
 const listOf = ({ language }: Texts, words: readonly string[]): string => new Intl.ListFormat(language, { type: 'unit', style: 'long' }).format(words)
 
 /** Each thing that the package asks for, in the words that the rest of the page has for it. */
-export function linesOfPackage(texts: Texts, { data, own, topics, harm, ordersWait, onlyTopics, sense, severity }: OfPackage, everywhere: readonly Place[]): Line[] {
+export function linesOfPackage(texts: Texts, { data, hiddenAs, own, topics, harm, ordersWait, onlyTopics, sense, severity }: OfPackage, everywhere: readonly Place[]): Line[] {
   const { t } = texts
   return [
     ...data.map(({ kinds, places, then }): Line => ({ what: kindsInWords(texts, kinds, true), places, then: `content.rule.${then}`, look: then })),
+    ...(['date', 'link'] as const).flatMap((kind): Line[] => (hiddenAs[kind] === null ? [] : [{ what: t(`content.hiddenAs.${kind}`), places: ['to_model'], then: `content.hiddenAs.${kind}.${hiddenAs[kind]}` as TextKey, look: 'ask' }])),
     ...own.map(({ name, places, then }): Line => ({ what: visible(name), about: t('content.packages.own'), places, then: `content.rule.${then}`, look: then })),
     ...topics.map(({ name, about, places, then }): Line => ({ what: visible(name), about: visible(about), places, then: then === 'approval' ? 'content.marked.approval' : `content.rule.${then}`, look: then === 'approval' ? 'ask' : then })),
     ...harm.map(({ kinds, level, places, then }): Line => {

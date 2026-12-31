@@ -8,7 +8,8 @@ import { dollarsIn } from '../ui/dollars.ts'
 import { Pill } from '../ui/Pill.tsx'
 import { Segments } from '../ui/Segments.tsx'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
-import { Reader, type ReadingView, Refused } from './FoundPart.tsx'
+import { type ReadingView, Refused } from './FoundPart.tsx'
+import { Reader } from './Reader.tsx'
 
 export const LEVELS = ['text', 'everything', 'itself'] as const
 type Level = (typeof LEVELS)[number]

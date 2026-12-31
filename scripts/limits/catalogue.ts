@@ -16,6 +16,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   CLOUD_RUN_LIMITS,
+  CHAT_PROGRAM_LIMITS,
   COWORK_THREAD_API_LIMITS,
   COWORK_THREAD_LIMITS,
   CODE_RULE_LIMITS,
@@ -291,6 +292,8 @@ import { ASK_LIMITS } from '../../apps/platform-api/src/pull-requests/ask/questi
 import { QUESTION_LIMITS } from '../../apps/platform-api/src/pull-requests/explain/question.ts'
 import { OPEN_MAX } from '../../apps/platform-api/src/pull-requests/jobs.ts'
 import { REPOSITORIES_MAX } from '../../apps/platform-api/src/pull-requests/store.ts'
+import { TOO_OLD_MS as CHAT_TOO_OLD_MS } from '../../apps/platform-api/src/cowork/chat/desk.ts'
+import { CHAT_EVENTS_PER_MINUTE } from '../../apps/platform-api/src/cowork/chat/routes.ts'
 import { WAITING_PER_CALLER, WAITING_PER_PROGRAM } from '../../apps/platform-api/src/cowork/threads/api/follow.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
 import { PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
@@ -570,6 +573,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.designDocs.coverageLeftOut', 'CIX-1'],
   ['specs.designDocs.elsewhere', 'RPO-1'],
   ['specs.codeRules.*', 'CIX-5'],
+  ['security.sources.*', 'SCN-3'],
+  ['security.batches.*', 'SCN-3'],
   ['security.*', 'SCN-1'],
   ['codeSearches.*', 'SCN-2'],
   ['specs.codeUses.*', 'DBR-4'],
@@ -850,6 +855,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.themeAnswers.*', 'FDB-2'],
   ['specs.automations.*', 'SAG-04'],
   ['ticketStarts.*', 'DOR-7'],
+  ['chatPrograms.*', 'DOR-4'],
   ['specs.templates.*', 'DOC-5'],
   ['specs.terms.*', 'DSI-4'],
   ['specs.pastVersions.*', 'JSY-5'],
@@ -2477,7 +2483,7 @@ function threadsArea(c: PlatformConfig): LimitArea {
   return {
     title: 'Threads from outside',
     intro:
-      'DOR-1 ([threads-from-outside.md](threads-from-outside.md)) and DOR-2 ([api-threads.md](api-threads.md)): every way to start a thread from outside the app has the same limits. ' +
+      'DOR-1 ([threads-from-outside.md](threads-from-outside.md)) and DOR-2 ([api-threads.md](api-threads.md)), DOR-4 ([chat-programs.md](chat-programs.md)): every way to start a thread from outside the app has the same limits. ' +
       'The budgets and the threads at once are those of cloud runs of work items, and both are counted together.',
     limits: [
       row('Threads that one API token starts', 'token', num(c.coworkThreads.tokenLimits.perHour), '1 h', named('429 `rate_limited`', 'cowork_threads.token_hour'), 'DOR-2', 'COWORK_THREADS_PER_TOKEN_PER_HOUR'),
@@ -2497,6 +2503,11 @@ function threadsArea(c: PlatformConfig): LimitArea {
       row('The length of `callbackUrl`', 'thread', `${num(a.callbackUrl)} characters`, '—', invalid),
       row('How long the address of a caller has to answer', 'call', '10 s', '—', 'the call is tried again'),
       row('How long a call that nobody takes is tried again', 'change', '1 day: after 10 s, 30 s, 1, 5, 15 and 30 minutes, then each hour', '—', 'it is given up, and the list of calls says so'),
+      row('Chat programs', 'organisation', num(CHAT_PROGRAM_LIMITS.programs), '—', '402 `quota_exceeded` (`details.limitKey`: `cowork_chat.programs`)', 'DOR-4'),
+      row('What a chat program sends', 'chat program', num(CHAT_EVENTS_PER_MINUTE), '1 minute', '429 `rate_limited` with `Retry-After`', 'DOR-4'),
+      row('How late a message to the bot may arrive', 'message', duration(CHAT_TOO_OLD_MS / 1000), '—', 'nothing is done, and the bot says so', 'DOR-4'),
+      row('A link that connects an account in a chat program', 'account', '10 minutes; 5 tries of its number', '—', 'the bot sends a new one, after wrong numbers only an hour later', 'DOR-4'),
+      row('People that are named for a channel', 'channel', num(CHAT_PROGRAM_LIMITS.named), '—', invalid, 'DOR-4'),
     ],
   }
 }

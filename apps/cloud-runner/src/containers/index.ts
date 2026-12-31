@@ -22,7 +22,7 @@ export interface WorkspaceMachineOptions {
   workspaceRoot: string
   memoryMb: number | null
   commandNproc: number | null
-  extraCertificates: string | undefined
+  extraCertificates: readonly string[]
   /** What the platform said when the runner registered: the first command has it already. Undefined: the organisation has no Docker in workspaces. */
   offer: RunnerContainers | undefined
   /** To the platform; null without one. */

@@ -55,6 +55,7 @@
  * - PRQ-3: `/merge_requests/:iid/versions(/:id)`, `POST /discussions` with a position that is checked as GitLab does (400 for a line that the
  *   version's difference does not show), answers in a thread, `PUT /discussions/:id` with `resolved`, `/notes/:id/award_emoji` and
  *   `/members/all/:id`. A note keeps the text of the line at which it stands.
+ * - SCN-3: the vulnerability report in GraphQL, and the results of jobs (`fake-gitlab-findings.ts`).
  * - BLD-8: `POST /projects` with the token of a group (scope `api`): a private or public project without a file. 400 for a
  *   name that is taken, a group that refuses it (`refuseCreation`) and a public one in a private group (`makePrivate`).
  */
@@ -70,6 +71,7 @@ import { movedTo, rowAt, rowsOf, type FakeSpot } from './comment-places.ts'
 import { FakeGitRepository } from './git-repository.ts'
 import { advertisement, basicOf, type FakeRepository } from './fake-git-http.ts'
 import { createFakeGitLabPeople, fitsProtection, type FakeGitLabPeople } from './fake-gitlab-people.ts'
+import { createGitLabFindings, type GitLabFindings } from './fake-gitlab-findings.ts'
 import { createFakeLfs, type FakeLfs } from './fake-lfs.ts'
 import { logBytes, stateOfRun, type MadeUpJob } from './pipelines.ts'
 
@@ -249,6 +251,8 @@ export interface FakeGitLab {
   knowsDraftIds: boolean
   /** PRQ-6: the files of Git LFS, by project path. */
   readonly lfs: FakeLfs
+  /** SCN-3: the vulnerability report, and the results of jobs (fake-gitlab-findings.ts). */
+  readonly findings: GitLabFindings
   addToken(token: string, t: FakeGitLabToken): void
   revoke(token: string): void
   addGroup(g: { id: number; fullPath: string; parentId?: number | null }): void
@@ -468,6 +472,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     for (let i = 0; i < out.length; i++) for (const g of groups.values()) if (g.parentId === out[i] && !out.includes(g.id)) out.push(g.id)
     return out
   }
+  const findings = createGitLabFindings()
   const reached = (t: FakeGitLabToken): FakeGitLabProject[] => {
     if (t.kind === 'person') return [...projects.values()].filter((p) => personOf(t)?.roles.has(p.id))
     if (t.kind === 'project') return projects.has(t.targetId) ? [projects.get(t.targetId)!] : []
@@ -549,6 +554,12 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     }
 
     if (path === '/projects/new') return newProjectPage(req, url)
+    if (path === '/api/graphql' && req.method === 'POST') {
+      const by = tokens.get(/^Bearer (\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? req.headers.get('private-token') ?? '')
+      if (!usable(by, today)) return json({ errors: [{ message: 'Invalid token' }] }, { status: 401 })
+      const project = (named: string) => reached(by!).map((p) => ({ id: p.id, fullPath: fullPathOf(p) })).find((p) => p.fullPath.toLowerCase() === named.toLowerCase()) ?? null
+      return findings.graphql(new Uint8Array(await req.arrayBuffer()), by!, project, (id) => `${baseUrl}/${fullPathOf(projects.get(id)!)}`)
+    }
     if (!path.startsWith('/api/v4/')) return notFound('Page')
     const failing = failures.findIndex((f) => !f.path || f.path.test(path))
     if (failing >= 0) {
@@ -640,6 +651,12 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (!p || !reached(tok).includes(p)) return notFound()
       if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
       return m[4] === undefined ? pipelineRoute(url, p, Number(m[2]), m[3]!) : traceRoute(p, Number(m[4]))
+    }
+    m = /^\/projects\/([^/]+)\/jobs(?:\/(\d+)\/artifacts)?$/.exec(api)
+    if (m && req.method === 'GET') {
+      const p = projectOf(m[1]!)
+      if (!p || !reached(tok).includes(p)) return notFound()
+      return m[2] === undefined ? page(findings.jobs(p.id, url), url) : findings.artifacts(p.id, Number(m[2]))
     }
     // PRQ-11: https://docs.gitlab.com/api/project_templates/: those of the repository and those of its groups, by name
     m = /^\/projects\/([^/]+)\/templates\/merge_requests(?:\/([^/]+))?$/.exec(api)
@@ -1746,6 +1763,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     groups,
     people,
     lfs,
+    findings,
     emptyRepository(projectId) {
       const project = projects.get(projectId)
       if (!project) throw new Error(`fake GitLab: no project ${projectId}`)

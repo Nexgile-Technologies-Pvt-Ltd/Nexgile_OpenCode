@@ -17,6 +17,7 @@ import { mayChooseModel, type PriceByWord } from '../model-words/model-words'
 import type { ModelWordsHere } from '../model-words/use-model-words'
 import { Field } from '../parity/parts'
 import { AmountInput } from './dialogs'
+import { TheRest } from './parts'
 import { costRange, money, readWords, roughly, sourceTitle, timeRoughly, todoKey, todoOf, type FoundDifference, type ModelChoice, type TreePlan } from './product-tree'
 import { wordHint } from './work-model'
 import { WeakerTick, WorkWord } from './WorkModel'
@@ -66,10 +67,9 @@ export function SourceRows({ read, isNew = false, isBefore = false }: { read: re
     <>
       <ul className="flex min-w-0 flex-col divide-y divide-border text-label-sm">{read.slice(0, SHOWN).map(line)}</ul>
       {read.length > SHOWN && (
-        <details className="min-w-0 text-label-sm">
-          <summary className="cursor-pointer py-1.5 font-medium">{t('specs.recovery.tree.read.more', { count: read.length - SHOWN, number: formatNumber(read.length - SHOWN) })}</summary>
+        <TheRest words={t('specs.recovery.tree.read.more', { count: read.length - SHOWN, number: formatNumber(read.length - SHOWN) })}>
           <ul className="flex min-w-0 flex-col divide-y divide-border">{read.slice(SHOWN).map((r, i) => line(r, SHOWN + i))}</ul>
-        </details>
+        </TheRest>
       )}
     </>
   )

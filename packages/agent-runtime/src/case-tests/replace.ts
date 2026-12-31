@@ -321,6 +321,8 @@ export class CaseReplacer {
       case 'address': return this.addressFor(real)
       case 'user_name': return this.names.mailbox(real) ?? `${real.startsWith('@') ? '@' : ''}user${this.count('user_name', real.toLowerCase())}`
       case 'birth_date': case 'date': return this.dayFor(real)
+      // nobody is known by these alone, and a test has to say the same as the case
+      case 'time': case 'age': return real
       case 'secret': return `(key left out ${this.count('secret', real)})`
       case 'own': return `(left out ${this.count('own', real.toLowerCase())})`
       case 'by_hand': return this.byHandFor(real)
@@ -499,8 +501,8 @@ export class CaseReplacer {
       case 'name': return this.lookForName(value)
       case 'address': return this.lookForAddress(value)
       case 'email': return this.lookForEmail(value)
-      // they move with all others
-      case 'birth_date': case 'date': return
+      // days move with all others, and the rest stays as it is
+      case 'birth_date': case 'date': case 'time': case 'age': return
       case 'phone': {
         const phone = phoneOf(value)
         if (phone.national.length < 5) return
@@ -508,7 +510,7 @@ export class CaseReplacer {
         // the number of a country is no secret
         return this.add('phone', phone.national, `${NOT_IN_A_NUMBER[0]}${phonePattern(phone)}${NOT_IN_A_NUMBER[1]}`, (text) => this.piece('phone', text, false, phone.national), { rest: (text) => this.pieceOf('phone', text, () => (text.length < 4 ? text : numberLike(text, n, 0))) })
       }
-      case 'user_name': case 'secret': case 'own': case 'by_hand': case 'location': case 'ip_address': {
+      case 'user_name': case 'secret': case 'own': case 'by_hand': case 'location': case 'ip_address': case 'link': {
         const text = value.trim()
         if (kind === 'by_hand' && !/\d/.test(text) && wordsOfName(text).length > 0) return this.lookForName(text, 'by_hand')
         if (text.length < 4) return
@@ -718,8 +720,10 @@ function keyOf(kind: ReplacedKind, value: string): string {
 
 type Maker = (real: string, count: number) => string
 const byForm: Maker = (real, count) => numberLike(real, count, 0)
-const MAKERS: Readonly<Record<Exclude<ReplacedKind, 'name' | 'email' | 'phone' | 'address' | 'user_name' | 'birth_date' | 'date' | 'secret' | 'own' | 'by_hand' | 'id'>, Maker>> = {
+const MAKERS: Readonly<Record<Exclude<ReplacedKind, 'name' | 'email' | 'phone' | 'address' | 'user_name' | 'birth_date' | 'date' | 'time' | 'age' | 'secret' | 'own' | 'by_hand' | 'id'>, Maker>> = {
   card: cardLike, iban: ibanLike, us_ssn: ssnLike,
   tax_id: byForm, national_id: byForm, health_id: byForm, passport: byForm, driving_licence: byForm, number_plate: byForm, bank_code: byForm,
-  ip_address: ipLike, mac_address: macLike, location: placeLike,
+  ip_address: ipLike, mac_address: macLike, location: placeLike, device_number: byForm,
+  // the part of a link that names a person keeps its form, and a whole one leads nowhere
+  link: (real, count) => (/^\w+:|[/.]/.test(real) ? `https://example.test/${count}` : numberLike(real, count, 0)),
 }

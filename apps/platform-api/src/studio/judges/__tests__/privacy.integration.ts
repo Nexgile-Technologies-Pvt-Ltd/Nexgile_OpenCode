@@ -1,5 +1,7 @@
 /** What an export holds of the judges, and what becomes of them with a person and an organisation (QUA-1). Run by `bun run test:platform studio/judges/__tests__/privacy`. */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { STUDIO_TABLE_FILES } from '../../../privacy/export-studio-tables.ts'
 import type { ExportPartContext } from '../../../privacy/index.ts'
 import { studioPersonalPart } from '../../privacy.ts'
@@ -9,6 +11,8 @@ import { JUDGE_ANSWERS_FILE, judgeAnswersPart } from '../privacy.ts'
 import { COMPLETE, judgesWorld, type JudgesWorld } from './judges-world.ts'
 
 setDefaultTimeout(60_000)
+
+const BILLS = join(import.meta.dir, '../../../../../../packages/agent-spec/fixtures/v1/bills')
 
 let j: JudgesWorld
 let A: JudgesWorld['A']
@@ -86,6 +90,24 @@ test("a person's own export says which judges they wrote and which answers they 
   expect(files['studio-judges.json']).toMatchObject([{ orgId: org, title: COMPLETE.title, version: 1, words: 'The first one.' }, { orgId: org, title: COMPLETE.title, mark: 3 }])
   expect(JSON.stringify(files['studio-judges.json'])).not.toContain('Text 0')
   expect((await part(studioPersonalPart, { userId: A.viewer.userId, orgId: null })).files['studio-judges.json']).toEqual([])
+})
+
+test('a judge that is a program is in both exports, and so is who decided about it', async () => {
+  const sums = readdirSync(BILLS, { recursive: true, withFileTypes: true }).filter((item) => item.isFile()).map((item) => join(item.parentPath, item.name))
+    .map((path) => ({ path: path.slice(BILLS.length + 1).replaceAll('\\', '/'), content: readFileSync(path, 'utf8') }))
+  const project = await j.project(sums)
+  const { judge } = await j.ok(A.editor, 'POST', `/projects/${project}/judges/propose`, { name: 'sums', base: 1, was: null, note: 'It adds.' })
+  await j.ok(A.owner, 'POST', `/judges/${judge.id}/versions/1/decide`, { decision: 'approve', reason: 'I have read it.' })
+  const code = sums.find(({ path }) => path === 'scripts/sums.py')!.content
+  expect((await rowsOf('studio_judge_versions')).find(({ title }) => title === judge.title)).toMatchObject({ code, language: 'python', state: 'open', decided_by: A.owner.userId, reason: 'I have read it.' })
+  const of = async (userId: string) => (await part(studioPersonalPart, { userId, orgId: null })).files['studio-judges.json'].filter((one: { judge: string }) => one.judge === judge.id)
+  expect(await of(A.editor.userId)).toMatchObject([{ judge: judge.id, version: 1, words: 'It adds.' }])
+  expect(await of(A.owner.userId)).toMatchObject([{ judge: judge.id, version: 1, decided: 'open', words: 'I have read it.' }])
+  // what it was tried on is encrypted and gone after 30 days: the export says that somebody did it
+  await j.m.w.t.admin`insert into studio_judge_tries (org_id, id, project_id, created_by, rows_encrypted) values (${org}, ${judge.id}, ${project}, ${A.editor.userId}, 'a secret')`
+  await j.m.w.t.admin`insert into studio_judged_runs (org_id, project_id, order_id, version, runs, left_out, content_encrypted, at) values (${org}, ${project}, ${judge.id}, 2, 3, 1, 'a secret', now())`
+  expect(await rowsOf('studio_judge_tries')).toEqual([expect.not.objectContaining({ rows_encrypted: expect.anything() })])
+  expect(await rowsOf('studio_judged_runs')).toEqual([{ org_id: org, project_id: project, order_id: judge.id, version: 2, runs: 3, left_out: 1, at: expect.anything() }])
 })
 
 test('a person whose account goes leaves judges and marks of nobody', async () => {

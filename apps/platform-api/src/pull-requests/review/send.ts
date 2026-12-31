@@ -106,7 +106,8 @@ export async function sendReview(sender: Sender, orgId: string, id: string, sign
     if (err instanceof store.NotHeld) return
     const ends = endOf(err)
     const problem = ends?.problem ?? 'internal'
-    const isLast = held.tries >= TRIES || !(ends?.more.isPassing ?? true)
+    const isPassing = ends === null || ends.more.isPassing === true
+    const isLast = held.tries >= TRIES || !isPassing
     env.log.warn('A review was not sent', { event: 'pull_requests.review_not_sent', org_id: orgId, repository_id: held.repositoryId, problem, is_last: isLast, tries: held.tries, error: err instanceof Error ? err.name : 'unknown' })
     await throughOutage(() => inOrg('review_stop', async (tx) => {
       if (isLast) {

@@ -59,6 +59,8 @@ export interface IncomingFinding {
   advisories?: readonly string[]
   /** Its page at the source. */
   url?: string | null
+  /** When the source looked at the code, as an ISO time, where that was before the take-in: what was repaired after it is not open again because of it. */
+  lookedAt?: string | null
 }
 
 export interface TakeIn {

@@ -15,7 +15,7 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 |---|---|
 | Organisation | Setup, General, Data |
 | People | Members, Guests, Roles, Single sign-on |
-| Code and agents | Workspaces, Environments, Machines, Databases, Git, AI, Automations, New parts of Studio, Design of emails |
+| Code and agents | Workspaces, Environments, Machines, Databases, Git, AI, Automations, Chat programs, New parts of Studio, Design of emails |
 | Documents | Knowledge, Connections, Files nobody can read |
 | Security | Secrets, Network access, API tokens, Audit log |
 | Usage | Usage and plan, Billing, Activity |
@@ -41,6 +41,7 @@ A group without a page that your role can see is not shown.
 | Automatic review | opened from Git: the settings and limits of each repository, the numbers, the rules, reviews to make up ([automatic-review.md](automatic-review.md)) | as owner | the numbers of repositories that they may open; adds lines to the rules | read only: the same numbers |
 | AI | shared AI connections, the rules for AI | as owner | read only | read only |
 | Automations | pause and resume every automation | as owner | read only | read only |
+| Chat programs | connect a program, change its channels, end anybody's link | as owner | the open channels and their own link | as editor |
 | New parts of Studio | turn on what is open, turn it off, ask for the rest | as owner | read only | read only |
 | Design of emails | make, change, take into use, delete; the pages that may stand in front | as owner | read only | read only |
 | Knowledge | the organisation's knowledge files and the rules for files | as owner | read only | read only |
@@ -401,6 +402,11 @@ organisation's own changes, and threads and tasks that finished or failed in wor
 **Pause all automations** stops every automation of the organisation: new runs are skipped, and those that are queued or running
 are cancelled within a minute. Each project's Automations page says that they are paused. **Resume** lets them run again. Every
 member sees whether they run ([automations](../specs/automations.md)).
+
+## Chat programs
+
+The chat programs from which people start and follow threads, what holds in each of their channels, and whose account is whose
+([chat programs](chat-programs.md)). The page is there while `cloud.chat_programs` is on.
 
 ## New parts of Studio
 

@@ -158,3 +158,14 @@ export interface JudgePoint {
   /** Fields of the answer, as a program of the package has named them (EVA-5): `total`, `lines[2].amount`. */
   fields?: readonly string[]
 }
+
+/** What is known of a case: the fields with which it began, and what each call has given. The numbers are those of the calls. */
+export function factsOf(input: Json, calls: readonly SeenCall[]): SeenFact[] {
+  const text = (value: Json): string => (typeof value === 'string' ? value : JSON.stringify(value))
+  const isEmpty = (value: Json): boolean => value === null || value === ''
+  const given = input !== null && typeof input === 'object' && !Array.isArray(input) ? Object.entries(input) : isEmpty(input) ? [] : [['the case', input] as const]
+  return [
+    ...given.flatMap(([name, value]) => (isEmpty(value as Json) ? [] : [{ name, text: text(value as Json) }])),
+    ...calls.flatMap(({ tool, title, output, state }, index) => (state === 'done' && !isEmpty(output) ? [{ name: `What call ${index + 1} gave (${title ?? tool})`, text: text(output) }] : [])),
+  ]
+}

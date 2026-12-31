@@ -9,6 +9,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { CARD, LINK, SeverityMark, StateMark } from './parts'
 import { canRepair } from './RepairDialog'
+import { entryWords } from './scanner-words'
 import { cweWords, eventWords, foundByWord, foundByWords, kindWord, placeWords, repairWords } from './words'
 
 /** What a press on one of the buttons asks for. */
@@ -71,6 +72,47 @@ function RepairStands({ repair }: { repair: NonNullable<CodeFinding['repair']> }
   )
 }
 
+const WAYS_SHOWN = 5
+/** Whether the program reaches the weak place: a hint, which hides nothing. */
+function Reach({ reach: { reach, by, from, at } }: { reach: NonNullable<CodeFinding['reach']> }) {
+  const { t } = useTranslation()
+  const isReached = reach === 'reached'
+  return (
+    <Section title={t(isReached ? 'web.security.reach.reached' : 'web.security.reach.notSeen')} name="reach">
+      <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-reach={reach}>
+        {t(isReached ? 'web.security.reach.reachedAbout' : 'web.security.reach.notSeenAbout')} {by ? t('web.security.reach.by', { name: written(by), time: formatDateTime(at) }) : t('web.security.reach.byGraph', { time: formatDateTime(at) })}
+      </p>
+      {from.length > 0 && (
+        <ul role="list" className="flex min-w-0 flex-col gap-0.5 font-mono text-label-sm" dir="ltr">
+          {from.slice(0, WAYS_SHOWN).map((way) => <li key={way} className="min-w-0 wrap-anywhere">{written(way)}</li>)}
+          {from.length > WAYS_SHOWN && <li className="font-sans text-secondary">{t('web.security.reach.more', { count: from.length - WAYS_SHOWN, number: formatNumber(from.length - WAYS_SHOWN) })}</li>}
+        </ul>
+      )}
+    </Section>
+  )
+}
+
+/** How it is called at other scanners, and how it stands there. */
+function Entries({ entries, isAll, more }: { entries: CodeFinding['entries']; isAll: boolean; more: ReactNode }) {
+  const { t } = useTranslation()
+  return (
+    <Section title={t('web.security.entry.title')} name="entries">
+      <ul role="list" className="flex min-w-0 flex-col gap-1.5 text-label-sm">
+        {(isAll ? entries : entries.slice(0, PLACES_SHOWN)).map((one, n) => {
+          const name = written([one.source, one.number].filter(Boolean).join(' '))
+          return (
+            <li key={n} dir="auto" className="min-w-0 wrap-anywhere" data-entry={one.number ?? ''} data-entry-state={one.state}>
+              {one.url ? <a href={one.url} target="_blank" rel="noreferrer" className={LINK}>{name}<ExternalLink aria-hidden="true" className="ms-1 inline size-3 shrink-0" /><span className="sr-only"> {t('web.security.detail.newTab')}</span></a> : <span className="font-medium">{name}</span>}{' '}
+              <span className="text-secondary">{entryWords(t, one)}</span>
+            </li>
+          )
+        })}
+      </ul>
+      {more}
+    </Section>
+  )
+}
+
 export interface FindingDetailProps {
   finding: CodeFinding
   /** Another one is on its way. */
@@ -92,8 +134,8 @@ export interface FindingDetailProps {
 export function FindingDetail({ finding, isOther, mayWrite, mayRepair, isPersonal, myId, busy, hrefOf, likeHref, heading, onStep, onTake }: FindingDetailProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [all, setAll] = useState({ events: false, places: false })
-  const { state, places, events, similar, dependency, assignee, mayAccept, repair } = finding
+  const [all, setAll] = useState({ events: false, places: false, entries: false })
+  const { state, places, events, similar, dependency, assignee, mayAccept, repair, entries } = finding
   const place = placeWords(finding)
   const isLeft = state === 'not_a_problem' || state === 'accepted'
   const isOpen = canRepair(finding)
@@ -102,7 +144,7 @@ export function FindingDetail({ finding, isOther, mayWrite, mayRepair, isPersona
     return <Button onClick={() => onStep(name)} disabled={busy} className="min-h-9" data-step={name}>{words}</Button>
   }
   const shown = { events: all.events ? events : events.slice(0, EVENTS_SHOWN), places: all.places ? places : places.slice(0, PLACES_SHOWN) }
-  const more = (what: 'events' | 'places', count: number) => count > 0 && (
+  const more = (what: 'events' | 'places' | 'entries', count: number) => count > 0 && (
     <button type="button" className={`${LINK} self-start`} onClick={() => setAll({ ...all, [what]: true })} data-show-all={what}>{t('web.security.detail.showAll', { count, number: formatNumber(count) })}</button>
   )
   return (
@@ -136,6 +178,7 @@ export function FindingDetail({ finding, isOther, mayWrite, mayRepair, isPersona
             </ol>
           </Section>
         )}
+        {finding.reach && <Reach reach={finding.reach} />}
         {finding.proposal && <Section title={t('web.security.detail.proposal')} name="proposal"><p dir="auto" className="text-label wrap-anywhere whitespace-pre-wrap">{written(finding.proposal)}</p></Section>}
         {repair && <RepairStands repair={repair} />}
         {mayWrite && (
@@ -169,6 +212,7 @@ export function FindingDetail({ finding, isOther, mayWrite, mayRepair, isPersona
           </ol>
           {more('events', events.length - shown.events.length)}
         </Section>
+        {entries.length > 0 && <Entries entries={entries} isAll={all.entries} more={more('entries', all.entries ? 0 : entries.length - PLACES_SHOWN)} />}
         <Section title={t('web.security.detail.places')} name="places">
           <ul role="list" className="flex min-w-0 flex-col gap-1.5 text-label-sm">
             {shown.places.map((one, n) => (

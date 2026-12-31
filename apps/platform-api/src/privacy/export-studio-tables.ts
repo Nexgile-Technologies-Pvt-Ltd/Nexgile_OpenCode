@@ -797,12 +797,12 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_judge_versions: {
-    columns: ['org_id', 'judge_id', 'version', 'title', 'about', 'file', 'counts_as', 'looks_at', 'least', 'most', 'good_from', 'note', 'written_by', 'written_at'],
+    columns: ['org_id', 'judge_id', 'version', 'title', 'about', 'file', 'counts_as', 'looks_at', 'least', 'most', 'good_from', 'note', 'written_by', 'written_at', 'code', 'language', 'state', 'decided_by', 'decided_at', 'reason'],
     // as every project gets it. A judge with a password or a key is refused, and every member reads all of them
-    exact: ['file'],
+    exact: ['file', 'code'],
     pageRows: 50,
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_judge_versions')<Row>`
-      select org_id, judge_id, version, title, about, file, counts_as, looks_at, least, most, good_from, note, written_by, written_at from studio_judge_versions
+      select org_id, judge_id, version, title, about, file, counts_as, looks_at, least, most, good_from, note, written_by, written_at, code, language, state, decided_by, decided_at, reason from studio_judge_versions
       where org_id = ${tx.orgId} and (${id(after, 'judge_id')}::uuid is null or (judge_id, version) > (${id(after, 'judge_id')}::uuid, ${number(after, 'version')}::int))
       order by judge_id, version limit ${limit}`,
   },
@@ -845,6 +845,20 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_judge_measurements')<Row>`
       select org_id, id, judge_id, ready, version, (select p.id from studio_projects p where p.org_id = m.org_id and p.id = m.project_id) as project_id, runtime, area, times, answers, created_by, created_at, state, message, ended_at, model, trim_scale(cost_usd)::text as cost_usd, results, compared, agreed
       from studio_judge_measurements m where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  // which runs a judge that is a program was tried on, and what it said, are encrypted and gone after 30 days, as the order for the Runtime is
+  studio_judge_tries: {
+    columns: ['org_id', 'id', 'project_id', 'created_by', 'created_at', 'state', 'message', 'ended_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_judge_tries')<Row>`
+      select org_id, id, project_id, created_by, created_at, state, message, ended_at from studio_judge_tries
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  // the same: what judges could look at in the last tests of a project is encrypted
+  studio_judged_runs: {
+    columns: ['org_id', 'project_id', 'order_id', 'version', 'runs', 'left_out', 'at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_judged_runs')<Row>`
+      select org_id, project_id, order_id, version, runs, left_out, at from studio_judged_runs
+      where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid) order by project_id limit ${limit}`,
   },
   studio_judge_severities: {
     columns: ['org_id', 'ready', 'severity', 'changed_by', 'changed_at'],

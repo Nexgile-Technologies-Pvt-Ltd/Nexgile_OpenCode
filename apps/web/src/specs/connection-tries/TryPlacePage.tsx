@@ -26,7 +26,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
 import { StateChip, useSeenWords } from './parts'
 import { theirWords } from './their-words'
-import { costKey, FAMILIES, nameKey, stepKeys, stepStateKey, systemKey, TRIES_PATH, tryProblem, whyKeys, wrongKey } from './tries-model'
+import { costKey, FAMILIES, nameKey, stepKeys, stepPage, stepStateKey, systemKey, TRIES_PATH, tryProblem, whyKeys, wrongKey } from './tries-model'
 
 const REFRESH_MS = 30_000
 const DAY = 86_400_000
@@ -283,6 +283,7 @@ function Step({ client, one, step, n, actions }: { client: SpecsClient; one: Con
   const check = (answer?: 'yes' | 'no') =>
     void actions.press({ what: 'check', step: step.id, ...(answer && { answer }) }, () => client.call('me.connectionTries.check', { params: { place: one.place, step: step.id }, body: answer ? { answer } : {} }), step.id)
   const theirs = theirWords(one.place, step.wrong)
+  const page = one.trying && stepPage(one.place, step.id, one.trying.organization.slug)
   return (
     <li className="flex min-w-0 gap-3 border-t border-border py-4 first:border-t-0 first:pt-1" aria-labelledby={`${id}-title`} data-try-step={step.id} data-step-state={step.state}>
       <Icon aria-hidden="true" className={`mt-0.5 size-5 shrink-0 ${look}`} />
@@ -298,6 +299,11 @@ function Step({ client, one, step, n, actions }: { client: SpecsClient; one: Con
           <div className="min-w-0" data-step-here="">
             <dt className="font-medium">{t('specs.tries.step.here')}</dt>
             <dd className="text-secondary wrap-anywhere">{t(keys.here)}</dd>
+            {page && one.trying && (
+              <dd className="mt-1">
+                <ShellLink href={page.href} target="_blank" className={SPECS_LINK} data-step-page="">{t(page.key, { organization: one.trying.organization.name })}</ShellLink>
+              </dd>
+            )}
           </div>
         </dl>
         <div role="status" className="flex min-w-0 flex-col gap-1.5" data-step-said="">

@@ -231,6 +231,20 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
         return i.jobs === undefined ? gitlab().setPipeline(project, iid, i.status === null ? null : need(i.status, 'status')) : { pipeline: gitlab().runPipeline(project, iid, madeUpJobs(i.jobs)) }
       },
     },
+    findings: {
+      takes: '{ project, entries?: [part of a vulnerability], set?: { id, …its new values }, ran?: true (a pipeline of the default branch ended), job?: { name, files: { path: text }, ref?, sha? } (its results), report?: true | false (GitLab has one), refuseChanges?: true | false }: the vulnerability report of a project, which is answered as it stands now',
+      run(i) {
+        const p = projectOf(i.project)
+        const { findings } = gitlab()
+        if (i.report !== undefined) findings.has.report = i.report === true
+        if (i.refuseChanges !== undefined) findings.refuseChanges = i.refuseChanges === true
+        for (const one of i.entries ?? []) findings.add(p.id, one)
+        if (i.set) Object.assign(need(findings.all.find(one => one.projectId === p.id && one.number === Number(i.set.id)), `the vulnerability ${i.set.id}`), { ...i.set, id: undefined })
+        if (i.job) findings.job(p.id, need(i.job.name, 'job.name'), i.job.files ?? null, { ...(i.job.ref ? { ref: i.job.ref } : {}), sha: i.job.sha ?? p.branches[p.defaultBranch ?? 'main'] })
+        if (i.ran || i.entries) findings.ran(p.id, Date.now())
+        return { vulnerabilities: findings.all.filter(one => one.projectId === p.id) }
+      },
+    },
     logs: {
       takes: '{ refused: true | false }: the logs of jobs answer 403',
       run: i => gitlab().refuseLogs(i.refused === true),

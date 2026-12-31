@@ -186,6 +186,22 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
   their report. To stop those too, stop their threads, or use `cloud.tasks.start`.
 - **Back on**: `bun run admin flags set cloud.ticket_agents --enabled true --allow-org <slug> …`; the settings are as they were.
 
+### cloud.chat_programs
+
+- **For one organisation**: `set cloud.chat_programs --enabled true --allow-org <slug>`. It needs `cloud.start_outside` too, and is
+  off as well where `cloud.ai` is.
+- **When to take it away**: the bot writes into chats what nobody wants there or what not everybody there may read, messages start
+  more work than they should, or a chat program complains about the bot. For one program it is enough that an owner or admin of the
+  organisation presses **Pause** on its card, and for one channel that they change what it shows ([Chat programs](../cloud/chat-programs.md)).
+- **Command**: `bun run admin flags set cloud.chat_programs --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.chat_programs …` for all.
+- **What people see**: the settings have no page "Chat programs". The bot is silent in every chat: what is written to it is not
+  kept, its buttons do nothing, and nobody is told so there. The chat program itself hears 404 and may show the bot as broken.
+- **What keeps working**: threads that began in a chat go on in the app, with their questions, their report and their pull request. To
+  stop those too, stop them in the app, or use `cloud.tasks.start`.
+- **Back on**: `bun run admin flags set cloud.chat_programs --enabled true --allow-org <slug> …`; programs, channels and linked accounts
+  are as they were. What was said meanwhile of threads that are still under way is written then, as it is by then; what somebody wrote to
+  the bot meanwhile is lost.
+
 ### cloud.browser_tool
 
 - **When**: the agent's browser is used for abuse, or Chromium in the runner is crashing or leaking.
@@ -3328,12 +3344,14 @@ sent: their addresses stand in `STUDIO_GIVEN_CHECKERS` of platform-api. What the
 Off by default until the owner turns it on (`set cloud.findings --enabled true`, or `--allow-org <slug>` for some organisations).
 
 - **When**: the list of [security findings](../cloud/security-findings.md) shows somebody a finding that they must not see, takes in wrong ones in
-  great number, or its jobs make the database slow.
+  great number, or its jobs make the database slow; or an [other scanner](../cloud/other-scanners.md) is asked too often or gets wrong states.
 - **Command and back on**: `set cloud.findings --enabled false`, or `set cloud.findings --deny-org <slug>` for one organisation, then
   `set cloud.findings --enabled true`. It counts at the next flag read (10 seconds).
 - **What people see**: the page Security is not in Cowork, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
 - **What keeps working**: everything else. Searches, reviews and scanners go on, and bring nothing into the list meanwhile. What is in the list stays,
   with its states. A search of the whole repository after it is on again brings the list up to date.
+- **Other scanners and repair in groups**: no scanner is read or written to, and no further pull request of a group begins; those that are open stay. When it
+  is on again, each scanner is read within the hour, states that waited are written, and the groups go on.
 
 ### cloud.weakness_search
 

@@ -58,6 +58,8 @@ export class Monday {
   objects!: ObjectStore
   readonly studio = new MadeUpStudio(systemClock)
   doors!: Record<'boxes' | 'studio', Door>
+  /** Payments that came to the finance system after an operator had stopped the area. */
+  bookedWhileStopped = 0
   approver!: Approver
   /** The parts of the area. A new program gets them. Undefined: all that there are. */
   private parts: readonly string[] | undefined
@@ -305,11 +307,14 @@ async function answerIn(installation: Installation, number: number, headers: Hea
 
 const noTalks = (): Talks => ({ tally: new Tally(), first: [], whole: [], taken: new Set(), seen: new Map() })
 
+/** What people write begins so. */
+export const ASKS = 'What does the handbook say about the'
+
 /** One message and its answer, as it comes. When the line breaks, the page opens the stream once more. Gives the conversation to go on in. */
 async function oneMessage(installation: Installation, headers: Headers, talks: Talks, turn: number, conversation: string | null): Promise<string | null> {
   const at = performance.now()
   try {
-    const said = { text: `What does the handbook say about the ${RARE[turn % RARE.length]}?` }
+    const said = { text: `${ASKS} ${RARE[turn % RARE.length]}?` }
     const response = await (conversation === null
       ? ask(installation, turn, headers, 'POST', `/${AREA}/conversations`, { package: 'load', agent: 'helper', ...said })
       : ask(installation, turn, headers, 'POST', `/${AREA}/conversations/${conversation}/messages`, said))

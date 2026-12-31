@@ -100,6 +100,8 @@ test('every kind of document has the bar, the tree, the four tabs and its first 
       expect(places.heading, `the heading of the ${kind} at ${width}`).not.toBeNull()
       expect(places.heading![1], `the first line of the ${kind} at ${width}`).toBeLessThan(160)
       await expect(page.locator('[data-frame-tab]')).toHaveCount(4)
+      // the list of pages is one of the landmarks and comes after the text on a slow machine. At 1280 it is folded away
+      if (width > 1280) await expect(page.getByRole('tree').filter({ visible: true })).not.toHaveCount(0)
       seen[kind] = places
       roles[kind] = await landmarks()
     }

@@ -50,7 +50,7 @@ import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
 import type { CutTree } from './cut.ts'
 import { leaveOutOfRun, readAgainInRun } from './left-out.ts'
-import { ordersFor } from './orders.ts'
+import { ordersFor, type OrdersReader } from './orders.ts'
 import { productPagesLeft } from './product-pages.ts'
 import { costsWithoutWords, ratesOfRun, treeRates } from './run-estimate.ts'
 import { areasToWorkOn, budgetIsEnough, hasBudget, said, type RecoveryViewer } from './service.ts'
@@ -68,9 +68,7 @@ export const isOpen = (run: Pick<RunRow, 'state'>): boolean => OPEN.includes(run
 
 export const refused = (reason: RecoveryTreeRefusal | RecoveryRefusal, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
 
-export interface TreeViewer extends RecoveryViewer {
-  userId: string
-}
+export interface TreeViewer extends RecoveryViewer, OrdersReader {}
 
 // ---- answers ----
 
@@ -146,7 +144,7 @@ export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: D
   const all = await withConnections(tx, run.projectId, await readFeatures(tx, run.id))
   const { features, beside, closed } = await asTold(tx, viewer.userId, run.projectId, all, await readBeside(tx, run.id))
   const ask = await askJson(tx, run.id)
-  const orders = await ordersFor(tx, run, viewer.userId)
+  const orders = await ordersFor(tx, run, viewer)
   const mayChange = viewer.treeOn && viewer.mayPlan && OPEN.includes(run.state)
   const approved = new Set(features.filter((f) => f.approvedAt !== null).map((f) => f.id))
   const undo = mayChange ? await readUndoable(tx, run.id) : null

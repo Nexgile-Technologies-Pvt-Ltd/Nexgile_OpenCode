@@ -1,5 +1,5 @@
 /** Guardrails as a service in words (GRD-6, docs/agents/checks-for-programs.md): what can come back, what was found, and what a policy asks for. */
-import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES } from '@nexgile/agent-spec/content'
+import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, HIDDEN_DATES, HIDDEN_LINKS } from '@nexgile/agent-spec/content'
 import type { Answer, CallInput } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { kindsInWords, type Place } from '../pages/kinds.ts'
@@ -78,8 +78,12 @@ export function linesOf(texts: Texts, policy: unknown): PolicyLine[] {
   const only = isObject(rules.only_topics) ? rules.only_topics : null
   const judged = isObject(rules.judged) ? rules.judged : {}
   const judgedAt = placesOf(judged.places, ['input', 'to_system'])
+  const given = isObject(rules.hidden_as) ? rules.hidden_as : {}
+  const as = { date: HIDDEN_DATES.find((one) => one === given.date), link: HIDDEN_LINKS.find((one) => one === given.link) }
   return [
     ...objects(rules.data).map((rule): PolicyLine => ({ what: kindsInWords(texts, known(CONTENT_SHAPES, rule.kinds), true), places: placesOf(rule.places), ...thenOf(rule.then, 'hide') })),
+    ...(as.date ? [{ what: t('content.hiddenAs.date'), places: ['to_model'], then: `content.hiddenAs.date.${as.date}`, look: 'hide' } as const] : []),
+    ...(as.link ? [{ what: t('content.hiddenAs.link'), places: ['to_model'], then: `content.hiddenAs.link.${as.link}`, look: 'hide' } as const] : []),
     ...objects(rules.own).map((rule): PolicyLine => ({ what: text(rule.name), about: t('guard.rule.own'), places: placesOf(rule.places), ...thenOf(rule.then, 'hide') })),
     ...objects(rules.topics).map((rule): PolicyLine => ({ what: text(rule.name), about: text(rule.about), places: placesOf(rule.places, ['to_system']), ...thenOf(rule.then, 'refuse') })),
     ...objects(rules.harm).map((rule): PolicyLine => {

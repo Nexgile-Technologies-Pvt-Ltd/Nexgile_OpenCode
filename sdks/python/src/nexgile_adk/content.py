@@ -6,6 +6,7 @@
         "refund", version="1.0.0", description="...", owner=role("finance-head"), parts=[refund],
         content_rules=content.rules(
             data=[content.data("name", "birth_date", places=["to_model"], then="hide")],
+            hidden_as=content.hidden_as(date="moved"),
             own=[content.own("Price list", words=["price list 2027"], places=["to_system"], then="ask")],
             topics=[content.topic("Legal advice", about="How a lawsuit would end, or what to write to a court.", then="refuse")],
             harm=[content.harm("threats", level="medium", then="ask")],
@@ -33,13 +34,14 @@ from nexgile_adk.errors import WrongPackage
 from nexgile_adk.part import written
 
 __all__ = [
-    "AllowedTopic", "ContentRules", "DataRule", "HarmRule", "Judged", "JudgedRule", "OnlyTopics", "OwnRule", "Sense", "SeverityRules", "Topic", "allowed",
-    "data", "harm", "in_words", "judged", "only_topics", "own", "rules", "sense", "severity", "topic",
+    "AllowedTopic", "ContentRules", "DataRule", "HarmRule", "HiddenAs", "Judged", "JudgedRule", "OnlyTopics", "OwnRule", "Sense", "SeverityRules", "Topic", "allowed",
+    "data", "harm", "hidden_as", "in_words", "judged", "only_topics", "own", "rules", "sense", "severity", "topic",
 ]  # fmt: skip
 
 Kind: TypeAlias = Literal[
     "card", "iban", "us_ssn", "email", "phone", "secret", "name", "address", "birth_date", "user_name", "tax_id", "national_id", "health_id",
     "passport", "driving_licence", "number_plate", "bank_code", "ip_address", "mac_address", "location",
+    "link", "date", "time", "age", "device_number",
 ]  # fmt: skip
 Harm: TypeAlias = Literal["hate", "threats", "sexual", "self_harm"]
 Where: TypeAlias = Literal["input", "from_outside", "to_model", "to_system"]
@@ -77,6 +79,11 @@ class HarmRule:
 
 @dataclass(frozen=True, slots=True)
 class AllowedTopic:
+    value: Mapping[str, Json]
+
+
+@dataclass(frozen=True, slots=True)
+class HiddenAs:
     value: Mapping[str, Json]
 
 
@@ -166,6 +173,15 @@ def allowed(name: str, *, about: str, examples: Sequence[str] | None = None) -> 
     return AllowedTopic(written(name=name, about=about, examples=examples))
 
 
+def hidden_as(*, date: Literal["moved", "year", "whole"] | None = None, link: Literal["person", "whole"] | None = None) -> HiddenAs:
+    """What is left to read of a hidden date or link. Without a word, nothing of it.
+
+    ``date="moved"``: a model reads other days, all of a case moved by the same number of weeks, so seven days stay seven days, and a system gets the
+    true ones. ``date="year"``: the year alone. ``link="person"``: only the part of a link that names somebody goes.
+    """
+    return HiddenAs(written(date=date, link=link))
+
+
 def only_topics(
     topics: Sequence[AllowedTopic],
     *,
@@ -252,6 +268,7 @@ def judged(
 def rules(
     *,
     data: Sequence[DataRule] | None = None,
+    hidden_as: HiddenAs | None = None,
     own: Sequence[OwnRule] | None = None,
     topics: Sequence[Topic] | None = None,
     harm: Sequence[HarmRule] | None = None,
@@ -269,6 +286,7 @@ def rules(
     return ContentRules(
         written(
             data=_values("data", data, DataRule),
+            hidden_as=_value("hidden_as", hidden_as, HiddenAs),
             own=_values("own", own, OwnRule),
             topics=_values("topics", topics, Topic),
             harm=_values("harm", harm, HarmRule),
@@ -281,7 +299,7 @@ def rules(
     )
 
 
-def _value(name: str, given: object, kind: type[OnlyTopics | Sense | SeverityRules | Judged]) -> Mapping[str, Json] | None:
+def _value(name: str, given: object, kind: type[HiddenAs | OnlyTopics | Sense | SeverityRules | Judged]) -> Mapping[str, Json] | None:
     if given is None:
         return None
     if not isinstance(given, kind):

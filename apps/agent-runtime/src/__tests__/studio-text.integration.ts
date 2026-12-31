@@ -171,6 +171,22 @@ test('a judge that does not answer is named, and an area without the part says t
   expect([off.fit, off.gaps, vendors.seen.length]).toEqual([undefined, [{ gap: 'rule', name: 'content.onlyTopics', why: 'no_part' }, { gap: 'rule', name: 'content.sense', why: 'no_part' }], 0])
 }, 90_000)
 
+test('days of a case that are moved, as the page shows them; and an area without the part looks for none and says so (GRD-7)', async () => {
+  const text = 'I am Jonas Weber. I moved on 3 May 2026 and came back on 10 May 2026.'
+  const ofPackage = { data: [{ kinds: ['date' as const], places: ['to_model' as const], then: 'hide' as const }], hidden_as: { date: 'moved' as const } }
+  await start()
+  const there = await tried(text, { ofPackage })
+  const days = there.reads.flatMap((part) => (typeof part === 'object' && part.kind === 'date' ? [Date.parse(part.shown!) / 86_400_000] : []))
+  expect([days.length, days[1]! - days[0]!, there.gaps]).toEqual([2, 7, []])
+  expect(JSON.stringify(t.lines)).not.toMatch(/3 May|10 May/)
+  await program.stop()
+  await studioCommand(readStudioCommand(['leave'])!, settings(), { out: () => {}, err: () => {} }, t.env)
+  await start('try', (areas) => areas.replaceAll('organization_rules', 'answer_sources'))
+  const off = await tried(text, { ofPackage })
+  expect(reads(off)).toEndWith('I moved on 3 May 2026 and came back on 10 May 2026.')
+  expect(off.gaps).toEqual([{ gap: 'rule', name: 'content.places.to_model.date', why: 'no_part' }, { gap: 'rule', name: 'content.hiddenAs', why: 'no_part' }])
+}, 90_000)
+
 test('nobody but this Runtime opens it, and what it cannot open or read it says without a word of it', async () => {
   await start()
   const failed = async (...args: Parameters<typeof ask>) => ((await ask(...args)).answer as { failed: string; message: string })

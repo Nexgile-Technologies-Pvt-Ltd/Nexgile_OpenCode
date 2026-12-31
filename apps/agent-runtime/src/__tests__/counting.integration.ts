@@ -32,8 +32,8 @@ test('a program counts the older runs only where the part is on, goes on where i
   await t.owner`delete from run_facts`
   await t.owner`insert into run_facts_left (area_id, before_at, before_id) select distinct area_id, 'infinity'::timestamptz, '' from runs`
 
-  const start = (names: Parameters<typeof withFeatures>) => t.start({ parts: (base) => [countingPart(base)] }, t.settings(withFeatures(...names)))
-  const without = await start(['files'])
+  const start = (names: Parameters<typeof withFeatures>, off?: ['runs', 'usage']) => t.start({ parts: (base) => [countingPart(base)] }, t.settings(withFeatures(...names), off))
+  const without = await start(['files'], ['runs', 'usage'])
   await Bun.sleep(200)
   await without.stop()
   expect(await facts()).toHaveLength(0)

@@ -64,6 +64,13 @@ words in the whole input, as words of their own: "April" is found, and "Aprilia"
 
 What an area does with a find is its own rule, here as everywhere. Where names go through, they go through here too.
 
+### A name in more than one field
+
+"Summer Rain, 4 pieces" says to nobody that Summer Rain is a person. "My name is Summer Rain." in another field does. So a name, an address or
+a user name that one text of an answer, a letter or a question to the model gives away is hidden in all its other texts too, with the same sign.
+It has to say enough by itself for that: a name has at least two words with a capital letter, a user name has a digit or a sign in it. One
+everyday word, such as "Rain" or "admin", stays where nothing says that it is a name.
+
 ## What an area chooses
 
 For each place and kind one of `let_through`, `note` (it goes on, and the record counts it), `hide`, `ask` (a person decides) and `refuse`. It stands under `content` in the

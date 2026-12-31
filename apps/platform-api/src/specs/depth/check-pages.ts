@@ -58,9 +58,9 @@ const ASKED_CHARS = 600
 const askedWith = (card: Card): string[] => flagsOfProposal(card).flatMap((f) => (f.question ? [f.question.slice(0, ASKED_CHARS)] : [])).slice(0, ASKED_MAX)
 
 /** What people ask about a page: the first words of its open comments. */
-export async function askedOn(tx: OrgTx, documentId: string): Promise<Array<{ threadId: string; body: string }>> {
-  return tx.named('specs.depth_check.comments')<{ threadId: string; body: string }>`
-    select t.id as "threadId", left(c.body, ${ASKED_CHARS}::int) as body from spec_comment_threads t
+export async function askedOn(tx: OrgTx, documentId: string): Promise<Array<{ threadId: string; body: string; isOurs: boolean }>> {
+  return tx.named('specs.depth_check.comments')<{ threadId: string; body: string; isOurs: boolean }>`
+    select t.id as "threadId", left(c.body, ${ASKED_CHARS}::int) as body, coalesce(t.raised_from like 'depth:%', false) as "isOurs" from spec_comment_threads t
       join lateral (select body from spec_comments where org_id = t.org_id and thread_id = t.id and deleted_at is null order by created_at, id limit 1) c on true
     where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.status = 'open' and not t.members_only order by t.created_at, t.id limit ${ASKED_MAX}`
 }
@@ -105,7 +105,7 @@ export async function readPage(env: PagesEnv, orgId: string, check: DepthCheckRo
   const read = await env.db.withOrg(orgId, async (tx) => ({ document: await documentRow(tx, documentId), waiting: await waitingOf(tx, documentId), questions: await askedOn(tx, documentId), settled: await settledIn(tx, documentId) }), { name: 'specs.depth_check.document' })
   if (!read.document || !hasCases(read.document.kind)) return null
   const markdown = await env.readLive(orgId, documentId, ({ doc, adapter, kind }) => textWithAccepted(doc, adapter, kind, read.waiting))
-  return markdown === null ? null : { key: page.key, title: read.document.title, kind: read.document.kind, markdown, mayChange: false, questions: read.questions.map((q) => q.body), toLook: look, settled: read.settled }
+  return markdown === null ? null : { key: page.key, title: read.document.title, kind: read.document.kind, markdown, mayChange: false, questions: read.questions.map((q) => q.body), ours: new Set(read.questions.flatMap((q) => (q.isOurs ? [q.body] : []))), toLook: look, settled: read.settled }
 }
 
 export interface Writing {

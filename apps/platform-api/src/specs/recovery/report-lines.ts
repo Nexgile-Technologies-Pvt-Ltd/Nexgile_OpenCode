@@ -323,8 +323,9 @@ async function tree(tx: OrgTx, run: RunRow, flags: readonly FlagLine[], pages: r
     .filter((f) => f.state === 'in')
     .flatMap((f) =>
       f.differences.flatMap((d, n): Unread[] => {
-        if (isFlagged(f, d.text)) return []
         const { text, files } = withoutFiles(d.text)
+        // the names of its files are no words of the question: "02-at-a-glance.md" holds a number that no flag has
+        if (isFlagged(f, text)) return []
         const isLong = Array.from(oneLine(text)).length > L.titleChars
         return [{
           id: `tree:${f.id}:${n}`,

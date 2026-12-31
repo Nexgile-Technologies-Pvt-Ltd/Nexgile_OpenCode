@@ -41,6 +41,8 @@ describe('the registry', () => {
       ['cloud.task_starts', false, '2027-06-20'],
       // DOR-7: off until its steps on #2294 are done
       ['cloud.ticket_agents', false, '2027-06-28'],
+      // DOR-4: off until the steps of its chat programs on #2294 are done
+      ['cloud.chat_programs', false, '2027-06-28'],
       ['cloud.git_relay', false, '2027-06-20'],
       // PRQ-6: it keeps the access of people to their Git servers, so it is turned on for one organisation at a time
       ['cloud.person_commits', false, '2027-06-20'],
@@ -918,6 +920,8 @@ describe('the registry', () => {
     for (const id of routes.keys()) if (id.startsWith('security.')) expect(routes.get(id)).toEqual(['cloud.findings'])
     // SCN-2: every route of the page Searches
     for (const id of routes.keys()) if (id.startsWith('codeSearches.')) expect(routes.get(id)).toEqual(['cloud.weakness_search'])
+    // DOR-4: every route of the page Chat programs, and what a chat program tells
+    for (const id of routes.keys()) if (id.startsWith('chatPrograms.')) expect(routes.get(id)).toEqual(['cloud.chat_programs'])
     // STU-1: every route of Studio
     for (const id of STUDIO_ROUTE_IDS) expect(routes.get(id)?.[0]).toBe('studio.enabled')
     // LIB-1: what is noted about agents is behind its own switch beside it
@@ -970,6 +974,19 @@ describe('the registry', () => {
       'chatMoves.out',
       'chatMoves.part',
       'chatMoves.targets',
+      'chatPrograms.check',
+      'chatPrograms.claimLink',
+      'chatPrograms.connect',
+      'chatPrograms.list',
+      'chatPrograms.lookAtLink',
+      'chatPrograms.people',
+      'chatPrograms.problems',
+      'chatPrograms.readRoom',
+      'chatPrograms.remove',
+      'chatPrograms.rooms',
+      'chatPrograms.unlink',
+      'chatPrograms.update',
+      'chatPrograms.updateRoom',
       'codeSearches.continue',
       'codeSearches.estimate',
       'codeSearches.get',
@@ -1106,7 +1123,8 @@ describe('the registry', () => {
       'reviews.rules.get',
       // CTL-3: the organisation's own roles
       'roles.candidates', 'roles.create', 'roles.delete', 'roles.give', 'roles.holders', 'roles.list', 'roles.take', 'roles.update',
-      // SCN-1: the page Security
+      // SCN-1 and SCN-3: the page Security, other scanners and repair in groups
+      'security.batches.list', 'security.batches.offer', 'security.batches.start', 'security.batches.stop',
       'security.file.get',
       'security.file.take',
       'security.findings.assign',
@@ -1119,6 +1137,7 @@ describe('the registry', () => {
       'security.repairs.start',
       'security.settings.get',
       'security.settings.set',
+      'security.sources.add', 'security.sources.change', 'security.sources.list', 'security.sources.project', 'security.sources.projects', 'security.sources.read', 'security.sources.remove',
       'skills.library.meInstall',
       'skills.library.publish',
       'skills.library.publishFromWorkspace',

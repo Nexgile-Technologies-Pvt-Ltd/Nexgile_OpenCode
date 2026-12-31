@@ -4,12 +4,13 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PULL_REQUEST_REVIEW_LIMITS, type PullRequestDecision, type PullRequestMergeWay, type PullRequestPageAnswer } from '@nexgile/platform-client'
+import { memberAllows, PULL_REQUEST_REVIEW_LIMITS, type PullRequestDecision, type PullRequestMergeWay, type PullRequestPageAnswer } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber, formatRelative } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { LoadingStatus } from '../../../shell/LoadingState'
+import { useCurrentOrg } from '../../../shell/OrgRoute'
 import { ShellLink } from '../../../shell/ShellLink'
 import { FIELD, LABEL, LINK } from '../../looks'
 import { useStep } from '../../use-step'
@@ -51,6 +52,7 @@ export interface DecideProps {
 
 export function Decide({ client, at, store, own, page, head, host, places, ways, stray, name, startRepair, onChanged, onGo, fieldId, titleId }: DecideProps) {
   const { t } = useTranslation()
+  const org = useCurrentOrg()
   const id = useId()
   const { busy, error, run } = useStep()
   const [asked, setAsked] = useState<PullRequestDecision | null>(null)
@@ -147,6 +149,7 @@ export function Decide({ client, at, store, own, page, head, host, places, ways,
         {may.comment && !isLinked && me.account !== 'linked' && (
           <p data-account={me.account}>
             {t(ACCOUNT_KEYS[me.account], { host })} {t('web.pullRequests.decide.byProgram')}
+            {me.account === 'turned_off' && memberAllows(org, 'org.update') && <> <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/git`} className={LINK} data-git-settings="">{t('web.pullRequests.decide.account.settings')}</ShellLink></>}
             {canLink(me.account) && <> <ShellLink href="/account/git-accounts" className={LINK} data-link-account="">{t('web.pullRequests.account.link')}</ShellLink></>}
           </p>
         )}
@@ -183,7 +186,10 @@ function Merge({ client, at, head, host, page, ways, unsent, onChanged, onDone, 
   const { busy, error, run } = useStep()
   const [isAsked, setAsked] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => { box.current?.querySelector<HTMLElement>('input:checked, [data-merge-now]')?.focus() }, [])
+  useEffect(() => {
+    box.current?.querySelector<HTMLElement>('input:checked, [data-merge-now]')?.focus({ preventScroll: true })
+    box.current?.scrollIntoView({ block: 'nearest' })
+  }, [])
   useEffect(() => { if (error !== null && isFocusLost()) box.current?.querySelector<HTMLElement>('[data-merge-now]')?.focus() }, [error])
   const refusal = error === null ? null : writingRefusal(error, host)
   const merge = () => run(async () => {
@@ -195,7 +201,7 @@ function Merge({ client, at, head, host, page, ways, unsent, onChanged, onDone, 
   const note: ReactNode = unsent > 0 && <p className="text-label-sm text-secondary">{t('web.pullRequests.merge.unsent', { count: unsent, number: formatNumber(unsent) })}</p>
   if (isAsked) return <p role="status" className="text-label-sm text-secondary" data-merge-asked="">{t('web.pullRequests.merge.asked', { host })}</p>
   return (
-    <div ref={box} role="group" aria-label={t('web.pullRequests.decide.merge')} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onCancel() } }} className="flex min-w-0 flex-col gap-2 rounded-md bg-fill-hover p-3" data-merge-box="">
+    <div ref={box} role="group" aria-label={t('web.pullRequests.decide.merge')} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel() } }} className="flex min-w-0 flex-col gap-2 rounded-md bg-fill-hover p-3" data-merge-box="">
       <p className="text-label wrap-anywhere">{t('web.pullRequests.merge.sure', { number: numberWord(page.repository.provider, page.number), branch: written(page.baseRef) })}</p>
       {ways.length > 1 && (
         <fieldset className="flex min-w-0 flex-col gap-1">

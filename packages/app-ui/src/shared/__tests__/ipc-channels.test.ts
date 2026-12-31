@@ -888,6 +888,7 @@ const EXPECTED_CHANNELS: string[] = [
   'threads:answerBudget',
   'threads:answerFolderRequest',
   'threads:answerMemoryNote',
+  'threads:answerOutsideAsk',
   'threads:answerWait',
   'threads:applyToFolder',
   'threads:askSideQuestion',

@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { checkSeal, sealSetting } from '../../area-settings/seal.ts'
+import { dayToHide, keyOfDay } from '../../content-checks/days/kept.ts'
 import { sameValueKey } from '../../content-checks/find.ts'
 import { createSealer } from '../../content-checks/seal.ts'
 import { storedHiddenValues } from '../../content-checks/stored-hidden-values.ts'
@@ -327,6 +328,22 @@ describe('everything goes over to the first key', () => {
     expect(await renew(BOTH)).toEqual({ renewed: 1, notOpened: [] })
     expect([...(await storedHiddenValues({ store, keys: NEW }).valuesOf(scope, [first, second])).values()]).toEqual(['DE89 3704 0044 0532 0130 00', 'DE89 3704 0044 0532 0130 00'])
     expect(await hide(scope, NEW)).toBe(first)
+  })
+
+  test('the days of a case stay moved by the same number of days, whichever key a program has', async () => {
+    const scope = await w.newRun()
+    const kept = dayToHide('3 May 2026', { monthFirst: false, year: 2026 }).kept
+    const day = { kind: 'date' as const, key: keyOfDay(kept), value: kept }
+    const of = (keys: RuntimeKeys) => storedHiddenValues({ store, keys })
+    const [sign] = await of(OLD).signsFor(scope, [day])
+    const move = await of(OLD).movedBy(scope, { make: true })
+    expect(move).not.toBeNull()
+    expect(await of(BOTH).movedBy(scope, { make: true })).toEqual(move)
+    expect(await renew(BOTH)).toEqual({ renewed: 2, notOpened: [] })
+    expect(await of(NEW).movedBy(scope, { make: true })).toEqual(move)
+    expect(await of(NEW).signsFor(scope, [day])).toEqual([sign!])
+    expect([...(await of(NEW).valuesOf(scope, [sign!])).values()]).toEqual(['3 May 2026'])
+    expect(await renew(NEW)).toEqual({ renewed: 0, notOpened: [] })
   })
 })
 

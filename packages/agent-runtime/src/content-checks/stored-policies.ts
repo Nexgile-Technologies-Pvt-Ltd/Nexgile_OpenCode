@@ -6,12 +6,14 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { ContentOf } from '../contracts/index.ts'
 import { releaseOfRun, releasesOfCase, type Store } from '../store/index.ts'
 import { policyOfPackage, withPackage } from './of-package.ts'
-import type { ContentPolicy } from './policy.ts'
+import { type ContentPolicy, withoutChosen } from './policy.ts'
 
 export interface StoredPoliciesOptions {
   store: Pick<Store, 'inArea'>
   /** The rules of the area. The same object for as long as nobody changes them. */
   ofArea(areaId: string): ContentPolicy
+  /** Whether the area has the part that finds dates, links and the like (`organization_rules`). Without it: yes. */
+  holdsChosen?(areaId: string): boolean
   /** Null: there is no such release, or it cannot be read any more. */
   load(areaId: string, digest: string): Promise<Pick<AgentPackage, 'manifest'> | null>
 }
@@ -52,7 +54,8 @@ export class StoredPolicies {
     const digests = await this.releasesFor(areaId, of)
     const asked = await Promise.all(digests.map((digest) => this.askedBy(areaId, digest)))
     // read when all is known, so that a change of the area meanwhile counts
-    return asked.reduce<ContentPolicy>((policy, one) => (one === null ? policy : this.join(policy, one)), this.options.ofArea(areaId))
+    const joined = asked.reduce<ContentPolicy>((policy, one) => (one === null ? policy : this.join(policy, one)), this.options.ofArea(areaId))
+    return this.options.holdsChosen?.(areaId) === false ? withoutChosen(joined) : joined
   }
 
   private async releasesFor(areaId: string, { caseId, release, about }: Partial<Pick<ContentOf, 'caseId' | 'release' | 'about'>>): Promise<string[]> {

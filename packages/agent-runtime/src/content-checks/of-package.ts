@@ -2,7 +2,7 @@
  * What a package asks of the content checks for its own runs (SAF-1): `content_rules` in its head. It stands beside the rules of the area and of
  * the organization, and the stricter one wins for each kind in each place. So a package can only add to them.
  */
-import { BY_SEVERITY, judgedRulesOf, onlyTopicsOf, senseRuleOf, severerOf, type Severity, severityRulesOf, usualSeverityOf } from '@nexgile/agent-spec/content-rules'
+import { BY_SEVERITY, judgedRulesOf, onlyTopicsOf, senseRuleOf, severerOf, type Severity, severityRulesOf, usualSeverityOf, WHOLLY_HIDDEN } from '@nexgile/agent-spec/content-rules'
 import { type PackageContentRules, USUAL_TOPIC_PLACES } from '@nexgile/agent-spec/schema'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, type HarmLevel, type HarmRule, ORDER_MARKS } from '../contracts/index.ts'
 import { withTable } from './follows.ts'
@@ -25,7 +25,7 @@ const raised = ({ then, of = {} }: NonNullable<PackageContentRules['severity']>)
   severityRulesOf({ then, of: Object.fromEntries((Object.entries(of) as Array<[string, Severity]>).map(([what, severity]) => [what, severerOf(severity, usualSeverityOf(what))])) })
 
 /** What the package asks for, and nothing else: what it does not name goes through, as far as it is concerned. */
-export function policyOfPackage({ data = [], own = [], topics = [], harm, orders_wait: ordersWait, only_topics: onlyTopics, sense, severity, judged }: PackageContentRules): ContentPolicy {
+export function policyOfPackage({ data = [], hidden_as: hiddenAs, own = [], topics = [], harm, orders_wait: ordersWait, only_topics: onlyTopics, sense, severity, judged }: PackageContentRules): ContentPolicy {
   const least = (kind: ContentShape, place: ContentPlace): ContentRule =>
     data.filter(({ kinds, places }) => kinds.includes(kind) && (places ?? CONTENT_PLACES).includes(place)).reduce<ContentRule>((strictest, { then }) => stricterRule(strictest, then), CONTENT_RULES[0])
   return withTable({
@@ -42,6 +42,7 @@ export function policyOfPackage({ data = [], own = [], topics = [], harm, orders
     harm: harm ? harmOf(harm) : null,
     onlyTopics: onlyTopics ? [onlyTopicsOf(onlyTopics)] : [],
     sense: sense ? senseRuleOf(sense) : null,
+    hiddenAs: { ...WHOLLY_HIDDEN, ...hiddenAs },
     severity: severity ? raised(severity) : null,
     judged: judged ? judgedRulesOf(judged) : null,
   })

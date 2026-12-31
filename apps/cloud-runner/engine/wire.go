@@ -29,8 +29,10 @@ type toGuest struct {
 type fromGuest struct {
 	Ready bool `json:"ready,omitempty"`
 	// The open ports, and a number to answer with
-	Ports  *[]int `json:"ports,omitempty"`
-	Tell   int    `json:"tell,omitempty"`
+	Ports *[]int `json:"ports,omitempty"`
+	Tell  int    `json:"tell,omitempty"`
+	// Say now what is free on the workspace's disk
+	Free   bool   `json:"free,omitempty"`
 	Usage  *usage `json:"usage,omitempty"`
 	Failed string `json:"failed,omitempty"`
 }

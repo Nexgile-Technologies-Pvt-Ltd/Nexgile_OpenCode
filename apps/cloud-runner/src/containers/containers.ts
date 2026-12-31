@@ -56,8 +56,8 @@ export interface WorkspaceContainersOptions {
   workspaceRoot: string
   /** More folders that containers may write: the worktrees of the threads. */
   writable: readonly string[]
-  /** A file of certificates beside the system's. */
-  extraCertificates?: string | undefined
+  /** Files of certificates beside the system's, looked at when Docker starts. One that is not there counts as none. */
+  extraCertificates?: readonly string[]
   folder?: string
   home?: string
   program?: string
@@ -356,11 +356,11 @@ export class WorkspaceContainers {
 
   /** Docker takes one file with all certificates. */
   private certificates(): { certificates?: string } {
-    const extra = this.options.extraCertificates
-    if (!extra) return {}
+    const extra = (this.options.extraCertificates ?? []).filter(file => existsSync(file))
+    if (extra.length === 0) return {}
     try {
       const all = join(this.files.engine, 'certificates.pem')
-      writeFileSync(all, `${readFileSync(SYSTEM_CERTIFICATES, 'utf8').trimEnd()}\n${readFileSync(extra, 'utf8')}`)
+      writeFileSync(all, [SYSTEM_CERTIFICATES, ...extra].map(file => `${readFileSync(file, 'utf8').trimEnd()}\n`).join(''))
       return { certificates: all }
     } catch (error) {
       logEvent('containers.certificates', { result: 'failed', reason: messageOf(error) }, 'warn')

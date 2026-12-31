@@ -171,6 +171,7 @@
     "./threads/review": "./src/threads/review.ts",
     "./threads/limits": "./src/threads/limits.ts",
     "./threads/approvals": "./src/threads/approvals.ts",
+    "./threads/outside-asks": "./src/threads/outside-asks.ts",
     "./threads/attempts": "./src/threads/attempts.ts",
     "./threads/folders": "./src/threads/folders.ts",
     "./threads/rewind": "./src/threads/rewind.ts",

@@ -241,7 +241,7 @@ export function buildFeatureDesignPrompt(input: FeatureDesignInput): string {
           '',
           `At last, one fenced code block tagged \`${OPEN_POINTS_LANGUAGE}\` with one JSON object a line, one for each of the ${open.length === 1 ? 'one open point' : `${open.length} open points`}:`,
           '',
-          `\`{"flag": "<the key in front of the point>", "today": "<one or two sentences: ${isPlanned ? 'what this design goes on with until it is decided, and why' : 'what the code does today, or that it does nothing about it'}>", "otherwise": "<one or two sentences: what changes in this design when it is decided the other way>"}\``,
+          `\`{"flag": "<the key in front of the point, which stands nowhere else in your answer>", "today": "<one or two sentences: ${isPlanned ? 'what this design goes on with until it is decided, and why' : 'what the code does today, or that it does nothing about it'}>", "otherwise": "<one or two sentences: what changes in this design when it is decided the other way>"}\``,
           '',
           'Write both in the language of the document, and nothing after this block.',
         ]

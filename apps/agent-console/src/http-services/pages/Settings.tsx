@@ -1,13 +1,13 @@
 /** What the settings of a connection say, for whoever may not change it here. */
 import { CardHead } from '../../connections/pages/Frame.tsx'
-import { PERSONAL } from '../../pages/kinds.ts'
+import { type Kind, kindsToHide } from '../../pages/kinds.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { SHOWS_CERTIFICATE, claimText, CERTIFICATE } from '../form.ts'
 import { choiceWords, type FormWords, labelIn, OF_SERVICE } from '../words.ts'
 import type { Held } from './use-edit.tsx'
 
-const isKind = (value: unknown): value is (typeof PERSONAL)[number] | 'secret' => value === 'secret' || (PERSONAL as readonly unknown[]).includes(value)
+const isKind = (value: unknown): value is Kind => kindsToHide.some((one) => one === value)
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** Each field with its place, as the form has them. */

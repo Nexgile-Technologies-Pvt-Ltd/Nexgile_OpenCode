@@ -39,7 +39,7 @@ export interface Marking {
   /** To the next change or the one before, over the end of a file. False: there is none. */
   goToChange(by: 1 | -1): boolean
   goToFile(by: 1 | -1): boolean
-  /** Nothing is marked any more, also not what the address names. */
+  /** Nothing is marked any more, also not what the address names. So it is when somebody goes on to another file. */
   clear(): void
   /** The focus goes back to the marked lines. */
   back(): void
@@ -80,6 +80,7 @@ export function useMarking({ all, files, order, isOpen, spot, spotIndex, turn, p
     setGoal(null)
     setPicked({ index, path: file.path, picked: next })
   }, [])
+  const clear = useCallback(() => setPicked({ index: NOWHERE, path: '', picked: { side: 'new', anchor: 0, active: 0, by: 'quiet' } }), [])
   const whereNow = (): number => { const at = focused(); return at >= 0 ? at : now.current.marks?.index ?? NOWHERE }
   /** The places before or behind this one, the nearest first. */
   const beside = (from: number, by: 1 | -1): number[] => {
@@ -107,8 +108,10 @@ export function useMarking({ all, files, order, isOpen, spot, spotIndex, turn, p
   }, [pick])
   const goToFile = useCallback((by: 1 | -1): boolean => {
     const next = beside(whereNow(), by)[0]
-    return next !== undefined && focusFile(next)
-  }, [])
+    if (next === undefined || !focusFile(next)) return false
+    clear()
+    return true
+  }, [clear])
   const state = useSyncExternalStore(useCallback((tell: () => void) => all?.subscribe(tell) ?? (() => {}), [all]), () => (goal && all ? all.of(goal.index) : null), () => null)
   useEffect(() => {
     if (!goal || !state || state.state === 'waiting') return
@@ -117,7 +120,6 @@ export function useMarking({ all, files, order, isOpen, spot, spotIndex, turn, p
     if (next) pick(goal.index, { ...next, by: 'key' })
     else focusFile(goal.index)
   }, [goal, state, pick])
-  const clear = useCallback(() => setPicked({ index: NOWHERE, path: '', picked: { side: 'new', anchor: 0, active: 0, by: 'quiet' } }), [])
   const back = useCallback(() => {
     const { marks } = now.current
     if (!marks) return

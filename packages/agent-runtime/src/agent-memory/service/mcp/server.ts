@@ -12,6 +12,7 @@ import { CallFailure } from '../../../connectors/failure.ts'
 import { McpClient, type ServerAbout } from '../../../connectors/mcp/client.ts'
 import type { Fetch } from '../../../http/index.ts'
 import { secretCleaner } from '../../../secrets/without.ts'
+import { MOST_BYTES } from '../http.ts'
 import { ServiceProblem } from '../service.ts'
 import { answerOf, filled, type JoinedTool, type JoinValues, mostIn } from './join.ts'
 
@@ -57,7 +58,7 @@ export class McpMemoryServer {
 
   constructor({ address, header, key }: ServerPlace, { fetch, clock }: { fetch: Fetch; clock: Pick<Clock, 'now'> }, private readonly showsWithinMs = SHOWS_WITHIN_MS) {
     try {
-      this.client = new McpClient({ fetch, settings: { url: address, sign_in: key === null ? 'none' : header === undefined ? 'bearer' : { header } }, secret: key, system: 'it' })
+      this.client = new McpClient({ fetch, settings: { url: address, sign_in: key === null ? 'none' : header === undefined ? 'bearer' : { header } }, secret: key, system: 'the server' })
     } catch (error) {
       // a key that cannot stand in a header is found before anything is sent
       if (error instanceof CallFailure && error.code === 'bad_secret') throw cannotBeSent()
@@ -124,10 +125,10 @@ export class McpMemoryServer {
   /** A session that is over has done nothing, so the call goes once more. */
   private async once(tool: ReadTool, input: JsonObject, signal: AbortSignal): Promise<JsonObject> {
     try {
-      return await this.client.call(tool, input, { signal })
+      return await this.client.call(tool, input, { signal, maxBytes: MOST_BYTES })
     } catch (error) {
       if (!(error instanceof CallFailure) || error.code !== 'session_over') throw error
-      return this.client.call(tool, input, { signal })
+      return this.client.call(tool, input, { signal, maxBytes: MOST_BYTES })
     }
   }
 
@@ -144,7 +145,7 @@ export class McpMemoryServer {
         this.known = null
         throw new ToolError(tool, null)
       }
-      throw new ServiceProblem('away', message, waitMs)
+      throw new ServiceProblem('away', message.charAt(0).toUpperCase() + message.slice(1), waitMs)
     }
   }
   private wordsOf({ content }: JsonObject): string | null {

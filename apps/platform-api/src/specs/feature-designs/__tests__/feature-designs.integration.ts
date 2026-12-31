@@ -880,7 +880,7 @@ describe('in full depth the design says first what nobody decided (DGN-3)', () =
     let prompt = ''
     script = (p) => {
       prompt = p
-      return { reply: `${answer(INSIDE)}${points({ flag: keyOf(p, DAYS), today: 'It is kept for 30 days, because most come back within one', otherwise: 'A job takes the older ones away' }, { flag: 'nobody', today: 'x', otherwise: 'y' })}` }
+      return { reply: `${answer(INSIDE)}${points({ flag: keyOf(p, DAYS), today: `It is kept for 30 days, because most come back (open ${keyOf(p, DAYS)}) within one`, otherwise: 'A job takes the older ones away' }, { flag: 'nobody', today: 'x', otherwise: 'y' })}` }
     }
     const design = await asked(projectId, feature.id)
     expect(prompt).toContain('Propose how it is built')
@@ -893,7 +893,8 @@ describe('in full depth the design says first what nobody decided (DGN-3)', () =
     const text = await acceptAll(design)
     expect(text.indexOf('## Not settled yet')).toBeGreaterThan(text.indexOf('# Saved basket'))
     expect(text.indexOf('## Not settled yet')).toBeLessThan(text.indexOf('## Parts that take part'))
-    expect(text).toContain('Until it is decided, this design goes on with this: It is kept for 30 days, because most come back within one.')
+    expect(text).toContain('Until it is decided, this design goes on with this: It is kept for 30 days, because most come back (open "How long is a basket kept?") within one.')
+    expect(text).not.toContain(keyOf(prompt, DAYS))
     expect(text).toContain(`**${GUESTS}**`)
     expect(text).toContain('nobody has looked at it yet')
     expect(text).not.toContain('the code does today')

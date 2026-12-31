@@ -279,14 +279,15 @@ describe('the engine', () => {
     expect((await ask()).status).toBe(200)
   })
 
-  it('gives Docker one file with the system\'s certificates and the runner\'s own', async () => {
-    writeFileSync(join(root, 'extra.pem'), 'EXTRA\n')
-    const containers = make({ extraCertificates: join(root, 'extra.pem') })
+  it('gives Docker one file with the system\'s certificates, the runner\'s own and those of the relays that are there', async () => {
+    writeFileSync(join(root, 'extra.pem'), 'EXTRA')
+    writeFileSync(join(root, 'relays.pem'), 'RELAYS\n')
+    const containers = make({ extraCertificates: ['extra.pem', 'none.pem', 'relays.pem'].map(name => join(root, name)) })
     containers.setOffer(OFFER)
     await until(() => existsSync(files().socket))
     const file = (await ask()).body!.settings!.certificates as string
     expect(readFileSync(file, 'utf8')).toContain('BEGIN CERTIFICATE')
-    expect(readFileSync(file, 'utf8').endsWith('EXTRA\n')).toBe(true)
+    expect(readFileSync(file, 'utf8').endsWith('\nEXTRA\nRELAYS\n')).toBe(true)
   })
 
   it('starts again by itself when containers ran as the runner stopped, and not otherwise', async () => {

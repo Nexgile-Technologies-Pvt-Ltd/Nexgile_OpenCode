@@ -98,7 +98,8 @@ export const TriedJudgedSchema = z.object({
 export type TriedJudged = z.infer<typeof TriedJudgedSchema>
 
 /** A sign in the text: `person 1`, `account 2`. The second spelling of a person is `1.2`. */
-const Sign = z.object({ kind: Word, number: z.string().max(20).regex(/^\d+(?:\.\d+)?$/) })
+/** `shown`: what a model may know of a hidden date: another day, or only its year (GRD-7). */
+const Sign = z.object({ kind: Word, number: z.string().max(20).regex(/^\d+(?:\.\d+)?$/), shown: z.string().max(60).optional() })
 export const TriedTextSchema = z.object({
   /** What becomes of the text. `wait`: a server of the company is away, and nothing goes on without it. */
   verdict: z.enum(['pass', 'ask', 'refuse', 'wait']),

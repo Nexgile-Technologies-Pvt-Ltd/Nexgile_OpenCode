@@ -2293,6 +2293,12 @@
   "studio_judge_measurements": {
     "optional": true
   },
+  "studio_judge_tries": {
+    "optional": true
+  },
+  "studio_judged_runs": {
+    "optional": true
+  },
   "studio_model_tries": {
     "optional": true
   },
@@ -2396,6 +2402,42 @@
     "optional": true
   },
   "security_takes": {
+    "optional": true
+  },
+  "security_batch_pieces": {
+    "optional": true
+  },
+  "security_batches": {
+    "optional": true
+  },
+  "security_source_entries": {
+    "optional": true
+  },
+  "security_source_pages": {
+    "optional": true
+  },
+  "security_source_projects": {
+    "optional": true
+  },
+  "security_sources": {
+    "optional": true
+  },
+  "cowork_chat_accounts": {
+    "optional": true
+  },
+  "cowork_chat_conversations": {
+    "optional": true
+  },
+  "cowork_chat_events": {
+    "optional": true
+  },
+  "cowork_chat_messages": {
+    "optional": true
+  },
+  "cowork_chat_programs": {
+    "optional": true
+  },
+  "cowork_chat_rooms": {
     "optional": true
   },
   "cowork_task_messages": {

@@ -18,6 +18,15 @@ content_rules:
     - kinds:
         - iban
       then: refuse
+    - kinds:
+        - date
+        - link
+      places:
+        - to_model
+      then: hide
+  hidden_as:
+    date: moved
+    link: person
   own:
     - name: Price list
       words:

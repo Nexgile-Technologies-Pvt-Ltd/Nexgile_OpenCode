@@ -1,0 +1,110 @@
+/** DOR-4: the words and rules of the page Chat programs with the real English strings: how a program stands, what holds in a channel, what a save sends, and what a refused change says. */
+import { describe, expect, test } from 'bun:test'
+import { PlatformApiError, type ChatAccount, type ChatRoom } from '@nexgile/platform-client'
+import { listFormat } from '../../../format'
+import { en } from '../../../specs/__tests__/fixtures'
+import { accountSaid, changeOf, chatProblem, draftOf, lastMessageOf, namesNobody, problemKeyOf, programName, programNote, programShort, programState, roomNote, rowOf, showsText, spaced, tokenOf, whoText } from '../model'
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const say = (key: string, values?: Record<string, string | number>) => en(key, values)
+const list = (items: string[]) => listFormat('en', { type: 'unit', style: 'short' }).format(items)
+const err = (code: string, details?: unknown, status = 409) => new PlatformApiError({ status, code: code as PlatformApiError['code'], message: 'x', ...(details === undefined ? {} : { details }) })
+const words = (error: unknown, title = 'Made-up chat') => { const { key, values } = chatProblem(error, title); return en(key, values) }
+const person = (n: number, displayName: string | null) => ({ userId: id(n), displayName })
+const room = (over: Partial<ChatRoom> = {}): ChatRoom => ({
+  id: id(1), programId: id(2), outsideId: 'C1', name: 'dev-orders', isPrivate: false, isArchived: false, isThere: true, repository: null, who: 'linked', people: [], shows: { reports: true, code: false, cost: false }, lastMessageAt: null, version: 4, ...over,
+} as ChatRoom)
+
+describe('a program', () => {
+  test('says in words how it stands, and what to do when it does not work', () => {
+    const states = ['works', 'login', 'away', 'missing', 'paused'] as const
+    expect(states.map((state) => [en(programState({ state }).key), programState({ state }).tone])).toEqual([['Works', 'good'], ['Login not taken', 'bad'], ['Does not answer', 'bad'], ['A consent is missing', 'warn'], ['Paused', 'quiet']])
+    expect(programNote({ state: 'works' })).toBeNull()
+    for (const state of states.slice(1)) expect(en(programNote({ state })!, { title: 'Slack' })).toMatch(/^[A-Z].+\.$/)
+  })
+  test('has its workspace in its name; the kind alone heads a column while there is one of it', () => {
+    const [a, b, c] = [{ id: id(1), kind: 'slack', title: 'Slack', name: 'acme' }, { id: id(2), kind: 'slack', title: 'Slack', name: 'globex' }, { id: id(3), kind: 'teams', title: 'Teams', name: 'Teams' }] as const
+    expect([a, c].map(programName)).toEqual(['Slack · acme', 'Teams'])
+    expect([a, c].map((one) => programShort(one, [a, c]))).toEqual(['Slack', 'Teams'])
+    expect(programShort(a, [a, b, c])).toBe('Slack · acme')
+  })
+  test('each thing that can go wrong has a sentence, also one that this page does not know yet', () => {
+    for (const code of ['busy', 'away', 'login', 'gone', 'refused', 'failed', 'too_old', 'approval_unknown', 'of tomorrow', 'constructor']) expect(en(problemKeyOf({ code } as never))).toMatch(/^[A-Z].+\.$/)
+    expect(problemKeyOf({ code: 'constructor' } as never)).toBe('web.chatPrograms.problem.failed')
+  })
+})
+
+describe('a channel', () => {
+  test('what it shows is said with what it does not', () => {
+    expect(showsText({ reports: true, code: false, cost: false }, say, list)).toBe('Reports, no code, no cost')
+    expect(showsText({ reports: false, code: true, cost: true }, say, list)).toBe('No reports, code, cost')
+  })
+  test('who may start: everybody linked, a role, one person by name, more as a number', () => {
+    expect(whoText({ who: 'linked', people: [person(5, 'Dana')] }, say)).toBe('Everybody linked')
+    expect(whoText({ who: 'editors', people: [] }, say)).toBe('Editors')
+    expect(whoText({ who: 'people', people: [] }, say)).toBe('Nobody')
+    expect(whoText({ who: 'people', people: [person(5, 'Dana')] }, say)).toBe('Dana')
+    expect(whoText({ who: 'people', people: [person(5, null)] }, say)).toBe('Without a name')
+    expect(whoText({ who: 'people', people: [person(5, 'Dana'), person(6, 'Sam')] }, say)).toBe('2 people')
+  })
+  test('one that the bot left says so before one that is archived', () => {
+    expect([room(), room({ isArchived: true }), room({ isThere: false }), room({ isThere: false, isArchived: true })].map((one) => roomNote(one)?.split('.').at(-1) ?? null)).toEqual([null, 'archived', 'gone', 'gone'])
+  })
+  test('a save sends what changed and the version that was read, and nothing when nothing did', () => {
+    const was = room({ who: 'people', people: [person(5, 'Dana'), person(6, 'Sam')], repository: { id: id(9), fullName: 'acme/shop' } as ChatRoom['repository'] })
+    const draft = draftOf(was)
+    expect(changeOf(was, draft)).toBeNull()
+    expect(changeOf(was, { ...draft, people: [id(6), id(5)] })).toBeNull()
+    expect(changeOf(was, { ...draft, people: [id(5)] })).toEqual({ people: [id(5)], version: 4 })
+    expect(changeOf(was, { ...draft, repositoryId: null, shows: { ...draft.shows, code: true } })).toEqual({ repositoryId: null, shows: { code: true }, version: 4 })
+    // who is named is kept while everybody may start
+    expect(changeOf(was, { ...draft, who: 'linked', people: [] })).toEqual({ who: 'linked', version: 4 })
+    expect(changeOf(room(), { ...draftOf(room()), who: 'people', people: [id(5)] })).toEqual({ who: 'people', people: [id(5)], version: 4 })
+    // the draft is its own: a change of it does not change what was read
+    draft.shows.cost = true
+    expect(was.shows.cost).toBe(false)
+  })
+  test('people by name with no name in it is nothing to save', () => {
+    expect([namesNobody({ who: 'people', people: [] }), namesNobody({ who: 'people', people: [id(5)] }), namesNobody({ who: 'linked', people: [] })]).toEqual([true, false, false])
+  })
+})
+
+describe('an account', () => {
+  const account = (state: ChatAccount['state'], over: Partial<ChatAccount> = {}) => ({ id: id(3), programId: id(2), name: 'dana.b', outsideId: 'U1', state, refused: 0, lastMessageAt: null, ...over }) as ChatAccount
+  test('says how it stands, and how often a number was wrong', () => {
+    const said = (one: ChatAccount | undefined) => { const { key, values } = accountSaid(one); return en(key, values) }
+    expect([undefined, account('linked'), account('asked'), account('refused', { refused: 1 }), account('refused', { refused: 2 }), account('guest'), account('other_company'), account('bot')].map(said))
+      .toEqual(['Not linked', 'Linked', 'Not linked', 'Refused once', 'Refused 2 times', 'Guest', 'Another company', 'Another bot'])
+  })
+  test('the last message is the newest of all programs, and a row has the number of its person or its account', () => {
+    expect(lastMessageOf({ accounts: [] })).toBeNull()
+    expect(lastMessageOf({ accounts: [account('linked'), account('linked', { lastMessageAt: '2027-01-02T08:00:00.000Z' }), account('linked', { lastMessageAt: '2027-01-01T08:00:00.000Z' })] })).toBe('2027-01-02T08:00:00.000Z')
+    expect(rowOf({ person: person(5, 'Dana'), accounts: [] } as never)).toBe(id(5))
+    expect(rowOf({ person: null, accounts: [account('asked')] } as never)).toBe(id(3))
+  })
+})
+
+describe('what was refused', () => {
+  test('names the program and its own word, and says that nothing changed', () => {
+    expect(words(err('conflict', { reason: 'login', word: 'invalid_auth' }))).toBe('Made-up chat did not take this (invalid_auth). Nothing was changed.')
+    expect(words(err('conflict', { reason: 'missing', word: 'chat:write' }))).toContain('Something is missing in Made-up chat: chat:write.')
+    expect(words(err('conflict', { reason: 'busy', word: '429' }))).toBe('Made-up chat does not answer now (429). Nothing was changed. Try again in a moment.')
+    expect(words(err('quota_exceeded', { limitKey: 'cowork_chat.programs', limit: 20 }, 429))).toContain('At most 20 chat programs')
+  })
+  test('a change that crossed another one is read again; everything else has the words of the settings', () => {
+    expect(chatProblem(err('conflict', { reason: 'version_conflict' }))).toMatchObject({ stale: true, key: 'web.chatPrograms.refused.changed' })
+    expect(chatProblem(err('forbidden', undefined, 403)).stale).toBeUndefined()
+    for (const error of [err('forbidden', undefined, 403), err('internal', undefined, 500), new TypeError('Failed to fetch')]) expect(words(error)).toMatch(/^[A-Z].+/)
+  })
+})
+
+describe('the link of the bot', () => {
+  test('its secret is what stands behind #, and nothing else is taken for one', () => {
+    const secret = 'a_-B'.repeat(10)
+    expect(tokenOf(`#${secret}`)).toBe(secret)
+    for (const hash of ['', '#', '#short', `#token=${secret}`, `#${secret}/..`, `#${'x'.repeat(101)}`]) expect(tokenOf(hash)).toBeNull()
+  })
+  test('its number is read in two halves', () => {
+    expect([spaced('012345'), spaced('12')]).toEqual(['012 345', '12'])
+  })
+})

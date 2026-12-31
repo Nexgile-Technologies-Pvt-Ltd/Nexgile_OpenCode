@@ -1,11 +1,11 @@
 /** SAF-3: the numbers of a person in twelve countries, dates of birth, addresses of computers and places on the map. Every number is made up. */
 import { describe, expect, test } from 'bun:test'
-import { CONTENT_SHAPES, type ContentShape } from '../../contracts/index.ts'
+import { USUAL_SHAPES, type ContentShape } from '../../contracts/index.ts'
 import { findInText, sameValueKey } from '../find.ts'
 import { MORE_SHAPES } from '../find-more.ts'
 import { NUMBER_SHAPES } from '../numbers.ts'
 
-const ALL: ReadonlySet<ContentShape> = new Set(CONTENT_SHAPES)
+const ALL: ReadonlySet<ContentShape> = new Set(USUAL_SHAPES)
 const found = (text: string, asked = ALL): string[] => findInText(text, asked).map(({ kind, start, end }) => `${kind}: ${text.slice(start, end)}`)
 /** Each text with what is found in it. */
 const each = (cases: Record<string, string[]>) => {
