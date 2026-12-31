@@ -31,3 +31,4 @@ data "nexgile_member" "x" {
 - `ends_on` (String) The last day of the person here, such as `2027-06-30`.
 - `role` (String) The role in the organisation.
 - `studio_approver` (Boolean) Whether the person approves in Studio.
+- `user_id` (String) The id of the person, as `id` here, by the name that it has where the files keep the person.

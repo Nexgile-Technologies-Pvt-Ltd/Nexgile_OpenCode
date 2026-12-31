@@ -11,6 +11,7 @@
   "version": "Any number. Another one writes `{name}_wo` again.",
   "details": "What the platform says besides, and nobody can set.",
   "organization": "The id of the organisation.",
+  "person": "The id of the person, as `id` here, by the name that it has where the files keep the person.",
   "all": "The ids of all of them.",
   "ids": "The id of each, by its `{key}`. A name that several have is left out."
  },
