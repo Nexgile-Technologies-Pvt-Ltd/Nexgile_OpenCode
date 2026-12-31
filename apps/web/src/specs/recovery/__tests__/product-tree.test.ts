@@ -310,7 +310,7 @@ describe('words', () => {
     expect(markOf({ changed: ['name', 'moved'], changedBy: 'person' }, t, list)).toEqual({ word: 'Changed', said: 'Changed by a person: Renamed and Moved' })
   })
   test('of the list of what is done and comes', () => {
-    expect(todoOf().map((x) => x.state)).toEqual(['done', 'done', 'now', 'open', 'open', 'open', 'open', 'open'])
+    expect(todoOf().map((x) => x.state)).toEqual(['done', 'done', 'now', 'open', 'open', 'open', 'open'])
     // WHL-7: of what nobody built a design is a proposal and comes after its feature (DGN-3), and the pages of the product come only while nobody wrote them
     expect(todoOf(newOf({ isNew: true, productPages: 4 })).map((x) => x.step)).toEqual(['read', 'find', 'agree', 'overview', 'features', 'design', 'check', 'report'])
     expect(todoOf(newOf({ isNew: true, productPages: 0 })).map((x) => x.step)).toEqual(['read', 'find', 'agree', 'features', 'design', 'check', 'report'])
