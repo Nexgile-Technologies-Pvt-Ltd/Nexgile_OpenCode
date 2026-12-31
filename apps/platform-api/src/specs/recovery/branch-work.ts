@@ -6,7 +6,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { readOwnAgentLimits } from '../../agent-limits/limits.ts'
 import { branchState, broughtBy, dropPagesOf, dropUnfinished, namePages, saidOfProduct, treePages, writtenPages, type RunPage } from './branch-pages.ts'
-import { afterAnswer, branchesAtOnce, isBranchSpent, keptBack, type BranchesAtOnce, type MoneyLeft } from './course.ts'
+import { afterAnswer, branchesAtOnce, isBranchSpent, keptBack, leastForPages, type BranchesAtOnce, type MoneyLeft } from './course.ts'
 import { suggestedBy } from './page-docs.ts'
 import { MODEL_AWAY } from './step-models.ts'
 import { writeArea, type AreaRow, type RunRow } from './store.ts'
@@ -49,6 +49,20 @@ export function mayBegin(waiting: readonly AreaRow[], all: readonly AreaRow[]): 
 export function pageUsd(jobs: readonly JobRow[], written: readonly RunPage[]): number | null {
   const pages = written.filter((p) => p.isWhole).length
   return pages === 0 ? null : jobs.reduce((n, j) => n + (j.kind === 'area' ? (j.costUsd ?? 0) : 0), 0) / pages
+}
+
+/** What the answer needs at least that writes this page of the design (`pages`: all of them); of a branch, what a page of the run cost. */
+export function neededBy(area: AreaRow | null, pages: readonly AreaRow[], jobs: readonly JobRow[], page: number | null): number | null {
+  if (!area?.page) return page
+  const isOfFeatures = area.page.kind === 'features'
+  const like = new Set(pages.filter((p) => (p.page?.kind === 'features') === isOfFeatures).map((p) => p.id))
+  const [done, cut] = [[] as number[], [] as number[]]
+  for (const job of jobs) {
+    if (job.areaId === null || !job.costUsd || !like.has(job.areaId)) continue
+    if (job.state === 'done') done.push(job.costUsd)
+    else if (job.error === 'cost_limit') cut.push(job.costUsd)
+  }
+  return leastForPages({ done, cut }, page)
 }
 
 /** The most that the next answer of a branch may cost: the limit of an answer, and what is left of the branch's own. */

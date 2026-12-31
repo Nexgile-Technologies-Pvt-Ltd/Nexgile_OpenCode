@@ -67,7 +67,7 @@ import { makePages } from './page-rows.ts'
 import { AREA_GOES_ON_TEXT, AREA_TEXT, BRANCH_GOES_ON_TEXT, COMPARE_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
 import { workReading, type ReadingEnv } from './reading.ts'
 import { COMPARISONS_MOST, textsToCompare } from './compare.ts'
-import { branchesNow, mayBegin, moneyOf, mostOf, pageUsd, readyBranches, settleBranch, type BranchEnv } from './branch-work.ts'
+import { branchesNow, mayBegin, moneyOf, mostOf, neededBy, pageUsd, readyBranches, settleBranch, type BranchEnv } from './branch-work.ts'
 import { budgetLeft, keptBack, leastOf, shareOf } from './course.ts'
 import { isAnythingLeft, leftToRead } from './source-state.ts'
 import { leaveOutInChat } from './left-out.ts'
@@ -319,11 +319,12 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
     let cap: number
     if (isTree) {
       const day = await dayLimitOf(env, tx, run, at)
-      const money = moneyOf(run, reserved, day, page)
+      const needed = neededBy(area, pages, jobs, page)
+      const money = moneyOf(run, reserved, day, needed)
       const most = Math.min(work === 'map' ? MAP_MAX_USD : Infinity, mostOf(area, day.areaUsd))
       const share = shareOf(money, Math.min(atOnce - atWork, next.length - i), most)
       // what works now, and a check of what is written, may leave some of its money: it is looked at again when that ended, or in a minute
-      if (share === null) return atWork > 0 || checks.running + depth.coming > 0 ? plan : pause(budgetLeft(money) < leastOf(page, most) ? 'budget' : 'daily_limit')
+      if (share === null) return atWork > 0 || checks.running + depth.coming > 0 ? plan : pause(budgetLeft(money) < leastOf(needed, most) ? 'budget' : 'daily_limit')
       cap = share
     } else {
       const day = await dayHasRoom(env, tx, run, at)

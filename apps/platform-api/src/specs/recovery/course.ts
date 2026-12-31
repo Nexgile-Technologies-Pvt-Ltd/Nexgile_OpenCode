@@ -107,6 +107,8 @@ export const KEPT_BACK = 0.03
 export const keptBack = (limitUsd: number): number => limitUsd * KEPT_BACK
 /** What an answer needs at least, before a page of the run says what one costs. */
 const LEAST_USD = 0.1
+/** One answer costs half as much again as another one of its kind. */
+const SPARE = 1.5
 
 /** A branch with a limit of its own (`maxCostUsd`) that has less left than any answer needs. */
 export const isBranchSpent = (branch: { maxCostUsd: number | null; costUsd: number }): boolean => branch.maxCostUsd !== null && branch.maxCostUsd - branch.costUsd < LEAST_USD / 2
@@ -125,6 +127,16 @@ export interface MoneyLeft {
 /** What an answer needs at least: with less than a page costs it would bring nothing. */
 export function leastOf(pageUsd: number | null, mostUsd: number): number {
   return usd(Math.min(mostUsd, Math.max(LEAST_USD / 2, pageUsd ?? LEAST_USD)))
+}
+
+/**
+ * DGN-2, DGN-3: what an answer needs at least that writes a page of the system's design, or the designs of some features. It reads the code and the
+ * pages of the features before it writes its first word, so with what one page costs it brings nothing, and all that it read is lost. `done`: what such
+ * answers cost in this run; `cut`: what those cost that reached their limit, so they needed more.
+ */
+export function leastForPages({ done, cut }: { done: readonly number[]; cut: readonly number[] }, pageUsd: number | null): number {
+  const mean = done.length === 0 ? 0 : done.reduce((n, cost) => n + cost, 0) / done.length
+  return usd(Math.max(mean, ...cut) * SPARE || 2 * (pageUsd ?? LEAST_USD))
 }
 
 /** What is left of the budget for answers that begin now. */

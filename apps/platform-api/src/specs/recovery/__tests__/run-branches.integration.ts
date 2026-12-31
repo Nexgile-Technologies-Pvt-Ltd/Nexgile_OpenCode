@@ -249,6 +249,27 @@ describe('the money of six branches (WHL-3)', () => {
     }
   })
 
+  test('DGN-3: an answer that writes the designs of some features reads first: it waits for the money that others leave, and does not begin with too little', async () => {
+    const [READS, WRITES] = [0.3, 0.02]
+    let designs = 0
+    b.agent.script = async (t) => {
+      if (t.kind === 'branch') return writesAll({ minutes: 1, costUsd: 0.05 })(t)
+      // the first of them is over soon, and the two beside it hold their money for longer
+      await t.work([1, 6, 8][designs++] ?? 1, READS)
+      return writesAll({ minutes: 1, costUsd: WRITES })(t)
+    }
+    const ids = await started(families(4, 4), 3)
+    await b.w.t.admin`insert into org_agent_limits (org_id, jobs_at_once) values (${b.A}, 3) on conflict (org_id) do update set jobs_at_once = excluded.jobs_at_once`
+    await b.go(ids).finally(() => b.w.t.admin`update org_agent_limits set jobs_at_once = 6 where org_id = ${b.A}`)
+    const jobs = (await b.jobs(ids)).filter((j) => j.kind === 'area')
+    expect(jobs.filter((j) => j.error !== null)).toEqual([])
+    expect(jobs.filter((j) => j.page === 'features').map((j) => j.max >= READS + 5 * WRITES)).toEqual([true, true, true, true])
+    // what the others left was too little for the last one while two of them worked
+    expect(jobs.at(-1)!.startedAt.getTime()).toBeGreaterThan(jobs.at(-4)!.finishedAt!.getTime() + 60_000)
+    expect(await b.run(ids)).toMatchObject({ state: 'done' })
+    expect((await b.documents(ids)).filter((d) => d.kind === 'system_design')).toHaveLength(20)
+  })
+
   test('what an answer wrote is looked at by a second agent: the run keeps money for it before it gives the rest to the next branch', async () => {
     const atOnce = (n: number) => b.w.t.admin`insert into org_agent_limits (org_id, jobs_at_once) values (${b.A}, ${n}) on conflict (org_id) do update set jobs_at_once = excluded.jobs_at_once`
     await atOnce(1)
