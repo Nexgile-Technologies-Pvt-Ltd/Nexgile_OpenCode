@@ -9,7 +9,7 @@ import { type Customers, startCustomers } from './customers.ts'
 import { giveCases } from './drive.ts'
 import { type Done, keepAtWork, sendOrders, TOTAL } from './everything.ts'
 import { AREA, type Installation, until } from './installation.ts'
-import { toldCases, Watch } from './measure.ts'
+import { databaseBytes, toldCases, Watch } from './measure.ts'
 import { type Copy, goBack, type Restored, takeCopy } from './monday-restore.ts'
 import { besides, firstRun, handIn, type Headers, judge, longTalk, MODEL_MS, Monday, type MondayOptions, openPages, outside, searchHandbook, slowestMoments, talk, type Timed, withoutEnd } from './monday.ts'
 import { keepRefusing, type Known, quietRefusals } from './refusals.ts'
@@ -75,7 +75,8 @@ export interface MondayResult {
   slowest: { requests: Array<Percentiles & { path: string }>; statements: Statement[]; moments: Array<{ what: string; after: number; ms: number; of: number }> }
   count: { orders: number; answers: number; pages: number; searches: number; files: number; sums: number; reports: number; judged: number; waiting: number; longTalk: number; libraries: number }
   drainMs: number
-  used: ReturnType<Watch['stop']>
+  /** `grownBytes`: by how much the database grew from the first request of the day until all was done. */
+  used: ReturnType<Watch['stop']> & { grownBytes: number }
   notes: string[]
 }
 type Percentiles = ReturnType<typeof percentiles>
@@ -104,6 +105,7 @@ export async function runMonday(plan: MondayPlan, options: MondayOptions, before
     log(`usual: the first word after ${usual.firstWordMs.p50} ms, pages ${usual.pagesMs.p95} ms (p95)`)
 
     customers = await startCustomers(installation, { languages: plan.libraries ?? [], everyMs: 1_000, log })
+    const bytes = await databaseBytes(installation.owner)
     const day = new AbortController()
     const { signal } = day
     const watch = new Watch(() => installation.programs.map(({ pid }) => pid), installation.databaseName).start()
@@ -148,6 +150,7 @@ export async function runMonday(plan: MondayPlan, options: MondayOptions, before
     const drained = performance.now()
     const open = await quietWork(installation)
     const drainMs = Math.round(performance.now() - drained)
+    const grownBytes = (await databaseBytes(installation.owner)) - bytes
 
     const told = await toldCases(installation.owner)
     const stillWaiting = await waitingFor(installation)
@@ -194,7 +197,7 @@ export async function runMonday(plan: MondayPlan, options: MondayOptions, before
       },
       count: { orders: orders.orders.size, answers: talks.whole.length, pages: all(looked.pages).length, searches: searches.times.length, files: files.whole.length, sums: sums.given.size, reports: reports.given.size, judged: judges.judged, waiting: waits, longTalk: (plan.longTalk ?? 0) + 2 * (ongoing?.whole.length ?? 0), libraries: served.paid.size },
       drainMs,
-      used,
+      used: { ...used, grownBytes },
       notes: [
         ...said({ talks, orders, sums, reports, pages: looked, searches, files, judges, 'the area beside it': empty, ...(ongoing && { 'the long conversation': ongoing }), ...(refused && { 'what is not theirs': refused }), 'the person': monday.approver, 'programs of customers': served }),
         ...files.wrong.slice(0, 5).map((one) => `files: ${one}`), ...compared.examples, ...(record.status === 0 ? [] : [`the record: ${record.said.slice(0, 500)}`]), ...(restored?.notes.map((one) => `the restore: ${one}`) ?? []),

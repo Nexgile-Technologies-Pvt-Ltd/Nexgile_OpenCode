@@ -146,6 +146,8 @@ export const A8: Scenario = {
         'agents.drain_s': seconds(result.drainMs),
         'agents.memory_mib': Math.round(used.memoryBytes / MIB),
         'agents.processors': Math.round(used.processors * 1000) / 1000,
+        'agents.postgres_processors': Math.round((used.postgresProcessors ?? 0) * 1000) / 1000,
+        'agents.database_mib': Math.round(used.grownBytes / MIB),
       },
       notes: [
         ...[...changed, ...broken].map(({ what, normalAfterMs, after }) => `${what}: ${normalAfterMs === null ? 'not normal within ten minutes' : `normal after ${seconds(normalAfterMs)} s`}, each part after ${JSON.stringify(after)} ms`),

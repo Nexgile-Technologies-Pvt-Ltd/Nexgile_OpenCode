@@ -241,7 +241,7 @@
         { "id": "agents-restore-record", "metric": "agents.restore.record_broken", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "a record with a gap after the way back" },
         { "id": "agents-restore-normal", "metric": "agents.restore.normal_after_s", "op": "<", "value": 120, "unit": "s", "source": "driver", "describe": "from the moment at which the areas are open until all is normal" }
       ],
-      "record": ["agents.cases", "agents.events", "agents.answers", "agents.sums", "agents.reports", "agents.files", "agents.judged", "agents.breaks", "agents.changes", "agents.restore.back_s", "agents.restore.away_s", "agents.restore.done_outside", "agents.restore.sent_again", "agents.pages", "agents.console.p50_ms", "agents.console.p95_ms", "agents.first_word_usual.p50_ms", "agents.first_word.p50_ms", "agents.first_word.p95_ms", "agents.searches", "agents.search.p95_ms", "agents.beside.p95_ms", "agents.repeated_calls", "agents.drain_s", "agents.memory_mib", "agents.processors"]
+      "record": ["agents.cases", "agents.events", "agents.answers", "agents.sums", "agents.reports", "agents.files", "agents.judged", "agents.breaks", "agents.changes", "agents.restore.back_s", "agents.restore.away_s", "agents.restore.done_outside", "agents.restore.sent_again", "agents.pages", "agents.console.p50_ms", "agents.console.p95_ms", "agents.first_word_usual.p50_ms", "agents.first_word.p50_ms", "agents.first_word.p95_ms", "agents.searches", "agents.search.p95_ms", "agents.beside.p95_ms", "agents.repeated_calls", "agents.drain_s", "agents.memory_mib", "agents.processors", "agents.postgres_processors", "agents.database_mib"]
     },
     "S1": {
       "title": "Specs: forty people in a very large product, with three kills",
