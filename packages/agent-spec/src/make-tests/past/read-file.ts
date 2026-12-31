@@ -63,6 +63,8 @@ export interface ReadFileOptions {
   characters?: CharacterSet
   /** Left out: found out from the first rows. */
   separator?: Separator
+  /** Bytes, when it may be larger or has to be smaller than usual. */
+  largest?: number
 }
 
 /** `null`: this is no file of past cases, and `message` says why. */
@@ -71,8 +73,17 @@ export type ReadFile = { file: PastFile } | { file: null; message: string }
 const no = (message: string): ReadFile => ({ file: null, message })
 
 export function readPastFile(bytes: Uint8Array, options: ReadFileOptions = {}): ReadFile {
+  const read = textOfFile(bytes, options)
+  if ('message' in read) return no(read.message)
+  const { text, characters } = read
+  return /^\s*[[{]/.test(text) ? readJson(text, characters) : readCsv(text, characters, options.separator)
+}
+
+/** The text of a file that people saved with some program, or why it is none. */
+export function textOfFile(bytes: Uint8Array, options: Pick<ReadFileOptions, 'characters' | 'largest'> = {}): { text: string; characters: CharacterSet } | { message: string } {
+  const [largest, no] = [options.largest ?? LARGEST_PAST_FILE, (message: string) => ({ message })]
   if (bytes.length === 0) return no('The file is empty.')
-  if (bytes.length > LARGEST_PAST_FILE) return no(`The file is larger than ${LARGEST_PAST_FILE / 1024 / 1024} MB. Take a part of the cases.`)
+  if (bytes.length > largest) return no(`The file is larger than ${largest / 1024 / 1024} MB. Take a part of the cases.`)
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) return no('This is a file of a spreadsheet program or an archive. Save the table as CSV, best with UTF-8.')
   const characters = options.characters ?? charactersOf(bytes)
   let text: string
@@ -82,7 +93,7 @@ export function readPastFile(bytes: Uint8Array, options: ReadFileOptions = {}): 
     return no('The file is not written in this character set.')
   }
   if (text.includes('\u0000')) return no('This is no text. Save the cases as CSV or JSON.')
-  return /^\s*[[{]/.test(text) ? readJson(text, characters) : readCsv(text, characters, options.separator)
+  return { text, characters }
 }
 
 /** The mark at the start says it, or the shape of the bytes. What is not UTF-8 was most often saved by a spreadsheet program in Western Europe. */
@@ -172,7 +183,7 @@ function lineEndOf(text: string): LineEnd {
   return text.includes('\n') ? '\n' : '\r'
 }
 
-function readCsv(text: string, characters: CharacterSet, wanted: Separator | undefined): ReadFile {
+export function readCsv(text: string, characters: CharacterSet, wanted: Separator | undefined): ReadFile {
   const end = lineEndOf(text)
   let from = 0
   let place = 1
