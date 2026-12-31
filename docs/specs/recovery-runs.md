@@ -805,7 +805,7 @@ read again only when one of them changed.
   yet; nobody is told of it ([code-owners.md](code-owners.md)).
 - **What is in no area:** for each repository, how many files and why.
 - **What I read:** the code, the files of Knowledge and the copied tickets, each with its age, its length and how much of it was read, and
-  why a file was not. Before the start the card says what will be read. A file that you may not open is only counted. **Add a source**
+  why a file was not. Before the start the card says what will be read, and what will not, such as a document that you left out. A file that you may not open is only counted. **Add a source**
   leads to Knowledge: what you add there is read by the areas that have not started yet.
 - **Only on paper:** what a file or a finished ticket promises and no code does, with its words. A press opens the file at these words.
 

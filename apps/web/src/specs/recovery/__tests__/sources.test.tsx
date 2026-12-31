@@ -55,6 +55,10 @@ describe('what I read', () => {
     expect(text).toMatch(/shop, 7 files/)
     expect(text).not.toMatch(/all read|of 7 read|not read|read in full|The run read/)
     expect(text).toContain('2 files in Knowledge are closed to you.')
+    // what the person left out is not among them
+    const html = card({ files: [left(1, 'waiting'), left(2, 'left_out')] }, planned)
+    expect(textOf(html.slice(0, html.indexOf('data-sources-not-read')))).not.toContain('File 2.pdf')
+    expect(textOf(html)).toMatch(/1 file will not be read, and why ?File 2\.pdf ?It is left out of this run\./)
   })
 
   test('while it runs a file that nobody came to waits in the list, not among those that were left', () => {
