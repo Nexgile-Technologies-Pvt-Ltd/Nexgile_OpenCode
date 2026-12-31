@@ -338,7 +338,7 @@ map stays what the documents say:
 | a new piece or job of a part | a block in the part's own document; in the overview, with `part_of`, when it has none |
 | another name of a box with a document of its own | the document's title, and its first heading when that said the same |
 | another name of another box | the `title` of its block |
-| another line | the `responsibility` of its block, else the first sentence of its document |
+| another line | the `responsibility` of its block, else the first sentence of its document (on the map without the lines of code that prove it) |
 | a new arrow | an entry of `depends_on` in the block of the box it starts at |
 | there is such a part (`confirm`) | its block without `concluded_from`: an agent concluded it, and now a person says it |
 
@@ -807,6 +807,8 @@ system, such as the overview, stand below **Whole system**.
 - **Changes** of somebody else, such as another name of a part, come by themselves; what is open stays open.
 - **Forms:** whoever may suggest gets **+** (new part, piece, arrow) and **Change its words** on the page of a box. What they write is an
   edit or a suggestion, as [above](#what-is-written-on-the-map). A Viewer has none of them.
+  The map has at most 160 characters of a long first sentence, and the form says so: another line takes the place of the whole sentence, so one that still
+  ends with "…" is not taken.
 - **Take it along:** as a picture (PNG), or printed on one page of A4. Both are on light paper.
 - **No design yet:** read it from the code, start with a photo of a drawing on paper (it goes to the agent, with a request to
   suggest the parts), or write the first part down.
