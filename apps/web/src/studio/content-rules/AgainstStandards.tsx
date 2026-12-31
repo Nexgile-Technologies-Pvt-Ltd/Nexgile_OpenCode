@@ -228,7 +228,7 @@ function Whom({ whom, onChange }: { whom: string | null; onChange(role: string |
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={id} className={LABEL}>{t('studio.contentRules.judged.whom.name')}</label>
           <input
-            id={id} autoFocus value={typed} maxLength={63} autoComplete="off" spellCheck={false} dir="ltr" aria-invalid={isWrong || undefined} aria-describedby={`${id}-hint`} className={`${FIELD} h-9 w-full text-label-sm max-md:h-11`} data-judged-role=""
+            id={id} autoFocus value={typed} maxLength={63} enterKeyHint="done" autoComplete="off" spellCheck={false} dir="ltr" aria-invalid={isWrong || undefined} aria-describedby={`${id}-hint`} className={`${FIELD} h-9 w-full text-label-sm max-md:h-11`} data-judged-role=""
             onChange={(event) => { setTyped(event.target.value); setTouched(false) }} onBlur={take} onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); take() } }}
           />
           <p id={`${id}-hint`} className={`text-label-sm ${isWrong ? 'text-destructive' : 'text-secondary'}`}>{t('studio.contentRules.judged.whom.hint')}</p>
@@ -257,7 +257,7 @@ function Most({ most, onChange }: { most: { usd: string; seconds: number }; onCh
   const field = (name: 'usd' | 'seconds', value: string, isRight: boolean) => (
     <span className="flex min-w-0 flex-1 items-center gap-1.5 text-label-sm">
       <input
-        value={value} inputMode="decimal" autoComplete="off" dir="ltr" aria-label={t(`studio.contentRules.judged.most.${name}`)} aria-invalid={!isRight || undefined} aria-describedby={isWrong ? `${id}-problem` : undefined} className={`${FIELD} h-9 w-full text-label-sm max-md:h-11`} data-judged-most={name}
+        value={value} inputMode="decimal" enterKeyHint="done" autoComplete="off" dir="ltr" aria-label={t(`studio.contentRules.judged.most.${name}`)} aria-invalid={!isRight || undefined} aria-describedby={isWrong ? `${id}-problem` : undefined} className={`${FIELD} h-9 w-full text-label-sm max-md:h-11`} data-judged-most={name}
         onChange={(event) => { const next = event.target.value.trim().replace(',', '.'); setTyped((was) => ({ ...was, [name]: next })) }} onBlur={take} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); take() } }}
       />
       <span aria-hidden="true" className="shrink-0 text-secondary">{t(`studio.contentRules.judged.most.unit.${name}`)}</span>
