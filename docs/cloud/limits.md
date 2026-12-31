@@ -111,21 +111,33 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `codeSearches.start` (POST /api/v1/orgs/:orgId/code-searches) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
 | `codeSearches.stop` (POST /api/v1/orgs/:orgId/code-searches/:searchId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
 | `data.addNote` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/notes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-5 |
+| `data.addSchedule` (POST /api/v1/orgs/:orgId/data-pages/:pageId/schedules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.ask` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/questions) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.askAgain` (POST /api/v1/orgs/:orgId/data-answers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.check` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/check) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.create` (POST /api/v1/orgs/:orgId/data-connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.delete` (DELETE /api/v1/orgs/:orgId/data-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.deleteNote` (DELETE /api/v1/orgs/:orgId/data-connections/:connectionId/notes/:noteId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-5 |
+| `data.deletePage` (DELETE /api/v1/orgs/:orgId/data-pages/:pageId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.deleteSchedule` (DELETE /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.estimate` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/estimates) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.get` (GET /api/v1/orgs/:orgId/data-connections/:connectionId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.keepPage` (POST /api/v1/orgs/:orgId/data-pages) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.list` (GET /api/v1/orgs/:orgId/data-connections) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.notes` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/notes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-5 |
+| `data.openPage` (POST /api/v1/orgs/:orgId/data-pages/:pageId/answers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.page` (GET /api/v1/orgs/:orgId/data-pages/:pageId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.pages` (GET /api/v1/orgs/:orgId/data-pages) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.places` (GET /api/v1/orgs/:orgId/data-pages/:pageId/places) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.question` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/questions/:questionId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.questions` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.sendNow` (POST /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId/runs) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.table` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/table) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.tables` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/tables) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.update` (PATCH /api/v1/orgs/:orgId/data-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.updateNote` (PATCH /api/v1/orgs/:orgId/data-connections/:connectionId/notes/:noteId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-5 |
+| `data.updatePage` (PATCH /api/v1/orgs/:orgId/data-pages/:pageId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.updateSchedule` (PATCH /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.workspaceQuestions` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/data-questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `environments.build` (POST /api/v1/orgs/:orgId/environments/:environmentId/builds) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | MCH-3 |
 | `environments.builds.get` (GET /api/v1/orgs/:orgId/environments/:environmentId/builds/:number) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
@@ -4100,6 +4112,11 @@ WIS-4 ([data-connections.md](data-connections.md)): an Owner or Admin sets the l
 | Notes that people keep on tables and words | connection | 2,000 | — | 422 `limit_reached` (`details.limit`: `data_notes`) | WIS-5 |
 | Notes that agents have proposed and nobody has taken over | connection | 200 | — | the agent is told that it cannot propose one | WIS-5 |
 | The length of a note, and of the word that it is about | note | 600 and 80 characters | — | 400 `validation_failed` | WIS-5 |
+| Answers that are kept as pages | organisation | 5,000 | — | 422 `limit_reached` (`details.limit`: `data_pages`) | WIS-5 |
+| Schedules of one person | page and organisation | 5 and 100 | — | 422 `limit_reached` (`details.limit`: `data_schedules` or `data_schedules_of_person`) | WIS-5 |
+| Rows of an answer that a page keeps | page | 500 | — | the page says that there are more | WIS-5 |
+| How long it is tried again when the database is away at the time of a schedule | time | 12 hours, and never into its next time | — | the answer is left out, and the person is told | WIS-5 |
+| How long the record of the times is kept | time | 180 days | — | it is deleted | WIS-5 |
 | Notes that an agent gets at once | question | 40 | — | those that fit come first, and it is said that there are more | WIS-5 |
 | How long the record of the questions is kept | question | 180 days | — | it is deleted | WIS-4 |
 

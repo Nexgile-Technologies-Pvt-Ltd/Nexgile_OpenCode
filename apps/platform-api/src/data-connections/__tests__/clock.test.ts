@@ -1,0 +1,67 @@
+/** WIS-5 (#2367): the times of a question that is asked by the clock, and what is said in a chat program. */
+import { describe, expect, test } from 'bun:test'
+import type { DataAnswerCard } from '@nexgile/platform-client'
+import { answerInChat, channelMissing, missingInChat, payloadOf } from '../answer-says.ts'
+import { minuteOf, nextTime, timeOf } from '../pages.ts'
+
+const next = (from: string, over: Partial<Parameters<typeof nextTime>[0]> = {}) => nextTime({ days: [1], monthDay: null, minute: 480, timeZone: 'Europe/Berlin', ...over }, new Date(from)).toISOString()
+
+describe('the next time', () => {
+  test('is Monday at 8 by the clock of the time zone, in summer and in winter', () => {
+    expect(next('2026-12-31T12:00:00Z')).toBe('2027-01-04T07:00:00.000Z')
+    expect(next('2027-01-04T07:00:00Z')).toBe('2027-01-11T07:00:00.000Z')
+    expect(next('2027-07-01T00:00:00Z')).toBe('2027-07-05T06:00:00.000Z')
+    expect(next('2026-12-31T12:00:00Z', { timeZone: 'Asia/Kolkata' })).toBe('2027-01-04T02:30:00.000Z')
+    expect(next('2026-12-31T12:00:00Z', { timeZone: 'America/New_York', minute: 0 })).toBe('2027-01-04T05:00:00.000Z')
+  })
+  test('is right on Sunday, on several days, and on a day of the month', () => {
+    expect(next('2026-12-31T12:00:00Z', { days: [7] })).toBe('2027-01-03T07:00:00.000Z')
+    expect(next('2027-01-03T07:00:00Z', { days: [1, 2, 3, 4, 5] })).toBe('2027-01-04T07:00:00.000Z')
+    expect(next('2027-01-08T07:00:00Z', { days: [1, 5, 7] })).toBe('2027-01-10T07:00:00.000Z')
+    expect(next('2027-02-01T12:00:00Z', { days: null, monthDay: 28 })).toBe('2027-02-28T07:00:00.000Z')
+    expect(next('2027-02-28T07:00:00Z', { days: null, monthDay: 1 })).toBe('2027-03-01T07:00:00.000Z')
+  })
+  test('is there on the nights in which the clocks change, and once', () => {
+    // 28 March 2027, 02:30 does not exist; 31 October 2027, 02:30 comes twice
+    expect(next('2027-03-27T12:00:00Z', { days: [7], minute: 150 })).toBe('2027-03-28T01:30:00.000Z')
+    const twice = next('2027-10-30T12:00:00Z', { days: [7], minute: 150 })
+    expect(twice).toBe('2027-10-31T00:30:00.000Z')
+    expect(next(twice, { days: [7], minute: 150 })).toBe('2027-11-07T01:30:00.000Z')
+  })
+  test('a time of the day is a minute, and back', () => {
+    for (const time of ['00:00', '08:00', '09:05', '23:59']) expect(timeOf(minuteOf(time))).toBe(time)
+  })
+})
+
+const card = (more: Partial<DataAnswerCard> = {}): DataAnswerCard => ({
+  version: 1, kind: 'number', question: 'q', connection: 'sales', value: '2847', unit: 'customers', period: '2026-W53', dataUntil: null, askedAt: '2027-01-04T07:00:10.000Z', change: { percent: -10.6, value: '3184', label: '2026-W52' }, points: null, why: null, statement: 'select secret_column', tables: ['sales.orders'], bytes: 1, usd: null,
+  check: { state: 'same', statement: 'select 2', value: '2847', how: null, because: null }, notes: [], asked: null, checked: null, look: null, ...more,
+})
+const plain = (text: string) => text.replaceAll('\\', '')
+
+describe('what a chat reads', () => {
+  test('is the number with its change, its time and whether two ways agree, and never the statement', () => {
+    const said = plain(answerInChat('Active customers last week', card(), 'Europe/Berlin'))
+    expect(said).toBe('**Active customers last week**\n\n**2,847** customers, 11% less than 2026-W52\n\n2026-W53 · asked 4 Jan 2027, 08:00 (Europe/Berlin)\n\nCounted in two ways, and both say the same.')
+    expect(said).not.toContain('select')
+    expect(plain(answerInChat('t', card({ value: '12.5', unit: 'EUR', change: null, period: null, check: { state: 'differs', statement: null, value: '13', how: null, because: null } }), 'UTC'))).toContain('**€12.50**\n\nasked 4 Jan 2027, 07:00 (UTC)\n\nCounted in two ways that differ: the second one gives €13.')
+    expect(plain(answerInChat('t', card({ check: { state: 'none', statement: null, value: null, how: null, because: null } }), 'UTC'))).toContain('Counted in one way only.')
+  })
+  test('of several rows is the first ten of them', () => {
+    const points = { labels: Array.from({ length: 12 }, (_, n) => `Land ${n}`), series: [{ name: '', values: Array.from({ length: 12 }, (_, n) => (n === 1 ? null : String(n * 1000))) }], isCut: false }
+    const said = plain(answerInChat('t', card({ kind: 'rows', value: null, change: null, points }), 'UTC'))
+    expect(said).toContain('- Land 0: **0** customers\n- Land 1: nothing\n- Land 2: **2,000** customers')
+    expect(said).toContain('And 2 more on the page.')
+    expect(payloadOf(card({ kind: 'rows', value: null, change: null, points }))).toMatchObject({ value: null, moreRows: 2, rows: Array.from({ length: 10 }, () => ({})) })
+  })
+  test('cannot name everybody, link somewhere or draw something with a text from a database', () => {
+    const said = answerInChat('@channel <!here> [free](https://bad.example.com) **x**\n# y', card({ change: { percent: 1, value: '1', label: '<@U123> `code`' }, period: '@everyone', unit: '*units*' }), 'UTC')
+    for (const bad of ['@channel', '<!here>', '[free](', '<@U123>', '`code`', '@everyone', '*units*\n', '\n# y']) expect(said.replace(/\\./g, '')).not.toContain(bad)
+  })
+  test('says why there is none to the person, and to a channel only that there is none', () => {
+    const missing = { why: 'failed', message: 'There is no table "hr.salaries" here.' } as const
+    expect(plain(missingInChat('t', missing))).toContain('hr.salaries')
+    expect(plain(channelMissing('t', missing))).not.toContain('hr.salaries')
+    expect(plain(channelMissing(null, { why: 'no_right' }))).toBe('A question that was asked here by the clock is not asked any more, because whoever ordered it cannot ask its database now.')
+  })
+})

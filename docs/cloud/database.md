@@ -2577,6 +2577,10 @@ The base tables:
   app lacks there and when that was asked; `cowork_chat_rooms.is_shared`, whether another company reads the channel; `cowork_chat_conversations.app_seen`, the last message
   of the thread that was looked at for words written in the app; and one table on the tenant convention, with `guest_limit`: `cowork_chat_installs`, an app that is on its
   way in, for ten minutes, once, and only for whoever began it. Expand only: a new table, and columns that may be empty or have a usual value.
+- `0733_data_pages.sql` (WIS-5, [questions about data](data-questions.md)) adds `data_pages`, answers that people keep with their two questions, what was said about the
+  rows and the numbers of then; `data_schedules`, one person's order to ask such a page by the clock; and `data_schedule_runs`, each time that was due, once for each
+  `(schedule_id, due_at)`, so that nothing is asked and said twice. All on the tenant convention with `guest_limit`. A page goes with its connection, an order with its page
+  or its person. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

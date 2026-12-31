@@ -64,6 +64,27 @@ describe('the card', () => {
   })
 })
 
+describe('asked again', () => {
+  const again = (look: Partial<AnswerLook>, asked: AnswerSource, checked: AnswerSource | null = null) => card(make({ period: 'last week', dataUntil: 'today 6:00', why: 'Fewer orders from Spain', ...look }, asked, checked, { isAgain: true }))
+  test('what was said of the numbers of before is not said of the new ones, and the time is that of the row', () => {
+    expect(again({ labelColumn: 'week' }, source(['week', 'n'], WEEKS))).toMatchObject({ value: '2847', period: 'W 1', dataUntil: null, why: null, check: { state: 'none' } })
+    expect(again({ labelColumn: 'week', row: 'first' }, source(['week', 'n'], WEEKS)).period).toBe('W 50')
+    expect(again({ labelColumn: 'week', row: 'all' }, source(['week', 'n'], WEEKS)).period).toBeNull()
+  })
+  test('without a label the words for the time hold only for a statement that has its dates in it', () => {
+    const of = (statement: string) => again({}, source(['n'], [['1']], { statement })).period
+    for (const statement of ["select count(*) from orders where day >= '2025-01-01' and day < '2026-01-01'", 'select count(*) from orders where year = 2025', 'select count(*) from orders_20250131']) expect(of(statement)).toBe('last week')
+    for (const statement of ['select count(*) from orders', "select count(*) from orders where day > current_date - 7 and day > '2025-01-01'", "SELECT count(*) FROM o WHERE d > DATEADD(day, -7, GETDATE()) and y > 2020", "select n from w where y > 2020 and week = (select max(week) from w)", 'select n from t where d > now() -- 2025']) expect(of(statement)).toBeNull()
+  })
+  test('a second way that says nothing any more is one that does not say the same, and a number that is gone says why', () => {
+    expect(again({}, source(['n'], [['5']]), second(['n'], [])).check).toMatchObject({ state: 'differs', value: null })
+    const { look } = again({}, source(['n'], [['5']]))
+    expect(look!.valueColumn).toBe('n')
+    expect(makeAnswer({ look: look!, asked: source(['n'], [[null]]), checked: null, notes: [], isAgain: true })).toMatchObject({ code: 'no_value' })
+    expect(makeAnswer({ look: look!, asked: source(['n'], []), checked: null, notes: [], isAgain: true })).toMatchObject({ code: 'no_rows' })
+  })
+})
+
 describe('there is no card', () => {
   test('without a second way, or with the same statement once more', () => {
     expect(problem(make({}, source(['n'], [['1']])))).toContain('Count it in a second way first')

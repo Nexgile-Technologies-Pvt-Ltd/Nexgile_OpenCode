@@ -111,7 +111,7 @@ const Sql = ({ children }: { children: string }) => <pre dir="ltr" tabIndex={0} 
 export function rowsForFile(card: Pick<AnswerCard, 'points' | 'look' | 'unit' | 'value' | 'period'>): { columns: ExportColumn[]; rows: Array<Record<string, unknown>> } {
   const { points, look, unit, value } = card
   const cell = (text: string | null) => (text === null ? null : isSafe(text) ? Number(text) : text)
-  const name = look?.valueColumn ?? unit ?? 'value'
+  const name = unit ?? look?.valueColumn ?? 'value'
   if (points === null) return { columns: [{ key: 'value', label: name, type: 'number' }], rows: [{ value: cell(value) }] }
   const series = points.series.map((one, at) => ({ key: `v${at}`, label: one.name || name, type: 'number', values: one.values }))
   return { columns: [{ key: 'label', label: look?.labelColumn ?? '', type: 'text' }, ...series.map(({ key, label, type }) => ({ key, label, type }))], rows: points.labels.map((label, at) => ({ label, ...Object.fromEntries(series.map(({ key, values }) => [key, cell(values[at] ?? null)])) })) }

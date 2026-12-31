@@ -232,7 +232,7 @@ async function answerWithCard(host: DatabasesHost, managed: ManagedSession, pers
     const seen = await host.see({ what: 'notes', personId, connection, question })
     if (typeof seen !== 'string') for (const note of seen.notes?.items ?? []) known.set(shortId(note.id), note)
   }
-  const notes = [...new Set(wanted)].flatMap((id) => { const note = known.get(id); return note ? [{ about: note.about, note: note.note, by: note.by }] : [] })
+  const notes = [...new Set(wanted)].flatMap((id) => { const note = known.get(id); return note ? [{ id: note.id, about: note.about, note: note.note, by: note.by }] : [] })
 
   let card: AnswerCard
   let words: string

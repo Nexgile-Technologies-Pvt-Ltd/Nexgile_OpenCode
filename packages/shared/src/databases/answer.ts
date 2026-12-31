@@ -43,6 +43,8 @@ export interface AnswerSource {
   rows: { columns: ReadonlyArray<{ name: string; kind: string }>; rows: ReadonlyArray<ReadonlyArray<string | null>>; isCut: boolean };
 }
 export interface AnswerNote {
+  /** Of the note at the connection, for a page that shows its words of today. */
+  id?: string;
   about: string;
   note: string;
   by: string | null;
@@ -123,7 +125,8 @@ function sumOf(values: readonly string[]): string {
   return `${sum < 0n ? '-' : ''}${digits.slice(0, digits.length - places)}${places > 0 ? `.${digits.slice(-places)}` : ''}`;
 }
 
-type Problem = { problem: string };
+/** `code`: the database was asked and has no number, which is no mistake of whoever asked. */
+type Problem = { problem: string; code?: 'no_rows' | 'no_value' };
 const quoted = (names: readonly string[]): string => names.slice(0, 20).map((name) => `"${name}"`).join(', ');
 const sameName = (one: string, other: string): boolean => one === other || one.toLowerCase() === other.toLowerCase();
 
@@ -149,7 +152,7 @@ const short = (label: string | null): string => (label ?? '').slice(0, ANSWER_LI
 
 function read(source: AnswerSource, look: Pick<AnswerLook, 'valueColumn' | 'labelColumn' | 'seriesColumn' | 'row'>): Read | Problem {
   const { rows } = source.rows;
-  if (rows.length === 0) return { problem: 'The question gave no row, so there is no number. When it means "none", let the database count, so that it says 0. When the data does not have it, say that with does_not_say.' };
+  if (rows.length === 0) return { problem: 'The question gave no row, so there is no number. When it means "none", let the database count, so that it says 0. When the data does not have it, say that with does_not_say.', code: 'no_rows' };
   const label = look.labelColumn === null ? null : columnOf(source.rows, look.labelColumn, { what: 'label_column' });
   if (label !== null && typeof label !== 'number') return label;
   const series = look.seriesColumn === null ? null : columnOf(source.rows, look.seriesColumn, { what: 'series_column' });
@@ -167,7 +170,7 @@ function read(source: AnswerSource, look: Pick<AnswerLook, 'valueColumn' | 'labe
   if (look.row === 'all') return { value: null, points, change: null };
   const at = look.row === 'first' ? 0 : rows.length - 1;
   const number = rows[at]![value]!;
-  if (number === null) return { problem: 'The number is NULL, so the database has none: for example there is nothing to divide by, or nothing to add up. Ask in another way, or say with does_not_say what is missing.' };
+  if (number === null) return { problem: 'The number is NULL, so the database has none: for example there is nothing to divide by, or nothing to add up. Ask in another way, or say with does_not_say what is missing.', code: 'no_value' };
   const before = label === null ? undefined : rows[look.row === 'first' ? 1 : at - 1];
   return { value: number.trim(), points, change: before && isNumberText(before[value]) ? { ...changeOf(number, before[value]), label: short(before[label!]!) } : null };
 }
@@ -221,29 +224,45 @@ const columnAt = (source: AnswerSource, look: AnswerLook): number => {
   return typeof at === 'number' ? at : -1;
 };
 
+const MOVES = /\b(?:current_date|current_time|current_timestamp|current_datetime|localtimestamp|localtime|now|getdate|getutcdate|sysdate|sysdatetime|sysdatetimeoffset|sysutcdatetime|curdate|curtime|utc_date|utc_timestamp|today|yesterday|unix_timestamp)\b|\bmax\s*\(/i;
+const HAS_DATE = /(?<!\d)(?:19|20)\d\d(?:\d{4}|\d\d)?(?!\d)/;
+/**
+ * The time that an answer is about when it is asked again. With a label it is the row's own ("2026-W52"). Without one the words of before hold only where the statement
+ * names its dates itself: "last week" of a statement that goes by the date of today is another week now.
+ */
+function periodAgain(look: AnswerLook, statement: string, points: AnswerPoints | null): string | null {
+  if (points && points.labels.length > 0 && look.labelColumn !== null) return look.row === 'all' ? null : (points.labels.at(look.row === 'first' ? 0 : -1) ?? null);
+  return !MOVES.test(statement) && HAS_DATE.test(statement) ? look.period : null;
+}
+
 const plain = (statement: string): string => statement.replace(/\s+/g, ' ').replace(/;\s*$/, '').trim().toLowerCase();
 
 export type MadeAnswer = { card: AnswerCard; words: string } | Problem;
 
 /** The card of an answer. `problem`: why there is none, for whoever asked. A difference between the two ways is a problem until `because` says where it comes from. */
-export function makeAnswer({ look, asked, checked, notes, isAgain = false }: { look: AnswerLook; asked: AnswerSource; checked: AnswerSource | null; notes: readonly AnswerNote[]; /** A page that asks again: what differs is shown, and nobody can say why. */ isAgain?: boolean }): MadeAnswer {
+export function makeAnswer({ look, asked, checked, notes, isAgain = false }: { look: AnswerLook; asked: AnswerSource; checked: AnswerSource | null; notes: readonly AnswerNote[]; /** A page that asks again. What differs is shown, and nobody can say why. What was said of the numbers of before (their time, up to when the data goes, why) is not said of these. */ isAgain?: boolean }): MadeAnswer {
   if (checked && plain(checked.statement) === plain(asked.statement)) return { problem: 'Both questions have the same statement, so the second one proves nothing. Count in another way: from another table, by another column, or as a sum of parts.' };
   if (!checked && look.because === null && !isAgain) return { problem: 'Count it in a second way first, with database_ask, and give the id of that question in checked. When there is no second way, say in because why.' };
   const first = read(asked, look);
   if ('problem' in first) return first;
-  const check = checked ? compare(first, asked, checked, look) : null;
-  if (check && 'problem' in check) return check;
+  const compared = checked ? compare(first, asked, checked, look) : null;
+  if (compared && 'problem' in compared && !isAgain) return compared;
+  // asked again, a second way that says nothing any more is shown as one that does not say the same
+  const check = compared && 'problem' in compared ? { isSame: false, value: null, words: compared.problem } : compared;
   if (check && !check.isSame && look.because === null && !isAgain) {
     return { problem: `The two ways of counting differ: ${check.words}. Do not give a number yet. Look for the reason: rows that count twice after a join, rows that are deleted or a test, NULL, time zones, the ends of the period. Correct the one that is wrong and ask again. Only when both are right in their own way, say in because where the difference comes from.` };
   }
   const state = check === null ? ('none' as const) : check.isSame ? ('same' as const) : ('differs' as const);
   const { points, value, change } = first;
+  const said = isAgain ? { period: periodAgain(look, asked.statement, points), dataUntil: null, why: null } : { period: look.period, dataUntil: look.dataUntil, why: look.why };
   return {
     card: {
-      version: 1, kind: value === null ? 'rows' : 'number', question: look.question, connection: asked.connection, value, unit: look.unit, period: look.period, dataUntil: look.dataUntil, askedAt: asked.at, change,
-      points: points && points.labels.length > 0 ? points : null, why: look.why, statement: asked.statement, tables: [...asked.tables], bytes: asked.bytes === null && !checked?.bytes ? null : (asked.bytes ?? 0) + (checked?.bytes ?? 0),
+      version: 1, kind: value === null ? 'rows' : 'number', question: look.question, connection: asked.connection, value, unit: look.unit, ...said, askedAt: asked.at, change,
+      points: points && points.labels.length > 0 ? points : null, statement: asked.statement, tables: [...asked.tables], bytes: asked.bytes === null && !checked?.bytes ? null : (asked.bytes ?? 0) + (checked?.bytes ?? 0),
       usd: asked.usd === null && !checked?.usd ? null : (asked.usd ?? 0) + (checked?.usd ?? 0),
-      check: { state, statement: checked?.statement ?? null, value: check?.value ?? null, how: look.checkedHow, because: state === 'same' ? null : look.because }, notes: notes.slice(0, ANSWER_LIMITS.notes), asked: asked.id, checked: checked?.id ?? null, look,
+      check: { state, statement: checked?.statement ?? null, value: check?.value ?? null, how: look.checkedHow, because: state === 'same' ? null : look.because }, notes: notes.slice(0, ANSWER_LIMITS.notes), asked: asked.id, checked: checked?.id ?? null,
+      // by its name from now on: a page that finds NULL there says so
+      look: { ...look, valueColumn: asked.rows.columns[columnAt(asked, look)]?.name ?? look.valueColumn },
     },
     words: check?.words ?? 'it was counted in one way only',
   };
@@ -272,6 +291,6 @@ export function cardOf(value: unknown): AnswerCard | null {
     && points.series.every((one) => isObject(one) && isText(one.name) && Array.isArray(one.values) && one.values.length === (points.labels as string[]).length && one.values.every((number) => number === null || isNumberText(number as string))))) return null;
   if (!isObject(check) || !['same', 'differs', 'none'].includes(check.state as string) || ![check.statement, check.value, check.how, check.because].every(isTextOrNull)) return null;
   if (value.look !== null && !isLook(value.look)) return null;
-  if (!Array.isArray(tables) || !tables.every(isText) || !Array.isArray(notes) || !notes.every((one) => isObject(one) && isText(one.about) && isText(one.note) && isTextOrNull(one.by))) return null;
+  if (!Array.isArray(tables) || !tables.every(isText) || !Array.isArray(notes) || !notes.every((one) => isObject(one) && isText(one.about) && isText(one.note) && isTextOrNull(one.by) && (one.id === undefined || isText(one.id)))) return null;
   return value as unknown as AnswerCard;
 }

@@ -22,7 +22,8 @@ import { chooseAgain } from './catalogue.ts'
 import { beginCheck } from './check.ts'
 import { type DataEnv, dataEnv, SECRET_LABEL } from './env.ts'
 import { accountOf, goesToTheSame, type Place, placeBehind, placeFrom, secretFrom } from './place.ts'
-import { noteHandlers } from './notes-handlers.ts'
+import { noteHandlers, type NoteKit } from './notes-handlers.ts'
+import { pageHandlers } from './pages-handlers.ts'
 import * as store from './store.ts'
 import { connectionViews, entryView, questionView, tableView, type Viewer } from './views.ts'
 
@@ -104,8 +105,11 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
     }
   }
 
+  const kit: NoteKit = { now, viewer, person, inOrg, connectionOf, noted, decodeCursor, encodeCursor }
+
   return {
-    ...noteHandlers({ now, viewer, person, inOrg, connectionOf, noted, decodeCursor, encodeCursor }),
+    ...noteHandlers(kit),
+    ...pageHandlers(env, kit),
     'data.list': {
       ...read,
       handle: (ctx, { params }) => inOrg(ctx, params.orgId, 'list', async (tx) => {

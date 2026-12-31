@@ -450,8 +450,26 @@ async function aDatabase(ctx: TwoOrgContext) {
   await ctx.world.t.admin`
     insert into data_notes (org_id, id, connection_id, schema_name, table_name, note, state, person_id, created_at, updated_at)
     values (${ctx.orgA.id}, ${note}, ${id}, 'public', ${table}, ${`Secret note ${n}`}, 'kept', ${ctx.members.A.admin.userId}, ${now}, ${now})`
-  return { id, question, note, table, ids: [id, name, question, note, table] }
+  const [page, schedule] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  await ctx.world.t.admin`
+    insert into data_pages (org_id, id, connection_id, title, statement, look, opens_with, kept, kept_rules, kept_at, created_by, created_at, updated_at)
+    values (${ctx.orgA.id}, ${page}, ${id}, ${`Secret page ${n}`}, ${`select 1 from ${table}`}, ${JSON.stringify(DATA_LOOK)}::text::jsonb, 'again', '{}'::jsonb, ${'0'.repeat(64)}, ${now}, ${ctx.members.A.admin.userId}, ${now}, ${now})`
+  await ctx.world.t.admin`
+    insert into data_schedules (org_id, id, page_id, person_id, days, minute, time_zone, goes_to, when_away, next_at, created_at, updated_at)
+    values (${ctx.orgA.id}, ${schedule}, ${page}, ${ctx.members.A.admin.userId}, ${'{1}'}::smallint[], 480, 'UTC', 'me', 'later', ${new Date(now.getTime() + 86_400_000)}, ${now}, ${now})`
+  await ctx.world.t.admin`
+    insert into data_schedule_runs (org_id, id, schedule_id, due_at, state, ended_at, created_at) values (${ctx.orgA.id}, ${Bun.randomUUIDv7()}, ${schedule}, ${now}, 'sent', ${now}, ${now})`
+  return { id, question, note, table, page, schedule, ids: [id, name, question, note, table, page, `Secret page ${n}`, schedule] }
 }
+const DATA_LOOK = { question: 'How many?', unit: null, period: null, dataUntil: null, why: null, valueColumn: 'n', labelColumn: null, seriesColumn: null, row: 'last', checkColumn: null, checkedHow: null, because: null }
+/** A route of a kept page, or of an answer that is asked again: the database is not in its address. */
+const dataPageFixture = (input: (database: Awaited<ReturnType<typeof aDatabase>>) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture => ({
+  setup: async (ctx) => {
+    const database = await aDatabase(ctx)
+    const { params, ...rest } = input(database)
+    return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: database.ids, mixed: { params: { orgId: B(ctx), ...params }, ...rest } }
+  },
+})
 const dataFixture = (input: (database: Awaited<ReturnType<typeof aDatabase>>) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture => ({
   setup: async (ctx) => {
     const database = await aDatabase(ctx)
@@ -7037,6 +7055,18 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'data.addNote': dataFixture(({ table }) => ({ body: { about: { schema: 'public', table }, note: 'B was here' } })),
   'data.updateNote': dataFixture(({ note }) => ({ params: { noteId: note }, body: { expectedVersion: 1, note: 'B was here' } })),
   'data.deleteNote': dataFixture(({ note }) => ({ params: { noteId: note } })),
+  'data.askAgain': dataPageFixture(({ question }) => ({ body: { asked: question, checked: null, look: DATA_LOOK } })),
+  'data.pages': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aDatabase(ctx)).ids }) },
+  'data.keepPage': dataPageFixture(({ question }) => ({ body: { id: Bun.randomUUIDv7(), title: 'B was here', asked: question, checked: null, look: DATA_LOOK } })),
+  'data.page': dataPageFixture(({ page }) => ({ params: { pageId: page } })),
+  'data.updatePage': dataPageFixture(({ page }) => ({ params: { pageId: page }, body: { expectedVersion: 1, title: 'B was here' } })),
+  'data.deletePage': dataPageFixture(({ page }) => ({ params: { pageId: page } })),
+  'data.openPage': dataPageFixture(({ page }) => ({ params: { pageId: page }, body: {} })),
+  'data.places': dataPageFixture(({ page }) => ({ params: { pageId: page } })),
+  'data.addSchedule': dataPageFixture(({ page }) => ({ params: { pageId: page }, body: { id: Bun.randomUUIDv7(), when: { days: [1] }, time: '08:00', timeZone: 'UTC', goesTo: { to: 'me' }, whenAway: 'later' } })),
+  'data.updateSchedule': dataPageFixture(({ page, schedule }) => ({ params: { pageId: page, scheduleId: schedule }, body: { expectedVersion: 1, isPaused: true } })),
+  'data.deleteSchedule': dataPageFixture(({ page, schedule }) => ({ params: { pageId: page, scheduleId: schedule } })),
+  'data.sendNow': dataPageFixture(({ page, schedule }) => ({ params: { pageId: page, scheduleId: schedule } })),
   'wiki.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aWiki(ctx)).ids }) },
   'wiki.org.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'wiki.org.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { expectedVersion: 0, isAutomatic: false, monthlyUsd: 1 } }, ids: [] }) },

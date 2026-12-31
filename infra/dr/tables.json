@@ -2494,7 +2494,16 @@
   "data_notes": {
     "optional": true
   },
+  "data_pages": {
+    "optional": true
+  },
   "data_questions": {
+    "optional": true
+  },
+  "data_schedule_runs": {
+    "optional": true
+  },
+  "data_schedules": {
     "optional": true
   },
   "data_tables": {

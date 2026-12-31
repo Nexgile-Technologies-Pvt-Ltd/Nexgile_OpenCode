@@ -123,6 +123,11 @@ registerNotificationLink('security.', (item, org) => {
 })
 registerNotificationLink('knowledge.connection_ending', (_item, org) => orgPath(org, '/settings/connections'))
 registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
+// WIS-5: the page of a kept answer
+registerNotificationLink('data.', (item, org) => {
+  const id = payloadString(item, 'pageId')
+  return id ? orgPath(org, `/agents/data/${enc(id)}`) : orgPath(org, '/agents/data')
+})
 registerNotificationLink('machine.', (_item, org) => orgPath(org, '/settings/machines'))
 // MCH-4: the build that failed, with why
 registerNotificationLink('environment.', (item, org) => {

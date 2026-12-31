@@ -63,7 +63,7 @@ const limitsColumn = (tx: OrgTx, c: SqlFragment): SqlFragment =>
   tx.fragment`jsonb_build_object('seconds', ${c}.max_seconds, 'rows', ${c}.max_rows, 'bytes', ${c}.max_bytes, 'personDayBytes', ${c}.person_day_bytes, 'asksWithoutEstimate', ${c}.asks_without_estimate)`
 
 /** The condition that a connection is open for somebody. That they may ask at all is asked before (`data.ask`). */
-const isOpenFor = (tx: OrgTx, { userId, manages }: Asker): SqlFragment =>
+export const isOpenFor = (tx: OrgTx, { userId, manages }: Asker): SqlFragment =>
   manages ? tx.fragment`true` : userId === null ? tx.fragment`c.audience = 'everyone'`
     : tx.fragment`(c.audience = 'everyone' or exists (select 1 from data_connection_people p where p.org_id = c.org_id and p.connection_id = c.id and p.user_id = ${userId}::uuid))`
 
@@ -298,7 +298,7 @@ export interface TableEntryRow extends DataTableName {
   state: TableState
 }
 /** The words of a search, each to be found somewhere in the whole name or in what is said about the table. */
-const like = (word: string): string => `%${word.replace(/[\\%_]/g, '\\$&')}%`
+export const like = (word: string): string => `%${word.replace(/[\\%_]/g, '\\$&')}%`
 
 export async function pageOfTables(tx: OrgTx, connectionId: string, { query, schema, state, isAsked, after, limit }: TablePage): Promise<TableEntryRow[]> {
   const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)

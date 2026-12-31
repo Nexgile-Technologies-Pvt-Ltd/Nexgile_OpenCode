@@ -1,0 +1,68 @@
+/**
+ * WIS-5 (#2367): an answer of two questions, asked now with the rights of one person: for a card in a chat that is asked again, for a page that somebody opens, and for
+ * a question that is asked by the clock. It goes the one way to a database (ask.ts), and the card is made by the same function as in a chat
+ * (`@nexgile/shared/databases/answer`), so every number is one that the database gave.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
+import { type AnswerNote, type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
+import { ask, type Asked } from './ask.ts'
+import type { DataEnv } from './env.ts'
+import { keptNotes } from './notes.ts'
+
+export interface AskingAnswer {
+  orgId: string
+  connectionId: string
+  userId: string
+  manages: boolean
+  title: string
+  statement: string
+  checkStatement: string | null
+  look: DataAnswerLook
+  noteIds: readonly string[]
+  /** What was said of the numbers of before is not said of these. */
+  isAgain: boolean
+  /** The ids of both questions, when whoever asks has written them down before. */
+  ids?: { asked: string; checked: string }
+}
+export type Answered = { card: DataAnswerCard } | { no: DataNoAnswer; reason: DataReason | null }
+
+/** So long a question waits for a place: the same page in several tabs is asked one after the other. */
+const PLACE_MS = 25_000
+
+const AWAY: ReadonlySet<DataReason> = new Set(['not_reachable', 'connection_lost', 'not_ready', 'time', 'too_many_at_once', 'stopped'])
+const LIMIT: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'too_large'])
+const CLOSED: ReadonlySet<DataReason> = new Set(['hidden_column', 'no_table', 'no_column', 'look_at_view', 'lost_rule', 'no_right'])
+export const whyNoAnswer = (reason: DataReason | null): DataNoAnswer['why'] => (reason === null ? 'other' : AWAY.has(reason) ? 'away' : LIMIT.has(reason) ? 'limit' : CLOSED.has(reason) ? 'closed' : 'other')
+
+const NO_NUMBER = { no_rows: 'The database was asked and gave no row this time, so there is no number.', no_value: 'The database was asked and has no value for this now: for example there is nothing to add up, or nothing to divide by.' } as const
+const LOST = 'The question was asked, and its answer was lost on the way. Ask once more.'
+
+const sourceOf = ({ question, answer }: Asked): AnswerSource | null => answer && {
+  id: question.id, connection: question.connectionName, statement: question.statement, at: question.at.toISOString(), tables: question.tables, bytes: question.readBytes ?? question.statedBytes, usd: question.usd, rows: answer,
+}
+
+/** The notes that an answer went by, in the words and with the writers of today. One that is gone, or that is about a table that may not be seen any more, is left out. */
+export async function notesNow(tx: OrgTx, connectionId: string, ids: readonly string[]): Promise<Array<AnswerNote & { id: string }>> {
+  if (ids.length === 0) return []
+  const kept = new Map((await keptNotes(tx, connectionId)).map((note) => [note.id, note]))
+  return ids.flatMap((id) => { const note = kept.get(id); return note ? [{ id, about: note.term ?? `${note.schema}.${note.table}`, note: note.note, by: note.person }] : [] })
+}
+
+/** Throws `not_found` when the connection is not open for the person. */
+export async function askForAnswer(env: DataEnv, asking: AskingAnswer, signal: AbortSignal): Promise<Answered> {
+  const { orgId, connectionId, userId, manages, look } = asking
+  const { asked = Bun.randomUUIDv7(), checked = Bun.randomUUIDv7() } = asking.ids ?? {}
+  const one = (questionId: string, statement: string, title: string) => ask(env, { orgId, connectionId, questionId, userId, manages, workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: PLACE_MS }, signal)
+  // both end before anything is thrown: a question that goes on alone would be waited for by nobody
+  const [first, second] = await Promise.allSettled([one(asked, asking.statement, asking.title), asking.checkStatement === null ? null : one(checked, asking.checkStatement, `${asking.title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`)])
+  if (first.status === 'rejected') throw first.reason
+  if (second.status === 'rejected') throw second.reason
+  for (const answered of [first.value, second.value]) if (answered && answered.question.state !== 'ok') return { no: { why: whyNoAnswer(answered.question.reason), message: answered.question.message ?? '' }, reason: answered.question.reason }
+  const [source, check] = [sourceOf(first.value), second.value === null ? null : sourceOf(second.value)]
+  if (source === null || (second.value !== null && check === null)) return { no: { why: 'away', message: LOST }, reason: 'connection_lost' }
+  const notes = await env.db.withOrg(orgId, (tx) => notesNow(tx, connectionId, asking.noteIds), { name: 'data.answer_notes' })
+  const made = makeAnswer({ look, asked: source, checked: check, notes, isAgain: asking.isAgain })
+  if ('problem' in made) return { no: made.code ? { why: made.code, message: NO_NUMBER[made.code] } : { why: 'other', message: made.problem.slice(0, 2_000) }, reason: null }
+  return { card: made.card as DataAnswerCard }
+}

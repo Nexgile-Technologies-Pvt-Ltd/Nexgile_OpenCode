@@ -90,6 +90,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'knowledge.relay_away': { connectionId: '01934f5e-7a1b-7c3d-8e9f-0000000000c3', name: 'Company network', since: '2026-12-23T14:05:00.000Z' },
   'environment.proposal_ended': { proposalId: '01934f5e-7a1b-7c3d-8e9f-0000000000e5', name: 'shop-demo', pullRequest: 41 },
   'environment.builds_failing': { environmentId: '01934f5e-7a1b-7c3d-8e9f-0000000000e4', name: 'shop-demo', number: 9, used: 7 },
+  'data.answer': { pageId: '01934f5e-7a1b-7c3d-8e9f-0000000000d1', title: 'Active customers last week', connection: 'sales', value: '2847', unit: 'customers', period: 'W 1', askedAt: '2027-01-04T07:00:10.000Z', timeZone: 'Europe/Berlin', change: { percent: -10.6, value: '3184', label: 'W 52' }, rows: [], moreRows: 0, check: 'same', second: null },
+  'data.answer_missing': { pageId: '01934f5e-7a1b-7c3d-8e9f-0000000000d1', title: 'Active customers last week', why: 'later', message: null },
   'machine.away': { machineId: '01934f5e-7a1b-7c3d-8e9f-0000000000c4', name: 'build-02', since: '2026-12-23T14:05:00.000Z' },
   'machine.disk_full': { machineId: '01934f5e-7a1b-7c3d-8e9f-0000000000c5', name: 'build-01', percent: 88, more: 2 },
   'machine.outdated': { machineId: '01934f5e-7a1b-7c3d-8e9f-0000000000c6', name: 'gpu-01', version: '1.0.0' },

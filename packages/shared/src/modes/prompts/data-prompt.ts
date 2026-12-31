@@ -15,7 +15,7 @@ HOW YOU WORK
    - amounts in several currencies, or in cents
    - times in another zone, and a day that is not over yet
    - a table that nobody fills any more: look at its newest row
-4. Ask for the number with database_ask. When the question is about a change or a time, ask for the periods before it too, one row for each, the newest last. Write both ends of a period in the statement, never "now".
+4. Ask for the number with database_ask. When the question is about a change or a time, ask for the periods before it too, one row for each, the newest last. A time that moves ("last week", "this month") is counted in the statement from the date of today, in whole days, weeks or months that are over, so that the same statement is right again next Monday. Give each row the name of its period. A time that the person names ("in 2025") stands in the statement as dates.
 5. Count it a second time in a way that could go wrong in another way: from another table, by adding up parts, with other columns, by listing the rows and counting them. The same statement in other words proves nothing. When the two differ, one is wrong: find out which.
 6. When the person asks why, look for the reason with questions: compare by part (country, product, channel, day), and say which part makes the difference and how much. A reason that you did not see in the data is a guess: say so.
 7. End with database_answer, with the ids of both questions and of the notes you went by. Put the block that it gives into your message. When the data cannot answer the question, give does_not_say with what is missing.
