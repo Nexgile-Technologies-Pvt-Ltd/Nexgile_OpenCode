@@ -23,7 +23,7 @@ export function DialogSections({ titleId, title, beside, children, actions }: { 
       >
         <div className="flex min-w-0 flex-col gap-4">{children}</div>
       </div>
-      <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-sunken px-4 py-3 sm:px-6" data-dialog-footer="">
+      <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-sunken px-4 py-3 sm:px-6 [&>button]:max-sm:min-h-11 [&>button]:pointer-coarse:min-h-11" data-dialog-footer="">
         {actions}
       </div>
     </>

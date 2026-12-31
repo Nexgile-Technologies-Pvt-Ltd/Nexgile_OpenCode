@@ -491,6 +491,39 @@ describe('an administrator chooses', () => {
     expect((await call('GET', '/person-sources?cursor=x')).status).toBe(400)
     expect((await tryReport(ws.session, { sources: [{ slug: 'a' }] })).status).toBe(400)
     expect((await askStates(ws.session, { for: {}, ids: [] })).status).toBe(400)
+    // the same on the list of the organisation
+    const id = await choose(ws, 'tickets')
+    for (const [body, path] of [[{ version: 1 }, 'mode'], [{ mode: 'some', version: 1 }, 'mode'], [{ mode: 'own' }, 'version'], [{ mode: 'own', version: 1, unattended: 1 }, 'unattended'], [{ mode: 'own', version: 1, extra: 1 }, '']] as const) {
+      const res = await call('PATCH', `/person-sources/${id}`, body, P.owner)
+      expect([res.status, res.body.error.details[0].path]).toEqual([400, expect.stringContaining(path)])
+    }
+    for (const [method, path] of [['PATCH', '/person-sources/tickets'], ['GET', '/person-sources/tickets/people'], ['DELETE', '/person-sources/tickets/people'], ['DELETE', `/person-sources/${id}/people/mia`]] as const) expect([path, (await call(method, path, method === 'PATCH' ? { mode: 'own', version: 1 } : undefined)).status]).toEqual([path, 400])
+    const nobody = crypto.randomUUID()
+    for (const [method, path] of [['PATCH', `/person-sources/${nobody}`], ['GET', `/person-sources/${nobody}/people`], ['DELETE', `/person-sources/${nobody}/people`]] as const) expect([path, (await call(method, path, method === 'PATCH' ? { mode: 'own', version: 1 } : undefined)).status]).toEqual([path, 404])
+    expect((await look(ws, 'tickets'))!).toMatchObject({ mode: 'own', source: { version: 1 } })
+  })
+
+  test('the same request twice, at the same moment and later: it happens once', async () => {
+    const ws = await shared(MCP(), KEYED())
+    const [mcp, keyed] = [await choose(ws, 'tickets'), await choose(ws, 'tickets-key')]
+    // twice "Sign in": two windows, and the one that is finished counts
+    const pages = await Promise.all([beginIn(P.admin, mcp), beginIn(P.admin, mcp)])
+    expect(new Set(pages).size).toBe(2)
+    for (const page of pages) await comesBack(P.admin, await choosesThere(page, 'mia'))
+    // twice the same key
+    const keys = await Promise.all([0, 1].map(() => me(P.admin, 'POST', `/${A}/${keyed}`, { key: { key: deskKey('mia') } })))
+    expect(keys.every((r) => r.status === 200 || r.status === 409)).toBe(true)
+    expect((await mine(P.admin)).map((s) => s.mine.state)).toEqual(['signed_in', 'signed_in'])
+    expect((await look(ws, 'tickets'))!.source!.people).toEqual({ signedIn: 1, ended: 0 })
+    // twice "Sign out", and twice "Sign out everybody"
+    const before = (await audits()).length
+    const outs = await Promise.all([0, 1].map(() => me(P.admin, 'DELETE', `/${A}/${mcp}`)))
+    expect(outs.map((r) => r.status).every((s) => s === 200 || s === 204)).toBe(true)
+    expect((await audits()).length).toBe(before + 1)
+    const alls = await Promise.all([0, 1].map(() => call('DELETE', `/person-sources/${keyed}/people`)))
+    expect(alls.map((r) => r.status).every((s) => s === 200 || s === 204)).toBe(true)
+    expect((await audits()).length).toBe(before + 2)
+    expect((await mine(P.admin)).map((s) => s.mine.state === 'signed_in')).toEqual([false, false])
   })
 })
 

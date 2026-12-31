@@ -21,7 +21,7 @@ import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { engineWorkspace, grant, openRpc } from './support/sources.ts'
-import { addDesk, askedAs, chooseWhose, cueOf, DESK_NAME, DESK_PAGE, deskModel, deskRecord, openAs, saysWho, signInThere, turnOwnSignInsOn, writes } from './support/ticket-desk.ts'
+import { addDesk, askedAs, chooseWhose, cueOf, DESK_NAME, DESK_PAGE, deskModel, deskRecord, openAs, saysWho, signInThere, tooLowForAThumb, turnOwnSignInsOn, writes } from './support/ticket-desk.ts'
 import { createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 
 const words = (key: string, values?: Record<string, string | number>) => en(`web.ownSignIns.${key}`, values)
@@ -50,6 +50,7 @@ async function look(page: Page, name: string, include?: string, opens?: () => Pr
     if (include) await expect(page.locator(include).first()).toBeVisible()
     expect(await sideways(page)).toBeLessThanOrEqual(0)
     if (width === 390) await expectNoSeriousViolations(page, include ? { include } : {})
+    if (width === 390) expect(await tooLowForAThumb(page, include ?? '[data-own-sources]')).toEqual([])
     await shot(page, `${name}-${width}`)
   }
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -135,6 +136,10 @@ test.describe('sources that people sign in to themselves (CTL-7)', () => {
       await admin.reload()
       await expect(admin.locator('[data-signed-in-people]')).toHaveAttribute('data-signed-in-people', '2', { timeout: 60_000 })
       await look(admin, 'source-page', '[data-whose-sign-in]')
+      await admin.setViewportSize({ width: 390, height: 844 })
+      await expect(admin.locator('[data-source-choose]')).toBeVisible()
+      expect((await admin.locator('[data-source-choose]').boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
+      await admin.setViewportSize({ width: 1280, height: 900 })
       await admin.locator('[data-show-people]').click()
       const people = admin.getByRole('dialog', { name: words('people.title', { name: DESK_NAME }) })
       await expect(people.locator('[data-signed-in-person]')).toHaveCount(2)
