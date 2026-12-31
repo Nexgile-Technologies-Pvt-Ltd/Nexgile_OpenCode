@@ -159,4 +159,6 @@ export interface DbObserver {
   onPool?(pool: 'app' | 'system', inUse: number, waiting: number): void
   /** The database was silent for too long on one of its connections, or takes no changes any more, so the pool got new ones. */
   onPoolReplaced?(pool: 'app' | 'system' | 'ping' | 'listen', why: WhyReplaced): void
+  /** A statement with a kept plan took far too long, so for a while the statements of Specs are planned anew (kept-plans.ts). */
+  onPlansAnew?(name: string, durationMs: number): void
 }

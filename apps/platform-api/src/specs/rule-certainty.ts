@@ -110,7 +110,12 @@ export const CODE_OF_RULES = (tx: OrgTx, documentIds: readonly string[]) => tx.f
     select x.* from requirement_source_code x where x.org_id = ${tx.orgId} and x.source_id = any(array(select id from sources))
   )`
 
-/** The newest conclusion for the words of `r` (`c`), the lines of code named for it (`e`), and what was seen of it on a screen (`o`). */
+/**
+ * The newest conclusion for the words of `r` (`c`), the lines of code named for it (`e`), and what was seen of it on a screen (`o`).
+ *
+ * The code is looked up for the sources of the rule, never the other way round (`offset 0`). Left to choose while its statistics knew a few
+ * rows, PostgreSQL went through all sources again for each line of code and that for each rule: 12 s in place of 0.04 s for 300 rules (WLK-4).
+ */
 const BASIS = (tx: OrgTx) => tx.fragment`
   left join lateral (
     select s.quote as reason from requirement_sources s
@@ -131,9 +136,11 @@ const BASIS = (tx: OrgTx) => tx.fragment`
            -- lines of the code itself, for the words of now: those of an earlier wording show nothing of these
            count(*) filter (where x.test_state is null and x.state <> 'wrong' and (s.wording_key is null or s.wording_key = r.text_key))::int as routines,
            count(*) filter (where x.state in ('checked', 'changed', 'gone') and x.test_state is distinct from 'off' and (s.wording_key is null or s.wording_key = r.text_key))::int as holds
-    from requirement_sources s join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id
-    where s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code'
-      and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
+    from (
+      select s.id, s.wording_key, s.confirmed_at from requirement_sources s
+      where s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code'
+        and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null offset 0
+    ) s cross join lateral (select x.state, x.test_state from requirement_source_code x where x.org_id = ${tx.orgId} and x.source_id = s.id offset 0) x
   ) e on true
   left join lateral (
     select coalesce(s.quote, s.label, '') as seen from requirement_sources s

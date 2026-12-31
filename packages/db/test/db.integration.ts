@@ -192,6 +192,30 @@ describe('plans', () => {
       await db.close()
     }
   })
+
+  test('after a statement that took far too long the next ones are planned anew, in the same transaction and in others, and it is said once', async () => {
+    const said: Array<[string, number]> = []
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 2, observer: { onPlansAnew: (name, ms) => said.push([name, ms]) } })
+    const mode = async (tx: Tx) => (await tx.named('test.mode')<{ mode: string }>`select current_setting('plan_cache_mode') as mode`)[0]!.mode
+    const inTx = (name: string, fn: (tx: Tx) => Promise<unknown> = async () => {}) => db.withOrg(ORG_A.id, async (tx) => [await mode(tx), await fn(tx), await mode(tx)], { name })
+    try {
+      const sleep = (seconds: number) => (tx: Tx) => tx.named('test.sleep')`select pg_sleep(${seconds})`.then(() => 'slept')
+      // a statement of something else that is slow says nothing about the plans that are kept
+      expect(await inTx('knowledge.search', sleep(5.1))).toEqual(['auto', 'slept', 'auto'])
+      expect(await inTx('specs.pages.read', sleep(0.1))).toEqual(['force_generic_plan', 'slept', 'force_generic_plan'])
+      expect(said).toEqual([])
+      expect(await Promise.all([inTx('specs.pages.read', sleep(5.1)), inTx('specs.other.read', sleep(5.2))])).toEqual([
+        ['force_generic_plan', 'slept', 'force_custom_plan'],
+        ['force_generic_plan', 'slept', 'force_generic_plan'],
+      ])
+      expect(said).toEqual([['test.sleep', expect.any(Number)]])
+      expect(said[0]![1]).toBeGreaterThanOrEqual(5_000)
+      expect(await inTx('route.specs.features.list')).toEqual(['force_custom_plan', undefined, 'force_custom_plan'])
+      expect(await inTx('route.orgs.audit.list')).toEqual(['auto', undefined, 'auto'])
+    } finally {
+      await db.close()
+    }
+  }, 30_000)
 })
 
 describe('outage', () => {

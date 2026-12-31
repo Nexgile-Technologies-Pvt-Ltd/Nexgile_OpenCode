@@ -80,6 +80,12 @@ describe('db observer', () => {
       expect.objectContaining({ level: 'error', event: 'db_pool_replaced', pool: 'system', why: 'no_changes', msg: 'The database takes no changes, as the copy of another server does; the pool has new connections' }),
     ])
   })
+
+  test('that the statements of Specs are planned anew for a while is a warning with the name of the one that took far too long', () => {
+    const { logger, entries } = createCapturingLogger()
+    createDbObserver(createDbMetrics(new MetricsRegistry()), logger).onPlansAnew!('specs.rule_certainty.checkable', 12_433.4)
+    expect(entries()).toEqual([expect.objectContaining({ level: 'warn', event: 'db_plans_anew', query: 'specs.rule_certainty.checkable', duration_ms: 12_433 })])
+  })
 })
 
 describe('database errors in requests', () => {

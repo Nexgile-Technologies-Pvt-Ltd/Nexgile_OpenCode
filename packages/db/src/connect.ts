@@ -9,7 +9,7 @@
  * DATABASE_ACQUIRE_TIMEOUT_MS for a free connection. When the database answers nothing for longer than the statement
  * timeout allows, the pool is replaced (pool.ts). A transaction also sets `jit` off: PostgreSQL compiles a statement whose
  * estimated cost is high, which takes 1 to 4 s for one with row policies such as `knowledge.search` and saves
- * nothing for the few rows that a request reads. And a transaction of Specs sets `plan_cache_mode` (`KEEPS_PLANS`). The first transaction
+ * nothing for the few rows that a request reads. And a transaction of Specs sets `plan_cache_mode` (kept-plans.ts). The first transaction
  * of a connection also tells the server when to take back what this process has locked, for the case that its machine is gone (let-go.ts).
  *
  * Development and test: when `DATABASE_URL` connects as a superuser (the local container's user), the app pool
@@ -22,13 +22,14 @@ import { DbClosedError, DbUnavailableError, mapDbError } from './errors.ts'
 import { INTERNAL, type DbWithInternals } from './internal.ts'
 import { letGoPart, staySilent } from './let-go.ts'
 import { createListener } from './listen.ts'
+import { KeptPlans } from './kept-plans.ts'
 import { inTransaction } from './open.ts'
 import { asPatientAsAsked } from './outage.ts'
 import { ownRolesSetting } from './own-roles.ts'
 import { PoolGate } from './pool-gate.ts'
 import { ANSWER_GRACE_MS, askWhetherThere, orSilent, ReplaceablePool, type SilenceWatch } from './pool.ts'
 import { currentlyLeftOut, currentModel, currentPrivateArea, currentReader } from './reader.ts'
-import { createFragmentTag, createSqlTag, QUERY_NAME, type QueryWatch } from './sql-tag.ts'
+import { createFragmentTag, createSqlTag, QUERY_NAME, type QueryObserver, type QueryWatch } from './sql-tag.ts'
 import { withCredentials } from './url.ts'
 
 export type DbEnv = 'development' | 'test' | 'staging' | 'production'
@@ -63,15 +64,6 @@ const PING_SILENCE_MS = 3_000
  * of a package in another process, 25 s each at the most. Work that asks another system says how long that takes (`TxOptions.silentMs`).
  */
 const STILL_MS = 60_000
-
-/**
- * The transactions whose statements are planned once on each connection, for any values, by their names: what Specs does itself, and its routes.
- * By itself PostgreSQL plans a statement anew for the values of its first five runs. With row policies that takes longer than the answer, and
- * the 900 statements behind the pages of Specs on 20 connections that live for half an hour are never past it: with forty people at work the
- * database planned for longer than it answered (WLK-4). They were measured with both kinds of plan. Others were not, and one that filters by a
- * value which may be left out needs a plan for its values, as `audit/search.ts` does.
- */
-const KEEPS_PLANS = /^(?:(?:authz|route)\.)?specs\./
 
 export const DEV_APP_ROLE = 'nexgile_app'
 export const DEV_APP_PASSWORD = 'nexgile-dev'
@@ -152,11 +144,29 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
   const systemGate = new PoolGate(poolMax, acquireTimeoutMs, (inUse, waiting) => observer?.onPool?.('system', inUse, waiting))
   let closed = false
 
-  const makeTx = (raw: SQL, name: string, watch: QueryWatch): Tx => ({
-    sql: createSqlTag(raw, name, observer, watch),
-    named: (n: string) => createSqlTag(raw, n, observer, watch),
-    fragment: createFragmentTag(raw),
+  const plans = new KeptPlans()
+  /** Watches the statements that run with a kept plan: after one that took far too long the next ones of the transaction are planned anew. */
+  const watchPlans = (raw: SQL, watch: QueryWatch): QueryObserver => ({
+    onQuery(name, ms, failed) {
+      observer?.onQuery?.(name, ms, failed)
+      if (!plans.took(ms)) return
+      observer?.onPlansAnew?.(name, ms)
+      if (failed) return
+      watch.asked()
+      const isSet = () => watch.answered()
+      // it goes out before what the transaction asks next; one that is over by then sets nothing
+      raw`select set_config('plan_cache_mode', 'force_custom_plan', true)`.then(isSet, isSet)
+    },
   })
+
+  const makeTx = (raw: SQL, name: string, watch: QueryWatch, isAlone = false): Tx => {
+    const told = !isAlone && plans.keeps(name) ? watchPlans(raw, watch) : observer
+    return {
+      sql: createSqlTag(raw, name, told, watch),
+      named: (n: string) => createSqlTag(raw, n, told, watch),
+      fragment: createFragmentTag(raw),
+    }
+  }
 
   interface OrgTxAs {
     reader?: FileReader
@@ -284,7 +294,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
           watch.answered()
           try {
             // it goes out with the first question of `fn`, which PostgreSQL answers after it: one way there and back less. If it fails, so does what follows
-            const isSet = watch.ask(raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('app.private_reader', ${areasSetting(privateAreas)}, true), set_config('app.own_roles', ${ownRolesSetting([orgId, guest?.orgId])}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true), set_config('plan_cache_mode', ${KEEPS_PLANS.test(name) ? 'force_generic_plan' : 'auto'}, true),
+            const isSet = watch.ask(raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('app.private_reader', ${areasSetting(privateAreas)}, true), set_config('app.own_roles', ${ownRolesSetting([orgId, guest?.orgId])}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true), set_config('plan_cache_mode', ${plans.modeOf(name)}, true),
               case when current_setting('app.lets_go', true) is distinct from ${String(letGoMs)} then concat(${letGoPart(raw, letGoMs)}, set_config('app.lets_go', ${String(letGoMs)}, false)) end`)
             isSet.catch(() => {})
             let value: T
@@ -328,7 +338,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
           },
           answered: () => watch.answered(),
         }
-        return { value: await fn(makeTx(sql, name, once)) }
+        return { value: await fn(makeTx(sql, name, once, true)) }
       })
       return box.value
     } catch (err) {

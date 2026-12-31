@@ -2993,7 +2993,9 @@ Channels in use:
   features the database planned for 88 s and answered for 64 s in one and a half minutes. With kept plans it was 10 s and 39 s, and the
   slowest pages opened in 0.9 s in place of 3.7 s (31 December 2026). The 915 statements behind those pages were run with both kinds of
   plan: none took longer with the kept one than with a new one and the planning of it. All other transactions leave the choice to
-  PostgreSQL (`auto`). **When you write a statement for Specs, think of the plan for any values:**
+  PostgreSQL (`auto`). A plan that was made while a table had a few rows stays when thousands were written, until autovacuum has counted them.
+  So after a statement that took 5 s or more with its kept plan, all of them are planned anew for three minutes (`db_plans_anew`,
+  `packages/db/src/kept-plans.ts`). **When you write a statement for Specs, think of the plan for any values:**
   - `= any(${list})` is looked through one by one, for each row. For a long list write `in (select unnest(${list}))`.
   - A filter that may be left out (`${x}::text is null or col = ${x}`) uses no index. Where that filter has to use one, the
     transaction sets `force_custom_plan` for itself, as `apps/platform-api/src/audit/search.ts` does.
