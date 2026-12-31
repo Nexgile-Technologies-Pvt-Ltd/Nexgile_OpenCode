@@ -5224,7 +5224,7 @@ function studioWayFixture(request: { of: 'ways' | 'way' | 'project' | 'value'; b
   return {
     setup: async (ctx) => {
       const p = await aStudioProject(ctx)
-      const [wayId, valueId, name, live, first, second] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `A secret way ${++n}`, `A secret step ${n}`, Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [wayId, valueId, name, live, first, second] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `A secret way ${++n}`, `A secret goal of the way ${n}`, Bun.randomUUIDv7(), Bun.randomUUIDv7()]
       const needs = { tests: false, second: false, people: [], title: null, judge: null }
       const steps = [{ id: first, name: 'Development', branch: { kind: 'others' }, needs, places: [] }, { id: second, name: live, branch: { kind: 'main' }, needs: { ...needs, people: [ctx.members.A.admin.userId] }, places: [] }]
       const { admin } = ctx.world.t
@@ -5553,7 +5553,7 @@ function publicCodeFixture(request: (ids: { repositoryId: string }) => { query?:
         values (${A(ctx)}, ${id}, ${r.repoId}, ${branch}, ${'a'.repeat(64)}, 'checked', 'rewrite', ${[hit]}::jsonb, 9, 1, ${at}, ${at})`
       await ctx.world.t.admin`
         insert into public_code_settings (org_id, is_on, rules, service_address, service_agreed_at, changed_at) values (${A(ctx)}, true, ${{ permissive: 'note', weak: 'note', strong: 'rewrite', unknown: 'note' }}::jsonb, ${`https://${host}`}, ${at}, ${at})
-        on conflict (org_id) do update set service_address = excluded.service_address`
+        on conflict (org_id) do update set service_address = excluded.service_address, service_agreed_at = excluded.service_agreed_at`
       // No `mixed`: a route here takes no id of A in its place. The filter `repositoryId` finds nothing at B (routes.integration.ts)
       return { input: { params: { orgId: A(ctx) }, ...request({ repositoryId: r.repoId }) }, ids: [r.id, r.repoId, r.login, r.fullName, id, branch, path, project, host] }
     },

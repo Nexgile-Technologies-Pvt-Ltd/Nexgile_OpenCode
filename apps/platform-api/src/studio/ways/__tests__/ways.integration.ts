@@ -6,6 +6,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { JudgeResult } from '@nexgile/agent-spec/judges'
+import { STUDIO_PROMOTION_ROUTES, STUDIO_WAY_ROUTES } from '@nexgile/platform-client'
 import { addMember, uniqueEmail, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { refused } from '../../promotions/__tests__/promotions-world.ts'
 import { closePackageReading } from '../../reading/index.ts'
@@ -374,4 +375,32 @@ test('a person whose account is gone stands in no way any more, and the step sti
   const again = s.again(now!)
   await s.good(s.put(now!, { steps: again.map((one, at) => (at === 2 ? { ...one, needs: { ...one.needs, people: [ada.userId] } } : one)) }))
   expect(await s.good(s.p.step(test, promotion.id, 'answer', ada, { said: 'yes', note: '', target: 1 }))).toMatchObject({ state: 'done' })
+})
+
+test('with the switch off nobody reaches any of it, and a project works as before', async () => {
+  const { flags } = s.r.m.w.deps
+  const id = await s.r.m.project()
+  await s.r.m.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('studio.gaps.lib', ${{ enabled: false }}::jsonb, now(), 'test')`
+  await flags.refresh()
+  try {
+    const way = { name: 'While it is off', isDefault: false, steps: three() }
+    const bodies: Record<string, Record<string, unknown>> = {
+      'studio.promotions.look': { into: id }, 'studio.promotions.compare': { into: id }, 'studio.promotions.files': { into: id, paths: ['agents/clerk.yaml'] },
+      'studio.promotions.bring': { into: id, way: 'direct', version: 1, target: 1 }, 'studio.promotions.answer': { said: 'no', note: 'Off' }, 'studio.promotions.renew': { version: 1, target: 1 },
+      'studio.promotions.undo': { target: 1 }, 'studio.promotions.merge': { head: 'a'.repeat(40), way: 'merge' }, 'studio.ways.create': way, 'studio.ways.change': way,
+      'studio.ways.choose': { choice: 'none' }, 'studio.ways.addValue': { file: 'agent-package.yaml', path: ['name'] }, 'studio.ways.putValue': { branch: id, version: 1, value: 'other' },
+    }
+    const routes = Object.entries({ ...STUDIO_PROMOTION_ROUTES, ...STUDIO_WAY_ROUTES })
+    expect(routes.length).toBeGreaterThan(20)
+    for (const [name, { method, path }] of routes) {
+      const rest = `${path.replace('/api/v1/orgs/:orgId/studio', '').replace(':projectId', id).replace(/:\w+/g, Bun.randomUUIDv7())}${/^studio\.ways\.(change|delete)$/.test(name) ? '?version=1' : ''}`
+      expect([name, refused(await s.call(olivia, method, rest, bodies[name]), 403, 'feature_disabled')]).toEqual([name, { flag: 'studio.gaps.lib' }])
+    }
+    const { version } = await s.r.m.w.call(eddie, 'GET', `/api/v1/orgs/${s.r.m.c.orgA.id}/studio/projects/${id}`).then(({ body }) => body)
+    expect((await s.call(eddie, 'POST', `/projects/${id}/versions`, { base: version, files: [doc('off')], deleted: [] })).status).toBe(200)
+  } finally {
+    await s.r.m.w.t.admin`delete from feature_flags where key = 'studio.gaps.lib'`
+    await flags.refresh()
+  }
+  expect((await s.call(olivia, 'GET', '/ways')).status).toBe(200)
 })

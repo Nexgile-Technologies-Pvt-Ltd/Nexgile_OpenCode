@@ -113,6 +113,22 @@ for (const name of TALKING.filter((one) => !only || one === only)) {
       expect(x.inGit(folder)).toEqual(await x.p.files(main))
     })
 
+    test('waits while a check never ends: the page says so, nothing else happens, and a person takes it back', async () => {
+      const { main, form } = await x.start(FILES)
+      await x.p.save(form, [file('documents/new.md', letter('New'))], x.eddie)
+      const asked = await x.request(form, main)
+      await x.host.driver.build(asked.request!.number!, 'running')
+      for (let hour = 0; hour < 3; hour++) {
+        x.g.w.clock.now += 3_600_000
+        await x.minute()
+      }
+      expect((await x.p.atHost(main, asked.id)).checks.map(({ state }) => state)).toContain('pending')
+      expect(await x.read(main, asked)).toMatchObject({ state: 'open', request: { number: asked.request!.number, problem: null } })
+      expect([await x.p.newest(main), (await x.p.get(main, asked.id)).may.withdraw]).toEqual([1, true])
+      expect((await x.p.step(main, asked.id, 'withdraw', x.eddie)).status).toBe(200)
+      expect((await x.read(main, asked)).state).toBe('withdrawn')
+    })
+
     test('is merged at the host as one commit, and Studio sees it within a minute', async () => {
       const { main, form, folder } = await x.start(FILES)
       await x.p.save(form, [file(FLOW, flow('Read the letter', 'Pay it'))])
@@ -310,10 +326,10 @@ for (const name of TALKING.filter((one) => !only || one === only)) {
       await x.minute()
       expect([await x.p.newest(main), (await x.g.connection(main)).problem]).toMatchObject([1, { code: 'protected_here' }])
       expect(await x.read(main, two)).toMatchObject({ state: 'open', request: { at: 'merged' } })
-      // until a second person has said yes: Adam wrote something of the test, so his yes counts for the protection of the branch alone
-      expect((await x.p.step(main, two.id, 'answer', x.adam, { said: 'yes', target: 1 })).status).toBe(200)
+      // until a second person has said yes: Adam wrote something of the test, so his yes would not bring it on, and is not taken
+      expect(refused(await x.p.step(main, two.id, 'answer', x.adam, { said: 'yes', target: 1 }), 409, 'conflict').reason).toBe('not_yours')
       await x.minute()
-      expect(await x.p.get(main, two.id)).toMatchObject({ promotion: { state: 'open', target: { version: null } }, needs: { yes: { because: ['second'] } } })
+      expect(await x.p.get(main, two.id)).toMatchObject({ promotion: { state: 'open', target: { version: null }, answers: [] }, needs: { yes: { because: ['protected', 'second'] } } })
       expect((await x.p.step(main, two.id, 'answer', x.olivia, { said: 'yes', target: 1 })).status).toBe(200)
       await x.minute()
       const live = await x.read(main, two)
