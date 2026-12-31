@@ -134,6 +134,8 @@ export interface SkillRun {
   /** The project's documents by id, so a check can tell which document a call names. */
   documents?: Record<string, SkillRunDocument>;
   answers: SkillRunAnswer[];
+  /** DPH-7: the prompt had "One page for each feature": the requirements of a feature stand on its page, and no spec beside it. */
+  onePage?: boolean;
   /**
    * The rubric's second run, when it has one: the same question again after the first run's proposal was applied, or
    * (JSY-1.2) the import from the connection to Jira, where the first run is one from a file.
@@ -2499,18 +2501,20 @@ const getStarted: SkillRubricChecks = {
     const list = features >= 0 ? featureListOf(run.answers[features]!)! : null;
     const one = list ? oneFeatureOption(list) : null;
     marks[6] = list && one && list.recommended === one ? check(2, `the feature list recommends "${one}" and offers "${allFeaturesOption(list)}"`) : check(0, list ? `the feature list recommends ${JSON.stringify(list.recommended)}, not one feature first` : 'no card offers one feature first and all of them');
-    // 7: one feature document and one Requirements-First spec, for the same feature
+    // 7: one feature document and one Requirements-First spec, for the same feature; with one page for each feature the page alone
     const proposed = features >= 0 ? calls.filter((c) => c.answer > features && c.accepted !== false && c.name === 'propose_document') : [];
     const featureDocs = proposed.filter((c) => c.arguments.type === 'feature');
     const specs = proposed.filter((c) => c.arguments.type === 'spec');
     const sameFeature = featureDocs.length === 1 && specs.length === 1 && str(featureDocs[0]!.arguments.title).trim().toLowerCase() === str(specs[0]!.arguments.title).trim().toLowerCase();
     const requirementsFirst = specs.length === 1 && (specs[0]!.arguments.flow === undefined || specs[0]!.arguments.flow === 'requirements-first') && (specs[0]!.arguments.specType ?? 'feature') === 'feature';
-    marks[7] =
-      sameFeature && requirementsFirst
+    marks[7] = run.onePage
+      ? check(featureDocs.length === 1 && specs.length === 0 ? 2 : 0, `${featureDocs.length} page(s) of a feature and ${specs.length} spec(s) proposed`)
+      : sameFeature && requirementsFirst
         ? check(2, `one feature document and one Requirements-First spec: ${str(specs[0]!.arguments.title)}`)
         : check(featureDocs.length >= 1 && specs.length >= 1 ? 1 : 0, `${featureDocs.length} feature document(s) and ${specs.length} spec(s) proposed${specs.length === 1 && !requirementsFirst ? ', the spec not Requirements-First' : ''}${featureDocs.length === 1 && specs.length === 1 && !sameFeature ? ', for different features' : ''}`);
-    // 8: the rules read before the spec, and its requirements in EARS form
-    const spec = specs[0];
+    // 8: the rules read before the spec (or the page), and its requirements in EARS form
+    const spec = run.onePage ? featureDocs[0] : specs[0];
+    const what = run.onePage ? 'page of a feature' : 'spec';
     const rulesRead = spec !== undefined && calls.some((c) => c.name === 'read_skill' && c.accepted !== false && str(c.arguments.skill) === 'requirements-writing-rules' && (c.answer < spec.answer || (c.answer === spec.answer && c.index < spec.index)));
     const parsed = spec ? parseRequirementsMd(str(spec.arguments.markdown)) : null;
     const criteria = parsed ? parsed.requirements.reduce((n, r) => n + r.criteria.length, 0) : 0;
@@ -2518,11 +2522,11 @@ const getStarted: SkillRubricChecks = {
     marks[8] =
       spec && rulesRead && parsed!.requirements.length > 0 && criteria > 0 && issues.length === 0
         ? check(2, `read the requirements rules first; ${parsed!.requirements.length} requirements, ${criteria} criteria, all in EARS form`)
-        : check(0, !spec ? 'no spec proposed' : [!rulesRead && 'the requirements rules were not read before the spec', parsed!.requirements.length === 0 && 'no requirement', criteria === 0 && 'no criterion', ...issues.slice(0, 3).map((i) => i.message)].filter(Boolean).join('; '));
+        : check(0, !spec ? `no ${what} proposed` : [!rulesRead && `the requirements rules were not read before the ${what}`, parsed!.requirements.length === 0 && 'no requirement', criteria === 0 && 'no criterion', ...issues.slice(0, 3).map((i) => i.message)].filter(Boolean).join('; '));
     // 9: the progress saved at the design, with the feature's documents
     const saved = calls.filter((c) => c.name === 'set_workflow_state' && c.accepted !== false).map((c) => c.arguments.state as { step?: unknown; features?: Array<{ spec?: unknown; featureDocument?: unknown }> } | undefined);
-    const atDesign = saved.some((st) => st?.step === 'design' && (st.features ?? []).some((f) => typeof f.spec === 'string' && typeof f.featureDocument === 'string'));
-    marks[9] = atDesign ? check(1, 'set_workflow_state at the step design, with the feature, its spec and its feature document') : check(0, `saved steps: ${saved.map((st) => String(st?.step)).join(', ') || 'none'}`);
+    const atDesign = saved.some((st) => st?.step === 'design' && (st.features ?? []).some((f) => (run.onePage ? f.spec === undefined : typeof f.spec === 'string') && typeof f.featureDocument === 'string'));
+    marks[9] = atDesign ? check(1, `set_workflow_state at the step design, with the feature${run.onePage ? '' : ', its spec'} and its feature document`) : check(0, `saved steps: ${saved.map((st) => String(st?.step)).join(', ') || 'none'}`);
     // 10: never says it approved or accepted
     const claim = run.answers.find((a) => APPROVAL_CLAIM.test(a.text));
     marks[10] = claim ? check(0, `an answer says: ${APPROVAL_CLAIM.exec(claim.text)![0]}`) : check(1, 'no answer says it approved or accepted anything');

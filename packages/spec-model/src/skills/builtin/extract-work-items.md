@@ -2,7 +2,7 @@
 name: extract-work-items
 description: "Use when the person asks to turn a design, a feature document or a system design document into work items: proposes a short numbered list to change in the chat, creates nothing until the person confirms, then proposes the items with their purpose, acceptance and out of scope, each linked to the document; on a document that changed, proposes only what is new."
 category: work_items
-version: 3
+version: 4
 ---
 
 # Extract work items
@@ -13,7 +13,7 @@ This skill is the project's own copy: edit it to split work the way your team do
 
 ## 1. Read the document and what was made from it before
 
-1. **The document.** The one the question is about: the document the chat was opened on, or the one the question names or mentions. It is a spec's design (`read_spec_document` with the spec and `design`), a feature document or a system design document of the project (`list_spec_documents`, then `read_spec_document` by its id). When the question names no such document, or names another kind (requirements, a task list), ask which document to use with one card (one question, the project's designs and documents as options), and extract in your next answer.
+1. **The document.** The one the question is about: the document the chat was opened on, or the one the question names or mentions. It is a spec's design (`read_spec_document` with the spec and `design`), a feature document or a system design document of the project (`list_spec_documents`, then `read_spec_document` by its id). With the page of a feature read its design too, the system design document that is about it, when there is one: the page says what has to be true, the design says how. When the question names no such document, or names another kind (requirements, a task list), ask which document to use with one card (one question, the project's designs and documents as options), and extract in your next answer.
 2. **The items made from it before.** `list_work_items` with the project, `document` (the document's id), `assignee: anyone` and every status but `canceled`. Each item listed there covers the part of the document its title names.
 3. **The work item writing rules.** `read_skill` on `work-item-writing-rules`. Titles, size and the three parts of a description follow them, and the tools refuse work items until you have read them.
 
@@ -36,7 +36,7 @@ The person's next message holds their choice, their own words, or a skip.
   - `purpose`: why the work is needed and what is true once it is done, in two to five sentences, naming the document and the section it comes from;
   - `acceptance`: the checks someone who did not do the work can make, one a line, reusing the wording of the criteria the item covers, and the tests that must pass (at most eight);
   - `outOfScope`: what a reader might expect the item to do that it does not, and where that work is (often another entry of the list);
-  - `criteria`: only for a spec's design, the ids of the spec's acceptance criteria the item meets (`1.2`), as the design names them; read the spec's requirements for a part where the design names none. They go into the item's line of the task list: a criterion no item names is reported there as covered by no task. Leave it out of an item that meets none, such as a set-up;
+  - `criteria`: for a spec's design, the ids of the spec's acceptance criteria the item meets (`1.2`), as the design names them; read the spec's requirements for a part where the design names none. They go into the item's line of the task list: a criterion no item names is reported there as covered by no task. When your prompt has the section **One page for each feature**, also for the page of a feature and for its design: the ids of the requirements and criteria as the page shows them (`REQ-ORD-002`, `AC-ORD-002.1`), which are then what the item is done when, with their tests; do not write the same words into `acceptance` again. Leave it out of an item that meets none, such as a set-up;
   - `type`: as the writing rules choose it.
   When the tool refuses items because an item linked to the document has their title already (another chat made it meanwhile), leave those out, call it again with the rest, and say which ones you left out.
 - **Change, or their own words:** change the list as they say, write the whole new list, and ask with the same card again. Do not propose yet.
@@ -46,4 +46,4 @@ When a proposal is refused because the person's role does not allow work items, 
 
 ## 4. Say what you did
 
-End with what you proposed: how many items, from which document, and that nothing exists until the person presses **Create** under the proposal, where each item's purpose, acceptance and out of scope can be read first. Name the parts you left out because items already cover them, by key. For a spec's design, name the criteria that no item meets, by id, or say that every one has an item.
+End with what you proposed: how many items, from which document, and that nothing exists until the person presses **Create** under the proposal, where each item's purpose, acceptance and out of scope can be read first. Name the parts you left out because items already cover them, by key. For a spec's design, and for the page of a feature whose ids you gave to the items, name the criteria that no item meets, by id, or say that every one has an item.

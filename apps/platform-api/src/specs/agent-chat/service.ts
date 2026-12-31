@@ -159,7 +159,7 @@ import {
   type ProposalServices,
   type TargetProposal,
 } from './proposals.ts'
-import { criteriaNow, refuseGoneCriteria, rewordedSince } from './drafted-from.ts'
+import { criteriaNow, featureCriteriaNow, refuseGoneCriteria, rewordedSince } from './drafted-from.ts'
 import { agreedChange, notChangeable } from './new-change.ts'
 import { STARTER_FLAGS } from '../starter-templates.ts'
 import { checkedAnswers } from './questions.ts'
@@ -1621,6 +1621,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           // WI-1: items extracted from a document are linked to it, and one whose title an item linked to it has by
           // now (made from another tab or chat since the proposal) is left out and named
           let linked: Map<string, string> | null = null
+          // DPH-7: the feature whose page, or whose design, they come from
+          let featureId: string | null = null
           if (proposal.source) {
             const found = await extractSourceOf(tx, person.userId, chat.projectId, proposal.source.documentId)
             if (typeof found === 'string') {
@@ -1628,6 +1630,7 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             }
             await lockExtraction(tx, found.id)
             linked = await linkedTitles(tx, chat.projectId, found.id)
+            if (!proposal.specId && (fullDepth(env, tx.orgId, person.userId) || proposal.items.some((item) => item.criteria?.length))) featureId = found.featureId
           }
           // GRN-1.3: the proposal's phase by its name (one renamed or deleted since is looked up by the name again), or a
           // new phase of that name, made with the first item Create makes (none made: no phase either)
@@ -1653,7 +1656,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           const fromPlan = proposal.specId ? await planMadeTitles(tx, proposal.specId) : new Map<string, string>()
           const isScopeOn = env.flagEnabled(SCOPE_FLAG, { orgId: tx.orgId, userId: person.userId })
           // the criteria that the items are for, as the spec has them by now
-          const criteria = proposal.specId ? await criteriaNow(tx, proposal.specId) : new Map<string, string>()
+          const ofPage = featureId !== null && proposal.items.some((item) => item.criteria?.length)
+          const criteria = proposal.specId ? await criteriaNow(tx, proposal.specId) : ofPage ? await featureCriteriaNow(tx, featureId!, new Date(env.now())) : new Map<string, string>()
           refuseGoneCriteria(criteria, proposal)
           const usedCriteria = new Set<string>()
           const made: Array<{ id: string; key: string }> = []
@@ -1680,8 +1684,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
               {
                 title: item.title,
                 ...(proposal.specId ? { specId: proposal.specId } : {}),
-                // the line of tasks.md names them, so the plan's check counts them as covered
-                ...(proposal.specId && item.criteria?.length ? { requirementIds: item.criteria } : {}),
+                // the line of tasks.md names them, so the plan's check counts them as covered; those of a page are what the item is done when
+                ...((proposal.specId || ofPage) && item.criteria?.length ? { requirementIds: item.criteria } : {}),
                 ...(item.type ? { type: item.type } : {}),
                 ...(item.status ? { status: item.status } : {}),
                 ...(item.status === 'blocked' && item.blockedReason ? { blockedReason: item.blockedReason } : {}),
@@ -1693,6 +1697,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             )
             if (proposal.source && linked) {
               await addContext(tx, input.workItems, { audit: env.audit }, changer, row.id, { kind: 'document', targetId: proposal.source.documentId }, { knowledgeEnabled: false })
+              // the work on a feature is found from its page, also when it was made from its design
+              if (featureId !== null && featureId !== proposal.source.documentId) await addContext(tx, input.workItems, { audit: env.audit }, changer, row.id, { kind: 'document', targetId: featureId }, { knowledgeEnabled: false })
               linked.set(titleKey(item.title), keyOf(row))
             }
             // BRN-6: the ticket it comes from, as a web address of the item (WI-7), added by the person

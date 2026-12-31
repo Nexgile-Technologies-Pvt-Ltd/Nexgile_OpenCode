@@ -761,6 +761,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     scope: DesignScopeSchema.nullable(),
     /** BRN-1.2: a feature document's parent in the feature tree, by name (absent or null: the top). */
     parent: z.string().max(64).nullable().optional(),
+    /** DPH-7: a spec only: the feature of the project that it changes. The spec stands under that feature's page. */
+    feature: z.strictObject({ id: Id, name: z.string().max(64), title: z.string().max(300) }).optional(),
     /**
      * DOC-7: the folders of the specification it goes into, from the top (`['Shop', 'Checkout']`). **Create** makes those that are not
      * there, as a structure does. Absent: in no folder. A spec, a product, steering or system design document only.

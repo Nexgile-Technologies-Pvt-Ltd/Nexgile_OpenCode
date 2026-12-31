@@ -52,6 +52,7 @@ export function contentsHandlers(deps: AppDeps): Handlers<R> {
             enabled,
             mayEdit: enabled && !areas && allowed.includes('document.edit'),
             partial: areas === true,
+            onePage: fullDepthOn(deps.flags, orgId, userId),
             flags: {
               userId,
               deputies: deputiesNow(deps, orgId),

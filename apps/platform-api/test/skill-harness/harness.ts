@@ -100,6 +100,7 @@ import {
   type AgentChatPromptRuleSkill,
   type AgentChatTurnMessage,
   agentChatLanguageLines,
+  agentChatOnePageLines,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { manyUnknownTypes } from '@nexgile/shared/codebase-index'
 import { switchedOff } from '@nexgile/shared/codebase-index/test-code'
@@ -267,6 +268,8 @@ export interface SkillChatSwitches {
   testCases: boolean
   /** WI-2: `specs.agent_work_item_changes`, `propose_work_item_changes`. */
   itemChanges: boolean
+  /** DPH-7: `specs.full_depth`: a feature has one page, and no spec is proposed beside a draft; off when it is not said. */
+  fullDepth?: boolean
   /** UX-1: `specs.agent_wireframes`, `propose_wireframe` (UX-3: and `read_wireframe`, which answers `feature_disabled`). */
   wireframes?: boolean
   /** KNW-5: `specs.drawings`, `propose_drawing` and `read_drawing`, which answer `feature_disabled`. */
@@ -1282,6 +1285,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       document: contextDocument?.markdown ? writingLanguageOf({ kind: contextDocument.kind, markdown: contextDocument.markdown }, [], fixture.language) : null,
     })
     // HLP-2: how a new change is answered, from the project's copy of Get started (turns.ts)
+    // DPH-7: of a fixture nothing is built that no spec was finished for, so each live feature is a draft (turns.ts)
+    const features = docs().filter((d) => d.kind === 'feature' && !d.retired)
+    const onePageLines = switches.fullDepth && switches.tools && switches.writes ? agentChatOnePageLines({ features: features.length, drafts: features.map((d) => ({ id: d.id, title: d.title })), testCases: switches.testCases }) : []
     const taskLines = person.newChange ? changeLines(fixture.skills.find((s) => s.skillSource === 'builtin/get-started')?.markdown ?? null, { agreed: person.newChange === 'draft', canAsk: switches.tools && switches.questions }) : []
     const prompts = area?.prompts ?? agentChatTurnPrompts({
       base: {
@@ -1340,8 +1346,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       questionSets: switches.tools && switches.questionSets !== false,
       openPoints: switches.tools && switches.points !== false,
       messages: conversation(),
-      skill: (withTools) => [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...(withTools ? taskLines : [])],
-      followUpSkill: [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, true).lines, ...taskLines],
+      skill: (withTools) => [...languageLines, ...(withTools ? onePageLines : []), ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...(withTools ? taskLines : [])],
+      followUpSkill: [...languageLines, ...onePageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, true).lines, ...taskLines],
       references: (withTools, budget) =>
         agentChatReferenceLines(
           person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, text: a.text, ...ticketExportField(a.text) } })),
@@ -2255,6 +2261,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             const slug = slugifySpecName(title)
             if (!SPEC_NAME_REGEX.test(slug)) throw new Refusal('invalid_input', 'title: a spec needs a title with letters or digits.')
             if (docs().some((d) => d.spec?.slug === slug)) throw new Refusal('invalid_input', `title: the project has a spec named "${slug}". Choose another title.`)
+            // DPH-7 (specs/one-page/agent.ts)
+            const page = switches.fullDepth ? [...docs().filter((d) => d.kind === 'feature').map((d) => d.title), ...turns.flatMap((t) => t.proposals.flatMap((p) => (p.tool === 'propose_document' && p.input.type === 'feature' ? [String(p.input.title)] : [])))].find((t) => titleKey(t) === titleKey(title)) : undefined
+            if (page) throw new Refusal('invalid_input', `title: "${page}" is the page of a feature, and a feature has one page.`)
+            if (input.parent !== undefined) {
+              if (!switches.fullDepth) throw new Refusal('invalid_input', 'parent: only a feature document goes under another feature.')
+              const changed = docs().find((d) => d.kind === 'feature' && d.name === input.parent)
+              if (!changed) throw new Refusal('invalid_input', `parent: the project has no feature named "${String(input.parent)}".`)
+            }
           } else {
             const docName = str('name') ?? docNameOf(title)
             if (!docName) throw new Refusal('invalid_input', 'name: give the file name (lower-case letters, digits and dashes): the title has none to make it from.')

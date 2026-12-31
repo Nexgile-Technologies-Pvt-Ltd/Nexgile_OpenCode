@@ -1,6 +1,6 @@
 /** PGE-4: how a row of the tree beside a document looks: the symbol of its kind, the number of a requirement, and what is open on it. */
 import type { TFunction } from 'i18next'
-import { BookOpen, Compass, Ellipsis, FileText, Folder, FolderOpen, Layers3, Network, type LucideIcon } from 'lucide-react'
+import { BookOpen, Compass, Ellipsis, FilePen, FileText, Folder, FolderOpen, Layers3, Network, type LucideIcon } from 'lucide-react'
 import { formatNumber } from '../../format'
 import { CountChip } from '../components/CountChip'
 import { DepthMark } from '../components/DepthMark'
@@ -14,6 +14,8 @@ const DOCUMENT_ICONS: Record<'product' | 'steering' | 'system_design', LucideIco
 function iconOf(node: TreeNode, isExpanded: boolean): LucideIcon | null {
   if (node.kind === 'folder') return isExpanded ? FolderOpen : Folder
   if (node.kind === 'features') return Layers3
+  if (node.kind === 'changes') return FilePen
+  if (node.kind === 'feature' && node.isGroup) return isExpanded ? FolderOpen : Folder
   if (node.kind === 'item') return node.item.document ? DOCUMENT_ICONS[node.item.document.kind] : FileText
   if (node.kind === 'feature') return FileText
   return node.kind === 'more' ? Ellipsis : null

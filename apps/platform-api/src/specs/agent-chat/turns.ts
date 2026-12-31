@@ -57,6 +57,7 @@ import {
   agentChatTaskLines,
   buildAgentChatHelperInstructions,
   agentChatFeatureTemplateLines,
+  agentChatOnePageLines,
   agentChatHeldTextLines,
   agentChatProposalStateLines,
   agentChatContextLines,
@@ -155,6 +156,7 @@ import { fitText } from '../fit-text.ts'
 import { decidedSince, leftOutOf } from '../restricted/held.ts'
 import { FULL_DEPTH_FLAG, fullDepthOf } from '../full-depth.ts'
 import { withCases } from '../requirement-cases/agent.ts'
+import { onePageFacts } from '../one-page/agent.ts'
 import { featureTemplateOf, projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
 import { isAboutNewChange, newChangeLines } from './new-change.ts'
@@ -775,7 +777,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const { language } = standard
       // DPH-2: said again before each question, as somebody may have changed the template since the last one
       const featureLines = writes && fullDepthOn ? agentChatFeatureTemplateLines(featureTemplateLines((await featureTemplateOf(tx, project.id)).markdown)) : []
-      const standardLines = writes ? [...agentChatStandardLines(standard), ...featureLines] : []
+      // DPH-7: where what a feature does is written; a role on a part, and a guest, make no documents
+      const onePage = writes && fullDepthOn && !narrow ? agentChatOnePageLines({ ...(await onePageFacts(tx, project.id)), testCases }) : []
+      const standardLines = writes ? [...agentChatStandardLines(standard), ...onePage, ...featureLines] : []
       const inLanguage = (withTools: boolean) => ({ project: language, document: about, featureTemplate: withTools && featureLines.length > 0 })
       const about = context?.kind === 'document' && context.document.markdown ? writingLanguageOf({ kind: context.document.kind, markdown: context.document.markdown }, [], language) : null
       const index = foldersOn && mayRead ? await agentIndex(tx, project.id, areas === true) : null

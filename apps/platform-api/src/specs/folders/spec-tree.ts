@@ -97,6 +97,8 @@ export interface TreeReader {
   enabled: boolean
   mayEdit: boolean
   partial: boolean
+  /** DPH-7: a feature is the one page of its name, and its changes stand below it. */
+  onePage: boolean
   /** Null: nothing is counted for them. */
   flags: FlagReader
   /** `specs.full_depth` is on for them: how complete each page is. */
@@ -140,24 +142,31 @@ export async function specTree(env: TreeEnv, projectId: string, reader: TreeRead
   }
   const ofSpec = Map.groupBy(rows.documents, (d) => d.specId)
   const features = arrangeFeatures(rows.documents.flatMap((d) => (d.kind === 'feature' ? [{ ...d, updatedAt: new Date(d.updatedAt) }] : [])))
+  const shown = new Set(features.map((f) => f.id))
   return {
     enabled: reader.enabled,
     mayEdit: reader.mayEdit,
     partial: reader.partial,
     counted: counted !== null,
     tree: contentsOf(rows, reader.partial),
-    specs: rows.specs.map((spec) => ({
-      id: spec.id,
-      slug: spec.slug,
-      title: spec.title,
-      type: spec.type,
-      openFlags: flags.ofSpec(spec.id),
-      documents: (ofSpec.get(spec.id) ?? []).map((d) => ({ id: d.id, kind: d.kind, agreed: agreedOn(spec, d.kind), ...partsJson(d.id) })),
-    })),
+    specs: rows.specs.map((spec) => {
+      // one that the reader does not see is not told
+      const featureIds = reader.onePage ? spec.featureIds.filter((id) => shown.has(id)) : []
+      return {
+        id: spec.id,
+        slug: spec.slug,
+        title: spec.title,
+        type: spec.type,
+        openFlags: flags.ofSpec(spec.id),
+        documents: (ofSpec.get(spec.id) ?? []).map((d) => ({ id: d.id, kind: d.kind, agreed: agreedOn(spec, d.kind), ...partsJson(d.id) })),
+        ...(featureIds.length > 0 ? { featureIds } : {}),
+      }
+    }),
     documents: (ofSpec.get(null) ?? []).flatMap((d) =>
       d.kind === 'product' || d.kind === 'steering' || d.kind === 'system_design' ? [{ id: d.id, kind: d.kind, name: d.name, title: d.title, ...(d.featureId ? { featureId: d.featureId } : {}), ...partsJson(d.id) }] : [],
     ),
     features: features.map((f) => ({ id: f.id, name: f.name, title: f.title, parentId: f.treeParentId, position: f.position ?? '', ...partsJson(f.id) })),
+    ...(reader.onePage ? { onePage: true as const } : {}),
   }
 }
 

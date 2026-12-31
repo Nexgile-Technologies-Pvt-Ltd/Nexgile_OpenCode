@@ -6,11 +6,10 @@
  * first (`catchUpDocumentFacts`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { FEATURE_NUMBERS_LIMITS, type FeatureNumbers, type FeaturesNumbers, type FeatureWorkState, type PageDepth, type ProjectDepth } from '@nexgile/platform-client'
-import { specFinished, type FinishItemStatus } from '@nexgile/spec-model/features'
+import { FEATURE_NUMBERS_LIMITS, type FeatureNumbers, type FeaturesNumbers, type PageDepth, type ProjectDepth } from '@nexgile/platform-client'
 import { addDepths, depthOf, depthState, treeDepths, type CaseCounts } from '@nexgile/spec-model/page-depth'
 import { allFindings, openFindingCounts } from '../comment-kinds.ts'
-import { linkedSpecs, type LinkedSpecRow } from '../feature-tree.ts'
+import { changesOfFeatures, workOf } from '../one-page/work.ts'
 import { casesFor } from '../requirement-cases/list.ts'
 import { ownerOf } from '../source-changes/rows.ts'
 
@@ -31,16 +30,6 @@ interface CodeRow {
   documentId: string
   paths: string[]
   count: number
-}
-
-const BEGUN: ReadonlySet<FinishItemStatus> = new Set<FinishItemStatus>(['in_progress', 'in_review', 'done'])
-
-/** How far the work on a feature is, from its changes and whether code is named for it. Pure. */
-export function workOf(changes: ReadonlyArray<Pick<LinkedSpecRow, 'workflow' | 'statuses'>>, hasCode: boolean): { work: FeatureWorkState; isBuilt: boolean } {
-  const open = changes.filter((c) => !specFinished(c.workflow, c.statuses.map((status) => ({ status }))))
-  const isBuilt = hasCode || open.length < changes.length
-  if (open.some((c) => c.statuses.some((status) => BEGUN.has(status)))) return { work: 'doing', isBuilt }
-  return { work: open.length > 0 ? 'planned' : isBuilt ? 'built' : 'not_built', isBuilt }
 }
 
 const liveFeature = (tx: OrgTx, projectId: string) =>
@@ -120,7 +109,7 @@ export async function featureNumbers(tx: OrgTx, projectId: string, reader: { use
     where ${liveFeature(tx, projectId)} order by d.id`
   const live = new Set(rows.map((r) => r.id))
   const flags = new Map((await openFindingCounts(tx, projectId)).documents.map((d) => [d.documentId, allFindings(d.counts)]))
-  const changes = Map.groupBy(await linkedSpecs(tx, projectId), (s) => s.documentId)
+  const changes = await changesOfFeatures(tx, projectId)
   const code = await codeOf(tx, projectId)
   const tested = reader.tests ? await testedFeatures(tx, projectId) : null
   const items = rows.map((r): FeatureNumbers => {

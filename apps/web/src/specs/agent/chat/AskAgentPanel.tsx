@@ -785,6 +785,11 @@ function ProposalCard({
           {t(proposal.phase.id ? 'specs.agent.chat.proposal.phase' : 'specs.agent.chat.proposal.newPhase', { name: proposal.phase.name })}
         </p>
       )}
+      {proposal.kind === 'document' && proposal.feature && !proposal.change && (
+        <p className="break-words text-label-sm text-foreground/70" data-proposal-feature={proposal.feature.id}>
+          {t('specs.agent.chat.proposal.changesFeature', { feature: proposal.feature.title })}
+        </p>
+      )}
       {proposal.kind === 'document' && proposal.folder && !proposal.change && (
         <p className="break-words text-label-sm text-foreground/70" data-proposal-folder="">
           {t('specs.agent.chat.proposal.inFolder', { path: proposal.folder.join(' / ') })}

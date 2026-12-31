@@ -748,7 +748,7 @@ project Editor, Admin or Owner can create these test cases", and the route answe
     it has now. So does the deletion of a work item that changed since, because an item is deleted for good, and of a
     comment that says something else.
   - Test cases, work items and API contracts that are for a requirement which left the spec are not made: "Requirement
-    2.2 is no longer in the spec, so nothing was created. Ask the agent to draft it again."
+    2.2 is not there any more, so nothing was created. Ask the agent to draft it again."
   - When a requirement was only worded anew, they are made, and the card says for which: "Requirement 2.2 says something
     else than when the agent drafted this, so check that it still fits." The page of such
     a test case says that its requirement has other words.

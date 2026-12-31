@@ -1341,6 +1341,37 @@ export function agentChatStandardLines(standard: RequirementsStandard & { source
 /** DPH-2: what a new feature page starts with, while `specs.full_depth` is on (`lines`: `featureTemplateLines`; none for a template without sections). */
 export const agentChatFeatureTemplateLines = (lines: readonly string[]): string[] => (lines.length === 0 ? [] : ['## What the page of a new feature starts with', '', ...lines, '']);
 
+/** Drafts that the prompt names; the agent finds the others with `list_spec_documents`. */
+const DRAFTS_NAMED = 40;
+
+/**
+ * DPH-7: that a feature has one page, while `specs.full_depth` is on. They go before what a skill says, so that a project's own copy of an
+ * older skill writes no second page either. `drafts`: the features of which nothing is built yet, of `features` in all.
+ */
+export function agentChatOnePageLines(input: { features: number; drafts: ReadonlyArray<{ id: string; title: string }>; testCases: boolean }): string[] {
+  const { features, drafts, testCases } = input;
+  const named = drafts.slice(0, DRAFTS_NAMED).map((d) => `"${oneLine(d.title)}" (${d.id})`).join(', ');
+  const more = drafts.length > DRAFTS_NAMED ? `, and ${drafts.length - DRAFTS_NAMED} more` : '';
+  const which =
+    drafts.length === 0
+      ? features === 0
+        ? 'The project has no feature yet, so what you write down of one is a new page.'
+        : 'Every feature of the project is built or approved.'
+      : `Nothing is built yet of ${drafts.length === features && features > 1 ? `any of the ${features} features` : drafts.length === 1 ? 'this feature' : 'these features'}, so what should be otherwise about ${drafts.length === 1 ? 'it' : 'them'} goes straight into the page as a suggestion (suggest_spec_change with its id): ${named}${more}.`;
+  return [
+    '## One page for each feature',
+    '',
+    'The page of a feature (a `feature` document) says what it does. A change (a spec) says what will be different. This goes before what a skill says about where to write.',
+    '',
+    '- Write everything a feature does on its page: each requirement with its user story and its criteria. Propose no spec for a feature of which nothing is built: it would have the same name and say the same a second time.',
+    `- ${which}`,
+    `- What comes next for a feature comes from its page. Its design: propose_document with type "system_design", scope "module" and the feature's name with -design after it as its name (checkout-design). Its work items: propose_work_items with the id of the feature as \`source\` and, in the \`criteria\` of each item, the ids that the page shows (REQ-ORD-002, AC-ORD-002.1).${testCases ? ' Its tests: propose_test_cases with `feature`.' : ''}`,
+    '- What will be different about something that is built or approved is a change: propose a spec whose title says the difference ("Pay later in the basket"), never the title of the feature. Name that feature in `parent`: the change stands below its page.',
+    '- The folders of the specification are for specs and documents without a feature. A feature goes into none: what belongs to a bigger feature goes under it with `parent`. Propose folders only when the person asks for them.',
+    '',
+  ];
+}
+
 /**
  * What of a project the menu shows to somebody who sees less than a member: with a role on a part of it, or as a guest. The guides
  * list what members have, so without this the agent sent a guest to the settings. `guides.test.ts` of the web app holds it to the menu.

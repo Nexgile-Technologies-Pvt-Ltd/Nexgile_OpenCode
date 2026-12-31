@@ -198,6 +198,8 @@ export const TreeSpec = z.strictObject({
   /** What is open on it and on its documents, each thing once, without what is open only on its design: the designs have a tree of their own. */
   openFlags: OpenFlags,
   documents: z.array(TreeSpecDocument),
+  /** DPH-7: the features of the tree that it changes; absent for a spec without one, and everywhere while a feature is not the one page (`onePage`). */
+  featureIds: z.array(Id).optional(),
 })
 export type TreeSpec = z.infer<typeof TreeSpec>
 
@@ -230,6 +232,8 @@ export const SpecTree = z.strictObject({
   documents: z.array(TreeDocument),
   /** Without those that the product no longer has. */
   features: z.array(TreeFeature),
+  /** DPH-7: each name stands in the tree once: the features stand at its top, and a change below the feature that it changes. */
+  onePage: z.literal(true).optional(),
 })
 export type SpecTree = z.infer<typeof SpecTree>
 

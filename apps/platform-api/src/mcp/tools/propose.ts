@@ -114,7 +114,8 @@ import { isNextPiece, pageSoFar, pieceNote, sourcesOfPieces, takeFromEarlier, wi
 import { readMessage } from '../../specs/agent-chat/store.ts'
 import { notePiece, titlesLeft } from '../../specs/agent-chat/written-pages.ts'
 import { fullDepthOn } from '../../specs/full-depth.ts'
-import { criteriaNow, draftedFrom } from '../../specs/agent-chat/drafted-from.ts'
+import { featureChanged, specBesideFeature } from '../../specs/one-page/agent.ts'
+import { criteriaNow, draftedFrom, featureCriteriaNow } from '../../specs/agent-chat/drafted-from.ts'
 import { namedSpecs, nearlySame } from '../../specs/agent-chat/new-change.ts'
 import { codeRunOfChat } from '../../specs/agent-chat/workflow-caps.ts'
 import {
@@ -147,6 +148,7 @@ import { raiseFlags } from '../../specs/flags/raise.ts'
 import { flagsOfProposal, type ProposalFlag, type WithFlags } from '../../specs/flags/stored.ts'
 import { featureTemplateOf } from '../../specs/templates.ts'
 import { pathInProject } from '../../specs/folders/for-agent.ts'
+import { readFolders } from '../../specs/folders/store.ts'
 import { FOLDERS_FLAG } from '../../specs/folders/service.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { linksOfMarkdown } from '../../specs/design-docs/links.ts'
@@ -420,7 +422,7 @@ async function askedDocument(
       throw new McpToolFailure('invalid_input', `markdown: "${p.title}" would have ${next.tooLong} characters with this piece; a page has at most ${AGENT_CHAT_LIMITS.pageMarkdownChars}. Nothing was added. Propose the rest as a page of its own, with a title that says what it holds.`)
     }
     const folder = given.folder ?? p.folder
-    const parent = given.parent ?? p.parent
+    const parent = given.parent ?? p.parent ?? p.feature?.name
     // what the first piece said of the page stays, and what this one says anew goes for it
     input = {
       ...given,
@@ -535,11 +537,18 @@ async function askedDocument(
     return Boolean(place.turn.recovery) || (await codeRunOfChat(tx, { projectId: place.projectId, chatId: place.turn.chatId })) === 'code'
   }
 
+  /** DPH-7: with one page for each feature a project needs no folders, and a change stands under its feature: only a project that has folders is told of them. */
+  async function wantsFolder(tx: OrgTx): Promise<boolean> {
+    if (!fullDepthOn(deps.app.flags, place.org.id, ctx.principal.userId)) return true
+    if (input.parent !== undefined) return false
+    return (await readFolders(tx, place.projectId)).length > 0
+  }
+
   /** DOC-7: the folder of the specification the document goes into, named as the folders that are there are; Create makes the others. */
   async function folderOf(tx: OrgTx): Promise<{ folder?: string[] }> {
     if (!input.folder) {
       // an answer that wrote a whole specification forgot the folders, though its instructions name them: it is told while it can still give them
-      if (!input.change && input.type !== 'note' && input.type !== 'feature' && !place.turn.recovery && ctx.agentTurn && !ctx.agentTurn.areas && deps.app.flags.isEnabled(FOLDERS_FLAG, { orgId: tx.orgId, userId: ctx.principal.userId })) folderSaid = NO_FOLDER_SAID
+      if (!input.change && input.type !== 'note' && input.type !== 'feature' && !place.turn.recovery && ctx.agentTurn && !ctx.agentTurn.areas && deps.app.flags.isEnabled(FOLDERS_FLAG, { orgId: tx.orgId, userId: ctx.principal.userId }) && (await wantsFolder(tx))) folderSaid = NO_FOLDER_SAID
       return {}
     }
     if (input.type === 'note' || input.type === 'feature') {
@@ -577,7 +586,9 @@ async function askedDocument(
     if (input.change) return changeProposal(tx, input.change)
     const base = { kind: 'document' as const, summary: input.summary, title: input.title, markdown: input.markdown, ...(await folderOf(tx)) }
     // BRN-1.2: a feature goes under another feature, by name
-    if (input.parent !== undefined && input.type !== 'feature') throw new McpToolFailure('invalid_input', 'parent: only a feature document goes under another feature.')
+    // DPH-7: and a spec stands under the feature it changes
+    const fullDepth = fullDepthOn(deps.app.flags, place.org.id, ctx.principal.userId)
+    if (input.parent !== undefined && input.type !== 'feature' && !(input.type === 'spec' && fullDepth)) throw new McpToolFailure('invalid_input', 'parent: only a feature document goes under another feature.')
     if (input.type === 'note') {
       const problem = knowledgeNameProblem(input.title)
       if (problem) throw new McpToolFailure('invalid_input', `title: a note's title is its name, which ${problem}.`)
@@ -604,8 +615,14 @@ async function askedDocument(
       // a title without Latin letters ("登录") gets the address spec, spec-2…: the same title is the same spec
       const taken = latin ? ((await getSpecBySlug(tx, place.projectId, slug)) ? slug : null) : await liveSpecSlugWithTitle(tx, place.projectId, input.title)
       if (taken) throw new McpToolFailure('invalid_input', `title: the project has a spec named "${latin ? slug : input.title.trim()}". Choose another title.`)
+      if (fullDepth) {
+        const beside = await specBesideFeature(tx, place.projectId, place.turn.chatId, input.title)
+        if (beside) throw new McpToolFailure('invalid_input', beside)
+      }
       const specType = input.specType ?? 'feature'
-      return { ...base, documentType: 'spec', name: null, specType, flow: specType === 'bugfix' ? null : (input.flow ?? null), scope: null }
+      const changes = input.parent === undefined ? null : await featureChanged(tx, place.projectId, place.turn.chatId, input.parent, specType === 'bugfix')
+      if (changes && 'problem' in changes) throw new McpToolFailure('invalid_input', changes.problem)
+      return { ...base, documentType: 'spec', name: null, specType, flow: specType === 'bugfix' ? null : (input.flow ?? null), scope: null, ...(changes ? { feature: changes.feature } : {}) }
     }
     // a document of the starter set is the one there, whatever it is called here: "Problem and goals" without its name
     // `problem` would stand beside it under a second one
@@ -889,6 +906,7 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
       seen.set(titleKey(item.title), n)
     }
     let source: { documentId: string; title: string } | undefined
+    let page: string | null = null
     if (input.source !== undefined) {
       const found = await extractSourceOf(tx, ctx.principal.userId, place.projectId, input.source.toLowerCase())
       if (found === 'missing') throw notInProject(`The document ${input.source}`)
@@ -897,6 +915,7 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
         if (specId !== null && specId !== found.specId) throw new McpToolFailure('invalid_input', "spec: the source is the design of another spec; its items go in that spec, so leave spec out or name that spec.")
         specId = found.specId
       }
+      if (specId === null && fullDepthOn(deps.app.flags, place.org.id, ctx.principal.userId)) page = found.featureId
       // the duplicate rule: an item linked to the source with the same title is there already
       const linked = await linkedTitles(tx, place.projectId, found.id)
       const taken = items.flatMap((item, n) => {
@@ -926,7 +945,9 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
       }
     }
     // the criteria each item meets, of the spec it goes in (the source's own, when the call names no spec)
-    const criteria = await itemCriteria(tx, specId === null ? null : await findSpec(tx, place.projectId, specId), input.items.map((i) => i.criteria), (n) => `items[${n}].criteria`, scopeOn(deps.app.flags, place.org.id, ctx.principal.userId))
+    // of the feature's page, for items made from it or from its design
+    const pageTexts = page !== null && input.items.some((i) => i.criteria?.length) ? await featureCriteriaNow(tx, page, new Date(deps.app.now())) : null
+    const criteria = await itemCriteria(tx, specId === null ? null : await findSpec(tx, place.projectId, specId), input.items.map((i) => i.criteria), (n) => `items[${n}].criteria`, scopeOn(deps.app.flags, place.org.id, ctx.principal.userId), pageTexts)
     // GRN-1.3: an existing phase by its name, or a new one Create makes
     const phase = input.phase === undefined ? undefined : ((await phaseNamed(tx, place.projectId, input.phase)) ?? { id: null, name: input.phase })
     await requireRulesRead(deps, ctx, tx, place.projectId, 'work_items.write')
@@ -937,7 +958,7 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
       ...(source ? { source } : {}),
       items: items.map((item, n) => ({ ...item, ...(criteria[n]!.length > 0 ? { criteria: criteria[n]! } : {}) })),
       ...(phase ? { phase } : {}),
-      ...(specId !== null && criteria.some((ids) => ids.length > 0) ? draftedFrom(await criteriaNow(tx, specId), criteria.flat()) : {}),
+      ...(criteria.some((ids) => ids.length > 0) ? draftedFrom(pageTexts ?? (await criteriaNow(tx, specId!)), criteria.flat()) : {}),
     }
   })
 })

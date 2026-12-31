@@ -2816,7 +2816,7 @@ const ProposeDocumentInput = z.strictObject({
     .max(64)
     .regex(PROJECT_DOC_NAME_PATTERN, { message: 'must be 1 to 64 lower-case letters, digits and dashes, starting with a letter or digit' })
     .optional()
-    .describe('feature only: the feature it goes under, by name, also one you propose before it; without it, the top'),
+    .describe('A feature: the feature it goes under, by name, also one you propose before it; without it, the top. A spec, when your prompt has one page for each feature: the feature it changes'),
   folder: FolderPathInput.optional().describe(
     'Not for feature or note: its folder in the specification, names from the top (["Shop", "Checkout"]); made if new',
   ),

@@ -34,6 +34,8 @@ export interface TreeSpecRow {
   title: string
   type: z.infer<typeof SpecTypeSchema>
   workflow: unknown
+  /** The features that it changes. */
+  featureIds: string[]
 }
 export interface TreeDocumentRow {
   id: string
@@ -75,7 +77,8 @@ export async function readTree(tx: OrgTx, projectId: string, known: readonly str
         from spec_folders f where f.org_id = ${tx.orgId} and f.project_id = ${projectId}),
       'places', (select coalesce(jsonb_agg(jsonb_build_object('kind', case when i.spec_id is null then 'document' else 'spec' end, 'id', coalesce(i.spec_id, i.document_id), 'folderId', i.folder_id, 'position', i.position)), '[]')
         from spec_folder_items i where i.org_id = ${tx.orgId} and i.project_id = ${projectId}),
-      'specs', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'slug', s.slug, 'title', s.title, 'type', s.type, 'workflow', s.workflow)), '[]')
+      'specs', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'slug', s.slug, 'title', s.title, 'type', s.type, 'workflow', s.workflow,
+          'featureIds', array(select l.document_id from spec_feature_links l where l.org_id = s.org_id and l.spec_id = s.id))), '[]')
         from specs s where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null)) as data, null as markdown, 0 as part
     union all
     select jsonb_build_object('id', d.id, 'specId', d.spec_id, 'kind', d.kind, 'name', d.name, 'title', d.title, 'parentId', d.parent_id, 'position', d.position, 'featureId', d.design_feature_id, 'updatedAt', d.updated_at, 'sha', d.markdown_sha256),

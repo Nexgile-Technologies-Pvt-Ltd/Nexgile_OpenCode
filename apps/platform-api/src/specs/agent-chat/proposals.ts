@@ -461,7 +461,13 @@ export async function createProposedDocument(
     const { spec, documents } = await createSpec(tx, s.specs, person, projectId, { name: proposal.title, type, ...(proposal.flow ? { flow: proposal.flow } : {}), ...markdown, ...(page ? { written: { ...page, kind } } : {}) })
     const doc = documents.find((d) => d.kind === kind) ?? documents[0]
     if (!doc) throw new Error('createSpec made no document')
-    if (type === 'feature') {
+    if (proposal.feature) {
+      // DPH-7: the feature that the agent named: the spec stands under it as a change of it
+      const [changed] = await tx.named('specs.agent_chat.spec_changes')<{ id: string }>`
+        select id from spec_documents
+        where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and id = ${proposal.feature.id} and deleted_at is null and retired_at is null`
+      if (changed) await setSpecFeatures(tx, s.specs, person, spec.id, [changed.id])
+    } else if (type === 'feature') {
       // the feature of the same name is what this spec changes: without the link its document was never brought up to date
       // when the spec is finished, though the document says so ("the requirements come from its spec")
       const named = await tx.named('specs.agent_chat.spec_feature')<{ id: string; isTitled: boolean }>`
