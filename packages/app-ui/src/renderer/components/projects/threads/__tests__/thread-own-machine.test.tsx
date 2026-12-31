@@ -15,7 +15,9 @@ import { installAppHost, resetAppHostForTests } from '../../../../host'
 import { createConsoleLogger } from '../../../../host/console'
 import { createTestHost } from '../../../../host/test'
 import type { WorkspaceAccess } from '../../../../host/types'
+import { LooksOnly } from '../../../NoStartRight'
 import { ThreadAppLine, ThreadAppsContext } from '../ThreadApp'
+import { ThreadCardChecks } from '../ThreadChecks'
 import { forHowLong, lastLines, ThreadMachineLine, ThreadMachinesContext, ThreadMemoryLine, ThreadMemoryNotes, ThreadRunsApp, ThreadWorksOn, ThreadsWorkOnSetting, worksOnOptions } from '../ThreadOwnMachine'
 
 // `bun test` runs every file in one process; see host-consumers.test.tsx for why the renderer is picked this way
@@ -170,5 +172,26 @@ describe('Threads work on, in the settings', () => {
   test('is not there without machines for threads, unless the workstream asks for one: then it says that there are none', () => {
     expect(setting(undefined, here)).toBe('')
     expect(setting(undefined, { own: true, size: 'small' })).toContain('There are no machines for threads here now')
+  })
+})
+
+describe('a viewer', () => {
+  const controls = (over: Partial<ThreadRecord>, access: WorkspaceAccess, runs = true) => {
+    const of = thread(over)
+    const app = runs ? withApp(<ThreadAppLine thread={of} />) : <ThreadAppsContext.Provider value={{ available: true, apps: new Map(), reload: () => {}, workspaceId: 'w', projectSlug: 'p' }}><ThreadAppLine thread={of} /></ThreadAppsContext.Provider>
+    const markup = draw(<>{app}<ThreadCardChecks workspaceId="w" projectSlug="p" thread={of} /></>, { access })
+    return ['thread-app-run', 'thread-app-stop', 'done-when-edit'].filter(id => markup.includes(`"${id}"`))
+  }
+
+  test('finds nothing to press at a thread on a machine of its own; one in the workspace is as it always was', () => {
+    expect(controls({}, 'viewer')).toEqual([])
+    expect(controls({}, 'viewer', false)).toEqual([])
+    expect(controls({}, 'editor')).toEqual(['thread-app-stop', 'done-when-edit'])
+    expect(controls({}, 'editor', false)).toEqual(['thread-app-run', 'done-when-edit'])
+    for (const access of ['viewer', 'editor'] as const) expect(controls({ machine: undefined }, access)).toEqual(['thread-app-stop', 'done-when-edit'])
+  })
+
+  test('reads why there is no message box', () => {
+    expect(words(draw(<LooksOnly />, { access: 'viewer' }))).toContain("You can read this workspace's chats, threads and files.")
   })
 })

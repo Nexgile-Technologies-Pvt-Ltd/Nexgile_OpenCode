@@ -101,7 +101,13 @@ describe('a machine that does not run', () => {
     there.runs = false
     expect(await ask(file.READ, [`${FOLDER}/a`])).toBe('from here')
     expect(await ask(threads.RUN_APP, ['ws', 'p', 'thr_far'], page('viewer'))).toBe('from here')
+    // What a page asks of each chat that it opens
+    for (const kind of ['goalGet', 'contextUsage', 'sessionUsage', 'btwHistory', 'mcpPrompts']) {
+      expect(await ask(sessions.COMMAND, ['chat-far', { type: 'editorCommand', request: { kind } }])).toBe('from here')
+    }
     expect(sent).toHaveLength(0)
+    expect(await ask(sessions.COMMAND, ['chat-far', { type: 'editorCommand', request: { kind: 'goalSet', condition: 'Green' } }])).toBe('from there')
+    expect(sent.splice(0).map(one => one.wake)).toEqual([true])
     expect(await ask(threads.RUN_APP, ['ws', 'p', 'thr_far'])).toBe('from there')
     expect(sent.map(one => one.wake)).toEqual([true])
   })

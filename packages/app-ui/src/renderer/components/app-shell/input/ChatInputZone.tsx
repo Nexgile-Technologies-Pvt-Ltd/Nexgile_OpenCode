@@ -15,7 +15,7 @@ import { InputContainer } from './InputContainer'
 import { InputErrorBoundary } from './InputErrorBoundary'
 import { COMPOSER_META_CHIP } from './composer-styles'
 import { useRightsAllow } from '@/host'
-import { NoStartRight } from '@/components/NoStartRight'
+import { LooksOnly, LooksOnlyContext, NoStartRight } from '@/components/NoStartRight'
 
 /**
  * Offer to run a pasted console snippet as a background command. Running sends the run request
@@ -91,6 +91,7 @@ export function ChatInputZone({
 }: ChatInputZoneProps) {
   const setPendingLabelValueEdit = useSetAtom(pendingLabelValueEditAtom)
   const mayWrite = useRightsAllow('sessions:sendMessage')
+  const looksOnly = React.useContext(LooksOnlyContext)
   const panelId = useOptionalAppShellContext()?.panelId
   const shouldShowOptionBadges = showOptionBadges ?? !compactMode
   const inputResetKey = `${sessionId}::${inputProps.structuredInput?.type ?? 'freeform'}`
@@ -166,7 +167,7 @@ export function ChatInputZone({
       )}
 
       {/* A question of the agent stays there for whoever may answer it (CTL-3) */}
-      {!mayWrite && !inputProps.structuredInput ? <NoStartRight /> : (
+      {looksOnly ? <LooksOnly /> : !mayWrite && !inputProps.structuredInput ? <NoStartRight /> : (
         <InputErrorBoundary
           sessionId={sessionId}
           resetKey={inputResetKey}

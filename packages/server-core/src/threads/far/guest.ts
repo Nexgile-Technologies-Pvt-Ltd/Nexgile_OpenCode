@@ -599,7 +599,8 @@ export class ThreadGuest {
         await this.inTurn(() => this.handOver())
         const isTold = await this.flush(true)
         const thread = this.thread()
-        return { ok: isTold, busy: !!thread?.running || this.doing || this.state.now.notes.length > 0 || (this.host.isBusy?.() ?? false) }
+        const works = !!thread?.running || this.doing || this.state.now.notes.length > 0
+        return { ok: isTold, works, busy: works || (this.host.isBusy?.() ?? false) }
       }
       case 'left':
         this.host.left(message.clients)

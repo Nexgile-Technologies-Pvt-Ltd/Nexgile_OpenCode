@@ -25,6 +25,7 @@ import { isPreviewUrl } from '@nexgile/shared/threads/previews'
 import { threadState } from '@nexgile/shared/threads/state'
 import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { useThreadDesktopActions } from './desktop-only'
+import { useLooksOnly } from './use-looks-only'
 
 /** How often the apps are read again while one runs (its output, and whether it stopped). */
 const POLL_MS = 3_000
@@ -91,11 +92,12 @@ export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
   const [busy, setBusy] = useState(false)
   const [showOutput, setShowOutput] = useState(false)
   const Share = previewsOfHost()?.Share
+  const looksOnly = useLooksOnly(thread)
   if (!context?.available || thread.resolvedAt) return null
   const { apps, reload, workspaceId, projectSlug } = context
   const app = apps.get(thread.id)
   // Next to "Queued" a run button also reads as starting the thread, and it would run the project's own folder
-  if (!app && threadState(thread) === 'queued') return null
+  if (!app && (looksOnly || threadState(thread) === 'queued')) return null
 
   const act = async (what: 'run' | 'stop') => {
     setBusy(true)
@@ -122,17 +124,21 @@ export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
             <Button size="sm" variant="ghost" onClick={event => openApp(`http://localhost:${app.port}`, event.ctrlKey || event.metaKey)} data-testid="thread-app-open">
               {t('threads.app.open')}
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act('stop')} data-testid="thread-app-stop">
-              <Square className="size-3" aria-hidden="true" />
-              {t('threads.app.stop')}
-            </Button>
+            {!looksOnly && (
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act('stop')} data-testid="thread-app-stop">
+                <Square className="size-3" aria-hidden="true" />
+                {t('threads.app.stop')}
+              </Button>
+            )}
           </>
         ) : (
           <>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act('run')} data-testid="thread-app-run">
-              <Play className="size-3" aria-hidden="true" />
-              {t('threads.app.run')}
-            </Button>
+            {!looksOnly && (
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act('run')} data-testid="thread-app-run">
+                <Play className="size-3" aria-hidden="true" />
+                {t('threads.app.run')}
+              </Button>
+            )}
             {app && (
               <span className="text-tertiary" data-testid="thread-app-stopped">
                 {app.exitCode !== null && !wasStopped(app.exitCode) ? t('threads.app.exited', { code: app.exitCode }) : t('threads.app.stopped')}

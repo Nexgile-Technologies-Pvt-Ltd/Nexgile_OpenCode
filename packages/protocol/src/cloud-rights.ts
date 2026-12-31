@@ -13,6 +13,7 @@
  * Browser-safe: no Node imports.
  */
 import { CLOUD_CHANNELS, cloudChannel, type CloudChannelEntry } from './cloud-availability'
+import { EDITOR_COMMANDS_THAT_SHOW } from './editor-commands'
 
 /** The same list as `COWORK_RIGHTS` of `@nexgile/platform-client`, which a test holds against this one: this package is part of the desktop app and may not import that one. */
 export const CLOUD_RIGHTS = [
@@ -83,7 +84,7 @@ const SESSION_COMMANDS: Readonly<Record<string, (command: unknown) => readonly C
   skillProposalAction: (command) => (fieldOf(command, 'action') === 'save' || fieldOf(command, 'action') === 'turnOff' ? [SETTINGS] : [START]),
   editorCommand: (command) => {
     const kind = fieldOf(fieldOf(command, 'request'), 'kind')
-    if (kind === 'contextUsage' || kind === 'sessionUsage' || kind === 'btwHistory' || kind === 'goalGet' || kind === 'mcpPrompts') return []
+    if (EDITOR_COMMANDS_THAT_SHOW.has(kind)) return []
     return kind === 'importApply' || kind === 'migrateApply' ? [SETTINGS] : [START]
   },
 }
