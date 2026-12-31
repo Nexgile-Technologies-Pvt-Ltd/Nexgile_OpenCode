@@ -918,7 +918,7 @@ describe('the registry', () => {
     const ofAccess = STUDIO_ROUTE_IDS.filter((id) => /^studio\.(access|groups|locks|units)\./.test(id))
     expect(ofAccess.length).toBeGreaterThan(10)
     expect(STUDIO_ROUTE_IDS.filter((id) => routes.get(id)?.includes('studio.gaps.org'))).toEqual(ofAccess)
-    for (const id of ['audit.overview', 'audit.overview.file', 'audit.look', 'audit.look.see', 'audit.look.unsee', 'audit.seal', 'audit.seal.prove']) expect(routes.get(id)).toEqual(['studio.gaps.org'])
+    for (const id of ['orgs.people.change', 'orgs.people.file', 'orgs.people.get', 'orgs.people.list', 'orgs.people.setShown', 'audit.overview', 'audit.overview.file', 'audit.look', 'audit.look.see', 'audit.look.unsee', 'audit.seal', 'audit.seal.prove']) expect(routes.get(id)).toEqual(['studio.gaps.org'])
     expect([...routes.keys()].filter((id) => !id.startsWith('specs.') && !id.startsWith('studio.')).sort()).toEqual([
       'ai.cowork',
       'ai.cowork.models',
@@ -1012,7 +1012,7 @@ describe('the registry', () => {
       'network.systems.uses',
       'orgs.members.rights',
       // EVR-1: messages on phones (what a person calls about their own devices asks the flag itself)
-      'orgs.push.get',
+      'orgs.people.change', 'orgs.people.file', 'orgs.people.get', 'orgs.people.list', 'orgs.people.setShown', 'orgs.push.get',
       'orgs.push.set',
       'orgs.pushMessages.answer',
       // CTL-7

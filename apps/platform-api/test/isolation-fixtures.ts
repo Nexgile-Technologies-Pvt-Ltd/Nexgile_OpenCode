@@ -6066,6 +6066,20 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       mixed: { params: { orgId: B(ctx), userId: ctx.members.A.editor.userId } },
     }),
   },
+  'orgs.people.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [ctx.members.A.editor.userId] }) },
+  'orgs.people.file': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [ctx.members.A.editor.userId] }) },
+  'orgs.people.get': {
+    setup: async (ctx) => ({
+      input: { params: { orgId: A(ctx), userId: ctx.members.A.editor.userId } }, ids: [ctx.members.A.editor.userId], mixed: { params: { orgId: B(ctx), userId: ctx.members.A.editor.userId } },
+    }),
+  },
+  'orgs.people.change': {
+    setup: async (ctx) => {
+      const body = { does: 'role', role: 'viewer', people: [{ id: ctx.members.A.editor.userId, role: 'editor' }] } as const
+      return { input: { params: { orgId: A(ctx) }, body }, ids: [ctx.members.A.editor.userId] }
+    },
+  },
+  'orgs.people.setShown': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { shown: false } }, ids: [] }) },
   'orgs.invitations.create': {
     setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { email: uniqueEmail('intruder', 'b.test'), role: 'admin' } }, ids: [] }),
   },

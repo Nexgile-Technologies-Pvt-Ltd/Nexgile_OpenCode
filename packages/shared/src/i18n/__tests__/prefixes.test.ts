@@ -141,6 +141,8 @@ describe("prefix registry", () => {
       "web.security.file.columns.*": "apps/platform-api/src/security/findings/csv.ts",
       "web.security.area.*": "apps/web/src/cloud/security/words.ts",
       "web.security.write.*": "apps/web/src/cloud/security/FileDialogs.tsx",
+      "web.settings.people.file.*": "apps/platform-api/src/modules/orgs/people/file.ts",
+      "web.settings.people.way.*": "apps/platform-api/src/modules/orgs/people/file.ts",
       "web.settings.audit.kind.*": "apps/web/src/settings/pages/audit-overview/words.ts",
       "web.settings.audit.target.*": "apps/web/src/settings/pages/audit-overview/words.ts",
       "web.settings.audit.look.*": "apps/web/src/settings/pages/audit-overview/words.ts",

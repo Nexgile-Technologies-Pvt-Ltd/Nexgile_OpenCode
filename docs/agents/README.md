@@ -23,6 +23,7 @@ Who wants no machines of their own for real work either can order one there: [a 
 
 [One page](all-runtimes.md) has the numbers of all Runtimes, and says who answers for what. Another one says [who builds](who-builds.md): what people made and changed, released and tried.
 Above the [audit log](audit-overview.md) stands what is unusual in it, each with why, and until when it is whole.
+The list of the [members](members.md) says who was here last when, and what each one uses.
 A build server or a script can do the same with a token: [Studio for programs](studio-for-programs.md) and [from a build server](build-server.md).
 
 ## Your page

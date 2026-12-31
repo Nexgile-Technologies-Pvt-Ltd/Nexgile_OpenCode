@@ -3220,7 +3220,8 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   [units](../agents/units.md)), and making a project
   that only some people see. Take it away when changing who sees a project goes wrong, or when locks hold up work and nobody can
   end them. **Keeps working**: a project that only some people see stays shut for everybody else, with the same people and groups
-  as before, and what belongs to a unit stays shut for everybody outside it. The database keeps the rule, and no switch opens a project. **Rests**: locks hold nothing while you have it off, because
+  as before, and what belongs to a unit stays shut for everybody outside it. The database keeps the rule, and no switch opens a project. The
+  members are a list of names and roles ([what each one uses](../agents/members.md), `orgs.people.*`), and no day on which somebody was here is written down. **Rests**: locks hold nothing while you have it off, because
   nobody could unlock, and hold again when it is on and their time is not over. When the organisation turned the part off itself, its locks still hold: whoever wants to end one turns it on again.
 
 The flags expire on 2027-06-20: the issue that opens a group for everyone removes its flag, and the last one this section.

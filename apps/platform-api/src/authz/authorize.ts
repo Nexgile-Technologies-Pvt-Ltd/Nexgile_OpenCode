@@ -430,6 +430,8 @@ export interface DbAuthorizerOptions {
   projectGuestsOn?(orgId: string, userId: string): boolean
   /** Called for each guest let in, before the answer leaves: the audit row of what they read (specs/guests/visits.ts). */
   onGuest?(visit: GuestVisit): Promise<void>
+  /** Called for each member let in, however they came (SEE-5): it waits for nothing (modules/orgs/people/days.ts). */
+  onMember?(principal: Principal, orgId: string, userId: string): void
 }
 
 /**
@@ -537,6 +539,7 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
             refusal = decision
             return undefined
           }
+          options.onMember?.(principal, target.orgId, userId)
           return run(tx, { orgId: target.orgId, role: decision.role, ...(decision.standing && { standing: decision.standing }), tx, ...(decision.studioApprover && { studioApprover: true }), ...(decision.studioProject && { studioProject: decision.studioProject }), ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
         },
         { userId, files: fileReaderOf(principal), name: opts?.name ?? `authz.${action}`, isServiceToken: isServiceToken(principal), areas: opts?.areas === true },
@@ -591,6 +594,7 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
         if (theirs.decision.allow || theirs.decision.reason === 'sso_required') return seen(action, theirs.decision)
       }
       const userId = memberIdOf(principal)
+      if (decision.allow && userId) options.onMember?.(principal, target.orgId, userId)
       // SGN-10: on a transaction made for people with less than a membership (a tool of the MCP server), a guest of a project
       if (decision.allow || decision.reason !== 'not_member' || !userId || tx.areasOf !== userId || !projectGuestsOn(target.orgId, userId)) return seen(action, decision)
       return seen(action, (await decideProjectGuest(tx, principal, action, target, grants)).decision)

@@ -303,6 +303,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.members.remove` (DELETE /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.rights` (GET /api/v1/orgs/:orgId/members/:userId/rights) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.update` (PATCH /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.people.change` (POST /api/v1/orgs/:orgId/people/change) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-5 |
+| `orgs.people.file` (GET /api/v1/orgs/:orgId/people/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-5 |
+| `orgs.people.get` (GET /api/v1/orgs/:orgId/people/:userId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-5 |
+| `orgs.people.list` (GET /api/v1/orgs/:orgId/people) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-5 |
+| `orgs.people.setShown` (PUT /api/v1/orgs/:orgId/people/shown) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-5 |
 | `orgs.personalData.get` (GET /api/v1/orgs/:orgId/settings/personal-data) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
 | `orgs.personalData.set` (PUT /api/v1/orgs/:orgId/settings/personal-data) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
 | `orgs.push.get` (GET /api/v1/orgs/:orgId/settings/push) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |

@@ -30,6 +30,7 @@ import { emailSignInHandlers } from './modules/identity/email-handlers.ts'
 import { identityHandlers } from './modules/identity/handlers.ts'
 import { keyHandlers } from './modules/keys/handlers.ts'
 import { orgHandlers } from './modules/orgs/handlers.ts'
+import { orgPeopleHandlers } from './modules/orgs/people/routes.ts'
 import { runnerControlHandlers } from './modules/runners/control-handlers.ts'
 import { workspaceHandlers } from './modules/runners/handlers.ts'
 import { threadMachineHandlers } from './modules/runners/threads/handlers.ts'
@@ -178,6 +179,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...identityHandlers(deps),
     ...emailSignInHandlers(deps),
     ...orgHandlers(deps),
+    ...orgPeopleHandlers(deps),
     ...companyHandlers(deps),
     ...joinRequestHandlers(deps),
     ...roleRequestHandlers(deps),

@@ -45,6 +45,7 @@ import { COMPANY_ROUTES } from './schemas/company.ts'
 import { ROLE_REQUEST_ROUTES } from './schemas/role-requests.ts'
 import { MCP_ROUTES } from './schemas/mcp.ts'
 import { MEMBER_ROUTES } from './schemas/members.ts'
+import { ORG_PEOPLE_ROUTES } from './schemas/org-people.ts'
 import { NOTIFICATION_ROUTES } from './schemas/notifications.ts'
 import { PUSH_ROUTES } from './schemas/push.ts'
 import { USAGE_ROUTES } from './schemas/usage.ts'
@@ -247,6 +248,7 @@ export const ROUTES = {
   ...SETUP_HANDOVER_ROUTES,
   ...ORG_ROUTES,
   ...MEMBER_ROUTES,
+  ...ORG_PEOPLE_ROUTES,
   ...INVITATION_ROUTES,
   ...SECRET_ROUTES,
   ...KEY_ROUTES,

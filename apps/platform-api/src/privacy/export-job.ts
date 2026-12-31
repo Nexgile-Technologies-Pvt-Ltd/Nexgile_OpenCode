@@ -195,11 +195,16 @@ async function orgPart(ctx: ExportPartContext): Promise<void> {
   ctx.archive.addJson('org.json', { id: org.id, name: org.name, slug: org.slug, createdAt: iso(org.created_at), createdBy: org.created_by, settings: org.settings ?? {} })
 }
 
+/** On which days a member was in the organisation last (SEE-5); empty where it does not show what single people do. */
+interface LastDays { signed_in_on: string | null; signed_in_by: string | null; used_on: string | null; token_used_on: string | null }
+const lastDays = (tx: Tx) => tx.fragment`m.signed_in_on::text as signed_in_on, m.signed_in_by, m.used_on::text as used_on, m.token_used_on::text as token_used_on`
+const daysOf = (r: LastDays) => ({ lastSignInOn: r.signed_in_on, lastSignInBy: r.signed_in_by, lastActiveOn: r.used_on, tokenLastUsedOn: r.token_used_on })
+
 async function membersPart(ctx: ExportPartContext): Promise<void> {
   const rows = await ctx.db.withOrg(
     ctx.orgId!,
-    (tx) => tx.named('privacy.export_members')<{ user_id: string; email: string | null; display_name: string | null; role: string; created_at: Date; invited_by: string | null; ends_at: Date | null; ends_set_by: string | null; role_group: string | null; studio_approver: boolean; auditor: boolean }>`
-      select m.user_id, u.primary_email as email, u.display_name, m.role, m.created_at, m.invited_by, m.ends_at, m.ends_set_by, m.role_group, m.studio_approver, m.auditor
+    (tx) => tx.named('privacy.export_members')<{ user_id: string; email: string | null; display_name: string | null; role: string; created_at: Date; invited_by: string | null; ends_at: Date | null; ends_set_by: string | null; role_group: string | null; studio_approver: boolean; auditor: boolean } & LastDays>`
+      select m.user_id, u.primary_email as email, u.display_name, m.role, m.created_at, m.invited_by, m.ends_at, m.ends_set_by, m.role_group, m.studio_approver, m.auditor, ${lastDays(tx)}
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId}
       order by m.created_at, m.user_id`,
@@ -207,7 +212,7 @@ async function membersPart(ctx: ExportPartContext): Promise<void> {
   )
   ctx.archive.addJson(
     'members.json',
-    rows.map((r) => ({ userId: r.user_id, email: r.email, displayName: r.display_name, role: r.role, roleGroup: r.role_group, joinedAt: iso(r.created_at), invitedBy: r.invited_by, endsAt: r.ends_at ? iso(r.ends_at) : null, endsSetBy: r.ends_set_by, studioApprover: r.studio_approver, auditor: r.auditor })),
+    rows.map((r) => ({ userId: r.user_id, email: r.email, displayName: r.display_name, role: r.role, roleGroup: r.role_group, joinedAt: iso(r.created_at), invitedBy: r.invited_by, endsAt: r.ends_at ? iso(r.ends_at) : null, endsSetBy: r.ends_set_by, studioApprover: r.studio_approver, auditor: r.auditor, ...daysOf(r) })),
   )
   ctx.count('members', rows.length)
 }
@@ -566,7 +571,7 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
   ctx.count('signInSessions', sessions.length)
 }
 
-interface MyOrg {
+interface MyOrg extends LastDays {
   org_id: string
   name: string
   slug: string
@@ -582,7 +587,7 @@ async function myOrgs(ctx: ExportPartContext): Promise<MyOrg[]> {
   return ctx.db.withUser(
     ctx.userId,
     (tx) => tx.named('privacy.export_my_orgs')<MyOrg>`
-      select m.org_id, o.name, o.slug, m.role, m.created_at, m.invited_by, m.ends_at, m.studio_approver, m.auditor
+      select m.org_id, o.name, o.slug, m.role, m.created_at, m.invited_by, m.ends_at, m.studio_approver, m.auditor, ${lastDays(tx)}
       from memberships m join organizations o on o.id = m.org_id
       where m.user_id = ${ctx.userId} and o.deleted_at is null
       order by m.created_at, m.org_id`,
@@ -594,7 +599,7 @@ async function membershipsPart(ctx: ExportPartContext): Promise<void> {
   const orgs = await myOrgs(ctx)
   ctx.archive.addJson(
     'memberships.json',
-    orgs.map((m) => ({ org: { id: m.org_id, name: m.name, slug: m.slug }, role: m.role, joinedAt: iso(m.created_at), invitedBy: m.invited_by, endsAt: m.ends_at ? iso(m.ends_at) : null, studioApprover: m.studio_approver, auditor: m.auditor })),
+    orgs.map((m) => ({ org: { id: m.org_id, name: m.name, slug: m.slug }, role: m.role, joinedAt: iso(m.created_at), invitedBy: m.invited_by, endsAt: m.ends_at ? iso(m.ends_at) : null, studioApprover: m.studio_approver, auditor: m.auditor, ...daysOf(m) })),
   )
   ctx.count('memberships', orgs.length)
 }

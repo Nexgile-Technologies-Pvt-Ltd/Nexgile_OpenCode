@@ -197,7 +197,11 @@ const mustDo = (caller: Who, actions: readonly string[], targetId: string): void
 const membersFull = (max: number) => new ApiError('quota_exceeded', 'This organisation has no free seat.', { details: { limit: 'members', max } })
 
 /** The marks that people and keyboards write for an apostrophe. */
-const APOSTROPHES = "['’‘ʼʹʻ`´′]"
+/** Whoever acts, as the audit log names them. */
+export const auditedAs = (actor: Actor): Pick<AuditEventInput<AuditAction>, 'actor' | 'requestId' | 'ip' | 'userAgent'> => ({
+  actor: actor.auditActor ?? (actor.tokenId ? { type: 'api_token', id: actor.tokenId } : { type: 'user', id: actor.userId }), requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent,
+})
+export const APOSTROPHES = "['’‘ʼʹʻ`´′]"
 
 /** Text as the member search compares it: without accents, apostrophes and case ("Élodie" is "elodie", "O’Connor" is "oconnor"), as `listMembers` does in SQL. */
 export function foldedName(text: string): string {
@@ -234,13 +238,10 @@ export class OrgStore {
     return this.audit.record(
       {
         orgId: tx.orgId,
-        actor: actor.auditActor ?? (actor.tokenId ? { type: 'api_token', id: actor.tokenId } : { type: 'user', id: actor.userId }),
+        ...auditedAs(actor),
         action,
         target,
         outcome: 'success',
-        requestId: actor.requestId,
-        ip: actor.ip,
-        userAgent: actor.userAgent,
         details,
       },
       tx,
@@ -817,6 +818,19 @@ export class OrgStore {
       select m.user_id, exists (select 1 from users u where u.id = m.user_id and u.deleted_at is not null) as gone
       from memberships m where m.org_id = ${tx.orgId} and m.role = 'owner' order by m.user_id for update of m`
     return owners.filter((o) => !o.gone).map((o) => o.user_id)
+  }
+
+  /** The owners who can come. */
+  async ownersNow(tx: OrgTx): Promise<string[]> {
+    return (await tx.named('orgs.owners_now')<{ id: string }>`
+      select m.user_id::text as id from memberships m join users u on u.id = m.user_id and u.deleted_at is null where m.org_id = ${tx.orgId} and m.role = 'owner'`).map(({ id }) => id)
+  }
+
+  /** These members stay as they are until the end of the transaction, and so do the owners, who come first as everywhere (`lockOwners`). */
+  async holdMembers(tx: OrgTx, ids: readonly string[]): Promise<void> {
+    await this.lockOwners(tx)
+    await tx.named('orgs.members_lock')`
+      select 1 from memberships where org_id = ${tx.orgId} and user_id = any(array(select jsonb_array_elements_text((${{ ids }}::jsonb)->'ids')::uuid)) order by user_id for update`
   }
 
   /** `gone`: they deleted their account. */

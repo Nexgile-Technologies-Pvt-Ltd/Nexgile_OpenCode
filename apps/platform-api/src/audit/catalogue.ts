@@ -267,7 +267,7 @@ import {
   SSO_GROUP_ROLES,
   STUDIO_GIVEN_LICENCES,
   STUDIO_GIVEN_REPORTS,
-  STUDIO_BUILDERS_BY, STUDIO_USE_BY,
+  PEOPLE_COLUMNS, STUDIO_BUILDERS_BY, STUDIO_USE_BY,
   USAGE_LIST_KINDS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
@@ -1007,6 +1007,12 @@ export const AUDIT_ACTIONS = {
     activity: { verb: 'member.role_changed', visibility: 'org' },
     description: "A member's role changed.",
     sample: { from: 'viewer', to: 'editor' },
+  },
+  'members.exported': {
+    targetType: ORG,
+    details: z.strictObject({ columns: z.array(z.enum(PEOPLE_COLUMNS)).max(PEOPLE_COLUMNS.length), lines: Count }),
+    description: 'Somebody saved the list of the members as a file, with their addresses. `columns`: what it says about each of them. `lines`: how many people are in it.',
+    sample: { columns: ['role', 'signed_in', 'tries'], lines: 48 },
   },
   'member.left': {
     targetType: 'user',

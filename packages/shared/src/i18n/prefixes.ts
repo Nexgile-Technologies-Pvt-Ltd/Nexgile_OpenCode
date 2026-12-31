@@ -545,6 +545,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // EVR-1: what a message on a phone says, by its kind; `news` and `offline` are built into the service worker (apps/web/build/service-worker.ts).
   'web.push.*': 'apps/platform-api/src/notifications/push/words.ts',
   // SEE-6: the kinds of actions and targets of the audit log, what stands above its list, the lines worth a look and the state of the seal: the page and the PDF say the same.
+  'web.settings.people.file.*': 'apps/platform-api/src/modules/orgs/people/file.ts',
+  'web.settings.people.way.*': 'apps/platform-api/src/modules/orgs/people/file.ts',
   'web.settings.audit.kind.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
   'web.settings.audit.target.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
   'web.settings.audit.look.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
