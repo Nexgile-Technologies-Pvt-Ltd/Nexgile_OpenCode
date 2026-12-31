@@ -58,6 +58,8 @@ export const FLAG_KEYS = [
   'cloud.person_budgets',
   // CTL-3: roles that an organisation puts together itself
   'cloud.own_roles',
+  // CTL-6: named sets of rules for repositories, groups, workspaces, automations and doors
+  'cloud.rule_sets',
   // CTL-7: sources that each person signs in to with their own account
   'cloud.personal_sign_ins',
   'cloud.previews',
@@ -70,6 +72,8 @@ export const FLAG_KEYS = [
   // WIS-4: databases and warehouses that a chat can ask
   'cloud.data_agent',
   'cloud.thread_machines',
+  // CTL-4: the addresses from which an organisation is reached
+  'cloud.ip_list',
   'specs.enabled',
   'specs.coediting',
   'specs.mcp',
@@ -289,6 +293,8 @@ export const FLAG_KEYS = [
   'specs.model_words',
   // PRQ-1: pull requests are reviewed by themselves, in the repositories that an owner or admin chose
   'cloud.auto_review',
+  // PRQ-9: small pull requests are approved by a rule of the organisation, once an owner opened its lock
+  'cloud.auto_approve',
   'cloud.uploads',
   'cloud.email',
   'cloud.desktop_workspaces',

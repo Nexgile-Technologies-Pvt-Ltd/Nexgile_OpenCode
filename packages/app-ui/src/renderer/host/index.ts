@@ -13,13 +13,13 @@
  */
 import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostDatabases, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPullRequestReviewProps, HostSourceSignIns, HostTaskStarts, HostThreadMachines, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostCapabilities, HostComputer, HostDatabases, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPullRequestReviewProps, HostSourceSignIns, HostTaskStarts, HostThreadMachines, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import type { HostDictation } from '../dictation/source'
 import { callNeeds, mayUseChannel, missingRights } from '@nexgile/shared/protocol/cloud-rights'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostDatabases, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPreviewsProps, HostPullRequestReviewProps, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostComputer, HostDatabases, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPreviewsProps, HostPullRequestReviewProps, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -229,6 +229,15 @@ const neverOffered = () => false
 /** SHW-2: whether the apps of this workspace can be shared: a setting about that is hidden elsewhere. */
 export function usePreviewsOffered(): boolean {
   const useIsOffered = previewsOfHost()?.useIsOffered ?? neverOffered
+  return useIsOffered()
+}
+
+/** CLI-6: what asks about a chat that goes on at the person's computer; undefined on desktop. The host is set once, before the app mounts. */
+export function computerOfHost(): HostComputer | undefined {
+  return peekAppHost()?.computer
+}
+export function useComputerOffered(): boolean {
+  const useIsOffered = computerOfHost()?.useIsOffered ?? neverOffered
   return useIsOffered()
 }
 

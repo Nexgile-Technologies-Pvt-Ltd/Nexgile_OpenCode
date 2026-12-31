@@ -17,6 +17,7 @@ import { defaultPolicyReaderDeps, readPolicySources, type PolicyReaderDeps, type
 import type { ManagedSettingKey, ManagedSettings, ManagedSettingsProblem, ManagedSettingsSource, ManagedSettingsState } from './types.ts';
 import { MANAGED_SETTING_KEYS } from './types.ts';
 import { setManagedSettingsProvider } from './runtime.ts';
+import { rulesOfSession, withRules } from '../rule-sets/in-force.ts';
 
 /** Merge raw sources (highest precedence first) into the enforced state. */
 export function resolveManagedSettings(sources: RawPolicySource[], now: Date = new Date()): ManagedSettingsState {
@@ -81,9 +82,9 @@ export function getManagedSettingsState(): ManagedSettingsState {
 // Browser-safe modules (model lists, etc.) read the enforced values through runtime.ts.
 setManagedSettingsProvider(() => getManagedSettings());
 
-/** Shorthand for the enforced values. */
-export function getManagedSettings(): ManagedSettings {
-  return getManagedSettingsState().settings;
+/** Shorthand for the enforced values, with the rules that hold for this chat, or for the whole workspace without one (CTL-6). */
+export function getManagedSettings(sessionId?: string | null): ManagedSettings {
+  return withRules(getManagedSettingsState().settings, rulesOfSession(sessionId));
 }
 
 export function isManaged(key: ManagedSettingKey): boolean {

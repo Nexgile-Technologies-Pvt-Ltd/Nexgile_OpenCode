@@ -107,7 +107,7 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
     corrections: new WordCorrections({ store, record, clock, keys: settings.encryptionKeys }),
     pieces,
     pieceCorrections: new PieceCorrections({ store, record, clock, keys: settings.encryptionKeys }),
-    asks: new AskedPages({ store, record, clock, pages: pagesRead, pieces }),
+    asks: new AskedPages({ store, record, clock, keys: settings.encryptionKeys, pages: pagesRead, pieces }),
     shower: createPageShower(),
     office,
     rulesForSystems: async ({ areaId, caseId, runId }: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>) => (companyLooks(areaId, 'to_system') ? 'holds_back' : rulesForFiles(await policyOf(areaId, { areaId, caseId, about: { run: runId } }))),

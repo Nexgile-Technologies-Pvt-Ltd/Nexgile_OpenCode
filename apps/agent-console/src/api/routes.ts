@@ -1748,7 +1748,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public"
             value: string
           }>
           rights?: {
@@ -11232,6 +11232,7 @@ export interface ApiRoutes {
         needsApproval: boolean
         forTests: boolean
         keepDays: number
+        reading: "text" | "everything" | "itself" | null
         state: "empty" | "reads" | "waits" | "unreadable" | "ready"
         index: {
           use: "read" | "write"
@@ -11307,6 +11308,7 @@ export interface ApiRoutes {
       needsApproval?: boolean
       forTests?: boolean
       keepDays?: number
+      reading?: "text" | "everything" | "itself" | null
     }
     answer: {
       id: string
@@ -11322,6 +11324,7 @@ export interface ApiRoutes {
       needsApproval: boolean
       forTests: boolean
       keepDays: number
+      reading: "text" | "everything" | "itself" | null
       state: "empty" | "reads" | "waits" | "unreadable" | "ready"
       index: {
         use: "read" | "write"
@@ -11397,6 +11400,7 @@ export interface ApiRoutes {
       needsApproval: boolean
       forTests: boolean
       keepDays: number
+      reading: "text" | "everything" | "itself" | null
       state: "empty" | "reads" | "waits" | "unreadable" | "ready"
       index: {
         use: "read" | "write"
@@ -11469,6 +11473,7 @@ export interface ApiRoutes {
       agents?: Array<string>
       writers?: Array<string>
       needsApproval?: boolean
+      reading?: "text" | "everything" | "itself" | null
       forTests?: boolean
       keepDays?: number
       seen?: string
@@ -11487,6 +11492,7 @@ export interface ApiRoutes {
       needsApproval: boolean
       forTests: boolean
       keepDays: number
+      reading: "text" | "everything" | "itself" | null
       state: "empty" | "reads" | "waits" | "unreadable" | "ready"
       index: {
         use: "read" | "write"
@@ -12857,6 +12863,219 @@ export interface ApiRoutes {
       notAsked: Array<string>
       onlyOwn: Array<string>
       ms: number
+    }
+  }
+  /** How much is read on the pages that are pictures in the documents of a knowledge base: what the base says, and what the area says for all of them, who reads everything on a page and what that costs, and how many such pages there are. `knowledge_bases.set` changes it. For whoever searches in the base. */
+  'knowledge_bases.scans': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      levelOfArea: "text" | "everything" | "itself"
+      reader: {
+        kind: "here" | "model" | "service"
+        name: string
+        title: string | null
+        model: string | null
+        goesTo: string | null
+      } | null
+      why: "no_folder" | "no_model" | "not_seeing" | "no_price" | "no_service" | null
+      usdOfPage: string | null
+      usdOfFile: string | null
+      usdOfDay: string | null
+      pagesOfFile: number
+      measured: {
+        pages: number
+        at: string
+        score: {
+          kinds: Array<{
+            kind: "handwriting" | "tables" | "formulas" | "charts" | "stamps" | "signatures" | "ticks"
+            right: number
+            all: number
+          }>
+          madeUp: number
+        }
+      } | null
+      level: "text" | "everything" | "itself" | null
+      mayChange: boolean
+      seen: string
+      documents: number
+      pages: number
+      next: number
+    }
+  }
+  /** Where a part of a document stands on the picture of its page, or some words of it: of a scan, a photo and a PDF. For whoever searches in the base and may read this document. `files.page_picture` gives the picture of the page of `file`. */
+  'knowledge_bases.document_place': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      name: string
+      version?: number
+      part: number
+      at?: string
+    }
+    body: undefined
+    answer: {
+      file: string
+      page: number
+      places: Array<{
+        x: number
+        y: number
+        w: number
+        h: number
+      }>
+      view: {
+        page: number
+        state: "read" | "unclear" | "blank" | "failed"
+        words: number
+        unsure: number
+        found: {
+          state: "open" | "reading" | "waiting" | "read" | "failed"
+          pieces: number
+          unsure: number
+        } | null
+        width: number
+        height: number
+        angle: number
+        lines: Array<Array<Array<{
+          number: number
+          text: string
+          x: number
+          y: number
+          w: number
+          h: number
+          isSure: boolean
+          isReplaced: boolean
+          corrected: {
+            was: string
+            by: string | null
+            at: string
+          } | null
+        }>>>
+        everything: {
+          state: "open" | "reading" | "waiting" | "read" | "failed"
+          why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+          dueAt: string | null
+          readAt: string | null
+          isWanted: boolean
+          askedAt: string | null
+          readBy: {
+            kind: "here" | "model" | "service"
+            name: string
+            title: string | null
+            model: string | null
+            goesTo: string | null
+          } | null
+          costUsd: string
+          lacks: Array<"print" | "handwriting" | "table" | "formula" | "chart" | "stamp" | "signature" | "picture" | "tick">
+          pieces: Array<{
+            number: number
+            content: {
+              kind: "print"
+              text: string
+            } | {
+              kind: "handwriting"
+              text: string
+              isCrossedOut?: true
+            } | {
+              kind: "table"
+              rows: Array<Array<string>>
+            } | {
+              kind: "formula"
+              latex: string
+            } | {
+              kind: "chart"
+              chart: {
+                form: "bars" | "lines" | "pie" | "other"
+                title: string
+                series: Array<string>
+                scale: "axis" | "percent" | "none"
+                rows: Array<{
+                  name: string
+                  values: Array<number | null>
+                }>
+              }
+            } | {
+              kind: "stamp"
+              text: string
+              day: string | null
+            } | {
+              kind: "signature"
+              isThere: boolean
+            } | {
+              kind: "picture"
+              text: string
+            } | {
+              kind: "tick"
+              isOn: boolean
+              text: string
+            }
+            x: number
+            y: number
+            w: number
+            h: number
+            certainty: number
+            isSure: boolean
+            isUsed: boolean
+            inWords: {
+              en: string
+              de: string
+            } | null
+            corrected: {
+              was: {
+                kind: "print"
+                text: string
+              } | {
+                kind: "handwriting"
+                text: string
+                isCrossedOut?: true
+              } | {
+                kind: "table"
+                rows: Array<Array<string>>
+              } | {
+                kind: "formula"
+                latex: string
+              } | {
+                kind: "chart"
+                chart: {
+                  form: "bars" | "lines" | "pie" | "other"
+                  title: string
+                  series: Array<string>
+                  scale: "axis" | "percent" | "none"
+                  rows: Array<{
+                    name: string
+                    values: Array<number | null>
+                  }>
+                }
+              } | {
+                kind: "stamp"
+                text: string
+                day: string | null
+              } | {
+                kind: "signature"
+                isThere: boolean
+              } | {
+                kind: "picture"
+                text: string
+              } | {
+                kind: "tick"
+                isOn: boolean
+                text: string
+              }
+              by: string | null
+              at: string
+              isGone: boolean
+            } | null
+          }>
+        } | null
+        text: Array<string>
+        mayCorrect: boolean
+      } | null
     }
   }
   /** Where a knowledge base is searched, for the page that connects an index of the company: what is connected now, the stores with what each of them asks for, and the models that can have made the vectors. No secret is in the answer. */
@@ -19012,6 +19231,7 @@ export interface ApiRoutes {
         }
         service: string
       } | null
+      isStopped: boolean
       canChange: boolean
       timeZone: string
     }
@@ -19092,6 +19312,7 @@ export interface ApiRoutes {
       }
       textsLeaveTheNetwork: true
       replaces: number | null
+      instead?: string | null
       talks?: boolean
       reason: string
     }
@@ -23611,7 +23832,7 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
-  /** What a file is, and how much of it is here: one with which a run began or will begin, or one that a person gave with an answer. For whoever sees the input or the answer, or decides or answers something that names the file. Before that, for whoever handed it in. */
+  /** What a file is, and how much of it is here: one with which a run began or will begin, or one that a person gave with an answer. For whoever sees the input or the answer, or decides or answers something that names the file. Before that, for whoever handed it in. Of a knowledge base, for whoever may read the document that is made of it. */
   'files.get': {
     params: {
       area: string
@@ -23676,6 +23897,16 @@ export interface ApiRoutes {
         unread: number
       } | null
       hasPictures: boolean
+      base: {
+        id: string
+        title: string
+        document: {
+          name: string
+          title: string
+          version: number
+          isNow: boolean
+        }
+      } | null
     }
   }
   /** The file itself, to be saved. It is as it was given, and its name says nothing about what is in it. `lookedBy` of files.get says whether somebody has looked for viruses. */
@@ -23796,7 +24027,6 @@ export interface ApiRoutes {
       }>
       isAway: boolean
       reading: {
-        level: "text" | "everything" | "itself" | null
         levelOfArea: "text" | "everything" | "itself"
         reader: {
           kind: "here" | "model" | "service"
@@ -23806,13 +24036,6 @@ export interface ApiRoutes {
           goesTo: string | null
         } | null
         why: "no_folder" | "no_model" | "not_seeing" | "no_price" | "no_service" | null
-        read: number
-        coming: number
-        costUsd: string
-        next: {
-          everything: number
-          itself: number
-        }
         usdOfPage: string | null
         usdOfFile: string | null
         usdOfDay: string | null
@@ -23829,7 +24052,19 @@ export interface ApiRoutes {
             madeUp: number
           }
         } | null
+        level: "text" | "everything" | "itself" | null
+        read: number
+        coming: number
+        costUsd: string
+        next: {
+          everything: number
+          itself: number
+        }
         mayChange: boolean
+        base: {
+          id: string
+          title: string
+        } | null
       } | null
     }
   }
@@ -24024,7 +24259,7 @@ export interface ApiRoutes {
       columns: number
     }
   }
-  /** A person has looked at a word of a scan or a photo, and says what stands there. Agents read it so from then on, and the record of the run says who has said it. For an operator, and for whoever is asked something that names the file. */
+  /** A person has looked at a word of a scan or a photo, and says what stands there. Agents read it so from then on, and the record says who has said it. For an operator, for whoever is asked something that names the file, and of a knowledge base for whoever changes its documents. */
   'files.correct_word': {
     params: {
       area: string
@@ -24186,7 +24421,7 @@ export interface ApiRoutes {
       mayCorrect: boolean
     }
   }
-  /** A person has looked at a thing that was found on a page, such as a note by hand or a chart, and says what stands there, or that nothing does. Agents read it so from then on, also when the page is read again, and the record of the run says who has said it. For an operator, and for whoever is asked something that names the file. */
+  /** A person has looked at a thing that was found on a page, such as a note by hand or a chart, and says what stands there, or that nothing does. Agents read it so from then on, also when the page is read again, and the record says who has said it. For an operator, for whoever is asked something that names the file, and of a knowledge base for whoever changes its documents. */
   'files.correct_piece': {
     params: {
       area: string
@@ -24426,7 +24661,7 @@ export interface ApiRoutes {
       mayCorrect: boolean
     }
   }
-  /** How much is read on the pages of this file that are pictures: only its words, everything on them, or everything where the words are not sure. The pages that lack something are read at once, for no more money than the area allows. For an operator, and for whoever is asked something that names the file. */
+  /** How much is read on the pages of this file that are pictures: only its words, everything on them, or everything where the words are not sure. The pages that lack something are read at once, for no more money than the area allows. For an operator, and for whoever is asked something that names the file. A knowledge base says it for all of its documents. */
   'files.set_reading': {
     params: {
       area: string
@@ -24441,7 +24676,7 @@ export interface ApiRoutes {
       pages: number
     }
   }
-  /** Reads one page once more, with everything on it, whatever holds for the file. What a person has put right stays. For an operator, and for whoever is asked something that names the file. */
+  /** Reads one page once more, with everything on it, whatever holds for the file. What a person has put right stays. For an operator, for whoever is asked something that names the file, and of a knowledge base for whoever changes its documents. */
   'files.read_page': {
     params: {
       area: string
@@ -28853,7 +29088,7 @@ export interface ApiRoutes {
           why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
         }>
         facts: Array<{
-          kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks"
+          kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public"
           value: string
         }>
         rights?: {
@@ -29005,7 +29240,7 @@ export interface ApiRoutes {
           words: string | null
         } | null
       }>
-      asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
+      asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team">
       hasOpenDocuments: boolean
       isMarked: boolean
       isCalculated: boolean
@@ -29419,7 +29654,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public"
             value: string
           }>
           rights?: {
@@ -29571,7 +29806,7 @@ export interface ApiRoutes {
             words: string | null
           } | null
         }>
-        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
+        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team">
         hasOpenDocuments: boolean
         isMarked: boolean
         isCalculated: boolean
@@ -29893,7 +30128,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public"
             value: string
           }>
           rights?: {
@@ -30045,7 +30280,7 @@ export interface ApiRoutes {
             words: string | null
           } | null
         }>
-        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
+        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team">
         hasOpenDocuments: boolean
         isMarked: boolean
         isCalculated: boolean
@@ -30365,7 +30600,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public"
             value: string
           }>
           rights?: {
@@ -30517,7 +30752,7 @@ export interface ApiRoutes {
             words: string | null
           } | null
         }>
-        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
+        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team">
         hasOpenDocuments: boolean
         isMarked: boolean
         isCalculated: boolean
@@ -33381,6 +33616,8 @@ knowledge_bases.list ~/knowledge-bases
 .read_again +~/knowledge-bases/{base}/settings/rebuild
 .stop_rebuild !~/knowledge-bases/{base}/settings/rebuild
 .search +~/knowledge-bases/{base}/search
+.scans ~/knowledge-bases/{base}/scans
+.document_place ~/knowledge-bases/{base}/document/place
 .index ~/knowledge-bases/{base}/index a
 .save_index =~/knowledge-bases/{base}/index a
 .test_index +~/knowledge-bases/{base}/index/test a

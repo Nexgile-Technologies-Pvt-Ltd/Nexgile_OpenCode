@@ -27,7 +27,7 @@ import type { NewReading } from './reading-store.ts'
 import { writtenForProduct } from './new-product.ts'
 import type { RunRow } from './store.ts'
 import { unreadRows, type PlacedLeftOut } from './tree-places.ts'
-import { documentsToRead } from './whole-product.ts'
+import { copiedTickets, documentsToRead, ticketRows } from './whole-product.ts'
 
 /** What a repository that nobody read is said to be: the run's own list has the exact reason. */
 export const whyNotRead = (error: RecoveryError): RecoveryNotReadReason => (error === 'access_refused' ? 'no_access' : 'failed')
@@ -129,6 +129,7 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
   const documents = documentsToRead(written, knowledge, guides)
   if (isNew && documents.parts.length === 0) return { repositories, readings: [], read, leftOut, isNew, error: isWithout ? 'no_source' : 'no_code' }
   const readOf = (list: readonly DocumentToRead[]): number => list.filter(documents.isRead).length
+  if (env.ticketsOn({ orgId, userId })) read.push(...ticketRows(await env.db.withOrg(orgId, (tx) => copiedTickets(tx, run.projectId), { name: 'specs.recovery.tickets', userId })))
   read.push(...documents.read)
   for (const { repo, guides: own } of listed) if (own.length > 0) read.push({ kind: 'documents', id: repo.id, name: repo.fullName, files: own.length, read: readOf(own), why: readOf(own) < own.length ? 'too_many' : null })
 

@@ -1,11 +1,11 @@
 /** What the page "Use it from a program" reads from its address and from the Runtime, before it shows anything (TLK-3). */
-import { jsonOf, treeOf } from '@nexgile/agent-spec/program-code'
+import { type Chosen, chosenIn, jsonOf, queryOf, setLine, treeOf, withoutFiles } from '@nexgile/agent-spec/program-code'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { describe, expect, test } from 'bun:test'
 import type { AreaOfMe } from '../../pages/index.ts'
-import { type Chosen, chosenIn, factsIn, queryOf, setLine } from '../chosen.ts'
+import { factsIn } from '../chosen.ts'
 import { endAfter, mayGive } from '../key.ts'
-import { formsOf, hasOwnValues, sampleOf, withoutFiles } from '../own-values.ts'
+import { formsOf, hasOwnValues, sampleOf } from '../own-values.ts'
 import { codeOfAgent, codeOfStart, codeOfTalk, type Facts, mayUseCode, startIn } from '../place.ts'
 
 const TEXT = { type: 'string' } as const

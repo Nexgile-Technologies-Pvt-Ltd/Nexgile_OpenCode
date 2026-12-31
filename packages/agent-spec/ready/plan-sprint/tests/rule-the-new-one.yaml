@@ -1,0 +1,5 @@
+id: rule-the-new-one
+title: Else it is the new one
+rule: which-sprint
+input: { made: "22" }
+expect: { output: ["${output.sprint} == '22'"] }

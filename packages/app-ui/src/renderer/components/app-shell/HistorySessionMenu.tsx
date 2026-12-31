@@ -4,7 +4,7 @@
  * Text-only rows grouped by intent, with single-letter shortcuts that work while the menu is
  * open (P pin · U read/unread · R rename · A archive · D delete):
  *   Open in › · Pin · Mark as read · Rename │ Export as Markdown · HTML · PDF │ Status › · Labels › · Projects ›
- *   · Move to a Thread… · Continue as project… (Threads on) · Go on in the cloud (CLI-5) · Memory
+ *   · Move to a Thread… · Continue as project… (Threads on) · Go on in the cloud (CLI-5) or on my computer (CLI-6) · Memory
  *   │ Archive · Delete
  *
  * Renders items only — the caller wraps it in a DropdownMenu or ContextMenu (useMenuComponents).
@@ -21,6 +21,7 @@ import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
 import { useSetAtom } from 'jotai'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
+import { useAskedToComputer, useAskToComputer } from '@/hooks/useChatsToComputer'
 import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom } from '@/atoms/project-page'
 import { openChatInWorkbench } from '@/atoms/workbench'
 import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/session'
@@ -101,6 +102,8 @@ export function HistorySessionMenu({
   const requestContinue = useSetAtom(continueChatAsProjectRequestAtom)
   const canGoToCloud = useCanGoToCloud(item)
   const openToCloud = useOpenChatToCloud()
+  const toComputer = useAskedToComputer(item)
+  const askToComputer = useAskToComputer()
   useMenuLetterShortcuts()
 
   const isFlagged = item.isFlagged ?? false
@@ -230,6 +233,12 @@ export function HistorySessionMenu({
       {canGoToCloud && (
         <MenuItem onClick={() => openToCloud(item.id)} data-testid="history-menu-to-cloud">
           <span className="flex-1">{t('chat.toCloud.title')}</span>
+        </MenuItem>
+      )}
+      {/* The other way, for a chat of a cloud workspace (CLI-6) */}
+      {toComputer && (
+        <MenuItem onClick={() => askToComputer(toComputer)} data-testid="history-menu-to-computer">
+          <span className="flex-1">{t('chat.toComputer.title')}</span>
         </MenuItem>
       )}
 

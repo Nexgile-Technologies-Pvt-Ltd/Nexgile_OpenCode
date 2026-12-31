@@ -92,13 +92,19 @@
  * DFT-2 added `report_difference` (agent-only), not listed while `specs.drift_differences` is off.
  * NXT-1 added the write tool `look_what_follows` (starts the list of what to do in other systems; no tool approves an entry), for every
  * client, not listed while `specs.outside_actions` is off.
+ *
+ * DOR-3: the tools for threads of Cowork (mcp/cowork/tools.ts) are no Specs tools: they have a registry, scopes and a switch of their own, and
+ * come after these for a caller whose sign-in has a scope of Cowork.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { COWORK_MCP_TOOL_NAMES, isCoworkMcpToolName } from '@nexgile/platform-client/cowork-mcp-tools'
 import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { opensOnDemand, searchesAllCode } from '../../specs/agent-jobs/project-repositories.ts'
 import { CODE_RELEASES_FLAG } from '../../specs/releases/code.ts'
 import { turnHidesArgument, turnHidesTool } from '../agent-turn.ts'
 import { allowedToolsOf, clientMayCall, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, keptForAgent, OPENED_FOR_A_TURN, REPORT_DIFFERENCE, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_PROGRAM_TOOLS, SPECS_STUDIO_TOOLS, SPECS_TEST_AGENT_TOOLS, SYSTEM_TOOL } from '../client-tools.ts'
+import { THREADS_OFF } from '../cowork/scopes.ts'
+import { registerCoworkMcpTools } from '../cowork/tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
@@ -482,10 +488,15 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
     (name === 'read_ready_connections' || name === 'propose_systems') && ctx.studioTurn != null && !deps.app.flags.isEnabled('studio.gaps.cnx', { orgId: ctx.studioTurn.orgId, userId: ctx.principal.userId })
   const listed = (name: string) => listedWhenOn(name) && !readyConnectionsOff(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !drawingsOff(name) && !summariesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !differencesOff(name) && !termsOff(name) && !testLinksOff(name) && !testDataOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !wikisOff(name) && !demandsOff(name) && !topicsOff(name) && !casesOff(name) && !actionsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
+  // DOR-3: the tools for threads of Cowork come last, so that the list of a caller without them stays as it is
+  registerCoworkMcpTools(server, deps, ctx)
+  const coworkOff = (name: string) => ctx.codeThreads !== undefined && isCoworkMcpToolName(name)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
   const switchedOff = (name: string) =>
-    !listedWhenOn(name)
+    coworkOff(name)
+      ? THREADS_OFF
+      : !listedWhenOn(name)
       ? null
       : workflowsOff(name)
         ? WORKFLOWS_OFF
@@ -592,7 +603,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
       : null
   installToolCalls(
     server,
-    modules.map((m) => m.name),
+    [...modules.map((m) => m.name), ...(ctx.codeThreads ? COWORK_MCP_TOOL_NAMES : [])],
     ctx,
     switchedOff,
     readsOnly,

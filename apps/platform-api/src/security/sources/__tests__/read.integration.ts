@@ -68,6 +68,13 @@ describe('SonarQube', () => {
     expect(await source(id)).toMatchObject({ kind: 'sonarqube', name: 'SonarQube', address: SONAR, hasKey: true, problem: null, open: 2, projects: { on: 1, all: 1, unplaced: 0, troubled: 0 }, lastReadAt: expect.any(String) })
   })
 
+  test('a place to look at has the kind that its category says, when the rule says none', async () => {
+    const p = project()
+    for (const [n, category] of ['command-injection', 'path-traversal-injection', 'others'].entries()) s.sonar.hotspot(p.key, { file: `src/place-${n + 1}.ts`, line: 3, rule: `typescript:S99${n}`, category, message: `Look at place ${n + 1}.` })
+    await s.sonarSource()
+    expect((await list()).map(({ path, kind }) => [path, kind]).sort()).toEqual([['src/place-1.ts', 'command_injection'], ['src/place-2.ts', 'path_traversal'], ['src/place-3.ts', 'other']])
+  })
+
   test('ten readings with changes in between: nothing is lost, nothing doubled, and what was repaired there is repaired here', async () => {
     const p = project()
     const now = new Map<string, string>()

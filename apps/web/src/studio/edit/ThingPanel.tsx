@@ -5,6 +5,7 @@ import { ArrowRight, Info, ListPlus, Trash2 } from 'lucide-react'
 import { isScriptLanguage, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { isError } from '@nexgile/agent-picture'
 import { ShellLink } from '../../shell/ShellLink'
+import { UseItLink } from '../programs/UseItLink'
 import { ShowInCode } from '../canvas/in-code'
 import { FindingLine } from '../canvas/Findings'
 import { Repairs } from '../canvas/StepDetails'
@@ -72,6 +73,7 @@ export const ThingPanel = forwardRef<HTMLHeadingElement, ThingPanelProps>(functi
       {thing.part !== 'manifest' && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {!isEntry && <ShowInCode file={file} line={1} buttonClass={PANEL_BUTTON} />}
+          {thing.part === 'agents' && <UseItLink projectId={editing.project.id} kind="agent" id={thing.id} className={PANEL_BUTTON} />}
           {onOwnFields && <button type="button" disabled={isLocked} onClick={onOwnFields} className={PANEL_BUTTON} data-own-open=""><ListPlus aria-hidden="true" className="size-4 shrink-0" />{t('studio.ready.own.title')}</button>}
           <button type="button" disabled={isLocked} onClick={() => onRemove(thing)} className={`${PANEL_BUTTON} ms-auto text-destructive enabled:hover:bg-destructive/10`} data-remove-thing=""><Trash2 aria-hidden="true" className="size-4 shrink-0" />{t('studio.edit.step.remove')}</button>
         </div>

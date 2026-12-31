@@ -40,7 +40,7 @@ export function answerOf(there: FoundThere): PiecesAnswer {
   const drawn = pieces.map((piece) => ({ ...piece, certainty: there.sure?.[piece.kind] ?? piece.certainty }))
   return { kind: 'read', costUsd: there.costUsd ?? null, found: { width: picture.width, height: picture.height, angle, pieces: there.pieces === 'drawn' ? drawn : there.pieces, ...(there.lacks && { lacks: there.lacks }) } }
 }
-async function deliveryNote(): Promise<Uint8Array> {
+export async function deliveryNote(): Promise<Uint8Array> {
   const { width, height, data } = testPageWithEverything().picture
   const { bytes } = await showDots({ width, height, data, channels: 3 }, { mostSide: height, as: 'jpeg' })
   return pdfFile([{ lines: ['Dear all,', 'the note of the driver is on the next page.'] }, { photo: { jpeg: bytes, width, height } }, { lines: ['Page 3 of 3'] }])

@@ -30,6 +30,7 @@ export function NotTaken({ failure, isTrial = false, address }: { failure: Failu
   const { t } = useTexts()
   const { error } = failure
   const words = error?.reason ? PROBLEMS[error.reason] : undefined
+  if (isTrial && error?.reason === 'behind') return <Notice kind="bad">{t('memoryService.connect.behind')}</Notice>
   if (!error || !words) return <Refused failure={failure} />
   const hasLines = error.reason === 'wrong' && address !== undefined && error.fields.some(({ field }) => field.startsWith('check.'))
   return (

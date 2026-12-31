@@ -27,7 +27,7 @@ import { AmountInput, useAmountFault, type ProjectParams } from './dialogs'
 import { recoveryProblem, usd } from './model'
 import { Tick } from './parts'
 import { sourceIcon, sourceName } from './ProductTreeCards'
-import { readWords } from './product-tree'
+import { readInOrder, readWords } from './product-tree'
 import { asksOf, chosenCode, codeFor, faultsOf, firstAnswers, keepAnswers, keptAnswers, leaveKey, missingFor, oldSystemsOf, runBody, stillThere, type StartAnswers, type StartFault, type StartMissing } from './start-model'
 import { WorkModelField } from './WorkModel'
 
@@ -144,6 +144,7 @@ export function StartForm({ client, params, userId, place, start, may, onStale, 
   const unusedOn = useFlag('specs.unused_code', orgId)
   const asks = asksOf(start, may, words)
   const missing = missingFor(start)
+  const inOrder = useMemo(() => readInOrder(start.read), [start])
   const amountFault = useAmountFault()
   const [touched, setTouched] = useState(false)
   const faults = faultsOf(start, answers, (amount) => amountFault(amount) === null)
@@ -219,7 +220,7 @@ export function StartForm({ client, params, userId, place, start, may, onStale, 
       </Part>
       {!isOld && (
         <Part title={t('specs.wholeProduct.text.title')} icon={FileText} data-start-text={asks.text}>
-          <Documents id={`${id}-text`} read={start.read} isNew={start.repositories.length === 0} without={answers.withoutText} busy={busy || !canStart} fault={faultOf('text')} onChange={(withoutText) => set({ withoutText })} />
+          <Documents id={`${id}-text`} read={inOrder} isNew={start.repositories.length === 0} without={answers.withoutText} busy={busy || !canStart} fault={faultOf('text')} onChange={(withoutText) => set({ withoutText })} />
           <Tickets tickets={start.tickets} />
           <ShellLink href={knowledgePath(orgSlug, project.key)} className={`${LINK} text-label-sm`} data-start-add="">{t('specs.wholeProduct.addText')}</ShellLink>
         </Part>
@@ -336,7 +337,7 @@ function Documents({ id, read, isNew, without, busy, fault, onChange }: { id: st
       <ul ref={list} className="flex min-w-0 flex-col divide-y divide-border">
         {shown.map((r, i) => {
           const { leave } = r
-          const { much, why } = readWords(r, t, isNew)
+          const { much, why } = readWords(r, t, isNew, true)
           const Icon = leave ? null : r.why === 'no_access' ? Lock : sourceIcon(r)
           const said = (
             <>

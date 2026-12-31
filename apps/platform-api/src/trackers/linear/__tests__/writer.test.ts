@@ -51,6 +51,12 @@ describe('a change', () => {
     linear.change(`SHOP-${id}`, { labels: ['Bug', 'Feature', 'Checkout'] })
     expect(await w.edit(id, { labels: ['bug'] })).toBeNull()
     expect(see(id).labels).toEqual(['Bug'])
+    // one that was made after the labels were read is nobody's to take away
+    linear.label('SHOP', 'Vouchers')
+    linear.change(`SHOP-${id}`, { labels: ['Bug', 'Vouchers'] })
+    expect(await w.edit(id, { labels: ['feature'] })).toBeNull()
+    expect(see(id).labels.toSorted()).toEqual(['Feature', 'Vouchers'])
+    linear.change(`SHOP-${id}`, { labels: ['Bug'] })
     expect(await w.edit(id, { labels: ['Checkout', 'Invoices'] })).toMatchObject({ gone: false, fields: { labels: expect.any(String) } })
     expect(see(id).labels).toEqual(['Bug'])
   })

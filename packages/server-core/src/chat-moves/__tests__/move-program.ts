@@ -1,8 +1,8 @@
 /**
  * One side of a move as a program of its own, with the real SessionManager and its own settings folder, so that a test can
- * kill it. `bun move-program.ts make|say|show|pack|send|take|look|drop <settings of the program as JSON>`; the last line it prints is the
- * answer. `side`: whose side it plays (a workspace, unless it says `computer`). `send` is the desktop app's engine against a cloud that runs (`apps/web/e2e/chat-moves.e2e.ts`); its access token is
- * in `CHAT_MOVE_TOKEN`, so that no list of programs shows it.
+ * kill it. `bun move-program.ts make|say|show|pack|send|bring|take|look|drop <settings of the program as JSON>`; the last line it prints is the
+ * answer. `side`: whose side it plays (a workspace, unless it says `computer`). `send` and `bring` are the desktop app's
+ * engines against a cloud that runs (`apps/web/e2e/chat-moves.e2e.ts`, `chat-to-computer.e2e.ts`); their access token is in `CHAT_MOVE_TOKEN`, so that no list of programs shows it.
  */
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,7 +19,11 @@ import { SessionManager } from '../../sessions/SessionManager'
 import { gitSays } from '../git-call'
 import { packMove, lookAtMove } from '../send'
 import { dropMove, takeChat, takenChat, type TakeHost } from '../take'
+import { MoveOffer } from '../offer'
 import { ChatsToCloud } from '../to-cloud'
+import { ChatsToComputer } from '../to-computer'
+import { chatsOfThisComputer } from '../../handlers/rpc/chat-to-computer'
+import type { CloudChat, PlaceKind } from '@nexgile/shared/chat-moves/to-computer'
 
 interface Settings {
   base: string
@@ -45,6 +49,8 @@ interface Settings {
   /** A source of this computer that the chat works with, by its name */
   localSource?: string
   cloud?: { address: string; target: MoveTarget; keys: KeyDecision }
+  /** `bring`: the chat of the cloud, the kind of place, and the folder that the person chose instead of the ones that were found */
+  bring?: { chat: CloudChat; organisation: { id: string; name: string }; kind?: PlaceKind; choose?: string }
 }
 
 const [, , mode, json] = process.argv
@@ -122,6 +128,40 @@ async function send(sessionId: string, { address, target, keys }: NonNullable<Se
   }
 }
 
+/** Looks, chooses the place, and waits until the chat is here or does not get here. */
+async function bring({ chat, organisation: { id: orgId, name }, kind, choose }: NonNullable<Settings['bring']>): Promise<unknown> {
+  const account = { address: () => chat.address, token: async () => process.env.CHAT_MOVE_TOKEN!, organisations: async () => [{ id: orgId, slug: chat.organisation, name }] }
+  const engine = new ChatsToComputer({
+    folder: join(settings.base, 'chats-from-cloud'), account, offer: new MoveOffer({ account, clientName: 'desktop-chat-moves', now: Date.now }), chats: chatsOfThisComputer(manager),
+    changed: () => {},
+    log: { info: line => console.error(line), warn: line => console.error(line) },
+  })
+  let answer = await engine.look(chat)
+  while (answer.state === 'starting') {
+    await Bun.sleep(1_000)
+    answer = await engine.look(chat)
+  }
+  if (answer.state !== 'ready') return { answer }
+  const { look } = answer
+  const chosen = choose ? await engine.folder(chat, choose) : { places: look.places }
+  if ('problem' in chosen) return { look, chosen }
+  const place = chosen.places.find(one => !one.blocked && (!kind || one.kind === kind)) ?? null
+  const began = Date.now()
+  const { id } = await engine.bring({ chat, spaceId: look.spaces[0]!.id, place: place && { kind: place.kind, at: place.at } })
+  for (;;) {
+    const coming = (await engine.overview()).coming.find(one => one.id === id)!
+    if (coming.step !== 'done' && coming.step !== 'failed') {
+      await Bun.sleep(50)
+      continue
+    }
+    const ms = Date.now() - began
+    // The workspace hears of it
+    for (let i = 0; coming.here && i < 100 && readdirSync(join(settings.base, 'chats-from-cloud')).some(one => one !== 'taking'); i++) await Bun.sleep(100)
+    await engine.close()
+    return { look, place, coming, ms, ...(coming.here ? { chat: await show(coming.here.sessionId) } : {}) }
+  }
+}
+
 /** The engine's records of a chat, the one that it reads first. */
 function recordsOf(id: string): string[] {
   const folder = join(manager.getSessionPath(id)!, '.pi-sessions')
@@ -159,7 +199,7 @@ async function run(): Promise<unknown> {
       ask: folders => Promise.all(folders.map(folder => has(folder.commits, settings.checkout))),
     })
     // As the side does that it leaves, once it is there
-    if (settings.isGone) manager.markChatMoved(settings.chatId!, settings.move!, { id: settings.move!, way: 'out', at: Date.now(), other: { side: side === 'cloud' ? 'computer' : 'cloud' }, lastMessageId: pack.chat.lastMessageId })
+    if (settings.isGone) await manager.markChatMoved(settings.chatId!, settings.move!, { id: settings.move!, way: 'out', at: Date.now(), other: { side: side === 'cloud' ? 'computer' : 'cloud' }, lastMessageId: pack.chat.lastMessageId })
     await manager.flushSession(settings.chatId!)
     return { bytes, folders: pack.folders.length }
   }
@@ -185,6 +225,7 @@ async function run(): Promise<unknown> {
   }
   if (mode === 'show') return show(settings.chatId!)
   if (mode === 'send') return send(settings.chatId!, settings.cloud!)
+  if (mode === 'bring') return bring(settings.bring!)
   if (mode === 'drop') return { dropped: await dropMove(host(), settings.move!) }
   // The parent waits for this line and kills from here on
   console.log('ready')

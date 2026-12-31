@@ -8,7 +8,7 @@ import { filesOfTest } from '../places/index.ts'
 import { type AgentPackage, type Connection, modelLabelsOf, OWN_KINDS, type PackageTest, scriptsOfWork, walkSteps } from '../schema/index.ts'
 
 /** The systems of the catalogue of ready connections that the machine of a trial has a made-up copy of. Where an administrator would agree in a browser, the copy has given the account already. */
-export const TRIAL_APPS = ['apollo', 'arxiv', 'asana', 'box', 'docusign', 'dynamics', 'freshdesk', 'google-maps', 'hacker-news', 'hubspot', 'instagram', 'instantly', 'intercom', 'linkedin', 'n8n', 'salesforce', 'sap-s4hana', 'shopify', 'stripe', 'successfactors', 'trello', 'workday', 'x', 'youtube', 'zendesk'] as const
+export const TRIAL_APPS = ['apollo', 'arxiv', 'asana', 'box', 'contentful', 'docusign', 'dynamics', 'freshdesk', 'google-maps', 'hacker-news', 'hubspot', 'instagram', 'instantly', 'intercom', 'jira', 'linkedin', 'n8n', 'salesforce', 'sap-s4hana', 'shopify', 'stripe', 'successfactors', 'trello', 'workday', 'x', 'youtube', 'zendesk'] as const
 export type TrialApp = (typeof TRIAL_APPS)[number]
 /** The made-up accounting. It speaks HTTP as many systems do, so only the packages that know it by this name can use it. */
 export const TRIAL_LEDGER = 'ledgerly'
@@ -107,6 +107,8 @@ export function trialOf(pkg: AgentPackage): TrialOf {
     const example = examples.find((one) => one.workflow === workflow)
     return triggers.filter(({ kind }) => kind === 'manual').map((one) => ({ workflow, trigger: one.id, title: one.title ?? title, example: example ? { id: example.id, title: example.title } : null }))
   })
+  /** The one with the first example comes first, and that is the normal case. Those without an example come last. */
+  const place = ({ example }: (typeof starts)[number]): number => (example === null ? examples.length : examples.findIndex(({ id }) => id === example.id))
   const stands: Record<TrialObstacle, boolean> = {
     code: Object.values(scriptsOfWork(pkg)).some((scripts) => scripts.length > 0) || agents.some(({ calculate, workbench }) => calculate !== undefined || workbench !== undefined) || hasWorkbench(pkg),
     knowledge_base: Object.entries(pkg.connections?.connections ?? {}).some(([name, one]) => one.kind === 'knowledge' && madeUpFor(name, one) === null),
@@ -120,6 +122,6 @@ export function trialOf(pkg: AgentPackage): TrialOf {
     models: needs.models.map(({ name }) => name),
     roles: needs.roles,
     chats: agents.filter(({ chat }) => chat !== undefined).map(({ id, title }) => ({ agent: id, title })),
-    starts: starts.sort((a, b) => Number(b.example !== null) - Number(a.example !== null)),
+    starts: starts.sort((a, b) => place(a) - place(b)),
   }
 }

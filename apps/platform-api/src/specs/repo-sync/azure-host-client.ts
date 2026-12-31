@@ -178,7 +178,8 @@ const branchOf = (ref: unknown): string | null => (typeof ref === 'string' && re
 const pathOf = (v: unknown): string | null => (typeof v === 'string' && v.startsWith('/') && v.length > 1 ? v.slice(1) : null)
 const at = (commitSha: string) => `versionDescriptor.version=${enc(commitSha)}&versionDescriptor.versionType=commit`
 
-const messageOf = (res: SafeResponse) => (text(objectOf(res).message) ?? `Azure DevOps answered ${res.status}.`).slice(0, 300)
+/** Azure DevOps' own words for an error. */
+export const messageOf = (res: SafeResponse) => (text(objectOf(res).message) ?? `Azure DevOps answered ${res.status}.`).slice(0, 300)
 
 function treeEntry(v: unknown): GitTreeEntry | null {
   const e = obj(v)

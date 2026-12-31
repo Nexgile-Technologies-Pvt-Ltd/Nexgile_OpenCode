@@ -6,6 +6,7 @@
  * - "I do not know", "Decide for me" and "ask somebody": what is stored, what the agent reads, and the open point that waits for a person.
  * - Another answer to an earlier question: which card takes one, and what the agent reads.
  * - An answer is a source of what the agent writes, under its question; one that was changed, one that is none and somebody else's are not.
+ * - Before the first question of a chat the agent has read or searched what Knowledge holds.
  * - With `specs.full_depth` off everything is as before.
  *
  * Run by `bun run test:platform one-question` with TEST_DATABASE_URL.
@@ -15,6 +16,7 @@ import type { OrgTx } from '@nexgile/db'
 import { PERSONAL_DATA_KINDS, QUESTIONS_IN_A_ROW, type AgentChatMessage } from '@nexgile/platform-client'
 import { agentWith, refusal, textOf } from '../../../../test/helpers/ask-agent.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { addKnowledgeFile, readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
@@ -456,6 +458,80 @@ describe('what an answer says is a source', () => {
 })
 
 // ── the switch ──────────────────────────────────────────────────────────────
+
+describe('before the first question of a chat the agent looks in Knowledge', () => {
+  const chaptersOf = (n: number) => Array.from({ length: n }, (_, i) => ({ path: ['Handbook', `Chapter ${i + 1}`], text: i === 8 ? 'An invoice above 5,000 euros is approved by two people.' : `The shelf ${i + 1} is dusted on Fridays.` }))
+  const add = (projectId: string | null, name: string, chunks = chaptersOf(1)) => addKnowledgeFile(w.t.admin, { orgId: A, projectId, name, createdBy: P.owner.userId, chunks })
+  const searched = (messageId: string, position: number, state = 'done') => w.t.admin`
+    insert into spec_agent_chat_steps (org_id, message_id, position, kind, tool, state, started_seq, ended_seq, started_at, ended_at)
+    values (${A}, ${messageId}, ${position}, 'search', 'search_knowledge', ${state}, ${position * 2}, ${position * 2 + 1}, now(), now())`
+  async function begun(prepare?: (projectId: string) => Promise<unknown>) {
+    const projectId = await aProject()
+    await prepare?.(projectId)
+    const chatId = await newChat(projectId)
+    const messageId = await send(chatId, { text: 'Get started' })
+    const agent = await agentOf(projectId, chatId, messageId)
+    return { projectId, chatId, messageId, agent, ask: (question: object = APPROVES) => agent.call('ask_questions', { questions: [question] }) }
+  }
+
+  test('a long file that was read in part, and one that was not opened: three searches come before the card', async () => {
+    let handbook = ''
+    const { chatId, messageId, agent, ask } = await begun(async (projectId) => {
+      handbook = await add(projectId, 'Handbook.md', chaptersOf(12))
+      await add(projectId, 'Limits.xlsx')
+    })
+    const part = await agent.call('read_knowledge_file', { fileId: handbook, section: 'Chapter 1' })
+    expect(part.isError).toBeFalsy()
+    const refused = await ask()
+    expect(refusal(refused)).toBe('invalid_input')
+    for (const words of ['"Handbook.md" (you read 1 of its 12 chapters)', '1 file more that you did not open', 'at least 3 times, all at once', 'in the language of the files']) expect(textOf(refused)).toContain(words)
+    // a search that failed is none
+    for (const [at, state] of ['done', 'failed', 'done'].entries()) await searched(messageId, at + 1, state)
+    expect(textOf(await ask())).toContain('at least once more')
+    await searched(messageId, 4)
+    expect((await ask()).isError).toBeFalsy()
+    await end(messageId)
+    // the next question comes at once: the person waits for it
+    const card = (await chatOf(chatId)).messages.at(-1)!
+    expect(card.questions).toHaveLength(1)
+  })
+
+  test('while the search does not work the card comes all the same, after some tries', async () => {
+    const { messageId, ask } = await begun((id) => add(id, 'Handbook.md', chaptersOf(12)))
+    for (let at = 1; at <= 5; at++) await searched(messageId, at, 'failed')
+    expect(refusal(await ask())).toBe('invalid_input')
+    await searched(messageId, 6, 'failed')
+    expect((await ask()).isError).toBeFalsy()
+    await end(messageId)
+  })
+
+  test('the second question of the chat needs no search, nor does one that is only about going on', async () => {
+    const { projectId, chatId, messageId, ask } = await begun((id) => add(id, 'Handbook.md', chaptersOf(12)))
+    const { topic: _, ...goingOn } = APPROVES
+    expect((await ask(goingOn)).isError).toBeFalsy()
+    await end(messageId)
+    const next = await answer(chatId, { messageId, skipped: false, answers: [{ questionId: 'q1', optionId: 'a' }] })
+    expect(next.status).toBe(202)
+    expect((await (await agentOf(projectId, chatId, next.body.messageId)).call('ask_questions', { questions: [ARRIVE] })).isError).toBeFalsy()
+    await end(next.body.messageId)
+  })
+
+  test('what was read whole, what the person may not open, what does not count any more and an empty file ask for no search', async () => {
+    let brief = ''
+    const { messageId, agent, ask } = await begun(async (projectId) => {
+      brief = await add(projectId, 'Brief.md', chaptersOf(12))
+      await readByOnly(w.t.admin, { orgId: A, projectId, fileId: await add(projectId, 'Salaries.md'), people: [P.other.userId] })
+      const [old, away] = [await add(projectId, 'Old.md'), await add(projectId, 'Away.md')]
+      await w.t.admin`update knowledge_files set superseded_by = ${brief}, superseded_at = now() where id = ${old}`
+      await w.t.admin`update knowledge_files set withdrawn_at = now(), withdrawn_reason = 'no_longer_applies' where id = ${away}`
+      await add(projectId, 'Empty.md', [])
+    })
+    expect(textOf(await ask())).toContain('1 file that you did not open')
+    expect((await agent.call('read_knowledge_file', { fileId: brief })).isError).toBeFalsy()
+    expect((await ask()).isError).toBeFalsy()
+    await end(messageId)
+  })
+})
 
 test('with Specs in full depth off a card is as before, and none of the new ways is taken', async () => {
   await setSwitch('specs.full_depth', false)

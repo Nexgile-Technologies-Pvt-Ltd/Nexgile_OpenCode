@@ -6,7 +6,7 @@
 import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Check, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { formatFileSize, Spinner } from '@nexgile/ui'
 import type { KeyDecision, MoveLook } from '@nexgile/shared/chat-moves/types'
 import type { MoveOrganisation, MoveProblem, MoveStep, MoveTargets, MoveUnderWay } from '@nexgile/shared/chat-moves/to-cloud'
@@ -16,6 +16,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
 import { cn } from '@/lib/utils'
+import { Again, messageOf, Note, SignIn, useAnswer, Waiting } from './parts'
 import { firstPlace, newPlaceOf, placeOf, targetsOf } from './places'
 import { WhatGoesAlong } from './WhatGoesAlong'
 import { PROBLEM_WORDS, STEP_WORDS } from './words'
@@ -26,22 +27,6 @@ const MIN_WIDTH = 320
 const MAX_WIDTH = 800
 /** While a new workspace is made in the browser. */
 const LOOK_FOR_NEW_MS = 5_000
-
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
-
-type Loaded<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'failed' }
-
-/** Asked again with `again`; what was there stays on the screen until the new answer comes. */
-function useAnswer<T>(ask: () => Promise<T>): [Loaded<T>, () => void] {
-  const [answer, setAnswer] = React.useState<Loaded<T>>({ state: 'loading' })
-  const [turn, setTurn] = React.useState(0)
-  React.useEffect(() => {
-    let isStale = false
-    ask().then(value => { if (!isStale) setAnswer({ state: 'ready', value }) }, () => { if (!isStale) setAnswer({ state: 'failed' }) })
-    return () => { isStale = true }
-  }, [ask, turn])
-  return [answer, React.useCallback(() => setTurn(current => current + 1), [])]
-}
 
 /** The menu that opened the panel gives the focus back to its button while it closes: the panel takes it from there, until the person does something. */
 function holdFocus(panel: HTMLElement | null): (() => void) | undefined {
@@ -116,19 +101,6 @@ export function ChatToCloudPane({ sessionId, workspaceId, isProcessing, onClose 
   )
 }
 
-function Note({ children, isAlert }: { children: React.ReactNode; isAlert?: boolean }) {
-  return (
-    <div className="flex gap-2 rounded-lg bg-info-tint p-3 text-label text-foreground" role={isAlert ? 'alert' : 'status'} data-testid="chat-to-cloud-note">
-      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
-      <div className="min-w-0 flex-1 break-words">{children}</div>
-    </div>
-  )
-}
-
-const Waiting = ({ children }: { children: React.ReactNode }) => (
-  <p className="flex items-center gap-2 text-label text-secondary" role="status"><Spinner className="text-caption" />{children}</p>
-)
-
 // ── before it is sent ───────────────────────────────────────────────────────
 
 function Choose({ sessionId, workspaceId, isProcessing }: Pick<ChatToCloudPaneProps, 'sessionId' | 'workspaceId' | 'isProcessing'>) {
@@ -157,40 +129,10 @@ function Choose({ sessionId, workspaceId, isProcessing }: Pick<ChatToCloudPanePr
   return <Form look={look.value as MoveLook} organisations={targets.value.organisations} askTargets={askTargets} sessionId={sessionId} workspaceId={workspaceId} />
 }
 
-const Again = ({ onClick }: { onClick: () => void }) => {
-  const { t } = useTranslation()
-  return <div className="mt-2"><Button type="button" size="sm" variant="secondary" onClick={onClick}>{t('chat.toCloud.tryAgain')}</Button></div>
-}
-
 function NoTargets({ state, onAgain }: { state: Exclude<MoveTargets['state'], 'ok'>; onAgain: () => void }) {
   const { t } = useTranslation()
   if (state === 'needs_sign_in') return <Note>{t(PROBLEM_WORDS.needs_sign_in)}<SignIn onSignedIn={onAgain} /></Note>
   return <Note>{t(PROBLEM_WORDS[state])}<Again onClick={onAgain} /></Note>
-}
-
-function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
-  const { t } = useTranslation()
-  const [isBusy, setBusy] = React.useState(false)
-  const [message, setMessage] = React.useState<string | null>(null)
-  const signIn = async () => {
-    setBusy(true)
-    setMessage(null)
-    try {
-      const result = await window.electronAPI.signInToCloudAccount()
-      if (result.state === 'signed_in') onSignedIn()
-      else setMessage('message' in result && result.message ? result.message : t('chat.toCloud.signInEnded'))
-    } catch (error) {
-      setMessage(messageOf(error))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="mt-2">
-      <Button type="button" size="sm" variant="secondary" disabled={isBusy} onClick={() => void signIn()}>{isBusy && <Spinner className="text-caption" />}{t('chat.toCloud.signIn')}</Button>
-      {message && <p className="mt-1.5 text-label-sm">{message}</p>}
-    </div>
-  )
 }
 
 function Form({ look, organisations, askTargets, sessionId, workspaceId }: { look: MoveLook; organisations: MoveOrganisation[]; askTargets: () => void; sessionId: string; workspaceId: string }) {

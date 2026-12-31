@@ -377,6 +377,21 @@ for an organisation, its Owners and Admins choose the repositories in Settings, 
   Settings and the findings on the cards of pull requests are gone. Comments that stand on GitHub stay there.
 - **What keeps working**: `/review` in a chat, the drift checks of Specs, and everything else of pull requests.
 - **Back on**: `--allow-org <slug>` again. Pull requests are reviewed from their next commit on, or when somebody asks for it (Re-run on the check).
+
+### cloud.auto_approve
+
+Not a kill switch: the rollout of approving small pull requests by a rule (PRQ-9, [the guide](../cloud/approval-rules.md)), off by default. It does something only together with `cloud.auto_review`,
+in an organisation whose Owner opened the lock "Agents never approve", for a rule that watched for 14 days.
+
+- **To offer it**: to one organisation that has `cloud.auto_review`, `bun run admin flags set cloud.auto_approve --allow-org <slug> …`. Nothing is approved before the 14 days are over.
+- **When to take it away**: a pull request was approved that should not have been, or a code host refuses in numbers.
+  `bun run admin flags kill cloud.auto_approve …`, or `--remove-allow-org <slug>` for one organisation. An Owner or Admin stops it at once for their organisation in Settings, Automatic review,
+  **Close the lock**.
+- **What people see**: within ten minutes every approval that stands on a pull request that is open is taken back at the code host, with a line that says why. The rules, the lock and the record
+  in Settings are gone. What was merged stays merged.
+- **What keeps working**: the automatic review, and approvals by people.
+- **Back on**: `--allow-org <slug>` again. The rules are as they were. A commit whose approval was taken back is not approved again.
+
 ### cloud.thread_machines
 
 Not a kill switch: the rollout of the machines of threads (MCH-1, [ADR 0045](../adr/0045-a-thread-machine-is-a-hidden-workspace.md)), off by default. While it is
@@ -394,12 +409,26 @@ on for an organisation, a thread in a workspace can get a machine of its own ([t
 - **Before an older version of the platform is deployed**: turn it off and end every machine first. A version from before MCH-1 does not know the kind `thread` and
   does not delete their disks.
 
+### cloud.rule_sets
+
+Not a kill switch: the rollout of named sets of rules (CTL-6, [the guide](../cloud/rule-sets.md)), off by default. While it is on for an organisation,
+whoever may manage them gives sets of rules to repositories, groups, workspaces, scheduled tasks, automations and the doors for threads from outside.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.rule_sets --enabled true --allow-org <slug> …`.
+- **Turn it off when** a set holds where it was not given, or work is refused that no set speaks of. What an organisation says for everybody goes on
+  to hold; what only a set forbade is allowed again. `bun run admin flags kill cloud.rule_sets …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for the routes of the page, and no set holds: at once for what the platform decides, and in a running workspace
+  with its next heartbeat (30 seconds). The sets and where they were given stay stored.
+- **How to see that it works**: `runner_rules_refused` in the platform's log says that a machine did not take an answer, and why; the machine then goes on
+  with the rules that it had.
+
 ### cloud.own_roles
 
 Not a kill switch: the rollout of roles that an organisation puts together itself (CTL-3, [the guide](../cloud/roles.md)), off by default. While it is
 on for an organisation, Settings has the page **Roles**, and the rights of an own role count for whoever has it.
 
-- **To offer it**: to one organisation, `bun run admin flags set cloud.own_roles --enabled true --allow-org <slug> …`.
+- **To offer it**: to one organisation, `bun run admin flags set cloud.own_roles --enabled true --allow-org <slug> …`. Do it when its workspaces have
+  started with an image that knows the roles (built after 31 December 2026): in an older one an agent still merges for whoever may write to it.
 - **When to take it away**: somebody can do more than their roles say, or people of an organisation with own roles are refused what they may do
   (`authz_denied_total` goes up there). `bun run admin flags kill cloud.own_roles …`, or `--remove-allow-org <slug>` for one organisation.
 - **What people see**: the page Roles and "What may this person do?" are gone, and the routes answer 403 `feature_disabled`. Everybody has what their
@@ -442,6 +471,20 @@ Not a kill switch: the rollout of systems in a customer's network for the comman
   `feature_disabled` for its list, and tries again every five minutes.
 - **What keeps working**: documents, Git servers and Jira through the same relay, and everything that a workspace reaches on the public internet.
 - **Back on**: `--allow-org <slug>` again. What was opened for whom is as it was, and so is the record of who used what.
+
+### cloud.ip_list
+
+Not a kill switch: the rollout of organisations that are reached from their own addresses alone (CTL-4, [the guide](../cloud/allowed-addresses.md)), off by
+default. While it is on for an organisation, its Owners and Admins say under **Settings**, **Sign-in and data** from which addresses.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.ip_list --allow-org <slug> …`. Nothing changes until an Owner or Admin saves a list and
+  turns it on. Check first that this deployment sees the address of a caller: the page says **You are at …** with your own address, and not one of the proxy.
+- **When to take it away**: people are refused who are in the list, or none of an organisation can come in and no Owner reads their email. Check who asks as for a
+  lost account. `bun run admin flags set cloud.ip_list --deny-org <slug> …` for that organisation, or `bun run admin flags kill cloud.ip_list …` for all.
+- **What people see**: the page in the settings is gone, and everybody comes in from everywhere, within seconds. That is less than the organisation chose: tell its Owners.
+- **An organisation turned the part off itself** under **Settings**: its list goes on. Only the operator's switch, or **Off** on the page, ends it.
+- **What keeps working**: sign-in, single sign-on, everything else. The audit log keeps what was written.
+- **Back on**: `--allow-org <slug>` again. The list is as it was, and counts at once.
 
 ### cloud.personal_sign_ins
 
@@ -3429,7 +3472,7 @@ turned off as a kill switch is.
 ### cloud.handoff
 
 Off by default until the owner turns it on (`set cloud.handoff --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of
-[chats that go on in the cloud](../cloud/move-a-chat.md).
+[chats that go on in the cloud, and of those that come back to a computer](../cloud/move-a-chat.md).
 
 - **When**: a workspace takes chats that it should not take, a move fills the disks of workspaces or the storage, or a chat arrives in another state than it left.
 - **Command and back on**: `set cloud.handoff --enabled false`, or `set cloud.handoff --deny-org <slug>` for one organisation, then

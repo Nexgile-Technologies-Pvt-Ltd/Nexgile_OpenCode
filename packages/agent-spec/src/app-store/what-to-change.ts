@@ -52,6 +52,13 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
     { file: 'agents/talk-writer.yaml', what: 'What your sales team wants to talk about on a first visit.' },
     { file: 'workflows/visit.yaml', what: 'What stands on the page, in which language and time zone, and who is asked when a street is in several towns.' },
   ],
+  'plan-sprint': [
+    { file: 'connections.yaml', what: 'The account for Jira. With Jira on your own servers, write “jira-data-center” as its app: it can do all of this too.' },
+    { file: 'ontology/rules/may-go-in.yaml', what: 'What may go into a sprint. An issue of more than 8 points is too large here, and one with a flag waits.' },
+    { file: 'ontology/actions/start-sprint-in-jira.yaml', what: 'Who says yes before a sprint starts. The file for its end beside it says the same.' },
+    { file: 'agents/sprint-planner.yaml', what: 'How the agent chooses, and what your team works on. It builds software for a shop here.' },
+    { file: 'documents/how-we-plan-sprints.md', what: 'How your team plans. Every rule names the sentence that it comes from.' },
+  ],
   'set-up-project': [
     { file: 'connections.yaml', what: 'The accounts for Asana and Trello. Whoever has only one of them connects that one, and takes the other one out of “where” in the two workflows.' },
     { file: 'skills/usual-work/SKILL.md', what: 'The work that nearly every project of yours has. A board in Trello begins with it.' },

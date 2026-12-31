@@ -1520,6 +1520,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listUnreadable: { call: (tx) => store.listUnreadable(tx, { ...BASE, latest: 1 }), answer: [] },
   forgetUnreadable: { call: (tx) => store.forgetUnreadable(tx, 'rules', null), answer: undefined },
   getBaseDocument: { call: (tx) => store.getBaseDocument(tx, BASE_SHELF, { name: 'rule', edition: 1 }), answer: null },
+  documentOfFile: { call: (tx) => store.documentOfFile(tx, BASE, FILE.given, { mayChange: true }), answer: null },
   beginCallAtWork: { call: (tx, { runId }) => store.beginCallAtWork(tx, { ...CALL_AT_WORK, runId, at }), answer: false },
   beginChange: { call: (tx) => store.beginChange(tx, 'rules', BY_PERSON, at), answer: null },
   // knowledge-lists.ts
@@ -1538,8 +1539,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   setRebuild: { call: (tx) => store.setRebuild(tx, BASE, REBUILD, at), answer: 'refused' },
   dropRebuild: { call: (tx) => store.dropRebuild(tx, 'rules'), answer: false },
   planRereads: { call: (tx) => store.planRereads(tx, { ...BASE, latest: 2 }, REBUILD, at, 10), answer: 0 },
+  baseOfFile: { call: (tx) => store.baseOfFile(tx, FILE.given), answer: null },
   holdBaseOfFile: { call: (tx) => store.holdBaseOfFile(tx, FILE.given), answer: null },
   wantPagesAgain: { call: (tx) => store.wantPagesAgain(tx, BASE, null), answer: 0 },
+  countScans: { call: (tx) => store.countScans(tx, BASE), answer: { documents: 0, pages: 0, next: 0 } },
   hasMorePages: { call: (tx) => store.hasMorePages(tx, RULE), answer: undefined },
   basesToReadAgain: { call: (tx) => store.basesToReadAgain(tx, new Date('2030-01-01')), answer: [] },
   takeReread: { call: (tx) => store.takeReread(tx, 'mine', new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
@@ -1985,6 +1988,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   noteAppEvent: { call: (tx) => store.noteAppEvent(tx, ['tasks'], at), answer: undefined },
   // triggers.ts
   holdSchedules: { call: (tx) => Promise.all([store.holdSchedules(tx, 'all'), store.holdSchedules(tx, { id: 'daily' })]), answer: [[], []] },
+  listAreaScheduleIds: { call: (tx) => store.listAreaScheduleIds(tx), answer: [] },
   listSchedules: { call: (tx) => store.listSchedules(tx), answer: [] },
   isWorkflowThere: { call: (tx) => store.isWorkflowThere(tx, { package: 'refunds', workflow: 'refund' }), answer: false },
   putAreaSchedule: { call: (tx) => store.putAreaSchedule(tx, { id: 'daily', package: 'refunds', workflow: 'refund', byArea: { at: ['0 7 * * *'] }, nextAt: null, goneAt: null, callRelease: null, at }), answer: undefined },

@@ -174,6 +174,8 @@ test('TIM-3: chosen beside the budget with the keyboard, and changed in a pause;
   await expect(dialog(eddie)).toContainText(en('specs.recovery.errors.modelChanged'))
   expect((await runNow()).model).toMatchObject({ word: 'recommended', mayBeWeaker: false })
   await isChosen(eddie, 'strong')
+  // the page behind the choice shows it as it is now: a press before that is refused once more
+  await expect(theWord(eddie)).toHaveAttribute('data-recovery-model', 'recommended')
   await saveDialog(eddie).dblclick()
   await expect(dialog(eddie)).toHaveCount(0)
   await expect(theWord(eddie)).toHaveAttribute('data-recovery-model', 'strong')

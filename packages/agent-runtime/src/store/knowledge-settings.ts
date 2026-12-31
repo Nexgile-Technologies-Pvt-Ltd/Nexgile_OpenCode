@@ -50,10 +50,30 @@ export async function wantPagesAgain(tx: AreaTx, { shelf, latest }: Pick<BaseRow
     update search_documents set reading = ${MORE_ON_PAGES} where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and reading >= 0 and (editions @> ${latest}::int or isempty(editions))
       and (about->>'file' = ${file} or (${file}::text is null and (about ? 'recognised' or about->'noticed' @> '[{"code": "pictures"}]'))) returning id`).length
 }
+
+/**
+ * The pages that are pictures in the documents of the newest version: how many there are, and on how many of them nobody has looked for everything yet.
+ * `documents`: those that `wantPagesAgain` would have read again.
+ */
+export async function countScans(tx: AreaTx, { shelf, latest }: Pick<BaseRow, 'shelf' | 'latest'>): Promise<{ documents: number; pages: number; next: number }> {
+  return one(await sqlOf(tx)<{ documents: number; pages: number; next: number }>`
+    with scans as materialized (
+      select id, about->>'file' as file from search_documents
+      where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and editions @> ${latest}::int and (about ? 'recognised' or about->'noticed' @> '[{"code": "pictures"}]'))
+    select (select count(*) from scans)::int as documents, count(*)::int as pages, (count(*) filter (where p.state is distinct from 'read'))::int as next
+    from (select distinct file from scans) s
+    join read_pages r on r.area_id = ${tx.area} and r.file_id = s.file and (r.state = 'read' or (r.state = 'failed' and r.why <> 'broken'))
+    left join page_pieces p on p.area_id = r.area_id and p.file_id = r.file_id and p.page = r.page`)!
+}
+
 /** The base of a file, held until the transaction ends, before anything about its pages is written. Null: it belongs to none. */
 export async function holdBaseOfFile(tx: AreaTx, file: string): Promise<BaseRow | null> {
-  const row = one(await sqlOf(tx)<{ base: string | null }>`select base_id as base from files where area_id = ${tx.area} and id = ${file}`)
-  return row?.base ? getBase(tx, row.base, { holds: true }) : null
+  const base = await baseOfFile(tx, file)
+  return base === null ? null : getBase(tx, base, { holds: true })
+}
+/** Null: it belongs to none, or it is not there. */
+export async function baseOfFile(tx: AreaTx, file: string): Promise<string | null> {
+  return one(await sqlOf(tx)<{ base: string | null }>`select base_id as base from files where area_id = ${tx.area} and id = ${file}`)?.base ?? null
 }
 /** This document was made of what stood on its pages before. */
 export async function hasMorePages(tx: AreaTx, document: string): Promise<void> {

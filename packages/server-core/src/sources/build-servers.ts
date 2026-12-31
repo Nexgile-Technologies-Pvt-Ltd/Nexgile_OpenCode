@@ -131,6 +131,15 @@ export async function buildServersFromSources(
     summarize,
     getCredentialForSource,
   )
+  if (turn.headersFor) {
+    for (const server of Object.values(result.mcpServers)) {
+      if (server.type === 'stdio') continue
+      const ours = await turn.headersFor(server.url)
+      const names = new Set(Object.keys(ours).map(name => name.toLowerCase()))
+      // The source's own words for the same header do not count
+      if (names.size > 0) server.headers = { ...Object.fromEntries(Object.entries(server.headers ?? {}).filter(([name]) => !names.has(name.toLowerCase()))), ...ours }
+    }
+  }
   span.mark('servers.built')
   span.setMetadata('mcpCount', Object.keys(result.mcpServers).length)
   span.setMetadata('apiCount', Object.keys(result.apiServers).length)

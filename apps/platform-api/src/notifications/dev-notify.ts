@@ -109,6 +109,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { machineId: crypto.randomUUID(), name: 'build-01', percent: 88, more: 1 }
     case 'machine.outdated':
       return { machineId: crypto.randomUUID(), name: 'gpu-01', version: '1.0.0' }
+    case 'environment.proposal_ended':
+      return { proposalId: crypto.randomUUID(), name: 'shop-demo', pullRequest: 41 }
+    case 'environment.builds_failing':
+      return { environmentId: crypto.randomUUID(), name: 'shop-demo', number: 9, used: 8 }
     case 'git.token_invalid':
       return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: null }
     case 'git.account_needed':

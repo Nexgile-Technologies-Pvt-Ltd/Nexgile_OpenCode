@@ -6,7 +6,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { changedInMore } from '@nexgile/spec-model/what-changed'
-import { uuidArray } from './work-items/rules.ts'
+import { isUuid, uuidArray } from './work-items/rules.ts'
 
 /**
  * When the design `d` was written for its requirements. One that was not written since migration 0502, or that came with its text (a copy, an
@@ -18,6 +18,8 @@ export const designWrittenAt = (tx: OrgTx) => tx.fragment`coalesce(d.behind_sinc
 /** Asked before the new text of a page is stored: what its `behind_since` is from then on. */
 export async function behindSinceInTx(tx: OrgTx, page: { documentId: string; kind: SpecDocumentKind; isFromProgram: boolean; suggestionIds: readonly string[] }): Promise<Date | null> {
   if ((page.kind !== 'design' && page.kind !== 'system_design') || (!page.isFromProgram && page.suggestionIds.length === 0)) return null
+  // what is no suggestion of ours has no place of a changed value; the text is stored all the same (as in value-changes/notice.ts)
+  const decided = page.suggestionIds.filter(isUuid)
   const [row] = await tx.named('specs.design_behind.read')<{ at: Date; kind: string; was: string | null; now: string }>`
     select t.at, r.kind, v.markdown as was, r.markdown as now
     from spec_documents d
@@ -30,6 +32,6 @@ export async function behindSinceInTx(tx: OrgTx, page: { documentId: string; kin
       select w.markdown from spec_document_versions w where w.org_id = r.org_id and w.document_id = r.id and w.created_at <= t.at order by w.created_at desc, w.id desc limit 1) v on true
     where d.org_id = ${tx.orgId} and d.id = ${page.documentId} and r.text_changed_at > t.at
       and exists (select 1 from value_change_places p join value_changes c on c.org_id = p.org_id and c.id = p.change_id
-        where p.org_id = d.org_id and p.document_id = d.id and (p.suggestion_id = any(${uuidArray(page.suggestionIds)}::uuid[]) or (${page.isFromProgram} and c.state in ('changing', 'going_back'))))`
+        where p.org_id = d.org_id and p.document_id = d.id and (p.suggestion_id = any(${uuidArray(decided)}::uuid[]) or (${page.isFromProgram} and c.state in ('changing', 'going_back'))))`
   return row && (row.was === null || changedInMore(row.was, row.now, { kind: row.kind })) ? row.at : null
 }

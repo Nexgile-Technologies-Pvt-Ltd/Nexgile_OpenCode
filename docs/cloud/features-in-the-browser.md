@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (707 of the app's 944 client methods go to it). Another 79 are answered by the browser tab itself:
+run on the cloud runner (707 of the app's 952 client methods go to it). Another 79 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -64,7 +64,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   allows it; ChatGPT's sign-in then asks you to paste the address its last page ended on (see `docs/cloud/ai-connections.md`).
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (158 methods)
+## What is not in the browser (166 methods)
 
 The controls for these are not shown in the web app.
 
@@ -92,6 +92,14 @@ These need your own computer: its windows, menus and tray, its files and apps, i
 | chatToCloud | `onChatsToCloudChanged` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |  |
 | chatToCloud | `sendChatToCloud` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |  |
 | chatToCloud | `stopChatToCloud` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |  |
+| chatToComputer | `bringCloudChat` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |  |
+| chatToComputer | `getChatsToComputer` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |  |
+| chatToComputer | `goOnWithCloudChat` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |  |
+| chatToComputer | `lookAtCloudChat` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |  |
+| chatToComputer | `lookInFolderForCloudChat` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |  |
+| chatToComputer | `onChatsToComputerChanged` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |  |
+| chatToComputer | `stopCloudChat` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |  |
+| chatToComputer | `stopStepOfCloudChat` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |  |
 | chrome-browser | `chromeBrowser.getStatus` | Browser profiles and the Chrome of the person's computer. |  |
 | chrome-browser | `chromeBrowser.resetConnectionCode` | Browser profiles and the Chrome of the person's computer. |  |
 | chrome-browser | `chromeBrowser.setAgentBrowser` | Browser profiles and the Chrome of the person's computer. |  |

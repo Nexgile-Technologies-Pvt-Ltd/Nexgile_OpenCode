@@ -54,6 +54,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const some of [{ why: 'suspended', repositories: 3, mayRepair: false }, { why: 'removed', repositories: 2, elsewhere: 1 }, { why: 'suspended', elsewhere: 4 }] as const) one('specs.repositories.unread', { ...SAMPLE_PAYLOADS['specs.repositories.unread'], ...some }, ctx)
   // MCH-10: one machine and several
   for (const type of ['machine.away', 'machine.disk_full', 'machine.outdated'] as const) for (const more of [undefined, 1, 3]) one(type, { ...SAMPLE_PAYLOADS[type], more }, ctx)
+  one('environment.proposal_ended', { ...SAMPLE_PAYLOADS['environment.proposal_ended'], pullRequest: null }, ctx)
+  one('environment.builds_failing', { ...SAMPLE_PAYLOADS['environment.builds_failing'], used: null }, ctx)
   for (const type of TYPES.filter((x) => x.startsWith('thread.'))) one(type, { ...SAMPLE_PAYLOADS['thread.needs_you'], title: null }, ctx)
   one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], inviterName: null }, ctx)
   // docs/cloud/setup.md: each step that can be handed over, with and without the name of whoever did
@@ -895,7 +897,7 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
   /** Emails that say what an agent did or asks, or what its connection or budget does: none of it happens there, so none of them is written. */
   const OF_AGENTS = (type: string) =>
     ['thread.', 'studio.', 'automations.', 'specs.recovery_run.', 'specs.agent_work.'].some((group) => type.startsWith(group)) ||
-    ['ai.connection_failing', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
+    ['ai.connection_failing', 'environment.proposal_ended', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
   /** What the others may say, and why. */
   const STAYS: Readonly<Record<string, RegExp>> = {
     'privacy.breach_notice': /files or chats\.$/, // chats of before are kept, so they can be affected

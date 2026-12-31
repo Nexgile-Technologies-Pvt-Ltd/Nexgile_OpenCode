@@ -207,20 +207,27 @@ describe('the base says how much is read', () => {
     expect((await w.record()).filter(({ type, details }) => type === 'base.changed' && details.base === base).at(-1)).toMatchObject({ by: 'olga', details: { after: { reading: 'everything' } } })
   })
 
-  test('less than the area: what was found stays, and new scans have their words alone', async () => {
+  test('less than the area: its scans have their words alone from now on, and what was found is not looked for again when somebody wants it back', async () => {
     await send('letter')
     await read()
     await w.bases.set(AREA, OLGA, base, { reading: 'text' })
     await send('second')
     await read()
-    expect([(await textsOf('letter'))?.join().includes('by hand'), (await textsOf('second'))?.join().includes('by hand')]).toEqual([true, false])
+    await read()
+    const byHand = async () => Promise.all(['letter', 'second'].map(async (key) => (await textsOf(key))!.join().includes('by hand')))
+    expect(await byHand()).toEqual([false, false])
     expect(finder.asked).toHaveLength(2)
+    // it is read again once and not for ever, although more is known of its pages than it says
+    const once = await versions()
+    await read()
+    expect(await versions()).toEqual(once)
     // as the area says once more, and that wants more than this base did
     await w.bases.set(AREA, OLGA, base, { reading: null })
     expect((await w.bases.get(AREA, OLGA, base)).reading).toBeNull()
     await read()
     await read()
-    expect([(await textsOf('second'))?.join().includes('by hand'), finder.asked.length, (await versions()).at(-1)]).toEqual([true, 4, '3 read_again 2 1 pages'])
+    expect([await byHand(), finder.asked.length]).toEqual([[true, true], 4])
+    expect((await versions()).at(-1)).toMatch(/ read_again 2 [12] pages$/)
   })
 })
 

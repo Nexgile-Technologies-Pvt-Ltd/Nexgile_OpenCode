@@ -8,7 +8,7 @@ import { OpenPage } from '../shell/OpenPage.tsx'
 import { useConsole, usePlace } from '../state/console.tsx'
 import { type ConsolePageProps, isHere } from './index.ts'
 
-const DOCUMENT = { path: 'knowledge-bases/document', load: async () => (await withLateTexts(import('../knowledge/pages/BaseDocumentPage.tsx'), 'bases', 'documents', 'inbox.problem', 'inside', 'sending', 'starts.form')).BaseDocumentPage }
+const DOCUMENT = { path: 'knowledge-bases/document', load: async () => (await withLateTexts(import('../knowledge/pages/BaseDocumentPage.tsx'), 'bases', 'documents', 'inbox.problem', 'inside', 'onPaper', 'sending', 'starts.form')).BaseDocumentPage }
 
 const AS_ONE_TEST = { path: 'knowledge-bases/as-one', load: async () => (await withLateTexts(import('../knowledge/pages/TestAsOne.tsx'), 'bases', 'bases.known', 'bases.test', 'bases.together', 'inside', 'sending')).TestAsOne }
 const AS_ONE_MEASURED = { path: 'knowledge-bases/as-one-measured', load: async () => (await withLateTexts(import('../knowledge/pages/AsOneMeasurement.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'bases.together', 'inside', 'sending')).AsOneMeasurement }
@@ -29,5 +29,5 @@ export function KnowledgeBases({ area, me: { id: me }, rest }: ConsolePageProps)
   if (tab === 'index' && more.length === 0 && isHere({ feature: 'outside_index' }, area)) return <OpenPage page={INDEX} key={base} area={area} me={me} base={base} />
   if (tab !== 'document') return <BasePage key={base} area={area} me={me} id={base} tab={tab} part={more[0] ?? ''} />
   const asked = documentOf(address.query())
-  return <OpenPage page={DOCUMENT} key={`${base} ${asked.name} ${asked.version} ${asked.from} ${asked.part}`} area={area} me={me} base={base} {...asked} />
+  return <OpenPage page={DOCUMENT} key={`${base} ${asked.name} ${asked.version} ${asked.from} ${asked.part} ${asked.at}`} area={area} me={me} base={base} {...asked} />
 }

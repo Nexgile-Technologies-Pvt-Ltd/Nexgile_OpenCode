@@ -141,6 +141,7 @@ const SAYS: Record<ProjectWaitKind, { title: string | null; asked: string; fact:
   suggestion: { title: 'The basket', asked: 'review it and say yes or no', fact: /- 1 suggestion$/m, link: /\/s\/[^/]+\/design\?suggestion=[0-9a-f-]{36}$/ },
   proposed_point: { title: 'Who may empty a basket?', asked: 'review it and say yes or no', fact: /- 1 point\n- Its number: OP-\d+$/m, link: /\/open-points\/OP-\d+$/ },
   written_page: { title: 'The shelves of the shop', asked: 'read it', fact: /- 1 page$/m, link: /\/take-over\?chat=[0-9a-f-]{36}$/ },
+  past_work: { title: null, asked: 'read it', fact: /- Nothing of it is a work item before a person takes it over$/m, link: /\/items\/past$/ },
   meeting: { title: 'Weekly', asked: 'review it and say yes or no', fact: /- 1 decision$/m, link: /\/knowledge\/[0-9a-f-]{36}\?panel=meeting$/ },
   skill_proposal: { title: 'Write requirements', asked: 'read it', fact: /The proposal: change this skill\n- What was seen: "People asked for the case that it fails\."\n- Seen in 10 places$/m, link: /\/automations\?sheet=proposal:[0-9a-f-]{36}$/ },
 }

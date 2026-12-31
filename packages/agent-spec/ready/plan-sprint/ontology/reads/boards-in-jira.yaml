@@ -1,0 +1,24 @@
+id: boards-in-jira
+title: Find boards in Jira
+object: board
+connection: jira
+call: { action: list-boards, version: "1", limit: 100 }
+input:
+  type: object
+  properties:
+    words: { type: string, title: Words in its name, maxLength: 200 }
+  required: [words]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      board: { type: string, title: Its number }
+      name: { type: string, title: Name }
+      kind: { type: string, title: "With sprints, or a flow of work without them" }
+    required: [board, name, kind]
+  maxItems: 100
+state: approved
+source: { kind: service, ref: jira, place: list-boards }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

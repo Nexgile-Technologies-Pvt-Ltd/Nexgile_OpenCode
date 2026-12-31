@@ -146,11 +146,19 @@ export class Planning implements JiraBeside {
     if (path === '/api/version' && method === 'POST') return with_(['manage:jira-project'], () => this.makeVersion(request, who))
     const version = at(/^\/api\/version\/([^/]+)(\/unresolvedIssueCount)?$/)
     if (version) return with_([method === 'GET' ? read : 'manage:jira-project'], () => this.oneVersion(request, version[0]!, version[1] !== '', who))
+    const removed = at(/^\/api\/version\/([^/]+)\/removeAndSwap$/)
+    if (removed && method === 'POST') return with_(['manage:jira-project'], () => this.deleteVersion(request, removed[0]!, who))
     const results = this.inside.cloud ? path === '/api/resolution/search' : path === '/api/resolution'
     if (results && method === 'GET') return with_([read], () => this.results(request))
-    if (path === '/api/project/type/accessible' && method === 'GET') return with_([read], () => ({ status: 200, body: this.types.map((key) => ({ key, formattedKey: key, descriptionI18nKey: `jira.project.type.${key}.description`, icon: '', color: '#1D7AFC' })) }))
+    const type = at(/^\/api\/project\/type\/([^/]+)\/accessible$/)
+    const typeOf = (key: string) => ({ key, formattedKey: key, descriptionI18nKey: `jira.project.type.${key}.description`, icon: '', color: '#1D7AFC' })
+    if (this.inside.cloud && path === '/api/project/type/accessible' && method === 'GET') return with_([read], () => ({ status: 200, body: this.types.map(typeOf) }))
+    if (type && method === 'GET') return with_([read], () => (this.types.includes(type[0]!) ? { status: 200, body: typeOf(type[0]!) } : this.inside.errors(404, `The project type '${type[0]!}' is not accessible.`)))
+    // how long a day and a week of work are
+    if (path === '/api/configuration' && method === 'GET') return with_(['read:jira-user'], () => ({ status: 200, body: { votingEnabled: this.isOn.voting, watchingEnabled: this.isOn.watching, unassignedIssuesAllowed: true, subTasksEnabled: true, issueLinkingEnabled: true, timeTrackingEnabled: this.isOn.work, attachmentsEnabled: true, timeTrackingConfiguration: { workingHoursPerDay: 8, workingDaysPerWeek: 5, timeFormat: 'pretty', defaultUnit: 'minute' } } }))
     if (path === '/api/project' && method === 'POST') return with_(['manage:jira-configuration'], () => this.makeProject(request, who))
     const project = at(/^\/api\/project\/([^/]+)$/)
+    if (project && method === 'DELETE') return with_(['manage:jira-configuration'], () => this.deleteProject(project[0]!, who))
     if (project && method === 'PUT') return with_(['manage:jira-project'], () => this.changeProject(request, project[0]!, who))
     if (project && method === 'GET' && this.leads.has(project[0]!)) return with_([read], () => { const known = this.projectSeen(project[0]!, who); return known ? { status: 200, body: this.projectOf(known) } : this.noProject(project[0]!) })
     return null
@@ -161,7 +169,11 @@ export class Planning implements JiraBeside {
   private agile(request: SourceRequest, path: string, who: JiraPerson, inScope: (scope: string) => boolean): SourceAnswer {
     const { cloud, errors, outOfScope } = this.inside
     const { method, url: { searchParams: q } } = request
-    const [READ, READ_ISSUES, READ_SPRINT, WRITE_SPRINT, WRITE_BOARD, READ_SET_UP] = [['read:board-scope:jira-software', 'read:project:jira'], ['read:board-scope:jira-software', 'read:issue-details:jira'], ['read:sprint:jira-software'], ['write:sprint:jira-software'], ['write:board-scope:jira-software'], ['read:board-scope.admin:jira-software', 'read:project:jira']]
+    const [READ, READ_ISSUES, READ_SPRINT, WRITE_SPRINT, WRITE_BOARD, READ_SET_UP, END_SPRINT, READ_PROJECTS, READ_ONE, READ_INSIDE] = [
+      ['read:board-scope:jira-software', 'read:project:jira'], ['read:board-scope:jira-software', 'read:issue-details:jira'], ['read:sprint:jira-software'], ['write:sprint:jira-software'], ['write:board-scope:jira-software'],
+      ['read:board-scope.admin:jira-software', 'read:project:jira'], ['delete:sprint:jira-software'], ['read:board-scope.admin:jira-software', 'read:project:jira'], ['read:board-scope:jira-software', 'read:issue-details:jira'],
+      ['read:sprint:jira-software', 'read:issue-details:jira', 'read:jql:jira'],
+    ]
     const may = (scopes: string[], run: () => SourceAnswer): SourceAnswer => (scopes.every(inScope) ? run() : outOfScope())
     const inPages = (all: readonly unknown[]): SourceAnswer => {
       const [startAt, maxResults] = [count(q.get('startAt'), 0, Number.MAX_SAFE_INTEGER), count(q.get('maxResults'), 50, 50)]
@@ -180,7 +192,7 @@ export class Planning implements JiraBeside {
       const isList = below === '/issue' || below === '/backlog'
       if (isList && (api === 'software') !== cloud) return cloud ? errors(410, 'The requested API has been removed. Please migrate to the /rest/software/1.0 API.') : errors(404, 'null for uri')
       if (api === 'software' && !isList) return errors(404, 'null for uri')
-      return may(isList ? READ_ISSUES : below === '/sprint' ? READ_SPRINT : below === '/configuration' ? READ_SET_UP : READ, () => {
+      return may(isList ? READ_ISSUES : below === '/sprint' ? READ_SPRINT : below === '/configuration' ? READ_SET_UP : below === '/project' ? READ_PROJECTS : below === '' ? READ_ONE : READ, () => {
         const board = this.boards.find((one) => String(one.id) === id)
         if (!board || !this.seesBoard(board, who)) return errors(404, NO.board)
         if (below === '') return { status: 200, body: this.boardOf(board) }
@@ -204,17 +216,17 @@ export class Planning implements JiraBeside {
       const isSeen = sprint !== undefined && this.seesBoard(this.boards.find((one) => one.id === sprint.board)!, who)
       if (below !== '' && method === 'GET') {
         if ((api === 'software') !== cloud) return cloud ? errors(410, 'The requested API has been removed. Please migrate to the /rest/software/1.0 API.') : errors(404, 'null for uri')
-        return may(READ_ISSUES, () => (isSeen ? this.issues(request, this.ranked([...this.inside.tickets.values()].filter((one) => one.sprints.includes(sprint) && this.inside.sees(one.project, who))), who) : errors(404, NO.sprint)))
+        return may(READ_INSIDE, () => (isSeen ? this.issues(request, this.ranked([...this.inside.tickets.values()].filter((one) => one.sprints.includes(sprint) && this.inside.sees(one.project, who))), who) : errors(404, NO.sprint)))
       }
       if (api === 'software') return errors(404, 'null for uri')
-      return may(method === 'GET' ? READ_SPRINT : WRITE_SPRINT, () => {
+      return may(method === 'GET' ? READ_SPRINT : method === 'DELETE' ? END_SPRINT : WRITE_SPRINT, () => {
         if (!isSeen) return errors(404, NO.sprint)
         if (below !== '') return method === 'POST' ? this.moveInto(request, sprint, who) : errors(405, 'Not in the fake')
         return method === 'GET' ? { status: 200, body: this.sprintOf(sprint) } : method === 'POST' ? this.changeSprint(request, sprint, who) : method === 'DELETE' ? this.deleteSprint(sprint, who) : errors(405, 'Not in the fake')
       })
     }
     const backlog = /^\/agile\/1\.0\/backlog(?:\/(\d+))?\/issue$/.exec(path)
-    if (backlog && method === 'POST' && (cloud || backlog[1] === undefined)) return may(backlog[1] === undefined ? WRITE_SPRINT : WRITE_BOARD, () => this.moveInto(request, null, who))
+    if (backlog && method === 'POST' && (cloud || backlog[1] === undefined)) return may(WRITE_BOARD, () => this.moveInto(request, null, who))
     return errors(404, 'null for uri')
   }
 
@@ -408,7 +420,7 @@ export class Planning implements JiraBeside {
     if (globalId !== undefined && globalId.length > 255) return fieldErrors({ globalId: "'globalId' can have at most 255 characters." })
     const found = globalId === undefined ? undefined : all.find((one) => one.globalId === globalId)
     const made: Outside = found ?? { id: Number(nextId()), globalId: globalId ?? null, relationship: null, object }
-    Object.assign(made, { relationship: relationship ?? null, object: { url: object.url, title: object.title, icon: {}, status: { icon: {} } } })
+    Object.assign(made, { relationship: relationship ?? null, object: { url: object.url, title: object.title, ...(typeof object.summary === 'string' && { summary: object.summary }), icon: object.icon ?? {}, status: object.status ?? { icon: {} } } })
     if (!found) all.push(made)
     wrote({ key: ticket.key, what: 'link', said: object.url, by: who.name })
     return { status: found ? 200 : 201, body: { id: made.id, self: address(made) } }
@@ -566,6 +578,21 @@ export class Planning implements JiraBeside {
     wrote({ key: id, what: 'version', said: Object.keys(input).join(' '), by: who.name })
     return { status: 200, body: this.versionOf(found) }
   }
+  private deleteVersion(request: SourceRequest, id: string, who: JiraPerson): SourceAnswer {
+    const { errors, fieldErrors, may, tickets, wrote } = this.inside
+    const found = this.versions.find((one) => one.id === id)
+    if (!found || !this.projectSeen(found.project, who) || !may(who, 'ADMINISTER_PROJECTS')) return errors(404, `Could not find version for id '${id}'`)
+    const { moveFixIssuesTo } = bodyOf(request) as Body
+    const target = moveFixIssuesTo === undefined ? undefined : this.versions.find((one) => one.id === String(moveFixIssuesTo) && one.project === found.project && one !== found)
+    if (moveFixIssuesTo !== undefined && !target) return fieldErrors({ moveFixIssuesTo: 'The version to move the issues to does not exist.' })
+    for (const ticket of tickets.values()) {
+      if (ticket.project.key !== found.project || !ticket.fixVersions.includes(found.name)) continue
+      ticket.fixVersions = [...new Set(ticket.fixVersions.flatMap((name) => (name !== found.name ? [name] : target ? [target.name] : [])))]
+    }
+    this.versions.splice(this.versions.indexOf(found), 1)
+    wrote({ key: id, what: 'delete', said: `version ${found.name}`, by: who.name })
+    return noContent
+  }
   private results({ url: { searchParams: q } }: SourceRequest): SourceAnswer {
     const { cloud, self } = this.inside
     const all = ['Done', "Won't Do", 'Duplicate', 'Cannot Reproduce'].map((name, index) => ({ self: self(`/resolution/${10_000 + index}`), id: String(10_000 + index), description: '', ...(cloud && { iconUrl: '', default: false }), name }))
@@ -613,10 +640,30 @@ export class Planning implements JiraBeside {
     if (name !== undefined && (name.length < 2 || [...projects.values()].some((one) => one !== project && one.name.toLowerCase() === name.toLowerCase()))) return fieldErrors({ projectName: name.length < 2 ? 'You must specify a valid project name.' : 'A project with that name already exists.' })
     if (said !== undefined && !lead) return fieldErrors({ projectLead: 'You must specify a valid project lead.' })
     if (name !== undefined) project.name = name
-    const before = this.leads.get(project.key) ?? { lead: null, about: '', assigneeType: 'UNASSIGNED' }
+    // `/project/{key}` of the fake names the first person as the lead of each project that nobody has changed
+    const before = this.leads.get(project.key) ?? { lead: [...this.inside.people.values()][0]!, about: '', assigneeType: 'UNASSIGNED' }
     this.leads.set(project.key, { lead: lead ?? before.lead, about: input.description === undefined ? before.about : String(input.description ?? ''), assigneeType: String(input.assigneeType ?? before.assigneeType) })
     wrote({ key: project.key, what: 'project', said: Object.keys(input).join(' '), by: who.name })
     return { status: 200, body: this.projectOf(project) }
+  }
+
+  /** With all that is in it. The boards that show nothing else go too. */
+  private deleteProject(id: string, who: JiraPerson): SourceAnswer {
+    const { errors, projects, tickets, byKey, wrote } = this.inside
+    const project = this.projectSeen(id, who)
+    if (!project || !who.admin) return project ? errors(403, 'You cannot delete this project as you are not a Jira administrator.') : this.noProject(id)
+    const its = new Set([...tickets.values()].filter((one) => one.project === project))
+    for (const { id: number, key } of its) { tickets.delete(number); byKey.delete(key) }
+    for (const other of tickets.values()) other.links = other.links.filter(({ to }) => !its.has(to))
+    const [gone, kept] = [new Set(this.boards.filter((one) => one.projects.every((key) => key === project.key)).map((one) => one.id)), <T>(all: T[], is: (one: T) => boolean) => void all.splice(0, all.length, ...all.filter(is))]
+    kept(this.boards, (one) => !gone.has(one.id))
+    for (const board of this.boards) board.projects = board.projects.filter((key) => key !== project.key)
+    kept(this.sprints, ({ board }) => !gone.has(board))
+    kept(this.versions, (one) => one.project !== project.key)
+    this.leads.delete(project.key)
+    projects.delete(project.key)
+    wrote({ key: project.key, what: 'delete', said: 'project', by: who.name })
+    return noContent
   }
 
   // ── What a person does without a program ───────────────────────────────────
@@ -670,7 +717,7 @@ export class Planning implements JiraBeside {
       boards: this.boards, sprints: this.sprints.map((one) => ({ ...one, issues: this.ranked([...tickets.values()].filter(({ sprints }) => sprints.includes(one))).map(({ key }) => key) })), versions: this.versions,
       work: [...tickets.values()].flatMap((ticket) => this.worksOf(ticket).map(({ id, by, seconds, startedAt }) => ({ id, issue: ticket.key, by: by.name, minutes: seconds / 60, startedAt: new Date(startedAt).toISOString() }))),
       links: [...tickets.values()].flatMap((ticket) => ticket.links.filter(({ outward }) => outward).map(({ id, type, to }) => ({ id, type, from: ticket.key, to: to.key }))), pages: [...tickets.values()].flatMap((ticket) => this.pagesOf(ticket).map(({ id, object }) => ({ id, issue: ticket.key, url: object.url }))),
-      watchers: Object.fromEntries([...tickets.values()].filter(({ id }) => this.watching.has(id)).map((ticket) => [ticket.key, this.watchersOf(ticket).map(({ name }) => name)])), notices: this.notices,
+      watchers: Object.fromEntries([...tickets.values()].map((ticket) => [ticket.key, this.watchersOf(ticket).map(({ name }) => name)])), notices: this.notices,
       projects: [...this.inside.projects.values()].map(({ key, name }) => ({ key, name, about: this.leads.get(key)?.about ?? '', lead: this.leads.get(key)?.lead?.name ?? null })),
     }
   }

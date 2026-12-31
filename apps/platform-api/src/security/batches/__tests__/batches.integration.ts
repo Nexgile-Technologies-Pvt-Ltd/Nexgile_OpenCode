@@ -239,6 +239,31 @@ describe('one after the other', () => {
     expect(await packages()).toMatchObject({ findings: 4, pullRequests: 1 })
   })
 
+  test('an agent that waits for a person says so in the group, and goes on when it was answered', async () => {
+    weak(await repositories(1))
+    await s.snykSource()
+    const { id } = await start()
+    const [thread] = await threadIds()
+    await work(thread!)
+    await threads.say(thread!, threads.report('blocked', 'It needs an answer.', { text: 'May I raise the other one too?', suggestions: [] }))
+    expect(await s.jobs()).toEqual([])
+    expect([states(await batch(id)), (await batch(id)).endedAt]).toEqual([['asks'], null])
+  })
+
+  test('a workspace that did not start again is said, and the group goes on when somebody starts it', async () => {
+    weak(await repositories(1))
+    await s.snykSource()
+    const { id } = await start()
+    const [thread] = await threadIds()
+    await work(thread!)
+    expect(states(await batch(id))).toEqual(['working'])
+    const state = async (to: string) => await db()`update workspaces set state = ${to} where id = (select workspace_id from cowork_threads where id = ${thread!})`
+    await state('failed')
+    expect([states(await batch(id)), (await batch(id)).endedAt]).toEqual([['no_workspace'], null])
+    await state('running')
+    expect(states(await batch(id))).toEqual(['working'])
+  })
+
   /** The jobs that look at a repair whose thread is over. */
   const repairsOver = async () => {
     const { registerSecurityFindingJobs } = await import('../../findings/tell.ts')

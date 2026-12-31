@@ -223,7 +223,7 @@ export class SessionManager implements ISessionManager {
     description?: string
     arguments?: import('@nexgile/core/types').PermissionArgument[]
     change?: import('@nexgile/core/types').PermissionFileChange
-    alwaysAsk?: 'deletion' | 'protected_path'
+    alwaysAsk?: 'deletion' | 'protected_path' | 'rules'
     at?: string
   }> = new Map()
   // Privileged approval binding + audit logger
@@ -1971,8 +1971,8 @@ export class SessionManager implements ISessionManager {
     return moves.tellBeside.call(this, sessionId, mark)
   }
 
-  markChatMoved(sessionId: string, moveId: string, mark: ChatMoveMark | null): void {
-    moves.markChatMoved.call(this, sessionId, moveId, mark)
+  markChatMoved(sessionId: string, moveId: string, mark: ChatMoveMark | null): Promise<void> {
+    return moves.markChatMoved.call(this, sessionId, moveId, mark)
   }
 
   exportSession(sessionId: string, workspaceId: string): Promise<SessionBundle | null> {

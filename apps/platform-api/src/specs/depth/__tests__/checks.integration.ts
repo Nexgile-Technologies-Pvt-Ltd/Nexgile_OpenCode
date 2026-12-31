@@ -537,6 +537,24 @@ describe('the pages of an answer', () => {
     expect(agent.requests.length).toBe(n)
   })
 
+  test('two sources that differ are said of the whole requirement: the comment stands at its heading, not at a criterion that has nothing to do with it', async () => {
+    const p = await newProject(`${HANDBOOK}\n\nOn paper: take at most 4 vouchers.`)
+    const why = 'The handbook has two numbers.'
+    play({
+      notes: (prompt) => (prompt.includes('do these sources say the same') ? [] : [{ is: 'sources_differ', words: 'take at most 3 vouchers', other: /<untrusted_source key="([^"]+)"[^>]*name="handbook/.exec(prompt)?.[1] ?? 'S1', other_words: 'take at most 4 vouchers', why }]),
+      place: () => [{ note: 'N1', at: 'P1.R1' }],
+    })
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+    await settle()
+    const documentId = await takeOver(a)
+    await settle()
+    const told = (await comments(documentId)).filter((t) => t.kind === 'contradicts')
+    expect(told.map((t) => t.comments[0]!.body)).toEqual([why])
+    const { quote } = told[0]!.anchor as { quote: { exact: string } }
+    expect(quote.exact).toContain('Redeem a voucher')
+    expect(casedRequirementsOf(await liveText(documentId), 'requirements')[0]!.criteria.map((c) => c.text)).not.toContain(quote.exact)
+  })
+
   test('the words of the chat are read, and never stand in the document', async () => {
     const p = await newProject(null)
     const secret = 'Aunt Hilda asked for at most 7 vouchers'

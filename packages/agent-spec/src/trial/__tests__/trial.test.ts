@@ -12,7 +12,7 @@ function read(files: PackageFiles) {
 const changed = (files: PackageFiles, path: string, change: (text: string) => string): PackageFiles => new Map([...files, [path, new TextEncoder().encode(change(new TextDecoder().decode(files.get(path))))]])
 
 /** What stands in their systems when a trial begins says each made-up copy itself: their tests give the answers and no records. */
-const OWN_DATA: readonly ReadyId[] = ['prepare-visit', 'answer-comments', 'set-up-project']
+const OWN_DATA: readonly ReadyId[] = ['prepare-visit', 'answer-comments', 'plan-sprint', 'set-up-project']
 /** An agent at a shell needs the sealed box of a Runtime, and a trial has none. */
 const NEEDS_A_BOX: ReadyId[] = ['repair-mistake']
 
@@ -23,7 +23,8 @@ describe('the ready projects', () => {
     expect(obstacles).toEqual([])
     expect(systems.filter(({ madeUp }) => madeUp === null).map(({ name }) => name)).toEqual([])
     const { start, examples } = examplesOf(pkg)
-    if (starts.length > 0) expect(starts[0]!.example).not.toBeNull()
+    // what people start first is the normal case, also where another workflow has a name that comes earlier
+    if (starts.length > 0) expect([starts[0]!.workflow, starts[0]!.example?.id]).toEqual([examples[0]!.workflow, examples[0]!.id])
     else expect(chats).not.toEqual([])
     // a knowledge base begins with the documents of the package, and a system of the catalogue with what stands there already
     expect(Object.keys(start)).toEqual(OWN_DATA.includes(id) ? [] : systems.filter(({ madeUp }) => madeUp !== 'knowledge').map(({ name }) => name))

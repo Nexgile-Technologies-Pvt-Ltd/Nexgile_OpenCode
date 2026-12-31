@@ -654,6 +654,7 @@ message File {
   Read read = 18;
   Recognised recognised = 19;
   bool has_pictures = 20;
+  Base base = 21;
 
   message Problem {
     string code = 1;
@@ -695,6 +696,19 @@ message File {
     int64 words = 2;
     int64 unsure = 3;
     int64 unread = 4;
+  }
+
+  message Base {
+    string id = 1;
+    string title = 2;
+    Document document = 3;
+
+    message Document {
+      string name = 1;
+      string title = 2;
+      int64 version = 3;
+      bool is_now = 4;
+    }
   }
 }
 
@@ -1083,7 +1097,7 @@ message Approval {
   string asked_by = 19;
   optional string agent = 20;
   repeated Check checks = 21;
-  // One of: public, many, deletes, rights, costs, starts.
+  // One of: public, many, deletes, rights, costs, starts, team.
   repeated string asks_first = 22;
   bool has_open_documents = 23;
   bool is_marked = 24;
@@ -1177,7 +1191,7 @@ message Approval {
 
     message Fact {
       // One of: belongs_to, written_down_at, from_template, with_files, keeps, takes, makes, goes_to, stands_in,
-      // seen_by, at, until, costs, left, into, lacks.
+      // seen_by, at, until, costs, left, into, lacks, begins, ends, runs_already, not_public.
       string kind = 1;
       string value = 2;
     }
@@ -1591,6 +1605,8 @@ message KnowledgeBases {
     string made_at = 29;
     string changed_at = 30;
     string seen = 31;
+    // One of: text, everything, itself.
+    optional string reading = 32;
 
     message Index {
       // One of: read, write.

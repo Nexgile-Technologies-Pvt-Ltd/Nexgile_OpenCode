@@ -117,6 +117,8 @@ export const RunnerRegisterResponse = z.object({
   }),
   /** MCH-5: as in the heartbeat's answer, so that the first command already has it. */
   containers: RunnerContainers.optional(),
+  /** CTL-6: as in the heartbeat's answer, so that nothing begins before the rules are known. */
+  rulesVersion: z.string().min(1).max(64).optional(),
 })
 export type RunnerRegisterResponse = z.infer<typeof RunnerRegisterResponse>
 
@@ -181,7 +183,7 @@ export const RunnerHeartbeat = z.strictObject({
 export type RunnerHeartbeat = z.infer<typeof RunnerHeartbeat>
 
 /** The flags of features that are not for everybody yet and that begin inside the runner. */
-export const RUNNER_ROLLOUT_FLAGS = ['cloud.desktop_screen', 'cloud.person_commits', 'cloud.thread_machines'] as const
+export const RUNNER_ROLLOUT_FLAGS = ['cloud.auto_approve', 'cloud.desktop_screen', 'cloud.person_commits', 'cloud.thread_machines'] as const
 
 export const RunnerHeartbeatResponse = z.object({
   desiredState: z.enum(['running', 'stopped']),
@@ -199,6 +201,8 @@ export const RunnerHeartbeatResponse = z.object({
   systemsVersion: z.string().min(1).max(64).optional(),
   /** CTL-7: another one when something else holds for the sources that people sign in to themselves; absent: nothing does, or it is off. */
   personSourcesVersion: z.string().min(1).max(64).optional(),
+  /** CTL-6: another one when other sets of rules hold for some work here (rules.ts), or theirs changed; absent: the switch is off. */
+  rulesVersion: z.string().min(1).max(64).optional(),
   /** MCH-5: Docker in the workspace. Absent: the organisation has none, and so from platforms before it. */
   containers: RunnerContainers.optional(),
   /**

@@ -56,6 +56,7 @@ const GivenPage = lazy(() => import('./store/others/GivenPage'))
 const GivingPage = lazy(() => import('./store/others/GivingPage'))
 const CheckPage = lazy(() => import('./store/others/CheckPage'))
 const ProgramsPage = lazy(() => import('./programs/ProgramsPage'))
+const UseItPage = lazy(() => import('./programs/UseItPage'))
 const AccessPage = lazy(() => import('./access/AccessPage'))
 const GroupPage = lazy(() => import('./access/GroupPage'))
 const PersonPage = lazy(() => import('./access/PersonPage'))
@@ -181,6 +182,8 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <WithGiven><GivingPage /></WithGiven>
     case 'programs':
       return <WithGap group="opn" loading={t('studio.programs.loading')}><ProgramsPage /></WithGap>
+    case 'useIt':
+      return <WithGap group="opn" loading={t('studio.useIt.loading')}><UseItPage projectId={route.projectId} kind={route.kind} name={route.name} /></WithGap>
     case 'access':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.access.loading')} />}><AccessPage /></Suspense>
     case 'group':

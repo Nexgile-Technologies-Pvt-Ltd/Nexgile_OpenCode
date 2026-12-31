@@ -38,6 +38,7 @@ import { goodAtTheTest, handbookFiles, type MadeUpMakers, madeUpModelsOf, startA
 import { activateRelease, addApproval, addMemoryProposal, addSetting, addSettingProposal, addTrouble, deleteConnection, endSettingProposal, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
 import { company as certificatesOfPrograms, freePorts, grpcPart } from '../grpc/__tests__/grpc-world.ts'
 import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GITHUB, DEV_GOOGLE, DEV_INSTAGRAM, DEV_JIRA, DEV_LINKEDIN, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
+import { contentfulToken, DEV_CONTENTFUL } from '../../../../infra/dev/fake-apps/contentful.ts'
 import { n8nKey, n8nPassphrase } from '../../../../infra/dev/fake-apps/n8n.ts'
 import { HelpDoors, type ToldDoor } from '../help-doors.ts'
 import { helpLooks } from '../hosted/help.ts'
@@ -65,7 +66,7 @@ import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './
 import type { PiecesReader, ReadingTestsParts } from '@nexgile/agent-runtime/recognition'
 import { showDots } from '@nexgile/text-recognition'
 import { testPageWithEverything } from '@nexgile/text-recognition/pieces/test-pages/pages'
-import { answerOf, filesOfCase, type FoundThere } from './files-of-case.ts'
+import { answerOf, deliveryNote, filesOfCase, type FoundThere } from './files-of-case.ts'
 import { factsModel } from './facts-model.ts'
 import { freePort } from './free-port.ts'
 import { entry as entryOf, filesOfOffice, FREE as FREELY, GOOGLE as GOOGLE_APP, MIA, officeKey, officeLine } from './google-office.ts'
@@ -117,7 +118,7 @@ import { SCORED_AREAS, ScoredLettersDesk } from './scored-letters-desk.ts'
 import { PARTS_AREAS, PartsDesk } from './parts-desk.ts'
 import { CHECKED_KINDS_AREAS, ProofsDesk } from './proofs-desk.ts'
 import { type PortalLook, SUPPLIER_AREAS, SuppliersBench } from './suppliers-bench.ts'
-import { CITED_AREAS, SourcesDesk } from './sources-desk.ts'
+import { CITED_AREAS, CITED_SCAN, SourcesDesk } from './sources-desk.ts'
 import { SHEET_AREAS, SheetsDesk, type SheetsAsked } from './sheets-desk.ts'
 import { COUNT_AREAS, DRAWS, JUDGED_AREAS, TALK_AREAS, TalkDesk, TALKS_OUTSIDE, WORK_AREAS } from './talk-desk.ts'
 import { FILES as SHOP_FILES, openShopIn, shopWorkflow } from './worker-shop.ts'
@@ -616,6 +617,9 @@ BASE_AREAS.push(...INDEX_AREAS, INDEX_OF_FILE)
 /** Its bases take scans and photos too, because it has the part `files` (KBS-10). */
 const SCAN_AREA = 'scanhouse'
 BASE_AREAS.push(SCAN_AREA)
+/** And a made-up reader finds more than words on them (BLD-4), one area for each test. */
+const SCANS_IN_BASES = ['quire', 'flyleaf', 'endpaper', 'colophon']
+BASE_AREAS.push(...SCANS_IN_BASES)
 /** The facts out of the documents of its bases can be asked (KBS-9). */
 const FACT_AREA = 'almanack'
 BASE_AREAS.push(FACT_AREA)
@@ -665,7 +669,7 @@ const MEMORY_AREAS = ['annals', 'memoirs', 'blankbook', 'gleanings', 'hayloft', 
 const MOVING_AREAS = ['orangery', 'dovecote', 'icehouse', 'sacristy', 'refectory', 'catacomb', 'undercroft', 'gatehouse']
 const [TWO_AGREE, WITHOUT_SETTING_PAGES] = ['undercroft', 'gatehouse']
 // and those whose memory goes to a cloud, from one to another and back (REM-1): one for each test, and one that may use Mem0 alone
-const [CLOUD_AREAS, ONLY_MEM0] = [['oriel', 'moorgate', 'lychgate', 'brickyard', 'weirside', 'yeoford', 'quoin', 'corbel', 'spandrel', 'purlin', 'squinch', 'voussoir', 'trumeau'], 'millrace']
+const [CLOUD_AREAS, ONLY_MEM0] = [['oriel', 'moorgate', 'lychgate', 'brickyard', 'weirside', 'yeoford', 'quoin', 'corbel', 'spandrel', 'purlin', 'squinch', 'voussoir', 'trumeau', 'soffit'], 'millrace']
 // and those whose conversations stand there too: one for each test
 const SESSION_AREAS = ['sessions-one', 'sessions-two', 'sessions-pressed']
 // and those where programs write what agents remember (REM-4): for all tests, with a thousand entries, and where no program has written yet
@@ -836,7 +840,7 @@ BOOKING_AREAS.push(...DELIVERY_AREAS, ...REPAIR_AREAS)
 const twice = BOOKING_AREAS.filter((area, at) => BOOKING_AREAS.indexOf(area) !== at)
 if (twice.length > 0) throw new Error(`two groups of tests have an area with the same name, so one of them needs another: ${twice.join(', ')}`)
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => SECRET_AREAS.includes(area) ? ['connections', 'settings', ...(area === 'keybox' ? ['models', 'chat', 'channels', 'mcp', 'a2a', 'web', 'memory', ...ADDRESS_PARTS.filter((part) => part !== 'settings')] : [])] : [...(TRY_AREAS.includes(area) ? ['connections', 'files'] : []), ...(TRIAL_AREAS.includes(area) ? ['hosted'] : []), ...(ABOUT_READERS.includes(area) ? ['connections', 'settings'] : []), ...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : TURNED_AREAS.includes(area) ? [] : [...WITH_DESK, ...SHEET_AREAS].includes(area) ? ['chat', 'files'] : FIGURE_AREAS.includes(area) ? ['chat', 'connections', 'quality', 'questions', ...(area === WITH_OWN_FILES ? ['files'] : [])] : [...CUSTOMER_AREAS, ...CHECK_AREAS].includes(area) ? ['connections'] : (CHECKED_KINDS_AREAS as readonly string[]).includes(area) ? ['connections', 'knowledge', 'outside_index'] : CITED_AREAS.includes(area) ? ['answer_sources', 'chat', 'files'] : OFFICE_AREAS.includes(area) ? ['flows', 'usage'] : SUPPLIER_AREAS.includes(area) ? ['computers', 'connections', 'files', 'settings', 'web'] : [...DELIVERY_AREAS, ...REPAIR_AREAS].includes(area) ? ['connections', 'files', 'sealed_box', 'settings', 'web', 'workbench'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(JUDGED_AREAS.includes(area) ? ['alerts', 'quality'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge', ...(area === SCAN_AREA ? ['files'] : []), ...(area === FACT_AREA ? ['knowledge_facts'] : []), ...(area === SITE_AREA ? ['sealed_box'] : [])] : []), ...([...INDEX_AREAS, INDEX_OF_FILE].includes(area) ? ['outside_index'] : []), ...([...KEPT_AREAS, ...MEMORY_AREAS].includes(area) ? ['memory'] : []), ...(MOVING_AREAS.includes(area) && area !== WITHOUT_SETTING_PAGES ? ['settings'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(PLAIN_QUESTION_AREAS.includes(area) ? askedParts(area) : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) || PROGRAM_MEMORIES.includes(area) ? ['programs'] : []), ...(CODE_AREAS.includes(area) ? ['a2a', 'programs', 'settings'] : []), ...(area === 'errata' ? ['chat'] : []), ...(FILE_AREAS.includes(area) || area === 'gouache' ? ['files'] : Object.hasOwn(DRAWER_AREAS, area) ? ['files', 'settings'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) || CONNECTION_AREAS.includes(area) || ACCOUNT_AREAS.includes(area) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE || CONNECTION_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) || CONNECTION_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'maquette' ? ['chat'] : []), ...(area === 'echo' || area === RULES_AREA || area === 'trellis' || [...PROOF_AREAS, ...REQUEST_AREAS].includes(area) ? ['organization_rules'] : []), ...(OVERVIEW_AREAS.includes(area) ? ['changes_overview'] : []), ...(area === RULES_AREA ? ['answer_sources'] : []), ...(APP_AREAS.includes(area) || area === GOOGLE_AREA || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || CONNECTION_AREAS.includes(area) || INDEX_AREAS.includes(area) || ACCOUNT_AREAS.includes(area) || [WITH_CATALOGUE, FACT_AREA].includes(area) ? ['connections'] : []), ...(TASK_AREAS.includes(area) ? ['schedules'] : []), ...(CONNECTION_AREAS.includes(area) ? ['web'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality', ...(area === 'scherzo' ? ['alerts'] : []), ...(WITH_PROGRAM_JUDGES.includes(area) ? ['sealed_box'] : [])] : [])]
+const partsIn = (area: string): string[] => SECRET_AREAS.includes(area) ? ['connections', 'settings', ...(area === 'keybox' ? ['models', 'chat', 'channels', 'mcp', 'a2a', 'web', 'memory', ...ADDRESS_PARTS.filter((part) => part !== 'settings')] : [])] : [...(TRY_AREAS.includes(area) ? ['connections', 'files'] : []), ...(TRIAL_AREAS.includes(area) ? ['hosted'] : []), ...(ABOUT_READERS.includes(area) ? ['connections', 'settings'] : []), ...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : TURNED_AREAS.includes(area) ? [] : [...WITH_DESK, ...SHEET_AREAS].includes(area) ? ['chat', 'files'] : FIGURE_AREAS.includes(area) ? ['chat', 'connections', 'quality', 'questions', ...(area === WITH_OWN_FILES ? ['files'] : [])] : [...CUSTOMER_AREAS, ...CHECK_AREAS].includes(area) ? ['connections'] : (CHECKED_KINDS_AREAS as readonly string[]).includes(area) ? ['connections', 'knowledge', 'outside_index'] : CITED_AREAS.includes(area) ? ['answer_sources', 'chat', 'files', ...(area === CITED_SCAN ? ['knowledge'] : [])] : OFFICE_AREAS.includes(area) ? ['flows', 'usage'] : SUPPLIER_AREAS.includes(area) ? ['computers', 'connections', 'files', 'settings', 'web'] : [...DELIVERY_AREAS, ...REPAIR_AREAS].includes(area) ? ['connections', 'files', 'sealed_box', 'settings', 'web', 'workbench'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(JUDGED_AREAS.includes(area) ? ['alerts', 'quality'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge', ...(area === SCAN_AREA || SCANS_IN_BASES.includes(area) ? ['files'] : []), ...(area === FACT_AREA ? ['knowledge_facts'] : []), ...(area === SITE_AREA ? ['sealed_box'] : [])] : []), ...([...INDEX_AREAS, INDEX_OF_FILE].includes(area) ? ['outside_index'] : []), ...([...KEPT_AREAS, ...MEMORY_AREAS].includes(area) ? ['memory'] : []), ...(MOVING_AREAS.includes(area) && area !== WITHOUT_SETTING_PAGES ? ['settings'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(PLAIN_QUESTION_AREAS.includes(area) ? askedParts(area) : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) || PROGRAM_MEMORIES.includes(area) ? ['programs'] : []), ...(CODE_AREAS.includes(area) ? ['a2a', 'programs', 'settings'] : []), ...(area === 'errata' ? ['chat'] : []), ...(FILE_AREAS.includes(area) || area === 'gouache' ? ['files'] : Object.hasOwn(DRAWER_AREAS, area) ? ['files', 'settings'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) || CONNECTION_AREAS.includes(area) || ACCOUNT_AREAS.includes(area) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE || CONNECTION_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) || CONNECTION_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'maquette' ? ['chat'] : []), ...(area === 'echo' || area === RULES_AREA || area === 'trellis' || [...PROOF_AREAS, ...REQUEST_AREAS].includes(area) ? ['organization_rules'] : []), ...(OVERVIEW_AREAS.includes(area) ? ['changes_overview'] : []), ...(area === RULES_AREA ? ['answer_sources'] : []), ...(APP_AREAS.includes(area) || area === GOOGLE_AREA || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || CONNECTION_AREAS.includes(area) || INDEX_AREAS.includes(area) || ACCOUNT_AREAS.includes(area) || [WITH_CATALOGUE, FACT_AREA].includes(area) ? ['connections'] : []), ...(TASK_AREAS.includes(area) ? ['schedules'] : []), ...(CONNECTION_AREAS.includes(area) ? ['web'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality', ...(area === 'scherzo' ? ['alerts'] : []), ...(WITH_PROGRAM_JUDGES.includes(area) ? ['sealed_box'] : [])] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
@@ -1008,7 +1012,7 @@ const ABOUT_SWITCHES: ReadonlySet<string> = new Set([...TURNED_AREAS, BEGINS_WIT
 const asWritten = new Set<string>()
 const partsWritten = new Map(installation.settings(undefined, 'as-written').areas.map(({ id, features }) => [id, features] as const))
 /** What the made-up reader of an area says of every page from now on, and of how many it was asked. Null: it is still at it. */
-const pageReaders = new Map(READER_AREAS.map((area) => [area, { says: null as FoundThere | null, asked: 0, waits: [] as Array<() => void> }]))
+const pageReaders = new Map([...READER_AREAS, ...SCANS_IN_BASES, CITED_SCAN].map((area) => [area, { says: null as FoundThere | null, asked: 0, waits: [] as Array<() => void> }]))
 const readsHere = (folder: string): PiecesReader => ({
   async read(_, signal) {
     const reader = pageReaders.get(folder)!
@@ -1026,7 +1030,8 @@ const pageOfTest = (async () => {
 const readingTests: Pick<ReadingTestsParts, 'againAfterMs' | 'draw' | 'words'> = { againAfterMs: [200], draw: () => pageOfTest, words: { read: async () => ({ ok: true, read: { isBlank: false, width: 1000, height: 1400, angle: 0, certainty: 90, lines: [], marks: 9 } }) } }
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   const settings = installation.settings(undefined, 'as-written')
-  for (const { id, files } of settings.areas) if (pageReaders.has(id)) files.pictures = { ...files.pictures, readerFolder: id }
+  // each with files of its own: areas of which nothing is written share one
+  for (const one of settings.areas) if (pageReaders.has(one.id) || one.id === SCAN_AREA) one.files = { ...one.files, pictures: { ...one.files.pictures, readerFolder: pageReaders.has(one.id) ? one.id : null } }
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
   program = await installation.start({ help: helpDoors, partsFromStart: (area) => (area === BEGINS_WITH_PARTS ? partsFromStart({ 1: '9.8.7', 2: null }) : []), env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...wholeChecks.env, ...wholeProofs.env, ...suppliers.env, ...repairs?.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', STOCK_KEY: STOCK_SECRET, MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', connectionChecks: { copyOf: wholeChecks.copy }, fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, ...(deliveries && { benches: deliveries.benches }), channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch), readsHere, readingTests }, settings)
@@ -1111,11 +1116,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       google: { url: apps.url, key: APPS_ENV.GOOGLE_KEY! },
       messages: { url: apps.url, discord: DEV_DISCORD_BOT.token, channel: DISCORD_CHANNELS.general, calendly: calendlyToken('mia') },
       work: {
-        url: apps.url, atlassian: DEV_JIRA.cloud, jiraHost: DEV_JIRA.host, confluenceHost: DEV_CONFLUENCE.host, asana: DEV_ASANA.workspace, clickup: CLICKUP_WORKSPACE, trello: DEV_TRELLO.key,
+        url: apps.url, atlassian: DEV_JIRA.cloud, jiraHost: DEV_JIRA.host, confluenceHost: DEV_CONFLUENCE.host, asana: DEV_ASANA.workspace, clickup: CLICKUP_WORKSPACE, trello: DEV_TRELLO.key, contentful: DEV_CONTENTFUL.fabrikam,
         keys: {
           jira: jiraToken('mia', true), 'jira-data-center': jiraToken('mia', false), confluence: confluenceToken('mia', true), 'confluence-data-center': confluenceToken('mia', false), github: githubToken('mia'),
           linear: linearKey('mia'), asana: asanaToken('mia'), trello: trelloToken('mia'), clickup: clickupToken('mia'), notion: notionToken('connection'), 'google-maps': VISIT_KEYS.MAPS_KEY, apollo: VISIT_KEYS.APOLLO_KEY, instantly: SOCIAL_KEYS.INSTANTLY_KEY,
-          n8n: n8nKey(), 'n8n-passphrase': n8nPassphrase(),
+          contentful: contentfulToken(), n8n: n8nKey(), 'n8n-passphrase': n8nPassphrase(),
         },
         // the app of the company at each, with which an administrator agrees over there
         apps: {
@@ -1839,6 +1844,13 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
         from files f, generate_series(1, ${many}::int) i where f.id = ${made.files.at(-1)!}`
     return made
   },
+  /** How much is read on the scans of a base, as its owner says it (BLD-4). */
+  async baseReads({ area, base, reading }: { area: string; base: string; reading: 'text' | 'everything' | 'itself' | null }) {
+    await program!.runtime.bases.set(area, BASE_OWNER, base, { reading })
+    return {}
+  },
+  /** The delivery note of `files` as somebody would hand it in: three pages, and the second is a picture. */
+  deliveryNote: async () => ({ base64: Buffer.from(await deliveryNote()).toString('base64') }),
   /** Without `says`, nothing changes. */
   async pageReader({ area, says }) {
     const reader = pageReaders.get(area)!
@@ -1891,8 +1903,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (moved.length !== 1) throw new Error(`There is no ${schedule} in ${area}`)
   },
   /** What the service `stock` was asked for by that area (STP-6), and what it says next: `[{ status: 503, body: "Come back later", afterMs: 400 }]`. */
-  async stock({ area, next = [] }: { area: string; next?: Array<{ status: number; body?: string; headers?: Record<string, string>; afterMs?: number }> }) {
-    stock.next.push(...next.map(({ status, body = '', headers = {}, afterMs = 0 }) => async () => {
+  async stock({ area, next }: { area: string; next?: Array<{ status: number; body?: string; headers?: Record<string, string>; afterMs?: number }> }) {
+    // what a test before this one left there is not for it
+    if (next) stock.next.splice(0, stock.next.length, ...next.map(({ status, body = '', headers = {}, afterMs = 0 }) => async () => {
       await Bun.sleep(afterMs)
       return new Response(status === 204 ? null : body, { status, headers })
     }))
@@ -2921,6 +2934,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** A command of any made-up system: `{ system: "x", command: "delete_post", input }`. */
   async inSystem({ system, command, input = {} }: { system: Parameters<typeof apps.state>[0]; command: string; input?: Record<string, unknown> }) {
     return (await apps.do(system as never, command as never, input as never)) ?? {}
+  },
+  /** Some minutes go by in the made-up systems. The search of Jira then knows what was just changed. */
+  async minutesGoBy({ minutes }: { minutes: number }) {
+    await apps.forward(minutes * 60_000)
+    return {}
   },
   /** What stands in the made-up Zendesk or in another system by now: its tickets with their messages, and the mails that went to customers. */
   async deskState({ system = 'zendesk' }: { system?: Parameters<typeof apps.state>[0] }) {

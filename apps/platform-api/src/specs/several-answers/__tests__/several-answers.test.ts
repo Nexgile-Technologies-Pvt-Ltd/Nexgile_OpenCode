@@ -68,6 +68,15 @@ describe('what it costs', () => {
     expect(three.each).toHaveLength(3)
   })
 
+  test('"one answer" is the average of the models that are asked, whoever stands first', () => {
+    const dear = { connection: 'main', model: 'dear', price: { read: 12, written: 60, cached: 1.2 } }
+    const [small, large] = [priceOfSeveral([at('a'), at('b')], 5_000).one!, priceOfSeveral([dear, dear], 5_000).one!]
+    expect(large).toBeCloseTo(small * 4, 3)
+    for (const models of [[at('a'), dear], [dear, at('a')]]) expect(priceOfSeveral(models, 5_000).one!).toBeCloseTo((small + large) / 2, 3)
+    expect(priceOfSeveral([dear, { ...dear, price: null }], 5_000).one).toBe(large)
+    expect(priceOfSeveral([{ ...dear, price: null }], 5_000).one).toBeNull()
+  })
+
   test('a model without a price makes the whole unknown, not the others', () => {
     const named = priceOfSeveral([at('a'), { connection: 'main', model: 'own', price: null }], 5_000)
     expect(named.all).toBeNull()

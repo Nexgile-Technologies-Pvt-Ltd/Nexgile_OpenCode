@@ -1449,9 +1449,11 @@ It follows these documents, read on 2026-12-28: [linear.app/developers/graphql](
 | `POST /_dev/linear/restore` | `{ "issue": "ENG-3", "person"?: "eddie" }` takes it out of the trash again |
 | `POST /_dev/linear/archive` | `{ "issue": "ENG-3", "person"?: "eddie", "in"?: false }` puts an issue away, or brings it back. Linear does that by itself with what was closed long ago |
 | `POST /_dev/linear/new_team` | `{ "key": "WEB", "name": "Web", "private"?: true }` makes a team |
+| `POST /_dev/linear/new_label` | `{ "name": "Vouchers", "team"?: "ENG" }` makes a label, for every team or for one |
 | `POST /_dev/linear/rename_team` | { "team": "ENG", "to": "PLAT", "name"?: "Platform" }: the key of a team, and of all its issues, is another one. The old one still finds them |
 | `POST /_dev/linear/edit_comment` | `{ "comment": "its number", "text"?: "…" }` changes a comment as the person who wrote it. Without a text it is deleted |
 | `POST /_dev/linear/stop` | { "issue": "ENG-2", "person"?: "mia" }: a person presses Stop at the agent of an issue |
+| `POST /_dev/linear/dismiss` | { "issue": "ENG-2", "person"?: "mia" }: a person sends the agent of an issue away |
 | `POST /_dev/linear/comment` | `{ "issue": "ENG-2", "text": "…", "person"?: "mia", "parent"?: "its number" }` comments on an issue as a person |
 | `POST /_dev/linear/member` | `{ "person": "mia", "team"?: "PAY", "in"?: false }` takes a person into a team, or out of it. A private team is seen by its members only. With "has_left": true, the person has left the company |
 | `POST /_dev/linear/state` | `{ "team": "ENG", "name": "Todo", "to": "Ready" }` gives a state of a team another name |
@@ -2133,6 +2135,38 @@ It follows these documents, read on 2026-12-31: [docs.n8n.io/connect/n8n-api](ht
 | `POST /_dev/n8n/forget` | `{ workflow, site? }` n8n deletes the old runs of it |
 | `POST /_dev/n8n/many` | `{ workflows?, runs?, site? }` so many more workflows, and so many more runs of "Good morning" |
 | `POST /_dev/n8n/start_ours` | `{ address, secret, body?, id? }` a workflow of n8n starts one of the app: its Crypto node signs the time and the body, with the number of the run as "id" in it, and its HTTP Request node sends them |
+
+### Contentful: entries, pictures and what is public of them
+
+`contentful`, at `/api.contentful.com`, `/upload.contentful.com`, `/api.eu.contentful.com`, `/upload.eu.contentful.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| No token, or a wrong one | 401 AccessTokenInvalid | [www.contentful.com](https://www.contentful.com/developers/docs/references/errors/) |
+| A change with a token that only reads | 403 AccessDenied | [www.contentful.com](https://www.contentful.com/developers/docs/references/errors/) |
+| A space, an environment, an entry or an asset that is not there or that the account may not see | 404 NotFound | [www.contentful.com](https://www.contentful.com/developers/docs/references/errors/) |
+| A change without the version of now | 409 VersionMismatch | [www.contentful.com](https://www.contentful.com/developers/docs/references/content-management-api/#updating-and-version-locking) |
+| A value of another kind than the field takes, or a field that is not there | 422 ValidationFailed with the path | [www.contentful.com](https://www.contentful.com/developers/docs/references/errors/) |
+| Publishing an entry in which a needed field is empty, or that breaks a rule of a field | 422 ValidationFailed with the path | [www.contentful.com](https://www.contentful.com/developers/docs/references/errors/) |
+| Publishing an entry that links to one that is not there | 422 UnresolvedLinks | [www.contentful.com](https://www.contentful.com/developers/docs/references/errors/) |
+| Publishing single languages where that is not turned on | 403 AccessDenied | [www.contentful.com](https://www.contentful.com/developers/docs/references/content-management-api/entries/) |
+| A question for a field without its kind of content, or a word behind "?" that nobody knows | 400 InvalidQuery | [www.contentful.com](https://www.contentful.com/developers/docs/references/content-delivery-api/search-parameters) |
+| More than 1,000 entries on a page | 400 BadRequest | [www.contentful.com](https://www.contentful.com/developers/docs/references/content-delivery-api/search-parameters) |
+| Taking back what is not public, and archiving what is | 400 BadRequest | [www.contentful.com](https://www.contentful.com/developers/docs/references/content-management-api/entries/) |
+| More than 7 calls in a second | 429 RateLimitExceeded with X-Contentful-RateLimit-Reset | [www.contentful.com](https://www.contentful.com/developers/docs/references/content-management-api/#api-rate-limits) |
+
+It does not play: making and changing kinds of content, languages, environments and people; releases, scheduled publishing, workflows, tasks, comments and bulk actions; JSON Patch, snapshots and references; pages with a cursor, and orders other than by the time of the change; the delivery of published contents, and the bytes behind the address of an asset; a space that sleeps (502 Hibernated).
+
+It follows these documents, read on 2026-12-31: [www.contentful.com/developers/docs/references/content-management-api](https://www.contentful.com/developers/docs/references/content-management-api/), [www.contentful.com/developers/docs/references/content-management-api/entries](https://www.contentful.com/developers/docs/references/content-management-api/entries/), [www.contentful.com/developers/docs/references/content-management-api/entries/publish-an-entry](https://www.contentful.com/developers/docs/references/content-management-api/entries/publish-an-entry/), [www.contentful.com/developers/docs/references/content-management-api/assets](https://www.contentful.com/developers/docs/references/content-management-api/assets/), [www.contentful.com/developers/docs/references/content-management-api/uploads](https://www.contentful.com/developers/docs/references/content-management-api/uploads/), [www.contentful.com/developers/docs/references/content-management-api/search-parameters](https://www.contentful.com/developers/docs/references/content-management-api/search-parameters), [www.contentful.com/developers/docs/references/content-management-api/access-tokens](https://www.contentful.com/developers/docs/references/content-management-api/access-tokens/), [www.contentful.com/developers/docs/references/content-delivery-api/search-parameters](https://www.contentful.com/developers/docs/references/content-delivery-api/search-parameters), [www.contentful.com/developers/docs/references/errors](https://www.contentful.com/developers/docs/references/errors/), [www.contentful.com/developers/docs/tutorials/general/determine-entry-asset-state](https://www.contentful.com/developers/docs/tutorials/general/determine-entry-asset-state/), [www.contentful.com/help/localization/locale-based-publishing](https://www.contentful.com/help/localization/locale-based-publishing/), [github.com/contentful/contentful-management.js](https://github.com/contentful/contentful-management.js), [github.com/contentful/rich-text](https://github.com/contentful/rich-text).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/contentful/change` | `{ entry, field, language?, value, space?, environment? }` somebody else writes this into the draft |
+| `POST /_dev/contentful/language` | `{ language, mayBeEmpty?, isWritable?, space?, environment? }` an administrator changes the settings of a language |
+| `POST /_dev/contentful/one_by_one` | `{ on, space?, environment? }` whether languages are published one by one |
+| `POST /_dev/contentful/reads_for` | `{ ms }` so long Contentful needs from now on until it has read a file |
+| `POST /_dev/contentful/delete` | `{ entry, space?, environment? }` somebody deletes an entry or an asset |
+| `POST /_dev/contentful/many` | `{ entries, space?, environment? }` so many more pages |
 
 <!-- end of services -->
 

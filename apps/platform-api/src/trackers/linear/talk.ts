@@ -28,7 +28,7 @@ import type { OwnComment, OwnStep, SaidComment, TalkAccount, TicketNews, TicketS
 import type { Refused } from '../writer.ts'
 import { workspaceOf } from './client.ts'
 import { commentNumberOf, namedIn, nodesOf, withNames } from './fields.ts'
-import { doneOf, isMissing, mayNot, refusedOf } from './refused.ts'
+import { doneOf, isMissing, refusedOf } from './refused.ts'
 import { textThere } from './texts.ts'
 
 /** The newest comments of an issue that are looked at. */
@@ -219,10 +219,9 @@ export const linearTalk: TrackerTalk = {
       if (found) return { id: found.id }
       if (!there.isApp) return { issue: there.issue }
       const answer = await askGraphql(writer, OPEN, { input: { issueId: there.issue, externalUrls: step.links } })
-      // an app that may not be given issues has no sessions: it writes comments
-      if (answer.errors.some(mayNot)) return { issue: there.issue }
       const made = doneOf(answer, 'agentSessionCreateOnIssue')
       const id = made && isObject(made.agentSession) ? idOf(made.agentSession.id) : null
+      // an app that may not be given issues has no sessions: it writes comments
       return id ? { id } : { issue: there.issue }
     }
 

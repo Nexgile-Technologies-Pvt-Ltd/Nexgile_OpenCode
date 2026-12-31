@@ -77,6 +77,19 @@ export function askedFor(status: string, image: string, states: string): string[
   return [...there.keys()].filter(name => !before.has(name) && !automatic.has(name)).sort()
 }
 
+/** With their versions, those that the image does not have in the same one. */
+export function besideImage(status: string, image: string, states: string): Array<{ name: string; version: string; isAsked: boolean }> {
+  const versions = (text: string) => new Map(text.split('\n\n').flatMap(entry => {
+    const [name, version] = [/^Package: (.+)$/m.exec(entry)?.[1], /^Version: (.+)$/m.exec(entry)?.[1]]
+    return name && version ? [[name, version] as const] : []
+  }))
+  const [now, before, asked] = [versions(status), versions(image), new Set(askedFor(status, image, states))]
+  return [...installed(status).keys()].flatMap(name => {
+    const version = now.get(name)
+    return version && before.get(name) !== version ? [{ name, version, isAsked: asked.has(name) }] : []
+  })
+}
+
 export class SystemPackages {
   private readonly program: string
   private readonly scale: number
@@ -312,6 +325,18 @@ export class SystemPackages {
     })
   }
 
+  /** What was installed so far, for the build of an environment. */
+  async installed(): Promise<Array<{ name: string; version: string; isAsked: boolean }>> {
+    if (!existsSync(join(this.o.folder, 'var/.nexgile/status'))) return []
+    const [status, image, states] = await this.lists()
+    return besideImage(status, image, states)
+  }
+
+  private async lists(): Promise<[status: string, image: string, states: string]> {
+    const [status, image, states] = await Promise.all(['var/lib/dpkg/status', 'var/.nexgile/status', 'var/lib/apt/extended_states'].map(path => this.read(path)))
+    return [status!, image!, states!]
+  }
+
   // -- What is there -----------------------------------------------------------------
 
   /**
@@ -338,9 +363,9 @@ export class SystemPackages {
     const seen = at ? `${at.ino}:${at.mtimeNs}:${at.size}` : ''
     if (seen === this.seen) return
     this.seen = seen
-    const [status, image, states] = await Promise.all(['var/lib/dpkg/status', 'var/.nexgile/status', 'var/lib/apt/extended_states'].map(path => this.read(path)))
+    const [status, image, states] = await this.lists()
     const bytes = at ? await this.taken() : 0
-    this.names = at ? askedFor(status!, image!, states!) : []
+    this.names = at ? askedFor(status, image, states) : []
     this.bytes = bytes
     this.tell()
   }

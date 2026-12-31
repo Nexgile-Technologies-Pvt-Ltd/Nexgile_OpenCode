@@ -16,6 +16,8 @@ const source = (text: string, key = 'S1', name = 'handbook.md'): ShownSource => 
 interface Setup {
   pages: Record<string, string>
   kind?: PageNow['kind']
+  /** What was asked about it already. */
+  questions?: string[]
   play?: DepthPlay
   sources?: ShownSource[]
   mayChange?: boolean
@@ -42,7 +44,7 @@ async function run(setup: Setup) {
   const kept = new Map<string, readonly KeptRequirement[]>()
   let notes: readonly SourceNote[] | null | undefined
   let shared: SharedNotes['of'] | null | undefined
-  const now = (key: string): PageNow => ({ key, title: key, kind: setup.kind ?? 'requirements', markdown: markdown.get(key)!, mayChange: setup.mayChange ?? true, questions: [], toLook: setup.toLook ?? null, settled: setup.settled ?? new Map() })
+  const now = (key: string): PageNow => ({ key, title: key, kind: setup.kind ?? 'requirements', markdown: markdown.get(key)!, mayChange: setup.mayChange ?? true, questions: setup.questions ?? [], toLook: setup.toLook ?? null, settled: setup.settled ?? new Map() })
   const work: DepthWork = {
     pages: [...markdown.keys()].map(now), sources: setup.sources ?? [], files: setup.sources ?? [], sourcesLeftOut: 0, people: [{ key: 'P1', name: 'Kim', role: 'owner of the project' }], cases: CASES, language: 'English', otherPages: [],
     known: (_, sha) => setup.known?.get(sha)?.course ?? null, notes: setup.notes ?? null, tree: setup.tree ?? null,
@@ -169,6 +171,13 @@ describe('the check of depth on a page', () => {
     // another word is another question, although nearly all others are the same
     const other = await run({ pages: { Vouchers: page(...titles.map((title, i) => requirement(i + 1, title, [FULL[0]!, FULL[1]!]))) } })
     expect(new Set(other.courses().map((c) => c.cases.done_twice!.question!.question)).size).toBe(9)
+  })
+
+  test('a question that the page lists and that was asked with it is read once', async () => {
+    const asks = 'Up to which amount is a voucher taken?'
+    const got = await run({ pages: { Vouchers: `${page(requirement(1, 'Pay with a voucher', [FULL[0]!]))}\n\n## Open questions\n\n- ${asks} (REQ-VOU-001)\n- Who gives one back?\n` }, questions: [asks] })
+    const shown = got.asked.find((p) => depthPromptKind(p) === 'fill')!
+    expect(shown.match(/^Q\d+ .*/gm)).toEqual([`Q1 ${asks}`, 'Q2 Who gives one back?'])
   })
 
   test('a reason names what people see: the number of a criterion, and the title of a requirement', async () => {

@@ -135,7 +135,7 @@ the whole area.
 
 About every five minutes, and only when something changed, a Runtime tells: for each day, area and package how many runs began and how they ended, what the
 models cost, and how many runs a judge scored with the sum of the scores; for each area, how many runs wait for people and since when, and what is left of its
-budget; and for each agent when it worked last. With `studio.tellsConsole: true` also the address of its Console. These are ids of areas, packages and agents, days, times and numbers. The messages have no field for a text, and
+budget; and for each agent when it worked last. With `studio.tellsConsole: true` also the address of its Console, and [what programs can use](ready-code.md#in-studio) in each area. These are ids of areas, packages and agents, days, times and numbers. The messages have no field for a text, and
 Studio refuses a text in the place of an id.
 
 The administrator of a Runtime decides in its settings what stays there:

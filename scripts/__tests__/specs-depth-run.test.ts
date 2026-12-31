@@ -113,6 +113,8 @@ describe('page', () => {
     ['turn_failed', 'billing_error', 'failed', 'billing_error'],
     ['turn_failed', 'rate_limited', 'failed', 'rate_limited'],
     ['turn_failed', 'service_error', 'failed', 'service_error'],
+    ['model_away', 'service_error', 'failed', 'service_error'],
+    ['model_away', null, 'failed', 'model_away'],
     ['turn_failed', null, 'failed', 'turn_failed'],
   ] as const)('%s with %s of the provider ends it after three times, and the export says which one it was', async (errorCode, provider, state, code) => {
     it.connectionError = provider

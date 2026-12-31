@@ -63,6 +63,7 @@ import {
   agentChatContextLines,
   agentChatHeadingSlugs,
   agentChatPlanFirstLines,
+  agentChatNotReadLines,
   agentChatReferenceLines,
   type AgentChatPromptContext,
   type AgentChatPromptDocument,
@@ -117,7 +118,7 @@ import { inTreeOrder } from '../feature-tree.ts'
 import { openRuleSpecs, type OpenSpecState } from '../feature-rules-agent.ts'
 import { agentIndex, indexForPrompt } from '../folders/for-agent.ts'
 import { promptContextOf, sameContext, type ContextReader, type LoadedContext, type MessageContext } from './context.ts'
-import { conversationOf, conversationSwitches, keptInChat, summaryOf } from './conversation.ts'
+import { conversationOf, conversationSwitches, keptInChat, notRead, summaryOf } from './conversation.ts'
 import { questionAttachments } from './attachments.ts'
 import { codeNotWhole } from '../code-repositories.ts'
 import { noteNotWhole, noteWait } from './code-read.ts'
@@ -686,11 +687,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const followUpLines = agentChatTurnSkillLines(skillInput, true, followRules.map(ruleForPrompt)).lines
       const referenceLines = (withTools: boolean, budget: number) =>
         agentChatReferenceLines(added, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable + files.unavailable, keptByLabel, budget })
-      const messages: AgentChatTurnMessage[] = conversationOf(
-        all.filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt),
-        labels,
-        { references: referencesOn, attachments: attachmentsOn, skills: skillsOn },
-      )
+      const earlier = all.filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt)
+      const said = conversationOf(earlier, labels, { references: referencesOn, attachments: attachmentsOn, skills: skillsOn })
+      const messages: AgentChatTurnMessage[] = [...said]
       messages.push({ role: 'person', text: question.text })
       const submodules = await checkoutSubmodules(tx, facts.workspaceId, facts.repositoryIds)
       const codeReleases = env.flagEnabled(CODE_RELEASES_FLAG, { orgId: turn.orgId }) ? await releasesWithCode(tx, project.id, new Set([...facts.repositoryIds, ...facts.readingIds])) : []
@@ -873,6 +872,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         references: referenceLines,
         goesOn: soFar ? (continued) => agentChatWorkGoesOnLines(soFar, continued) : null,
         contextNow,
+        notRead: agentChatNotReadLines(notRead(earlier, said, question.text)),
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
       })
       // SRC-15: on another connection, or once a file that an earlier answer read is kept from this one, the runner's session goes:

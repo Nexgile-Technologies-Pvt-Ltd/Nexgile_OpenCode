@@ -124,6 +124,12 @@ registerNotificationLink('security.', (item, org) => {
 registerNotificationLink('knowledge.connection_ending', (_item, org) => orgPath(org, '/settings/connections'))
 registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
 registerNotificationLink('machine.', (_item, org) => orgPath(org, '/settings/machines'))
+// MCH-4: the build that failed, with why
+registerNotificationLink('environment.', (item, org) => {
+  const [environment, number, proposal] = [payloadString(item, 'environmentId'), item.payload.number, payloadString(item, 'proposalId')]
+  if (proposal) return orgPath(org, `/settings/environments?proposal=${enc(proposal)}`)
+  return orgPath(org, `/settings/environments${environment ? `?environment=${enc(environment)}${typeof number === 'number' ? `&version=${number}` : ''}` : ''}`)
+})
 registerNotificationLink('org.suspended', (_item, org) => orgPath(org, '/agents'))
 // OPS-07: the breach notice opens the organisation; the details follow from support by email
 registerNotificationLink('privacy.breach_notice', (_item, org) => orgPath(org, '/agents'))

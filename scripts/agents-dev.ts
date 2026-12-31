@@ -446,8 +446,9 @@ areas:
     forTests: true${features.length === 0 ? '' : `
     features: [${features.join(', ')}]`}${features.includes('mcp') ? `
     # an administrator may add the made-up MCP servers of this machine on the page Connections
-    mcpServers: { hosts: [127.0.0.1] }` : ''}${['connections', 'a2a', 'knowledge'].some((name) => features.includes(name)) ? `
-    # and may connect the made-up systems and agents of this machine there. A knowledge base may read the made-up website and indexes
+    mcpServers: { hosts: [127.0.0.1] }` : ''}${['connections', 'a2a', 'knowledge', 'memory'].some((name) => features.includes(name)) ? `
+    # and may connect the made-up systems and agents of this machine there, or a memory service that somebody writes here. A knowledge base may
+    # read the made-up website and indexes
     connectionHosts: [127.0.0.1, localhost]` : ''}${features.includes('channels') ? botsOn(ports.apps, features) : ''}
     # The made-up systems that agents:dev starts. Only this area reaches them
     connections:

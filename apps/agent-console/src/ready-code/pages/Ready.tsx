@@ -1,6 +1,8 @@
 /** The example with what is chosen for it, the try, the key and the settings. It comes behind the page itself, because it has five languages in it. */
 import { type ReactNode, useDeferredValue, useId, useMemo } from 'react'
-import { type Code, CODE_LANGUAGES, CODE_VARIABLES, CODE_WAYS, type CodeFacts, type CodeWish, hookFor, MCP_KITS, readyCode, settingsOf } from '@nexgile/agent-spec/program-code'
+import {
+  type Chosen, chosenIn, type Code, CODE_LANGUAGES, CODE_VARIABLES, CODE_WAYS, type CodeFacts, type CodeWish, hookFor, kitLine, projectLine, queryOf, readyCode, runLine, setLine, settingsOf, SHELLS,
+} from '@nexgile/agent-spec/program-code'
 import { PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARY_NAMES } from '@nexgile/agent-spec/program-libraries'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -10,7 +12,7 @@ import { Pill } from '../../ui/Pill.tsx'
 import { saveText } from '../../ui/save-text.ts'
 import { Segments } from '../../ui/Segments.tsx'
 import { useOwnValues } from '../own-values.ts'
-import { type Chosen, chosenIn, factsIn, queryOf, setLine, SHELLS } from '../chosen.ts'
+import { factsIn } from '../chosen.ts'
 import { Cannot } from './Cannot.tsx'
 import { KeyForIt } from './KeyForIt.tsx'
 import { OwnValues } from './OwnValues.tsx'
@@ -106,9 +108,9 @@ function Before({ area, chosen: { language, shell }, go, code, hook }: Pick<Read
   rows.push([t('readyCode.before.key'), <code className={VALUE}>{setLine(shell, CODE_VARIABLES.key)}</code>])
   if (code.listens) rows.push([t('readyCode.before.secret'), <><code className={VALUE}>{setLine(shell, CODE_VARIABLES.secret)}</code> {t('readyCode.before.secret.where')}</>])
   if (code.ownFiles.length > 0) rows.push([t('readyCode.before.files'), <><code className={VALUE}>{code.ownFiles.join(', ')}</code> {t('readyCode.before.files.why')}</>])
-  if (language === 'csharp') rows.push([t('readyCode.before.project'), <code className={VALUE}>{`dotnet new ${code.listens ? 'web' : 'console'}`}</code>])
+  if (language === 'csharp') rows.push([t('readyCode.before.project'), <code className={VALUE}>{projectLine(code.listens)}</code>])
   if (code.file !== null) rows.push([t('readyCode.before.save'), <code className={VALUE}>{code.file}</code>])
-  if (language !== 'curl') rows.push([t('readyCode.before.run'), <code className={VALUE}>{RUNS[language](code.file!)}</code>])
+  if (language !== 'curl') rows.push([t('readyCode.before.run'), <code className={VALUE}>{runLine(language, code.file!)}</code>])
   if (code.listens) rows.push([t('readyCode.before.listens'), t('readyCode.before.listens.how', { address: hook })])
   return (
     <section aria-labelledby={id} className="space-y-2 border-t border-subtle pt-3">
@@ -126,12 +128,6 @@ function Before({ area, chosen: { language, shell }, go, code, hook }: Pick<Read
       </dl>
     </section>
   )
-}
-type Language = keyof typeof MCP_KITS
-const RUNS: Readonly<Record<Language, (file: string) => string>> = { python: (file) => `python ${file}`, typescript: (file) => `node ${file}`, java: (file) => `java -cp "libs/*" ${file}`, csharp: () => 'dotnet run' }
-const kitLine = (language: Language): string => {
-  const { name, version } = MCP_KITS[language]
-  return { python: `pip install ${name}==${version}`, typescript: `npm install ${name}@${version}`, java: `${name}:${version}`, csharp: `dotnet add package ${name} --version ${version}` }[language]
 }
 
 /** What a program of another platform is told about it. */

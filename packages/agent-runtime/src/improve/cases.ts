@@ -5,12 +5,13 @@
 import { randomUUID } from 'node:crypto'
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import type { WentWrong } from '@nexgile/agent-spec/improve'
-import { type AgentPackage, type PackageJudge, type PackageTest, saidInTest, TestSchema } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, type Judged, type PackageJudge, type PackageTest, saidInTest, TestSchema } from '@nexgile/agent-spec/schema'
 import { shorten } from '../agent-step/data-text.ts'
 import { buildCase, buildTalk, type CaseData, type Finder, madeUp, makeUp, NotLookedAt, peopleOf, type SeenCase, seeCase, type SeenOptions, testOfCase } from '../case-tests/index.ts'
 import { MeaningsAway } from '../content-checks/index.ts'
 import type { Json } from '../contracts/index.ts'
 import { TalkTexts } from '../conversations/texts.ts'
+import { judgedInTest, type JudgedWork, looksAtCalls } from '../evals/index.ts'
 import type { ChatTurn } from '../interpreter/index.ts'
 import { fileOfJudge } from '../quality/judge-work.ts'
 import type { JudgeOfSetting } from '../quality/setting.ts'
@@ -94,12 +95,12 @@ export class CasesOfGroup {
     const made = await makeUp(ran, seen, { ...built, data: { ...built.data, said, came } as unknown as CaseData }, { find, people }, signal)
     const { said: madeSaid, came: madeCame } = madeUp(made.data as unknown as Json, made.state.pieces) as { said: Json; came: Json }
 
-    const judges = row.kind === 'low_score' ? await this.judgesOf(pkg, areaId, row) : []
+    const judges = row.kind === 'low_score' ? await this.judgesOf(pkg, areaId, row, talk ? null : { ran, workflow: built.shape.workflow, steps: seen.runs[0].steps }) : []
     const again = testOfCase(made)
     const test = readTest({
       // a try needs what the case began with and what the systems said. What came out of it was wrong, so nobody waits for that
       ...again, id: `case-${randomUUID()}`, ...(talk && { workflow: undefined, agent, input: {}, talk: again.input.messages }),
-      expect: { state: 'done', ...(judges.length > 0 && { judges: judges.map(({ id }) => ({ judge: id })) }) },
+      expect: { state: 'done', ...(judges.length > 0 && { judges: judges.map(({ expects }) => expects) }) },
     })
     if (!test) return null
     const messages = saidInTest(test).map(({ says }) => says)
@@ -110,24 +111,30 @@ export class CasesOfGroup {
     const orders = words?.hasOrder ? [text(madeSaid)] : []
     for (const one of [...(test.talk ? messages : [began]), ended]) if (await speaksToModel(this.options, { areaId, caseId }, one, signal)) orders.push(one)
     return {
-      id: row.id, kind: row.kind, test, mistake: judges.length > 0 ? null : group, mayFail: seen.runs[0].state !== 'done' && row.kind !== 'error', judges: judges.filter(({ id }) => !Object.hasOwn(pkg.judges, id)), did: [...new Set(built.shape.expect.actions.map(({ action }) => action))],
+      id: row.id, kind: row.kind, test, mistake: judges.length > 0 ? null : group, mayFail: seen.runs[0].state !== 'done' && row.kind !== 'error', judges: judges.flatMap(({ file }) => (Object.hasOwn(pkg.judges, file.id) ? [] : [file])), did: [...new Set(built.shape.expect.actions.map(({ action }) => action))],
       said: words === null || orders.length > 0 ? null : text(madeSaid), order: orders.length === 0 ? null : orders.join('\n'), began, came: ended,
       values: made.state.pieces.map((piece) => piece.made),
     }
   }
 
-  /** The judges that found it wrong, as files: those of the package, and ready ones under a name of their own. */
-  private async judgesOf(pkg: AgentPackage, areaId: string, { runId, agent }: WrongCaseRow): Promise<PackageJudge[]> {
+  /**
+   * The judges that found it wrong, as files: those of the package, and ready ones under a name of their own. `work`: the run, and null for a conversation. Without those
+   * that a test cannot give what they looked at, such as one call of a tool: a model that knows the name of the group looks at the case then.
+   */
+  private async judgesOf(pkg: AgentPackage, areaId: string, { runId, agent }: WrongCaseRow, work: Omit<JudgedWork, 'agent'> | null): Promise<Array<{ file: PackageJudge; expects: Judged }>> {
     const { rows, beside } = await this.options.store.inArea(areaId, async (tx) => ({ rows: await listJudgedRuns(tx, { runId: runId! }), beside: await listSaidBeside(tx, runId!) }), 'improve.judges')
     const isIts = (one: { agent: string }) => agent === null || one.agent === agent
     // of the whole conversation, of one call, or in a round, where a judge of a package has the name of the package before its own
     const own = `judge:${pkg.manifest.name}/`
     const others = beside.filter((one) => isIts(one) && (one.round === null || !one.judge.startsWith('judge:') || one.judge.startsWith(own))).map((one) => ({ ...one, judge: one.round === null ? one.judge : one.judge.replace(own, 'judge:') }))
-    const low = [...rows.filter((one) => one.isLow && isIts(one)).flatMap(({ scores }) => scores), ...others].filter(({ result, goodFrom }) => result !== null && result < goodFrom)
-    return [...new Set(low.map(({ judge }) => judge))].flatMap((judge) => {
+    const low = [...rows.filter((one) => one.isLow && isIts(one)).flatMap(({ scores, agent }) => scores.map((one) => ({ ...one, agent, about: null }))), ...others].filter(({ result, goodFrom }) => result !== null && result < goodFrom)
+    return [...new Map(low.map((one) => [one.judge, one])).values()].flatMap(({ judge, agent, about }) => {
       const [, ready, version] = /^ready:(.+)@(\d+)$/.exec(judge) ?? []
       const file = fileOfJudge(pkg, (ready === undefined ? { judge: judge.replace(/^judge:/, '') } : { ready, version: Number(version) }) as JudgeOfSetting)
-      return file ? [ready === undefined ? file : { ...file, id: `improve-${file.id}` }] : []
+      if (!file) return []
+      const named = ready === undefined ? file : { ...file, id: `improve-${file.id}` }
+      const expects = about === 'call' && !looksAtCalls(file) ? null : work === null ? { judge: named.id } : judgedInTest(pkg, named, { ...work, agent })
+      return expects ? [{ file: named, expects }] : []
     })
   }
 

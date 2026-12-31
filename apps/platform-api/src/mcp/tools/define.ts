@@ -22,6 +22,7 @@ import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type Sp
 import { asReader, forModel, isDbUnavailable, UNKNOWN_MODEL, withoutFiles, withoutPrivateArea, withPrivateArea, type ModelReader } from '@nexgile/db'
 import type { z } from 'zod'
 import type { CoworkCall } from '../../cowork/access.ts'
+import type { CoworkCaller } from '../cowork/access.ts'
 import { COWORK_CLIENT_ID } from '../../modules/oauth/cowork-client.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -37,6 +38,7 @@ import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRealLineBreaks } from '../line-breaks.ts'
+import { withQuestionsInPlace } from '../questions-in-place.ts'
 import { withRequestId } from '../idempotency.ts'
 import { keptByLabel, noteGiven, saidPrivate } from '../kept-files.ts'
 import type { McpStore } from '../store.ts'
@@ -80,6 +82,8 @@ export interface McpToolContext {
   agentJob?: AgentJobRef | null
   /** CWK-1: the Cowork workspace of a `nexgile-cowork` token (cowork/access.ts); absent otherwise. */
   cowork?: CoworkCall | null
+  /** DOR-3: what the endpoint knows of a caller whose sign-in has a scope of Cowork (mcp/cowork/access.ts); absent for every other one. */
+  codeThreads?: CoworkCaller
   /** WIS-3: whether the tool for the wikis of repositories is there for the caller (read-repository-wiki.ts `hasWikis`). */
   hasWikis?: boolean
   /** Records each finished call (audit event, metrics, log); absent in tests that need none. */
@@ -339,7 +343,8 @@ export async function runTool(
     return finish('forbidden', toolError('forbidden', refusal))
   }
   // #1112: a line break that the model wrote as two signs is read as one, before a person is shown the text or it is written
-  const given = withWholeCharacters(args ?? {})
+  const whole = withWholeCharacters(args ?? {})
+  const given = name === 'ask_questions' ? withQuestionsInPlace(whole) : whole
   const parsed = def.input.safeParse(def.access === 'write' ? withRealLineBreaks(given) : given)
   if (!parsed.success) {
     const issues = issuesOf(parsed.error)
@@ -416,7 +421,7 @@ export async function callRegisteredTool(server: McpServer, name: string, args: 
 /**
  * Answer `tools/call` through the tools registered with `registerSpecsTool`. `known` are the names of every tool
  * module, so a tool the client's allow-list left out answers `forbidden` rather than "unknown tool". Call it after the
- * tools are registered; a server with no tool registered has no `tools/call`. `switchedOff` names a tool the caller
+ * tools are registered; a server without any tool has no `tools/call`. `switchedOff` names a tool the caller
  * would have but for a kill switch: it answers `feature_disabled` with that sentence (GRN-1.1).
  */
 export function installToolCalls(
@@ -427,7 +432,7 @@ export function installToolCalls(
   readsOnly?: (name: string) => Promise<string | null>,
 ): void {
   const calls = callsOf(server)
-  if (calls.size === 0) return
+  if (calls.size === 0 && known.length === 0) return
   server.server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const name = request.params.name
     const call = calls.get(name)
@@ -627,4 +632,6 @@ export function installToolList(server: McpServer, oneOrganisation = false, hide
   // the SDK has no public way to its own list; without it the list stays as the SDK answers it
   const list = (server.server as unknown as { _requestHandlers?: Map<string, Listing> })._requestHandlers?.get('tools/list')
   if (list) server.server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => shortList(await list(request, extra), oneOrganisation, hides))
+  // a caller whose only tools are switched off hears of none, not that there is no such request
+  else if (callsOf(server).size === 0) server.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [] }))
 }

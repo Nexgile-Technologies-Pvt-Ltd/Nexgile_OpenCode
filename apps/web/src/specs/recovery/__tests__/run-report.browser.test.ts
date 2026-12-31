@@ -336,8 +336,19 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     await page.waitForURL('**/o/acme-dev/specs/SHOP/items/past?start=1')
   }), 60_000)
 
-  test('it is not offered again once it was read, nor to who may not', async () => {
-    for (const past of ['read', 'refused'])
+  test('once it was read, the line says how many finished items wait; while it is read or paused, it says that; all lead to the page and start nothing', async () => {
+    for (const [past, words] of [['items', 'Look at 1,240 finished items and take them over'], ['one', 'Look at 1 finished item and take it over'], ['reading', 'The history of the code is being read'], ['paused', 'Reading the work already done is paused']] as const)
+      await open(`?past=${past}`, async (page) => {
+        const row = page.locator('[data-report-next-step="past-work"]')
+        await row.waitFor()
+        expect([await row.innerText(), await row.locator('[data-report-price]').count()]).toEqual([`${words}Open`, 0])
+        await row.getByRole('button', { name: `Open: ${words}` }).click()
+        await page.waitForURL((url) => url.pathname === '/o/acme-dev/specs/SHOP/items/past' && url.search === '')
+      })
+  }, 60_000)
+
+  test('it is not there once it was read and nothing waits, nor for who may not, nor without code', async () => {
+    for (const past of ['read', 'refused', 'nocode'])
       await open(`?past=${past}`, async (page) => {
         await page.locator('[data-report-next-step="in-step"]').waitFor()
         expect(await page.evaluate(() => (window as unknown as InPage).service.calls.filter((c) => c.name === 'specs.pastWork.get').length)).toBe(1)

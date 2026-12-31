@@ -125,6 +125,8 @@ class Company {
   constructor(readonly around: Around) {
     this.members = PEOPLE.filter(({ outside }) => !outside).map(({ key, name, email }) => ({ id: uuidOf(`linear/${key}`), key, name, displayName: key, email, app: false, active: true }))
     this.members.push({ id: uuidOf('linear/program'), key: DEV_LINEAR.program, name: 'Acme Agents', displayName: DEV_LINEAR.program, email: 'app-1@oauthapp.linear.app', app: true, active: true })
+    // of somebody else, installed in the workspace too: whoever names it gets a session with it
+    this.members.push({ id: uuidOf('linear/program/sums'), key: 'sums', name: 'Sums', displayName: 'sums', email: 'app-2@oauthapp.linear.app', app: true, active: true })
     const everybody = this.members.map(({ key }) => key)
     this.team('ENG', 'Engineering', everybody, [['Backlog', 'backlog'], ['Todo', 'unstarted'], ['In Progress', 'started'], ['In Review', 'started'], ['Done', 'completed'], ['Canceled', 'canceled'], ['Duplicate', 'duplicate']])
     this.team('OPS', 'Operations', everybody.filter((key) => key !== 'victor'), [['Triage', 'triage'], ['Backlog', 'backlog'], ['Todo', 'unstarted'], ['Waiting', 'started'], ['Done', 'completed'], ['Canceled', 'canceled']], { triage: true })
@@ -381,9 +383,8 @@ class Company {
   private hears(issue: Issue, comment: Comment): void {
     const session = this.sessions.findLast((one) => one.comment === comment.parent && comment.parent !== null)
     if (session) return void this.act(session, { by: comment.by, content: { type: 'prompt', body: comment.body }, source: comment.id })
-    if (!this.programScopes.includes('app:mentionable')) return
     const app = this.members.find((one) => one.app && [`https://${SITE}/${WORKSPACE}/profiles/${one.displayName}`, `@${one.displayName}`].some((name) => comment.body.includes(name)))
-    if (app) this.open(issue, app.key, { creator: comment.by, comment: comment.parent === null ? comment : this.comments.find(({ id }) => id === comment.parent)!, source: comment })
+    if (app && (app.key !== DEV_LINEAR.program || this.programScopes.includes('app:mentionable'))) this.open(issue, app.key, { creator: comment.by, comment: comment.parent === null ? comment : this.comments.find(({ id }) => id === comment.parent)!, source: comment })
   }
   /** "Dismissal stops its work and removes the issue delegate if no other active session needs it". */
   dismiss(session: Session, by: string): void {

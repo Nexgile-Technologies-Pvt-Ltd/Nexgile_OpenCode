@@ -183,6 +183,28 @@ describe('the rest of the project counts a page as it counts a spec', () => {
     expect(await asked()).toEqual({ firstSpec: true, offer: true })
   })
 
+  test('nor is one whose pages a run writes, or wrote to its end: they wait to be taken over (WHL-6)', async () => {
+    const projectId = await o.project()
+    const asked = async () => [
+      ProjectHome.parse(good(await o.call(o.P.editor, 'GET', `/spec-projects/${projectId}/home`)).body).prompts.includes('first_spec'),
+      (good(await o.call(o.P.editor, 'GET', `/spec-projects/${projectId}/workflows/get_started`)).body as { offer: boolean }).offer,
+    ]
+    const id = Bun.randomUUIDv7()
+    await o.w.t.admin`insert into recovery_runs (id, org_id, project_id, state, files_per_area, kind, tree_version) values (${id}, ${o.A}, ${projectId}, 'running', 10, 'write', 1)`
+    const is = (state: string, treeVersion = 1) => o.w.t.admin`update recovery_runs set state = ${state}, tree_version = ${treeVersion}, ended_at = case when ${state} in ('done', 'stopped', 'failed') then now() end where id = ${id}`
+    expect(await asked()).toEqual([false, false])
+    await is('done')
+    expect(await asked()).toEqual([false, false])
+    // one that somebody stopped wrote nothing for certain, and one that went by folders is none of the whole product
+    await is('stopped')
+    expect(await asked()).toEqual([true, true])
+    await is('done', 0)
+    expect(await asked()).toEqual([true, true])
+    await is('done')
+    await o.flip(false)
+    expect(await asked()).toEqual([true, true])
+  })
+
   test('the first steps of a new product lead from page to page', async () => {
     const projectId = await o.project()
     const steps = async () => {

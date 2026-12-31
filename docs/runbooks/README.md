@@ -55,6 +55,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [agent-watch-stopped.md](agent-watch-stopped.md) | CNS-5 | `AgentWatchStopped`, `AgentScheduleLate` (CNS-5): what the agent runtime does by the clock was not done | ticket | 2026-12-25 |
 | [agent-work-waits.md](agent-work-waits.md) | OBS-4 | `AgentApprovalWaits`, `AgentQueueLong` (OBS-4): an approval waits for more than a day, or 100 runs wait for their turn | ticket | 2026-12-28 |
 | [ai-provider-outage.md](ai-provider-outage.md) | OPS-09 | started by people: tasks fail with an AI provider's errors; telling a provider's outage from ours, one person's key | by the case | 2026-12-03 |
+| [allowed-addresses.md](allowed-addresses.md) | CTL-4 | started by people: an organisation lets in only its own addresses, and somebody or everybody is refused (CTL-4) | by the case | 2026-12-31 |
 | [api-availability.md](api-availability.md) | OPS-04 | `ApiAvailabilityBudgetBurnFast`, `ApiAvailabilityBudgetBurnSlow` (page), `ApiAvailabilityBudgetBurnTicket`, `ApiServerErrors` (ticket) | page, ticket | 2026-11-30 |
 | [api-latency.md](api-latency.md) | OPS-04 | `ApiLatencyP95` (page), `ApiLatencyP99` (ticket) | page, ticket | 2026-11-30 |
 | [api-token-guessing.md](api-token-guessing.md) | PLT-14 | `ApiTokenGuessing` (PLT-14) | page | 2026-12-10 |

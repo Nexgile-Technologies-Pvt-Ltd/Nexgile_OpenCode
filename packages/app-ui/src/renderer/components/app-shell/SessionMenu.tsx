@@ -29,6 +29,7 @@ import {
   Code2,
   RefreshCw,
   Tag,
+  ArrowDownToLine,
   ArrowUpToLine,
   Send,
   FolderKanban,
@@ -40,6 +41,7 @@ import {
 import { useSetAtom } from 'jotai'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
+import { useAskedToComputer, useAskToComputer } from '@/hooks/useChatsToComputer'
 import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom } from '@/atoms/project-page'
 import { useMenuComponents } from '@/components/ui/menu-context'
 import { getStateColor, getStateIcon, type SessionStatusId } from '@/config/session-status-config'
@@ -123,6 +125,8 @@ export function SessionMenu({
   const requestContinue = useSetAtom(continueChatAsProjectRequestAtom)
   const canGoToCloud = useCanGoToCloud(item)
   const openToCloud = useOpenChatToCloud()
+  const toComputer = useAskedToComputer(item)
+  const askToComputer = useAskToComputer()
 
   // Get menu components from context (works with both DropdownMenu and ContextMenu)
   const { MenuItem, Separator, Sub, SubTrigger, SubContent } = useMenuComponents()
@@ -142,6 +146,13 @@ export function SessionMenu({
         <MenuItem onClick={() => openToCloud(sessionId)} data-testid="session-menu-to-cloud">
           <ArrowUpToLine className="h-3.5 w-3.5" />
           <span className="flex-1">{t('chat.toCloud.title')}</span>
+        </MenuItem>
+      )}
+      {/* The other way, for a chat of a cloud workspace (CLI-6) */}
+      {toComputer && (
+        <MenuItem onClick={() => askToComputer(toComputer)} data-testid="session-menu-to-computer">
+          <ArrowDownToLine className="h-3.5 w-3.5" />
+          <span className="flex-1">{t('chat.toComputer.title')}</span>
         </MenuItem>
       )}
 

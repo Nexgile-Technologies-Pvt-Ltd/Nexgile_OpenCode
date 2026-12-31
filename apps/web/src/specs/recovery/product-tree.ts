@@ -516,22 +516,41 @@ const WHY_KEYS = {
   no_text: 'specs.recovery.tree.read.noText',
   stopped: 'specs.recovery.tree.read.stopped',
   left_out: 'specs.recovery.tree.read.leftOut',
+  held: 'specs.recovery.tree.read.held',
+  in_work: 'specs.recovery.tree.read.inWork',
+  later: 'specs.recovery.tree.read.later',
 } as const satisfies Record<NonNullable<RecoveryTreeRead['why']>, string>
 
 /** WHL-7: of a product without code the newer of two documents holds, so its day is said as exactly as the document says it. */
 const dayWords = (date: string): string => (/^\d{4}(?:-01-01)?$/.test(date) ? date.slice(0, 4) : /^\d{4}-\d\d(?:-01)?$/.test(date) ? formatMonth(date.slice(0, 7)) : formatDay(date))
 
+/** Why not all of a source was read. `isBefore`: before a run, when somebody can still do something about it. */
+function whyWords({ kind, files, read, why }: RecoveryTreeRead, t: T, isBefore: boolean): string | null {
+  if (why === null) return null
+  // everybody of the project sees the tree, so a file that only some may open is not read for it
+  if (why === 'no_access') return t(kind === 'knowledge' ? 'specs.recovery.tree.read.notForAll' : files === 0 ? 'specs.recovery.tree.read.notOpened' : WHY_KEYS.no_access)
+  if (why === 'no_text' && read === 0) return t('specs.recovery.tree.read.noTextAtAll')
+  if (why === 'failed' && kind === 'knowledge') return t('specs.recovery.tree.read.unreadable')
+  return t(isBefore && why === 'held' ? 'specs.recovery.sources.why.held' : isBefore && why === 'in_work' ? 'specs.wholeProduct.text.inWork' : WHY_KEYS[why])
+}
+
 /** How much of a source was read: "all read", "2023, 24 pages", "700 of 778 read", and why not all of it. */
-export function readWords({ kind, files, read, amount, date, why, otherProduct }: RecoveryTreeRead, t: T, isNew = false): { much: string; why: string | null } {
+export function readWords(row: RecoveryTreeRead, t: T, isNew = false, isBefore = false): { much: string; why: string | null } {
+  const { kind, files, read, amount, date, why, otherProduct } = row
   // WLK-2: what is said of it stands under "Something odd"
   if (otherProduct && !otherProduct.isUsed) return { much: t('specs.recovery.tree.read.none'), why: t('specs.recovery.tree.read.otherProduct') }
   // nobody counted the files of what could not be opened
   const isAll = files > 0 ? read >= files : why === null
   const year = date && (isNew ? (kind === 'knowledge' ? dayWords(date) : formatDay(date)) : date.slice(0, 4))
   const long = amount && t(amount.unit === 'pages' ? 'specs.recovery.tree.read.pages' : 'specs.recovery.tree.read.minutes', { count: amount.count, number: formatNumber(amount.count) })
-  const much = isAll ? [year, long].filter(Boolean).join(', ') || t('specs.recovery.tree.read.all') : read === 0 ? t('specs.recovery.tree.read.none') : t('specs.recovery.tree.read.some', { count: files, read: formatNumber(read), files: formatNumber(files) })
-  // everybody of the project sees the tree, so a file that only some may open is not read for it
-  return { much, why: isAll || why === null ? null : t(why === 'no_text' && read === 0 ? 'specs.recovery.tree.read.noTextAtAll' : why !== 'no_access' ? WHY_KEYS[why] : kind === 'knowledge' ? 'specs.recovery.tree.read.notForAll' : files === 0 ? 'specs.recovery.tree.read.notOpened' : WHY_KEYS.no_access) }
+  const much = isAll ? [year, long].filter(Boolean).join(', ') || t('specs.recovery.tree.read.all') : read === 0 ? t(why === 'later' ? 'specs.recovery.tree.read.notYet' : 'specs.recovery.tree.read.none') : t('specs.recovery.tree.read.some', { count: files, read: formatNumber(read), files: formatNumber(files) })
+  return { much, why: isAll ? null : whyWords(row, t, isBefore) }
+}
+
+/** The sources as the tree lists them: after the code, whatever was not read or not all of it, since the end of a long list is folded away. What the person left out is no news to them. */
+export function readInOrder<R extends RecoveryTreeRead>(read: readonly R[]): R[] {
+  const place = (r: R): number => (r.kind === 'repository' ? 0 : r.why !== null && r.why !== 'left_out' ? 1 : 2)
+  return [...read].sort((a, b) => place(a) - place(b))
 }
 
 /** WLK-2: the files that the agent took for ones about another product, as the page shows them. */

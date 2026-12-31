@@ -13,6 +13,7 @@ import type { LoadedSource } from '@nexgile/shared/sources'
 import { OwnSignInRefusal, ownSignInRuleOf, ownSignInsNote, ownSignInWords, type OwnSignIn, type OwnSignInAsk, type OwnSignInRule, type OwnSignInWait, type SourceFor, type SourceTurn } from '@nexgile/shared/sources/own-sign-ins'
 import type { SessionManager } from '../SessionManager'
 import type { ManagedSession } from './managed-session'
+import { headersForPlatform } from './outside-caller'
 import { sessionLog } from './runtime'
 import { labelSystemNotice } from './turn-helpers'
 import { actsForOf, gitPersonOf, spendingOf, throughService, turnPersonOf } from './turn-persons'
@@ -49,6 +50,7 @@ export function sourceTurnOf(this: SessionManager, managed: ManagedSession, begi
       // What waited for it goes on with this turn
       if (signIn.state === 'signed_in') settleCards.call(this, managed, { person: signIn.person, sourceId: rule.id, how: 'signed_in' })
     },
+    headersFor: url => headersForPlatform(managed, url, id => this.sessions.get(id)),
   }
 }
 

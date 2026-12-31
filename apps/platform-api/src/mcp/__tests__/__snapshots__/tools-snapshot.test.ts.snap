@@ -34506,6 +34506,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "page_alert",
             "old_system",
             "long_run",
+            "past_work",
             "meeting",
             "written_page",
             "suggestion",
@@ -34572,6 +34573,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "page_alert",
                       "old_system",
                       "long_run",
+                      "past_work",
                       "meeting",
                       "written_page",
                       "suggestion",
@@ -34588,7 +34590,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "object",
               },
-              "maxItems": 28,
+              "maxItems": 29,
               "type": "array",
             },
             "keptByLabel": {
@@ -34624,6 +34626,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "page_alert",
                   "old_system",
                   "long_run",
+                  "past_work",
                   "meeting",
                   "written_page",
                   "suggestion",
@@ -34633,7 +34636,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "string",
               },
-              "maxItems": 28,
+              "maxItems": 29,
               "type": "array",
             },
             "next": {
@@ -34674,7 +34677,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     },
                     "id": {
                       "maxLength": 80,
-                      "pattern": "^(?:urgent_fix|late_items|approval|comment|blocked_item|automation_call|question_set|sent_page|rule_check|rule_sample|expert_question|restricted_text|contract_clause|open_point|refused_feedback|difference|wrong_code|reworded_item|chat_question|page_alert|old_system|long_run|meeting|written_page|suggestion|proposed_point|status_proposal|skill_proposal):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                      "pattern": "^(?:urgent_fix|late_items|approval|comment|blocked_item|automation_call|question_set|sent_page|rule_check|rule_sample|expert_question|restricted_text|contract_clause|open_point|refused_feedback|difference|wrong_code|reworded_item|chat_question|page_alert|old_system|long_run|past_work|meeting|written_page|suggestion|proposed_point|status_proposal|skill_proposal):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                       "type": "string",
                     },
                     "kind": {
@@ -34701,6 +34704,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "page_alert",
                         "old_system",
                         "long_run",
+                        "past_work",
                         "meeting",
                         "written_page",
                         "suggestion",

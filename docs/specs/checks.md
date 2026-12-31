@@ -329,7 +329,8 @@ That happens three times at most.
 - Of a run that writes a whole product, what the sources leave open comes up on one page: each page has a check of its own, so the first of
   them says for every note which page of the tree settles it, and the others wait for that and take only their own. A note about a feature that a
   person left out of the tree comes up nowhere. Without that answer each check takes all notes, as before.
-- What only a person can settle (a sentence that contradicts its source, a rule that stands twice) is a comment with the words of both.
+- What only a person can settle (a sentence that contradicts its source, a rule that stands twice) is a comment with the words of both. It stands at
+  the sentence that it is about; two sources that differ stand at the heading of the requirement.
 - The cases of the requirement are kept in its [list of cases](templates.md). What a person decided there stays, and is never asked again.
 
 **Where you see it.**

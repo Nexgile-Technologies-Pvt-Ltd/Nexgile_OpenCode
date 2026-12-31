@@ -93,7 +93,7 @@ test('whoever may lock cases lets all of a set run, with the keyboard, and the p
     if (PHOTO) await page.screenshot({ path: `${PHOTO}/set-${colorScheme}.png` })
   }
   await page.setViewportSize({ width: 390, height: 844 })
-  await expectNoSidewaysScroll(page)
+  await expectNoSidewaysScroll(page, 'the page of a set')
   if (PHOTO) await page.screenshot({ path: `${PHOTO}/set-390.png`, fullPage: true })
   await page.setViewportSize({ width: 1440, height: 1000 })
 

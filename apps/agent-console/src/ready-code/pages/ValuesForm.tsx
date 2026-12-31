@@ -1,10 +1,9 @@
 /** The values of the example, which somebody can change for their own: the example, the copy and the try go with them. Files stay made up, because a program has its own. */
-import { type CodeFacts, hookFor, saidTo } from '@nexgile/agent-spec/program-code'
+import { type Chosen, type CodeFacts, hookFor, saidTo } from '@nexgile/agent-spec/program-code'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { InputFields } from '../../starts/pages/InputFields.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { Field } from '../../ui/PageField.tsx'
-import type { Chosen } from '../chosen.ts'
 import { formsOf, type Own, sampleOf } from '../own-values.ts'
 
 /** The most letters of a message to an agent. */

@@ -459,7 +459,7 @@ feature, from when to when, and in which pull requests, commits and tickets it c
   and commit right on the branch, with the first lines of what a merge brought and the names of the files that changed, but no line of code. The Git host is asked
   for the titles of the merged pull requests. Finished tickets of the connected tracker come from the copy that Nexgile has. A first day can be given;
   nothing from before it is read then.
-- **What becomes one item.** What has the same ticket, also in several repositories; parts of a series ("part 2 of 3"); the same title again within
+- **What becomes one item.** What has the same ticket, also in several repositories, until nothing was done for it for three months; parts of a series ("part 2 of 3"); the same title again within
   a month; and a "fix" or "wip" with what was done to the same files next to it.
 - **What is not told.** New versions of libraries, formatting, typing errors, upkeep of the build, merges that only join branches, work that was taken back,
   and messages that say nothing. Each is counted, and `specs.pastWork.leftOut` lists it with the reason. So each
@@ -469,6 +469,11 @@ feature, from when to when, and in which pull requests, commits and tickets it c
   it gives names to at most ten phases, about five for 45 items and eight for 100. Pauses, releases and changes of what was worked on are shown to it, and in a short history a phase may begin at any item. It gets words of the history as data, never as orders.
   The organisation's quick model does the many readings, and the project's own model the one question about the phases. The quick model
   thinks briefly about the newest 2,400 pieces of work and settles older ones at once: that costs a tenth, and puts some more of them under a neighbouring feature.
+- **Features without a page yet.** Right after a [run](recovery-runs.md) nobody has accepted a page, so the agent gets the features of the tree that somebody agreed to. What it puts
+  under one of them stands there by its name. As soon as the project has a feature of that name, because its page is accepted or because somebody writes or renames one, the
+  finished items go to it, and those that are work items already get it as their [Context](#context), unless they have a feature.
+  They keep no page back: **Undo** of the press that accepted the pages takes the pages away, and the items stand under the name again.
+- **Before the first time** the answer names the repositories that would be read, each `waiting`: with none of them there is nothing to start, and the page asks to connect one.
 - **What it costs.** The amount who starts it allows, 3 US dollars without another one. At the limit it pauses, with everything that is there, and goes on when
   somebody allows more. The answer gives an estimate for what is left.
 - **Again.** The second time only what is new is read. Phases and items that are there stay as they are, also those that somebody corrected or took out. Fewer than five new items go on with the last
@@ -481,7 +486,8 @@ feature, from when to when, and in which pull requests, commits and tickets it c
 ### The page
 
 **Work that is already done** (`/items/past`) is in the menu of the page **Work**. An empty list of work items offers it as **List the work already done**,
-and so does the report of a run that has written down what the code does.
+and so does the report of a run that has written down what the code does. Once the history was read, both lead to what was found, and the home of the person who
+started the reading says so in [Waits for you](getting-started.md#waits-for-you), until the finished items are taken over or taken out.
 
 - **The phases** stand one below the other with their months and the number of their items; the newest one is open. Each item is one line: its title, the feature
   that it made, what it was written from, its last day and, where its requirement is known, for how many of the criteria code is named.

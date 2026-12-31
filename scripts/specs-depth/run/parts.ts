@@ -16,7 +16,7 @@ import { answerQuestions, ask, endedAs, goOnBody, lastAnswer, newChat, orGiveUp,
 import { untilPagesLookedAt } from './looks.ts'
 import type { RunRequest, STEPS } from './state.ts'
 import { acceptAll, changeEverywhere, note, takeProposals } from './take.ts'
-import { Failed, goOn, modelProblem, refusalOf, Stopped, wordsOf, type World } from './world.ts'
+import { Failed, goOn, maybeOfProvider, modelProblem, refusalOf, Stopped, wordsOf, type World } from './world.ts'
 
 /** The meeting that the product `new` is written without, and that `change` brings. */
 export const MEETING = 'meeting-10-december.vtt'
@@ -251,7 +251,7 @@ async function keepAreas(w: World, seen: Map<string, SeenArea>): Promise<void> {
     const earlier = w.part.requests.filter((r) => r.id.startsWith(`${area.id}:`))
     const cost = area.costUsd - earlier.reduce((sum, r) => sum + r.usd, 0)
     const from = earlier.length === 0 && area.startedAt ? Date.parse(area.startedAt) : begun
-    const model = !isDone && area.lastError === 'turn_failed' ? await modelProblem(w, from ?? w.now()) : null
+    const model = !isDone && maybeOfProvider(area.lastError) ? await modelProblem(w, from ?? w.now()) : null
     // the overview is there since the map was drawn, and gets its text as suggestions
     const suggested = area.page?.suggested ?? 0
     const request: RunRequest = {

@@ -12,9 +12,11 @@ import type { ServerWebSocket } from 'bun'
 import type { PersonPlace } from '@nexgile/platform-client'
 import type { RunnerTokenSubject } from '@nexgile/platform-client/internal'
 import type { GatewayConfig } from '../../config.ts'
+import type { Principal } from '../../http/context.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { RequestSpan } from '../../observability/tracing.ts'
 import type { WebSocketData } from '../../server.ts'
+import type { CameFrom } from '../address-lists/came-from.ts'
 import type { RunningRunner } from '../runners/index.ts'
 import type { ChannelTable } from './channel-policy.ts'
 import { ABNORMAL_CLOSE, CLOSE, GOING_AWAY, INTERNAL_ERROR, NORMAL_CLOSE } from './close-codes.ts'
@@ -50,6 +52,9 @@ export interface GatewayData extends Record<string, unknown> {
    * validated; the connection's span continues it and the runner connection carries the span on. Absent: a new trace.
    */
   traceparent?: string | null
+  /** From where they came (CTL-4), and who they are: null until the handshake of a token connection. A list that is changed later ends the connection. */
+  from: CameFrom | undefined
+  caller: Principal | null
 }
 
 export type GatewaySocket = ServerWebSocket<WebSocketData<GatewayData>>

@@ -6,6 +6,7 @@ import { ApiError } from '../http/errors.ts'
 import { createBuildMachine, retireBuildMachine, type BuildMachine } from '../modules/runners/build-machine.ts'
 import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
 import type { VolumeCopies } from '../modules/runners/volume-copies.ts'
+import type { Notifier } from '../notifications/notify.ts'
 import type { Logger } from '../observability/logger.ts'
 import { createEnvironmentMetrics, type EnvironmentMetrics } from './metrics.ts'
 
@@ -20,6 +21,7 @@ export interface EnvironmentsEnv {
   logger: Logger
   audit: AuditSink
   metrics: EnvironmentMetrics
+  notifier: Notifier
   flagOn(orgId: string): boolean
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
   /** Null: this installation runs no machines, or its machines have no copies. */
@@ -44,6 +46,7 @@ export function environmentsEnvOf(deps: AppDeps): EnvironmentsEnv {
     logger: deps.logger,
     audit: deps.auditSink,
     metrics: createEnvironmentMetrics(deps.metrics.registry),
+    notifier: deps.notifier,
     flagOn: (orgId) => deps.flags.isEnabled(ENVIRONMENTS_FLAG, { orgId }),
     runnerCalls: deps.runnerCalls,
     machines: copies

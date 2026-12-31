@@ -8,8 +8,10 @@
  * - The machine gets the key of the door and who the person is with each request, and never the pass. What a browser sends in these names is thrown away.
  * - It wakes a trial that sleeps. Whoever only listens to it (an event stream) does not: a tab that somebody forgot shall not cost money.
  */
+import { writeAddress } from '@nexgile/platform-client'
 import { memberAllows } from '../../authz/policy.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { type CameFrom, comesFrom, fromRequest } from '../../modules/address-lists/came-from.ts'
 import { readCookie } from '../../modules/identity/cookie.ts'
 import { nextIdleExpiry, type SessionTimes, sessionState, shouldTouch } from '../../modules/identity/session-expiry.ts'
 import { type Calls, DOOR_KEY_HEADER, PERSON_HEADER, TRIAL_PATHS, wayTo } from './call.ts'
@@ -40,7 +42,7 @@ export interface Visitor {
   /** Null: there is no machine that answers. */
   machine: { url: string; key: string } | null
   usedAt: number
-  session: Pick<SessionTimes, 'lastSeenAt' | 'absoluteExpiresAt'> & { id: string }
+  session: Pick<SessionTimes, 'lastSeenAt' | 'absoluteExpiresAt'> & { id: string; provider: string | null }
 }
 
 export interface DoorMeta {
@@ -51,7 +53,7 @@ export interface DoorMeta {
 }
 
 export interface DoorOf {
-  deps: Pick<AppDeps, 'authorizer' | 'auditSink' | 'config' | 'db' | 'keys' | 'logger' | 'now' | 'rateLimitStore'>
+  deps: Pick<AppDeps, 'addressLists' | 'authorizer' | 'auditSink' | 'config' | 'db' | 'keys' | 'logger' | 'now' | 'rateLimitStore'>
   trials: TrialsConfig
   calls: Calls
   isOn(orgId: string): boolean
@@ -62,6 +64,9 @@ export interface DoorOf {
 /** Those of one connection, and what only this door says. */
 const NOT_ON = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'host', 'content-length', 'forwarded']
 const NOT_BACK = ['connection', 'keep-alive', 'transfer-encoding', 'proxy-authenticate']
+
+/** What is known of a pass counts for the address it was shown from. */
+const keyOf = (label: string, pass: string, { address }: CameFrom): string => `${label}:${pass}:${address ? writeAddress(address) : ''}`
 
 export class TrialDoor {
   private readonly known = new Map<string, { at: number; visitor: Promise<Visitor | null> }>()
@@ -84,22 +89,23 @@ export class TrialDoor {
     const { deps } = this.o
     const { allowed, resetAt } = await deps.rateLimitStore.hit(`trials:${meta.clientIp}`, TRIAL_REQUESTS.limit, TRIAL_REQUESTS.windowSeconds)
     if (!allowed) return this.page(request, 429, { title: 'Too many requests', text: 'Wait a minute, then try again.' }, { 'retry-after': String(Math.max(1, Math.ceil((resetAt - deps.now()) / 1000))) })
+    const from = fromRequest(request, meta.clientIp, deps.config.trustProxyHops)
     const pass = readCookie(request.headers.get('cookie'), this.cookie)
     if (label === '') return this.noPass(request)
-    if (url.pathname === `${TRIAL_PATHS}/enter` && request.method === 'GET') return this.enter(request, url, label, pass)
-    const visitor = pass === null ? null : await this.visitor(label, pass)
+    if (url.pathname === `${TRIAL_PATHS}/enter` && request.method === 'GET') return this.enter(request, url, label, pass, from)
+    const visitor = pass === null ? null : await this.visitor(label, pass, from)
     if (!visitor || ((url.pathname === TRIAL_PATHS || url.pathname.startsWith(`${TRIAL_PATHS}/`)) && url.pathname !== SIGN_IN)) return this.noPass(request)
     const listens = request.headers.get('accept')?.includes('text/event-stream') ?? false
     if (!listens) await this.use(visitor, meta, request)
     if (visitor.state === 'ending' || visitor.state === 'ended') return this.noPass(request)
-    if (!visitor.machine || visitor.state === 'sleeping' || visitor.state === 'waking') return this.wait(request, label, pass!)
-    return this.pass(request, url, { label, pass: pass!, visitor, machine: visitor.machine, listens }, meta)
+    if (!visitor.machine || visitor.state === 'sleeping' || visitor.state === 'waking') return this.wait(request, label, pass!, from)
+    return this.pass(request, url, { label, pass: pass!, from, visitor, machine: visitor.machine, listens }, meta)
   }
 
   // ── who it is ──────────────────────────────────────────────────────────────
 
   /** A code for a pass. Whoever has a pass already keeps it when the code was used, such as after "Back". */
-  private async enter(request: Request, url: URL, label: string, pass: string | null): Promise<Response> {
+  private async enter(request: Request, url: URL, label: string, pass: string | null, from: CameFrom): Promise<Response> {
     const to = pathIn(url.searchParams.get('to'))
     const next = newPass()
     const at = new Date(this.o.deps.now())
@@ -117,7 +123,7 @@ export class TrialDoor {
       },
       { name: 'studio.trials.enter' },
     )
-    if (lasts === null && !(pass !== null && (await this.visitor(label, pass)))) return this.noPass(request)
+    if (lasts === null && !(pass !== null && (await this.visitor(label, pass, from)))) return this.noPass(request)
     // the machine signs the person in without a question, and goes on to the page
     const headers = new Headers({ location: lasts === null ? to : `/sign-in?${new URLSearchParams({ to })}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' })
     if (lasts !== null) {
@@ -130,19 +136,27 @@ export class TrialDoor {
 
   private cookieLine = (name: string, value: string, seconds: number): string => [`${name}=${value}`, 'Path=/', `Max-Age=${Math.floor(seconds)}`, 'HttpOnly', 'SameSite=Lax', ...(this.isSecure ? ['Secure'] : [])].join('; ')
 
-  private visitor(label: string, pass: string): Promise<Visitor | null> {
+  /** Null: this pass opens nothing (any more), or nothing from there: the organisation may have a list of its addresses (CTL-4), which may have changed a moment ago. */
+  private async visitor(label: string, pass: string, from: CameFrom): Promise<Visitor | null> {
+    const found = await this.seen(label, pass, from)
+    if (!found) return null
+    const { orgId, person, session } = found
+    return this.o.deps.addressLists.outside(comesFrom({ kind: 'user', userId: person.id, sessionId: session.id, identityProviderId: session.provider }, from), orgId) ? null : found
+  }
+
+  private seen(label: string, pass: string, from: CameFrom): Promise<Visitor | null> {
     const at = this.o.deps.now()
-    const key = `${label}:${pass}`
+    const key = keyOf(label, pass, from)
     const before = this.known.get(key)
     if (before && at - before.at < KNOWN_MS && at >= before.at) return before.visitor
     if (this.known.size >= MOST_KNOWN) this.known.clear()
-    const visitor = this.lookUp(label, pass)
+    const visitor = this.lookUp(label, pass, from)
     this.known.set(key, { at, visitor })
     visitor.then((found) => found?.state === 'ready' || this.known.delete(key), () => this.known.delete(key))
     return visitor
   }
 
-  private async lookUp(label: string, pass: string): Promise<Visitor | null> {
+  private async lookUp(label: string, pass: string, from: CameFrom): Promise<Visitor | null> {
     const { deps, isOn } = this.o
     const at = deps.now()
     const [row] = await deps.db.system(
@@ -155,8 +169,7 @@ export class TrialDoor {
       { name: 'studio.trials.pass' },
     )
     if (!row || sessionState(row, at) !== 'active' || !isOn(row.orgId)) return null
-    const principal = { kind: 'user', userId: row.userId, sessionId: row.sessionId, identityProviderId: row.provider } as const
-    const person = { kind: 'user', userId: row.userId, sessionId: row.sessionId, identityProviderId: row.provider } as const
+    const person = comesFrom({ kind: 'user', userId: row.userId, sessionId: row.sessionId, identityProviderId: row.provider } as const, from)
     const answer = await deps.authorizer.inOrg(
       person,
       'studio.project.create',
@@ -171,7 +184,7 @@ export class TrialDoor {
     if (!answer.allowed || !answer.value) return null
     const { leads, ...trial } = answer.value
     const { lastSeenAt, absoluteExpiresAt } = row
-    return { orgId: row.orgId, trialId: row.trialId, person: { id: row.userId, name: row.name?.trim().slice(0, 300) || 'Somebody', leads }, ...trial, session: { id: row.sessionId, lastSeenAt, absoluteExpiresAt } }
+    return { orgId: row.orgId, trialId: row.trialId, person: { id: row.userId, name: row.name?.trim().slice(0, 300) || 'Somebody', leads }, ...trial, session: { id: row.sessionId, provider: row.provider, lastSeenAt, absoluteExpiresAt } }
   }
 
   /** Somebody works with it: it does not fall asleep, and wakes up. It is use of their session in Studio, too. */
@@ -199,7 +212,7 @@ export class TrialDoor {
 
   // ── through ────────────────────────────────────────────────────────────────
 
-  private async pass(request: Request, url: URL, of: { label: string; pass: string; visitor: Visitor; machine: { url: string; key: string }; listens: boolean }, meta: DoorMeta): Promise<Response> {
+  private async pass(request: Request, url: URL, of: { label: string; pass: string; from: CameFrom; visitor: Visitor; machine: { url: string; key: string }; listens: boolean }, meta: DoorMeta): Promise<Response> {
     const { visitor, machine, listens } = of
     const headers = new Headers(request.headers)
     for (const name of [...headers.keys()]) if (NOT_ON.includes(name) || name.startsWith('x-nexgile-') || name.startsWith('x-forwarded-')) headers.delete(name)
@@ -218,7 +231,7 @@ export class TrialDoor {
     } catch (err) {
       if (request.signal.aborted) return new Response(null, { status: 499 })
       this.o.deps.logger.warn('The machine of a trial did not answer', { event: 'studio_trial_no_answer', trial_id: visitor.trialId, org_id: visitor.orgId, err })
-      return this.wait(request, of.label, of.pass)
+      return this.wait(request, of.label, of.pass, of.from)
     } finally {
       clearTimeout(late)
     }
@@ -231,7 +244,7 @@ export class TrialDoor {
     if (listens && answer.headers.get('content-type')?.startsWith('text/event-stream')) {
       meta.allowSilence(120)
       const look = setInterval(() => {
-        this.visitor(of.label, of.pass).then((still) => still?.machine?.url === machine.url || ending.abort(), () => {})
+        this.visitor(of.label, of.pass, of.from).then((still) => still?.machine?.url === machine.url || ending.abort(), () => {})
       }, this.o.streamMs ?? STREAM_MS)
       const stop = () => clearInterval(look)
       ending.signal.addEventListener('abort', stop, { once: true })
@@ -246,8 +259,8 @@ export class TrialDoor {
   private noPass = (request: Request): Response =>
     this.page(request, isPage(request) ? 404 : 401, { title: 'Open the trial in Studio', text: 'This address opens only from Studio, for the people of its organisation. You were signed out, or the trial is over.' })
 
-  private wait(request: Request, label: string, pass: string): Response {
-    this.known.delete(`${label}:${pass}`)
+  private wait(request: Request, label: string, pass: string, from: CameFrom): Response {
+    this.known.delete(keyOf(label, pass, from))
     return this.page(request, 503, { title: 'Your trial wakes up', text: 'It slept because nobody used it. This page opens by itself in a few seconds.' }, { 'retry-after': '2', ...(isPage(request) && { refresh: '2' }) })
   }
 

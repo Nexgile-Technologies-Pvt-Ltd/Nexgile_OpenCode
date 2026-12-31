@@ -422,8 +422,9 @@ export function getMiniModel(
 export function getUtilityModel(
   connection: Pick<LlmConnection, 'models' | 'providerType' | 'piAuthProvider' | 'defaultModel'>,
   sessionModel?: string | null,
+  sessionId?: string,
 ): string | undefined {
-  const managed = getRuntimeManagedSettings();
+  const managed = getRuntimeManagedSettings(sessionId);
   const mini = getMiniModel(connection);
   if (!managed.allowedModels) return mini ?? connection.defaultModel;
   return [mini, connection.defaultModel, sessionModel ?? undefined]
@@ -438,8 +439,9 @@ export function getUtilityModel(
  */
 export function getAllowedConnectionModel(
   connection: Pick<LlmConnection, 'models' | 'defaultModel'>,
+  sessionId?: string,
 ): string | undefined {
-  const managed = getRuntimeManagedSettings();
+  const managed = getRuntimeManagedSettings(sessionId);
   if (connection.defaultModel && isModelAllowed(managed, connection.defaultModel)) return connection.defaultModel;
   const first = (connection.models ?? []).map(m => typeof m === 'string' ? m : m.id).find(id => isModelAllowed(managed, id));
   return first;

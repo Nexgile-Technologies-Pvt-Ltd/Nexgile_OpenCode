@@ -96,7 +96,7 @@ test('a builder reads nothing of it, and without its switch the area has no such
   const bob = await addPerson(program, 'Bob', { finance: ['builder'] })
   const each = [['GET', PATH], ['GET', one], ['PUT', one, { version: 1, value: 1, reason: 'x' }], ['POST', `${one}/look`, { entry: 'x' }], ['POST', `${one}/entries/delete`, { entry: 'x', reason: 'x' }], ['POST', `${one}/delete`, { version: 1, reason: 'x' }]] as const
   for (const [method, path, body] of each) expect([method, path, (await call(program, bob, method, path, body)).status]).toEqual([method, path, 403])
-  const without = await t.start({ parts: () => [] }, t.settings((text) => text.replace(/^ +features: .*\n/gm, '')))
+  const without = await t.start({ parts: () => [] }, t.settings((text) => text.replace(/^ +features: .*\n/gm, ''), ['memory']))
   for (const [method, path, body] of each) expect([method, path, (await call(without, ann, method, path, body)).status]).toEqual([method, path, 404])
   expect(await get(one)).toMatchObject({ value: 6, version: 1 })
 })

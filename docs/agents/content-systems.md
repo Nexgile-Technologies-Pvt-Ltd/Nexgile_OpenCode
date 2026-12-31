@@ -1,6 +1,6 @@
-# n8n, arXiv and Hacker News
+# n8n, Contentful, arXiv and Hacker News
 
-This page says how an administrator connects n8n, arXiv and Hacker News, three of the [ready connections](ready-connections.md), what a package can do there, and what these systems do not say by themselves. All of them were tried with a [made-up copy](made-up-apps.md). The questions to arXiv and Hacker News were also asked at the real services once, on 31 December 2026.
+This page says how an administrator connects n8n, Contentful, arXiv and Hacker News, four of the [ready connections](ready-connections.md), what a package can do there, and what these systems do not say by themselves. All of them were tried with a [made-up copy](made-up-apps.md). The questions to arXiv and Hacker News were also asked at the real services once, on 31 December 2026.
 
 ## n8n
 
@@ -75,6 +75,58 @@ The other way round goes over an [address for events](event-addresses.md). In si
 6. Run the workflow of n8n once. In the Console, the event stands under **What arrived**. Choose there which value of it becomes which value of the run, and keep that. Then publish the workflow of n8n.
 
 A wrong or old signature gets 401 and starts nothing, and the page says why. When the HTTP Request node tries again, the same id makes no second run. If the result has to go back to n8n, let our workflow end with `start-workflow`. Do not let two workflows start each other without an end.
+
+## Contentful
+
+The entries of a website or an app are found, read, written and published, in all their languages, and pictures and files are put there. An agent works on drafts. What everybody sees changes only when an entry is published, and a person says yes to that by default.
+
+```yaml
+areas:
+  marketing:
+    features: [connections]
+    connections:
+      contentful:
+        kind: app
+        settings:
+          app: contentful
+          sign_in: key
+          fields:
+            host: contentful.com                   # eu.contentful.com when the data lies in the European Union
+            space: fbrkm1website                   # as in the address app.contentful.com/spaces/...
+            environments: master, staging          # the first is the usual one, and there are no others for an agent
+        secret: { env: CONTENTFUL_TOKEN }
+```
+
+**The token.** Contentful's sign-in for other programs gives its token to a page in a browser and to no server, so the connection has a [personal access token](https://www.contentful.com/help/token-management/personal-access-tokens). It may do what its account may, in every space. So invite an account of its own into the space, give it a [role](https://www.contentful.com/help/roles/space-roles-and-permissions/) that holds only what the agent needs, such as editing pages without publishing them, and make the token there. A token with the scope `content_management_read` is enough for everything that only reads. The role does not come back over the interface, so the Console cannot say what it lacks: an action that it does not allow is refused by Contentful, and the run says so.
+
+<!-- rights: written by `bun run catalogue` in packages/agent-connectors -->
+| Right | What it opens | What needs it |
+| --- | --- | --- |
+| `content_management_read` | Read everything that the account sees | Find entries, Read an entry, Find pictures and files, List the kinds of content, List the languages, List the environments |
+| `content_management_manage` | Read, write and publish what the account may | Make an entry, Change an entry, Put an entry into the archive, Bring an entry back from the archive, Publish an entry, Take an entry back, Put a picture or a file there, Publish an asset, Take an asset back, Put an asset into the archive, Bring an asset back from the archive |
+<!-- /rights -->
+
+**A change in several languages.** `change-entry` takes each field with its language, and all of them go over in one call:
+
+```yaml
+with:
+  entry: 5KsDBWseXY6QegucYAoacS
+  values:
+    - { field: summary, language: en-US, value: Monday to Saturday from 9 to 20. }
+    - { field: summary, language: de-DE, value: Montag bis Samstag von 9 bis 20 Uhr. }
+```
+
+- **Nobody's words are written over.** Each entry has a version. A change goes over with the version that was read, and Contentful refuses it when somebody has written since. The run then reads again. This also holds between the yes of a person and the publishing: exactly what they have seen goes out, or nothing.
+- **Before and now.** For a change and for publishing, a person sees each field that is another one, in each language, with its words of before and of now. For publishing, "before" is what everybody sees today, not the last draft. It also names the entries and pictures to which the entry leads and that are not public: a reader would find nothing there.
+- **A field that is needed and empty** in one language keeps Contentful from publishing. `read-entry` names it under `lacks`, and the action says so before a person is asked. A language whose settings allow empty fields lacks nothing.
+- **Texts with letters in bold, lists and links** are read and written as Markdown. A link to another entry or to a picture is the address of its page in Contentful. What Markdown cannot say, such as an entry inside of a text, is kept when the words around it change, and a change that would lose it is refused unless it says `mayLose: true`.
+- **Single languages.** Where a space publishes its languages one by one, `languages` says which ones go out. In every other space, leave it out.
+- **Taking back** makes an entry a draft again, and everybody sees nothing in its place. Contentful leaves the links of other pages to it as they are. The person who says yes sees how many public entries lead there.
+- **Another environment** is only used when the connection names it. An alias such as `master` works like an environment.
+- **A picture** is read by Contentful before it has an address, which takes a few seconds, and for a film longer. The run waits for it.
+- **What cannot be done here:** nothing is deleted for good, an entry goes into the archive instead. Kinds of content, languages, environments and people are left to the pages of Contentful.
+- **A search is some seconds behind** what was just written. Reading an entry by its number is not.
+- **What stays in the record.** The number and the title of an entry, what was changed in it, and who has published it.
 
 ## arXiv and Hacker News without an account
 

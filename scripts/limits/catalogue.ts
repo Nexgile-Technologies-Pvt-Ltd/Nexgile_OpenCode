@@ -22,6 +22,7 @@ import {
   CODE_RULE_LIMITS,
   DATA_DEFAULTS,
   DATA_LIMITS,
+  DATA_NOTE_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -188,6 +189,7 @@ import {
   THEME_LIVE_LIMITS,
   GUEST_LIMITS,
   OWN_ROLE_LIMITS,
+  RULE_SET_LIMITS,
   PRODUCT_MERGE_LIMITS,
   PROGRAMME_LIMITS,
   SPECS_AREA_LIMITS,
@@ -266,6 +268,13 @@ import {
   CHAT_MOVE_LIMITS,
   PREVIEW_PEOPLE_MAX,
   PREVIEWS_PER_WORKSPACE,
+  APPROVAL_FILES_MAX,
+  APPROVAL_LINES_DEFAULT,
+  APPROVAL_LINES_MAX,
+  APPROVAL_PER_DAY_DEFAULT,
+  APPROVAL_PER_DAY_MAX,
+  APPROVAL_RULES_MAX,
+  APPROVAL_WATCH_DAYS,
   REVIEW_EXPORT_MAX_MONTHS,
   REVIEW_LIMIT_MAX_USD,
   REVIEW_LIMIT_MIN_USD,
@@ -302,7 +311,7 @@ import { AT_ONCE, WAKE_MS } from '../../apps/platform-api/src/data-connections/s
 import { AUTOMATIC_A_DAY } from '../../apps/platform-api/src/wiki/jobs.ts'
 import { RUN_LIMITS as WIKI_RUN_LIMITS } from '../../apps/platform-api/src/wiki/run.ts'
 import { OWN_PAGES_MAX, WIKI_FILE_MAX_BYTES } from '../../apps/platform-api/src/wiki/settings-file.ts'
-import { PERSON_SOURCE_BODY_BYTES, SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
+import { PERSON_SOURCE_BODY_BYTES, RUNNER_DATA_LIMITS, SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { WORKFLOW_STATE_LIMITS } from '@nexgile/platform-client/schemas/specs-workflows'
 import { SPEC_AGENT_NAMED_SOURCES_MAX } from '@nexgile/spec-model'
@@ -495,6 +504,10 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['pullRequests.*', 'PRQ-4'],
   ['pullRequestReview.*', 'PRQ-5'],
   ['wiki.*', 'WIS-3'],
+  ['data.notes', 'WIS-5'],
+  ['data.addNote', 'WIS-5'],
+  ['data.updateNote', 'WIS-5'],
+  ['data.deleteNote', 'WIS-5'],
   ['data.*', 'WIS-4'],
   ['threads.*', 'DOR-2'],
   ['callbackHosts.*', 'DOR-2'],
@@ -548,6 +561,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['tasks.*', 'AUT-1'],
   ['runner.tasks', 'AUT-1'],
   ['threadMachines.*', 'MCH-1'],
+  ['runner.rules', 'CTL-6'],
+  ['runner.rulesHeld', 'CTL-6'],
   ['runner.threadMachines', 'MCH-2'],
   ['runner.threadMachineStart', 'MCH-2'],
   ['runner.threadMachineRest', 'MCH-2'],
@@ -662,6 +677,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['reviews.missed.*', 'PRQ-2'],
   ['reviews.rules.*', 'PRQ-2'],
   ['reviews.kinds.*', 'PRQ-2'],
+  ['reviews.approvals.*', 'PRQ-9'],
   ['specs.knowledge.*', 'SAG-02'],
   ['specs.knowledge.completeUpload', 'SRC-1'],
   ['specs.knowledge.personalData.*', 'DSI-6'],
@@ -699,6 +715,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['relay.*', 'SRC-10'],
   ['network.systems.*', 'MCH-12'],
   ['personSources.*', 'CTL-7'],
+  ['addressList.*', 'CTL-4'],
+  ['me.waysBack.*', 'CTL-4'],
   ['me.sourceSignIns.*', 'CTL-7'],
   ['runner.personSources', 'CTL-7'],
   ['runner.personSourceStates', 'CTL-7'],
@@ -979,6 +997,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['ai.*', 'WEB-17'],
   ['budgets.*', 'CTL-1'],
   ['roles.*', 'CTL-3'],
+  ['ruleSets.*', 'CTL-6'],
   ['runner.spend', 'CTL-1'],
   ['runner.aiSettings', 'WEB-17'],
   ['runner.librarySkills.*', 'SAG-03'],
@@ -990,6 +1009,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.repositoryWiki', 'WIS-3'],
   ['runner.data', 'WIS-4'],
   ['runner.dataAsk', 'WIS-4'],
+  ['runner.dataNote', 'WIS-5'],
   ['usage.containers', 'MCH-5'],
   ['usage.*', 'PLT-11'],
   ['plan.*', 'PLT-11'],
@@ -1256,6 +1276,8 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
       { what: 'Members and open invitations (`members.max`)', key: 'organisation', limit: withVariable(num(c.orgs.defaultMaxMembers), 'PLATFORM_DEFAULT_MAX_MEMBERS'), window: 'at once', over: quota('members'), owner: 'PLT-04, PLT-11', variables: ['PLATFORM_DEFAULT_MAX_MEMBERS'] },
       { what: 'Own roles ([roles.md](roles.md))', key: 'organisation', limit: num(OWN_ROLE_LIMITS.roles), window: 'at once', over: '422 `limit_reached` (`details.limit`: `own_roles`)', owner: 'CTL-3' },
       { what: 'People, groups and tokens that get a role together', key: 'request', limit: num(OWN_ROLE_LIMITS.give), window: '—', over: '400 `validation_failed`', owner: 'CTL-3' },
+      { what: 'Sets of rules ([rule-sets.md](rule-sets.md))', key: 'organisation', limit: num(RULE_SET_LIMITS.sets), window: 'at once', over: '422 `limit_reached` (`details.limit`: `rule_sets`)', owner: 'CTL-6' },
+      { what: 'Places that get a set of rules together', key: 'request', limit: num(RULE_SET_LIMITS.give), window: '—', over: '400 `validation_failed`', owner: 'CTL-6' },
       { what: 'Steps of the setup handed over to a colleague', key: 'organisation', limit: num(HANDOVERS_PER_ORG_DAY), window: '1 day', over: '429 `rate_limited` with `Retry-After`', owner: 'PLT-04' },
       { what: 'Workspaces (`workspaces.max`)', key: 'organisation', limit: withVariable(num(c.runners.maxWorkspaces), 'PLATFORM_DEFAULT_MAX_WORKSPACES'), window: 'at once', over: planQuota('workspaces.max'), owner: 'PLT-07, PLT-11', variables: ['PLATFORM_DEFAULT_MAX_WORKSPACES'] },
       {
@@ -2449,6 +2471,7 @@ function wikiArea(): LimitArea {
 function dataArea(): LimitArea {
   const [d, usual] = [DATA_LIMITS, DATA_DEFAULTS]
   const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'WIS-4' })
+  const noted = (...of: Parameters<typeof row>): Limit => ({ ...row(...of), owner: 'WIS-5' })
   const invalid = '400 `validation_failed`'
   const size = (from: number, to: number) => `${bytesInWords(from)} to ${bytesInWords(to)}`
   const notAsked = (reason: string) => `the question is not asked, and stands in the record with ${code(reason)}`
@@ -2468,6 +2491,10 @@ function dataArea(): LimitArea {
       row('Tables and views that are read of a database', 'connection', num(d.tablesKept), 'the others cannot be asked, and the page says so'),
       row('Rules for hidden columns', 'connection', num(d.hidden), invalid),
       row('Schemas and single tables that may be seen', 'connection', `${num(d.schemas)} and ${num(d.tables)}`, invalid),
+      noted('Notes that people keep on tables and words', 'connection', num(DATA_NOTE_LIMITS.notes), '422 `limit_reached` (`details.limit`: `data_notes`)'),
+      noted('Notes that agents have proposed and nobody has taken over', 'connection', num(DATA_NOTE_LIMITS.proposed), 'the agent is told that it cannot propose one'),
+      noted('The length of a note, and of the word that it is about', 'note', `${num(DATA_NOTE_LIMITS.noteChars)} and ${num(DATA_NOTE_LIMITS.termChars)} characters`, invalid),
+      noted('Notes that an agent gets at once', 'question', num(RUNNER_DATA_LIMITS.notes), 'those that fit come first, and it is said that there are more'),
       row('How long the record of the questions is kept', 'question', `${num(d.questionsKeptDays)} days`, 'it is deleted'),
     ],
   }
@@ -3301,6 +3328,11 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Cost of the automatic reviews of a repository, where an Owner or Admin set it', key: 'repository', limit: 'none until it is set', window: 'a UTC day; a UTC month', over: 'the review is left out, the check says until when; after a higher limit it can be made up', owner: 'PRQ-2' },
     { what: "Characters of a team's rules for the reviews (`REVIEW.md`)", key: 'review', limit: `${num(REVIEW_RULES_LIMITS.fileChars)} of one file, ${num(REVIEW_RULES_LIMITS.reviewChars)} together`, window: '—', over: 'the end is not read; the page and the summary say so', owner: 'PRQ-2' },
     { what: 'Months in one file of the numbers of the reviews', key: 'request', limit: num(REVIEW_EXPORT_MAX_MONTHS), window: '—', over: '400 that names `to`', owner: 'PRQ-2' },
+    // PRQ-9: approving by a rule
+    { what: 'Days that a rule watches before it may approve', key: 'rule', limit: num(APPROVAL_WATCH_DAYS), window: '—', over: '409 `still_watching`; a change of its conditions begins them again', owner: 'PRQ-9' },
+    { what: 'Rules that approve small pull requests', key: 'organisation', limit: num(APPROVAL_RULES_MAX), window: '—', over: '409 `too_many_rules`', owner: 'PRQ-9' },
+    { what: 'Changed lines and changed files of a pull request that a rule approves', key: 'pull request', limit: `${num(APPROVAL_LINES_MAX)} lines, ${num(APPROVAL_LINES_DEFAULT)} unless the rule says otherwise; ${num(APPROVAL_FILES_MAX)} files`, window: '—', over: 'the rule leaves it to a person, and its record says why', owner: 'PRQ-9' },
+    { what: 'Approvals by a rule', key: 'rule', limit: `${num(APPROVAL_PER_DAY_DEFAULT)} unless the rule says otherwise, ${num(APPROVAL_PER_DAY_MAX)} at most`, window: 'a UTC day', over: 'the pull request waits for the next day', owner: 'PRQ-9' },
     { what: 'Automatic reviews that work at the same time', key: 'organisation', limit: num(REVIEW_LIMITS.atOnce), window: 'at once', over: 'the others wait as `queued`', owner: 'PRQ-1' },
     { what: 'Characters of a change that a review reads, and of one file', key: 'review', limit: `${num(READING_MAX_CHARS)}; ${num(READING_FILE_MAX_CHARS)}`, window: '—', over: 'the parts where a mistake costs most are read first; the summary names the files that were not read', owner: 'PRQ-1' },
     { what: 'Findings', key: 'review', limit: num(REVIEW_MAX_FINDINGS), window: '—', over: 'the agent is asked for the most important ones; the rest is left out', owner: 'PRQ-1' },

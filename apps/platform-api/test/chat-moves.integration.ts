@@ -554,6 +554,7 @@ describe('the workspace', () => {
     }
     expect(await said(fails('refused', 'CHANNEL_NOT_FOUND'))).toEqual([409, 'workspace_outdated'])
     expect(await said(fails('refused', 'handshake_refused'))).toEqual([409, 'workspace_outdated'])
+    expect(await said(fails('refused', 'NOT_OFFERED_IN_CLOUD'))).toEqual([409, 'workspace_outdated'])
     expect(await said(fails('workspace_unavailable', 'failed'))).toEqual([409, 'workspace_unavailable'])
     expect(await said(fails('runner_error', 'HANDLER_ERROR'))).toEqual([503, 'runner_runner_error'])
     expect(await said(() => ({ has: [['x']], known: [true], sources: [] }))).toEqual([503, 'runner_answer_invalid'])

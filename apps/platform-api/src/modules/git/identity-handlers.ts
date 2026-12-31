@@ -72,7 +72,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx) {
         const identities = await gitIdentitiesOf(git, signedIn(ctx))
-        const organisations = await gitOrganisationsOf(deps.db, people, signedIn(ctx))
+        const organisations = (await gitOrganisationsOf(deps.db, people, signedIn(ctx))).filter((org) => !deps.addressLists.outside(ctx.principal, org.id))
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { identities, github: { available: git.app !== null }, ...(organisations.length > 0 ? { organisations } : {}) }
       },
@@ -110,6 +110,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
       async handle(ctx, { body }) {
         const who = { orgId: body.orgId, userId: signedIn(ctx) }
         if (!(await isMember(deps.db, who))) throw new ApiError('not_found')
+        deps.addressLists.require(ctx.principal, who.orgId)
         const url = await people.begin(who, body.baseUrl.replace(/\/+$/, ''))
         if (url === null) throw new ApiError('not_found', 'No account can be linked there for this organisation.')
         ctx.responseHeaders.set('Cache-Control', 'no-store')
@@ -123,6 +124,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
         const who = { orgId: params.orgId, userId: signedIn(ctx) }
+        if (await isMember(deps.db, who)) deps.addressLists.require(ctx.principal, who.orgId)
         if (!(await isMember(deps.db, who)) || !(await people.unlink(who, params.accountId, metaOf(ctx)))) throw new ApiError('not_found', 'This account is not linked.')
         ctx.log.info('Git account unlinked', { event: 'git.person_account_unlinked', org_id: who.orgId })
         return undefined

@@ -735,6 +735,18 @@
   "org_ai_settings": {
     "optional": true
   },
+  "org_address_lists": {
+    "optional": true
+  },
+  "org_address_ranges": {
+    "optional": true
+  },
+  "org_address_refusals": {
+    "optional": true
+  },
+  "org_address_ways_back": {
+    "optional": true
+  },
   "org_domains": {
     "optional": true
   },
@@ -778,6 +790,15 @@
     "optional": true
   },
   "org_roles": {
+    "optional": true
+  },
+  "org_rule_set_places": {
+    "optional": true
+  },
+  "org_rule_sets": {
+    "optional": true
+  },
+  "workspace_rules_held": {
     "optional": true
   },
   "org_guest_reads": {
@@ -1212,6 +1233,12 @@
     "optional": true
   },
   "restricted_findings": {
+    "optional": true
+  },
+  "review_approval_rules": {
+    "optional": true
+  },
+  "review_approvals": {
     "optional": true
   },
   "review_kinds": {
@@ -2458,6 +2485,9 @@
   "data_connections": {
     "optional": true
   },
+  "data_notes": {
+    "optional": true
+  },
   "data_questions": {
     "optional": true
   },
@@ -2474,6 +2504,9 @@
     "optional": true
   },
   "environment_build_log": {
+    "optional": true
+  },
+  "environment_proposals": {
     "optional": true
   },
   "ticket_agent_comments": {

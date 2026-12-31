@@ -6,7 +6,7 @@ import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Eye, FileWarning, Gavel, Workflow, Zap, type LucideIcon } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { memberAllows, STUDIO_REGISTRY_LIMITS as L, type StudioAgentItem, type StudioAgentPage } from '@nexgile/platform-client'
+import { memberAllows, STUDIO_REGISTRY_LIMITS as L, type StudioAgentItem, type StudioAgentPage, type StudioRegistryItem } from '@nexgile/platform-client'
 import type { ChartSpec } from '@nexgile/ui/charts'
 import { serverNow } from '../../../server-clock'
 import { formatDate, formatDateTime, formatDay, formatNumber } from '../../../format'
@@ -15,6 +15,8 @@ import { useCurrentOrg } from '../../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
 import { ShellLink } from '../../../shell/ShellLink'
+import { UseItLink } from '../../programs/UseItLink'
+import { SECONDARY_BUTTON_CLASS } from '../../../pages/page-parts'
 import { useShellTitle } from '../../../shell/titles'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import { LINK, Problem } from '../../changes/parts'
@@ -25,6 +27,8 @@ import { studioAgentPath, studioProjectPath } from '../../paths'
 import { dollars } from '../../runtimes/runtime-words'
 import { useWhileOn } from '../../while-on'
 import { pathOfAgent } from '../wanted'
+import { AgentNotes } from './AgentNotes'
+import { languageWords } from './filter-words'
 import { nameOfItem, shareWords, usedWords } from './registry-words'
 import { Header, Noted, Said, Section } from './parts'
 import { DoesMark, StateMark } from './Rows'
@@ -37,7 +41,7 @@ const TOOLS: Readonly<Record<StudioAgentItem['tools'][number]['kind'], { icon: L
 }
 const MARK = 'inline-flex shrink-0 items-center rounded border border-border px-1.5 text-label-sm font-medium'
 
-function MayDo({ agent, knows, orgSlug }: { agent: StudioAgentItem; knows: StudioAgentPage['knows']; orgSlug: string }) {
+function MayDo({ agent, item: { facts, madeAt, changedAt }, knows, orgSlug }: { agent: StudioAgentItem; item: StudioRegistryItem; knows: StudioAgentPage['knows']; orgSlug: string }) {
   const { t } = useTranslation()
   const { description, tools, helpers, model, does, isBroken, project } = agent
   return (
@@ -66,6 +70,10 @@ function MayDo({ agent, knows, orgSlug }: { agent: StudioAgentItem; knows: Studi
             )}
             {helpers.length > 0 && <Said label={t('studio.agents.helpers')} name="helpers"><ul role="list" className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">{helpers.map((helper) => <li key={helper} className="min-w-0">{helper.includes('/') ? <span className="wrap-anywhere">{helper}</span> : <ShellLink href={studioAgentPath(orgSlug, project.id, helper)} className={`${LINK} wrap-anywhere`}>{helper}</ShellLink>}</li>)}</ul></Said>}
             {model && <Said label={t('studio.agents.model')} name="model">{written(model)}</Said>}
+            {facts && (['starts', 'answer', 'can'] as const).map((group) => facts[group].length > 0 && <Said key={group} label={t(`studio.registry.column.${group}`)} name={group}>{facts[group].map((one) => t(`studio.registry.${group}.${one}`)).join(', ')}</Said>)}
+            {facts?.language && <Said label={t('studio.registry.column.language')} name="language">{languageWords(t, facts.language)}</Said>}
+            {madeAt && <Said label={t('studio.registry.column.made')} name="made">{formatDate(madeAt)}</Said>}
+            {changedAt && changedAt !== madeAt && <Said label={t('studio.registry.column.changed')} name="changed">{formatDate(changedAt)}</Said>}
           </dl>
         </>
       )}
@@ -223,7 +231,10 @@ export function OpenAgent({ client, projectId, agent }: { client: StudioClient; 
           <span className="min-w-0 text-secondary wrap-anywhere">{t('studio.agents.ofProject')} <ShellLink href={studioProjectPath(org.slug, projectId)} dir="auto" className={`${LINK} inline-flex min-h-6 items-center`} data-agent-project={projectId}>{written(item.agent.project.title)}</ShellLink></span>
         </>}
       >
-        {item && <ShellLink href={pathOfAgent(org.slug, item.agent, mayEdit && !item.onlyLooks)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border bg-background px-4 py-1.5 text-label font-semibold hover:bg-fill-hover" data-open-agent="">{t(!item.agent.inNewest ? 'studio.registry.page.toVersions' : mayEdit && !item.onlyLooks && !item.agent.isBroken ? 'studio.registry.page.toForm' : 'studio.registry.page.toFile')}</ShellLink>}
+        {item && <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {item.agent.inNewest && !item.agent.isBroken && <UseItLink projectId={projectId} kind="agent" id={agent} className={`${SECONDARY_BUTTON_CLASS} gap-1.5`} />}
+          <ShellLink href={pathOfAgent(org.slug, item.agent, mayEdit && !item.onlyLooks)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border bg-background px-4 py-1.5 text-label font-semibold hover:bg-fill-hover" data-open-agent="">{t(!item.agent.inNewest ? 'studio.registry.page.toVersions' : mayEdit && !item.onlyLooks && !item.agent.isBroken ? 'studio.registry.page.toForm' : 'studio.registry.page.toFile')}</ShellLink>
+        </div>}
       </Header>
       {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {!page && error === null && <LoadingRows label={t('studio.registry.page.loading')} />}
@@ -232,7 +243,8 @@ export function OpenAgent({ client, projectId, agent }: { client: StudioClient; 
           {!item.agent.inNewest && <p className="text-label-sm" data-agent-gone="">{t('studio.agents.gone', { number: formatNumber(item.agent.project.version) })}</p>}
           <div className="grid min-w-0 items-start gap-4 sm:gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
-              <MayDo agent={item.agent} knows={page.knows} orgSlug={org.slug} />
+              <MayDo agent={item.agent} item={item} knows={page.knows} orgSlug={org.slug} />
+              <AgentNotes client={client} orgId={org.orgId} item={item} title={t('studio.registry.notes.title')} onChanged={again} />
               <Places page={page} now={value!.at} />
               <Work page={page} now={value!.at} />
             </div>

@@ -1,7 +1,7 @@
 /** What would come of a yes, as the system itself says it: the finished letter or post, who gets it, who is left out. A real run shows the same. */
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { isMay } from '@nexgile/agent-spec/shown-before'
+import { isMay, isShownMoment } from '@nexgile/agent-spec/shown-before'
 import type { TryAsk } from '@nexgile/agent-spec/studio-link'
 import { formatDateTime } from '../../format'
 
@@ -10,7 +10,6 @@ type Comes = NonNullable<Extract<TryAsk['about'], { kind: 'approval' }>['shows']
 /** So many names are read in a line. */
 const MOST_NAMES = 20
 const namesOf = (t: TFunction, names: readonly string[]): string => (names.length <= MOST_NAMES ? names : [...names.slice(0, MOST_NAMES), t('studio.try.comes.more', { count: names.length - MOST_NAMES })]).join(', ')
-const momentOf = (value: string): string => (Number.isNaN(Date.parse(value)) ? value : formatDateTime(value))
 
 export function WhatComes({ shows: { as, parts, others, people, records, leftOut, facts, rights, versions = [] } }: { shows: Comes }) {
   const { t } = useTranslation()
@@ -44,7 +43,7 @@ export function WhatComes({ shows: { as, parts, others, people, records, leftOut
           const names = leftOut.filter((one) => one.why === why).map(({ name }) => name)
           return <li key={why} dir="auto" className="wrap-anywhere" data-left-out={why}>{t(`studio.try.comes.leftOut.${why}`, { count: names.length, names: namesOf(t, names) })}</li>
         })}
-        {facts.map(({ kind, value }, nth) => <li key={nth} dir="auto" className="wrap-anywhere">{t(`studio.try.comes.fact.${kind}`, { value: kind === 'at' || kind === 'until' ? momentOf(value) : value })}</li>)}
+        {facts.map(({ kind, value }, nth) => <li key={nth} dir="auto" className="wrap-anywhere">{t(`studio.try.comes.fact.${kind}`, { value: isShownMoment(kind, value) ? formatDateTime(value) : value })}</li>)}
       </ul>
     </div>
   )

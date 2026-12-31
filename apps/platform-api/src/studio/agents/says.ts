@@ -31,7 +31,8 @@ const NAME_CHARS = 100
 const TOOL = /^(read|action|rule):(.+)$/
 const HELPERS = 50
 
-const text = (value: unknown, most: number): string => (typeof value === 'string' ? value.trim().slice(0, most).replace(/[\uD800-\uDBFF]$/, '') : '')
+/** Counted as the package counts it: an emoji is one character. */
+const text = (value: unknown, most: number): string => (typeof value === 'string' ? [...value.trim().slice(0, 2 * most)].slice(0, most).join('') : '')
 const record = (value: unknown): Record<string, unknown> => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 

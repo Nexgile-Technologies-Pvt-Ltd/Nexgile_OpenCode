@@ -194,7 +194,7 @@ export async function takeOver(tx: OrgTx, c: WorkItemsContext, actor: SpecsChang
   const dayOf = daysIn(tz)
   const items = await tx.named('specs.past_work.items_to_take')<ItemToTake>`
     select v.id, v.title, v.phase_id as "phaseId", v.feature_id as "featureId", v.from_at as "from", v.to_at as "to" from ${SEEN_ITEMS(tx, past.id, visible)} v
-    where not v.taken_out and v.work_item_id is null order by v.from_at, v.id`
+    where not v.taken_out and v.work_item_id is null order by v.to_at, v.id`
   await lockPhases(tx, past.projectId)
   const { of: phaseOf, made } = await phasesFor(tx, past, actor, items, dayOf, at)
   const moved = await intoPhases(tx, past, at)

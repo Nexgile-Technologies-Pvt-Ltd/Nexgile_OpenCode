@@ -30,7 +30,7 @@ import { STUDIO_AGENT_DOES, STUDIO_AGENTS_LIMITS, StudioAgentItem, StudioAgentPl
 import { STUDIO_PACKAGE_WORK, StudioPerson } from './studio-projects.ts'
 import { line, NoControls, words } from './studio-registry-line.ts'
 import {
-  STUDIO_FIELD_KINDS, STUDIO_VALUES_LIMITS as V, StudioAgentNotes, StudioAgentRef, StudioField, StudioFieldChange, StudioFieldInput, StudioFieldKept, StudioFields, StudioNoteFilter, StudioNoteName, StudioNoteOffer, StudioRowNote, StudioValuesFileLook,
+  STUDIO_FIELD_KINDS, STUDIO_VALUES_LIMITS as V, StudioAgentNotes, StudioAgentRef, StudioField, StudioFieldChange, StudioFieldInput, StudioFieldKept, StudioFields, StudioNoteFilter, StudioNoteName, StudioNoteOffer, StudioNoteValue, StudioRowNote, StudioValuesFileLook,
   StudioValuesFileLooked, StudioValuesFileTake, StudioValuesFileTaken, StudioValuesInput, StudioValuesOffered, StudioValuesQuery, StudioValuesSet,
 } from './studio-registry-values.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
@@ -287,7 +287,9 @@ const filters = {
 }
 export const StudioRegistryFilters = z.strictObject(filters)
 export type StudioRegistryFilters = z.infer<typeof StudioRegistryFilters>
-export const StudioRegistryQuery = z.strictObject({ ...filters, /** `next` of the page before. */ after: z.coerce.number().int().min(0).max(20_000).default(0) })
+/** The days in `made` and `changed` are those of whoever asks. A list that is kept has no time zone: everybody reads it in their own. */
+const timeZone = z.string().min(1).max(100).default('UTC')
+export const StudioRegistryQuery = z.strictObject({ ...filters, timeZone, /** `next` of the page before. */ after: z.coerce.number().int().min(0).max(20_000).default(0) })
 export type StudioRegistryQuery = z.infer<typeof StudioRegistryQuery>
 
 const choice = <T extends z.ZodRawShape>(of: T) => z.array(z.strictObject({ ...of, count: Count })).max(L.choices)
@@ -372,7 +374,13 @@ export const StudioRegistryNoted = z.strictObject({ changed: Count })
 export type StudioRegistryNoted = z.infer<typeof StudioRegistryNoted>
 /** `details` of 409 `conflict`. `changed`: somebody noted something else about these meanwhile, and nothing was written. */
 export const StudioRegistryConflict = z.discriminatedUnion('reason', [
-  z.strictObject({ reason: z.literal('changed'), agents: z.array(z.strictObject({ name: z.string(), by: StudioPerson.nullable() })).max(20), total: Count }),
+  z.strictObject({
+    reason: z.literal('changed'),
+    agents: z.array(z.strictObject({ name: z.string(), by: StudioPerson.nullable() })).max(20),
+    total: Count,
+    /** For `studio.registry.setValues`: which of the `changes` were refused, by their place, and what stands there now. The first 20 say its value. */
+    notes: z.array(z.strictObject({ nth: Count, revision: Count, value: StudioNoteValue.nullable().optional() })).max(V.atOnce).optional(),
+  }),
   z.strictObject({ reason: z.literal('name_taken'), name: z.string() }),
   /** Somebody gave the folder another name than the one that the person saw. */
   z.strictObject({ reason: z.literal('renamed'), name: z.string() }),
@@ -499,7 +507,7 @@ const ofField = z.strictObject({ orgId: Id, fieldId: Id })
 
 export const STUDIO_REGISTRY_ROUTES = {
   'studio.registry.list': defineRoute({ ...studioRead, id: 'studio.registry.list', ...STUDIO_PACKAGE_WORK, method: 'GET', path: PATH, params: ofOrg, query: StudioRegistryQuery, response: StudioRegistryList }),
-  'studio.registry.csv': defineRoute({ ...studioRead, id: 'studio.registry.csv', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/csv`, params: ofOrg, query: StudioRegistryFilters.extend(SpreadsheetQuery.shape), response: { kind: 'stream', contentTypes: ['text/csv'] } }),
+  'studio.registry.csv': defineRoute({ ...studioRead, id: 'studio.registry.csv', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/csv`, params: ofOrg, query: StudioRegistryFilters.extend({ ...SpreadsheetQuery.shape, timeZone }), response: { kind: 'stream', contentTypes: ['text/csv'] } }),
   'studio.registry.agent': defineRoute({ ...studioRead, id: 'studio.registry.agent', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/agents/:projectId/:agent`, params: z.strictObject({ orgId: Id, projectId: Id, agent: AgentId }), response: StudioAgentPage }),
   'studio.registry.note': defineRoute({ ...studioWrite, id: 'studio.registry.note', method: 'POST', path: `${PATH}/notes`, params: ofOrg, body: StudioRegistryNote, response: StudioRegistryNoted, idempotency: 'supported', maxBodyBytes: NOTE_BYTES }),
   'studio.registry.makeFolder': defineRoute({ ...studioWrite, id: 'studio.registry.makeFolder', method: 'POST', path: `${PATH}/folders`, params: ofOrg, body: StudioFolderInput, response: StudioFolder, status: 201, idempotency: 'supported' }),

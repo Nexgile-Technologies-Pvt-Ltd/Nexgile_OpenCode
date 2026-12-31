@@ -100,7 +100,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   opn: {
     title: 'Open for programs',
-    does: 'Tokens with exact rights for your build server and your scripts, and agents that work with agents of other makers.',
+    does: 'Tokens with exact rights for your build server and your scripts, ready code for each agent and workflow, and agents that work with agents of other makers.',
     parts: ['a2a', 'programs'],
     tried: { with: 'program', on: '2026-12-29', how: 'With programs in four languages, and with agents that were made with the kits of the protocol. No agent of another company was asked yet.' },
     off: 'Your build server and your scripts no longer reach Studio, and nobody makes a token for it.',

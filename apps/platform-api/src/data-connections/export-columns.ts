@@ -8,8 +8,10 @@ export const DATA_ORG_COLUMNS = {
   data_questions: [
     'id', 'org_id', 'connection_id', 'connection_name', 'user_id', 'workspace_id', 'session_id', 'title', 'statement', 'state', 'reason', 'message', 'tables', 'row_count', 'stated_bytes', 'read_bytes', 'usd', 'ms', 'asked_at',
   ],
+  data_notes: ['id', 'org_id', 'connection_id', 'schema_name', 'table_name', 'term', 'note', 'state', 'person_id', 'is_from_agent', 'kept_by', 'workspace_id', 'session_id', 'version', 'created_at', 'updated_at'],
 } as const satisfies Record<string, readonly string[]>
 
 export const DATA_PERSONAL_COLUMNS = {
+  data_notes: ['org_id', 'schema_name', 'table_name', 'term', 'note', 'state', 'person_id', 'is_from_agent', 'created_at', 'updated_at'],
   data_questions: ['org_id', 'connection_name', 'user_id', 'workspace_id', 'title', 'statement', 'state', 'reason', 'message', 'tables', 'row_count', 'asked_at'],
 } as const satisfies Record<string, readonly string[]>

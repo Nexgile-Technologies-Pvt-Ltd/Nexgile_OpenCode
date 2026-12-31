@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-41 systems with 1097 actions, of which 459 only read and 638 change something, and 108 starts.
+42 systems with 1188 actions, of which 493 only read and 695 change something, and 112 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -21,6 +21,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [ClickUp](work-systems.md#clickup) | 6 | 11 | 4 | A made-up service |
 | [Confluence](work-systems.md#confluence) | 8 | 11 | 3 | A made-up service |
 | [Confluence Data Center](work-systems.md#confluence) | 8 | 11 | 3 | A made-up service |
+| [Contentful](content-systems.md#contentful) | 6 | 11 | 0 | A made-up service |
 | [Discord](message-systems.md#discord) | 1 | 1 | 0 | A made-up service |
 | [Docusign](signature-systems.md) | 5 | 3 | 1 | A made-up service |
 | [Dropbox](file-systems.md) | 3 | 8 | 0 | A made-up service |
@@ -34,8 +35,8 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Instagram](social-systems.md#instagram) | 6 | 6 | 2 | A made-up service |
 | [Instantly](social-systems.md#instantly) | 9 | 12 | 1 | A made-up service |
 | [Intercom](customer-systems.md#intercom) | 16 | 21 | 4 | A made-up service |
-| [Jira](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
-| [Jira Data Center](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
+| [Jira](work-systems.md#jira) | 22 | 32 | 6 | A made-up service |
+| [Jira Data Center](work-systems.md#jira) | 22 | 32 | 6 | A made-up service |
 | [Linear](work-systems.md#linear) | 8 | 11 | 4 | A made-up service |
 | [LinkedIn](visit-systems.md#linkedin) | 5 | 5 | 1 | A made-up service |
 | [Microsoft 365](microsoft-365.md) | 60 | 127 | 6 | A made-up service |
@@ -463,7 +464,7 @@ asks_first: [{ because: many, when: { field: to, more_than: 1 } }]           # o
 asks_first: [{ because: public, when: { field: shown_to, is: [everybody] } }]
 ```
 
-`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what), `costs` or `starts` (it starts something over there that does more than the action itself, such as a workflow). `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
+`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what), `costs`, `starts` (it starts something over there that does more than the action itself, such as a workflow) or `team` (a whole team works with what it changes, such as a sprint). `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
 
 The [gateway](gateway.md#approvals) asks then, and the person reads the reason. Those decide whom the approval of the package names. Where it names nobody, those who answer for the action (`owner`) are asked, and the operators when no answer comes. Nobody is asked a second time when the package asks already. Only an administrator of the area lets such an action go out without a yes: with `asks_nobody` in the settings of the connection, action by action, or on the page of the connection under "Without asking a person first". A connection that is there already gets one more only when a second administrator agrees.
 
@@ -490,7 +491,7 @@ The function stands in `SHOW` of the system's file in `src/run`, gets the same a
 | `parts` | What goes out, one by one: `to`, `title`, the finished `text`, `files` of the case. `before` holds the words that stand there now when `text` takes their place, so people see both below each other. `described` has a sentence for each picture, for people who cannot see it, and `null` where nobody has written one, so the page says that it is missing. `raw` is for the sender alone, such as the number of the receiver or the text with its layout |
 | `people`, `records` | To how many people it goes, how many records it changes |
 | `leftOut` | Who or what gets nothing of it, each with a reason: `wants_none`, `no_address`, `bounced` (mail to them comes back), `not_there`, `twice`, `not_allowed`, `closed`, `is_so_already`, `not_checked` (nobody has checked their address), `in_another` (such as another sequence of mails) |
-| `facts` | What stands beside it: `belongs_to`, `written_down_at`, `from_template`, `with_files` (files that lie in the system), `takes` (what is there already), `makes`, `goes_to`, `stands_in`, `seen_by`, `at`, `until` (how long the system takes it), `costs`, `left`, `into`, `lacks` (which value of the text is not there, and for how many), `keeps` (the version that stays in the history) |
+| `facts` | What stands beside it: `belongs_to`, `written_down_at`, `from_template`, `with_files` (files that lie in the system), `takes` (what is there already), `makes`, `goes_to`, `stands_in`, `seen_by`, `at`, `until` (how long the system takes it), `costs`, `left`, `into`, `lacks` (which value of the text is not there, and for how many), `not_public` (what a text leads to although the public does not see it yet), `begins`, `ends`, `runs_already` (what of the same kind runs at this moment), `keeps` (the version that stays in the history) |
 | `rights` | For a change of who may open something: `who`, `about` (such as the people of a group), and what they may do `before` and `after`: `read`, `change`, `own`, the name that the system has for it, or `null` for nothing. Everybody who may open it stands here, those with a difference first, and it is shown as a table |
 | `versions` | For a file that goes back to an older version: the one of now and that one, each with who made it, when, and the comment |
 

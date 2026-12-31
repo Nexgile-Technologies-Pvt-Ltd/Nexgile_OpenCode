@@ -13,23 +13,36 @@ Type words in any order. They are looked for in the name of the agent, in what i
 tags and its folder, and in who answers for it. Capital letters and accents make no difference. When the list is sorted by name, agents with the words in
 their name come first.
 
-The filters take the list apart, and say how many are left:
+**+ Filter** adds a filter. What you chose stands above the list, each with a ✕ that takes it away. Of one filter you can choose several values: the list
+then has the agents with **one** of them. Between two filters stands an "and": an agent has to pass **every** one. "Starts by: chat or schedule" and "Can: reads
+files" leaves the agents that read files and begin with a chat or at a set time.
 
 | Filter | |
 | --- | --- |
-| Folder, tag | In the panel beside the list. "Not in a folder" is a folder too |
-| Answers for it | A person, a role, or Nobody |
-| Model | The name of the model in the project, such as `main` |
-| Tool | One tool: what it looks up, can do, or decides by |
-| State | [How it is](#how-an-agent-is) |
-| Kind | Of Studio, or [of another platform](#agents-of-other-platforms) |
 | What it may do | **Changes something**: its mode is `act`, and it or a helper that it asks has at least one action. **Only looks up**: it has tools, and none with which it can change something. **Only answers**: it has no tools, and works with what a step gives it |
-| Runtime, project | Where it is active, and what it is part of |
+| Starts by | **By hand**, **schedule**, **event** and **program** are the starts of the workflows that use it, also through a workflow that begins another one. **Chat**: people write to it. **Chat program**: a Runtime told that people reach it there. **Other agent**: another agent asks it, in its package or from outside |
+| Answer | **Text**: one text and nothing else. **Object**: several fields, or one that is no free text. **File**: it writes files too |
+| Can | Reads files, searches, writes files, uses a browser, calculates with code, remembers, talks with people without an account. It is what the file of the agent, its tools and the steps with it allow |
+| Version | **Newest**: every place with real work has the last release. **Older than the newest**: one place has an older one. Or exactly one version |
+| Last used | In the last 7 or 30 days, over 30 or 90 days ago, or never as far as a Runtime told |
+| Cost, 30 days | From and to, in US dollars |
+| Made, changed | Between two days, both with it, as on the clock where you are. An agent is **changed** when its own file is |
+| Language | In which language its instructions are written. Studio tells it by the words, so a few words are not enough |
+| Folder, tag, answers for it | Also in the panel beside the list. "Not in a folder" is a folder too, and **Nobody** can answer |
+| Model, tool | The name of the model in the project, such as `main`. One tool: what it looks up, can do, or decides by |
+| State | [How it is](#how-an-agent-is) |
+| Kind, Runtime, project | Of Studio or [of another platform](#agents-of-other-platforms), where it is active, and what it is part of |
+| A note | Each [note](#notes) by its name: one of its values, words in it, between two numbers or days, empty, or a value that does not fit |
 
-Sort by name, by when they were last used, by runs, by how many failed, by cost, or by who answers. Those of which nobody told a number come last.
+What an agent is like is read out of its package, so nobody has to note it. Of an agent of another platform Studio knows only what somebody wrote down: a filter
+by its start, its answer or its version leaves it out.
 
-The words, the filters and the order stand in the address of the page, so you can send somebody the link. **Keep this list** puts them under a name in
-**My lists**; only you see yours, and you can have 50. **Save as CSV** saves all agents that the filters leave, and not only those on the screen.
+Sort by name, by when they were last used, by runs, by how many failed, by cost, by who answers, by when they were made or changed, by version, or by a note.
+Those without a value come last. **Columns** chooses what the list shows beside the name, up to 12 columns, the notes among them.
+
+The words, the filters, the order and the columns stand in the address of the page, so you can send somebody the link. **Save this list** puts them under a name in
+**My lists**; only you see yours, and you can have 50. **Save as CSV** saves all agents that the filters leave, and not only those on the screen, with a column
+for each note.
 
 ## Folders, tags, and who answers
 
@@ -49,14 +62,64 @@ of the first one is lost. A second press is then about what is there now.
 
 ### Named by the page
 
-Above the list stand two lines with their numbers, as long as there is something to say: the agents for which **nobody answers**, and those that work and that
-**nobody has used for 90 days**. Both lead to those agents.
+Above the list stand up to three lines with their numbers, as long as there is something to say: the agents for which **nobody answers**, those that work and that
+**nobody has used for 90 days**, and those of which **a note that must be there is empty**. Each leads to those agents.
 
 ### Before a release
 
 An Owner or Admin can ask that **a release needs somebody who answers for each agent**. It is a box in the panel beside the list. From then on the page
 [Releases](studio-releases.md) of a project names the agents without one, and nobody can ask for a release before each has one. A release that is only for tests does
 not need it.
+
+## Notes
+
+"SAP module: FI", "Data protection check: 12 May 2026", "Asks before: 500 EUR". A note is a name and a value. It belongs to the agent and not to a version, so it needs
+no release, and a new version of the package keeps it.
+
+Tick one agent, or open its page, and press **+ Note**. An agent can have 30 notes of its own beside those that the organisation fixes. A name has up to 100
+characters and no colon. A value is any text up to 2,000 characters. Capital and small letters of a name are the same: `SAP module` and `sap module` are one note.
+Its **history** says what stood there before, who changed it and when: the last 50 values of each note.
+
+For several agents at once, tick them and press **Write a note**. When somebody else was faster, or one of them has the note already, nothing is saved: the page
+says who it was and what stands there now, and saving again writes over it.
+
+### Notes that every agent has
+
+Owners and Admins fix a note for every agent: **Notes that every agent has** below the list, then **+ Fix a note**. There can be 30.
+
+| | |
+| --- | --- |
+| Kind | **Text**, **number**, **day**, **choice** or **person**. A choice has up to 100 choices, and an agent can have one or several of them. A person is a member of the organisation |
+| Must be there | An agent without it is named: in the row, above the list, and under [To do](#to-do) |
+| Who changes it | **Who may change the agent**, only **who answers for it**, or only **Owners and Admins**. Owners and Admins change every note of every agent |
+
+When agents have a note of this name already, it becomes the fixed one, and its values stay. A value that does not fit the kind stays too, and the page
+says so: "in May" is no day. The same happens when you take a choice away that is in use, when you change the kind, and when a person leaves the organisation.
+**Does not fit** in the filter of the note finds all of them. Nothing is guessed and nothing is deleted.
+
+Give a note another name, and its values go along. When agents have a note of their own with the new name, the page refuses it and says how many. When you delete
+a fixed note, its values stay as notes of the single agents.
+
+### To do
+
+Whoever answers for an agent sees **To do** beside the list as long as a note that must be there is empty, with the agent, the name of the note and a button **Fill it in**.
+When only Owners and Admins may change that note, the line says whom to ask.
+
+### Notes out of a file
+
+**Take notes in from a file** reads an Excel file (`.xlsx`) or a CSV file, up to 4 MB, 10,000 rows and 100 columns. The first row has the names of the columns. One column says which
+agent a row is about: `Agent`, with its name or its id. When several agents have this name, a column `Project` says which one, or a column `File name` with its id.
+Every other column is a note. **Save as CSV** writes such a file, so you can save the list, fill it in and take it in again.
+
+First the page looks at the file and says what it found: how many rows are right, which are wrong and why, and how many values it would write over. You choose
+which columns are taken in; a note with a new name only when you tick it. Nothing is written before you press **Take in**. Rows that are wrong are left out, the others are taken in, and an empty cell changes nothing.
+
+- **A day** is `2026-05-12` or `12.5.2026`. `5/12/2026` is two different days in two countries, so it is refused. A cell that is a day in Excel is always right.
+- **A number** is `1250.5`, `1250,5` or `1.250,50`. `1,250` can be two numbers and is refused. `1.250` is one and a quarter.
+- **Several choices** stand in one cell with commas: `FI, HR`.
+- **A person** is written with the email address, or with the name when only one member has it.
+
+When somebody changes one of these notes between the look and the taking in, nothing is written, and the page looks once more.
 
 ## How an agent is
 
@@ -95,6 +158,7 @@ Press the name of an agent. The page says:
 
 The list shows the newest version of each project. An agent that somebody took out of the project, and that an older release still has at work, stays in the
 list and says so. A release that was taken back is no last release any more. When a Runtime goes on with it, the list still says that it is at work there.
+A package that was never in Studio, because somebody signed it with the program, is not in the list: **Runtimes** shows where it is active.
 
 ## Agents of other platforms
 
@@ -116,7 +180,10 @@ Everybody who may see the projects of the organisation sees the list. The agents
 line, no number, no choice of a filter and no file. Nobody sees an agent of another organisation. Projects that were deleted are not in it, and what was noted
 about their agents goes with them.
 
-Whoever may change packages (Editors, Admins and Owners) changes folders, tags, who answers, and the agents of other platforms. Owners and Admins decide whether a release
+A note with its values is seen by whoever sees the agent. The values that a filter offers, and the numbers beside them, are of those agents only.
+
+Whoever may change packages (Editors, Admins and Owners) changes folders, tags, who answers, notes, and the agents of other platforms. Which notes every agent has is
+said by Owners and Admins, and each of these notes can be shut to some of the others. Owners and Admins decide whether a release
 needs somebody who answers. Whoever may only look at a project notes nothing about its agents. Each change stands in the [audit log](../cloud/audit-log.md).
 
 ## Large organisations
@@ -125,9 +192,19 @@ An organisation can have 500 projects with 50 agents each. The list has the 10,0
 agent is and may do is read from the projects, so the list can never say something else than they do. After a start of the service, the first person to open the
 page sees the first agents at once and the rest a moment later.
 
+A page with 2,000 agents and 20,000 notes answers each filter in under half a second.
+
 ## For programs
 
 The routes are in `packages/platform-client/src/schemas/studio-registry.ts`, under `/api/v1/orgs/:orgId/studio/registry`. The list answers with 50 agents at a time: `after` takes the
 `next` of the answer before, and `waiting` says how many files were not read yet, so ask again. A note about agents carries the `revision` that you saw of each; 409 `conflict` with the
-reason `changed` names those that somebody else changed meanwhile. The list of the page before, `GET /api/v1/orgs/:orgId/studio/agents`, goes on working. Programs reach
+reason `changed` names those that somebody else changed meanwhile. A filter with several values stands there several times, `starts=chat&starts=schedule`; two days are
+`changed=2026-06-01..2026-09-30`, and one end can be missing.
+
+A program filters by a note with `note=SAP module:FI`, sorts by it with `sort=note:SAP module`, and gets notes as columns with `columns=note:SAP module`. After the colon stands exactly this value, or
+nothing (it is empty), `*` (something is there), `!` (it does not fit), `~words` (it has these words) or `10..100` (between two numbers or days). `POST …/values` sets up to 1,000 notes at once, all
+of them or none: each with its agent, the id of the fixed note or the name, the values, and the `revision` that you saw. `POST …/values-file/look` and `POST …/values-file` take a file. The contract
+is in `packages/platform-client/src/schemas/studio-registry-values.ts`. Only people fix the notes that every agent has.
+
+The list of the page before, `GET /api/v1/orgs/:orgId/studio/agents`, goes on working. Programs reach
 them with an API token too ([Studio for programs](studio-for-programs.md)). The code is in `apps/platform-api/src/studio/registry`, `apps/platform-api/src/studio/agents` and `apps/web/src/studio/agents`.

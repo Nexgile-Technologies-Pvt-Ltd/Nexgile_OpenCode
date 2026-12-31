@@ -345,6 +345,13 @@ export function ticketKindOfKey(key: string): WorkItemTicketKind {
   if (/&\d+$/.test(key)) return 'gitlab'
   return /#\d+$/.test(key) ? (key.includes('/') ? 'gitlab' : 'github') : 'jira'
 }
+/** A ticket in one line (`WorkItemEvent.sourceRef`): its key, and `linear:ENG-12` where the key alone would name another tracker. */
+export const ticketRef = (kind: WorkItemTicketKind, key: string): string => (ticketKindOfKey(key) === kind ? key : `${kind}:${key}`)
+export function ticketOfRef(ref: string): { kind: WorkItemTicketKind; key: string } {
+  const at = ref.indexOf(':')
+  const kind = WORK_ITEM_TICKET_KINDS.find((one) => one === ref.slice(0, Math.max(at, 0)))
+  return kind ? { kind, key: ref.slice(at + 1) } : { kind: ticketKindOfKey(ref), key: ref }
+}
 
 /** JSY-2: the ticket an item is kept in step with. */
 export const WorkItemTicket = z.strictObject({
@@ -1518,7 +1525,8 @@ export const WorkItemEvent = z.strictObject({
   actorName: z.string().max(200).nullable(),
   /**
    * What made the change: for source `github` the pull request, `<owner>/<repo>#<number>` (SPC-12); for source `mcp`
-   * the MCP client's registered name, or a personal API token's name (HND-01: "via Claude Code"); null otherwise.
+   * the MCP client's registered name, or a personal API token's name (HND-01: "via Claude Code"); for source `tracker`
+   * the ticket (`ticketRef`: `SHOP-12` of Jira, `linear:ENG-12` of Linear); null otherwise.
    */
   sourceRef: z.string().max(300).nullable(),
   at: Timestamp,

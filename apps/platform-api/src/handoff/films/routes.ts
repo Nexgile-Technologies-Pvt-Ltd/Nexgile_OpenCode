@@ -118,7 +118,10 @@ export function filmHandlers(deps: AppDeps): Pick<Handlers<typeof HANDOFF_ROUTES
             },
             { userId, name: 'handoff.runs.find' },
           )
-          if (place) return place
+          if (place) {
+            deps.addressLists.require(ctx.principal, org.id)
+            return place
+          }
         }
         throw new ApiError('not_found')
       },

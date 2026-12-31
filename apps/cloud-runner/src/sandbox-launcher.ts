@@ -217,6 +217,8 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
       const id = `${opts.idPrefix ?? req.purpose}-${(req.sessionId ?? 'runner').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24)}`
       sandbox = opts.createSandbox?.({ purpose: req.purpose, ...(req.sessionId ? { sessionId: req.sessionId } : {}), interactive }) ?? new SessionSandbox({
         sessionId: id,
+        // CTL-6: a person's terminal and what the runner starts for the workspace go by the rules of the workspace, a command of a chat by its chat's
+        rulesOf: opts.runnersOwn ? false : req.purpose === 'terminal' ? null : req.sessionId ?? null,
         ...(opts.loadSettings ? { loadSettings: opts.loadSettings } : {}),
         // a session kept apart (the Specs agent's) sees its own folder of the workspace's only: the others are other people's chats
         ...(isSessionKeptApart(req.sessionId) ? {} : { workspaceRootPath: opts.paths.workspaceRoot }),

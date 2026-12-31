@@ -8,7 +8,7 @@
  * - who sees what: nobody reads another person's numbers, another organisation gets 404, an organisation that shows nobody what single people do lists nobody;
  * - numbers that cannot be read, that are late, that take five seconds;
  * - names of every kind, a deleted workspace, a model without a price, no budget, a budget of zero, a personal space;
- * - 1,000 chats: shown in under a second, more of them, and searched;
+ * - 1,000 chats: shown in under a second, more of them, and searched; 500 people on the page of the budgets;
  * - with the keyboard only, at a zoom of 200 %; Back, reload, two tabs;
  * - the switch off: as before.
  */
@@ -16,7 +16,7 @@ import type { Locator, Page } from '@playwright/test'
 import { OWN_USE_LIMITS, type Budget } from '@nexgile/platform-client'
 import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { budgetsOn, seedSpend, type MadeUpUse } from './support/budgets.ts'
+import { budgetsOn, seedPeople, seedSpend, type MadeUpUse } from './support/budgets.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { deletedForGood, madeUpWorkspaces } from './support/made-up-workspaces.ts'
 import { localStack } from './support/notifications.ts'
@@ -469,6 +469,39 @@ test('1,000 chats are shown in under a second; more of them on a press; one is f
   const p95 = percentile(times, 0.95)
   console.log(`[own use] 1,000 chats, from the press in the menu to the lines: p50 ${percentile(times, 0.5)} ms, p95 ${p95} ms`)
   if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
+})
+
+test('500 people who used something: the page of the budgets shows those who used most, more of them on a press, and finds one by name', async ({ page, org }) => {
+  test.setTimeout(150_000)
+  await budgetsOn(org)
+  await seedPeople(org, 500)
+  const client = platformClient(page.request)
+  const people: Array<{ id: string; name: string }> = []
+  for (let cursor: string | undefined; ;) {
+    const answer = await client.call('orgs.members.list', { params: { orgId: org.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+    people.push(...answer.items.filter(member => member.displayName?.startsWith('Person ')).map(member => ({ id: member.userId, name: member.displayName! })))
+    if (!answer.nextCursor) break
+    cursor = answer.nextCursor
+  }
+  expect(people).toHaveLength(500)
+  people.sort((x, y) => (x.name < y.name ? -1 : 1))
+  await seedSpend(org, people.map(({ id }, i): MadeUpUse => ({ userId: id, usd: i + 1 })))
+  await page.goto(`/o/${org.slug}/settings/usage`)
+  const each = page.locator('[data-use-of-each]')
+  const lines = each.locator('[data-use-of]')
+  await expect(lines).toHaveCount(OWN_USE_LIMITS.page, { timeout: 40_000 })
+  await expect(lines.first()).toContainText(people.at(-1)!.name)
+  await expect(lines.first()).toContainText('500')
+  await each.locator('[data-use-of-each-more]').click()
+  await expect(lines).toHaveCount(2 * OWN_USE_LIMITS.page)
+  await each.getByRole('searchbox').fill(people[76]!.name)
+  await expect(lines).toHaveCount(1)
+  await expect(lines).toContainText('77')
+  await fits(page)
+  await page.setViewportSize({ width: 360, height: 800 })
+  await fits(page)
+  await each.scrollIntoViewIfNeeded()
+  await shot(page, 'own-use-500-people-360')
 })
 
 test('with the keyboard only, at a browser zoom of 200 %: the period, a month before, the chats, the sign and its switch', async ({ page, org }) => {

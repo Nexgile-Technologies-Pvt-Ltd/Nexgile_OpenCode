@@ -601,28 +601,62 @@ describe('a project that is there already', () => {
       expect((await app.call(P.outsider, 'GET', `${org()}/spec-projects/${s.projectId}/recovery-start`)).status).toBe(404)
     })
 
-    test('the tickets that are copied beside the project, counted for each tracker; none of them while agents may not read any', async () => {
-      const s = await scene(APP)
+    const addTracker = async (s: Scene, key: string, tickets: number) => {
       const now = new Date(w.clock.now)
-      const tracker = async (key: string, tickets: number) => {
-        const [connectionId, id] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
-        await deps.db.withOrg(A, async (tx) => {
-          await insertDocumentConnection(tx, (t, column, plain) => deps.keys.encryptForOrg(t, column, plain), {
-            id: connectionId, kind: 'jira_cloud', name: `Jira ${key} ${id}`, credential: { token: 'a-made-up-token' }, expiresAt: null, problem: null, checkedAt: now, createdBy: P.owner.userId,
-            config: { address: 'https://whl.atlassian.test', credential: 'token', places: [] },
-          })
-          await insertTracker(tx, { id, projectId: s.projectId, connectionId, kind: 'jira_cloud', address: 'https://whl.atlassian.test', project: { externalId: id, key, name: 'Shop' }, createdBy: P.owner.userId, now })
-        }, { name: 'test.whl.tracker' })
-        await w.t.admin`
-          insert into tracker_items (id, org_id, tracker_id, external_id, key, title, body, type_id, status_id, type, status, category, facts, created_on, changed_on, digest, read_at)
-          select gen_random_uuid(), ${A}, ${id}, i, ${key} || '-' || i, 'Ticket ' || i, '', '1', '10', 'Story', 'Done', 'done', '{}'::jsonb, ${now}, ${now}, decode(md5(${key} || i), 'hex'), ${now} from generate_series(1, ${tickets}) i`
-      }
+      const [connectionId, id] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      await deps.db.withOrg(A, async (tx) => {
+        await insertDocumentConnection(tx, (t, column, plain) => deps.keys.encryptForOrg(t, column, plain), {
+          id: connectionId, kind: 'jira_cloud', name: `Jira ${key} ${id}`, credential: { token: 'a-made-up-token' }, expiresAt: null, problem: null, checkedAt: now, createdBy: P.owner.userId,
+          config: { address: 'https://whl.atlassian.test', credential: 'token', places: [] },
+        })
+        await insertTracker(tx, { id, projectId: s.projectId, connectionId, kind: 'jira_cloud', address: 'https://whl.atlassian.test', project: { externalId: id, key, name: 'Shop' }, createdBy: P.owner.userId, now })
+      }, { name: 'test.whl.tracker' })
+      await w.t.admin`
+        insert into tracker_items (id, org_id, tracker_id, external_id, key, title, body, type_id, status_id, type, status, category, facts, created_on, changed_on, digest, read_at)
+        select gen_random_uuid(), ${A}, ${id}, i, ${key} || '-' || i, 'Ticket ' || i, '', '1', '10', 'Story', 'Done', 'done', '{}'::jsonb, ${now}, ${now}, decode(md5(${key} || i), 'hex'), ${now} from generate_series(1, ${tickets}) i`
+    }
+
+    test('the tickets that are copied beside the project, counted for each tracker, at the start and in the tree; none of them while agents may not read any', async () => {
+      const s = await scene(APP)
       expect((await startOf(s)).start!.tickets).toEqual([])
-      await tracker('SHOP', 40)
-      await tracker('EMPTY', 0)
+      await addTracker(s, 'SHOP', 40)
+      await addTracker(s, 'EMPTY', 0)
       expect((await startOf(s)).start!.tickets.map((t) => [t.kind, t.key, t.count])).toEqual([['jira_cloud', 'SHOP', 40]])
+      const ticketsIn = async (id: string) => ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/tree`), RecoveryTree).read.filter((r) => r.kind === 'tickets')
+      const first = await readAll(s)
+      // nobody read them for the tree, and nobody has to wonder where they are
+      expect(await ticketsIn(first)).toEqual([{ kind: 'tickets', id: null, name: 'Jira', files: 40, read: 0, why: 'later' }])
+      ok(await act(s, first, 'stop'), RecoveryRun)
+      await addTracker(s, 'APP', 2)
       on['specs.agent_tracker_items'] = false
       expect((await startOf(s)).start!.tickets).toEqual([])
+      const second = await readAll(s)
+      expect(await ticketsIn(second)).toEqual([])
+      ok(await act(s, second, 'stop'), RecoveryRun)
+      on['specs.agent_tracker_items'] = true
+      expect((await ticketsIn(await readAll(s))).map((r) => [r.name, r.files]).toSorted()).toEqual([['Jira APP', 2], ['Jira SHOP', 40]])
+    })
+
+    test('a file that waits for a decision, or whose text is not there yet, is named at the start and in the tree with the reason, and read by nobody', async () => {
+      const s = await scene(APP)
+      const [ready, held, slow, broken, secret, gone] = await Promise.all(['Handbook.md', 'Welcome.md', 'Slow.pdf', 'Broken.pdf', 'Board.md', 'Gone.md'].map((name) => paper(s, name, `${name} says 14 days.`)))
+      const status = (id: string, to: string) => w.t.admin`update knowledge_files set status = ${to} where id = ${id}`
+      await Promise.all([status(held!, 'held'), status(slow!, 'processing'), status(broken!, 'failed'), status(secret!, 'held'), status(gone!, 'held')])
+      // one that only some may open is not named to everybody of the project, and one that somebody withdrew does not count
+      await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: secret!, people: [P.editor.userId] })
+      await w.t.admin`update knowledge_files set source_state = 'withdrawn', withdrawn_at = now() where id = ${gone!}`
+      const rows = [['Handbook.md', 1, null], ['Broken.pdf', 0, 'failed'], ['Slow.pdf', 0, 'in_work'], ['Welcome.md', 0, 'held']]
+      const start = (await startOf(s)).start!
+      expect(start.read.map((r) => [r.name, r.read, r.why])).toEqual(rows)
+      expect(start.read.map((r) => r.leave)).toEqual([{ kind: 'file', id: ready! }, null, null, null])
+      const id = await readAll(s)
+      expect(ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/tree`), RecoveryTree).read.slice(1).map((r) => [r.name, r.read, r.why])).toEqual(rows)
+      expect(requests.some((r) => /Welcome\.md says|Slow\.pdf says|Broken\.pdf says|Board/.test(r.prompt))).toBe(false)
+      // the page of the run says it too, for as long as it is so
+      const sources = async () => ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/sources`), RecoverySources).files.map((f) => [f.name, f.state, f.why]).toSorted()
+      expect(await sources()).toEqual([['Broken.pdf', 'not_read', 'unreadable'], ['Gone.md', 'not_read', 'withdrawn'], ['Handbook.md', 'read', null], ['Slow.pdf', 'not_read', 'in_work'], ['Welcome.md', 'not_read', 'held']])
+      await status(held!, 'ready')
+      expect((await sources()).at(-1)).toEqual(['Welcome.md', 'not_read', 'waiting'])
     })
 
     test('a document and a source that are left out: no agent is given a word of them, the tree says why, and a newer version is left out too', async () => {

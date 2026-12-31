@@ -546,9 +546,10 @@ export const RECOVERY_NOT_READ = [
   'withdrawn',
   'ended',
   'not_yet',
-  /** Its text could not be read, or is being read. */
+  /** Its text could not be read, or is being read; `held`: nobody can open it before somebody decides about the personal data in it. */
   'unreadable',
   'in_work',
+  'held',
   /** The person that the run works for may not open it. */
   'not_theirs',
   /** Its label keeps it from the model. */

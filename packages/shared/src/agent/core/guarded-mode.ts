@@ -495,7 +495,7 @@ export async function applyGuardedModeCheck(
       return {
         type: 'block',
         reason: `Auto mode did not run this action (${note}): ${call!.description}. `
-          + `Nobody is watching this session to approve it. Run it from an attended session${isPermissionModeAllowed(getRuntimeManagedSettings(), 'allow-all') ? ', or switch this one to Bypass permissions' : ''}.`,
+          + `Nobody is watching this session to approve it. Run it from an attended session${isPermissionModeAllowed(getRuntimeManagedSettings(ctx.sessionId), 'allow-all') ? ', or switch this one to Bypass permissions' : ''}.`,
       };
     }
     return {

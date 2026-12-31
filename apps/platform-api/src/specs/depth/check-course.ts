@@ -284,7 +284,8 @@ class Page {
   private read(now: PageNow, parts: DepthPageParts) {
     this.now = now
     this.rest = parts.rest
-    this.questions = [...new Set([...now.questions, ...parts.questions])]
+    this.questions = []
+    for (const q of [...now.questions, ...parts.questions]) if (!this.questions.some((o) => isSameQuestion(o, q))) this.questions.push(q)
     this.leavesOut = parts.leavesOut
     const before = [...this.requirements]
     const take = (match: (r: AtWork) => boolean) => {

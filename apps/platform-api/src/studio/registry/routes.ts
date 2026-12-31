@@ -62,7 +62,7 @@ export function studioRegistryHandlers(deps: AppDeps): Handlers<typeof STUDIO_RE
         }, { userId: by.userId, name: 'studio.registry.csv' })
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
-        return { body: registryCsv(rows, fields, separator), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`agents ${new Date(deps.now()).toISOString().slice(0, 10)}`) }
+        return { body: registryCsv(rows, fields, { separator, timeZone: query.timeZone }), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`agents ${new Date(deps.now()).toISOString().slice(0, 10)}`) }
       },
     },
     'studio.registry.agent': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => agentPage(orgScope(ctx).tx, params.projectId, params.agent, deps.now()) },

@@ -104,6 +104,8 @@ export interface SourceTurn {
   signInNeeded(ask: OwnSignInAsk): string;
   /** What held for a source when its server was made. */
   found?(rule: OwnSignInRule, signIn: OwnSignIn): void;
+  /** DOR-3: what the calls to this address carry, whatever the source itself says (`session-manager/outside-caller.ts`). */
+  headersFor?(url: string): Promise<Record<string, string>>;
 }
 
 /** What a source is asked with here: all of `OwnSignInsHost` but what is about chats. */

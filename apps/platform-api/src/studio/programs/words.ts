@@ -43,6 +43,15 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
       places: [{ runtime: { id: '01a2b3c4-3e50-7c6d-8b7a-5f4e3d2c1b0a', name: 'Finance' }, area: 'finance', isTest: false, isThere: true, version: '1.3.0', isThis: false }],
     },
   },
+  'studio.pipeline.places': {
+    says: 'Where the package works now, with the address of each Runtime that says it, and what a program can use there.',
+    answer: {
+      places: [{
+        runtime: { id: '01a2b3c4-3e50-7c6d-8b7a-5f4e3d2c1b0a', name: 'Finance' }, isThere: true, area: 'finance', isTest: false, package: 'refunds', version: '1.4.0',
+        files: { projectId: '01a2b3c4-1a2b-7c6d-8b7a-5f4e3d2c1b0a', version: 12 }, address: 'https://agents.acme.example', programs: { has: ['files'], open: [] },
+      }],
+    },
+  },
   'studio.releases.addReport': { says: 'Add the report of tests that ran elsewhere, such as on the build server.' },
   'studio.releases.ask': { says: 'Ask for a release of the newest version. A person approves it, and a person signs it.', body: { version: 13, words: 'A lower limit for refunds.' } },
   'studio.releases.signAgain': { says: 'Ask for one more signature of a published release, with the report of tests that ran since then. The number and the files stay.', body: { words: 'Another model plays "main".', report: '01a2b3c4-3e50-7c6d-8b7a-5f4e3d2c1b0a' } },

@@ -40,6 +40,7 @@ import { format } from 'node:util'
 import type { IncomingMessage } from 'node:http'
 import { tryOutMayReach } from '@nexgile/server-core/browser/try-out-sessions'
 import type { PortRouter } from '@nexgile/server-core/dev-servers/port-router'
+import { hostAllowedByRules } from '@nexgile/shared/rule-sets/in-force'
 import { startEgressProxy, type EgressProxy } from '@nexgile/shared/sandbox/egress-proxy'
 import {
   BrowserMetrics,
@@ -202,9 +203,11 @@ export async function startRunnerBrowserNetwork(options: RunnerBrowserNetworkOpt
   const proxy: EgressProxy = await startEgressProxy({ port: 0, host: '127.0.0.1' }, {
     authorize: (req: IncomingMessage) => users.check(req.headers['proxy-authorization']).ok,
     // The same rules below the page: a redirect, a WebSocket or a preconnect passes here too
-    // (CWK-4: and where a change is tried out, only what that session may reach)
-    isAllowed: (host, port, req) => check(new URL(`${port === 443 ? 'https' : 'http'}://${host.includes(':') ? `[${host}]` : host}:${port}/`)).allowed
-      && tryOutMayReach(users.check(req.headers['proxy-authorization']).sessionId, host, port),
+    // (CWK-4: and where a change is tried out, only what that session may reach; CTL-6: and only what the rules of the chat name)
+    isAllowed: (host, port, req) => {
+      const { sessionId } = users.check(req.headers['proxy-authorization'])
+      return check(new URL(`${port === 443 ? 'https' : 'http'}://${host.includes(':') ? `[${host}]` : host}:${port}/`)).allowed && tryOutMayReach(sessionId, host, port) && hostAllowedByRules(sessionId, host, port)
+    },
     ...(direct ? { checkAddress: (address: string) => addressRefusal(address) } : {}),
     ...(options.lookup ? { lookup: options.lookup } : {}),
     upstream,

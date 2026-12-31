@@ -9,6 +9,17 @@ import { CHAT_MOVE_LIMITS, ChatMoveAskRequest, ChatMoveBeginRequest, ChatMoveTar
 export interface Asked { method: string; path: string; status: number }
 export type Problem = { status: number; code: string; reason?: string; retryAfter?: number } | 'cut'
 
+export interface AskedOut {
+  method: string
+  /** The two names behind `chat-moves/`. */
+  id: string | undefined
+  what: string | undefined
+  url: URL
+  body: unknown
+  say(status: number, body: unknown): Response
+  no(status: number, code: string, reason?: string): Response
+}
+
 export class FakeMovesCloud {
   workspaces = [{ id: '01a2273d-97a2-7000-9e62-918f72541c91', name: 'shop-demo', state: 'stopped', hasRepository: true }]
   mayCreate = true
@@ -69,6 +80,8 @@ export class FakeMovesCloud {
       const base = this.workspaces.map(({ id }) => `/api/v1/orgs/${this.orgId}/workspaces/${id}/chat-moves`).find(one => url.pathname === one || url.pathname.startsWith(`${one}/`))
       if (!base) return no(404, 'not_found')
       const [id, what, number] = url.pathname.slice(base.length + 1).split('/')
+      const out = await this.out({ method, id, what, url, body, say, no })
+      if (out) return out
       if (method === 'POST' && id === 'ask') {
         const { folders } = ChatMoveAskRequest.parse(body)
         if (this.starting-- > 0) return say(200, { state: 'starting' })
@@ -127,6 +140,11 @@ export class FakeMovesCloud {
       this.open--
     }
   }) as typeof fetch
+
+  /** The routes of a chat that leaves (`fake-chats-cloud.ts`). */
+  protected async out(_asked: AskedOut): Promise<Response | null> {
+    return null
+  }
 
   /** The file as it arrived. */
   file(): Buffer {

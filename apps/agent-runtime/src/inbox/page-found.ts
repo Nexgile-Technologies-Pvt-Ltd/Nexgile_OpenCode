@@ -9,6 +9,7 @@ import { READING_LEVELS, type ReadingLevel } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { Time } from '../http/fields.ts'
 import type { FoundReader } from '../page-reading/readers.ts'
+import type { Found } from './given-file.ts'
 import type { Runtime } from '../runtime.ts'
 
 /** `open`: somebody wants it, and it is read next. `waiting`: it is asked for again at `dueAt`. */
@@ -84,20 +85,12 @@ export const ReadingScore = z.object({
 })
 export const scoreView = ({ right, all, madeUp }: ReadingTest['score']): z.input<typeof ReadingScore> => ({ kinds: SCORED.map((kind) => ({ kind, right: right[kind], all: all[kind] })), madeUp })
 
-/** How much is read of a file, who does it, and what it costs. */
-export const ReadingOfFile = z.object({
-  /** What somebody has said for this file or its field. Null: nobody has, and `levelOfArea` counts. */
-  level: z.enum(READING_LEVELS).nullable(),
+/** Who reads the pages of an area, how much of them, and what that costs. */
+export const ReaderOfArea = z.object({
   levelOfArea: z.enum(READING_LEVELS),
   /** Who reads everything on a page now. Null: nobody can, and `why` says what is missing. */
   reader: PageReaderView.nullable(),
   why: WhyNoReader.nullable(),
-  /** How many of its pages were read with everything on them, how many come, and what all of that has cost. */
-  read: z.int(),
-  coming: z.int(),
-  costUsd: z.string(),
-  /** So many pages would be read next with each of the two levels. */
-  next: z.object({ everything: z.int(), itself: z.int() }),
   /** What one page can cost at the most. Null: nothing. */
   usdOfPage: z.string().nullable(),
   /** The limits of the area: money for one file and for a day, and pages of one file. */
@@ -106,8 +99,22 @@ export const ReadingOfFile = z.object({
   pagesOfFile: z.int(),
   /** How well this reader has read made-up pages, when somebody has measured it. Null: nobody has. */
   measured: z.object({ pages: z.int(), at: Time, score: ReadingScore }).nullable(),
-  /** Whether the caller can say how much is read. */
+})
+
+/** How much is read of a file, who does it, and what it costs. */
+export const ReadingOfFile = ReaderOfArea.extend({
+  /** What somebody has said for this file or its field. Null: nobody has, and `levelOfArea` counts. */
+  level: z.enum(READING_LEVELS).nullable(),
+  /** How many of its pages were read with everything on them, how many come, and what all of that has cost. */
+  read: z.int(),
+  coming: z.int(),
+  costUsd: z.string(),
+  /** So many pages would be read next with each of the two levels. */
+  next: z.object({ everything: z.int(), itself: z.int() }),
+  /** Whether the caller can say how much is read, or for a file of a knowledge base have a page of it read once more. */
   mayChange: z.boolean(),
+  /** The knowledge base that says how much is read of its documents. Null: it is a file of a case, and somebody can say it for this file alone. */
+  base: z.object({ id: z.string(), title: z.string() }).nullable(),
 })
 type ReadingOfFile = z.input<typeof ReadingOfFile>
 
@@ -152,20 +159,27 @@ const isNext = (page: PageOfFile, level: ReadingLevel): boolean => {
   return known === undefined ? wantsPieces(level, page) : known.state !== 'read' && known.why !== 'too_many' && (page.pieces !== undefined || wantsPieces(level, page))
 }
 
-/** Null: nobody can say it for this file, because no agent has read a page of it as a picture. */
-export async function readingOf(runtime: Runtime, area: string, level: ReadingLevel | null, pages: readonly PageOfFile[], mayChange: boolean): Promise<ReadingOfFile | null> {
-  if (pages.length === 0) return null
+export async function readerNow(runtime: Runtime, area: string): Promise<z.input<typeof ReaderOfArea>> {
   const { setting, reader, why } = await runtime.pageReaders.of(area)
   const isPaid = reader !== null && reader.kind !== 'here'
   const model = modelOf(reader)
   const tested = reader && (await runtime.readingTests.tests.list(area)).find((test) => test.state === 'done' && test.reader === setting.by && test.model === model)
-  const states = pages.flatMap(({ pieces }) => pieces?.state ?? [])
   return {
-    level, levelOfArea: setting.level, why, mayChange,
-    reader: reader && readerView(runtime, area, setting.by, model),
-    read: states.filter((state) => state === 'read').length, coming: states.filter((state) => state === 'open' || state === 'reading' || state === 'waiting').length, costUsd: sumOf(pages.map(({ pieces, unused }) => (pieces ?? unused)?.costUsd ?? '0')),
-    next: { everything: pages.filter((page) => isNext(page, 'everything')).length, itself: pages.filter((page) => isNext(page, 'itself')).length },
+    levelOfArea: setting.level, why, reader: reader && readerView(runtime, area, setting.by, model),
     usdOfPage: isPaid ? reader.ofPage : null, usdOfFile: isPaid ? setting.moneyOfFile : null, usdOfDay: isPaid ? setting.moneyOfDay : null, pagesOfFile: setting.pagesOfFile,
     measured: tested ? { pages: tested.pages, at: tested.endedAt!, score: scoreView(tested.score) } : null,
+  }
+}
+
+/** Null: nobody can say it for this file, because no agent has read a page of it as a picture. */
+export async function readingOf(runtime: Runtime, area: string, found: Found, pages: readonly PageOfFile[], mayChange: boolean): Promise<ReadingOfFile | null> {
+  if (pages.length === 0) return null
+  const level = found.file.reading
+  const base = found.kind === 'start' && found.ofBase ? { id: found.ofBase.base, title: found.ofBase.title } : null
+  const states = pages.flatMap(({ pieces }) => pieces?.state ?? [])
+  return {
+    ...(await readerNow(runtime, area)), level, mayChange, base,
+    read: states.filter((state) => state === 'read').length, coming: states.filter((state) => state === 'open' || state === 'reading' || state === 'waiting').length, costUsd: sumOf(pages.map(({ pieces, unused }) => (pieces ?? unused)?.costUsd ?? '0')),
+    next: { everything: pages.filter((page) => isNext(page, 'everything')).length, itself: pages.filter((page) => isNext(page, 'itself')).length },
   }
 }

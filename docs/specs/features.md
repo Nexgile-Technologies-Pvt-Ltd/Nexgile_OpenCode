@@ -105,7 +105,7 @@ The section **Rules** says which rules hold today, which will change and which a
 
 With the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth) a feature has one page from its first day (DPH-7). As long as
 nothing of a feature is built and nobody approved its page, the feature is a **draft**: everything that somebody says about it goes straight into that page, and no
-spec stands beside it. Without the switch, [Get started](getting-started.md#start-with-the-agent) makes a feature document and a spec of the same
+spec stands beside it. Finished work from the past does not end that: the feature is shown as built, and its page can still be written. Without the switch, [Get started](getting-started.md#start-with-the-agent) makes a feature document and a spec of the same
 name for each feature, as before.
 
 | What you want | Where it is written |
@@ -126,6 +126,8 @@ The design, the work items and the tests of a draft come from its page:
 - **The card at the top of the panel** says what comes next. While there is no work item: **Make the work items**, and **Write the design first** while nobody wrote
   how the feature works inside. The agent proposes the items, each with the criteria of the page that it is for, and you say which ones stay. When there are items:
   the first one that can be built, with a button to it, where **Run in cloud** lets Cowork build it. **Not now** closes the card for this step, for you, in this browser.
+- **While the agent writes the design** the card says so, also after a reload, and leads to the design, where you read along. Whoever asked for it, and an Admin, can
+  **Stop** it there: nothing of it is written then. What the agent wrote waits as suggestions in the design, and the card leads there first; the work items come after it.
 - **Without an AI connection** the card stays and says who can set one up. Where the organisation switched the agent off, you write the first work item yourself.
 - **A work item has the criteria of the page.** They are ticked at the item, and the page says of each whether it is done. When the page says something else by now,
   the item [says so](work-items.md#when-a-requirement-changes).
@@ -378,8 +380,8 @@ complete a page is (EAS-1, DPH-6). The same numbers stand everywhere: on the pag
 - **Open** is not the same as a **flag**. A flag is an open comment that says what is wrong with a text: it contradicts another one, something is missing or
   unclear, it is written twice, or the code differs. An agent or a person sets it, and a person decides it.
 - **How far the work is** follows from the feature's changes: *in work* while an open change has a work item that began, *planned* while it has an open one,
-  *built* when it has a finished one or code is named for it, else *not built*. Somebody with a role on a part of the project reads the same, although
-  the lines of code themselves are not shown to them.
+  *built* when it has a finished one, code is named for it, or [finished work from the past](work-items.md#the-work-that-is-already-done) made it, else
+  *not built*. Somebody with a role on a part of the project reads the same, although the lines of code themselves are not shown to them.
 - **Tests** says whether a test case checks one of its rules, or a criterion of a change of it. Somebody who may not read the project's test cases is not
   told.
 
@@ -394,6 +396,8 @@ of the design map or a work item there is no such line.
 
 - **The panel** (`apps/web/src/specs/depth/`) shows the requirement in which the cursor is, else the one that you read, with its cases in the order of the project's list. An answered one
   names its criteria, and a press goes there; one that is not needed says why and who said so. In a page without a requirement it says how to begin.
+  Before the first requirement it lists those of the page, and a press on one shows its cases; on a phone the panel stays open for them, and the text stands
+  at the requirement once you close it. In a page from before, whose rules have no numbers, it says so and has [**Number the rules**](#numbers-come-by-themselves).
 - **An open case has three answers.** **Let the agent fill it** asks the agent in the chat for the missing criterion, which comes as a suggestion into
   the text. **Not needed** takes one sentence that says why; the agent does not ask again, and **Take back** opens the case again. **Ask somebody**
   writes a comment at the requirement and tells the person whose name is in it; the case stays open until it is answered.

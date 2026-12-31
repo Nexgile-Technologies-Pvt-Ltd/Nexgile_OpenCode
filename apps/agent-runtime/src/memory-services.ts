@@ -5,7 +5,7 @@
  */
 import {
   awsKeyParts, dropServiceKey, hasOurEntries, isJoinWhole, isMachineSignIn, isSamePlace, type Join, leftOutOf, MEMORY_SERVICES, MemoryCarrier, MemoryServiceDesk, type MemoryServiceKind, memoryServiceKind, memoryServiceSchema, MemoryServices, type MemoryServiceSettings, type OpenService, putServiceKey,
-  offeredTools, type OfferedTools, readServiceKey, ServiceIdentities, ServiceProblem, type ServiceStands, settingOfService, type SignInWay, takeServiceSettingAway, type Trial, titleOf, tryService, tryTalks,
+  offeredTools, type OfferedTools, readFrom, readServiceKey, ServiceIdentities, ServiceProblem, type ServiceStands, settingOfService, type SignInWay, takeServiceSettingAway, type Trial, titleOf, tryService, tryTalks,
 } from '@nexgile/agent-runtime/agent-memory'
 import type { SettingAnswer, SettingsDesk, StoredSetting } from '@nexgile/agent-runtime/area-settings'
 import { CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, mayLeave, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
@@ -14,7 +14,7 @@ import type { Network } from '@nexgile/agent-runtime/http'
 import { OutsideTalks, TalkTexts, type TalksElsewhere, talksElsewhere } from '@nexgile/agent-runtime/conversations'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import { type AreaSecrets, nameIn, usableAsSecret } from '@nexgile/agent-runtime/secrets'
-import { getMemoryServices, getSetting, getSettingProposal, knownMemoryOutside, type MemoryServiceTried, noteMemoryServiceTried, type Store } from '@nexgile/agent-runtime/store'
+import { type AreaTx, getMemoryServices, getSetting, getSettingProposal, knownMemoryOutside, type MemoryServiceTried, noteMemoryServiceTried, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { type Forbidden, type OrganizationAbove, whyNotHere, whyNotMachine } from './area-settings/memory-services.ts'
 import { hasFeature } from './features.ts'
@@ -136,6 +136,8 @@ export interface ServiceToConnect extends Pick<MemoryServiceSettings, 'address' 
   /** The conversations of the area go there too. Left out: as it was, and nowhere else at the first time. */
   talks?: boolean
   replaces: number | null
+  /** The service that agents read from, as the person has seen it: it deletes everything when this one is there. Null: this database. Left out: nobody looks whether it is another one now. */
+  instead?: string | null
   reason: string
   by: string
 }
@@ -185,6 +187,8 @@ export interface ServicePlace {
   last: { title: string; overAt: Date; deleted: number; left: number | null } | null
   /** A change that a second administrator has to agree to. */
   waits: { id: string; by: string; service: string } | null
+  /** Nothing new goes to a service until somebody lifts the stop. What is to be deleted there still is. */
+  isStopped: boolean
   offers: ServiceOffer[]
 }
 
@@ -196,6 +200,7 @@ export interface MemoryServicePagesOptions extends Pick<MemoryServicesInProgram,
   secrets: Pick<AreaSecrets, 'given' | 'readPlace'>
   network: Pick<Network, 'fetch'>
   store: Store
+  stops: Pick<Stops, 'covering'>
   clock: Clock
   /** What a service needs a moment for takes real time. */
   machineClock: Clock
@@ -210,12 +215,15 @@ const NOT_CHOSEN: Join = (() => {
   return { write: { ...tool, give: { name: '{name}', text: '{text}' } }, list: { ...tool, give: {} }, delete: { ...tool, give: { name: '{name}' } } }
 })()
 
+class OtherService extends Error {}
+const OTHER_SERVICE = { kind: 'refused' as const, code: 'behind' as const, message: 'Somebody else has connected another memory service in the meantime, or has brought the memory back. Look at that first: the service that agents read from deletes everything when another one is connected.' }
+
 /** How an administrator connects a memory service on a page. */
 export class MemoryServicePages {
   constructor(private readonly options: MemoryServicePagesOptions) {}
 
   async get(areaId: string): Promise<ServicePlace> {
-    const { above, areaSettings, desk, services, settings, settingsDesk, store } = this.options
+    const { above, areaSettings, desk, services, settings, settingsDesk, stops, store } = this.options
     // another copy of the Runtime may have saved it a moment ago
     await areaSettings.look()
     const area = settings.areas.find(({ id }) => id === areaId)!
@@ -242,12 +250,13 @@ export class MemoryServicePages {
       others: others.map(placeOf),
       last: row?.state === 'over' ? { title: titleBefore(row.kind, before), overAt: row.overAt!, deleted: row.deleted, left: row.givenUp } : null,
       waits: waits && { id: waits.proposal!.id, by: waits.proposal!.by, service: waits.service },
+      isStopped: (await stops.covering({ areaId })) !== null,
     }
   }
 
   /** Tries the service, and then the entries go there. Null: this version of the program knows no such service. */
   async connect(areaId: string, asked: ServiceToConnect): Promise<ServiceConnected | null> {
-    const { clock, ring, secrets, settings, settingsDesk } = this.options
+    const { clock, ring, secrets, settings, settingsDesk, store } = this.options
     const { service, by } = asked
     const kind = memoryServiceKind(service)
     if (!kind) return null
@@ -255,6 +264,9 @@ export class MemoryServicePages {
     const looked = await this.wouldBe(areaId, kind, asked)
     if (looked.kind !== 'usable') return looked
     const { change, wanted, usable, isLater } = looked
+    // each service is a setting of its own, so "replaces" says nothing about another one that somebody has connected a moment ago
+    const isAsSeen = async (tx: AreaTx): Promise<boolean> => asked.instead === undefined || (await readFrom(tx, service)) === asked.instead
+    if (!(await store.inArea(areaId, async (tx) => (await getMemoryServices(tx)).some((row) => row.kind === service && row.state !== 'leaving') || isAsSeen(tx), 'memory_service.instead'))) return OTHER_SERVICE
     if (isLater && kind.joins && !isJoinWhole(wanted.join!)) return { kind: 'not_good', field: 'join.list.entries', problem: 'unusable', message: 'Where the answers have the entries is found out when it is tried, and that comes only after a second administrator has agreed to the secret. Say it by hand, or give the key itself.' }
     const trial = isLater ? { tried: null, join: undefined } : await this.tried(areaId, service, wanted, () => (usable ? Promise.resolve(usable.key) : readServiceKey(secrets, areaId, service, wanted)), true)
     if ('kind' in trial) return trial
@@ -263,6 +275,11 @@ export class MemoryServicePages {
     const answer = await settingsDesk.change(areaId, whole, async (tx) => {
       if (usable) await putServiceKey(tx, { keys: settings.encryptionKeys, clock }, { kind: service, value: usable.key, actor: { kind: 'person', id: by } })
       if (trial.tried) await noteMemoryServiceTried(tx, service, { ...trial.tried, at: clock.now() })
+      // the trial takes a while. What this throws takes the change back
+      if (!(await isAsSeen(tx))) throw new OtherService()
+    }).catch((error: unknown) => {
+      if (error instanceof OtherService) return OTHER_SERVICE
+      throw error
     })
     if (answer.kind === 'refused') return answer
     if (answer.kind === 'waits') return { kind: 'waits', proposal: answer.proposal }

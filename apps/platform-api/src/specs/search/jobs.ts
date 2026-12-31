@@ -8,6 +8,8 @@
  *   `db.system('specs.search.verify')` (ids only; apps/platform-api/src/SYSTEM_DB_USES.md). LNG-2: when one of them was
  *   the organisation's first in a language, they are gone through once more, since a short text whose own language is
  *   not certain is read in every language of the organisation.
+ *   WLK-4: it looks back to the last time when it came through, up to a week. A change whose own job failed for good while indexing did not
+ *   work for a day is in no other list. What cannot be indexed holds up nothing else; the job then fails, and looks at it again.
  *   So are the API contracts without a chunk, with the threads on them: those of before contracts were searched (a contract
  *   has one from the start, of its name).
  *   EAS-5: and the messages of Feedback without a chunk, at most `FEEDBACK_LEFT_OUT` of an organisation each time, the newest first: those of
@@ -15,7 +17,7 @@
  * - `specs_search_chunks`: the chunks of every organisation, counted at start and then hourly through
  *   `db.system('specs.search.count')` (one count, no label). A failed count keeps the last value.
  */
-import type { Db, OrgTx } from '@nexgile/db'
+import { DbUnavailableError, type Db, type OrgTx } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Lifecycle } from '../../lifecycle.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -25,8 +27,12 @@ import { addWrites, indexDocument, indexFeedback, indexing, indexThread, indexWo
 
 export const SEARCH_VERIFY_JOB = 'specs.search.verify'
 export const SEARCH_VERIFY_EVERY_SECONDS = 600
-/** How far back the verify job looks. */
+/** How far back the verify job looks at least. */
 export const SEARCH_VERIFY_WINDOW_MS = 3_600_000
+/** And at most, after it did not come through for long: as long as finished jobs are kept. */
+export const SEARCH_VERIFY_MOST_MS = 7 * 86_400_000
+/** A change is dated when it is written, and seen when its transaction ends. */
+const LATE_COMMIT_MS = 600_000
 export const SEARCH_CHUNKS_SAMPLE_MS = 3_600_000
 /** Messages of Feedback of one organisation that one run of the job writes for the first time. */
 export const FEEDBACK_LEFT_OUT = 2_000
@@ -52,9 +58,20 @@ const feedbackLeftOut = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`
 type Verified = 'document' | 'thread' | 'work_item' | 'feedback'
 const INDEX: Readonly<Record<Verified, (tx: OrgTx, id: string, contracts: ContractsRead) => Promise<IndexWrite>>> = { document: indexDocument, thread: indexThread, work_item: indexWorkItem, feedback: indexFeedback }
 
-/** Indexes again what changed in the window ending at `nowMs`; see the file comment. */
-export async function verifySearchIndex(db: Db, nowMs: number): Promise<SearchVerified> {
-  const since = new Date(nowMs - SEARCH_VERIFY_WINDOW_MS)
+/** From when on the changes may not be in the index: since the last run that came through. */
+export async function verifyFrom(db: Pick<Db, 'system'>, nowMs: number): Promise<number> {
+  const [last] = await db.system(
+    'specs.search.verify',
+    (tx) => tx.named('specs.search.verify.last')<{ at: Date | null }>`select max(run_at) as at from jobs where kind = ${SEARCH_VERIFY_JOB} and org_id is null and status = 'done'`,
+    { name: 'specs.search.verify.last' },
+  )
+  const at = last?.at ? last.at.getTime() - LATE_COMMIT_MS : 0
+  return Math.max(Math.min(at, nowMs - SEARCH_VERIFY_WINDOW_MS), nowMs - SEARCH_VERIFY_MOST_MS)
+}
+
+/** Indexes again what changed since `fromMs`; see the file comment. Throws at the end when something could not be indexed. */
+export async function verifySearchIndex(db: Db, nowMs: number, fromMs: number = nowMs - SEARCH_VERIFY_WINDOW_MS): Promise<SearchVerified> {
+  const since = new Date(fromMs)
   const orgs = await db.system(
     'specs.search.verify',
     (tx) => tx.named('specs.search.verify.orgs')<{ orgId: string }>`
@@ -69,6 +86,7 @@ export async function verifySearchIndex(db: Db, nowMs: number): Promise<SearchVe
     { name: 'specs.search.verify.orgs' },
   )
   const out: SearchVerified = { organisations: orgs.length, objects: 0, fixed: 0, write: NO_WRITE }
+  const failed = new Map<string, unknown>()
   for (const { orgId } of orgs) {
     const changed = await db.withOrg(
       orgId,
@@ -111,7 +129,12 @@ export async function verifySearchIndex(db: Db, nowMs: number): Promise<SearchVe
           orgId,
           (tx) => INDEX[object.type](tx, object.id, contracts),
           { name: 'specs.search.verify.index' },
-        ))
+        )).catch((err: unknown) => {
+          // the database is away: the others cannot be indexed now either
+          if (err instanceof DbUnavailableError) throw err
+          failed.set(object.id, err)
+          return NO_WRITE
+        })
         if (wrote(write) > 0) fixed.add(object.id)
         out.write = addWrites(out.write, write)
       }
@@ -121,6 +144,7 @@ export async function verifySearchIndex(db: Db, nowMs: number): Promise<SearchVe
     out.objects += changed.length
     out.fixed += fixed.size
   }
+  if (failed.size > 0) throw new Error(`${failed.size} of ${out.objects} changed things could not be indexed; ${out.fixed} others were`, { cause: [...failed.values()][0] })
   return out
 }
 
@@ -131,7 +155,8 @@ export function registerSearchJobs(registry: JobRegistry): void {
     schedule: { everySeconds: SEARCH_VERIFY_EVERY_SECONDS },
     maxAttempts: 3,
     async handler(_payload, ctx) {
-      const v = await verifySearchIndex(ctx.db, ctx.now().getTime())
+      const now = ctx.now().getTime()
+      const v = await verifySearchIndex(ctx.db, now, await verifyFrom(ctx.db, now))
       const log = v.fixed > 0 ? ctx.log.warn.bind(ctx.log) : ctx.log.info.bind(ctx.log)
       log('Search index verified', { event: 'specs.search.verified', organisations: v.organisations, objects: v.objects, objects_fixed: v.fixed, chunks_inserted: v.write.inserted, chunks_updated: v.write.updated, chunks_deleted: v.write.deleted })
     },

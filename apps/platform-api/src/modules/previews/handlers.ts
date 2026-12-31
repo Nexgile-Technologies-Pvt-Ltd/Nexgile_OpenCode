@@ -27,6 +27,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { fromRequest } from '../address-lists/came-from.ts'
 import { placeFor } from '../runners/access.ts'
 import { RunnerCallError } from '../runners/call-runner.ts'
 import { getWorkspace } from '../runners/store.ts'
@@ -318,6 +319,8 @@ export function previewHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<Rou
         const there = await deps.db.system('previews.door', (tx) => passwordByName(tx, body.name, at), { name: 'previews.password' })
         const isRight = await isPassword(body.password, there?.passwordHash ?? null)
         if (!there || !isRight || !deps.flags.isEnabled(PREVIEWS_FLAG, { orgId: there.orgId })) throw refused()
+        // the organisation may have a list of its addresses (CTL-4); only who knows the password hears of it
+        deps.addressLists.requireStranger(fromRequest(ctx, ctx.clientIp, deps.config.trustProxyHops), there.orgId)
         const answer = await deps.db.withOrg(there.orgId, async (tx) => {
           const visit = await readVisit(tx, there.id, null, at)
           // The password was changed while it was checked

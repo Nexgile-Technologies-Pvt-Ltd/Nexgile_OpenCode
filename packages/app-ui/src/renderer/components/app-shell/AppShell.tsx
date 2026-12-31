@@ -94,6 +94,7 @@ import { MIN_WORKBENCH_WIDTH, WORKBENCH_TITLE_ROW_MIN_WIDTH } from "@/components
 import { PANEL_HEADER_CORNER_GAP } from "./PanelHeaderRow"
 import { workbenchOpenAtom, workbenchStateAtom, toggleWorkbench, openFileInWorkbench, showInsteadOfWorkbench } from "@/atoms/workbench"
 import { McpInstallHost } from "@/components/mcp/McpInstallHost"
+import { ToComputerHost } from "@/components/chat-to-computer/ToComputerHost"
 import { SendCopyDialogHost, SharedArtifactOpeningHost } from "@/components/artifacts/ArtifactShare"
 import { ProjectMcpReviewHost } from "@/components/mcp/ProjectMcpReviewHost"
 import { SkillMcpReviewHost } from "@/components/mcp/SkillMcpServers"
@@ -3681,6 +3682,8 @@ function AppShellContent({
 
       {/* nexgilecode://mcp/install confirmation (#69), loaded when a link arrives */}
       <McpInstallHost workspaceId={activeWorkspaceId} />
+      {/* A chat of the cloud goes on at this computer (CLI-6): asked in a menu, at a card or by a link */}
+      <ToComputerHost />
       <ProjectMcpReviewHost workspaceId={activeWorkspaceId} />
       <SkillMcpReviewHost workspaceId={activeWorkspaceId} />
 

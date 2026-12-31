@@ -1,8 +1,8 @@
 /** WHL-2: what the page of the product's tree works out for itself: its rows, keys and moves, the branches that somebody ticks, and the numbers. */
 import { describe, expect, test } from 'bun:test'
-import { RECOVERY_UNREAD_KINDS, type RecoveryFeature, type RecoveryTreeFeatureChange } from '@nexgile/platform-client'
+import { RECOVERY_UNREAD_KINDS, type RecoveryFeature, type RecoveryTreeFeatureChange, type RecoveryTreeRead } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { again, newOf, answerWords, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, differencesOf, doneWords, dropOn, ideasOf, isUnsent, leftName, leftOutOf, localProblem, markOf, planOf, questionShown, readWords, refusedBefore, releasesOf, roughly, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
+import { again, newOf, answerWords, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, differencesOf, doneWords, dropOn, ideasOf, isUnsent, leftName, leftOutOf, localProblem, markOf, planOf, questionShown, readInOrder, readWords, refusedBefore, releasesOf, roughly, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
 import { bigTree, newTree, refusedWith, tree, treeRun } from './tree-fixtures'
 
 const shop = tree()
@@ -295,6 +295,18 @@ describe('words', () => {
     expect(readWords({ kind: 'repository', id: null, name: 'acme/closed', files: 0, read: 0, why: 'no_access' }, t)).toEqual({ much: 'Not read', why: 'It could not be opened with the rights of the person who started the run.' })
     expect(readWords({ kind: 'knowledge', id: null, name: 'Knowledge', files: 3, read: 0, why: 'no_access' }, t)).toEqual({ much: 'Not read', why: 'Only some people may open them, and everybody of the project sees this tree.' })
     expect(readWords({ kind: 'repository', id: null, name: 'acme/empty', files: 0, read: 0, why: null }, t)).toEqual({ much: 'All read', why: null })
+  })
+  test('of a source that nobody read yet: why, and before a run what somebody can still do about it', () => {
+    const file = (why: RecoveryTreeRead['why'], name = 'Welcome.md'): RecoveryTreeRead => ({ kind: 'knowledge', id: null, name, files: 1, read: 0, why })
+    const said = (r: RecoveryTreeRead) => [false, true].map((isBefore) => Object.values(readWords(r, t, false, isBefore)).join(': '))
+    expect(said(file('held'))).toEqual(['Not read: It waited for somebody to decide about personal data in it.', 'Not read: Somebody has to decide about personal data in it first, in Knowledge.'])
+    expect(said(file('in_work'))).toEqual(['Not read: The text was not ready yet.', 'Not read: The text is still being read.'])
+    expect(said(file('failed'))).toEqual(Array.from({ length: 2 }, () => 'Not read: The text could not be read.'))
+    expect(said({ kind: 'tickets', id: null, name: 'Jira', files: 40, read: 0, why: 'later' })[0]).toBe('Not read yet: They are read while the pages are written.')
+    // the end of a long list is folded away: what is missing stands before what is read, and what a person left out they know
+    const list = [file(null, 'a'), file('left_out', 'b'), file('held', 'c'), { ...file('too_many', 'shop'), kind: 'repository' as const }, file('later', 'd'), file(null, 'e')]
+    expect(readInOrder(list).map((r) => r.name)).toEqual(['shop', 'c', 'd', 'a', 'b', 'e'])
+    expect(list[0]!.name).toBe('a')
   })
   test('of what is left out: the words of the agent, else what the files are', () => {
     expect(leftName({ text: 'Gift cards' }, t)).toBe('Gift cards')

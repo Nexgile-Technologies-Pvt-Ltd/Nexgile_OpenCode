@@ -37,7 +37,7 @@ afterEach(async () => {
 interface Desk {
   w: World; cloud: FakeMovesCloud; chat: ChatToMove; marks: ChatMoveMark[]; said: MoveOverview[]; lines: string[]; folder: string
   account: { address: string | null; token: () => Promise<string> }
-  chats: { read: () => Promise<ChatToMove | null> }
+  chats: { read: () => Promise<ChatToMove | null>; written: () => Promise<void> }
   start(more?: Partial<ToCloudOptions>): ChatsToCloud
 }
 
@@ -58,7 +58,7 @@ function desk(): Desk {
   } as unknown as ChatToMove
   const d: Desk = {
     w, cloud, chat, marks: [], said: [], lines: [], folder: join(w.dir, 'moves'),
-    account: { address: ADDRESS, token: async () => 'good' }, chats: { read: async () => chat },
+    account: { address: ADDRESS, token: async () => 'good' }, chats: { read: async () => chat, written: async () => {} },
     start: more => {
       const engine = new ChatsToCloud({
         folder: d.folder, home: join(w.dir, 'computer'), fetch: cloud.fetch, timeScale: 0.002,
@@ -66,7 +66,7 @@ function desk(): Desk {
         chats: {
           chatToMove: async (sessionId, workspaceId) => (sessionId === 'chat-1' && workspaceId === 'ws' ? d.chats.read() : null),
           foldersOfChat: () => [w.computer],
-          markChatMoved: (_sessionId, _id, mark) => { if (mark) d.marks.push(mark) },
+          markChatMoved: async (_sessionId, _id, mark) => { await d.chats.written(); if (mark) d.marks.push(mark) },
         },
         changed: overview => { d.said.push(structuredClone(overview)) },
         log: { info: line => { d.lines.push(line) }, warn: line => { d.lines.push(line) } },
@@ -137,6 +137,28 @@ describe('the way of a chat into the cloud', () => {
     }
     await Bun.sleep(20)
     expect(rest(d)).toEqual([])
+  })
+
+  it('keeps its record until the chat says on the disk where it went: a program that ends in between says it once more', async () => {
+    const d = desk()
+    let written: (() => void) | undefined
+    d.chats.written = () => new Promise<void>(resolve => { written = resolve })
+    const engine = d.start()
+    const { id } = await engine.send(REQUEST)
+    while (!written) await Bun.sleep(2)
+    await Bun.sleep(20)
+    expect((await engine.overview()).moves[0]!.step).toBe('taking')
+    expect(rest(d).filter(name => !name.endsWith('.tmp'))).toEqual([`${id}.json`, `${id}.move`])
+    expect(d.marks).toEqual([])
+    // The program ends here, and another one starts
+    d.chats.written = async () => {}
+    const next = d.start()
+    await next.start()
+    await step(next, 'done')
+    expect(d.marks).toHaveLength(1)
+    expect(rest(d)).toEqual([])
+    expect(d.cloud.moves.size).toBe(1)
+    written()
   })
 
   it('writes a file that only its owner can read, while it is needed', async () => {

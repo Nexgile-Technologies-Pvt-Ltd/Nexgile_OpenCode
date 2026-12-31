@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AGENT, agentOf, linear, linearShop, said } from './linear-world.ts'
 import { server } from '../../../trackers/__tests__/trackers-world.ts'
-import { asked, change, close, fresh, jiraMention, lastThread, later, minute, open, ours, outcomes, P, report, results, runs, says, shop, T, w, webhooks } from './world.ts'
+import { agents, asked, change, close, fresh, jiraMention, lastThread, later, minute, open, ours, outcomes, P, report, results, runs, says, shop, T, w, webhooks } from './world.ts'
 
 setDefaultTimeout(60_000)
 beforeAll(() => open('lost'), 120_000)
@@ -61,6 +61,8 @@ async function ofLinear(arrive: boolean): Promise<Lost> {
     lose: () => void linear.messages(),
   }
 }
+/** The tickets of the looks that were asked for since the start of the test: not those that only ask whether a ticket is there still. */
+const lookedAt = async () => (await w.t.admin`select payload from jobs where kind = 'ticket_agents.look' order by created_at, id`).flatMap(({ payload: p }: { payload: Record<'given' | 'ended' | 'comments' | 'texts', unknown[]> }) => [...p.given, ...p.ended, ...p.comments, ...p.texts])
 const looks = () => outcomes.filter((o) => o.startsWith('look'))
 const wrong = () => outcomes.filter((o) => o.includes('rror') || o.includes('TypeError'))
 const endOf = async () => (await runs()).map((r) => [r.state, r.ended_as, r.thread_state])
@@ -147,6 +149,12 @@ for (const [name, make] of [['Jira Cloud', (arrive: boolean) => jiraShop('cloud'
       await asked(s.trackerId)
       expect(looks().filter((o) => o !== 'look: nothing')).toEqual([])
       expect(server.seen.slice(before).filter((r) => r.path.includes('creator'))).toEqual([])
+      // what was told of its comments is not asked for once more because something else of it changes
+      const was = (await lookedAt()).length
+      s.retitle(key, 'One more title')
+      await later(60_000)
+      await asked(s.trackerId)
+      expect((await lookedAt()).slice(was).filter((one: unknown) => typeof one === 'string')).toEqual([])
       s.comment(key, 'And not to guests.', true)
       s.lose()
       await asked(s.trackerId)
@@ -154,6 +162,38 @@ for (const [name, make] of [['Jira Cloud', (arrive: boolean) => jiraShop('cloud'
       expect(looks().filter((o) => o !== 'look: nothing')).toEqual(['look: found'])
       // a message that comes after all changes nothing
       expect(await runs()).toHaveLength(1)
+      expect(wrong()).toEqual([])
+    })
+
+    test('it is over, and the ticket is still ours: a change of it hours later starts nothing again', async () => {
+      const s = await make(true)
+      const key = s.add('One')
+      s.give(key, 'agent')
+      await later(60_000)
+      await says(report('It is there.'))
+      await later(2 * 60_000)
+      expect((await endOf()).map(([state]) => state)).toEqual(['ended'])
+      const before = [await results(), s.agentSaid(key)]
+      await later(3 * 3_600_000)
+      s.retitle(key, 'Another title')
+      s.lose()
+      await asked(s.trackerId)
+      expect([await results(), s.agentSaid(key)]).toEqual(before)
+      expect([await runs(), wrong()]).toEqual([expect.objectContaining({ length: 1 }) as never, []])
+    })
+
+    test('while the switch of the organisation is off nothing is kept; on again, a ticket that is still ours starts with its next change', async () => {
+      const s = await make(false)
+      const key = s.add('One')
+      w.clock.now += 5 * 60_000
+      agents.on = false
+      s.give(key, 'agent')
+      await asked(s.trackerId)
+      expect([await runs(), await results(), s.agentSaid(key)]).toEqual([[], [], []])
+      agents.on = true
+      s.retitle(key, 'One, please')
+      await asked(s.trackerId)
+      expect([(await runs()).length, await results(), s.agentSaid(key).length]).toEqual([1, ['assignee: started'], 1])
       expect(wrong()).toEqual([])
     })
 
@@ -173,10 +213,34 @@ for (const [name, make] of [['Jira Cloud', (arrive: boolean) => jiraShop('cloud'
       s.retitle(b, 'Two more')
       await asked(s.trackerId)
       expect([await runs(), await results(), s.agentSaid(a), s.agentSaid(b)]).toEqual([[], [], [], []])
+      // of a comment from before nothing is told either when a new one names the agent
+      s.comment(b, 'now do it', true)
+      await asked(s.trackerId)
+      expect([(await runs()).length, await results()]).toEqual([1, ['comment: started']])
       expect(wrong()).toEqual([])
     })
   })
 }
+
+test('a tracker that told the copy to wait is not asked before that time is over', async () => {
+  const s = await shop()
+  webhooks.arrive = false
+  const key = s.p.addTicket({ title: 'One', by: s.ann })
+  w.clock.now += 5 * 60_000
+  s.jira.change(key, { assignee: s.agent, by: s.ann })
+  await later(5 * 60_000)
+  w.clock.now += 60_000
+  await minute(s.trackerId)
+  // the look at it is due in half a minute; another run of the same connection hears that it has to wait
+  await w.t.admin`insert into tracker_runs (id, org_id, tracker_id, kind, waiting_code, next_step_at, began_at, started_at)
+    select gen_random_uuid(), org_id, tracker_id, kind, 'too_many_requests', ${new Date(w.clock.now + 10 * 60_000)}, ${new Date(w.clock.now)}, ${new Date(w.clock.now)} from tracker_runs where tracker_id = ${s.trackerId} order by started_at desc limit 1`
+  const before = server.seen.length
+  await later(5 * 60_000)
+  expect([new Set(outcomes), server.seen.length - before]).toEqual([new Set(['look: waiting']), 0])
+  await later(6 * 60_000)
+  expect(await runs()).toMatchObject([{ how: 'assigned', state: 'working' }])
+  expect(wrong()).toEqual([])
+})
 
 test('a tracker that is away is asked again until it answers', async () => {
   const s = await shop()

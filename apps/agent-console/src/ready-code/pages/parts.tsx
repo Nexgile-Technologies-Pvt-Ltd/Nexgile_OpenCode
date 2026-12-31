@@ -1,10 +1,9 @@
 /** What several parts of the page "Use it from a program" need. */
-import type { CodeFacts } from '@nexgile/agent-spec/program-code'
+import type { Chosen, CodeFacts } from '@nexgile/agent-spec/program-code'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
-import type { Chosen } from '../chosen.ts'
 import type { Facts } from '../place.ts'
 
 export const CARD = 'min-w-0 space-y-3 rounded-lg border bg-paper p-4'

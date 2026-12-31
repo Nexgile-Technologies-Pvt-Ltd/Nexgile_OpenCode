@@ -169,9 +169,9 @@ export async function withRight(pkg: AgentPackage, made: MadeUpCase, right: Righ
 
 export type WrittenTest = { ok: true; test: PackageTest; text: string } | { ok: false; problem: string }
 
-/** The file of the test. `right`: with marks, like the data. */
-export function testFile(id: string, title: string, { shape, data, state }: MadeUpCase, right: Right): WrittenTest {
-  const test = testOf(id, title, { shape, data: madeUp(data, state.pieces) as CaseData }, { ...right, text: madeUp(right.text, state.pieces) as string, actions: right.actions.map((one) => ({ ...one, ...(one.with && { with: madeUp(one.with, state.pieces) as JsonObject }) })) })
+/** The file of the test. `right`: with marks, like the data. `judgedAt`: the step at which its judge looks. */
+export function testFile(id: string, title: string, { shape, data, state }: MadeUpCase, right: Right, judgedAt?: string): WrittenTest {
+  const test = testOf(id, title, { shape, data: madeUp(data, state.pieces) as CaseData }, { ...right, text: madeUp(right.text, state.pieces) as string, actions: right.actions.map((one) => ({ ...one, ...(one.with && { with: madeUp(one.with, state.pieces) as JsonObject }) })) }, judgedAt)
   const written = writeFile('tests', id, test)
   return written.ok ? { ok: true, test, text: `# Made from a real case. Its personal data was replaced by made-up data before it left the Runtime.\n${written.text}` } : { ok: false, problem: written.problems[0]!.message }
 }
@@ -179,7 +179,7 @@ export function testFile(id: string, title: string, { shape, data, state }: Made
 /** The same case as it came out, for a try in this Runtime: nobody writes a file of it. */
 export const testOfCase = ({ shape, data, state }: MadeUpCase): PackageTest => testOf('case', 'A case', { shape, data: madeUp(data, state.pieces) as CaseData }, { isAsItWas: true, text: '', actions: [] })
 
-function testOf(id: string, title: string, { shape, data }: Pick<MadeUpCase, 'shape' | 'data'>, right: Right): PackageTest {
+function testOf(id: string, title: string, { shape, data }: Pick<MadeUpCase, 'shape' | 'data'>, right: Right, judgedAt?: string): PackageTest {
   const list = <T>(of: T[]): T[] | undefined => (of.length > 0 ? of : undefined)
   const files = (value: Json): Json => {
     if (Array.isArray(value)) return value.map(files)
@@ -229,7 +229,7 @@ function testOf(id: string, title: string, { shape, data }: Pick<MadeUpCase, 'sh
       // whatever a test does not name may not change, so it says what this case has kept
       kept: list(shape.expect.kept.map((one, at) => ({ ...one, ...keptAs(data.expect.kept[at]!) }))),
       judge: isSaid ? undefined : [`A person has said what would have been right in this case: “${right.text}” Is that what came out of it?`.slice(0, PACKAGE_LIMITS.reason)],
-      judges: right.judge === undefined ? undefined : [{ judge: right.judge }],
+      judges: right.judge === undefined ? undefined : [{ judge: right.judge, of: judgedAt }],
     },
   }
   return withoutNothing(value) as PackageTest

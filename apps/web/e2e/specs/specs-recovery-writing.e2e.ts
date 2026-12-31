@@ -71,6 +71,8 @@ test.describe('With runner containers', () => {
     // a helper that writes on while somebody presses: the page reads it again and presses once more, and the browser notes the first answer
     consoleGuard.allow(/status of 409/)
     const { team, client, params, repository, home } = await aShop(browser, specsTeam, fakeGithub)
+    // a press on a helper that wrote on meanwhile is refused, and the page sends it once more with what holds now
+    for (const person of Object.values(team.people)) person.consoleGuard.allow(/ERR_NETWORK_CHANGED|\/areas\/[0-9a-f-]+$/)
     let held = hold()
     const write = shopWriter(KEY, () => repository.fullName, () => held)
     await shareConnection(team, { ...(await scriptedModel((body) => write(body as never))), prices: { inputPrice: 1, outputPrice: 4 } })

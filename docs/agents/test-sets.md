@@ -153,8 +153,8 @@ What has no room does not run, and it is counted: on the page of the set, on the
 After the tests the page of the set shows what came out of each open case: in how many of its runs it passed, and what kind of thing went wrong. This stays until
 somebody changes or locks the case. Of a locked case it says nothing.
 
-**A program gets the same cases.** `GET …/tests/files?part=release` gives exactly what an order for a Runtime takes, for whoever runs the tests with
-`nexgile-agents test --locked`. It needs the right to read locked cases.
+**A program gets the same cases.** `GET …/tests/files?part=release` gives exactly what an order for a Runtime takes, for a program that
+runs the tests of a release itself, with `testRelease`. It needs the right to read locked cases.
 
 **A set of real runs runs with a release too,** from the moment in which somebody has accepted its rows. An order for a Runtime takes them along with the locked cases. The file of the report has only a number
 for each, as for a locked one, because it goes to many people and the package does not have the case. But they are no secret here: the page of the report shows their names, what kind of thing went wrong, and a link to the run. The same holds for

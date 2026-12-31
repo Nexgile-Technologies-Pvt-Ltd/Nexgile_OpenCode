@@ -24,6 +24,8 @@ export interface FindingCounts {
   lines: number
   /** The host does not list all files of the pull request. */
   moreFiles?: boolean
+  /** Files of which only a part was read. Left out of reviews from before it was counted. */
+  partly?: number
 }
 
 /** What the first look leaves for the second one, and the second for the writing. */

@@ -254,6 +254,28 @@ describe('the store the panel and the highlights share', () => {
     expect(store.get('t')).toMatchObject({ status: 'resolved', resolvedByName: 'Ana Silva' })
   })
 
+  test('a thread that was opened has no dot again from an answer the server gave before it knew; a new comment brings it back', async () => {
+    let items = [thread({ id: 't', unread: true, comments: [comment({ id: 'c1' })] }), thread({ id: 'u', unread: true })]
+    const store = createCommentStore({ client: { call: async () => ({ items, nextCursor: null }) } as never, orgId: 'o', documentId: DOCUMENT, subscribe: (() => ({ close: noop })) as never })
+    const dots = () => store.list().map((one) => [one.id, one.unread])
+    store.opened('t', Promise.resolve())
+    await store.refresh()
+    expect(dots()).toEqual([['t', true], ['u', true]])
+    store.opened('t', Promise.resolve())
+    expect(dots()).toEqual([['t', false], ['u', true]])
+    await store.refresh()
+    expect(dots()).toEqual([['t', false], ['u', true]])
+    items = [{ ...items[0]!, comments: [comment({ id: 'c1' }), comment({ id: 'c2' })], newFrom: 'c2' }, items[1]!]
+    await store.refresh()
+    expect(dots()).toEqual([['t', true], ['u', true]])
+    expect(store.get('t')?.newFrom).toBe('c2')
+    // the server could not be told
+    store.opened('t', Promise.reject(new Error('offline')))
+    expect(dots()[0]).toEqual(['t', false])
+    await store.refresh()
+    expect(dots()[0]).toEqual(['t', true])
+  })
+
   test('a failed read is kept for Retry; the next good read clears it', async () => {
     let fail = true
     const store = createCommentStore({

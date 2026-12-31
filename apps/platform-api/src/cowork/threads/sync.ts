@@ -75,6 +75,7 @@ export async function applyChange(env: CoworkThreadsEnv, tx: OrgTx, workspaceId:
     lastEventAt: at,
     heardAt: new Date(env.now()),
     spentUsd: Math.max(0, Math.round(change.spentUsd * 10_000) / 10_000),
+    costKnown: change.withoutPrice !== true,
     // it grows with the approval of a person in the app, and never here
     ...(change.budgetUsd !== undefined && change.budgetUsd > row.budgetUsd ? { budgetUsd: Math.min(Math.round(change.budgetUsd * 100) / 100, 99_999_999) } : {}),
     ...(change.branch ? { branch: change.branch } : {}),

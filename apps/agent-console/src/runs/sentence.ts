@@ -115,7 +115,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       switch (kind) {
         case 'person': return say('plain', sentence('runs.story.startedByPerson', { who: words.person(id), workflow }), ...given)
         case 'api': return say('plain', sentence('runs.story.startedByApi', { who: words.accessKey(id), workflow }), ...given)
-        case 'schedule': return say('plain', sentence('runs.story.startedBySchedule', { who: words.quoted(id), workflow }), ...given)
+        // a call belongs to no package, so its id says nothing to anybody
+        case 'schedule': return say('plain', id.startsWith('call._') ? sentence('runs.story.startedByClock', { workflow }) : sentence('runs.story.startedBySchedule', { who: words.quoted(id), workflow }), ...given)
         case 'event': return say('plain', sentence('runs.story.startedByEvent', { who: id, workflow }), ...given)
         case 'workflow': {
           const { package: of, agent } = event.startedBy

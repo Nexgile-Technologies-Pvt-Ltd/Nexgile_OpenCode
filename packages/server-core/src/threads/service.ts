@@ -1141,6 +1141,25 @@ export class ThreadsService {
     return undefined
   }
 
+  /**
+   * DOR-3: the thread from outside that this chat works for, as the platform knows it: its own, or the one whose thread asked for
+   * this work. Undefined for any other chat.
+   */
+  outsideOf(workspaceId: string, sessionId: string): string | undefined {
+    const chat = this.threadOfSession(workspaceId, sessionId)
+    const root = this.host.resolveWorkspaceRoot(workspaceId)
+    if (!chat || !root) return undefined
+    const { threads } = readThreadsIndex(root, chat.slug)
+    const seen = new Set<string>()
+    for (let thread: ThreadRecord | undefined = chat.thread; thread && !seen.has(thread.id);) {
+      if (thread.outside) return thread.outside.id
+      seen.add(thread.id)
+      const asker: string | undefined = thread.askedBy?.threadId
+      thread = threads.find(one => one.id === asker)
+    }
+    return undefined
+  }
+
   /** CTL-7: a chat that waited for a sign-in goes on with these words. A thread's does as every thread that is woken. False: it is none. */
   takeNotice(workspaceId: string, sessionId: string, text: string, options: Pick<SendMessageOptions, 'hidden' | 'actsFor'>): boolean {
     const chat = this.threadOfSession(workspaceId, sessionId)

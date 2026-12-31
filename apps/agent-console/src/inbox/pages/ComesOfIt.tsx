@@ -33,6 +33,7 @@ const CHANGES = { path: 'inbox/changes', load: async () => (await withLateTexts(
 const FIRST_NAMES = 10
 const FIRST_SIGNS = 3_000
 const FIRST_CHANGES = 10
+const TIMES: ReadonlyArray<Comes['facts'][number]['kind']> = ['at', 'until', 'begins', 'ends']
 
 export function ComesOfIt({ area, view: { shows, files, asksFirst }, times }: ComesOfItProps) {
   const { t } = useTexts()
@@ -235,7 +236,7 @@ function Facts({ shows, times }: { shows: Comes; times: Times }) {
     <dl className="@container divide-y divide-subtle text-label">
       {facts.map(({ kind, value }, index) => (
         <RuledRow key={index} name={t(`inbox.comes.fact.${kind}`)}>
-          {(kind === 'at' || kind === 'until') && !Number.isNaN(Date.parse(value)) ? <time dateTime={value}>{times.moment(value)}</time> : <bdi className="wrap-anywhere">{visible(value)}</bdi>}
+          {TIMES.includes(kind) && !Number.isNaN(Date.parse(value)) ? <time dateTime={value}>{times.moment(value)}</time> : <bdi className="wrap-anywhere">{visible(value)}</bdi>}
         </RuledRow>
       ))}
     </dl>

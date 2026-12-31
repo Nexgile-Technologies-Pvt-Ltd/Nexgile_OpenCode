@@ -75,6 +75,7 @@ export const TROUBLES = [
   'report.not_sent',
   'rules.not_held',
   'rules.not_taken',
+  'schedule.no_connection',
   'schedule.same_case',
   'schedule.workflow_gone',
   'search.left_out',

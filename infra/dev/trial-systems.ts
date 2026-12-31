@@ -6,13 +6,14 @@ import type { GivenAccount } from '../../packages/agent-runtime/src/connectors/p
 import type { SystemsBeside } from '../../apps/agent-runtime/src/trial/machine.ts'
 import type { WantedSystem } from '../../apps/agent-runtime/src/trial/releases.ts'
 import type { TrialApp } from '../../packages/agent-spec/src/trial/index.ts'
-import { asanaToken, DEV_ASANA, DEV_BOX, DEV_ENTRA, DEV_GOOGLE, DEV_INSTAGRAM, DEV_LINKEDIN, DEV_SHOPIFY, DEV_STRIPE, DEV_TRELLO, DEV_X, type FakeApps, shopifyToken, startFakeApps, stripeKey, trelloToken } from './fake-apps.ts'
+import { asanaToken, DEV_ASANA, DEV_BOX, DEV_ENTRA, DEV_GOOGLE, DEV_INSTAGRAM, DEV_JIRA, DEV_LINKEDIN, DEV_SHOPIFY, DEV_STRIPE, DEV_TRELLO, DEV_X, type FakeApps, jiraToken, shopifyToken, startFakeApps, stripeKey, trelloToken } from './fake-apps.ts'
 import { apolloKey } from './fake-apps/apollo.ts'
 import { deskToken } from './fake-apps/desk.ts'
 import { DEV_DOCUSIGN, docusignUser } from './fake-apps/docusign.ts'
 import { DEV_DYNAMICS } from './fake-apps/dynamics.ts'
 import { DEV_GOOGLE_MAPS, googleMapsKey } from './fake-apps/google-maps.ts'
 import { instantlyKey } from './fake-apps/instantly.ts'
+import { contentfulToken, DEV_CONTENTFUL } from './fake-apps/contentful.ts'
 import { DEV_N8N, n8nKey, n8nPassphrase } from './fake-apps/n8n.ts'
 import { DEV_SALESFORCE } from './fake-apps/salesforce.ts'
 import { DEV_SAP } from './fake-apps/sap.ts'
@@ -47,9 +48,11 @@ async function accountIn({ url }: World, system: string, account: string): Promi
 const APPS: Record<TrialApp, MadeUpApp> = {
   apollo: { settings: { sign_in: 'key' }, secret: apolloKey('fabrikam') },
   asana: { settings: { sign_in: 'key', fields: { workspace: DEV_ASANA.workspace } }, secret: asanaToken('olivia') },
+  jira: { settings: { sign_in: 'key', fields: { cloud: DEV_JIRA.cloud, site: DEV_JIRA.site } }, secret: jiraToken('olivia', true) },
   trello: { settings: { sign_in: 'key', fields: { api_key: DEV_TRELLO.key } }, secret: trelloToken('olivia') },
   instantly: { settings: { sign_in: 'key' }, secret: instantlyKey('fabrikam') },
   instagram: agreed(DEV_INSTAGRAM.clientId, DEV_INSTAGRAM.clientSecret),
+  contentful: { settings: { sign_in: 'key', fields: { host: 'contentful.com', space: DEV_CONTENTFUL.fabrikam, environments: 'master' } }, secret: contentfulToken() },
   n8n: { settings: { sign_in: 'key', fields: { host: DEV_N8N.host } }, secret: JSON.stringify({ key: n8nKey(), signing_key: n8nPassphrase() }) },
   linkedin: agreed(DEV_LINKEDIN.clientId, DEV_LINKEDIN.clientSecret),
   x: agreed(DEV_X.clientId, DEV_X.clientSecret),

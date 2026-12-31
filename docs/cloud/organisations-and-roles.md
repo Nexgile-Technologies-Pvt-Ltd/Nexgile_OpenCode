@@ -25,6 +25,7 @@ These are the built-in roles. Roles that an organisation puts together itself, f
 | `guest.manage` (see every guest, end their access, set the rules for them; SGN-2, [../specs/guests.md](../specs/guests.md)) | ✓ | ✓ | | |
 | `git.installation.manage`, `secret.org.manage`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
 | `role.manage` (make, change, give and take the organisation's own roles; CTL-3, [roles.md](roles.md)) | ✓ | ✓ | | |
+| `rules.manage` (make, change and delete sets of rules, and say where each one holds; CTL-6, [rule-sets.md](rule-sets.md)) | ✓ | ✓ | | |
 | `audit.read` (read and export the audit log, [audit-log.md](audit-log.md)) | ✓ | ✓ | auditor | auditor |
 | `knowledge.connect` (connect the organisation's document systems, and check, pause and remove a connection; SRC-2) | ✓ | ✓ | | |
 | `org.export` (download the organisation's data; OPS-07) | ✓ | ✓ | | |
@@ -35,6 +36,7 @@ These are the built-in roles. Roles that an organisation puts together itself, f
 | `billing.manage` | ✓ | | | |
 | `org.sso.manage` (verified domains, identity providers, enforcement and the settings page `/o/<slug>/settings/sso`, [single-sign-on.md](single-sign-on.md); connecting the company's directory, [directory.md](directory.md)) | ✓ | | | |
 | `test_data.real` (allow the data of real people in tests, and bring it into a project; OLD-8, [../specs/test-data.md](../specs/test-data.md#real-data)) | ✓ | | | |
+| `review.approvals.unlock` (open the lock "Agents never approve", with a sign-in within 5 minutes; owners and admins close it; PRQ-9, [approval-rules.md](approval-rules.md)) | ✓ | | | |
 | `directory.sync` (the people and groups of the company's directory; only its own service token, never a person, [directory.md](directory.md)) | ✓ | ✓ | | |
 | `studio.project.view` (see Studio, its projects, results, runs and releases; STU-1, [ADR 0033](../adr/0033-studio-runtime-and-adk.md)) | ✓ | ✓ | ✓ | ✓ |
 | `studio.project.create`, `studio.package.edit` (make a Studio project, write business agents and their tests, run the tests and a trial; STU-1) | ✓ | ✓ | ✓ | |

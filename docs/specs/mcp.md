@@ -17,7 +17,7 @@ to the spec, and the people of the project see it in the web app. The server is
 | Server | `nexgile-specs`, with the release version, and short instructions for the agent (below) |
 | Sign-in | OAuth 2.1 with PKCE ([oauth.md](../cloud/oauth.md), HND-06). A client that gets 401 reads `WWW-Authenticate: Bearer resource_metadata="…"`, finds the authorization server there, registers itself (or uses its client ID metadata document) and sends the person to a consent page. The token is for `/mcp` only. |
 | API token | For a client that cannot sign in through OAuth (HND-04): a personal API token ([api-tokens.md](../cloud/api-tokens.md)) with `specs:read`, and `specs:write` for the write tools, sent as `Authorization: Bearer ngp_…`. It acts as its owner in the token's organisation only (`whoami` lists that one; an item elsewhere is `not_found`), under the same per-sign-in limits, counted per token. An expired, revoked, unknown or malformed token gets the same 401 as a refused OAuth token: its message says to make a new one, not which of these it is. A service token (`ngs_…`) gets a 401 that says that a personal one is needed. |
-| Scopes | `specs:read` for the read tools; `specs:write` as well for the write tools. A write tool called with a token without `specs:write` answers 403 with `WWW-Authenticate: Bearer error="insufficient_scope", scope="specs:read specs:write", …`, which a client follows to ask the person again. |
+| Scopes | `specs:read` for the read tools; `specs:write` as well for the write tools. A write tool called with a token without `specs:write` answers 403 with `WWW-Authenticate: Bearer error="insufficient_scope", scope="specs:read specs:write", …`, which a client follows to ask the person again. `cowork:read` and `cowork:write` open the [tools for threads of Cowork](../cloud/threads-from-other-tools.md) at the same address (DOR-3, `cloud.start_outside`); a sign-in with those alone has none of the tools below. |
 | Browser clients | Only the origins in `PLATFORM_ALLOWED_ORIGINS` and `MCP_ALLOWED_ORIGINS` may call `/mcp` from a page (for the MCP Inspector, add its page's origin, such as `http://localhost:6274`). Requests without an `Origin` header (command-line agents) are not affected. Cookies are ignored. |
 
 Before any tool runs, the endpoint also checks the operator's kill switch `specs.mcp` (503 `mcp_disabled` when it is
@@ -125,6 +125,7 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 | `version_conflict` | The item changed since `expectedVersion`: read it again |
 | `set_in_tracker` | The item's ticket in Jira sets this field (`details.fields`, `details.key`, `details.url`): it is changed there, not here ([jira.md](jira.md#work-items-that-follow-their-tickets)) |
 | `repository_not_connected` | The pull request's repository is not connected to the item's project (the message names those that are, and who connects another); for `list_linked_documents`, the repository is not connected to the project; for `get_push_changes`, it was removed from the GitHub App's installation or the GitLab connection |
+| `conflict` | Only of the [tools for threads of Cowork](../cloud/threads-from-other-tools.md#what-is-refused): it does not fit how the thread stands |
 | `limit_reached` | The item has as many links as it may have; in an Ask the agent answer, the answer made as many suggestions, comments or proposals, or wrote in as many documents, as one answer may (`details.limit`, `details.max`) |
 | `anchor_not_found`, `anchor_ambiguous` | The quoted text is not in the document, or occurs more than once (add `prefix` or `suffix`). A quote copied from `read_spec_document`'s Markdown with its marks (`## `, `1. `, `- `, `> `, `**`, backticks) is also looked for without them (AGT-2), and a sentence that runs onto an indented next line (a list item's) also without that indentation (SYNC-2.1); two lines joined with a space are not the document's text |
 | `secret_found` | The text looks like it holds a credential, so it was not saved (the answer does not repeat it) |
@@ -3024,7 +3025,8 @@ a passage) and never write credentials; propose spec changes with `suggest_spec_
 in the repository; record unplanned work with `create_work_item` and correct an item with `update_work_item` (CAG-1);
 keep what was learned with `create_knowledge_note` or `suggest_knowledge_change`; report bugs with `submit_feedback`,
 see what users asked for with `list_feedback_themes` and group it with `create_feedback_theme`; reuse `requestId` on
-retries; pass `organisation` when asked.
+retries; pass `organisation` when asked. A sign-in with the rights for threads of Cowork gets the instructions of those tools after them (at most
+1,100 characters), or alone when it has no scope of Specs.
 
 ## Limits
 
@@ -3108,6 +3110,10 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (DOR-3, #2308):** six tools for threads of Cowork at the same address: `list_code_workspaces`, `start_code_thread`, `get_code_thread`,
+  `send_to_code_thread`, `stop_code_thread` and `read_code_thread_changes`. Only for a sign-in with `cowork:read` or `cowork:write`, and with the switch
+  `cloud.start_outside`; every other list is as it was ([Start and follow threads from another AI tool](../cloud/threads-from-other-tools.md)). A sign-in
+  without a scope of Specs has no tool of Specs. New code `conflict`, of those tools only.
 - **2026-12 (WLK-2, #2284):** a promise of `note_only_on_paper` may have `order: true`: its words promise nothing and tell an AI agent what to do. The answer has `orders`
   then. Expand only.
 - **2026-12 (EAS-2, #2276):** `ask_questions` takes `topic`, `why` and `more`, and an option may be `answer` with `for`, `against` and `from`; the

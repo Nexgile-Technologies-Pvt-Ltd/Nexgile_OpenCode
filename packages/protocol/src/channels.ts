@@ -1706,6 +1706,28 @@ export const RPC_CHANNELS = {
     CHANGED: 'chatToCloud:changed',
   },
   /**
+   * A chat of a cloud workspace comes to this computer (CLI-6: shared `chat-moves/to-computer.ts`). Local only, also in a window of a cloud
+   * workspace: the folders, their Git and the cloud account are on this computer.
+   */
+  chatToComputer: {
+    /** () → ToComputerOverview: the organisations that offer it, and the chats that are on their way */
+    GET_OVERVIEW: 'chatToComputer:getOverview',
+    /** (CloudChat) → ToComputerAnswer: what would come and where it can go on, without bringing anything */
+    LOOK: 'chatToComputer:look',
+    /** (CloudChat, folder) → FolderAnswer: what another folder of this computer is to it */
+    FOLDER: 'chatToComputer:folder',
+    /** (BringRequest) → ComingChat */
+    BRING: 'chatToComputer:bring',
+    /** (id) → ComingChat | null: tries again where it stopped */
+    GO_ON: 'chatToComputer:goOn',
+    /** (id) → ComingChat | null: the agent does not end its step first, it stops now */
+    STOP_STEP: 'chatToComputer:stopStep',
+    /** (id) → ComingChat | null: null when nothing of it is left; otherwise the chat is here already */
+    STOP: 'chatToComputer:stop',
+    /** Push: the overview */
+    CHANGED: 'chatToComputer:changed',
+  },
+  /**
    * The desktop's Work items (HND-03, #435): the signed-in person's items from Nexgile Cloud through the workspace's
    * `nexgile-specs` source, and runs of them on this computer. Local only: the web app has its own work item pages.
    */

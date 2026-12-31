@@ -496,6 +496,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'note_only_on_paper',
   'note_learning_patterns',
   'propose_improvement',
+  'look_what_follows',
 ];
 
 const isWrite = (name: string) => AGENT_WRITE_TOOLS.includes(name);

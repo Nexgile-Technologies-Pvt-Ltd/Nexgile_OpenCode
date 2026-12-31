@@ -28,6 +28,10 @@ exports[`every event has a sentence in every language en 1`] = `
     With: customer Ada Example"
 ,
   
+"run.started: The clock started “call:address”.
+    (plain)"
+,
+  
 "file.came: A file came with an answer from “freight”: PDF, 1 kB. ClamAV found no virus in it.
     (plain)
     File: ask-freight.files.1 Papers of Ada Example.pdf"
@@ -3364,6 +3368,10 @@ exports[`every event has a sentence in every language de 1`] = `
     Mit: customer Ada Example"
 ,
   
+"run.started: Die Uhr hat „call:address“ gestartet.
+    (plain)"
+,
+  
 "file.came: Mit einer Antwort von „freight“ ist eine Datei gekommen: PDF, 1 kB. ClamAV hat keinen Virus darin gefunden.
     (plain)
     Datei: ask-freight.files.1 Papers of Ada Example.pdf"
@@ -6284,17 +6292,17 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: auf dem Weg zu einem anderen System"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen oder Kontonummern, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte, 21 × „Customer number“, 22 Links, 23 Daten, 24 Uhrzeiten, 25 Altersangaben und 26 Nummern von Telefonen oder SIM-Karten verdeckt.
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen oder Kontonummern, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte, 21 × „Customer number“, 22 Links, 23 Datumsangaben, 24 Uhrzeiten, 25 Altersangaben und 26 Nummern von Telefonen oder SIM-Karten verdeckt.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen oder Kontonummern, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte, 21 × „Customer number“, 22 Links, 23 Daten, 24 Uhrzeiten, 25 Altersangaben und 26 Nummern von Telefonen oder SIM-Karten gezählt und durchgelassen.
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen oder Kontonummern, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte, 21 × „Customer number“, 22 Links, 23 Datumsangaben, 24 Uhrzeiten, 25 Altersangaben und 26 Nummern von Telefonen oder SIM-Karten gezählt und durchgelassen.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Nummer eines Telefons oder einer SIM-Karte, 2 Altersangaben, 3 Uhrzeiten, 4 Daten, 5 Links, 6 × „Customer number“, 7 Orte auf der Karte, 8 MAC-Adressen, 9 IP-Adressen, 10 Bankleitzahlen oder Kontonummern, 11 Kennzeichen, 12 Führerscheinnummern, 13 Passnummern, 14 Nummern der Krankenversicherung, 15 Ausweisnummern, 16 Steuernummern, 17 Benutzernamen, 18 Geburtsdaten, 19 Postanschriften, 20 Namen, 21 Passwörter oder Schlüssel, 22 Telefonnummern, 23 E-Mail-Adressen, 24 US-Sozialversicherungsnummern, 25 Bankverbindungen und 26 Kartennummern verdeckt.
+"content.checked: Die Prüfung des Inhalts hat 1 Nummer eines Telefons oder einer SIM-Karte, 2 Altersangaben, 3 Uhrzeiten, 4 Datumsangaben, 5 Links, 6 × „Customer number“, 7 Orte auf der Karte, 8 MAC-Adressen, 9 IP-Adressen, 10 Bankleitzahlen oder Kontonummern, 11 Kennzeichen, 12 Führerscheinnummern, 13 Passnummern, 14 Nummern der Krankenversicherung, 15 Ausweisnummern, 16 Steuernummern, 17 Benutzernamen, 18 Geburtsdaten, 19 Postanschriften, 20 Namen, 21 Passwörter oder Schlüssel, 22 Telefonnummern, 23 E-Mail-Adressen, 24 US-Sozialversicherungsnummern, 25 Bankverbindungen und 26 Kartennummern verdeckt.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,

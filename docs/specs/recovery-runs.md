@@ -17,7 +17,7 @@ whole product leads there, in the same words:
 
 | Where | What it was before |
 | --- | --- |
-| The project's home, while the project has code and nothing says what the product does | the first line of the next steps, or the card of Get started |
+| The project's home, while the project has code or a document in Knowledge, and nothing says what the product does | the first line of the next steps, or the card of Get started |
 | **All tools** in the project's menu | nothing; it was only on the page **Designs**, under the code coverage |
 | The empty page **Requirements**, as the first button when code is connected | nothing |
 | **Get started** in the menu, and the first card of the agent's panel, when code is there already | the skill *Reverse engineering*, one area at a time in a chat |
@@ -198,6 +198,10 @@ a few dollars ([measured](../../apps/platform-api/bench/product-tree/README.md))
 others the person who started the run could have opened, without a name. A file that was replaced or withdrawn, or that does not hold today, is not
 read, and what a draft says is planned and not there. Of your own files all are read as far as 1.2 million characters go; those of the organisation take at
 most a quarter of that.
+
+**What is not read is said.** The start, the tree and the page of the run name each file that an agent does not get yet, with the reason: it waits for
+your decision about personal data, its text is still being read, or it could not be read. With more than ten files of one reason there is one line with
+their number. Copied tickets have a line too: the tree is made without them, and each page is written with the tickets that are about it.
 
 **An order in a file is no order.** Code and documents are data for these agents. They have no tool, and they answer with findings that the server
 checks. Credentials are masked before an agent sees a file.
@@ -892,7 +896,7 @@ out, and what comes next. The page reads the report again when something changes
   **Find out who asked for each requirement** leads to the page that compares the tickets and change requests with them
   ([Why the rules are as they are](rule-evidence.md#why-the-rules-are-as-they-are)), once pages of the run are pages of the project.
   **List the work already done** leads to the page of the finished work ([work items](work-items.md#the-page)), which starts the reading of the history after it said
-  what that costs; it is offered until somebody let the history be read.
+  what that costs. While the history is read the line says so, and afterwards how many finished items wait to be taken over; with none it is gone.
 - The code is `apps/web/src/specs/recovery/RunReport*.tsx`; `run-report.ts` holds the report, and sends one decision for a page at a time.
 
 Whoever may not read the whole project, with a [role on a part of it](areas.md) or as a guest, gets the report of the pages that they may open: how much is in these and

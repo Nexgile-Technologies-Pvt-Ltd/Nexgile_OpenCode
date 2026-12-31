@@ -49,6 +49,22 @@ A proxy that wants a name and a password works in Java only when the program say
 
 `bun run test:ready-code` starts the Runtime and runs every way in every language against it, for workflows and agents with every kind of field, also through a proxy with a certificate of its own. The job [`agents-ready-code.yml`](../ci.md) does so for every change of the Runtime, the libraries or the format.
 
+## In Studio
+
+Studio has the same page for whoever builds a package, with the same examples. **Use it from a program** stands above the picture of each workflow, in the form of each agent, on the first page of a project in which people only talk, and on the page of an agent in the [list of all agents](agents-list.md). It belongs to the part **Open for programs** of the organisation, which an Owner or Admin turns on under **Settings**, **New parts**. Everybody who may see the project can open it.
+
+**Where it works** chooses the area. Each one in which a release of this project is active stands there, areas with real work first. The example is made from the files of that release, whatever somebody has changed in the project since then. The last choice is the newest version of the project, also when it works nowhere yet.
+
+| What Studio knows of the area | What the page shows |
+| --- | --- |
+| Where its Runtime is and what programs can use there: its settings say [`studio.tellsConsole: true`](connect-studio.md#what-the-administrator-of-the-runtime-decides), and the part `programs` is on in the area | The example as it runs, with the address that a workflow or an agent has over A2A |
+| Not where its Runtime is | A field for the address. What is typed goes into the example and is kept nowhere, also not in the address of the page |
+| Not what programs can use there | The example as it will be. Over A2A it has the usual address, with the name of the workflow or agent at its end, and the page says that an administrator opens it first |
+
+A key and a try are not in Studio: it cannot do anything in a Runtime. **Make a key and try it in the Console** opens the same page of the Console with the same example, in a new tab. There somebody signs in and does what they may do there. Without the address of the Runtime the page says where it is in the Console.
+
+Studio asks no Runtime for this. It shows what each one has said last, and says so when one has been silent for a while. What somebody opens or turns on in an area stands in Studio a quarter of a minute later.
+
 ## A key for one example
 
 An administrator makes it on that page, or with `POST /api/v1/areas/<area>/access-keys`:

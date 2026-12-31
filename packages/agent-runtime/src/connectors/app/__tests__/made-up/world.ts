@@ -79,11 +79,20 @@ export function madeUpWorld({ app: id, service, signIn, secretOf, person, fields
     const { version } = app.starts![start]!
     return connector.happened({ areaId: 'office', connection: 'mine', app: id, start, version, chosen, since: new Date(time.getTime() - minutes * MINUTE), until: time, limit: 100, timeoutMs: 20_000 } as unknown as AskForStart)
   }
+  /** Several changes of one run: each sees what the others have written down, and has a memory of its own. */
+  function inOneRun() {
+    const written: Array<JsonObject | null> = []
+    return (action: string, input: JsonObject, again?: number) => {
+      const place = again ?? written.push(null) - 1
+      const memory = { get known() { return written[place] ?? null }, write: async (value: JsonObject) => void (written[place] = JSON.parse(JSON.stringify(value))), inRun: async () => ({ turn: { isOurs: () => true, end: async () => {} }, written: written.filter((one, index): one is JsonObject => one !== null && index !== place) }) }
+      return write(action, input, { memory: memory as unknown as JsonObject })
+    }
+  }
   return {
     get apps() { return apps },
     get connector() { return connector },
     get time() { return time },
-    as, call, write, answered, good, happened,
+    as, call, write, answered, good, happened, inOneRun,
     later: (ms: number) => { time = new Date(time.getTime() + ms) },
     read: async <T = any>(action: string, input: JsonObject, more: JsonObject & { limit?: number } = {}): Promise<T> => (await answered(action, input, more)).output as T,
     done: async (action: string, input: JsonObject, more: JsonObject = {}): Promise<any> => (await good(action, input, more)).output,

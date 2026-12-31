@@ -97,7 +97,7 @@ export type PermissionCallback = (request: {
   /** `false` when "Always Allow" would remember nothing (e.g. Guarded-mode prompts). */
   canRemember?: boolean;
   /** Always-ask class (issue #12): permanent deletion or a protected path; asks in every mode. */
-  alwaysAsk?: 'deletion' | 'protected_path';
+  alwaysAsk?: 'deletion' | 'protected_path' | 'rules';
   /** The rule an "Always Deny" answer saves (issue #13). */
   denyRule?: import('../mode-types.ts').PermissionRule;
   /** "Yes, and don't ask again for: …": the rule it saves (Claude Code's permission prompt). */

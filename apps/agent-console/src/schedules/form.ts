@@ -66,7 +66,8 @@ export const emptyDraft = (timeZone: string, workflow = ''): ScheduleDraft => ({
 })
 /** One that calls a web address. With only one connection, it is that one. */
 export const emptyCallDraft = ({ timeZone, connections, mayChangeOutside }: Pick<Choices, 'timeZone' | 'connections' | 'mayChangeOutside'>): ScheduleDraft => {
-  const call = emptyCall(connections.length === 1 ? connections[0]!.name : '')
+  const usable = connections.filter(({ trouble }) => trouble === null)
+  const call = emptyCall(usable.length === 1 ? usable[0]!.name : '')
   return { ...emptyDraft(timeZone), call: mayChangeOutside ? call : { ...call, method: 'GET' } }
 }
 

@@ -58,6 +58,8 @@ test('one that mixes two people is refused with every mistake, the repaired one 
   await expect(dialog(page)).toContainText('The service does not do everything that a memory service has to do.')
   await expect(dialog(page)).toContainText('Nothing was connected, and nothing of this area has left.')
   await expect(output(page)).toContainText('two owners do not see each otherWRONG: "list" shows one owner an entry of another one')
+  // the form is long: what went wrong is scrolled to, and not below the edge
+  await expect(output(page).getByText(/^WRONG: "list" shows one owner/)).toBeInViewport()
   await expect(output(page)).toContainText('must be 401')
   await expectAccessible(page)
   expect(await there(bench, mark)).toEqual([])
@@ -136,6 +138,54 @@ test('what it lacks is named before it is connected, somebody says that this is 
   await dialog(page).getByRole('button', { name: 'Bring it back' }).click()
   await expect(now(page)).toContainText(/127\.0\.0\.1:\d+ was left on .*, and has deleted everything of this area\./, { timeout: 60_000 })
   expect(await there(bench, mark)).toEqual([])
+})
+
+test('two people connect a service at the same moment: the second one is told, reads what happens now, and presses once more', async ({ context, bench, browser }) => {
+  test.setTimeout(150_000)
+  const [area, mark] = ['soffit', unique('mark')]
+  await remembered(bench, area, [`Wants mail, ${mark}.`])
+  await listen(context)
+  const page = await open(bench, context, area)
+  await fill(page, await does(bench))
+  await expect(dialog(page)).not.toContainText('Agents go on with')
+  // the other one is faster
+  const other = await browser.newContext()
+  await bench.signInAs(other, 'Olivia', { [area]: ['administrator', 'operator'] })
+  const hers = await other.newPage()
+  await hers.goto(`${bench.address}/areas/${area}/memory/where?service=supermemory`)
+  const cloud = (await bench.tell('memoryCloud', { kind: 'supermemory', fault: 'none' })) as { address: string; key: string }
+  await settled(hers)
+  await main(hers).getByRole('button', { name: 'Connect: Supermemory' }).click()
+  await dialog(hers).getByLabel('Address').fill(cloud.address)
+  await dialog(hers).getByLabel('Key', { exact: true }).fill(cloud.key)
+  await dialog(hers).getByRole('checkbox', { name: /^I agree/ }).check()
+  await dialog(hers).getByLabel('Reason, for the record').fill('It was my idea first.')
+  await dialog(hers).getByRole('button', { name: 'Try it and connect' }).click()
+  await expect(dialog(hers)).toHaveCount(0, { timeout: 40_000 })
+  await used(hers)
+
+  await settled(page)
+  await tryIt(page)
+  const told = dialog(page).getByText('Somebody else has changed in the meantime where the memory lies, so nothing was connected.')
+  await expect(told).toBeInViewport()
+  await expect(dialog(page)).toContainText('Agents go on with Supermemory until every entry is there. Then Supermemory deletes everything of this area.')
+  await expect(dialog(page).getByLabel('Reason, for the record')).toHaveValue(REASON)
+  await expectAccessible(page)
+  expect(await there(bench, mark)).toEqual([])
+  // and as long as the area is stopped, the page says why nothing moves
+  const stops = `${bench.address}/api/v1/areas/${area}/stops`
+  const headers = { origin: new URL(bench.address).origin }
+  const { stop } = await (await context.request.post(stops, { headers, data: { covers: 'area', form: 'pause', reason: 'Somebody has asked for it.' } })).json()
+  await settled(page)
+  await tryIt(page)
+  await expect(dialog(page)).toHaveCount(0, { timeout: 40_000 })
+  const why = now(page).getByText('Somebody has stopped this area, so nothing goes there now. It goes on by itself when the stop is lifted.')
+  await expect(why).toBeVisible()
+  expect(await there(bench, mark)).toEqual([])
+  expect((await context.request.delete(`${stops}/${stop.stopId}`, { headers, data: { reason: 'It goes on.' } })).status()).toBe(204)
+  await expect.poll(() => there(bench, mark), { timeout: 40_000 }).toEqual([`Wants mail, ${mark}.`])
+  await expect(why).toHaveCount(0, { timeout: 40_000 })
+  await other.close()
 })
 
 test('an operator sees what came out and has no button, and in German everything but the words of the check is German', async ({ context, bench, browser }) => {

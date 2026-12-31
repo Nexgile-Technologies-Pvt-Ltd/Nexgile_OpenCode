@@ -272,6 +272,14 @@ export async function tablesCalled(tx: OrgTx, connectionId: string, said: string
   return (exact.length > 0 ? exact : [...rows]).slice(0, limit).map(({ isExact: _, ...row }) => row)
 }
 
+/** Those whose names stand in the record of a question. */
+export async function tablesNamed(tx: OrgTx, connectionId: string, names: readonly string[]): Promise<DataTableName[]> {
+  if (names.length === 0) return []
+  const rows = await tx.named('data.tables_named')<DataTableName>`
+    select t.schema_name as schema, t.name from data_tables t where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} and t.schema_name || '.' || t.name = any(${textArray(names)}::text[])`
+  return rows.map((row) => ({ ...row }))
+}
+
 export interface TablePage {
   query?: string
   schema?: string

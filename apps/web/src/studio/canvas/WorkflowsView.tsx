@@ -13,6 +13,7 @@ import { SaidHere } from '../changes/parts'
 import { workflowOfNote } from '../notes/model'
 import { useNotes } from '../notes/use-notes'
 import { useGap } from '../gaps'
+import { UseItLink } from '../programs/UseItLink'
 import { useOthers, useOtherTitles } from '../others/use-others'
 import { studioProjectPath } from '../paths'
 import { modelPlaceOf } from '../pick-model/place'
@@ -26,7 +27,7 @@ import { workflowsOf } from '@nexgile/agent-picture/files'
 import { EmptyState } from '../EmptyState'
 import { Findings } from './Findings'
 import { TalkInstead, talkingIn } from './TalkInstead'
-import { WorkflowCanvas } from './WorkflowCanvas'
+import { BAR_LINK, WorkflowCanvas } from './WorkflowCanvas'
 import { useComputerMarks } from '../classes/ComputerMarks'
 import { useJoinedMarks, useScoreMarks } from '../classes/ScoreMarks'
 import { usePinMarks } from '../try/Pins'
@@ -85,7 +86,7 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
   const hrefOfLine = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
 
   const talking = talkingIn(read.package.model)
-  if (!shown && talking.length > 0) return <TalkInstead agents={talking} tryPath={hasChat ? studioProjectPath(org.slug, project.id, 'try', queryOf({ chat: NEW_CHAT })) : null} />
+  if (!shown && talking.length > 0) return <TalkInstead agents={talking} tryPath={hasChat ? studioProjectPath(org.slug, project.id, 'try', queryOf({ chat: NEW_CHAT })) : null} projectId={project.id} />
   if (!shown) {
     return (
       <EmptyState icon={Workflow} data-no-workflow="">
@@ -98,7 +99,7 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
   return (
     <InCode hrefOf={hrefOfLine}>
       <SaidHere>{notThere && <p dir="auto" className="border-b border-border bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere sm:px-4" data-link-not-there="">{notThere}</p>}</SaidHere>
-      <WorkflowCanvas key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={step} onStep={onStep} others={others} notes={notes?.canvas} {...(marks && { marks })}>
+      <WorkflowCanvas links={<UseItLink projectId={project.id} kind="workflow" id={shown.id} className={BAR_LINK} />} key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={step} onStep={onStep} others={others} notes={notes?.canvas} {...(marks && { marks })}>
         {workflows.length > 1 && (
           <div className="flex min-w-0 items-center gap-2">
             <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>

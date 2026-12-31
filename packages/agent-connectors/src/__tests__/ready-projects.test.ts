@@ -9,8 +9,8 @@ import { ALL_FACTS, APPS } from '../all/index.ts'
 const summaries = await summariesOfReady()
 const WITH_SYSTEMS = READY_IDS.filter((id) => summaries[id].needs.connections.some(({ kind }) => kind === 'app'))
 
-test('there are three, with two, three and four systems', () => {
-  expect(WITH_SYSTEMS).toEqual(['answer-comments', 'prepare-visit', 'set-up-project'])
+test('there are four, with one to four systems', () => {
+  expect(WITH_SYSTEMS).toEqual(['answer-comments', 'prepare-visit', 'plan-sprint', 'set-up-project'])
 })
 
 describe.each(WITH_SYSTEMS)('%s', (id) => {

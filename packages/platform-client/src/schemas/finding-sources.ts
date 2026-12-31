@@ -204,7 +204,7 @@ export const StartRepairBatchBody = z.strictObject({
   note: z.string().trim().min(1).max(CODE_FINDING_LIMITS.repairNote).optional(),
 })
 
-export const BATCH_PIECE_STATES = ['waiting', 'working', 'tests_fail', 'ready', 'merged', 'closed', 'no_change', 'left_out'] as const
+export const BATCH_PIECE_STATES = ['waiting', 'working', 'asks', 'no_workspace', 'tests_fail', 'ready', 'merged', 'closed', 'no_change', 'left_out'] as const
 export const RepairBatchPiece = z.strictObject({
   n: z.number().int().positive(),
   repository: RepositoryRef,

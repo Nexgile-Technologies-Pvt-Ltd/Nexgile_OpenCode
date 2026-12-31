@@ -50,14 +50,14 @@ export function linesOf({ look, changes }: Pick<StudioImprove, 'look' | 'changes
 }
 
 /** A sign beside a group: what came of the change for it. Null: none was tried. */
-export type Came = 'working' | 'proposed' | 'worse' | 'missing' | 'nothing' | 'unfinished' | 'taken' | 'refused'
+export type Came = 'working' | 'proposed' | 'same' | 'worse' | 'missing' | 'nothing' | 'unfinished' | 'taken' | 'refused'
 export function cameOf(change: StudioImproveChange | null): Came | null {
   if (change === null) return null
   if (isOpen(change)) return 'working'
   if (change.decision !== null) return change.decision
   if (change.state !== 'done') return 'unfinished'
   if (change.ended === 'no_way' || change.ended === 'no_model' || change.ended === 'no_cases') return 'nothing'
-  return change.verdict === 'worse' || change.verdict === 'missing' ? change.verdict : 'proposed'
+  return change.verdict === 'worse' || change.verdict === 'missing' || change.verdict === 'same' ? change.verdict : 'proposed'
 }
 
 // ── a change ─────────────────────────────────────────────────────────────────

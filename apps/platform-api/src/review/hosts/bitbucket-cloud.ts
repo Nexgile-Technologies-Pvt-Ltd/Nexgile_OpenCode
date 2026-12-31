@@ -10,10 +10,11 @@
  * - The commits of a fork stay in the fork, whose code this connection cannot read.
  */
 import { pullRequestDataOfBitbucket } from '../../drift/connected-host.ts'
-import { objectOf } from '../../modules/git/bitbucket/api.ts'
+import { messageOf, objectOf } from '../../modules/git/bitbucket/api.ts'
 import { CLOUD_SCOPES } from '../../modules/git/bitbucket/cloud.ts'
 import type { BitbucketHostClient } from '../../specs/repo-sync/bitbucket-host-client.ts'
 import { HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
+import { ApprovalRefused } from '../host.ts'
 import { besideOf, bitbucketBuild, FILES_MAX, headMoved, OVERTAKEN } from './bitbucket.ts'
 import { changedFileOf, isRefused, spanOf, type Talk, type TalkComment, type TalkHost, type ToWrite } from './connected.ts'
 
@@ -96,6 +97,12 @@ export function bitbucketCloudTalks(client: BitbucketHostClient): TalkHost {
     return pr !== null && pr.head !== null && headSha.startsWith(pr.head)
   }
 
+  const unapprove = async (number: number): Promise<void> => {
+    const res = await client.send('pull_requests.unapprove', at(number, '/approve'), { method: 'DELETE', scope: CLOUD_SCOPES.writeRequests })
+    // 404: there is none
+    if (res.status !== 404) client.ok('pull_requests.unapprove', res)
+  }
+
   return {
     product: 'bitbucket_cloud',
     async open(max) {
@@ -166,6 +173,33 @@ export function bitbucketCloudTalks(client: BitbucketHostClient): TalkHost {
     say: (number, body) => say(number, body),
     // the list of who may do what is for the admins of a repository
     mayWrite: async () => null,
+    approvals: {
+      /** Whoever wrote our summary is whoever will approve: the same token does both. */
+      async us(number, summaryId) {
+        const by = summaryId === null ? {} : obj((await client.find('comments.get', at(number, `/comments/${summaryId}`), { scope: SCOPE }))?.user)
+        const id = text(by.uuid)
+        return id === null ? null : { login: text(by.nickname), accountId: id, isProgram: by.type !== 'user' }
+      },
+      async standing(number, us) {
+        const pr = await client.find('pull_requests.get', at(number, ''), { scope: SCOPE })
+        const mine = (Array.isArray(pr?.participants) ? pr.participants.map(obj) : []).find((p) => text(obj(p.user).uuid) === us.accountId)
+        return mine?.approved === true ? { ref: us.accountId!, commit: null } : null
+      },
+      /** https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/#api-repositories-workspace-repo-slug-pullrequests-pull-request-id-approve-post. It names no commit: the newest one is asked for before it. */
+      async give(number, headSha, us) {
+        if (!(await isAt(number, headSha))) return 'moved'
+        if (await this.standing(number, us)) await unapprove(number)
+        const res = await client.send('pull_requests.approve', at(number, '/approve'), { method: 'POST', scope: CLOUD_SCOPES.writeRequests })
+        if (res.status >= 300) throw new ApprovalRefused(messageOf(res))
+        const by = text(obj(objectOf(res).user).uuid)
+        if (by !== us.accountId) {
+          await unapprove(number)
+          throw new ApprovalRefused('Bitbucket wrote the approval for another account than the one of our comments.')
+        }
+        return { ref: us.accountId!, commit: headSha }
+      },
+      take: (number) => unapprove(number),
+    },
     showCheck: (which, state, url) => bitbucketBuild(client, which, state, url),
   }
 }

@@ -27,7 +27,8 @@ export interface AnswerTextProps {
 const CURSOR = <span key="cursor" aria-hidden className="ms-0.5 inline-block h-[1em] w-2 translate-y-0.5 bg-accent-solid motion-safe:animate-pulse" />
 
 export const AnswerText = memo(function AnswerText({ text, sources, held = null, from = 0, isWritten = false, onSource }: AnswerTextProps) {
-  const { t } = useTexts()
+  const texts = useTexts()
+  const { t } = texts
   const claims = held?.sentences.filter(({ is }) => is !== 'nothing') ?? []
   const marked = markSentences(text, claims, from)
   /** The one in whose words the drawing is, and how many have begun: the text is drawn from its beginning to its end. */
@@ -50,7 +51,12 @@ export const AnswerText = memo(function AnswerText({ text, sources, held = null,
     parts.map((part, index) => {
       if (part.kind === 'text') return <Fragment key={index}>{drawn(part.text, visible)}</Fragment>
       if (part.kind === 'code') return <Fragment key={index}>{drawn(part.text, (words) => <code className="rounded bg-fill-hover px-1 font-mono text-mono-ui">{visible(words)}</code>)}</Fragment>
-      if (part.kind === 'source') return <SourceMark key={index} number={part.number} source={sources.find((one) => one.number === part.number)} onSource={onSource} />
+      if (part.kind === 'source') {
+        // within a sentence it opens what says this sentence, and not the whole of what the agent has read there
+        const sentence = now
+        const own = held && sentence ? () => sourcesOfSentence(texts, held, sentence, sources).map(({ opens }) => opens).find((one) => one?.kind === 'source' && one.number === part.number) : null
+        return <SourceMark key={index} number={part.number} source={sources.find((one) => one.number === part.number)} own={own} onSource={onSource} />
+      }
       const Tag = ({ strong: 'strong', emphasis: 'em', struck: 's' } as const)[part.kind]
       return <Tag key={index}>{inline(part.inside)}</Tag>
     })
@@ -153,7 +159,8 @@ function SentenceMarks({ held, sentence, text, cited, onSource }: Pick<AnswerTex
   })
 }
 
-function SourceMark({ number, source, onSource }: Pick<AnswerTextProps, 'onSource'> & { number: number; source: Source | undefined }) {
+/** `own`: what it opens within a sentence, worked out only when somebody presses it. */
+function SourceMark({ number, source, own, onSource }: Pick<AnswerTextProps, 'onSource'> & { number: number; source: Source | undefined; own: (() => Opened | null | undefined) | null }) {
   const texts = useTexts()
   const title = source ? sourceTitle(texts, source) : ''
   const words = (
@@ -166,7 +173,7 @@ function SourceMark({ number, source, onSource }: Pick<AnswerTextProps, 'onSourc
   // its number has come, and what it stands for not yet
   if (!source) return <span className={MARK}>{words}</span>
   return (
-    <button type="button" data-source={number} title={title || undefined} onClick={({ currentTarget }) => onSource(source, currentTarget)} className={`${MARK} hover:underline pointer-coarse:min-h-8`}>
+    <button type="button" data-source={number} title={title || undefined} onClick={({ currentTarget }) => onSource(own?.() ?? source, currentTarget)} className={`${MARK} hover:underline pointer-coarse:min-h-8`}>
       {words}
     </button>
   )

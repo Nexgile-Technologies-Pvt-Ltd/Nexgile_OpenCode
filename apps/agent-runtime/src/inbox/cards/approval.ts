@@ -5,7 +5,7 @@
 import type { AskCard, AskedHere, AskNow, AskTaken } from '@nexgile/agent-runtime/channels'
 import { inboxLink } from '@nexgile/agent-runtime/people'
 import { getPersonInArea } from '@nexgile/agent-runtime/store'
-import { isMay } from '@nexgile/agent-spec/shown-before'
+import { isMay, isShownMoment } from '@nexgile/agent-spec/shown-before'
 import { nameOfRuleIn } from '@nexgile/agent-spec/content-rules'
 import { SEVERITY_WORDS, titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
 import { calculate, insideOf, nameOf, NO_FIELDS, type Fields, wayOf } from '@nexgile/agent-spec/values'
@@ -83,7 +83,6 @@ function comesOfIt({ as, parts, others, people, records, leftOut, facts, rights,
   // a card is short, so only those stand there for whom something changes
   const changes = rights?.rows.filter(({ before, after }) => before !== after) ?? []
   const same = rights ? rights.rows.length - changes.length + rights.more - rights.moreChanges : 0
-  const isTime = (kind: string, value: string) => (kind === 'at' || kind === 'until') && !Number.isNaN(Date.parse(value))
   return [
     ...(as ? [{ name: say('shows_as'), value: writer.text(as.handle === null ? as.name : `${as.name}, ${as.handle}`) }] : []),
     ...parts.flatMap(({ to, title, text, before, described = [] }) => [
@@ -94,7 +93,7 @@ function comesOfIt({ as, parts, others, people, records, leftOut, facts, rights,
     ]),
     ...versions.map(({ version, by, at, comment, isNow }) => ({
       name: say(isNow ? 'shows_version_now' : 'shows_version', { version: writer.text(version) }),
-      value: [by === null ? null : writer.text(by), at === null ? null : isTime('at', at) ? writer.moment(at) : writer.text(at), comment === null ? null : writer.text(comment)].filter((one) => one !== null).join(', '),
+      value: [by === null ? null : writer.text(by), at === null ? null : isShownMoment('at', at) ? writer.moment(at) : writer.text(at), comment === null ? null : writer.text(comment)].filter((one) => one !== null).join(', '),
     })),
     ...changes.map(({ who, before, after }) => ({ name: writer.text(who), value: say('from_to', { before: may(before), now: may(after) }) })),
     ...(rights && rights.moreChanges > 0 ? [{ name: `+ ${rights.moreChanges}`, value: say('shows_rights_more') }] : []),
@@ -103,7 +102,7 @@ function comesOfIt({ as, parts, others, people, records, leftOut, facts, rights,
     ...(people === null ? [] : [{ name: say('shows_people'), value: say(people === 1 ? 'shows_person_one' : 'shows_person_other', { count: String(people) }) }]),
     ...(records === null ? [] : [{ name: say('shows_records'), value: String(records) }]),
     ...(leftOut.length === 0 ? [] : [{ name: say('shows_left_out'), value: writer.list(leftOut.map(({ name, why }) => say(`shows_why_${why}`, { name: writer.text(name) }))) }]),
-    ...facts.map(({ kind, value }) => ({ name: say(`shows_${kind}`), value: isTime(kind, value) ? writer.moment(value) : writer.text(value) })),
+    ...facts.map(({ kind, value }) => ({ name: say(`shows_${kind}`), value: isShownMoment(kind, value) ? writer.moment(value) : writer.text(value) })),
   ].filter(({ name, value }) => name !== '' || value !== '')
 }
 /** Cut between two words where there is one. */

@@ -56,7 +56,7 @@ afterEach(() => {
 /** What only a chat that joins or leaves needs: `chat-moves-out.test.ts` has the real one. */
 const outEngine = (): Omit<ChatMovesEngine, 'waitForSessionsLoaded' | 'hasMovedChat' | 'makeMovedChat' | 'deleteSession'> => ({
   foldersOfChat: () => null, partnerOfMoves: async () => null, joinMovedChat: async () => {}, forgetMove: async () => {}, tellBeside: async () => {},
-  chatToMove: async () => null, endStep: async () => true, markChatMoved: () => {},
+  chatToMove: async () => null, endStep: async () => true, markChatMoved: async () => {},
 })
 
 interface Made { id: string; workspaceId: string; person: string | undefined; chat: NewChat; messages: number }

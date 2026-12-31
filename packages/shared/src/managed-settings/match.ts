@@ -5,11 +5,16 @@
  * `*` is any run of characters (including `/`), `?` is one character.
  */
 
-import type { PermissionMode } from '../agent/mode-types.ts';
+import { clampPermissionMode, PERMISSION_MODE_CONFIG, type PermissionMode } from '../agent/mode-types.ts';
 import type { ManagedSettings } from './types.ts';
 
 /** The Auto model sentinel (agent/model-router.ts); it resolves to an allowed model each turn. */
 const AUTO_MODEL_ID = 'nexgile-auto';
+
+/** Between two patterns of one entry that must both match (CTL-6: what two lists allow together). A control character, so that nobody can type it. */
+export const BOTH = '\n';
+/** An entry as a person reads it. */
+export const shownEntry = (entry: string): string => entry.split(BOTH).join(' + ');
 
 const regexCache = new Map<string, RegExp>();
 
@@ -29,7 +34,7 @@ export function globToRegExp(pattern: string): RegExp {
 }
 
 export function matchesGlob(pattern: string, value: string): boolean {
-  return globToRegExp(pattern).test(value.trim());
+  return pattern.split(BOTH).every(part => globToRegExp(part).test(value.trim()));
 }
 
 /** Forms of a model id an allow-list entry may name: as stored, and without the Pi `pi/` prefix. */
@@ -85,6 +90,7 @@ function urlForms(url: string): string[] {
 
 /** Whether one allow-list entry matches a server. */
 export function mcpServerEntryMatches(entry: string, server: McpServerIdentity): boolean {
+  if (entry.includes(BOTH)) return entry.split(BOTH).every(part => mcpServerEntryMatches(part, server));
   const m = entry.trim().match(/^(name|url|command):\s*(.*)$/i);
   const field = m ? m[1]!.toLowerCase() : null;
   const pattern = m ? m[2]! : entry.trim();
@@ -129,20 +135,27 @@ export function mcpServerNotAllowedMessage(settings: Pick<ManagedSettings, 'allo
   return `Your organisation does not allow the MCP server "${label || 'unknown'}" (managed settings: allowedMcpServers).`;
 }
 
-/** Whether the organization lets anything run at this permission level. Only Bypass permissions can be forbidden. */
-export function isPermissionModeAllowed(settings: Pick<ManagedSettings, 'allowBypassPermissions'>, mode: PermissionMode): boolean {
-  return mode !== 'allow-all' || settings.allowBypassPermissions !== false;
+type PermissionLevels = Pick<ManagedSettings, 'allowBypassPermissions' | 'highestPermissionMode'>;
+
+/** Whether the organization lets anything run at this permission level: up to its highest one, and Bypass permissions only where it is not forbidden. */
+export function isPermissionModeAllowed(settings: PermissionLevels, mode: PermissionMode): boolean {
+  return permittedPermissionMode(settings, mode) === mode;
 }
 
 /**
- * The level something runs at that asks for `mode`: the level itself, or Auto where the organization forbids Bypass
- * permissions. Auto also works where nobody can answer (tasks, automations): what its reviewer refuses is refused.
+ * The level something runs at that asks for `mode`: the level itself, Auto where the organization forbids Bypass
+ * permissions, or its highest level where that is stricter. Auto also works where nobody can answer (tasks,
+ * automations): what its reviewer refuses is refused.
  */
-export function permittedPermissionMode(settings: Pick<ManagedSettings, 'allowBypassPermissions'>, mode: PermissionMode): PermissionMode {
-  return isPermissionModeAllowed(settings, mode) ? mode : 'guarded';
+export function permittedPermissionMode(settings: PermissionLevels, mode: PermissionMode): PermissionMode {
+  const allowed = mode === 'allow-all' && settings.allowBypassPermissions === false ? 'guarded' : mode;
+  return settings.highestPermissionMode ? clampPermissionMode(allowed, settings.highestPermissionMode) : allowed;
 }
 
 /** What a person hears who chooses a level the organization forbids, or null when it is allowed. */
-export function permissionModeNotAllowedMessage(settings: Pick<ManagedSettings, 'allowBypassPermissions'>, mode: PermissionMode): string | null {
-  return isPermissionModeAllowed(settings, mode) ? null : 'Your organisation does not allow Bypass permissions. Choose Auto or a stricter level.';
+export function permissionModeNotAllowedMessage(settings: PermissionLevels, mode: PermissionMode): string | null {
+  if (isPermissionModeAllowed(settings, mode)) return null;
+  const highest = permittedPermissionMode(settings, 'allow-all');
+  if (highest === 'guarded') return 'Your organisation does not allow Bypass permissions. Choose Auto or a stricter level.';
+  return `Your organisation does not allow more than ${PERMISSION_MODE_CONFIG[highest].displayName} here. Choose that or a stricter level.`;
 }

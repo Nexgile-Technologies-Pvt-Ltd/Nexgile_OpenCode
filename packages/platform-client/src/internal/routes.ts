@@ -111,9 +111,10 @@ import {
   THREAD_MACHINES_ROUTE,
 } from './thread-line.ts'
 import { PERSON_SOURCES_ROUTE, RunnerPersonSources, RunnerPersonSourcesRequest, RunnerPersonSourceStates, RunnerPersonSourceStatesRequest } from './person-sources.ts'
+import { RULES_ROUTE, RunnerRules, RunnerRulesHeld } from './rules.ts'
 import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
-import { DATA_ASK_ROUTE, DATA_LINES_TYPE, DATA_ROUTE, RunnerData, RunnerDataAsk, RunnerDataRequest } from './data.ts'
+import { DATA_ASK_ROUTE, DATA_LINES_TYPE, DATA_NOTE_ROUTE, DATA_ROUTE, RunnerData, RunnerDataAsk, RunnerDataPropose, RunnerDataProposed, RunnerDataRequest } from './data.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
 export const RUNNER_AUTH_REFUSALS = ['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'] as const
@@ -416,6 +417,16 @@ export const RUNNER_ROUTES = {
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
+  'runner.dataNote': defineRoute({
+    id: 'runner.dataNote',
+    method: 'POST',
+    path: `/internal/v1/runner/${DATA_NOTE_ROUTE}`,
+    body: RunnerDataPropose,
+    response: RunnerDataProposed,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
   // PRQ-6: commits and pull requests in the name of the person who works in a session (internal/person-git.ts).
   'runner.personGit': defineRoute({
     id: 'runner.personGit',
@@ -525,6 +536,26 @@ export const RUNNER_ROUTES = {
     response: RunnerSystems,
     auth: 'runner',
     scope: 'none',
+  }),
+  // CTL-6: the sets of rules that hold in the workspace, signed (internal/rules.ts), and that the runner took them over.
+  'runner.rules': defineRoute({
+    id: 'runner.rules',
+    method: 'GET',
+    path: `/internal/v1/runner/${RULES_ROUTE}`,
+    response: RunnerRules,
+    auth: 'runner',
+    scope: 'none',
+  }),
+  'runner.rulesHeld': defineRoute({
+    id: 'runner.rulesHeld',
+    method: 'POST',
+    path: `/internal/v1/runner/${RULES_ROUTE}/held`,
+    body: RunnerRulesHeld,
+    response: z.undefined(),
+    status: 204,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
   // CTL-7: the sources that each person signs in to themselves (internal/person-sources.ts, with the calls to them, which are no part of this table).
   'runner.personSources': defineRoute({

@@ -16,7 +16,7 @@ import { Ones, pause } from '../clock/index.ts'
 import { type Clock, NotNow } from '../contracts/index.ts'
 import { cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, isInPart, readAny, readerTypeOf, type WholeFile, withoutPictures } from '../documents/index.ts'
 import type { Files } from '../files/index.ts'
-import { NoRoomToRead, type PageOfFile, papersOfPicture, papersWithPictures, picturesOn, type ReadPages, recognise } from '../recognition/index.ts'
+import { NoRoomToRead, type PageOfFile, papersOfPicture, papersWithPictures, picturesOn, type ReadPages, recognise, seenOn } from '../recognition/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { putDocument } from '../search/index.ts'
 import {
@@ -342,7 +342,7 @@ export class BaseKeeper {
     const isPart = unread > 0 || (read.kind === 'text' && isInPart({ notes: read.notes, noticed: about.noticed }))
     // the number of a page tells a person nothing in an archive, and neither for a photo
     const on = papers[0]!.name === '' && (papers[0]!.form === 'pdf' || papers[0]!.count > 1) ? clear : []
-    return { kind: 'text', parts, left: { notes, noticed, isInPart: isPart, ...(pages > 0 && { recognised: { pages, on, words, unsure, certainty: certaintyOf(found.pages.filter(({ page }) => clear.includes(page))) } }) }, seen: [...known.values()].reduce((sum, { pieces }) => sum + (pieces?.isKept ? pieces.version : 0), 0) }
+    return { kind: 'text', parts, left: { notes, noticed, isInPart: isPart, ...(pages > 0 && { recognised: { pages, on, words, unsure, certainty: certaintyOf(found.pages.filter(({ page }) => clear.includes(page))) } }) }, seen: seenOn(known.values()) }
   }
 
   /** The bases whose new index is complete have it from now on. */

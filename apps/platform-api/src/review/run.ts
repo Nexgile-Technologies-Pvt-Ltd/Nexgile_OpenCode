@@ -403,7 +403,7 @@ async function look(p: Pass, row: ReviewRow, host: ReviewHost): Promise<ReviewRo
   const open = shown.filter((f) => f.status === 'open')
   const closed = shown.filter((f) => f.status === 'closed')
   const reading = readingOf(changed.files, row.trigger === 'host' ? known.marks : null, {}, matcherOf(repository.pathsNot))
-  const counts: FindingCounts = { must: 0, should: 0, note: 0, solved: 0, dropped: 0, files: changed.files.length, filesRead: reading.files.length, lines: reading.lines, ...(changed.more ? { moreFiles: true } : {}) }
+  const counts: FindingCounts = { must: 0, should: 0, note: 0, solved: 0, dropped: 0, files: changed.files.length, filesRead: reading.files.length, lines: reading.lines, partly: reading.files.filter((f) => f.hunksLeft > 0).length, ...(changed.more ? { moreFiles: true } : {}) }
   const mask = maskWith(secretsIn(changed.files.map((f) => ({ path: f.path, text: f.patch ?? '' }))))
 
   /** Ends the step. */

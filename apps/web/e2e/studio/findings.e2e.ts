@@ -217,6 +217,17 @@ test('a look that is turned on begins by itself, and so does the change for what
     expect((await filesOf(page.request, org, project)).version, 'nothing is taken over without a person').toBe(1)
     await shot(page, 'by-itself-finding')
   })
+  await test.step('one in the words of a person that helps nobody waits for nobody', async () => {
+    await press(page, 'change-first').click()
+    await page.getByRole('dialog').getByRole('textbox').first().fill('Be quick.')
+    await press(page, 'try-own').click()
+    const { id } = await runtime.take('improve')
+    const { before, ways, ...rest } = repairs()
+    await runtime.tried(id, { ...rest, before, ways: [{ ...ways![0]!, runs: before }] })
+    await expect(card(page, 'change')).toContainText('Tried, and it did not help')
+    await expect(press(page, 'waits')).toHaveCount(0)
+    await expect(page.locator('[data-not-all="same"]')).toHaveText('No more cases are good than before.')
+  })
   await test.step('off again: nothing more begins', async () => {
     await card(page, 'watch').getByRole('switch').click()
     await expect(press(page, 'watch-said')).toHaveText('It is off. Nothing more begins by itself.')

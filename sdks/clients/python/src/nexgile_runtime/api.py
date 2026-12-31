@@ -150,6 +150,8 @@ knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/s
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
+knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
 knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
 knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
 knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
@@ -970,6 +972,23 @@ class FileInfoRecognised(TypedDict):
     unread: int
 
 
+class FileInfoBaseDocument(TypedDict):
+    """Of `files.get`."""
+
+    name: str
+    title: str
+    version: int
+    isNow: bool
+
+
+class FileInfoBase(TypedDict):
+    """Of `files.get`."""
+
+    id: str
+    title: str
+    document: FileInfoBaseDocument
+
+
 class FileInfo(TypedDict):
     """Of `files.get`."""
 
@@ -993,6 +1012,7 @@ class FileInfo(TypedDict):
     read: FileInfoRead | None
     recognised: FileInfoRecognised | None
     hasPictures: bool
+    base: FileInfoBase | None
 
 
 class RunFileMadeByDrawn(TypedDict):

@@ -118,7 +118,7 @@ function WalkedPane({ search, hasList, title, themes, ...pane }: Omit<ComponentP
     <>
       {(!isEmpty || !hasList) && (
         <div className="@container min-w-0">
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1" data-desk-walk={list.of}>
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 pointer-coarse:gap-y-2.5" data-desk-walk={list.of}>
             {list.of === 'theme' || !hasList ? (
               <ShellLink href={back} className={`${BACK} max-w-full min-w-0`} data-desk-back="">
                 <ArrowLeft aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />

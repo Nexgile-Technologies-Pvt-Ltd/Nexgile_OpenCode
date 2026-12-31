@@ -318,8 +318,8 @@ actions:
     version: "1"
     title: { en: Take back who may open a file or a folder, de: Eine Freigabe zurücknehmen }
     words:
-      en: [stop sharing, revoke access to a file, remove somebody from a folder, remove a shared link]
-      de: [Freigabe beenden, Zugriff auf eine Datei entziehen, jemanden aus einem Ordner entfernen, Freigabelink entfernen]
+      en: [stop sharing, revoke access to a file, remove somebody from a folder, remove a shared link, take away the access to a file]
+      de: [Freigabe beenden, Zugriff auf eine Datei entziehen, jemanden aus einem Ordner entfernen, Freigabelink entfernen, Zugriff auf eine Datei wegnehmen]
     docs: https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/sharing/remove-file-member-2
     changes: true
     undo: null

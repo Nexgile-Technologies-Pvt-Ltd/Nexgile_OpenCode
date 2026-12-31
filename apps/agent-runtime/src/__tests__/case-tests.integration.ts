@@ -237,6 +237,21 @@ describe('what cannot be done', () => {
     expect((await see(id)).revision).toBe(1)
   })
 
+  test('a judge that found the letter not good looks in the test at what the agent wrote, wherever the workflow puts it', async () => {
+    const [run] = await answered(program, people.olga, [LETTER])
+    const day = '2026-03-02'
+    await t.owner`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, is_low, chosen_at, ended_at) values ('finance', ${run}, 'writer', 'letters', ${day}, '1.0.0', 'sample', '1', 'judged', 2, true, now(), now())`
+    for (const [judge, title, result] of [['judge:polite', 'Speaks with respect', 2], ['judge:short', 'Is short', 1]] as const) await t.owner`
+      insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, at) values ('finance', ${run}, 'writer', ${judge}, ${title}, ${result}, 1, 5, ${judge === 'judge:short' ? 1 : 4}, now())`
+    const { id, revision } = await ask(people.olga, 'POST', `/runs/${run}/case-test`, {})
+    // the page hears of the judge, and not where it looks
+    expect((await see(id, people.olga)).open.judges).toEqual([{ judge: 'polite', title: 'Speaks with respect' }])
+    expect(await refused(people.olga, 'POST', `/case-tests/${id}/ask`, { revision, right: { ...RIGHT, judge: 'short' } })).toEqual([400, 'right.judge'])
+    await ask(people.olga, 'POST', `/case-tests/${id}/ask`, { revision, right: { ...RIGHT, judge: 'polite' } })
+    const { file, right } = (await see(id)).open
+    expect([right.judge, valueOfFile('tests/x.yaml', new TextEncoder().encode(file))]).toMatchObject(['polite', { workflow: 'letter', expect: { judges: [{ judge: 'polite', of: '${steps.write.output.answer}' }] } }])
+  })
+
   test('a run that goes on, was ended, was a test or is not there; and an id that is none', async () => {
     expect(await refused(people.olga, 'POST', `/runs/${crypto.randomUUID()}/case-test`, {})).toEqual([404, undefined])
     for (const id of [crypto.randomUUID(), 'x', '%00']) expect((await refused(people.olga, 'GET', `/case-tests/${id}`))[0]).toBe(id.length === 36 ? 404 : 400)
