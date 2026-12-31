@@ -334,11 +334,11 @@ describe('corner cases', () => {
     expect(lines()).toEqual([
       '.claude/commands/bake.md: here worksHere',
       '.claude/commands/team/wash.md: here worksHere',
-      '.cursor/commands/bake.md: new .nexgile/commands/bake-cursor.md',
+      '.cursor/commands/bake.md: new .nexgile/commands/bake-cursor.md nameTaken',
       '.cursor/commands/import.md: new .nexgile/commands/import-cursor.md nameTaken',
       '.cursor/commands/so nicht.md: new .nexgile/commands/so-nicht.md',
       '.cursor/commands/wash.md: same .nexgile/commands/wash.md sameAs',
-      '.gemini/commands/bake.toml: new .nexgile/commands/bake-gemini.md',
+      '.gemini/commands/bake.toml: new .nexgile/commands/bake-gemini.md nameTaken',
       '.gemini/commands/new.toml: new .nexgile/commands/new.md',
       '.gemini/commands/wash.toml: same .nexgile/commands/wash.md sameAs',
     ]);
@@ -393,7 +393,7 @@ describe('corner cases', () => {
       '.agents/skills/bake: here worksHere',
       '.agents/skills/bare: new .nexgile/skills/bare',
       '.agents/skills/wash: here worksHere',
-      '.claude/skills/bake: new .nexgile/skills/bake-claude',
+      '.claude/skills/bake: new .nexgile/skills/bake-claude nameTaken',
       '.claude/skills/wash: same .nexgile/skills/wash sameAs',
     ]);
     await taking(context, items);

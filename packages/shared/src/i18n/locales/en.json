@@ -9302,7 +9302,7 @@
   "settings.bringSetup.notes.memoryNotes": "It becomes instructions that the agent reads when a task is about them.",
   "settings.bringSetup.notes.modeUnknown": "We have no mode like it: {{rule}}",
   "settings.bringSetup.notes.modelLeft": "Its model {{model}} is left out: the model of the chat is used.",
-  "settings.bringSetup.notes.nameTaken": "/{{name}} has another use here, so it gets another name.",
+  "settings.bringSetup.notes.nameTaken": "{{name}} has another use here, so it gets another name.",
   "settings.bringSetup.notes.namedPlaces": "Its named places are filled with what you write after the command: {{names}}",
   "settings.bringSetup.notes.notRead": "The other tool does not read it either.",
   "settings.bringSetup.notes.notText": "It is no text.",

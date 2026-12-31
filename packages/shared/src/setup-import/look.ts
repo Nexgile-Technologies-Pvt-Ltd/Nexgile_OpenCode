@@ -182,7 +182,7 @@ class Look {
     const { record } = this;
     const notes = [...(found.notes ?? [])];
     if (!record.items[key] && !record.pending[key] && this.isNeverCalled(scope, found.kind, wish)) {
-      notes.push({ key: 'nameTaken', params: { name: wish } });
+      notes.push({ key: 'nameTaken', params: { name: `/${wish}` } });
       wish = `${wish}-${found.tool}`;
     }
     const probe = make(wish);
@@ -225,6 +225,7 @@ class Look {
         if (state === 'exists') notes.unshift({ key: 'keepOurs', params: { name: wish } });
         plan = this.beside(make, wish, found.tool, wanted, probe);
         if (this.current(plan) === wanted) state = 'same';
+        if (state === 'new' && ['command', 'agent', 'skill', 'source'].includes(found.kind)) notes.push({ key: 'nameTaken', params: { name: found.kind === 'source' ? wish : `/${wish}` } });
       }
     }
     if (found.kind === 'command' && state === 'new') {
