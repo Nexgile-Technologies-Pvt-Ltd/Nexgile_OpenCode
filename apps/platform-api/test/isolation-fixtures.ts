@@ -917,6 +917,16 @@ async function aAccess(ctx: TwoOrgContext, workspaceId: string, userId: string, 
     values (${workspaceId}, ${ctx.orgA.id}, ${userId}, ${role}, ${ctx.members.A.owner.userId}, ${new Date(ctx.world.clock.now)})`
 }
 
+/** CTL-5: A shows each person what they may read at the Git host, and somebody's place in a workspace is closed. */
+async function aClosedPlace(ctx: TwoOrgContext, workspaceId: string, userId: string): Promise<void> {
+  const at = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`insert into org_git_settings (org_id, repositories_by) values (${ctx.orgA.id}, 'person') on conflict (org_id) do update set repositories_by = 'person'`
+  await ctx.world.t.admin`delete from workspace_access where workspace_id = ${workspaceId} and user_id = ${userId}`
+  await ctx.world.t.admin`
+    insert into workspace_access_held (org_id, workspace_id, user_id, role, added_by, created_at, held_at, why, provider, base_url)
+    values (${ctx.orgA.id}, ${workspaceId}, ${userId}, 'editor', ${ctx.members.A.owner.userId}, ${at}, ${at}, 'no_access', 'github', 'https://github.com')`
+}
+
 /** AUT-1: a scheduled task of one of A's workspaces, its address with a secret for signatures, and a message that waits. */
 let taskOfA: Promise<{ ids: string[]; workspaceId: string; taskId: string; messageId: string; askedId: string; madeAt: string; triggerId: string; repositoryId: string }> | undefined
 const aStartableTask = (ctx: TwoOrgContext) =>
@@ -7331,6 +7341,27 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'git.settings.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'git.settings.update': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { agentReadsPersonAccess: true } }, ids: [] }) },
   'git.settings.remind': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'repositoryRights.mine': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      await aClosedPlace(ctx, ws.id, ctx.members.A.owner.userId)
+      return { input: { params: { orgId: A(ctx) } }, ids: [ws.id, ws.name] }
+    },
+  },
+  'repositoryRights.look': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      await aClosedPlace(ctx, ws.id, ctx.members.A.owner.userId)
+      return { input: { params: { orgId: A(ctx) } }, ids: [ws.id, ws.name] }
+    },
+  },
+  'repositoryRights.closed': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      await aClosedPlace(ctx, ws.id, ctx.members.A.editor.userId)
+      return { input: { params: { orgId: A(ctx) }, query: {} }, ids: [ws.id, ws.name, ctx.members.A.editor.userId] }
+    },
+  },
   'git.installations.list': {
     setup: async (ctx) => {
       const inst = await aInstallation(ctx)
@@ -8055,6 +8086,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       await aAccess(ctx, ws.id, ctx.members.A.viewer.userId, 'viewer')
       const params = { workspaceId: ws.id, userId: ctx.members.A.viewer.userId }
       return { input: { params: { orgId: A(ctx), ...params } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), ...params } } }
+    },
+  },
+  'workspaces.access.allow': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      await aClosedPlace(ctx, ws.id, ctx.members.A.viewer.userId)
+      const params = { workspaceId: ws.id, userId: ctx.members.A.viewer.userId }
+      return { input: { params: { orgId: A(ctx), ...params }, body: { repositoryIds: [] } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), ...params }, body: { repositoryIds: [] } } }
     },
   },
   'workspaces.transfer': {

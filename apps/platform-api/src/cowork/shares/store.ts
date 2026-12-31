@@ -292,10 +292,10 @@ const like = (words: string) => `%${words.replace(/[\\%_]/g, (sign) => `\\${sign
  * The shared chats of one kind, those that were shared last first. `with_me`: shared with the person, by somebody else. `by_me`: those of which they
  * shared something with somebody. `all`: every one, for administrators.
  */
-export async function listChats(tx: OrgTx, which: 'with_me' | 'by_me' | 'all', userId: string, page: { at: Date; words?: string | undefined; after: { us: string; id: string } | null; limit: number }): Promise<{ rows: ListedRow[]; total: number }> {
+export async function listChats(tx: OrgTx, which: 'with_me' | 'by_me' | 'all', userId: string, page: { at: Date; readsAllOf: ((workspaceId: SqlFragment) => SqlFragment) | null; words?: string | undefined; after: { us: string; id: string } | null; limit: number }): Promise<{ rows: ListedRow[]; total: number }> {
   const mine = which === 'all'
     ? tx.fragment`exists (select 1 from shared_chat_people p where p.org_id = s.org_id and p.shared_chat_id = s.id and ${counts(tx, page.at)})`
-    : tx.fragment`exists (select 1 from shared_chat_people p where p.org_id = s.org_id and p.shared_chat_id = s.id and ${counts(tx, page.at)} and ${which === 'by_me' ? tx.fragment`p.given_by = ${userId}` : isFor(tx, userId)})`
+    : tx.fragment`exists (select 1 from shared_chat_people p where p.org_id = s.org_id and p.shared_chat_id = s.id and ${counts(tx, page.at)} and ${which === 'by_me' ? tx.fragment`p.given_by = ${userId}` : tx.fragment`${isFor(tx, userId)} ${page.readsAllOf === null ? tx.fragment`` : tx.fragment`and ${page.readsAllOf(tx.fragment`s.workspace_id`)}`}`})`
   const where = tx.fragment`s.org_id = ${tx.orgId} and ${isThere(tx)} and ${mine} and (${page.words ?? null}::text is null or s.title ilike ${like(page.words ?? '')})`
   const rows = await tx.named('shared_chats.list')<ListedRow>`
     select s.id, s.title, s.created_at as "createdAt", s.changed_at as "changedAt", s.is_working as "isWorking", s.is_asking as "isAsking", s.workspace_id as "workspaceId", w.name as "workspaceName", s.chat_id as "chatId",

@@ -659,6 +659,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'work_items.blocked_by',
     'work_items.created_by',
     'workspace_access.added_by',
+    'workspace_access_held.added_by',
+    'workspace_repository_allowances.allowed_by',
     'question_asks.passed_to_user',
     'question_outcomes.created_by',
     'question_set_people.asked_by',
@@ -758,6 +760,11 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_project_people.user_id',
     'studio_unlock_asks.user_id',
     'workspace_access.user_id',
+    // CTL-5: what a Git server said that they may read, and their place in a workspace that is closed for it
+    'repository_rights.user_id',
+    'repository_rights_looks.user_id',
+    'workspace_access_held.user_id',
+    'workspace_repository_allowances.user_id',
   ],
   // AUT-6: begins nothing with their rights any more, and says so on its page, on the incident and in the channel, until an owner or an admin saves it and gives it theirs
   'An agent that looks into alarms: whoever saves it next is the one whose rights it has.': ['incident_agents.acts_for'],

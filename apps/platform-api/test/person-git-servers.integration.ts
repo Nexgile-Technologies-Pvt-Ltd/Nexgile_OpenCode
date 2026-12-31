@@ -48,8 +48,8 @@ const connected = {} as Record<ServerName, { repositoryId: string; installationI
 const answers: string[] = []
 
 const admin = () => w.t.admin
-const flag = async (enabled: boolean) => {
-  await admin()`insert into feature_flags (key, rules, updated_at, updated_by) values (${PERSON_COMMITS_FLAG}, ${{ enabled, percent: 100 }}::jsonb, now(), 'ops@nexgile.test')
+const flag = async (enabled: boolean, key: string = PERSON_COMMITS_FLAG) => {
+  await admin()`insert into feature_flags (key, rules, updated_at, updated_by) values (${key}, ${{ enabled, percent: 100 }}::jsonb, now(), 'ops@nexgile.test')
     on conflict (key) do update set rules = excluded.rules, updated_at = now()`
   await app.deps.flags.refresh()
 }
@@ -214,6 +214,7 @@ afterAll(async () => {
 }, 60_000)
 beforeEach(async () => {
   await flag(true)
+  await flag(true, 'cloud.repository_rights')
   await people.settled()
   for (const table of ['person_git_accounts', 'person_git_sign_ins', 'git_person_apps', 'org_git_settings', 'notifications', 'email_outbox']) await admin().unsafe(`delete from ${table}`)
   earlier = ((await admin()`select id::text from audit_events`) as Array<{ id: string }>).map((r) => r.id)
@@ -253,6 +254,9 @@ describe('the application with which people sign in', () => {
     expect((await call(grace, 'PUT', signInsAt(elsewhere.id), { baseUrl: at.baseUrl, ...at.application })).status).toBe(404)
     expect((await shownAt(at))!.app!.id).toBe(kept!.id)
     await flag(false)
+    // people sign in there also for what they may read (CTL-5)
+    expect((await call(adam, 'GET', signInsAt())).status).toBe(200)
+    await flag(false, 'cloud.repository_rights')
     for (const res of [await call(adam, 'GET', signInsAt()), await save(at), await call(adam, 'DELETE', `${signInsAt()}/${kept!.id}`)]) expect([res.status, res.body.error.code]).toEqual([403, 'feature_disabled'])
   })
 

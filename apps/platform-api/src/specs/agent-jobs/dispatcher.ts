@@ -389,7 +389,7 @@ async function jobScopeOf(env: AgentJobsEnv, orgId: string, jobId: string): Prom
 /** BRN-4: the job prompt's last lines when some repositories are not read for the person who asked. */
 export function notReadNote(notRead: readonly RepositoryNotRead[]): string {
   const names = notRead.map((n) => n.fullName.replace(/[^A-Za-z0-9._/-]/g, '')).join(', ')
-  return `\n\nNot read for the person who asked: ${names}. The organisation lets you read only the repositories that person can open on GitHub, so their code is not in your working folder. Never guess or describe their code.`
+  return `\n\nNot read for the person who asked: ${names}. The organisation lets you read only the repositories that person can open at their Git host, so their code is not in your working folder. Never guess or describe their code.`
 }
 
 /** What `followProjectRepositories` compares: the project's repositories and the workspace's, by kind. */

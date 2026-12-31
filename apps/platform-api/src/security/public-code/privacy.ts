@@ -2,7 +2,7 @@
  * The check of public code in exports (SCN-7): `tables/public_code_settings.jsonl` and `tables/public_code_checks.jsonl` of an organisation, the checks of the
  * repositories that whoever asked may open. A person's own export has none: a check belongs to a branch and names nobody.
  */
-import type { PersonAccessDeps } from '../../modules/git/person-access.ts'
+import type { PersonAccessDeps } from '../../modules/repository-rights/person-access.ts'
 import { TABLE_COUNT, type TableFile, writeTableFile } from '../../privacy/export-tables.ts'
 import { type ExportPartContext, registerExportPart } from '../../privacy/index.ts'
 import { openOf, type OpenRepositories } from '../findings/access.ts'

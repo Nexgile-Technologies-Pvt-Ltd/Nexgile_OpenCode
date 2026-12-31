@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { DbUnavailableError } from '@nexgile/db'
 import { CoworkCodeSaid, CoworkCodeStep, type CoworkCodeAsk } from '@nexgile/platform-client'
 import { DEPTHS } from '../src/cowork/code-questions/answer.ts'
-import { clearPersonAccessCache } from '../src/modules/git/person-access.ts'
+import { clearPersonAccessCache } from '../src/modules/repository-rights/person-access.ts'
 import { MESSAGE_RULES_FLAG } from '../src/modules/message-rules/switch.ts'
 import { RULE_SETS_FLAG } from '../src/modules/rule-sets/switch.ts'
 import { BUDGETS_FLAG } from '../src/modules/usage/budgets.ts'

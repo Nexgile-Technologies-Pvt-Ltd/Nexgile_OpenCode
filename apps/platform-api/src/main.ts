@@ -48,6 +48,7 @@ import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
 import { registerCommitsSink } from './modules/git/person/commits.ts'
 import { registerPersonGitHooks, registerPersonGitJobs } from './modules/git/person/jobs.ts'
+import { registerRepositoryRightsJobs } from './modules/repository-rights/jobs.ts'
 import { registerCommitSigningJobs } from './modules/git/signing/jobs.ts'
 import { registerPersonSourceHooks } from './modules/person-sources/hooks.ts'
 import { registerSourceSignInsExportPart } from './modules/person-sources/privacy.ts'
@@ -391,6 +392,7 @@ import { registerPullRequestExportPart } from './pull-requests/privacy.ts'
 import { benefitEnv } from './benefit/env.ts'
 import { registerBenefitJobs } from './benefit/jobs.ts'
 import { registerBenefitExportParts } from './benefit/privacy.ts'
+import { registerRepositoryRightsExportPart } from './modules/repository-rights/privacy.ts'
 import { WIKI_FLAG, wikiEnv } from './wiki/env.ts'
 import { registerWikiJobs } from './wiki/jobs.ts'
 import { registerWikiExportParts } from './wiki/privacy.ts'
@@ -787,6 +789,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const removePersonGit = once(() => registerPersonGitHooks(deps.personGit))
   deps.lifecycle.onShutdown('git.person_accounts.hooks', async () => {
     removePersonGit()
+    await deps.rights.settled()
     await deps.personGit.settled()
   })
   // CTL-7: and so are the sign-ins that they had at sources with their own account
@@ -1129,6 +1132,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerKeyJobs(registry, deps.keys, metrics)
     registerGitJobs(registry, deps.git)
     registerPersonGitJobs(registry, deps)
+    registerRepositoryRightsJobs(registry, deps.rights)
     registerCommitSigningJobs(registry, deps)
     registerTokenJobs(registry, () => deps.gitTokens)
     registerTokenValidateJobs(registry, () => deps.gitTokens, deps.metrics.registry)
@@ -1646,6 +1650,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPullRequestExportPart()
     // CTL-11: the numbers that show whether it helps
     registerBenefitExportParts()
+    registerRepositoryRightsExportPart()
     // WIS-3: the wikis of repositories, and the parts of pages that a person wrote
     registerWikiExportParts(deps.git)
     // WIS-4: the databases that a chat can ask, and what a person asked them

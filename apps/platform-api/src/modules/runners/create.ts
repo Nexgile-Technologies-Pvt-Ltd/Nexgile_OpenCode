@@ -92,6 +92,8 @@ export async function createWorkspace(deps: AppDeps, tx: OrgTx, asker: Workspace
   // Another organisation's repository answers like an unknown one: 404, naming nothing. So does an imported
   // database (DBR-1.2), which only a project's agents read, and an upload that the person may not take.
   if (input.repositoryIds.some((rid) => !found.has(rid.toLowerCase()))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
+  // CTL-5: nor does it answer otherwise for one that they may not read at the Git host. A caller asks the host before (`rights.beforeWork`)
+  if (await deps.rights.isUnread(tx, asker.userId, input.repositoryIds, input.freshFrom ?? null)) throw new ApiError('not_found', 'A repository of this workspace was not found.')
   const removed = input.repositoryIds.find((rid) => found.get(rid.toLowerCase())?.removed)
   if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
   await mayHaveSize(tx, input.resourceClass, { repositoryIds: input.repositoryIds, people: [asker.userId] })

@@ -75705,6 +75705,15 @@
             }
           },
           {
+            "name": "whole",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "true"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -342494,6 +342503,22 @@
                       },
                       "approveOwn": {
                         "type": "boolean"
+                      },
+                      "repositories": {
+                        "type": "object",
+                        "properties": {
+                          "by": {
+                            "type": "string",
+                            "enum": [
+                              "list",
+                              "person"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "by"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "additionalProperties": false
@@ -380232,12 +380257,29 @@
               },
               "approveOwn": {
                 "type": "boolean"
+              },
+              "repositories": {
+                "type": "object",
+                "properties": {
+                  "by": {
+                    "type": "string",
+                    "enum": [
+                      "list",
+                      "person"
+                    ]
+                  }
+                },
+                "required": [
+                  "by"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
               "agentReadsPersonAccess",
               "commits",
-              "approveOwn"
+              "approveOwn",
+              "repositories"
             ],
             "additionalProperties": false
           },

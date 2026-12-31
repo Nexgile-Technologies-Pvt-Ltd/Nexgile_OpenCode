@@ -12,7 +12,7 @@ export { checkMigrations, MIGRATIONS_DIR, readMigrationFiles, runMigrations, ver
 export { backoffMs, createJobQueue, errorText, JOB_KIND, JOBS_SOON_CHANNEL, MAX_PAYLOAD_BYTES, scheduleKey, type ClaimedJob, type EnqueueInput, type JobQueue, type JobsRan, type Schedule } from './jobs.ts'
 export { openTransaction } from './open.ts'
 export { ownRolesOn, ownRolesSetting, useOwnRolesSwitch } from './own-roles.ts'
-export { asPlatform, asReader, currentlyLeftOut, currentModel, currentPrivateArea, currentReader, forModel, forNobody, wholeProject, withoutFiles, withoutPrivateArea, withPrivateArea, type Reader } from './reader.ts'
+export { asPlatform, asReader, currentlyLeftOut, currentModel, currentPrivateArea, currentReader, currentRepositoryReader, forModel, forNobody, forRepositoriesOf, showRepositoriesOf, wholeProject, withEveryRepository, withoutFiles, withoutPrivateArea, withPrivateArea, type Reader, type RepositoryReader } from './reader.ts'
 export { fixedWindow, PostgresRateLimitStore, type RateLimitResult } from './rate-limit-store.ts'
 export { createAuditWriter, type AuditActorType, type AuditEventInput, type AuditOutcome, type AuditWriter } from './audit-writer.ts'
 export { assertAppRole, UNSAFE_ROLE_MESSAGE, UnsafeDatabaseRoleError } from './roles.ts'

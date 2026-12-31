@@ -357,6 +357,22 @@ organisation, its Owners and Admins make a signing key under Settings, Git, or b
 - **If a private key may have leaked**: it is encrypted in our database only and is in no workspace, log or answer. The organisation presses **Change the key**, with
   the new one from now on, and takes the old public half away at the Git server; at GitLab it presses **Revoke**, which makes what the old key signed unverified.
 
+### cloud.repository_rights
+
+Not a kill switch: the rollout of "Which repositories does a person see?" (CTL-5, [repository-rights.md](../cloud/repository-rights.md)), off by default. While it is
+on for an organisation, its Owners and Admins choose under Settings, Git whether everybody sees the repositories of the list, or each person what they may read at
+the Git host.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.repository_rights --allow-org <slug> …`.
+- **When to take it away**: people who may read a repository at its host do not see it here, or the questions slow the pages down. `bun run admin flags kill
+  cloud.repository_rights …`, or `--remove-allow-org <slug>` for one organisation. It counts at the next flag read (10 seconds).
+- **Turning it off opens what was closed.** The list holds for everybody again, as before: an organisation that chose the rights at the host shows its members every
+  connected repository, and within a minute each closed workspace is open again for the people of its access list. So tell its Owners before, and prefer the setting:
+  an Owner can choose the list under Settings, Git, for their own organisation.
+- **What people see**: the card is not there, no repository and no workspace is left out, and nobody is asked for an account.
+- **What keeps working**: everything else. What the organisation chose is kept, and counts again when it is back on: then each person is asked for anew.
+- **Where to look**: `repository_rights.swept` and `repository_rights.sweep_failed` in the log, and `workspace.access_held` in the organisation's audit log.
+
 ### cloud.person_commits
 
 Not a kill switch: the rollout of commits and pull requests in the person's name (PRQ-6, [person-git-tokens.md](../security/person-git-tokens.md)), off by

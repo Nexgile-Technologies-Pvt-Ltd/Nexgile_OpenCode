@@ -13,7 +13,7 @@ import type { AgentChatMessage, CodeRepositories } from '@nexgile/platform-clien
 import { SecondaryButton } from '../../../pages/page-parts'
 import { codeReadLine, wantsALook } from '../../code/code-read'
 import { CodeReadList, CodeReadLoading, type CodeReads } from '../../code/CodeReadState'
-import { answerCodeLines, codeLine, codeSections, repositoryStateWords, type CodeRepositoriesState } from './code-repositories'
+import { answerCodeLines, codeLine, codeSections, linkOpensIt, repositoryStateWords, type CodeRepositoriesState } from './code-repositories'
 
 const SECTION_KEYS = {
   main: 'specs.agent.chat.code.section.main',
@@ -63,7 +63,7 @@ export function CodeRepositoriesLine({ state, reads, locale, onRetry }: { state:
             </ul>
           </section>
         ))}
-        {code.repositories.some((r) => r.reason === 'not_linked') && (
+        {code.repositories.some((r) => linkOpensIt(r.reason)) && (
           <p>
             <a href="/account/git-accounts" className="font-medium underline" data-chat-code-link-account="">
               {t('specs.agent.chat.notReadLink')}

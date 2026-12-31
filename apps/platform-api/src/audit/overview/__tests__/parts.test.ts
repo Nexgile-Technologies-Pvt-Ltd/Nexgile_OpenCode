@@ -90,11 +90,12 @@ describe('what is unusual', () => {
 const GIVES_NONE: Readonly<Record<string, readonly string[]>> = {
   'it takes a right away, or something comes to its end': [
     'api_token.revoked', 'api_token.expired', 'auth.api_token_rejected', 'member.left', 'member.removed', 'member.access.withdrawn', 'member.deputy_ended', 'invitation.revoked', 'join_request.declined', 'role_request.declined',
-    'machine.person_removed', 'workspace.access_revoked', 'repository.untrusted', 'specs.area_member.removed', 'specs.member.removed', 'specs.guest.invitation_revoked', 'specs.guest.access_paused',
+    'machine.person_removed', 'workspace.access_revoked', 'workspace.access_held', 'repository.untrusted', 'specs.area_member.removed', 'specs.member.removed', 'specs.guest.invitation_revoked', 'specs.guest.access_paused',
     'specs.guest.access_ended', 'guest.ended', 'guest.invitation_withdrawn', 'specs.document.unshared', 'specs.agent_chat.unshared', 'sso.domain.lapsed', 'sso.domain.removed', 'sso.provider.disabled',
     'sso.provider.removed', 'directory.refused', 'directory.forgotten', 'oauth.grant_revoked', 'studio.access.taken_away', 'studio.unit.taken_away', 'studio.group.deleted', 'studio.group.person_removed',
     'studio.hosted.help_ended', 'studio.giving.stopped',
   ],
+  'what they had before comes back, because the Git server says again that they may read it': ['workspace.access_given_back'],
   'somebody asked, and has nothing yet': ['join_request.made', 'role_request.made'],
   'another event beside it tells it': ['role_request.accepted', 'invitation.accepted', 'invitation.resent', 'guest.accepted', 'specs.guest.invitation_resent', 'directory.person_changed', 'directory.group_changed'],
   'it is what everybody has who joins, never Admin': ['member.domain_joined'],
@@ -137,6 +138,7 @@ describe('who got more rights', () => {
     expect([joined('viewer'), joined('editor'), joined('admin')]).toEqual([[null, null], [null, null], ['admin', 'invited_admin']])
     expect(givenBy('studio.group.person_added', { userId: 'mia' }, 'g')).toEqual({ right: 'group', to: 'mia' })
     expect([givenBy('specs.member.added', { role: 'editor' }, 'mia'), givenBy('specs.member.added', { role: 'owner' }, 'mia')]).toEqual([null, { right: 'spec_owner', to: 'mia' }])
+    expect([givenBy('workspace.repositories_allowed', { user_id: 'mia', added: ['r'], removed: [] }, 'w'), givenBy('workspace.repositories_allowed', { user_id: 'mia', added: [], removed: ['r'] }, 'w')]).toEqual([{ right: 'repository', to: 'mia' }, null])
     expect(givenBy('org.updated', {}, null)).toBeNull()
     expect(givenBy('member.role_changed', {}, null)).toBeNull()
   })

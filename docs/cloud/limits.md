@@ -587,6 +587,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `repositories.branches.list` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/branches) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `repositories.list` (GET /api/v1/orgs/:orgId/repositories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `repositories.sync` (POST /api/v1/orgs/:orgId/repositories/sync) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `repositoryRights.closed` (GET /api/v1/orgs/:orgId/git/closed-places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-5 |
+| `repositoryRights.look` (POST /api/v1/orgs/:orgId/git/my-rights/look) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-5 |
+| `repositoryRights.mine` (GET /api/v1/orgs/:orgId/git/my-rights) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-5 |
 | `reviews.again` (POST /api/v1/orgs/:orgId/review/pull-request/again) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-1 |
 | `reviews.approvals.lock` (PUT /api/v1/orgs/:orgId/review/approvals/lock) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-9 |
 | `reviews.approvals.overview` (GET /api/v1/orgs/:orgId/review/approvals) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-9 |
@@ -2892,6 +2895,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `wiki.settings.put` (PUT /api/v1/orgs/:orgId/repositories/:repositoryId/wiki/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
 | `wiki.stop` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/wiki/runs/stop) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
 | `wiki.write` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/wiki/runs) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
+| `workspaces.access.allow` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId/repositories) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/access) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.remove` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.set` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |

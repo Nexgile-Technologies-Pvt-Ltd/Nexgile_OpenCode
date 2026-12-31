@@ -110,6 +110,8 @@ import {
   FEEDBACK_SOURCES,
   FEEDBACK_STATUSES,
   COMMIT_IDENTITIES,
+  REPOSITORIES_BY,
+  REPOSITORY_RIGHTS_PROBLEMS,
   GIT_SIGN_IN_PROVIDERS,
   GIT_INSTALL_ERRORS,
   PULL_REQUEST_DECISIONS,
@@ -1397,8 +1399,8 @@ export const AUDIT_ACTIONS = {
   // BRN-4: the organisation's Git settings
   'git.settings_changed': {
     targetType: ORG,
-    details: z.strictObject({ agent_reads_person_access: z.boolean(), commit_identity: z.enum(COMMIT_IDENTITIES).optional(), commit_identity_required: z.boolean().optional(), approve_own: z.boolean().optional() }),
-    description: 'An owner or admin turned "Agents read only repositories the person can open on the Git host" on or off (BRN-4), or chose whose name stands on commits and pull requests (PRQ-6; then the event names the choice), or whether people may approve pull requests of their own (PRQ-5).',
+    details: z.strictObject({ agent_reads_person_access: z.boolean(), commit_identity: z.enum(COMMIT_IDENTITIES).optional(), commit_identity_required: z.boolean().optional(), approve_own: z.boolean().optional(), repositories_by: z.enum(REPOSITORIES_BY).optional() }),
+    description: 'An owner or admin turned "Agents read only repositories the person can open on the Git host" on or off (BRN-4), or chose whose name stands on commits and pull requests (PRQ-6; then the event names the choice), or whether people may approve pull requests of their own (PRQ-5), or which repositories a person sees: those of the list, or what the person may read at the Git host (CTL-5).',
     sample: { agent_reads_person_access: true },
   },
   // PRQ-6: how people sign in at a Git server that is not GitHub (never the application's id or secret)
@@ -2201,6 +2203,24 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ user_id: Uuid, role: z.enum(['editor', 'viewer']), reason: z.enum(['removed_by_owner', 'left_organization']) }),
     description: "A member's workspace access was removed, by the owner or because they left the organisation.",
     sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81', role: 'viewer', reason: 'removed_by_owner' },
+  },
+  'workspace.access_held': {
+    targetType: 'workspace',
+    details: z.strictObject({ user_id: Uuid, role: z.enum(['owner', 'editor', 'viewer']), reason: z.enum(REPOSITORY_RIGHTS_PROBLEMS) }),
+    description: 'A workspace was closed for one of its people, because they may not read one of its repositories at the Git host (`no_access`), or because nobody can say so: they linked no account there (`not_linked`), it works no more (`ended`, `sso`), nobody can sign in there from here (`no_sign_in`), or the host did not answer for an hour (`away`). It stays open for the others (CTL-5).',
+    sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81', role: 'editor', reason: 'no_access' },
+  },
+  'workspace.access_given_back': {
+    targetType: 'workspace',
+    details: z.strictObject({ user_id: Uuid, role: z.enum(['owner', 'editor', 'viewer']) }),
+    description: 'A workspace that was closed for one of its people is open for them again: they may read all of its repositories, an owner allowed them the others, or the organisation goes by its list (CTL-5).',
+    sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81', role: 'editor' },
+  },
+  'workspace.repositories_allowed': {
+    targetType: 'workspace',
+    details: z.strictObject({ user_id: Uuid, added: z.array(Uuid).max(200), removed: z.array(Uuid).max(200) }),
+    description: 'An owner of the organisation allowed a person repositories of a workspace that they may not read at the Git host (`added`), or took that back (`removed`) (CTL-5).',
+    sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81', added: ['01a2273d-97a2-7000-9e62-918f72541c84'], removed: [] },
   },
   'workspace.transferred': {
     targetType: 'workspace',

@@ -1,6 +1,8 @@
 /**
- * BRN-4: which of a spec project's repositories a person may have the agent read, when their organisation turned on
- * "Agents read only repositories the person can open on the Git host" (`org_git_settings`, git-settings.ts).
+ * Which repositories somebody may read, for whatever shows their code or lets an agent read it (Specs, the wiki, the code index, pull requests, findings):
+ *
+ * - Where the organisation lets each person see what they may read at the Git host (CTL-5, rule.ts), service.ts answers, as it does for Cowork.
+ * - Else, where it turned on "Agents read only repositories the person can open on the Git host" (BRN-4, `org_git_settings`, git/git-settings.ts), what follows.
  *
  * - A public GitHub repository: readable by everyone.
  * - A private GitHub repository: readable when the person linked their GitHub account (`user_git_identities`,
@@ -18,9 +20,9 @@
  */
 import { createHash } from 'node:crypto'
 import type { Db } from '@nexgile/db'
-import type { RepositoryNotRead, RepositoryNotReadReason } from '@nexgile/platform-client'
-import type { GitServices } from './index.ts'
-import { GitHubNotFoundError } from './github/client.ts'
+import type { RepositoryNotRead, RepositoryNotReadReason, RepositoryRightsProblem } from '@nexgile/platform-client'
+import { GitHubNotFoundError } from '../git/github/client.ts'
+import type { GitServices } from '../git/index.ts'
 
 /** How long one answer of GitHub is kept. */
 export const PERSON_ACCESS_CACHE_MS = 10 * 60_000
@@ -39,7 +41,7 @@ export interface PersonRepositoryAccess {
 export interface PersonAccessDeps {
   db: Db
   /** Null when this service has no Git hosting configured: every private repository is then not read. */
-  git: Pick<GitServices, 'app' | 'tokens' | 'client' | 'logger'> | null
+  git: Pick<GitServices, 'app' | 'tokens' | 'client' | 'logger' | 'rights'> | null
   now?: () => number
 }
 
@@ -77,6 +79,13 @@ export function accessKeyOf(repositoryIds: readonly string[], readingIds: readon
   return createHash('sha256').update(readingIds.length > 0 ? `${listOf(repositoryIds)};${listOf(readingIds)}` : listOf(repositoryIds), 'utf8').digest('hex')
 }
 
+function reasonOf(why: RepositoryRightsProblem, isGitHub: boolean): NotReadReason {
+  if (why === 'no_access') return isGitHub ? 'no_access' : 'account_no_access'
+  if (why === 'away') return isGitHub ? 'github_unavailable' : 'host_unavailable'
+  if (why === 'no_sign_in') return why
+  return why === 'not_linked' && isGitHub ? why : 'account_needed'
+}
+
 /** GitHub's answer for one person and one repository: true, false (no access), or null (GitHub did not answer). */
 async function askGitHub(git: NonNullable<PersonAccessDeps['git']>, token: string, fullName: string, login: string): Promise<boolean | null> {
   const [owner, name] = fullName.split('/')
@@ -108,6 +117,11 @@ export async function personRepositoryAccess(
 ): Promise<PersonRepositoryAccess> {
   const now = deps.now ?? Date.now
   if (input.repositoryIds.length === 0) return { readable: [], notRead: [] }
+  const rights = deps.git?.rights
+  if (rights && (await rights.byPerson(input.orgId))) {
+    const { readable, notReadable } = await rights.access(input, input.repositoryIds, (input.maxAgeMs ?? PERSON_ACCESS_CACHE_MS) < PERSON_ACCESS_CACHE_MS ? 'now' : 'soon')
+    return { readable, notRead: notReadable.map(({ id, fullName, why, provider }) => ({ id, fullName, reason: reasonOf(why, provider === 'github') })) }
+  }
   const ids = input.repositoryIds.map((id) => id.toLowerCase())
   const repos = await deps.db.withOrg(
     input.orgId,
@@ -186,4 +200,32 @@ export async function personRepositoryAccess(
     verdict.delete(id)
   }
   return out
+}
+
+/** Repositories that one question to the Git host is about, and questions at the same time: a page does not wait for one after the other. */
+const PER_QUESTION = 10
+const AT_ONCE = 8
+
+export interface OpenOfMany {
+  ids: Set<string>
+  /** Why some are not there, when the person can do something about it: no account of theirs is known, or the Git host gives no answer now. */
+  problem: 'not_linked' | 'host_unavailable' | null
+}
+
+/** Which of many repositories they may open: what the pages with findings, wikis, pull requests and the search of the code ask before they show something. */
+export async function openOfMany(deps: PersonAccessDeps, who: { orgId: string; userId: string }, repositoryIds: readonly string[], opts: { maxAgeMs?: number } = {}): Promise<OpenOfMany> {
+  // by each person's rights the answers are rows, so there is one question for all
+  const size = (await deps.git?.rights?.byPerson(who.orgId)) ? Math.max(1, repositoryIds.length) : PER_QUESTION
+  const parts = Array.from({ length: Math.ceil(repositoryIds.length / size) }, (_, i) => repositoryIds.slice(i * size, (i + 1) * size))
+  const ids = new Set<string>()
+  const reasons = new Set<NotReadReason>()
+  const next = async (): Promise<void> => {
+    for (let part = parts.shift(); part; part = parts.shift()) {
+      const { readable, notRead } = await personRepositoryAccess(deps, { ...who, repositoryIds: part, ...opts })
+      for (const id of readable) ids.add(id)
+      for (const { reason } of notRead) reasons.add(reason)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, parts.length) }, next))
+  return { ids, problem: reasons.has('not_linked') || reasons.has('account_needed') ? 'not_linked' : reasons.has('github_unavailable') || reasons.has('host_unavailable') ? 'host_unavailable' : null }
 }

@@ -721,6 +721,27 @@
      "words": "Whether people may approve a pull request of their own here, or one that an agent opened for them.",
      "type": "bool",
      "required": true
+    },
+    {
+     "name": "repositories",
+     "as": "repositories",
+     "words": "Which repositories a person sees.",
+     "type": "object",
+     "fields": [
+      {
+       "name": "by",
+       "as": "by",
+       "words": "The ones of the list for everybody, or for each person what they may read at the Git server.",
+       "type": "string",
+       "enum": [
+        "list",
+        "person"
+       ],
+       "required": true,
+       "more": "One of `list` or `person`."
+      }
+     ],
+     "required": true
     }
    ]
   },

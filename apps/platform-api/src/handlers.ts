@@ -19,6 +19,7 @@ import { gitHandlers } from './modules/git/handlers.ts'
 import { gitIdentityHandlers } from './modules/git/identity-handlers.ts'
 import { gitCommitHandlers } from './modules/git/person/commits.ts'
 import { gitSignInHandlers } from './modules/git/person/sign-in-handlers.ts'
+import { repositoryRightsHandlers } from './modules/repository-rights/handlers.ts'
 import { gitSigningHandlers } from './modules/git/signing/handlers.ts'
 import { commitSigningRunnerHandlers } from './modules/git/signing/runner-routes.ts'
 import { reviewHandlers } from './review/handlers.ts'
@@ -224,6 +225,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...gitIdentityHandlers(deps),
     ...gitCommitHandlers(deps),
     ...gitSignInHandlers(deps),
+    ...repositoryRightsHandlers(deps),
     ...gitSigningHandlers(deps),
     ...gitConnectionHandlers(deps),
     ...reviewHandlers(deps),

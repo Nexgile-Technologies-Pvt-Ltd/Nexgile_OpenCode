@@ -82,6 +82,7 @@ import { PULL_REQUESTS_ROUTES } from './schemas/pull-requests.ts'
 import { HOSTED_CODE_ROUTES } from './schemas/hosted-code-index.ts'
 import { REPOSITORY_WIKI_ROUTES } from './schemas/repository-wiki.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
+import { REPOSITORY_RIGHTS_ROUTES } from './schemas/repository-rights.ts'
 import { REVIEW_APPROVAL_ROUTES } from './schemas/review-approvals.ts'
 import { REVIEW_ROUTES } from './schemas/reviews.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
@@ -334,6 +335,7 @@ export const ROUTES = {
   ...WEB_EDITOR_ROUTES,
   ...ALL_WORK_ROUTES,
   ...SHARED_CHAT_ROUTES,
+  ...REPOSITORY_RIGHTS_ROUTES,
   ...CHAT_MOVE_ROUTES,
   ...COMPUTER_ROUTES,
   ...SOURCE_SIGN_IN_ROUTES,
