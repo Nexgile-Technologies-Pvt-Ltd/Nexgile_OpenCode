@@ -139,6 +139,39 @@ test('whoever leaves the organisation loses the link, starts nothing, and gets a
   expect(W.errors).toEqual([])
 })
 
+test('an account that is switched off or suspended, and a member after the last day, start nothing: no sign-in stands before a chat', async () => {
+  const { w, A } = W.T
+  const who = await w.signIn(`off-${Date.now().toString(36)}@a.test`)
+  await addMember(w, A, who, 'editor')
+  await W.T.workspace(who, [W.T.repos.app.id])
+  await W.link(account, who)
+  const id = who.userId
+  /** Whether words of theirs start work, which is stopped again. */
+  const works = async () => {
+    await say('Repair the cart')
+    if (!/^Repair the cart · (?:Starting|Working)/.test(lastWords().text)) return false
+    await say('stop')
+    return true
+  }
+  await say(`repo ${W.T.repos.app.name}`)
+  expect(await works()).toBe(true)
+  const off: Array<[on: () => Promise<unknown>, back: () => Promise<unknown>]> = [
+    [() => w.t.admin`update users set disabled_at = now() where id = ${id}`, () => w.t.admin`update users set disabled_at = null where id = ${id}`],
+    [() => w.t.admin`update users set suspended_at = now(), suspended_reason = 'made up', suspended_by = 'operator@a.test' where id = ${id}`,
+      () => w.t.admin`update users set suspended_at = null, suspended_reason = null, suspended_by = null where id = ${id}`],
+    [() => w.t.admin`update memberships set ends_at = now() - interval '1 minute' where org_id = ${A} and user_id = ${id}`,
+      () => w.t.admin`update memberships set ends_at = now() + interval '1 day' where org_id = ${A} and user_id = ${id}`],
+  ]
+  for (const [index, [on, back]] of off.entries()) {
+    await on()
+    expect([index, await works()]).toEqual([index, false])
+    // said once, not after every word
+    if (index === 0) expect(lastWords().text).toContain('your account is switched off')
+    await back()
+    expect([index, await works()]).toEqual([index, true])
+  }
+})
+
 test('six digits that are no answer to a link are a task like any other words', async () => {
   await W.link(account, W.T.P.dana)
   await say(`repo ${W.T.repos.app.name}`)

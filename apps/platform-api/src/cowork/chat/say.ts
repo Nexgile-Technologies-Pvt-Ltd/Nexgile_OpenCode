@@ -10,14 +10,13 @@ import type { OrgTx } from '@nexgile/db'
 import { type Channel, type ChannelProblem, GIVE_UP_MS, type Message, NEVER, problemOf, sendOnce, waitAfter, wordOf } from '@nexgile/agent-runtime/chat'
 import type { ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
 import { COWORK_THREAD_LIMITS } from '@nexgile/platform-client'
-import { standingIn } from '../../authz/own-roles.ts'
 import { runnerWorkspaceId } from '../../specs/agent-jobs/runner-workspace.ts'
 import { actingFor, COWORK_DOORS_SERVICE } from '../threads/service.ts'
 import { readThreadRow, type ThreadRow } from '../threads/store.ts'
 import { channelOf, type ChatEnv } from './env.ts'
 import { enqueueSend, type PlaceOf } from './queue.ts'
 import {
-  type AccountRow, endMessage, keepContent, type MessageRow, noteAppSeen, notePart, noteProblem, noteRights, type ProgramRow, putOffMessage, readAccount, readConversation, readProgram, readRoom, saveAccount, sayAfterwards, seeRoom, takeMessage,
+  type AccountRow, endMessage, keepContent, memberNow, type MessageRow, noteAppSeen, notePart, noteProblem, noteRights, type ProgramRow, putOffMessage, readAccount, readConversation, readProgram, readRoom, saveAccount, sayAfterwards, seeRoom, takeMessage,
   waitBeforeSending, wantMessage,
 } from './store.ts'
 import { type AnyContent, type Contents, digestOf, messageOf, type Shows, SHOWS_ALL, showsOf, WORDS } from './words.ts'
@@ -64,7 +63,7 @@ async function readingIn(tx: OrgTx, message: MessageRow): Promise<Pick<ToSend, '
   }
   // a chat with one person shows a thread as long as this person is somebody of the organisation
   const reader = conversation.accountId === null ? null : await readAccount(tx, { id: conversation.accountId })
-  const isMember = reader !== null && reader.userId !== null && (await standingIn(tx, reader.userId)) !== null
+  const isMember = reader !== null && reader.userId !== null && (await memberNow(tx, reader.userId)) !== null
   return { shows: SHOWS_ALL, account, thread: of, isOver: isMember ? null : 'no_reader' }
 }
 

@@ -9,7 +9,6 @@ import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { type Button, type Channel, type ChannelEvent, ChannelProblem, codeIn, problemOf, type ReceivedFile, waitAfter, wordOf } from '@nexgile/agent-runtime/chat'
 import { COWORK_THREAD_LIMITS as L } from '@nexgile/platform-client'
-import { standingIn } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { isApiError } from '../../http/errors.ts'
 import { checkedFiles, type DoorCaller, mayWork, type OutsideFileInput, sendMessage, startThread, stopThread } from '../threads/service.ts'
@@ -21,7 +20,7 @@ import { showHome } from './home.ts'
 import { enqueueHear, enqueueSend, type PlaceOf } from './queue.ts'
 import { named, repositoriesFor, type WorkRepository } from './repositories.ts'
 import {
-  type AccountRow, changeMessage, type ConversationRow, dropEvents, endEvent, EventLost, type EventRow, keepEvent, laterWords, messagesOf, noteRights, openConversation, type ProgramRow, putOffEvent, readConversation, readProgram, reopenEvents,
+  type AccountRow, changeMessage, type ConversationRow, dropEvents, endEvent, EventLost, type EventRow, keepEvent, laterWords, memberNow, messagesOf, noteRights, openConversation, type ProgramRow, putOffEvent, readConversation, readProgram, reopenEvents,
   resultOfEvent, type RoomRow, readRoom, saveConversation, saveRoom, roomSeen, seeAccount, seeRoom, takeEvent, unlinkAccount, wantMessage,
 } from './store.ts'
 import { privateName, threadLink } from './threads.ts'
@@ -142,7 +141,7 @@ async function linkedOf(tx: OrgTx, d: Desk): Promise<Linked | null> {
     await offerLink(tx, d, account, { waits })
     return endIn(tx, d, waits ? 'waits_link' : 'not_linked', { keeps: waits }).then(() => null)
   }
-  const who = await standingIn(tx, account.userId)
+  const who = await memberNow(tx, account.userId)
   if (!who) {
     await sayHourly(tx, d, 'no_member', WORDS.no_member)
     return endIn(tx, d, 'no_member').then(() => null)

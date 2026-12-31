@@ -318,7 +318,7 @@ export const WORDS = {
   stranger: 'I cannot start work for you: only people of the company that this bot belongs to can.',
   home_who: 'Give me a coding task by naming me in a channel, or write it to me under "Messages". First connect your account: then everything happens with your own rights.',
   home: (name: string, org: string) => `You are connected as ${name} of ${org}. Give me a task by naming me in a channel, with "Work on this" in the menu of a message, or under "Messages". These are the threads that began outside the app and work for you.`,
-  no_member: 'I cannot start work for you: you are no member of the organisation any more.',
+  no_member: 'I cannot start work for you: you are no member of the organisation any more, or your account is switched off.',
   viewer: 'Your role in the organisation lets you read, and start nothing. Ask an administrator.',
   room_who: 'In this channel I take work only from some people. An administrator decides who they are, in the settings under "Chat programs".',
   not_there: 'I cannot pass this on: you may not work in the workspace of this thread.',
