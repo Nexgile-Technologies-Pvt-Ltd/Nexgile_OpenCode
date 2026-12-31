@@ -25,7 +25,7 @@ import { EDDIE, TEAM, VICTOR } from './support/connections-shop.ts'
 import { box, drawn, expectSound, faults, list, map, named, outOfSight, query, row, sheet, show, view, way } from './support/design-map.ts'
 import { designs, designShop } from './support/design-shop.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, expect, openShown, reloadShown, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, openShown, reloadShown, testBefore as test } from './support/specs-fixtures.ts'
 import { closeGuests, letIn, newAddress, newGuest, sharedPath, signedInNow } from './support/specs-guests.ts'
 import { signInNew } from '../support/people.ts'
 
