@@ -9,8 +9,8 @@
  */
 import { appOf, startOf, type AppCatalogue } from '../apps/index.ts'
 import { behindResult, MOST_FILE_ROWS, MOST_RESULT_ITEMS, orderOfResults } from '../data-step/index.ts'
-import { checkExpression, checkTemplate, checkValue, dataOfType, fieldOfData, INSIDE_CALL, parseExpression, typeOfData, whyNotInto, whyNotOpened, whyTooLong, writeReference } from '../expr/index.ts'
-import type { CheckedExpression, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json, RunPersonField } from '../expr/index.ts'
+import { checkExpression, checkTemplate, checkValue, dataOfType, fieldOfData, hiddenType, hidesSomething, INSIDE_CALL, madeOfHidden, parseExpression, typeOfData, whyNotInto, whyNotOpened, whyTooLong, writeReference } from '../expr/index.ts'
+import type { CheckedExpression, Expr, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json, RunPersonField } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
 import { limitsOf, needsApproval } from '../schema/actions.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
@@ -34,11 +34,12 @@ import { comesTooLate, saidInTest, testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { PackageJudge } from '../schema/judges.ts'
 import { changesBase, finishedBefore, itemsOfKept, kindToWrite, listsInside, stepsBefore, waitsForBase, walkSteps, workflowsOf } from '../schema/workflows.ts'
-import type { AppTrigger, DataStep, KeepStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow, WriteFileStep } from '../schema/workflows.ts'
+import type { AppTrigger, DataStep, KeepStep, KeptValue, ProtectStep, RememberStep, Step, StepPath, TableColumn, Workflow, WriteFileStep } from '../schema/workflows.ts'
 import { outputOfComputer } from '../computers/output.ts'
 import { outputOfWorkbench } from '../workbenches/output.ts'
 import { PLAN_FORM } from '../plans/look.ts'
 import { outputOfPlan } from '../plans/output.ts'
+import { howColumn, outputOfProtect } from '../protect/output.ts'
 import { outputOfClassify, outputOfImprove, outputOfRank } from '../scores/output.ts'
 import { checkRule } from '../tables/index.ts'
 import { checkAddress } from './address.ts'
@@ -251,7 +252,7 @@ class WorkflowPlaces {
 
   private step(step: Step, path: StepPath, outside: Around): void {
     const condition = (text: string | undefined, at: PlacePath, inside: ExprTypes) => {
-      if (text !== undefined) this.places.push({ form: 'expression', path: [...path, ...at], text, types: inside, result: CONDITION })
+      if (text !== undefined) this.places.push({ form: 'expression', path: [...path, ...at], text, types: { ...inside, knowsHidden: true }, result: CONDITION })
     }
     condition(step.when, ['when'], this.types(outside))
     const around = this.when(step.when, 'whenTrue', outside)
@@ -412,6 +413,9 @@ class WorkflowPlaces {
       case 'keep-in-knowledge':
         this.outputs.set(step.id, surely(this.keep(step, path, around)))
         return
+      case 'protect':
+        this.outputs.set(step.id, surely(this.protect(step, path, types)))
+        return
       case 'end':
         if (step.message !== undefined) this.places.push({ form: 'template', path: [...path, 'message'], text: step.message, types, result: ONE_VALUE })
         // behind it, its condition was false
@@ -459,15 +463,24 @@ class WorkflowPlaces {
     return items === undefined ? keepGives(step) : { kind: 'object', fields: { documents: surely({ kind: 'list', of: keepGives(step), most: PACKAGE_LIMITS.keptDocuments }) } }
   }
 
+  private protect(step: ProtectStep, path: StepPath, types: ExprTypes): ExprType {
+    this.places.push({ form: 'expression', path: [...path, 'value'], text: step.value, types, result: ANYTHING })
+    if (step.signature !== undefined) this.places.push({ form: 'expression', path: [...path, 'signature'], text: step.signature, types, result: ['text'] })
+    for (const field of ['bound_to', 'file_name'] as const) if (step[field] !== undefined) this.places.push({ form: 'template', path: [...path, field], text: step[field], types, result: ONE_VALUE })
+    return outputOfProtect(step, checkExpression(step.value, types).type ?? UNKNOWN)
+  }
+
   /** The places of a step `data`, and what it gives. The results are taken in the order in which they are calculated: one needs the type of the other. */
   private results(step: DataStep, path: StepPath, around: Around): ExprType {
     const fields: Record<string, ExprField> = Object.fromEntries(Object.keys(step.results).map((name) => [name, surely(UNKNOWN)]))
     const placed = new Map<string, Place[]>()
     // those in a circle stay unknown, and the check of the order says why
     for (const name of orderOfResults(step).order) {
-      const types: ExprTypes = { ...this.types({ ...around, steps: { ...around.steps, [step.id]: surely({ kind: 'object', fields: withCurrencies(fields) }) } }), hasHashKeys: true }
+      const types: ExprTypes = { ...this.types({ ...around, steps: { ...around.steps, [step.id]: surely({ kind: 'object', fields: withCurrencies(fields) }) } }), hasHashKeys: true, knowsHidden: true }
       const place = (at: PlacePath, text: string, inside: ExprTypes, more: Pick<Extract<Place, { form: 'expression' }>, 'into' | 'most' | 'mayLack' | 'isFile'> & { result?: ReadonlyArray<ExprType['kind']> } = {}): ExprField => {
-        const { type, warnings, references, expression } = checkExpression(text, inside)
+        const { type: is, warnings, references, expression } = checkExpression(text, inside)
+        // an amount that stands alone in a list is its own sum: so what comes out of an opened value can be one, whatever was done with it
+        const type = is && references.some((one) => one.type && hidesSomething(one.type)) ? hiddenResult(is, expression?.expr) : is
         // what is one reference and nothing else is left out when there is no value
         const mayLack = more.into === undefined && more.result === undefined && expression?.expr.kind === 'reference' && warnings.some(({ code }) => code === 'may_be_missing')
         const made: Place = { form: 'expression', path: [...path, 'results', name, ...at], text, types: inside, result: ANYTHING, opens: true, ...more, ...(mayLack && { mayLack }) }
@@ -478,11 +491,14 @@ class WorkflowPlaces {
       const result = step.results[name]!
       if (typeof result === 'string') fields[name] = place([], result, types)
       else if ('value' in result) {
-        place(['value'], result.value, types, { into: result.schema })
-        fields[name] = fieldOfData(result.schema, true)
+        const { type } = place(['value'], result.value, types, { into: result.schema })
+        const field = fieldOfData(result.schema, true)
+        fields[name] = hidesSomething(type) ? { ...field, type: hiddenResult(field.type) } : field
       } else if ('rows_of' in result) {
         place(['rows_of'], result.rows_of, types, { result: ['text'], isFile: true })
-        fields[name] = surely({ kind: 'list', of: rowOfTable(result.columns), most: MOST_FILE_ROWS })
+        const { type: file } = checkExpression(result.rows_of, types)
+        const row = rowOfTable(result.columns)
+        fields[name] = surely({ kind: 'list', of: file?.kind === 'text' && file.isHidden ? hiddenType(row, ([field]) => howColumn(file, result.columns[field!]?.heading ?? field!)) : row, most: MOST_FILE_ROWS })
       } else {
         const { type: list } = place(['each'], result.each, types, { result: ['list'], most: MOST_RESULT_ITEMS })
         const item = list.kind === 'list' ? { type: list.of, ...(list.gaps && { optional: true }) } : surely(UNKNOWN)
@@ -546,6 +562,9 @@ class WorkflowPlaces {
     return given
   }
 }
+
+/** Yes, no and how many there are say nothing of an opened value. */
+const hiddenResult = (type: ExprType, expr?: Expr): ExprType => (type.kind === 'boolean' || (expr?.kind === 'call' && expr.name === 'len') ? type : madeOfHidden(type))
 
 /** What is kept can be gone, or was never there, unless the package says how it begins. */
 const asKept = (schema: DataSchema, { begin }: KeptValue): ExprField => fieldOfData(schema, begin !== undefined)
