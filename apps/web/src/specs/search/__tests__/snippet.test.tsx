@@ -62,10 +62,34 @@ describe('a snippet', () => {
     // what only looks like one stays
     for (const text of ['call handlers[name](event) and list[0] (see 4)', 'item # 5 of C# (new)', 'a [note] (not a link) and [x] done', '#1204 was closed']) expect(shown(text)).toBe(text)
     // code is shown as it is written
-    expect(snippetParts(marked('## [a](b) **c** [[d]]'), true).map((part) => part.text).join('')).toBe('## [a](b) **c** d')
+    expect(snippetParts(marked('## [a](b) **c** [[d]]'), { asWritten: true }).map((part) => part.text).join('')).toBe('## [a](b) **c** d')
     // the box's two lines never begin inside an address
     const cut = fromFirstMark(marked(`Parts it uses - [Weekly report module 47](design-${'weekly-report-'.repeat(6)}47.md) - [[[Loyalty]] points module 60](design-60.md)`))
     expect(cut.text).toBe('…it uses - Weekly report module 47 - Loyalty points module 60')
+  })
+
+  test('nor is a backslash that says that a sign is a character, or a sign of slanted words; what is a character stays', () => {
+    const shown = (text: string, how?: { escapes?: boolean }) => snippetParts(marked(text), how).map((part) => (part.marked ? `[[${part.text}]]` : part.text)).join('')
+    expect(shown(String.raw`A [[voucher]] is never worth more than the goods \(SHP\-14\) - SHP\-14: 5 euros`)).toBe('A [[voucher]] is never worth more than the goods (SHP-14) - SHP-14: 5 euros')
+    expect(shown('The service does it. _This design was written for Use a [[voucher]] as it was proposed')).toBe('The service does it. This design was written for Use a [[voucher]] as it was proposed')
+    expect(shown('as it was [[proposed]]._ It holds')).toBe('as it was [[proposed]]. It holds')
+    expect(shown('_What a [[reader]] might expect._ and *one [[word]]* (_two_), "*three*"')).toBe('What a [[reader]] might expect. and one [[word]] (two), "three"')
+    // the marks stay on their words, also when a sign stands inside of them
+    expect(shown(String.raw`the [[SHP\-14]] of _[[vouchers]]_`)).toBe('the [[SHP-14]] of [[vouchers]]')
+    // an escaped sign is a character: it closes nothing, and is no sign of a link, a heading or bold words
+    expect(shown(String.raw`\_id\_ and \*\*two\*\* and \[note\](see 4) and C:\\Temp and 5\* \# 3 \`one\``)).toBe('_id_ and **two** and [note](see 4) and C:\\Temp and 5* # 3 `one`')
+    for (const text of ['_id is a [[number]]', 'the [[number]] of user_ too', 'the snake_case_name of __init and _blank', 'all *.ts below src and 2 * 3 * 4', 'C:\\Temp and D:\\Data', 'a_b*c*d', '5 * A and B *', '_ or *']) expect(shown(text)).toBe(text)
+    // code keeps what it has but its own marks
+    expect(shown(String.raw`call `+'`' + String.raw`a\.b(_Name_, *P*)` + '`')).toBe(String.raw`call a\.b(_Name_, *P*)`)
+    // cut off behind a backslash, at the end and between two pieces
+    expect(shown('the [[goods]] \\…')).toBe('the [[goods]] …')
+    expect(shown('the [[goods]] \\ … SHP')).toBe('the [[goods]]  … SHP')
+    // a text whose backslashes are its own
+    expect(shown(String.raw`C:\(old) and _one [[word]]_`, { escapes: false })).toBe(String.raw`C:\(old) and one [[word]]`)
+    // the box takes the signs away once: what is a character then stays one
+    const box = fromFirstMark(marked(String.raw`\_id\_ of the [[goods]] \*new\*`))
+    expect(snippetParts(box, { asWritten: true }).map((part) => part.text).join('')).toBe('_id_ of the goods *new*')
+    expect(fromFirstMark(marked(String.raw`C:\(old) of [[goods]]`), { escapes: false }).text).toBe(String.raw`C:\(old) of goods`)
   })
 
   test('the words a snippet marks, each once whatever its case: the editor highlights them', () => {

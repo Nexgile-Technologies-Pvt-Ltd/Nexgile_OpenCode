@@ -53,21 +53,55 @@ const SIGNS: readonly RegExp[] = [
   new RegExp(String.raw`${PIECE}([^\s()\[\]]*\.md(?:#[^\s()\[\]]*)?\))`, 'g'),
 ]
 
-/** The snippet without the signs of Markdown; the marks stay on their words, and one inside an address goes with it. */
-function plainSnippet({ text, marks }: SpecsSearchSnippet): SpecsSearchSnippet {
+const CODE = /(?<!\\)`[^`]+`/g
+/** A backslash before a sign says that the sign is a character of the text; one at the end of a piece was cut off from its sign. */
+const ESCAPED = new RegExp(String.raw`(\\)(?:([!-/:-@[-\u0060{-~])|${PIECE_END})`, 'g')
+/**
+ * `*` and `_` around words that stand slanted: both of a pair, or the one that is left where a piece begins or ends between them. What is no
+ * pair of signs is a character: `snake_case`, `_id`, `*.ts`, 2 * 3.
+ */
+const SLANTED: readonly RegExp[] = ['_', String.raw`\*`].flatMap((sign) => {
+  const [before, behind] = [String.raw`(?<![\p{L}\p{N}_*\\])`, String.raw`(?![\p{L}\p{N}_*])`]
+  return [
+    new RegExp(String.raw`${before}(${sign})(?=[^\s_*])[^_*]*[^\s_*](${sign})${behind}`, 'gu'),
+    new RegExp(String.raw`${before}(${sign})(?=["“(]?\p{Lu})`, 'gu'),
+    new RegExp(String.raw`(?<=\p{L}[.!?]["”)]?)(${sign})${behind}`, 'gu'),
+  ]
+})
+
+/**
+ * The snippet without the signs of Markdown; the marks stay on their words, and one inside an address goes with it. `escapes`: false of a
+ * text whose backslashes are its own (a file of Knowledge comes without those of Markdown, and a message is no Markdown).
+ */
+function plainSnippet({ text, marks }: SpecsSearchSnippet, escapes = true): SpecsSearchSnippet {
   const gone = new Uint8Array(text.length)
-  for (const sign of SIGNS) {
+  /** Characters of the text itself, which are no signs. */
+  const kept = new Uint8Array(text.length)
+  const inCode = new Uint8Array(text.length)
+  for (const code of text.matchAll(CODE)) inCode.fill(1, code.index, code.index + code[0].length)
+  if (escapes) {
+    for (const found of text.matchAll(ESCAPED)) {
+      if (inCode[found.index]) continue
+      gone[found.index] = 1
+      if (found[2] !== undefined) kept[found.index + 1] = 1
+    }
+  }
+  const take = (sign: RegExp, isCodeKept: boolean) => {
     for (const found of text.matchAll(sign)) {
       // the groups are what goes, in the order they stand in; without a group it is all of it
       const parts = found.length > 1 ? found.slice(1).filter((part) => part !== undefined) : [found[0]]
       let from = found.index
-      for (const part of parts) {
-        from = text.indexOf(part, from)
-        gone.fill(1, from, from + part.length)
-        from += part.length
-      }
+      const places = parts.map((part): [number, number] => {
+        const start = text.indexOf(part, from)
+        from = start + part.length
+        return [start, from]
+      })
+      if (places.some(([start]) => kept[start] || (isCodeKept && inCode[start]))) continue
+      for (const [start, end] of places) gone.fill(1, start, end)
     }
   }
+  for (const sign of SIGNS) take(sign, false)
+  for (const sign of SLANTED) take(sign, true)
   if (!gone.includes(1)) return { text, marks }
   // where each place of the text is without the signs
   const to = new Array<number>(text.length + 1)
@@ -80,10 +114,13 @@ function plainSnippet({ text, marks }: SpecsSearchSnippet): SpecsSearchSnippet {
   return { text: plain, marks: marks.flatMap(([start, end]): Array<[number, number]> => (to[start] !== undefined && to[end] !== undefined && to[end] > to[start] ? [[to[start], to[end]]] : [])) }
 }
 
-/** The snippet as text and marked parts, in order; the parts joined are the snippet's text without the signs of Markdown, or `asWritten` of code. */
-export function snippetParts(snippet: SpecsSearchSnippet, asWritten = false): SnippetPart[] {
+/**
+ * The snippet as text and marked parts, in order; the parts joined are the snippet's text without the signs of Markdown. `asWritten`: with every
+ * sign, of code and of what is plain already; `escapes`: see `plainSnippet`.
+ */
+export function snippetParts(snippet: SpecsSearchSnippet, { asWritten = false, escapes = true }: { asWritten?: boolean; escapes?: boolean } = {}): SnippetPart[] {
   const right = { text: snippet.text, marks: snippet.marks.filter(([start, end]) => Number.isInteger(start) && Number.isInteger(end) && start >= 0 && end > start && end <= snippet.text.length) }
-  const { text, marks } = asWritten ? right : plainSnippet(right)
+  const { text, marks } = asWritten ? right : plainSnippet(right, escapes)
   const parts: SnippetPart[] = []
   let at = 0
   for (const [start, end] of marks) {
@@ -102,11 +139,11 @@ export const BOX_CHARS_BEFORE_MARK = 40
 /**
  * The snippet from shortly before its first marked word on, with "…" for what is left out: the box shows two lines
  * of a snippet, and a match behind a long sentence or a long path would not be seen. It starts at a word where one
- * begins near enough, else between two characters (never inside an emoji). `marks` move with the text.
+ * begins near enough, else between two characters (never inside an emoji). `marks` move with the text. It is plain text: draw it `asWritten`.
  */
-export function fromFirstMark(whole: SpecsSearchSnippet, before = BOX_CHARS_BEFORE_MARK): SpecsSearchSnippet {
+export function fromFirstMark(whole: SpecsSearchSnippet, { before = BOX_CHARS_BEFORE_MARK, escapes = true }: { before?: number; escapes?: boolean } = {}): SpecsSearchSnippet {
   // without the signs first: cut in the middle of a link, its address would be read as words
-  const snippet = plainSnippet(whole)
+  const snippet = plainSnippet(whole, escapes)
   const first = snippet.marks[0]?.[0]
   if (first === undefined || !Number.isInteger(first) || first <= before || first > snippet.text.length) return snippet.text === whole.text ? whole : snippet
   const near = snippet.text.slice(first - before, first)
