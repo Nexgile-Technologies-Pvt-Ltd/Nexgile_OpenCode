@@ -3605,6 +3605,18 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button, shows: () => expect(button()).toBeEnabled({ timeout: 15_000 }), count: async () => (await bench.tell('looksAtMemory')).count }
     },
   },
+  'entries from before there were kinds that get one': {
+    route: 'memory.give_old_kinds',
+    hears: /^(It has begun\. It goes on when you leave this page|The entries have been looked at)\.$/,
+    async open(bench, context) {
+      const area = 'labelling-pressed'
+      await bench.tell('forgotten', { area })
+      await bench.tell('remembered', { area, value: unique('C'), texts: ['Pays within 45 days.', 'ok'], isOld: true })
+      const { page, get } = await at(bench, context, area, 'memory', ['operator'])
+      await main(page).getByRole('button', { name: 'Give them a kind' }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Begin' }), shows: isGone(() => main(page).getByRole('button', { name: 'Give them a kind' })), count: async () => (await get('memory-old-kinds')).job?.number ?? 0 }
+    },
+  },
   'an entry of a memory that is corrected': {
     route: 'memory.correct',
     hears: /^The entry is corrected\./,

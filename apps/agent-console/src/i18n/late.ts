@@ -117,6 +117,7 @@ export const LATE = [
   'models.facts',
   'models.try',
   'newParts',
+  'oldKinds',
   'outside.always',
   'outside.design',
   'outside.domain',

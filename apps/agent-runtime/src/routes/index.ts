@@ -52,6 +52,7 @@ import { memoryRoutes } from './memory.ts'
 import { memoryEntryRoutes } from './memory-entries.ts'
 import { memoryActivityRoutes } from './memory-activity.ts'
 import { memoryHealthRoutes } from './memory-health.ts'
+import { memoryOldKindsRoutes } from './memory-old-kinds.ts'
 import { memoryProposalRoutes } from './memory-proposals.ts'
 import { memoryServiceRoutes } from './memory-services.ts'
 import { modelConnectionRoutes } from './model-connections.ts'
@@ -166,6 +167,7 @@ export const ROUTES: readonly Route[] = [
   ...memoryRoutes,
   ...memoryActivityRoutes,
   ...memoryHealthRoutes,
+  ...memoryOldKindsRoutes,
   ...memoryEntryRoutes,
   ...memoryProposalRoutes,
   ...memoryServiceRoutes,

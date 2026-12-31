@@ -31,7 +31,7 @@ export const doneText = ({ t }: Pick<Texts, 't'>, { did, count }: Pick<Call, 'di
 export function reasonText({ t }: Pick<Texts, 't'>, { did, why }: Pick<Call, 'did' | 'why'>): string | null {
   const refused = did === 'refused' ? oneOf(REFUSED, why) : null
   const deleted = did === 'deleted' ? oneOf(DELETED, why) : null
-  const key: TextKey | null = refused ? `memoryCalls.refused.${refused}` : deleted ? `memoryCalls.deleted.${deleted}` : why === 'set' || why === 'said_yes' ? `memoryCalls.why.${why}` : null
+  const key: TextKey | null = refused ? `memoryCalls.refused.${refused}` : deleted ? `memoryCalls.deleted.${deleted}` : why === 'set' || why === 'said_yes' || why === 'kinds' ? `memoryCalls.why.${why}` : null
   return key && t(key)
 }
 

@@ -206,6 +206,7 @@ memory.agents GET /api/v1/areas/{area}/memory-try
 memory.try POST /api/v1/areas/{area}/memory-try
 memory.health GET /api/v1/areas/{area}/memory-health
 memory.findings GET /api/v1/areas/{area}/memory-findings
+memory.old_kinds GET /api/v1/areas/{area}/memory-old-kinds
 memory_entries.put POST /api/v1/areas/{area}/memory-entries
 memory_entries.list GET /api/v1/areas/{area}/memory-entries
 memory_entries.find GET /api/v1/areas/{area}/memory-entries-found

@@ -9,6 +9,7 @@ export { type ProposalAnswer, type ProposalDeed, ProposalDesk, type ShownProposa
 export { type HealthRules, type LookEnd, MemoryHealth, type MemoryHealthParts, nextLook, USUAL_HEALTH } from './health.ts'
 export { type MemoryHealthNow, MemoryRepairs, type Repair, type RepairDeed, type ShownFinding, whichStays } from './repairs.ts'
 export { type FoundFact, joined, type KnownBefore, MOST_WAITING, PROPOSAL_WAITS_MS, type ProposedAs, type ProposeFacts } from './propose.ts'
+export { KindDesk, type KindDeskParts, KindSorter, type KindSorterParts, type KindsRefused, MOST_KINDS_USD, type OldKinds, type SortEnd } from './old-kinds.ts'
 export { type KindBy, kindByWords, kindsHiddenFrom, kindsOfArea, kindsWithout, mayHave, type Reader, type Viewer } from './kinds.ts'
 export { ENTRY_KINDS, type KindRule, type MemoryRules, NO_KIND_RULE, type OwnerKind, ownerKinds, USUAL_KINDS, USUAL_OWNERS } from './owners.ts'
 export * from './programs.ts'

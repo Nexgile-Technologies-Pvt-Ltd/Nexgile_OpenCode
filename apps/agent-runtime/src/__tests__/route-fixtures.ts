@@ -1095,6 +1095,13 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.repair': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory-findings/${await foundIn(program)}`, body: { does: 'delete' } }) },
   'memory.delete_found': { who: ['operator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-findings/delete', body: { what: 'old', reason: 'Nobody needs it.' } }) },
   'memory.look': { who: ['operator'], keys: false, status: 204, request: at('/api/v1/areas/finance/memory-health/look') },
+  'memory.old_kinds': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-old-kinds') },
+  'memory.give_old_kinds': { who: ['operator'], keys: false, status: 200, request: async (program) => {
+    await rememberedIn(program)
+    // whoever asked before has begun it
+    await program.runtime.memoryKinds.stop('finance', { kind: 'person', id: 'nobody' })
+    return { path: '/api/v1/areas/finance/memory-old-kinds', body: { does: 'begin', mostUsd: 0 } }
+  } },
   'memory.find': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-found?search=mail') },
   'memory_entries.put': { who: 'memory', does: 'write', status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-entries', body: { entries: [{ owner: { customer: 'cus-1001' }, kind: 'agreement', text: '30 days to pay', key: crypto.randomUUID(), source: 'CRM' }] } }) },
   'memory_entries.list': { who: 'memory', does: 'read', status: 200, request: at('/api/v1/areas/finance/memory-entries?ownerKind=customer&owner=cus-1001') },

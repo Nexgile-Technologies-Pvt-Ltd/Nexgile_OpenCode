@@ -6,7 +6,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { shortPath } from '../src/api/route-table.ts'
+import { type ApiRoute, writtenRoutes } from '../src/api/route-table.ts'
 
 const OPENAPI_FILE = resolve(import.meta.dir, '../../../docs/agents/runtime-openapi.json')
 export const ROUTES_FILE = resolve(import.meta.dir, '../src/api/routes.ts')
@@ -80,7 +80,7 @@ export function typeOf(schema: Schema, depth = 1): string {
 
 export function routesText(api: OpenApi): string {
   const types: string[] = []
-  const table: string[] = []
+  const table: Array<[string, ApiRoute]> = []
   for (const [path, methods] of Object.entries(api.paths)) {
     // where agents of other platforms ask ours: no page calls that
     if (path.startsWith('/a2a/')) continue
@@ -109,7 +109,7 @@ export function routesText(api: OpenApi): string {
         ].join('\n'),
       )
       const roles = operation['x-roles']
-      table.push([id, method.toUpperCase(), shortPath(path), roles ? roles.join() : '-', ...(file ? [file] : [])].join(' '))
+      table.push([id, { method: method.toUpperCase() as ApiRoute['method'], path, roles: roles ?? null, ...(file && { file }) }])
     }
   }
   return `/**
@@ -124,9 +124,9 @@ ${types.join('\n')}
 
 export type RouteId = keyof ApiRoutes
 
-/** One line for each route: its method, its path, who may call it, and the type of a file. The Runtime decides who may, and this is only what the Console shows. */
+/** One line for each route, in the short words of route-table.ts: how it is asked, who may call it, and the type of a file. The Runtime decides who may, and this is only what the Console shows. */
 export const API_ROUTES: { readonly [Id in RouteId]: ApiRoute } = readRoutes(\`
-${table.join('\n')}
+${writtenRoutes(table)}
 \`)
 `
 }

@@ -593,12 +593,14 @@ const holdable = Bun.serve({
 })
 /** Two notes say the same when both speak of an invoice (REM-3). */
 const pairsModel = (asked: string): string => asked.split('\n\n').map((pair, at) => `${at + 1} ${(pair.match(/^[AB]: .*invoice/gim) ?? []).length === 2 ? 'same' : 'no'}`).join('\n')
+/** What a note is, by a word in it (REM-3). */
+const kindsModel = (asked: string): string => asked.split('\n').map((line, at) => `${at + 1} ${/pays/i.test(line) ? 'agreement' : /wants|likes/i.test(line) ? 'preference' : /leaks|broken/i.test(line) ? 'problem' : '-'}`).join('\n')
 /** A question to the part of a document that it gets, or a draft of an answer. */
 async function writtenBy({ messages }: { messages: Array<{ role: string; content: unknown }> }): Promise<Response> {
   await Bun.sleep(meaning.writesMs)
   const said = messages.map(({ content }) => (typeof content === 'string' ? content : JSON.stringify(content))).join('\n')
   const title = /# (.+)/.exec(said)?.[1]
-  const ofFacts = said.includes('You get numbered pairs of notes') ? pairsModel(String(messages.at(-1)?.content)) : factsModel(said, String(messages.at(-1)?.content))
+  const ofFacts = said.includes('You get numbered pairs of notes') ? pairsModel(String(messages.at(-1)?.content)) : said.includes('Say of each note what kind it is') ? kindsModel(String(messages.at(-1)?.content)) : factsModel(said, String(messages.at(-1)?.content))
   const piece = (value: object) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`
   const text = [
     { choices: [{ index: 0, delta: { role: 'assistant', content: ofFacts ?? (said.includes('Write one question') ? `What does “${title}” say about it?` : 'A hotel costs at most 120 euros a night.') }, finish_reason: null }] },
@@ -633,22 +635,25 @@ const [REPAIR_AREA, NOBODY_LOOKS] = ['darning', 'bare-shelf']
 const CALL_AREAS = ['logbook-room', 'logbook-busy', 'logbook-still']
 // and those where people try what an agent gets: with a model for the meaning, and without one
 const TRIED_AREAS = ['asking-room', 'asking-by-words']
+// and those with entries from before there were kinds: with a model, for the buttons, and with none
+const [SORTED_AREAS, WITHOUT_SORTER] = [['labelling-room', 'labelling-pressed'], 'labelling-by-hand']
 /** The access key of each program there, by its area and its name. */
 const memoryKeys = new Map<string, ReturnType<typeof addKey>>()
 MOVING_AREAS.push(...CLOUD_AREAS, ONLY_MEM0, ...SESSION_AREAS)
-MEMORY_AREAS.push(...MOVING_AREAS, ...PROGRAM_MEMORIES, ...KIND_AREAS, REPAIR_AREA, NOBODY_LOOKS, ...CALL_AREAS, ...TRIED_AREAS)
+MEMORY_AREAS.push(...MOVING_AREAS, ...PROGRAM_MEMORIES, ...KIND_AREAS, REPAIR_AREA, NOBODY_LOOKS, ...CALL_AREAS, ...TRIED_AREAS, ...SORTED_AREAS, WITHOUT_SORTER)
 BOOKING_AREAS.push(...MEMORY_AREAS)
 const memoryService = madeUpMem0({ keys: { 'm0-first': 'first', 'm0-again': 'first', 'm0-other': 'other' } })
 await memoryService.service.open()
 const memoryClouds = { agentcore: MADE_UP_CLOUD_MEMORIES.agentcore(), azurefoundry: MADE_UP_CLOUD_MEMORIES.azurefoundry(), vertex: MADE_UP_CLOUD_MEMORIES.vertex() }
 for (const one of Object.values(memoryClouds)) await one.service.open()
-for (const area of ['folklore', 'legends', 'asking-room', REPAIR_AREA, FACT_AREA, ...INDEX_AREAS]) MODEL_AREAS[area] = MODEL_AREAS.papyrus!
+MODEL_AREAS[WITHOUT_SORTER] = { roles: '{}' }
+for (const area of ['folklore', 'legends', 'asking-room', ...SORTED_AREAS, REPAIR_AREA, FACT_AREA, ...INDEX_AREAS]) MODEL_AREAS[area] = MODEL_AREAS.papyrus!
 const KINDS_THERE = ', kinds: { warranty: { words: [warranty], importance: high, roles: [operator], agents: [refund/letter-reader] }, date: { fades: month } }, weight: { fades: year }'
 const REPAIRS_THERE = ', kinds: { warranty: { words: [warranty], roles: [operator] } }, health: { days: 30, usd: 1 }'
 const CALLS_THERE = ', kinds: { warranty: { words: [warranty], roles: [operator] } }, health: false'
 /** The agent `letters/writer` has neither prices nor plans, and of the people only operators see the plans and the warranties. */
 const TRIED_THERE = ', kinds: { warranty: { words: [warranty], importance: high, roles: [operator] }, price: { words: [price], agents: [plans/planner] }, strategy: { words: [strategy], roles: [operator], agents: [plans/planner] } }, weight: { fades: month }, health: false'
-const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } }MORE }\n'.replace('MORE', area === ONLY_MEM0 ? ', services: [mem0]' : KIND_AREAS.includes(area) ? KINDS_THERE : area === REPAIR_AREA ? REPAIRS_THERE : area === NOBODY_LOOKS ? ', health: false' : CALL_AREAS.includes(area) ? CALLS_THERE : TRIED_AREAS.includes(area) ? TRIED_THERE : '') : '')
+const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } }MORE }\n'.replace('MORE', area === ONLY_MEM0 ? ', services: [mem0]' : KIND_AREAS.includes(area) ? KINDS_THERE : area === REPAIR_AREA ? REPAIRS_THERE : area === NOBODY_LOOKS ? ', health: false' : [...CALL_AREAS, ...SORTED_AREAS, WITHOUT_SORTER].includes(area) ? CALLS_THERE : TRIED_AREAS.includes(area) ? TRIED_THERE : '') : '')
 const withLetters = new Map<string, Promise<unknown>>()
 const withWriter = new Map<string, Promise<unknown>>()
 /** What agents do with their memory. */
@@ -1778,7 +1783,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /** `document` and `approvedPage` of approved-page.ts: a document that nobody has approved, and one that somebody has. */
   /** What an agent has kept in runs before: `{ value, texts, field, agent }`, and `kinds` with what each text is. Gives the id of the memory. */
-  async remembered({ area = 'finance', value = null, field = 'customer_id', agent = 'letter-reader', name = 'refund', texts, kinds = [], days = 90, replaces }) {
+  async remembered({ area = 'finance', value = null, field = 'customer_id', agent = 'letter-reader', name = 'refund', texts, kinds = [], days = 90, replaces, isOld = false }) {
     const { store } = program!.runtime
     const memory = memoryOfAgents()
     let id = ''
@@ -1790,6 +1795,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       id = done.memory
     }
     // nothing stands in it yet: something was only found for it
+    // from before the area had kinds: nobody has looked at it
+    if (isOld) await installation.owner`update agent_memory_state set kind = null, kind_by = null where area_id = ${area} and memory_id = ${id}`
     if (id === '') id = (await store.inArea(area, (tx) => holdMemory(tx, { package: name, agent, field: value === null ? null : field, subjects: [value ?? ''], tryCase: null }, `memory-${crypto.randomUUID()}`)))!.id
     return { id, run: scope.runId }
   },
@@ -1932,6 +1939,12 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async forgotten({ area = REPAIR_AREA }) {
     await installation.owner`delete from legal_holds where area_id = ${area}`
     await installation.owner`delete from agent_memories where area_id = ${area}`
+    await installation.owner`delete from agent_memory_kind_jobs where area_id = ${area}`
+    return {}
+  },
+  /** The work that gives entries a kind waits for a person: it has cost `usd` of `mostUsd`, and `why` says why. */
+  async kindsWait({ area = SORTED_AREAS[0]!, why, usd = '0.004', mostUsd = '0.005' }) {
+    await installation.owner`update agent_memory_kind_jobs set state = 'paused', why = ${why}, step = 'ask', ended_at = null, held_by = null, held_until = null, usd = ${usd}::numeric, most_usd = ${mostUsd}::numeric where area_id = ${area}`
     return {}
   },
   /** Somebody with this address has worked here, and has left. */
