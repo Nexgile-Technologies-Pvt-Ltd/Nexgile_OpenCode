@@ -47,6 +47,8 @@ export const CODE_FINDING_LIMITS = {
   fileBytes: 20 * 1024 * 1024,
   /** Findings that somebody says something about at once. */
   atOnce: 100,
+  /** Of the list, in one answer. */
+  perPage: 200,
   /** Findings that a file for outside holds. */
   perFile: 20_000,
   /** Days that one can be accepted. */
@@ -107,9 +109,9 @@ const listFilter = {
   assignee: z.enum(['me', 'nobody']).optional(),
 }
 
-export const CodeFindingsQuery = z.strictObject({ ...listFilter, limit: z.coerce.number().int().min(1).max(100).default(50), cursor: z.string().min(1).max(512).optional() })
+export const CodeFindingsQuery = z.strictObject({ ...listFilter, limit: z.coerce.number().int().min(1).max(L.perPage).default(50), cursor: z.string().min(1).max(512).optional() })
 
-export const CodeFindingsPage = z.strictObject({ items: z.array(CodeFindingRow).max(100), nextCursor: z.string().min(1).max(512).nullable(), total: z.number().int().nonnegative() })
+export const CodeFindingsPage = z.strictObject({ items: z.array(CodeFindingRow).max(L.perPage), nextCursor: z.string().min(1).max(512).nullable(), total: z.number().int().nonnegative() })
 
 export const CodeFindingPlace = z.strictObject({
   branch: z.string().max(255),

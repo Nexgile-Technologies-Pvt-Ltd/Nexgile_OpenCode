@@ -12,5 +12,6 @@
   "web.chats_other": "{{count}} chats",
   "web.title": "The shell",
   "web.titles.settings.ai": "AI",
-  "web.titles.settings.members": "Members"
+  "web.titles.settings.members": "Members",
+  "web.security.area": "The page Security"
 }

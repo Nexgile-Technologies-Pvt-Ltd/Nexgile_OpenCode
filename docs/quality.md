@@ -386,12 +386,12 @@ that is not in its part.
 `packages/shared/src/i18n/locales/en.json` holds the desktop's, the shared
 app's and the web's strings: about 27,400 of them and 452 KB gzip on
 23 Dec 2026, more than half of it the Specs pages' `specs.*`. The web
-build splits it in four (WEB-12, `apps/web/build/locale-split.ts`):
+build splits it in five (WEB-12, `apps/web/build/locale-split.ts`):
 
 - `locale-en-<hash>.js`, loaded at start: every key that a module of the
   shell names. The shell is what the entry reaches, by static or lazy imports,
   before the Specs area (`apps/web/src/specs/routes.tsx`), the Studio area
-  (`apps/web/src/studio/routes.tsx`) and the shared app's mount modules. A key counts as named when a string in the code equals it, or
+  (`apps/web/src/studio/routes.tsx`), Cowork's page Security and the shared app's mount modules. A key counts as named when a string in the code equals it, or
   starts it in a template or a concatenation; then every key under that prefix
   goes in.
 - `locale-en-specs-<hash>.js`, the other keys the Specs area names. It loads
@@ -399,8 +399,10 @@ build splits it in four (WEB-12, `apps/web/build/locale-split.ts`):
 - `locale-en-studio-<hash>.js`, the same for the Studio area. The build fails
   when a module or a text of Studio is in what the app loads at its start
   (`studioAtStart` in `apps/web/build/guards.ts`).
+- `locale-en-security-<hash>.js`, the same for Cowork's page Security
+  (`SECURITY_BOUNDARIES`; the page is loaded with `withSecurityStrings`).
 - `locale-en-app-<hash>.js`, the rest, and what the shared app has in common
-  with the two areas. The workspace page loads it before it mounts the shared
+  with the areas. The workspace page loads it before it mounts the shared
   app (`apps/web/src/app-strings.ts`).
 
 A page outside an area that imports one of its modules puts that

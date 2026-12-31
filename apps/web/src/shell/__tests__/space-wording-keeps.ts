@@ -101,6 +101,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.email.setup.step_ending.subject_limits': 'team',
   'web.notifications.email.setup.step_ending.subject_sign_in': 'team',
   'web.notifications.types.setup.step_ending.description': 'team',
+  'web.security.settings.acceptNeedsAdmin': 'team',
   'web.setupStep.asked': 'team',
   'web.setupStep.finished.anonymous': 'team',
   'web.setupStep.finished.named': 'team',

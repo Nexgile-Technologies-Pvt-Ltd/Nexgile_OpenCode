@@ -149,7 +149,7 @@ describe('who hears of new findings', () => {
     expect((await messages()).map((m) => m.userId)).toEqual(ids(people().owner, people().admin))
     expect((await messages())[0]!.payload).toMatchObject({ count: 2, worst: 'critical', repository: expect.stringContaining('acme/shop') })
     // no word of what it is
-    expect(JSON.stringify([await messages(), await jobs()])).not.toMatch(/query|search\.ts|b\.ts|89/)
+    expect(JSON.stringify([await messages(), await jobs()])).not.toMatch(/query|search\.ts|b\.ts|cwe/i)
     // the same again is nothing new
     await take([XSS, SQL, { ...SQL, path: 'src/b.ts', severity: 'critical' }])
     expect(await jobs()).toHaveLength(1)
