@@ -1873,7 +1873,8 @@ none (`specs.rule_evidence` turns both off). RUL-2: `states` (up to 200, for a f
 the agent read and which it concluded ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): `rule`, its
 id, `state`, `read` or `concluded`, and with `concluded` a `reason` of one sentence, at most 300 characters. `read`
 needs `evidence` for the rule in the same call. `confirmed` is refused: only a person confirms a rule. While
-`specs.rule_certainty` is off they are left out, which the answer says. The answer is the suggestion's
+`specs.rule_certainty` is off they are left out, which the answer says. DPH-4: in full depth a rule that the text adds to a
+feature and for which nothing is named is kept as concluded too, and the answer says how many. The answer is the suggestion's
 `id`, `status` and `url`. Errors: `not_found`, `forbidden`, `invalid_input`, `anchor_not_found`, `anchor_ambiguous`,
 `source_refused`, `secret_found`, `too_large`, `rate_limited`, `request_id_reused`.
 
@@ -3067,6 +3068,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   cases nothing answers. `read_spec_document` answers `cases` and `list_spec_documents` `depth`: how complete a page is. All of it only with the
   switch `specs.full_depth`. So that all tools of the chat still fit in their room, some thirty descriptions say the same in fewer words, and
   `tools/list` leaves out the largest length of a text from 40,000 characters on, and in a turn's list also of a name that is copied from an answer.
+- **2026-12 (DPH-4, #2239):** with the switch `specs.full_depth`, `propose_document` names in its text the requirements of the page that have fewer
+  than eight criteria, and `suggest_spec_change` a requirement that it adds with fewer: with the names of the project's cases to take them through,
+  and how to hand them in again. It is no refusal, and a requirement is named once. A rule of one line beside such requirements is named too. A
+  page whose rules are one line each keeps its form, and nothing is said of it (`specs/agent-chat/page-depth.ts`).
 - **2026-12 (#2261):** a long page can be handed in piece by piece: `propose_document` takes `outline` (the titles of all requirements or
   parts that the page will have) and `goesOn` (this text is the next piece of the page that was proposed under the same type and title), and
   `suggest_spec_change` takes `outline`. Some descriptions of `propose_document` are shorter; they say the same.

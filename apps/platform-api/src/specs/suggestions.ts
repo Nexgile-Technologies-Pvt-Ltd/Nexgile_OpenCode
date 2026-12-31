@@ -517,7 +517,7 @@ type WrittenMarks = { anchor: SpecAnchor; s: SuggestionInDoc; sources: PlacedSou
 
 /** TRC-1: where a new suggestion's sources stand, read in the change that writes its marks. RUL-1: and the check of its text. */
 function placeNew(sources: SuggestedSources | undefined, doc: Parameters<CollabDocAdapter['read']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind, id: string, check?: AcceptedTextCheck): PlacedSource[] {
-  const named = sources !== undefined && sources.items.length > 0
+  const named = sources !== undefined && (sources.items.length > 0 || sources.unnamed !== undefined)
   if (!named && !check) return []
   let text = ''
   try {

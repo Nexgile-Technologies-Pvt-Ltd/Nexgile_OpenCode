@@ -276,6 +276,16 @@ describe('sentences and their sources', () => {
     expect(only.verdict).toBe('not_said')
   })
 
+  test('DPH-4: what the page marks as concluded is unsupported all the same, and is no guess that reads like a fact', async () => {
+    const markdown = '## Requirements\n### REQ-A-001: Pay\n#### Acceptance Criteria\n1. THE shop SHALL send a receipt by post.\n2. THE shop SHALL send a receipt by fax.\n3. THE shop SHALL take payments online.\n'
+    const concluded = { id: 'p', name: 'Paying', kind: 'feature', markdown, sources: [{ place: 'AC-A-001.1', kind: 'conclusion', words: 'The agent named no source for it.' }] }
+    const judge = madeUp({ sentences: (q) => ({ sentences: numbered(q).map(({ n, text }) => (text.includes('online') ? { n, verdict: 'follows', source: 'M1', words: 'A customer pays online' } : { n, verdict: 'not_said', words: text })) }) })
+    const { unsupported, guessedAsFact } = (await countRuns([run({ pages: [concluded], material: MATERIAL })], { judge })).numbers
+    expect(unsupported).toMatchObject({ n: 2, of: 3 })
+    expect(guessedAsFact).toMatchObject({ n: 1, of: 3, target: null })
+    expect(guessedAsFact.evidence.filter((e) => e.counts).map((e) => e.words)).toEqual(['THE shop SHALL send a receipt by fax.'])
+  })
+
   test('an export that kept no material judges no sentence, and says why', async () => {
     const { unsupported } = (await countRuns([run({ material: [] })], { judge: madeUp({}) })).numbers
     expect(unsupported.value).toBeNull()
