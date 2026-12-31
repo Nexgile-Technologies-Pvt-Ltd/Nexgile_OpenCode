@@ -167,8 +167,8 @@ export function doorOf(server: McpMemoryServer, join: WholeJoin, clock: Pick<Clo
     const [, owner, key] = ENTRY.exec(id)!
     return valuesOf(area, owner, { memory: key!.split('/')[0]!, name: nameOf(key!), ...(there !== null && { id: there }) })
   }
-  /** Takes these away. A tool that says no has done it all the same when the list does not show it any more. */
-  async function take(area: string, id: string, theres: readonly (string | number | null)[], signal: AbortSignal): Promise<void> {
+  /** Takes these away, and not the one of `mine`. A tool that says no has done it all the same when the list does not show it any more. */
+  async function take(area: string, id: string, theres: readonly (string | number | null)[], signal: AbortSignal, mine?: number): Promise<void> {
     for (const there of new Set(theres)) {
       try {
         await server.call(join.delete, valuesFor(area, id, there), signal)
@@ -177,7 +177,7 @@ export function doorOf(server: McpMemoryServer, join: WholeJoin, clock: Pick<Clo
         const left = (await ofOwner(area, ENTRY.exec(id)![1]!, signal)).filter((one) => one.id === id)
         if (left.some((one) => one.there === there)) throw error
         // somebody has put another one in its place
-        for (const one of left) if (!theres.includes(one.there)) await server.call(join.delete, valuesFor(area, id, one.there), signal)
+        for (const one of left) if (!theres.includes(one.there) && one.stamp !== mine) await server.call(join.delete, valuesFor(area, id, one.there), signal)
       }
     }
     server.dropIds(`${area} ${id}`)
@@ -212,20 +212,25 @@ export function doorOf(server: McpMemoryServer, join: WholeJoin, clock: Pick<Clo
     server.keepNew(`${area} ${idOf(owner, key)}`, stamp)
     return stamp
   }
-  /** Gives an entry that is there another text. */
-  async function change(area: string, those: Shown[], text: string, until: string, signal: AbortSignal): Promise<void> {
+  /** Gives an entry that is there another text. False: somebody has deleted it a moment ago. */
+  async function change(area: string, those: Shown[], text: string, until: string, signal: AbortSignal): Promise<boolean> {
     const { id, key, owner } = those[0]!
     const [{ there }, ...others] = those as [Shown, ...Shown[]]
+    const stamp = now()
     if (join.change) {
-      const stamp = now()
-      await given(area, owner, server.call(join.change, { ...valuesFor(area, id, there), text: marked(area, { key, owner, text }, stamp), until }, signal), signal)
+      const work = server.call(join.change, { ...valuesFor(area, id, there), text: marked(area, { key, owner, text }, stamp), until }, signal)
+      const isGone = await work.then(() => false, async (error: unknown) => error instanceof ToolError && !(await ofOwner(area, owner, signal)).some((one) => one.id === id))
+      if (isGone) return false
+      await given(area, owner, work, signal)
       if (others.length > 0) await take(area, id, others.map((one) => one.there), signal)
-      return server.keepNew(`${area} ${id}`, stamp)
+      server.keepNew(`${area} ${id}`, stamp)
+      return true
     }
-    const stamp = await write(area, { key, owner, memory: key.split('/')[0]!, text, at: new Date(now()).toISOString(), until }, signal)
+    const written = await write(area, { key, owner, memory: key.split('/')[0]!, text, at: new Date(stamp).toISOString(), until }, signal)
     // one with the same name of ours takes the place of the one before, or the trial has not let it pass
-    if (byId) await take(area, id, those.map((one) => one.there), signal)
-    server.keepNew(`${area} ${id}`, stamp)
+    if (byId) await take(area, id, those.map((one) => one.there), signal, written)
+    server.keepNew(`${area} ${id}`, written)
+    return true
   }
 
   async function read(area: string, id: string, signal: AbortSignal): Promise<Shown | null> {
@@ -260,8 +265,7 @@ export function doorOf(server: McpMemoryServer, join: WholeJoin, clock: Pick<Clo
     if (call === 'write') {
       const entry = body as unknown as NewMemory
       const there = mayBeThere ? await theOnes(area, idOf(entry.owner, entry.key), signal) : []
-      if (there.length > 0) await change(area, there, entry.text, entry.until, signal)
-      else await write(area, entry, signal)
+      if (there.length === 0 || !(await change(area, there, entry.text, entry.until, signal))) await write(area, entry, signal)
       return answer(200, { id: idOf(entry.owner, entry.key) })
     }
     if (call === 'find') return join.find && owner !== undefined ? find(area, { ...(body as { question: string; most: number }), owner, ...(memory !== undefined && { memory }) }, signal) : answer(501)
@@ -297,11 +301,11 @@ export function doorOf(server: McpMemoryServer, join: WholeJoin, clock: Pick<Clo
       await take(area, id!, theres, signal)
       return answer(200)
     }
+    // whoever changes an entry looks anew: one that somebody has deleted there a moment ago does not come back
+    server.touch(`${area} ${id}`)
     const there = await theOnes(area, id!, signal)
-    if (there.length === 0) return NOT_THERE
     const { text, until } = body as { text: string; until: string }
-    await change(area, there, text, until, signal)
-    return answer(200)
+    return there.length > 0 && (await change(area, there, text, until, signal)) ? answer(200) : NOT_THERE
   }
 }
 
@@ -334,7 +338,7 @@ const NEXT = [/(^|\.)next(_?-?(cursor|page|page_?token|token|key|offset))?$/i, /
 /** Where the answer says how the list goes on, by its usual names, and not in one of the entries. Null: nowhere, as on many a last page. */
 export function nextPlaceIn(got: unknown, entries: string): string | null {
   if (entries === '') return null
-  const places = [...leaves(got)].filter(({ value }) => value !== '').map(({ path }) => path.join('.')).filter((place) => !place.startsWith(`${entries}.`))
+  const places = [...leaves(got)].map(({ path }) => path.join('.')).filter((place) => !place.startsWith(`${entries}.`))
   return NEXT.flatMap((form) => places.find((place) => form.test(place)) ?? [])[0] ?? null
 }
 /** An answer as one text. */

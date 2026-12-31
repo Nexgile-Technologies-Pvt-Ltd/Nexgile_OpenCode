@@ -173,7 +173,8 @@ export class McpMemoryServer {
     all.catch(() => this.lists.get(scope) === one && this.lists.delete(scope))
     return all
   }
-  private touch(entry: string): void {
+  /** From now on no list from before says anything about this entry. */
+  touch(entry: string): void {
     if (this.touched.size >= MOST_KNOWN) {
       this.touched.clear()
       this.lists.clear()

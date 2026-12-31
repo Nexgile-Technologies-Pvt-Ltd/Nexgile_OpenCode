@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { buildCli, type TestCli } from './cli.ts'
-import { type Change, changed, EXAMPLE_IN_PYTHON, EXAMPLE_IN_TYPESCRIPT, MEMORY_KEY, MISTAKES, type OwnMemory, startMemory } from './memory-double.ts'
+import { type Change, changed, EXAMPLE_IN_PYTHON, EXAMPLE_IN_TYPESCRIPT, MEMORY_KEY, type OwnMemory, startMemory } from '../../../../../infra/dev/own-memory-example.ts'
+import { MISTAKES } from './memory-double.ts'
 
 // a service that does not show what it should is asked for ten seconds, and a machine can be busy
 setDefaultTimeout(90_000)

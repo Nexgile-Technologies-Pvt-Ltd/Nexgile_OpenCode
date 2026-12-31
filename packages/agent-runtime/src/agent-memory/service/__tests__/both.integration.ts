@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { EXAMPLE_IN_PYTHON, EXAMPLE_IN_TYPESCRIPT, MEMORY_KEY, startMemory } from '../../../../../adk/src/cli/__tests__/memory-double.ts'
+import { EXAMPLE_IN_PYTHON, EXAMPLE_IN_TYPESCRIPT, MEMORY_KEY, startMemory } from '../../../../../../infra/dev/own-memory-example.ts'
 import type { RunScope } from '../../../contracts/index.ts'
 import { type RecordWorld, recordWorld } from '../../../record/__tests__/db.ts'
 import { madeUpOwnMemory, type MadeUpCloudMemory } from '../../../testing/index.ts'

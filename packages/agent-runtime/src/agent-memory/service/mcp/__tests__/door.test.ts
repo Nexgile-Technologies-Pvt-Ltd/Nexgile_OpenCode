@@ -85,6 +85,9 @@ describe('a list that has more than it shows', () => {
       ['beside the mark of this page', (next, now) => ({ cursor: now, ...(next !== null && { nextCursor: next }) })],
     ]
     for (const [what, named] of NAMES) expect([what, (await pages(named).all()).length]).toEqual([what, 3])
+    // an empty one is the end, and the mark of this page is not taken for it
+    const marked = pages((next, now) => ({ cursor: now, nextCursor: next ?? '' }))
+    expect([(await marked.all()).length, marked.server.turns.length]).toEqual([3, 3])
     // what an entry says about its own next one is not it
     const chained = doorWith({ list: ({ cursor }) => { if (cursor !== undefined) throw new ToolError('list', 'No such page.'); return { items: [{ ...entry(1), next: 't-2' }, { ...entry(2), next: 't-3' }] } } }, listing({ cursor: '{next}' }))
     expect(await chained.all()).toHaveLength(2)
@@ -140,6 +143,31 @@ describe('a tool that says no to a deletion', () => {
   test('nothing of another person is looked at for it', async () => {
     const door = refuses(remove, [entry(1), entry(1, { owner: OTHER, id: 't-7' })])
     expect([(await door.ask('delete', { id: idOf(1) })).status, door.kept.map(({ id }) => id)]).toEqual([200, ['t-7']])
+  })
+})
+
+describe('an entry that somebody deletes there while it is changed here', () => {
+  const CHANGE: WholeJoin = { ...JOIN, change: tool('update', { id: '{id}', text: '{text}' }) }
+  const NEW = { text: 'Another text.', until: '2027-04-01T00:00:00.000Z' }
+  test('before the tool is asked: the list of a moment ago is not believed', async () => {
+    const kept = [entry(1)]
+    const door = doorWith({ list: () => ({ items: kept }), update: () => ({}) }, CHANGE)
+    expect(await door.read(1)).toBe('Text 1.')
+    kept.pop()
+    expect([(await door.ask('change', { id: idOf(1) }, NEW)).status, door.server.turns]).toEqual([404, ['list', 'list']])
+  })
+  test('in the moment in which it is asked: it is gone, and nothing is written there to find out why the tool says no', async () => {
+    const door = doorWith({ list: (_, turn) => ({ items: turn === 1 ? [entry(1)] : [] }), update: () => { throw new ToolError('update', 'There is no t-1.') } }, CHANGE)
+    expect([(await door.ask('change', { id: idOf(1) }, NEW)).status, door.server.turns]).toEqual([404, ['list', 'update', 'list']])
+  })
+  test('without a tool that changes: the new text stands there, and is not taken for the one of somebody else', async () => {
+    const kept: Kept[] = [entry(1)]
+    const door = doorWith({
+      list: () => ({ items: kept }),
+      add: ({ text }) => void kept.splice(0, 1, { id: 't-5', text }),
+      delete: ({ id }) => { if (id === 't-1') throw new ToolError('delete', 'There is no t-1.'); kept.pop() },
+    })
+    expect([(await door.ask('change', { id: idOf(1) }, NEW)).status, kept.map(({ id }) => id)]).toEqual([200, ['t-5']])
   })
 })
 
