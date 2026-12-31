@@ -68,6 +68,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `flags.me` (GET /api/v1/me/flags) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `flags.org` (GET /api/v1/orgs/:orgId/flags) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `git.callback` (GET /api/v1/git/github/callback) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.commits.list` (GET /api/v1/orgs/:orgId/git/commits) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-6 |
 | `git.connections.create` (POST /api/v1/orgs/:orgId/git/connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.connections.repositories.add` (POST /api/v1/orgs/:orgId/git/connections/:installationId/repositories) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.connections.repositories.remove` (DELETE /api/v1/orgs/:orgId/git/connections/:installationId/repositories/:repositoryId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |

@@ -65,6 +65,8 @@ export interface PersonGitSession {
   hasHooks: boolean;
   /** For whom it works now; asked again at each use, since somebody else may write into a running turn. */
   person: () => GitTurnPerson;
+  /** The folders that it works in, and the chat that people see: of a helper of an agent, the one that it helps. */
+  place: () => { folders: string[]; chat: { id: string; title?: string } };
 }
 
 export interface PersonGitHost {

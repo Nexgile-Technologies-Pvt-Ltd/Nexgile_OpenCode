@@ -27,11 +27,13 @@ import { OTHER_COMMANDS, SESSION_GIT_FILES, sessionGitEnv, sessionGitName, shell
 import type { GitHubHost } from '../github/host.ts'
 import { startCredentialSocket, type CredentialAnswer, type CredentialSocket, type CredentialSocketOptions } from '../github/credential-socket.ts'
 import { tokenForRepository, type GitHubTokenBroker } from '../github/token-broker.ts'
+import type { RunnerEventEntry } from '../events-outbox.ts'
 import { logEvent } from '../log.ts'
 import { addressAsked, addressesOf, nameOf, remotesOf, repositoryAt, repositoryOfOurs, serverAt, webOf } from './addresses.ts'
 import { commandFile, globalFile, namesFiles, type ServerNames } from './config.ts'
 import { PersonGitRefusal, PLATFORM_AWAY, type PersonGitConnection } from './connection.ts'
 import { decide, refusalWords, shown, type Acting } from './decide.ts'
+import { createCommitBook, type HeldName } from './commits.ts'
 import { branchOf, startGitHubApiSocket, type GitHubApiSocket, type PullToOpen } from './github-api.ts'
 
 /** What a turn started may still push this long after it. */
@@ -67,6 +69,9 @@ export interface PersonGitOptions {
   brokers: Record<'full' | 'talk' | 'read', GitHubTokenBroker>
   /** The hooks that read `nexgile.coAuthor` and `nexgile.noCommit`, for sessions without hooks of their own. */
   hooksDir: () => string
+  /** Where it keeps which commits are not told yet, and where they are told (commits.ts). */
+  configDir: string
+  emit: (events: RunnerEventEntry[]) => void
   now?: () => number
   lookMs?: number
 }
@@ -101,8 +106,7 @@ interface Place {
   usedAt: number
 }
 
-interface Turn {
-  person: () => GitTurnPerson
+interface Turn extends Pick<PersonGitSession, 'person' | 'place'> {
   /** When the turn ended; null while it runs. */
   endedAt: number | null
   /** What held at each Git server, as its commands had it last. */
@@ -134,6 +138,17 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   let looking: ReturnType<typeof setInterval> | undefined
   /** What the organisation chose, as last heard. */
   let choice: Pick<RunnerPersonGit, 'identity' | 'required'> = { identity: 'bot', required: false }
+  let servers: readonly RunnerPersonGitServer[] = []
+  const commits = createCommitBook({
+    configDir: options.configDir,
+    emit: options.emit,
+    now,
+    graceMs: GRACE_MS,
+    repositoryAt(address) {
+      const at = repositoryAt(servers, address, host)
+      return at && { id: at.repository.id, server: nameOf(at.server) }
+    },
+  })
 
   /** What still happens there. */
   const used = (id: string): void => void places.get(id)?.then((place) => (place.usedAt = now()), () => undefined)
@@ -141,7 +156,10 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   const answerFor = async (who: Who): Promise<RunnerPersonGit | null> => {
     if (!options.isOn()) return null
     const answer = await connection.of(personIdOf(who))
-    if (answer) choice = { identity: answer.identity, required: answer.required }
+    if (answer) {
+      choice = { identity: answer.identity, required: answer.required }
+      servers = answer.servers
+    }
     return answer
   }
   const isActive = (): boolean => options.isOn() && choice.identity !== 'bot'
@@ -172,12 +190,14 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     }
   }
 
-  function writeNames(place: Pick<Place, 'folder' | 'hasHooks'>, answer: RunnerPersonGit | null, who: Who): ActingAt[] {
+  function writeNames(place: Pick<Place, 'id' | 'folder' | 'hasHooks'>, answer: RunnerPersonGit | null, who: Who): ActingAt[] {
     const at: ActingAt[] = []
+    const held: HeldName[] = []
     const names = (answer?.servers ?? []).map((server): ServerNames => {
       const acting = decide(answer!, server, who)
       at.push(shown(acting, server))
-      const person = acting.as === 'person' ? acting.person : acting.as === 'nobody' ? acting.person : null
+      const person = acting.as === 'bot' ? null : acting.person
+      held.push({ server: nameOf(server), personId: personIdOf(who), email: (acting.as === 'bot' ? acting.beside : person)?.email ?? null, why: acting.as === 'bot' ? acting.why : null })
       return {
         remotes: remotesOf(server, host),
         person,
@@ -191,6 +211,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     write(place, namesFiles(names, answer?.pushBase ?? '', options.helper, place.folder))
     const asksHooks = !place.hasHooks && names.some((n) => n.beside || n.noCommit)
     write(place, new Map([['command', commandFile(place.folder, asksHooks ? options.hooksDir() : null)]]))
+    commits.names(place.id, held)
     return at
   }
 
@@ -217,6 +238,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
         if (!answer) return null
         const address = addressAsked(protocol, gitHost, path ?? '')
         const ours = repositoryOfOurs(answer.pushBase, address)
+        if (ours?.for !== 'read' && isActive()) commits.pushed()
         if (ours?.for === 'read') {
           // whoever works: a fetch that began before our bot's turn ends well
           return connection.read(ours.id).then((access) => ({ username: access.username, password: access.token }), (error) => refused(error instanceof PersonGitRefusal ? error.message : PLATFORM_AWAY))
@@ -392,7 +414,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     writeFileSync(join(gh, 'config.yml'), `version: "1"\nhttp_unix_socket: ${join(folder, SESSION_GIT_FILES.gitHub)}\n`, { mode: 0o600 })
     writeFileSync(join(folder, SESSION_GIT_FILES.global), globalFile(options.homeDir, folder), { mode: 0o600 })
     const start = who()
-    writeNames({ folder, hasHooks }, await answerFor(start), start)
+    writeNames({ id, folder, hasHooks }, await answerFor(start), start)
     const gitHub = gitHubApiOf(id, folder, who)
     // last: a sandbox takes the folder once this is in it
     const credentials = await startCredentialSocket({ path: join(folder, SESSION_GIT_FILES.credentials), broker: brokers.full, host, allowHttp: options.allowHttp, ...(options.hostTokens ? { hostTokens: options.hostTokens } : {}), person: credentialsOf(id, who) })
@@ -443,7 +465,10 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     if (isActive() && !places.has(OTHER_COMMANDS)) {
       await ensure(OTHER_COMMANDS, others, true)
       await options.onFirst()
+      // what was committed before the runner started anew
+      void commits.look()
     } else if (isNew) await Promise.all([...places.keys()].map(refresh))
+    if (isNew && !isActive()) commits.clear()
   }
 
   // what an earlier run of the runner left
@@ -453,10 +478,11 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   return {
     follow: () => follow({ kind: 'nobody' }).catch(() => undefined),
     async turnBegins(session: PersonGitSession) {
-      turns.set(session.id, { person: session.person, endedAt: null, at: [] })
+      turns.set(session.id, { person: session.person, place: session.place, endedAt: null, at: [] })
       try {
         await follow(session.person())
         if (!isActive()) return []
+        commits.turnBegins(session.id, session.place())
         const place = await ensure(session.id, () => whoOf(session.id), session.hasHooks)
         place.hasHooks = session.hasHooks
         return await refresh(session.id)
@@ -470,11 +496,14 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     },
     turnEnded(sessionId) {
       const turn = turns.get(sessionId)
-      if (turn) turn.endedAt = now()
+      if (!turn) return
+      turn.endedAt = now()
+      if (isActive()) commits.turnEnded(sessionId, turn.place())
     },
     forget(sessionId) {
       turns.delete(sessionId)
       shells.delete(sessionId)
+      commits.forget(sessionId)
       for (const [key, { ask }] of [...waiting]) if (ask.sessionId === sessionId) waiting.delete(key)
       void drop(sessionId)
       void drop(shellOf(sessionId))
@@ -522,6 +551,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     },
     stop() {
       clearInterval(looking)
+      commits.stop()
       for (const id of [...places.keys()]) void drop(id)
     },
   }

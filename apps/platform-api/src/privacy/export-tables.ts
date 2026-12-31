@@ -344,6 +344,13 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from workspace_events where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  agent_commits: {
+    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'committed_at', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_agent_commits')<Row>`
+      select id, org_id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, why, committed_at, created_at
+      from agent_commits where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
   runner_events: {
     columns: ['id', 'org_id', 'workspace_id', 'runner_instance_id', 'type', 'at', 'received_at', 'payload', 'user_id'],
     page: (tx, after, limit) => tx.named('privacy.export_t_runner_events')<Row>`
@@ -639,6 +646,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     user_git_identities: ['user_id', 'provider', 'host_user_id', 'login', 'display_name', 'commit_email', 'linked_at', 'updated_at'],
     // git-accounts.json (PRQ-6), only when they linked one for commits in their name
     person_git_accounts: ['org_id', 'user_id', 'provider', 'base_url', 'host_user_id', 'login', 'display_name', 'commit_email', 'state', 'linked_at', 'updated_at'],
+    // git-commits.json (PRQ-6), only when their name stands on one that is still listed
+    agent_commits: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'committed_at', 'created_at'],
     user_sessions: [
       'id',
       'user_id',

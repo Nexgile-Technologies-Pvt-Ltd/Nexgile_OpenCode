@@ -2359,6 +2359,9 @@ The base tables:
 - `0653_chat_model_word.sql` (TIM-2, [models for hard and for simple work](organisation-ai.md#models-for-hard-and-for-simple-work)) adds
   `spec_agent_chats.model_word`, Recommended, Strong or Quick in place of a named model, and how an answer came to its model at
   `spec_agent_chat_messages.answer_model` and `agent_jobs.answer_model` (names of models only). Expand only: columns that may be empty.
+- `0654_agent_commits.sql` (PRQ-6, [person-git-tokens.md](../security/person-git-tokens.md#the-last-commits-with-the-name-on-each)) adds `agent_commits` on the tenant convention: the last
+  commits of an organisation's agents with whose name stands on each, for Settings, Git. A row goes with its workspace, its repository and its organisation, and after 90 days. A person
+  reads their own rows also outside of an organisation's transaction, for the export of their data. Expand only: a new table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

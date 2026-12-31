@@ -627,7 +627,7 @@ const specsConnection = platformApi && session
   : null
 // PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
 const personGit = platformApi && session && github && !building
-  ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token })
+  ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() } })
   : null
 // WIS-3: the wikis of the workspace's repositories, for the start of a chat and for the agent's tool; a turn waits for this one too
 const repositoryWiki = platformApi && session

@@ -50,6 +50,7 @@ describe('bun run db:migrate', () => {
     expect(tables.map((r: { tablename: string }) => r.tablename)).toEqual([
       'abuse_signals',
       'activity_events',
+      'agent_commits',
       'agent_jobs',
       'ai_target_cases',
       'ai_test_results',

@@ -475,6 +475,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['git.settings.*', 'BRN-4'],
   ['git.settings.remind', 'PRQ-6'],
   ['git.signIns.*', 'PRQ-6'],
+  ['git.commits.*', 'PRQ-6'],
   ['git.peopleCallback', 'PRQ-6'],
   ['webhooks.jira', 'JSY-2'],
   ['webhooks.azure_boards', 'JSY-4'],

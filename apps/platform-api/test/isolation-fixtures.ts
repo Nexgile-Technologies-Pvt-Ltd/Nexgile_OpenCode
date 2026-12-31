@@ -6128,6 +6128,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), accountId } }, ids: [accountId], expect: 404, mixed: { params: { orgId: B(ctx), accountId } } }
     },
   },
+  'git.commits.list': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const [id, sha, title] = [Bun.randomUUIDv7(), createHash('sha1').update(ws.id).digest('hex'), `A secret chat ${++n}`]
+      await ctx.world.t.admin`
+        insert into agent_commits (org_id, id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, committed_at, created_at)
+        values (${A(ctx)}, ${id}, ${ws.id}, ${ws.repoId}, ${sha}, 'a-chat', ${title}, 'person', ${ctx.members.A.owner.userId}, now(), now())`
+      return { input: { params: { orgId: A(ctx) } }, ids: [id, sha, title, ws.name] }
+    },
+  },
   'git.signIns.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aGitSignIn(ctx)] }) },
   'git.signIns.save': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { baseUrl: 'https://gitlab.com', clientId: 'an-application', clientSecret: 'not-a-secret' } }, ids: [await aGitSignIn(ctx)] }) },
   'git.signIns.remove': {

@@ -205,7 +205,8 @@ Every member sees the Git accounts the organisation's workspaces use, with their
 - A **suspended** installation shows a link to its settings on GitHub, where an owner of that account can unsuspend it.
 - **Whose name stands on a commit and a pull request?** (where it is turned on): our bot, our bot with the person beside it, or the person. Each person links their
   account under **Account**, **Git accounts**. At a server that is not GitHub, people can do that once an Owner or Admin entered an application under **Sign-in at your
-  other Git servers**. [What is kept of a person, and how it ends](../security/person-git-tokens.md).
+  other Git servers**. **The last commits of your agents** below it shows the name that each one got, and why our bot's stands there.
+  [What is kept of a person, and how it ends](../security/person-git-tokens.md).
 
 ## Secrets
 

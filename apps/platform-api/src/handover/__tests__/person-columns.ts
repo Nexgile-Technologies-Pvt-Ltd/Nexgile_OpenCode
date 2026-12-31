@@ -12,6 +12,7 @@ const RUNNING = 'Work of the moment, which ends by itself.'
 
 export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   [MADE]: [
+    'agent_commits.user_id',
     'ai_test_results.created_by',
     'ai_test_set_versions.imported_by',
     'api_tokens.revoked_by',

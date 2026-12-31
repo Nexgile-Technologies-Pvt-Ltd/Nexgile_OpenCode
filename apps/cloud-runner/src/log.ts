@@ -79,6 +79,7 @@ export type RunnerLogEvent =
   | 'git.host_tokens'
   // PRQ-6: what sessions do in a person's name
   | 'git.api_request'
+  | 'git.commits'
   | 'git.person_account'
   | 'git.person_folder'
   | 'git.person_pull'

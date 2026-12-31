@@ -25,6 +25,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { orgGitSettings, putCommitChoice, putOrgGitSettings } from './git-settings.ts'
 import { gitIdentitiesOf, startLink, unlinkGitHub } from './github/identity-link.ts'
 import { askTheOthers, gitOrganisationsOf, isMember, peopleLinked } from './person/places.ts'
+import { forgetCommits } from './person/commits.ts'
 import { commitChoice, PERSON_COMMITS_FLAG, type CommitChoice } from './person/service.ts'
 import { metaOf } from './person/sign-in-handlers.ts'
 
@@ -155,6 +156,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
             // what is not needed any more goes in the same moment: the accounts with our bot, the access with names only
             const taken = choice.identity === was.identity || choice.identity === 'person' ? []
               : choice.identity === 'bot' ? await people.take(tx, null, {}, 'setting', { type: 'user', id: userId }, metaOf(ctx)) : await people.forgetAccess(tx)
+            if (choice.identity === 'bot' && was.identity !== 'bot') await forgetCommits(tx)
             if (reads?.changed || isAnother) {
               await deps.auditSink.record(
                 {
