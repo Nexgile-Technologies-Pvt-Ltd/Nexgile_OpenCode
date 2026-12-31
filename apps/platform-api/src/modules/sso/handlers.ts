@@ -27,6 +27,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { newDomainToken, normaliseDomain } from './domains.ts'
 import { checkDomain, decryptDomainToken, domainJson, encryptDomainToken, requireSsoFeature } from './service.ts'
+import { tellPeopleOfTheDomains } from './providers-store.ts'
 import { deleteDomain, domainCounts, getDomain, insertDomain, listDomains, lockOrgDomains, markVerified, recordFound, type DomainRow } from './store.ts'
 
 type Routes = typeof ROUTES
@@ -176,6 +177,8 @@ export function ssoHandlers(deps: AppDeps): {
               const verified = await markVerified(tx, current.id, at)
               if (!verified) throw notFound()
               await audit(ctx, tx, 'sso.domain.verified', verified, { domain: verified.domain, previous_state: current.state })
+              // where the company's own sign-in is a must, it is one for the people of this domain from now on
+              await tellPeopleOfTheDomains(tx)
               return verified
             },
             { name: 'sso.domains.verify_write' },

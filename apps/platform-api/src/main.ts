@@ -580,6 +580,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // CTL-4: read before the first request is answered; without a database each question reads its list itself
   await deps.addressLists.start()
   deps.lifecycle.onShutdown('address_lists', () => deps.addressLists.stop())
+  deps.lifecycle.onShutdown('sso.open_streams', () => deps.openStreams.stop())
   deps.lifecycle.onShutdown('orgs.member_days', () => deps.memberDays.settled())
   deps.lifecycle.onShutdown('relay.waiting', () => deps.relays.close())
   deps.lifecycle.onShutdown('cowork_threads.followers', () => deps.threadFollowers.close())
