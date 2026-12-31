@@ -105,7 +105,8 @@ test('programs that fall fifty times make each of 180 calls: none is lost, and n
 }, 480_000)
 
 test('the database is away for 30 seconds in the middle: the same holds', async () => {
-  for (const table of ['schedule_calls', 'schedule_starts']) await t.owner.unsafe(`delete from ${table}`)
+  // the times of the test before come once more, and one that has started already starts nothing
+  for (const table of ['schedule_calls', 'schedule_starts', 'trigger_events']) await t.owner.unsafe(`delete from ${table}`)
   await t.owner`update cases set key = key || ' before'`
   stock.asked.length = 0
   const falling = new FallingPrograms(() => t, () => text)
