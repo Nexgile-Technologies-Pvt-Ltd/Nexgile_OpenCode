@@ -17,6 +17,7 @@ const WRITTEN_IN = {
   'event_address.secret_made': 'packages/agent-runtime/src/event-addresses/desk.ts', 'event_address.old_secret_ended': 'packages/agent-runtime/src/event-addresses/desk.ts',
   'memory.service_key_stored': 'packages/agent-runtime/src/agent-memory/service/keys.ts', 'memory.service_key_removed': 'packages/agent-runtime/src/agent-memory/service/keys.ts',
   'webhook.secret_renewed': 'packages/agent-runtime/src/programs/desk.ts', 'alert.secret_stored': 'apps/agent-runtime/src/saved-alerts.ts', 'alert.secrets_removed': 'apps/agent-runtime/src/area-settings/alerts.ts',
+  'request.received': 'packages/agent-runtime/src/person-requests/desk.ts', 'request.answered': 'packages/agent-runtime/src/person-requests/desk.ts',
 }
 
 test('every event that proves a rule of a set for a law is one that a run or an area really writes', async () => {
