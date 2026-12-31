@@ -1,5 +1,5 @@
 {
-  "status": "Partly approved (DSK-14 #441 on 2026-12-03, OPS-14 #475 on 2026-12-09): the owner approved bun, elkjs, filter-iterator, deep-freeze, identity-function and libheif-js (as its own file, never bundled), had curry replaced by the repository's own MIT version (packages/curry, root overrides), and approved the libvips and duck rows. Only the Claude Agent SDK and Copilot CLI rows wait, for counsel (#580).",
+  "status": "Partly approved (DSK-14 #441 on 2026-12-03, OPS-14 #475 on 2026-12-09): the owner approved bun, elkjs, filter-iterator, deep-freeze, identity-function and libheif-js (as its own file, never bundled), had curry replaced by the repository's own MIT version (packages/curry, root overrides), and approved the libvips and duck rows. The Claude Agent SDK and Copilot CLI rows wait for counsel (#580), and the row of sharp for Windows for the owner (#2294).",
   "description": "Licences allowed in what Nexgile ships. A licence in \"deny\" fails the build; one that is in neither list is unknown and fails too. A package may ship anyway only with an exception that names it, the exact licence value it declares and a reason; release builds (scripts/build.ts --release) also need the owner's approval in \"approvedBy\" (who, and a link to the comment). How to add one: docs/release.md, \"Licences and notices\".",
   "allow": [
     "0BSD",
@@ -88,6 +88,12 @@
       "licence": "LGPL-3.0-or-later",
       "reason": "libvips, the image library sharp loads as its own shared library (a separate file under node_modules/@img, unmodified, replaceable), in the desktop app and the cloud images through server-core's image handling (OPS-14); its licence and notices ship in the list and its source is public (github.com/libvips/libvips). Approved by the owner on #475 on 2026-12-09 as a separate, unmodified, replaceable shared library.",
       "approvedBy": "Aryan (owner), delegated to dev209 on #475: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/475#issuecomment-7568634241"
+    },
+    {
+      "package": "@img/sharp-win32-*",
+      "licence": "Apache-2.0 AND LGPL-3.0-or-later",
+      "reason": "The same libvips as in the row above. For Windows sharp puts it into its own package, as files of its own beside its code (lib/libvips-42.dll and lib/libvips-cpp-*.dll, unmodified, replaceable), so the package names both licences. In the program for the terminal on Windows it lies in lib/node_modules/@img (CLI-1, #2370). Waits for the owner's word, as the approval of the row above names the packages of the other systems only.",
+      "approvedBy": ""
     },
     {
       "package": "@github/copilot",

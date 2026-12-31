@@ -138,8 +138,9 @@ async function buildShared(lib: string): Promise<void> {
 }
 
 /** Each licence text of what is in the file, with the runtime and the programs. */
-async function licences(lib: string): Promise<void> {
-  await run([process.execPath, 'scripts/licenses/collect.ts', '--entry', 'apps/terminal', '--check', '--out', join(lib, 'licenses')])
+async function licences(lib: string, isRelease: boolean): Promise<void> {
+  // A release also wants the owner's word on each exception, as the one of the app does
+  await run([process.execPath, 'scripts/licenses/collect.ts', '--entry', 'apps/terminal', '--check', ...(isRelease ? ['--require-approved'] : []), '--out', join(lib, 'licenses')])
 }
 
 /** The programs and libraries of one system. */
@@ -195,7 +196,7 @@ export async function build(systems: readonly System[], { isPacked = true, isRel
   if (isRelease || process.env.NXGRAPH_VERSION) await takeNewestCodeGraph({ required: isRelease })
   try {
     await buildShared(shared)
-    await licences(shared)
+    await licences(shared, isRelease)
     for (const system of systems) {
       console.log(`nexgile ${version} for ${system}`)
       const folder = join(OUT, system, 'nexgile')
