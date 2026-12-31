@@ -225,7 +225,6 @@ function AddLine({ list, draft, busy, onDraft, locale }: { list: TakenList; draf
           value={typed}
           disabled={busy}
           onChange={(e) => onDraft((d) => ({ ...d, typing: { ...d.typing, [list.id]: e.target.value } }))}
-          enterKeyHint="done"
           // Enter adds the line, and does not send the card
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
