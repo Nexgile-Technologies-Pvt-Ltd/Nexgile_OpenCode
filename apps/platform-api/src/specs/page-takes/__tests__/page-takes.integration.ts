@@ -710,6 +710,8 @@ describe('a change of a page that exists', () => {
     expect(await suggestions(basket)).toEqual([])
     const start = w.clock.now
     try {
+      w.clock.now = start + 23 * 3_600_000
+      expect((await list(answer))[0]).toEqual(['basket', 'waits', true, 'edited'])
       w.clock.now = start + 25 * 3_600_000
       expect((await list(answer))[0]).toEqual(['basket', 'waits', true, null])
     } finally {

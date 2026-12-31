@@ -105,7 +105,7 @@ export function PageReader(props: ReaderProps) {
           </ShellLink>
           <SaidLine said={props.pages.said} place={place} />
           <SentLine said={props.sending.said} />
-          {page ? <OnePage key={pageKey(page)} {...props} page={page} /> : <p className="text-label-sm" data-take-over-missing="">{t('sent' in props.of ? 'specs.takeOver.send.notHere' : 'specs.takeOver.missing')}</p>}
+          {page ? <OnePage key={pageKey(page)} {...props} page={page} /> : <p className="text-label-sm" data-take-over-missing="">{'sent' in props.of ? t('specs.takeOver.send.notHere') : t('specs.takeOver.missing')}</p>}
         </div>
       </div>
     </div>
