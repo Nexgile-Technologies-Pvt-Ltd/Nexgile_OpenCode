@@ -1,5 +1,5 @@
 /**
- * Schedules that call a web address by themselves (STP-6, #2174) in the running w.program, over HTTP: made and changed on a page or by a w.program, called by the
+ * Schedules that call a web address by themselves (STP-6, #2174) in the running program, over HTTP: made and changed on a page or by a program, called by the
  * clock and by hand, and what everybody sees of it. The played days and the rules of the gateway are tested in packages/agent-runtime/src/schedules/__tests__.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -173,9 +173,11 @@ describe('whoever makes one', () => {
 test('a connection that is not there any more: the schedule stands still, says why, and goes on when it is back', async () => {
   const id = 'call._depot123'
   const settingOf = async () => (await w.t.owner`select max(number) as n from area_settings where area_id = 'finance' and name = 'connections.depot'`)[0].n
-  const DEPOT = { kind: 'http', settings: { url: `${w.stock.url}/depot`, sign_in: 'none' } }
+  const DEPOT = { kind: 'http', settings: { url: `${w.stock.url}/depot`, sign_in: { header: 'X-Api-Key' } }, secret: 'stored' }
   const put = async (value: unknown) => w.ask('PUT', `${FINANCE}/settings/connections.depot`, { value, replaces: await settingOf(), reason: 'The depot is new' })
+  const give = async (secret: string) => expect((await w.ask('PUT', `${FINANCE}/connections/depot/secret`, { value: secret })).status).toBe(200)
   expect(await put(DEPOT)).toMatchObject({ status: 200 })
+  await give('made-up-depot-1-k3f9')
   expect((await w.keep({ ...VALUE, call: { connection: 'depot', method: 'GET', path: '/stock' } }, w.ada, 'call__depot123')).status).toBe(200)
   const drop = async (more: object = {}) => w.ask('POST', `${FINANCE}/settings/connections.depot/back`, { to: 0, replaces: await settingOf(), reason: 'The depot closes', ...more })
   // whoever takes the connection away is told first
@@ -193,7 +195,10 @@ test('a connection that is not there any more: the schedule stands still, says w
   expect([...(await troubles())]).toMatchObject([{ about: { trigger: id } }])
   expect(w.stock.asked).toEqual([])
   expect((await put(DEPOT)).status).toBe(200)
+  // with another secret than before: the next call has it, and nobody touches the schedule
+  await give('made-up-depot-2-x7q2')
   await until('it goes on by itself', () => w.stock.asked.length === 1)
+  expect(w.stock.asked[0]!.headers['x-api-key']).toBe('made-up-depot-2-x7q2')
   await until('the trouble is over', async () => (await troubles()).length === 0)
   expect((await w.ask('GET', `/${id}`)).body.schedule).toMatchObject({ state: 'on', call: { trouble: null } })
 })

@@ -1891,8 +1891,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (moved.length !== 1) throw new Error(`There is no ${schedule} in ${area}`)
   },
   /** What the service `stock` was asked for by that area (STP-6), and what it says next: `[{ status: 503, body: "Come back later", afterMs: 400 }]`. */
-  async stock({ area, next = [] }: { area: string; next?: Array<{ status: number; body?: string; headers?: Record<string, string>; afterMs?: number }> }) {
-    stock.next.push(...next.map(({ status, body = '', headers = {}, afterMs = 0 }) => async () => {
+  async stock({ area, next }: { area: string; next?: Array<{ status: number; body?: string; headers?: Record<string, string>; afterMs?: number }> }) {
+    // what a test before this one left there is not for it
+    if (next) stock.next.splice(0, stock.next.length, ...next.map(({ status, body = '', headers = {}, afterMs = 0 }) => async () => {
       await Bun.sleep(afterMs)
       return new Response(status === 204 ? null : body, { status, headers })
     }))

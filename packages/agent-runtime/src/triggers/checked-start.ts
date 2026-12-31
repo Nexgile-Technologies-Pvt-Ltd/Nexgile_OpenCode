@@ -82,8 +82,12 @@ export function inputOfPlanned({ input }: CheckedTrigger, row: Pick<TriggerRow, 
   return made.ok && own ? { ok: true, value: inputOfSchedule((made.value ?? {}) as Json, own.input, plannedAt, scheduleOf(row).timeZone) } : made
 }
 
-/** The key of a schedule of the area whose every start is a case of its own. Null: an expression says it. */
-export const caseOfPlanned = (row: Pick<TriggerRow, 'id' | 'byArea'>, plannedAt: Date): string | null => (areaPartOf(row)?.case === 'each_time' || areaPartOf(row)?.call ? `${nameInFile(row).slice(1)} ${plannedAt.toISOString()}` : null)
+/** The key of a schedule of the area whose every start is a case of its own. Null: an expression says it. All calls have one workflow, so theirs begins with the title: a list of runs says it. */
+export function caseOfPlanned(row: Pick<TriggerRow, 'id' | 'byArea'>, plannedAt: Date): string | null {
+  const own = areaPartOf(row)
+  const key = `${nameInFile(row).slice(1)} ${plannedAt.toISOString()}`
+  return own?.call ? `${own.title} · ${key}` : own?.case === 'each_time' ? key : null
+}
 
 /** What the catalogue says that such a start gives. */
 function givenBy(pkg: AgentPackage, id: string, trigger: AppTrigger): string[] {

@@ -9,7 +9,7 @@ import { type AreaSchedule, type AreaSchedules, type CallTrouble, isCallId, keyO
 import type { RunSeries, SeriesNow, TryAgainSetting } from '../series/index.ts'
 import { coveringStop, type StoredStops } from '../stops/index.ts'
 import {
-  addScheduleStart, type AreaActor, type AreaTx, findTriggers, getTrigger, goOnWithSchedule, holdArea, holdSchedules, holdSettings, lastScheduleStarts, listReleasesInUse, listScheduleCalls, listSchedules, listScheduleStarts, moveSchedule, pauseSchedule, putAreaSchedule, type ReadyTrigger, type ScheduleCallRow, type ScheduleStartToSee, type Store, type TriggerRow,
+  addScheduleStart, type AreaActor, type AreaTx, findTriggers, getTrigger, goOnWithSchedule, holdArea, holdSchedules, holdSettings, lastScheduleStarts, listAreaScheduleIds, listReleasesInUse, listScheduleCalls, listSchedules, listScheduleStarts, moveSchedule, pauseSchedule, putAreaSchedule, type ReadyTrigger, type ScheduleCallRow, type ScheduleStartToSee, type Store, type TriggerRow,
 } from '../store/index.ts'
 import { titleOf } from './list.ts'
 import { areaPartOf, type CatchUp, followArea, isOwn, limitOf, putCallRelease, scheduleOf, whyNotByClock } from './rows.ts'
@@ -241,9 +241,9 @@ export class ScheduleDesk {
   /**
    * Brings what the settings of the area say to the clock, when the program starts: the settings file can say something else than before, and the part can
    * be off now. A change on a page does that by itself. `leave`: names whose value this version cannot read, so it takes nothing away. `number`: of the
-   * newest change that is in `wanted`. Null: somebody has changed a setting since then, so it has to be asked for again.
+   * newest change that is in `wanted`. `isBack`: what comes back was away by mistake, so its times since then count. Null: somebody has changed a setting since then, so it has to be asked for again.
    */
-  async follow(areaId: string, wanted: AreaSchedules, { number, leave = [] }: { number: number; leave?: readonly string[] }): Promise<number | null> {
+  async follow(areaId: string, wanted: AreaSchedules, { number, leave = [], isBack = false }: { number: number; leave?: readonly string[]; isBack?: boolean }): Promise<number | null> {
     const { store, clock } = this.options
     return store.inArea(areaId, async (tx) => {
       const place = await holdSettings(tx)
@@ -253,9 +253,20 @@ export class ScheduleDesk {
       const now = clock.now()
       let changed = 0
       for (const row of rows) if (!Object.hasOwn(wanted, keyOfSchedule(row.id)) && !leave.includes(keyOfSchedule(row.id))) changed += Number(await followArea(tx, row, null, now))
-      for (const [name, value] of Object.entries(wanted)) changed += Number(await followArea(tx, placeOfSchedule(name), value, now))
+      for (const [name, value] of Object.entries(wanted)) changed += Number(await followArea(tx, placeOfSchedule(name), value, now, { isBack }))
       return changed
     }, 'schedules.follow')
+  }
+
+  /**
+   * Whether the clock has every schedule that the settings of the area name. While a new version is put in place, a program of the version before can start
+   * again: a name that it does not know is nothing to it, so it takes that schedule from the clock (`follow`). The new one looks now and then, and brings it back.
+   */
+  async hasAll(areaId: string, wanted: AreaSchedules): Promise<boolean> {
+    const names = Object.keys(wanted)
+    if (names.length === 0) return true
+    const there = new Set(await this.options.store.inArea(areaId, listAreaScheduleIds, 'schedules.has_all'))
+    return names.every((name) => there.has(placeOfSchedule(name).id))
   }
 
   private async change(areaId: string, id: string, act: (tx: AreaTx, row: TriggerRow, now: Date) => Promise<void>): Promise<ScheduleChange> {

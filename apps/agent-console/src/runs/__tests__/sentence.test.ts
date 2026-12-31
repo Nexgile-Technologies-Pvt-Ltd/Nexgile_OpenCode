@@ -137,6 +137,7 @@ const around = (view: RunEventView) => ({ ...other, repeats: isFirst(view) ? (vi
 /** Each way in which each event can come. */
 const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   ...(['person', 'api', 'schedule', 'event', 'workflow'] as const).map((kind): RunEvent => ({ type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind, id: kind === 'person' ? 'person-1' : kind === 'api' ? 'key-1' : `${kind}-1` }, input: { customer: 'Ada Example' } })),
+  { type: 'run.started', v: 1, workflow: 'call:address', startedBy: { kind: 'schedule', id: 'call._k3f9a2xy' }, input: null },
   ...['ClamAV', null].map((lookedBy): RunEvent => ({ type: 'file.came', v: 1, requestKey: 'ask-freight', connection: 'freight', file: 'file-2', field: 'ask-freight.files.1', name: 'Papers of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-2', lookedBy })),
   { type: 'file.sent', v: 1, requestKey: 'send-freight', connection: 'contracts', file: 'file-2', name: 'Papers of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'd', until: '2027-01-15T09:15:00.000Z' },
   { type: 'file.fetched', v: 1, requestKey: 'send-freight', connection: 'contracts', file: 'file-2' },

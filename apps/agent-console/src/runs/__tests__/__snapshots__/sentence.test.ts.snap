@@ -28,6 +28,10 @@ exports[`every event has a sentence in every language en 1`] = `
     With: customer Ada Example"
 ,
   
+"run.started: The clock started “call:address”.
+    (plain)"
+,
+  
 "file.came: A file came with an answer from “freight”: PDF, 1 kB. ClamAV found no virus in it.
     (plain)
     File: ask-freight.files.1 Papers of Ada Example.pdf"
@@ -3362,6 +3366,10 @@ exports[`every event has a sentence in every language de 1`] = `
 "run.started: Ein anderer Lauf hat „Refund a customer“ gestartet (workflow-1).
     (plain)
     Mit: customer Ada Example"
+,
+  
+"run.started: Die Uhr hat „call:address“ gestartet.
+    (plain)"
 ,
   
 "file.came: Mit einer Antwort von „freight“ ist eine Datei gekommen: PDF, 1 kB. ClamAV hat keinen Virus darin gefunden.

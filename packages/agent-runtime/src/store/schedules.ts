@@ -22,6 +22,12 @@ export async function listSchedules(tx: AreaTx, id?: string): Promise<TriggerRow
   return rows.map(toTrigger)
 }
 
+/** The ids of those that the area says something about. */
+export async function listAreaScheduleIds(tx: AreaTx): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`select id from triggers where area_id = ${tx.area} and kind = 'schedule' and by_area is not null`
+  return rows.map(({ id }) => id)
+}
+
 /** Whether an active release has this workflow: each one has a start. */
 export async function isWorkflowThere(tx: AreaTx, by: { package: string; workflow: string }): Promise<boolean> {
   const [row] = await sqlOf(tx)<{ is: boolean }>`
