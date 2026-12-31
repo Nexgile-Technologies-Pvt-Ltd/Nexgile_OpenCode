@@ -364,7 +364,7 @@ function reviewFixture(make: (r: { repoId: string; findingId: string }, ctx: Two
 }
 
 /** PRQ-9: a rule of A that approved a pull request, with the lock open. */
-function approvalFixture(make: (r: { repoId: string; ruleId: string; approvalId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+function approvalFixture(make: (r: { repoId: string; ruleId: string; approvalId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown; /** Nothing of A is in it but the organisation. */ namesNothing?: true }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const c = await aInstallation(ctx)
@@ -380,8 +380,8 @@ function approvalFixture(make: (r: { repoId: string; ruleId: string; approvalId:
       await ctx.world.t.admin`
         insert into review_approvals (id, org_id, repository_id, rule_id, rule, pr_number, head_sha, state, files, lines, checks, host_ref, given_at, looked_at, created_at, changed_at)
         values (${approvalId}, ${org}, ${c.repoId}, ${ruleId}, ${rule}::jsonb, 7, ${'a'.repeat(40)}, 'approved', 1, 2, (${{ v: [{ name: 'a secret check', state: 'passed' }] }}::jsonb) -> 'v', '1', ${at}, ${at}, ${at}, ${at})`
-      const input = make({ repoId: c.repoId, ruleId, approvalId }, ctx)
-      return { input, ids: [c.repoId, c.fullName, ruleId, approvalId, 'a-secret/**', 'a secret check'], mixed: underB(ctx, input) }
+      const { namesNothing, ...input } = make({ repoId: c.repoId, ruleId, approvalId }, ctx)
+      return { input, ids: [c.repoId, c.fullName, ruleId, approvalId, 'a-secret/**', 'a secret check'], ...(!namesNothing && { mixed: underB(ctx, input) }) }
     },
   }
 }
@@ -6945,12 +6945,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'reviews.get': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx) }, query: { repositoryId: r.repoId, number: '7' } })),
   'reviews.again': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx) }, body: { repositoryId: r.repoId, number: 7 } })),
   'reviews.findings.update': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), findingId: r.findingId }, body: { status: 'closed' } })),
-  'reviews.approvals.overview': approvalFixture((_r, ctx) => ({ params: { orgId: A(ctx) } })),
-  'reviews.approvals.lock': approvalFixture((_r, ctx) => ({ params: { orgId: A(ctx) }, body: { isOpen: false } })),
+  'reviews.approvals.overview': approvalFixture((_r, ctx) => ({ namesNothing: true, params: { orgId: A(ctx) } })),
+  'reviews.approvals.lock': approvalFixture((_r, ctx) => ({ namesNothing: true, params: { orgId: A(ctx) }, body: { isOpen: false } })),
   'reviews.approvals.rules.create': approvalFixture((r, ctx) => ({ params: { orgId: A(ctx) }, body: { repositoryId: r.repoId, paths: ['docs/**'], maxLines: 50, authors: [], checks: [], maxPerDay: 10 } })),
   'reviews.approvals.rules.update': approvalFixture((r, ctx) => ({ params: { orgId: A(ctx), ruleId: r.ruleId }, body: { state: 'off', version: 1 } })),
   'reviews.approvals.rules.delete': approvalFixture((r, ctx) => ({ params: { orgId: A(ctx), ruleId: r.ruleId }, query: { version: '1' } })),
-  'reviews.approvals.records': approvalFixture((_r, ctx) => ({ params: { orgId: A(ctx) } })),
+  'reviews.approvals.records': approvalFixture((_r, ctx) => ({ namesNothing: true, params: { orgId: A(ctx) } })),
   'reviews.approvals.takeBack': approvalFixture((r, ctx) => ({ params: { orgId: A(ctx), approvalId: r.approvalId } })),
   'reviews.findings.fix': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), findingId: r.findingId } })),
   'repositories.list': {
@@ -9820,7 +9820,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.registry.agentNotes': studioRegistryFixture(({ projectId }) => ({ params: { projectId, agent: 'secret-of-a' } })),
   'studio.registry.outsideNotes': studioRegistryFixture(({ outsideId }) => ({ params: { outsideId } })),
   'studio.registry.offerValues': studioRegistryFixture(({ field }) => ({ query: { note: field.id } })),
-  'studio.registry.setValues': studioRegistryFixture(({ projectId, field }) => ({ body: { changes: [{ of: { projectId, agent: 'secret-of-a' }, note: field.id, values: ['By B'], revision: 1 }] } })),
+  'studio.registry.setValues': studioRegistryFixture(({ projectId, field }) => ({ body: { changes: [{ of: { projectId, agent: 'secret-of-a' }, note: field.name, values: ['By B'], revision: 1 }] } })),
   'studio.registry.lookValuesFile': studioRegistryFixture(() => ({ namesNothing: true, body: { fileName: 'by-b.csv', content: Buffer.from('Agent,Project,By B\nsecret-of-a,,x').toString('base64') } })),
   'studio.registry.takeValuesFile': studioRegistryFixture(() => ({ namesNothing: true, body: { fileName: 'by-b.csv', content: Buffer.from('Agent,Project,By B\nsecret-of-a,,x').toString('base64'), columns: ['By B'], seen: 'nothing' } })),
   'studio.registry.settings': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { ownersNeeded: false } }, ids: [] }) },
