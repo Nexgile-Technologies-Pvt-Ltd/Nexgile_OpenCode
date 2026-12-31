@@ -14,7 +14,7 @@ const known = (count: number, from = 1): number => guests(count, from).filter((_
 
 describe('Apollo', () => {
   const world = madeUpWorld({ app: 'apollo', service: 'apollo', secretOf: () => apolloKey('fabrikam'), person: 'mia' })
-  const { done, write, call, notRead, notDone, lost, later } = world
+  const { done, good, write, call, notRead, notDone, lost, later } = world
   const read: (action: string, input: JsonObject, more?: JsonObject & { limit?: number }) => Promise<any> = world.read
   const does = (command: string, input: JsonObject = {}) => world.apps.do('apollo', command, input) as Promise<any>
   const team = (): any => (world.state() as any)[0]
@@ -257,6 +257,11 @@ describe('Apollo', () => {
       expect((await done('make-contact', { firstName: 'Otto', mail: 'otto@northwind.test', evenIfThere: true })).isNew).toBeTrue()
       expect(count()).toEqual([before[0]! + 1, before[1]! + 1])
     })
+    test('the answer says that somebody was there already, and a person without a name and a mail address is none', async () => {
+      expect((await good('make-contact', { mail: 'otto@northwind.test' })).notes).toEqual([expect.stringMatching(/was saved already, so nothing was made/)])
+      expect((await good('make-account', { name: 'Northwind Lamps' })).notes).toEqual([expect.stringMatching(/was saved already, so nothing was made/)])
+      await notDone('make-contact', { title: 'Buyer' }, /needs a name or a mail address/)
+    })
     test('a stage by its name, a colleague by name or mail, and a wrong one says which there are', async () => {
       const { contact: made } = await done('make-contact', { firstName: 'Ada', stage: 'interested', lists: ['Fair in Bonn'], title: 'Buyer' })
       expect(await read('read-person', { contact: made })).toMatchObject({ stage: 'Interested', lists: ['Fair in Bonn'], title: 'Buyer', mail: null, phones: [] })
@@ -350,6 +355,13 @@ describe('Apollo', () => {
       const { added, leftOut } = await done('add-to-sequence', wants, { agreed: view })
       expect([added, leftOut]).toEqual([[contact('kim2')], []])
       expect((await read('read-person', { contact: contact('kim2') })).sequences).toMatchObject([{ state: 'active', from: 'member@acme.test' }])
+    })
+    test('an address that Apollo has not checked is left out, and the person sees why, unless somebody allows it', async () => {
+      const { contact: lea } = await done('make-contact', { firstName: 'Lea', mail: 'lea@northwind.test' })
+      const both = { ...wants, contacts: [contact('kim2'), lea] }
+      expect((await shown('add-to-sequence', both)).leftOut).toMatchObject([{ name: 'Lea, lea@northwind.test', why: 'not_checked' }])
+      expect((await shown('add-to-sequence', { ...both, evenUnverified: true })).parts.map(({ to }: any) => to)).toEqual(['Kim Kunde, kim.kunde@northwind.test', 'Lea, lea@northwind.test'])
+      await notDone('add-to-sequence', { ...wants, contacts: [lea] }, /Nobody of them can come into this sequence/)
     })
     test('nobody who has said no gets a mail, whatever else is allowed', async () => {
       const view = await shown('add-to-sequence', { ...wants, evenUnverified: true, evenInOthers: true, evenAfterOthers: true })
