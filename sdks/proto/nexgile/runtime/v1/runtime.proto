@@ -643,7 +643,8 @@ message File {
     bool stands_in = 5;
 
     message Hold {
-      // One of: pages, sheets, rows, slides.
+      // One of: pages, sheets, rows, slides, script_out, frame_out, form_out, style_out, picture_out, address_out,
+      // link_out, other_out.
       string what = 1;
       int64 count = 2;
     }
