@@ -645,6 +645,10 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'question_sets.closed_by',
     'question_sets.created_by',
     'question_sets.sent_by',
+    'studio_project_ways.set_by',
+    'studio_step_values.added_by',
+    'studio_ways.changed_by',
+    'studio_ways.made_by',
   ],
   [ACCOUNT]: [
     'api_token_workspaces.named_by',

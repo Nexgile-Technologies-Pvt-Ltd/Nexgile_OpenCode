@@ -1836,6 +1836,15 @@
   "studio_promotion_answers": {
     "optional": true
   },
+  "studio_ways": {
+    "optional": true
+  },
+  "studio_project_ways": {
+    "optional": true
+  },
+  "studio_step_values": {
+    "optional": true
+  },
   "studio_project_origins": {
     "optional": true
   },

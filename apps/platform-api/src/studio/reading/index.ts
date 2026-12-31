@@ -20,6 +20,7 @@ import type { LookedForOthers, LookForOthersTask } from '../given/check.ts'
 import type { ReadValuesTable } from '../registry/values-table.ts'
 import type { Shelved, ShelveTask } from '../store/shelve.ts'
 import type { LetRead, LetReadTask } from '../texts/let-read.ts'
+import type { FoundSettings, KeepSinglesTask, KeptSingles, PutSingleTask, SettingsTask, SingleSaid, SinglesTask } from '../ways/reading.ts'
 import { hasPlace, needPlace } from './places.ts'
 import { closePackageProcesses, packageProcesses, type PackageProcesses } from './pool.ts'
 import { runReading, type ReadingResult, type ReadingTask, type Texts } from './tasks.ts'
@@ -82,6 +83,14 @@ export interface PackageReading {
   takeTable(task: TakeTableTask): Promise<TakenTable | null>
   /** What that would change there. */
   tableEffect(task: TableEffectTask): Promise<FoundEffect | null>
+  /** What stands at these places of each file (BLD-9). Null: there is no single value, or the file takes too long. */
+  singles(task: SinglesTask): Promise<SingleSaid[][]>
+  /** What can be a value of a step. Null when the package is too large for it. */
+  settings(task: SettingsTask): Promise<FoundSettings | null>
+  /** The file with another value at this place. Null when there is none, or the file takes too long. */
+  putSingle(task: PutSingleTask): Promise<string | null>
+  /** Files with the values that others have at some places. */
+  keepSingles(task: KeepSinglesTask): Promise<KeptSingles[]>
   close(): void
 }
 
@@ -196,6 +205,24 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
     takeTable: (task) => run({ task: 'takeTable', ...task }, task.newest.length + (task.here?.length ?? 0) + (task.old?.length ?? 0)),
     // the check of a whole package, two times
     tableEffect: (task) => run({ task: 'tableEffect', ...task }, READ_AT_ONCE + 1, 'process'),
+    async singles({ files }) {
+      const said: SingleSaid[][] = []
+      // each file for itself: one that takes too long is not the end of the others
+      for (const file of files) said.push(...((await run({ task: 'singles', files: [file] }, file.content.length)) ?? [file.places.map(() => null)]))
+      return said
+    },
+    settings: (task) => run({ task: 'settings', ...task }, size(task.files), 'process'),
+    putSingle: (task) => run({ task: 'putSingle', ...task }, task.content.length),
+    async keepSingles({ files }) {
+      const kept: KeptSingles[] = []
+      for (const file of files) {
+        const next = await run({ task: 'keepSingles', files: [file] }, file.theirs.length + file.mine.length + (file.base?.length ?? 0))
+        // without them a value of this step would go in silence
+        if (!next) throw new ApiError('unavailable', `The values of the step in "${file.path}" could not be read just now. Try again in a moment.`, { details: { reason: 'reading_unavailable' } })
+        kept.push(...next)
+      }
+      return kept
+    },
     close: () => threads.close(),
   }
 }

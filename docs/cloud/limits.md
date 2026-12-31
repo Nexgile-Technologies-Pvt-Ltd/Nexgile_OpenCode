@@ -2673,6 +2673,17 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.versions.sittings` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/sittings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.watches.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/improve/watches) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EVA-7 |
 | `studio.watches.set` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/improve/watches) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVA-7 |
+| `studio.ways.addValue` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/way/values) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.ways.change` (PUT /api/v1/orgs/:orgId/studio/ways/:wayId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.ways.choose` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/way) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.ways.create` (POST /api/v1/orgs/:orgId/studio/ways) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.ways.delete` (DELETE /api/v1/orgs/:orgId/studio/ways/:wayId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.ways.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/way) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.ways.list` (GET /api/v1/orgs/:orgId/studio/ways) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.ways.putValue` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/way/values/:valueId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.ways.removeValue` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/way/values/:valueId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.ways.settings` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/way/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.ways.values` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/way/values) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
 | `studioLink.agents` (POST /api/v1/studio-link/agents) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.answer` (POST /api/v1/studio-link/orders/:orderId/answer) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.ask` (POST /api/v1/studio-link/ask) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -4388,6 +4399,8 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Characters of the name of a branch, and bytes, because Git makes a file with it | request | 200 and 244 | — | 400 `validation_failed` | BLD-8 |
 | Places that both branches changed and about which one person decides when a branch of a project of Studio is brought into another one, and characters of the words that go with it and with a yes or a no | request | 5,000; 500 and 500 | — | 400 `validation_failed` | BLD-9 |
 | Of a pull request with which a branch of a project of Studio is brought into another one, shown in Studio: conversations, comments of one, characters of one comment | request | 50; 20; 4,000 | — | the page says that there are more at the Git server | BLD-9 |
+| Ways of an organisation from development to live, steps of one, people of whom one says yes before a step, and areas that get its releases | org | 20; 2 to 6; 10; 10 | — | 422 `limit_reached` (`details.limit`: `studio_ways`); the rest 400 `validation_failed` | BLD-9 |
+| Values of the steps of its way that a project of Studio names, and characters of one that somebody writes | project | 100; 4,000 | — | 422 `limit_reached` (`details.limit`: `studio_step_values`); 400 `validation_failed` | BLD-9 |
 | Units of an organisation, and levels of their tree | organisation | 1,000 and 4 | — | 422 `limit_reached` (`details.limit`: `org_units` or `org_unit_levels`) | ORG-3 |
 | People and groups that a unit names | unit | 1,000 | — | 422 `limit_reached` (`details.limit`: `org_unit_people`) | ORG-3 |
 | Characters of the name of a unit | request | 200 | — | 400 `validation_failed` | ORG-3 |

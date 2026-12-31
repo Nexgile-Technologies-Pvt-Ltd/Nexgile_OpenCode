@@ -26,6 +26,7 @@ import { PASSING, problemOfHost, type ProblemFacts } from '../git/problems.ts'
 import type { InOrg } from '../git/versions.ts'
 import { findProject } from '../projects/store.ts'
 import { endWithout } from './arrive.ts'
+import { placeOf, valuesToKeep } from '../ways/conditions.ts'
 import { Branches } from './branches.ts'
 import { isTaken, keepRequest, leaveOver, leftOf, letGo, takePromotion, waitingAt, type PromotionRequest, type PromotionRow, type RequestBranch } from './store.ts'
 import { changesBetween } from './trees.ts'
@@ -192,7 +193,9 @@ class Work {
     return env.places.hold({ orgId, userId: null, waitMs: PLACE_WAIT_MS }, () => this.inOrg(async (tx) => {
       const trees = (await Branches.of(tx, row.projectId)).trees()
       const target = { branch: row.targetId, version: base.version }
-      const { files, conflicts } = await trees.join(await trees.sides(target, { branch: row.sourceId, version: row.sourceVersion }), row.decisions)
+      const [from, into] = [await placeOf(tx, row.projectId, row.sourceId, row.sourceName), await placeOf(tx, row.projectId, row.targetId, row.targetName)]
+      const sides = await trees.keeping(await trees.sides(target, { branch: row.sourceId, version: row.sourceVersion }), await valuesToKeep(tx, row.projectId, from, into))
+      const { files, conflicts } = await trees.join(sides, row.decisions)
       if (conflicts.length > 0) throw new Stopped({ code: 'both_changed' })
       const changes = changesBetween(await trees.of(target), files)
       if (changes.length === 0) throw new Stopped({ code: 'nothing_new' })
