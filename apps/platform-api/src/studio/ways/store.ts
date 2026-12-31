@@ -6,6 +6,7 @@ import type { OrgTx } from '@nexgile/db'
 import { STUDIO_WAY_LIMITS as L, type StudioPerson, type StudioWayStep, type StudioStepBranch, type StudioStepPlace } from '@nexgile/platform-client'
 import { standingOfRow } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
+import { uuidList } from '../lists.ts'
 import { findBranch } from '../branches/store.ts'
 import { person } from '../projects/store.ts'
 
@@ -95,7 +96,7 @@ export async function aboutSteps(tx: OrgTx, steps: readonly StepRow[], since: Da
   const wanted = [...new Set(steps.flatMap(({ needs }) => needs.people.filter((id) => id !== null)))]
   const people = new Map(
     wanted.length === 0 ? [] : (await tx.named('studio.ways.people')<{ id: string; name: string | null }>`
-      select u.id, u.display_name as name from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and m.user_id::text in (select jsonb_array_elements_text((${{ wanted }}::jsonb)->'wanted')) and (m.ends_at is null or m.ends_at > now())`
+      select u.id, u.display_name as name from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and m.user_id = any(${uuidList(tx, wanted)}) and (m.ends_at is null or m.ends_at > now())`
     ).map(({ id, name }): [string, StudioPerson] => [id, person(id, name)!]),
   )
   const areas = new Map((steps.some(({ places }) => places.length > 0) ? await placesToChoose(tx, since) : []).map((place) => [`${place.runtimeId} ${place.area}`, place]))
@@ -149,7 +150,7 @@ export async function releasesOf(tx: OrgTx, branches: readonly string[]): Promis
   if (branches.length === 0) return new Map()
   const rows = await tx.named('studio.ways.releases')<{ branch: string; id: string; version: string; at: Date }>`
     select distinct on (r.project_id) r.project_id as branch, r.id, r.version, r.published_at as at from studio_releases r
-    where r.org_id = ${tx.orgId} and r.project_id::text in (select jsonb_array_elements_text((${{ branches }}::jsonb)->'branches')) and r.state = 'published' and not r.for_tests order by r.project_id, r.published_at desc, r.id desc`
+    where r.org_id = ${tx.orgId} and r.project_id = any(${uuidList(tx, branches)}) and r.state = 'published' and not r.for_tests order by r.project_id, r.published_at desc, r.id desc`
   return new Map(rows.map(({ branch, ...release }) => [branch, release]))
 }
 

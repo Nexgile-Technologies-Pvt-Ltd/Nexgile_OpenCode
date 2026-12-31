@@ -422,8 +422,18 @@ test('200 changed files in two seconds, 1,000 entries in one, names of 200 lette
     const shown = Array.from({ length: 50 }, (_, at) => ({ ...real!, id: at + from === 0 ? real!.id : crypto.randomUUID() }))
     return route.fulfill({ json: StudioPromotionList.parse({ promotions: shown, total: 1_000, next: from + 50 < 1_000 ? String(from + 50) : null }) })
   })
-  await page.goto(gitOf(org, main))
-  await expect(page.locator('[data-history="1000"] [data-promotion]')).toHaveCount(50)
+  const opened: number[] = []
+  for (let look = 0; look < 10; look += 1) {
+    await page.goto(projectPath(org, main))
+    const link = page.getByRole('link', { name: en('studio.project.views.git'), exact: true })
+    await expect(link).toBeVisible()
+    const from = Date.now()
+    await link.click()
+    await expect(page.locator('[data-history="1000"] [data-promotion]')).toHaveCount(50)
+    opened.push(Date.now() - from)
+  }
+  test.info().annotations.push({ type: 'the page with 1,000 entries, ms', description: opened.join(', ') })
+  expect(opened.toSorted((a, b) => a - b)[8]!).toBeLessThan(1_000)
   await page.locator('[data-more-promotions]').click()
   await expect(page.locator('[data-promotion]')).toHaveCount(100)
   await page.setViewportSize({ width: 320, height: 900 })

@@ -36,7 +36,8 @@ const problemOf: ProblemOf = (_, error) => wayProblem(error)
 /** Values that a box names. All of them stand in the table below. */
 const IN_BOX = 3
 type SettingAt = Pick<StudioStepValue, 'file' | 'path'>
-const cellWords = (around: Around, at: SettingAt, { state, value }: StudioStepValue['cells'][number]): string => (state === 'value' ? settingWords(value, at, around) : around.t(`studio.ways.value.${state}`))
+const NO_VALUE: Readonly<Record<Exclude<StudioStepValue['cells'][number]['state'], 'value'>, string>> = { file: 'studio.ways.value.file', missing: 'studio.ways.value.missing', secret: 'studio.ways.value.secret' }
+const cellWords = (around: Around, at: SettingAt, { state, value }: StudioStepValue['cells'][number]): string => (state === 'value' ? settingWords(value, at, around) : around.t(NO_VALUE[state]))
 /** "limit › max": the last names that lead there. */
 const shortName = (around: Around, { file, path }: SettingAt): string => (path.length === 0 ? placeOf({ file, path }, around).at(-1)! : placeOf({ file, path }, around).at(-1)!.replace(/^\S+ (?=\S+ › )/, ''))
 
@@ -273,7 +274,7 @@ export function Way({ client, params, orgSlug, around, news, last, onChanged }: 
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-label-sm">
           {may.choose && ways.length > 0 && (
             <span className="flex min-w-0 items-center gap-2">
-              <label htmlFor={`${id}-way`} className="shrink-0 font-medium">{t('studio.ways.choose')}</label>
+              <label htmlFor={`${id}-way`} className="shrink-0 font-medium">{t('studio.ways.goes')}</label>
               <select id={`${id}-way`} value={choice === 'own' ? (wayId ?? 'none') : choice} disabled={busy} onChange={(event) => void choose(event.target.value)} className={SELECT} data-choose-way="">
                 <option value="default">{standard ? t('studio.ways.default', { name: standard.name }) : t('studio.ways.defaultNone')}</option>
                 {ways.map(({ id: one, name }) => <option key={one} value={one}>{name}</option>)}

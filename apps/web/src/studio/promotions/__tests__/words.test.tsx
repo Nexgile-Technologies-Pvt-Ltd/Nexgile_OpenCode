@@ -108,7 +108,7 @@ describe('the way', () => {
 const look = (more: Partial<StudioPromotionLook> = {}): StudioPromotionLook => StudioPromotionLook.parse({
   source: { id: id(2), name: 'new-form', version: 7 }, target: { id: id(1), name: 'main', version: 9, protected: true },
   files: { total: 3, first: [{ path: 'workflows/refund.yaml', change: 'changed' }, { path: 'agents/letter-reader.yaml', change: 'changed' }, { path: 'tests/new.yaml', change: 'added' }] },
-  more: 1, comes: 4, conflicts: [], open: 0, decided: 0, kept: { total: 0, first: [] }, tests: { state: 'passed', cases: 258, notPassed: 0, at: '2026-12-30T10:00:00.000Z' },
+  more: 1, comes: 4, conflicts: [], chosen: [], open: 0, decided: 0, kept: { total: 0, first: [] }, tests: { state: 'passed', cases: 258, notPassed: 0, at: '2026-12-30T10:00:00.000Z' },
   needs: { yes: null, step: null }, waits: null, ways: { direct: null, pull_request: 'no_repository' }, ...more,
 })
 const model = modelOf(FILES)

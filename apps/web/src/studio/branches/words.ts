@@ -65,7 +65,7 @@ export function branchProblem(error: unknown): StudioProblem {
     case 'has_releases': return { key: 'studio.branches.errors.hasReleases' }
     case 'is_there': return { key: 'studio.branches.errors.isThere', values: { name: (detailsOf(error) as unknown as StudioBranchConflict).branch.name } }
     case 'step':
-    case 'step_name': return { key: `studio.branches.errors.${reasonOf(error) === 'step' ? 'step' : 'stepName'}`, values: { name: (detailsOf(error) as unknown as StudioBranchOfStep).step.name } }
+    case 'step_name': return { key: reasonOf(error) === 'step' ? 'studio.branches.errors.step' : 'studio.branches.errors.stepName', values: { name: (detailsOf(error) as unknown as StudioBranchOfStep).step.name } }
     default: return studioProblem(error)
   }
 }

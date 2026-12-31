@@ -280,6 +280,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, head
           {state === 'withdrawn' && <li data-release-step="withdrawn">{t('studio.releases.happened.withdrawn')}</li>}
         </ol>
         <p className="text-label-sm text-secondary">{t('studio.releases.steps.version', { version: release.projectVersion })} <span className="font-mono wrap-anywhere" data-digest="">{release.digest}</span></p>
+        {release.places && <p dir="auto" className="text-label-sm wrap-anywhere" data-release-goes-to={release.places.length}>{t('studio.releases.goesTo', { places: formatList(release.places.map(({ runtime, area }) => runtime === null ? area : t('studio.releases.need.place.one', { area, runtime }))) })}</p>}
         {may.withdraw && (
           <>
             <Refused error={refused} />

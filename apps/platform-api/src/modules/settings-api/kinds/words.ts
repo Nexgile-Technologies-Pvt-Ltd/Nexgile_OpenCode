@@ -127,11 +127,11 @@ export const NOT: readonly NotByCode[] = [
   { name: 'Plan and payment', page: 'billing', why: 'it is a purchase: a person makes it at the payment provider, and says where the invoices go', routes: ['billing.checkout', 'billing.portal', 'billing.email.update'] },
   { name: 'Opening a new part of Studio, and who is in charge of Studio', page: 'new-parts', why: 'whoever opens a part says why, and that stands beside it', routes: ['studio.parts.turn', 'studio.parts.ask', 'studio.access.updateSettings', 'studio.access.letIn', 'orgs.people.setShown'] },
   {
-    name: 'What Studio keeps for itself: its units, Runtimes, content rules, signatures and the hosted Runtime',
+    name: 'What Studio keeps for itself: its units, Runtimes, content rules, ways from development to live, signatures and the hosted Runtime',
     page: null,
     why: 'the people in charge of Studio set it there, and for much of it a second person signs. A program works in Studio with the scopes studio:read and studio:write',
     routes: [],
-    starts: ['studio.units.', 'studio.runtimes.', 'studio.hosted.', 'studio.trial.', 'studio.contentRules.', 'studio.signing.', 'studio.giving.', 'studio.given.', 'studio.builders.', 'studio.findings.', 'studio.registry.', 'studio.skills.', 'studio.readySkills.', 'studio.judges.', 'studio.decisionTables.', 'studio.store.', 'studio.texts.'],
+    starts: ['studio.units.', 'studio.runtimes.', 'studio.hosted.', 'studio.trial.', 'studio.contentRules.', 'studio.ways.', 'studio.signing.', 'studio.giving.', 'studio.given.', 'studio.builders.', 'studio.findings.', 'studio.registry.', 'studio.skills.', 'studio.readySkills.', 'studio.judges.', 'studio.decisionTables.', 'studio.store.', 'studio.texts.'],
   },
   { name: 'How the emails of Studio look', page: 'mail-designs', why: 'a second person signs a design before it is used', routes: ['studio.mailDesigns.create', 'studio.mailDesigns.delete', 'studio.mailDesigns.save', 'studio.mailDesigns.discard', 'studio.mailDesigns.goBack', 'studio.mailDesigns.test', 'studio.mailDesigns.use', 'studio.mailDesigns.sign', 'studio.mailDesigns.withdraw', 'studio.mailDesigns.allowFront', 'studio.mailDesigns.removeFront'] },
   {

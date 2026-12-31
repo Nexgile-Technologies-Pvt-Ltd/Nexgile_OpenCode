@@ -5134,9 +5134,11 @@ function studioWayFixture(request: { of: 'ways' | 'way' | 'project' | 'value'; b
       const steps = [{ id: first, name: 'Development', branch: { kind: 'others' }, needs, places: [] }, { id: second, name: live, branch: { kind: 'main' }, needs: { ...needs, people: [ctx.members.A.admin.userId] }, places: [] }]
       const { admin } = ctx.world.t
       const by = ctx.members.A.admin.userId
+      // each request makes one, and an organisation has a few of them: that of the request before goes
+      await admin`delete from studio_ways where org_id = ${A(ctx)} and name like 'A secret way %'`
       await admin`insert into studio_ways (org_id, id, name, steps, made_by, made_at, changed_by, changed_at) values (${A(ctx)}, ${wayId}, ${name}, ${steps}::jsonb, ${by}, now(), ${by}, now())`
       await admin`insert into studio_project_ways (org_id, project_id, way_id, set_by, set_at) values (${A(ctx)}, ${p.projectId}, ${wayId}, ${by}, now())`
-      await admin`insert into studio_step_values (org_id, id, project_id, file, path, added_by, added_at) values (${A(ctx)}, ${valueId}, ${p.projectId}, 'agent-package.yaml', '["title"]'::jsonb, ${by}, now())`
+      await admin`insert into studio_step_values (org_id, id, project_id, file, path, added_by, added_at) values (${A(ctx)}, ${valueId}, ${p.projectId}, 'agents/secret-of-a.yaml', '["id"]'::jsonb, ${by}, now())`
       const ofOrg = request.of === 'ways' || request.of === 'way'
       const make = (orgId: string): FixtureRequest => ({
         params: { orgId, ...(!ofOrg && { projectId: p.projectId }), ...(request.of === 'way' && { wayId }), ...(request.of === 'value' && { valueId }) },
@@ -10213,7 +10215,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.ways.values': studioWayFixture({ of: 'project' }),
   'studio.ways.settings': studioWayFixture({ of: 'project' }),
   'studio.ways.addValue': studioWayFixture({ of: 'project', body: () => ({ file: 'agent-package.yaml', path: ['name'] }) }),
-  'studio.ways.putValue': studioWayFixture({ of: 'value', body: ({ projectId }) => ({ branch: projectId, version: 1, value: 'Changed by B' }) }),
+  'studio.ways.putValue': studioWayFixture({ of: 'value', body: ({ projectId }) => ({ branch: projectId, version: 2, value: 'changed-by-b' }) }),
   'studio.ways.removeValue': studioWayFixture({ of: 'value' }),
   'studio.locks.list': studioLockFixture({ of: 'project' }),
   'studio.locks.lock': studioLockFixture({ of: 'project', body: { reason: 'Locked by B' } }),

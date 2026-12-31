@@ -152,6 +152,10 @@ What was brought is in `studio_promotions` ([database](../cloud/database.md)); a
 - `history.test.ts` makes up histories with up to six branches and compares each answer with one that a person can check by hand: 60,000 short ones, and 1,500 long ones (`TIMES`, `SEED`).
 - `by-chance.integration.ts` brings 300 changes between branches by chance, with a database, and looks after each one that no change is lost and none is there twice (`SEED=<number>` for others).
 - `promotions.integration.ts` has the rights, the yes, the decisions, bringing back and the history.
+- `notices.integration.ts` has who is told and who is not.
 - `promotions-git.integration.ts` does it on all five made-up Git servers (`TALKING_HOST=<name>` for one).
+
+`apps/web/src/studio/promotions/__tests__` has 60 places that two branches changed, over every kind of file of a package, and holds what the page says about each of them without the code. `apps/web/e2e/studio/bring-into.e2e.ts` decides each of them in the browser, and goes
+the whole way on the local stack: by hand, with the keyboard alone, with a yes of somebody else, with a pull request, and with everything that can go wrong in between.
 
 This was tried with made-up servers that keep to the documents of the makers, not with real accounts.

@@ -5,6 +5,7 @@
 import type { STUDIO_WAY_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import { memberAllows } from '../../authz/policy.ts'
+import { allowsInProject } from '../../authz/studio-project.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -35,7 +36,7 @@ export function studioWayHandlers(deps: AppDeps): Handlers<typeof STUDIO_WAY_ROU
     'studio.ways.create': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => makeWay(env, orgScope(ctx).tx, actorOf(ctx), body) },
     'studio.ways.change': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, query, body }) => changeWay(env, orgScope(ctx).tx, actorOf(ctx), params.wayId, query.version, body) },
     'studio.ways.delete': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: async (ctx, { params, query }) => { await removeWay(env, orgScope(ctx).tx, actorOf(ctx), params.wayId, query.version) } },
-    'studio.ways.get': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => viewProjectWay(env, orgScope(ctx).tx, params.projectId, mayChange(ctx)) },
+    'studio.ways.get': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => viewProjectWay(env, orgScope(ctx).tx, params.projectId, { choose: allowsInProject(by(ctx), 'studio.git.manage'), change: mayChange(ctx) }) },
     'studio.ways.choose': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => chooseProjectWay(env, orgScope(ctx).tx, by(ctx), params.projectId, body) },
     'studio.ways.values': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx, { params }) => viewValues(orgScope(ctx).tx, by(ctx), params.projectId) },
     'studio.ways.settings': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx, { params, query }) => lookForSettings(orgScope(ctx).tx, params.projectId, query.search) },

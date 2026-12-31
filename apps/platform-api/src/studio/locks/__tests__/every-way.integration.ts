@@ -22,7 +22,7 @@ const idsOf = (words: string) => words.trim().split(/\s+/).map((id) => `studio.$
 /** What a lock of the whole project refuses, as docs/agents/project-locks.md says it. */
 const REFUSED = idsOf(`
   projects.update projects.delete versions.save versions.restore store.take texts.take readySkills.takeInto readySkills.takeNewerIn tests.make tests.accept caseTests.take improve.take decisionTables.take modelChoice.take toolTexts.start toolTexts.work toolTexts.take map.settings map.decide map.approve map.drafts
-  pipeline.send judges.use judges.takeAll judges.setSeverity judges.propose assistant.start assistant.send assistant.accept releases.ask releases.signAgain releases.approve releases.sign releases.allow`)
+  pipeline.send judges.use judges.takeAll judges.setSeverity judges.propose assistant.start assistant.send assistant.accept releases.ask releases.signAgain releases.approve releases.sign releases.allow ways.putValue`)
 /**
  * What goes on: reading, trying, testing, comparing, talking about it, saying no, taking a release back, sending one to the trial Runtime, and who sees the project.
  * Bringing a branch into another one is asked here from the locked one. That a locked one takes nothing in is in ../../promotions/__tests__/promotions.integration.ts.
@@ -45,6 +45,7 @@ const GOES_ON = idsOf(`
   decisionTables.ofProject decisionTables.effect
   tries.list tries.look tries.chats tries.chat tryPins.list tryPins.add tryPins.delete tries.input tries.start tries.say tries.stop tryFiles.list tryFiles.add tryFiles.text tryFiles.delete
   releases.page releases.list releases.get releases.file releases.refuse releases.withdraw releases.statement releases.takeBack releases.addReport releases.runTests releases.stopTests
+  ways.get ways.choose ways.values ways.settings ways.addValue ways.removeValue
   trial.release trial.send`)
 
 const routeOf = (id: string) => (ROUTES as Record<string, AnyRouteDef>)[id]!

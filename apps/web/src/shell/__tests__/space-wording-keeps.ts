@@ -200,6 +200,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
   'studio.map.start.waitingView_other': 'team',
+  'studio.promotions.host.reviewer.team': 'otherTeam',
   'studio.registry.fieldBy.manages': 'team',
   'studio.registry.fields.managersToo': 'team',
   'studio.registry.misfit.no_member': 'team',

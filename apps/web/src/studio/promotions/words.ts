@@ -1,10 +1,9 @@
 /** The words for bringing one branch into another one, without React (BLD-9, docs/agents/bring-into.md). */
 import type { TFunction } from 'i18next'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioComparison, StudioPromotion, StudioPromotionNeeds, StudioPromotionProblem, StudioPromotionRefusal, StudioPromotionStep } from '@nexgile/platform-client'
+import type { PullRequestAccount, PullRequestMergeWay, StudioComparison, StudioPromotion, StudioPromotionNeeds, StudioPromotionProblem, StudioPromotionRefusal, StudioPromotionStep } from '@nexgile/platform-client'
 import { activeLanguage, formatList, formatNumber, numberFormat } from '../../format'
 import { codeOf, detailsOf, reasonOf } from '../../shell/errors'
-import { ACCOUNT_KEYS } from '../../cloud/pull-requests/writing/words'
 import { textOf } from '../changes/sentences'
 import { sectionsOf, type Form, type TitlesOf } from '../changes/comparison'
 import { studioProjectPath } from '../paths'
@@ -26,6 +25,17 @@ export interface BringPlace {
   step?: string | null
 }
 export const bringPath = (orgSlug: string, projectId: string, place: BringPlace = {}): string => studioProjectPath(orgSlug, projectId, 'git', { ...place })
+
+/** How a pull request is merged at its Git host. The texts are Studio's own: those of the page of all pull requests load with that page. */
+export const WAY_KEYS: Readonly<Record<PullRequestMergeWay, string>> = {
+  merge: 'studio.promotions.host.merge.way.merge', squash: 'studio.promotions.host.merge.way.squash', rebase: 'studio.promotions.host.merge.way.rebase', rebase_merge: 'studio.promotions.host.merge.way.rebaseMerge', fast_forward: 'studio.promotions.host.merge.way.fastForward',
+}
+/** Why nobody merges from here in this person's name. */
+export const ACCOUNT_KEYS: Readonly<Record<Exclude<PullRequestAccount, 'linked'>, string>> = {
+  not_linked: 'studio.promotions.host.decide.account.notLinked', ended: 'studio.promotions.host.decide.account.ended', sso: 'studio.promotions.host.decide.account.sso', no_sign_in: 'studio.promotions.host.decide.account.noSignIn', turned_off: 'studio.promotions.host.decide.account.turnedOff',
+}
+/** What a person can repair on the page of their own accounts. */
+export const canLink = (account: PullRequestAccount): boolean => account === 'not_linked' || account === 'ended' || account === 'sso'
 
 /** So many names stand in one sentence. */
 const NAMES = 3

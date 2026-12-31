@@ -9,7 +9,6 @@ import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
 import { settingsPath } from '../settings/registry'
 import { isId, matchStudioRoute, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioFindingPath, studioFindingsPath, studioGivingPath, studioHostedMovePath, studioHostedPath, studioHostedStatePath, studioPath, studioProjectPath, studioTrialPath, studioUnitsPath } from './paths'
-import { bringPath } from './promotions/words'
 import { placeOf, queryOf } from './release/place'
 
 /** An id that is none leads to the next page above: the project's releases, or Studio. */
@@ -24,7 +23,7 @@ export function studioPromotionLink(item: Pick<InboxItem, 'payload'>, org: { slu
   const route = matchStudioRoute(`projects/${payloadString(item, 'projectId') ?? ''}/git`)
   if (route.page !== 'project') return studioPath(org.slug)
   const id = payloadString(item, 'promotionId') ?? ''
-  return bringPath(org.slug, route.projectId, isId(id) ? { bring: id } : {})
+  return studioProjectPath(org.slug, route.projectId, route.view, isId(id) ? { bring: id } : {})
 }
 
 /** The people of a project, and what is locked in it. */

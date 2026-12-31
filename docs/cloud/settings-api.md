@@ -311,7 +311,7 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | Connecting a chat program, and whose account is whose there | The chat program asks the person who connects it, in the browser. |
 | Plan and payment | It is a purchase: a person makes it at the payment provider, and says where the invoices go. |
 | Opening a new part of Studio, and who is in charge of Studio | Whoever opens a part says why, and that stands beside it. |
-| What Studio keeps for itself: its units, Runtimes, content rules, signatures and the hosted Runtime | The people in charge of Studio set it there, and for much of it a second person signs. A program works in Studio with the scopes studio:read and studio:write. |
+| What Studio keeps for itself: its units, Runtimes, content rules, ways from development to live, signatures and the hosted Runtime | The people in charge of Studio set it there, and for much of it a second person signs. A program works in Studio with the scopes studio:read and studio:write. |
 | How the emails of Studio look | A second person signs a design before it is used. |
 | What the words and columns of a connected library mean | They are known only once its files were read, and a person who knows the library says what they mean. |
 | The Word template and the standards of the organisation | They are files, which a person uploads and reads through. |

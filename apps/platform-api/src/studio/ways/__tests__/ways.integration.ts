@@ -118,6 +118,13 @@ describe('the way of a project', () => {
     refused(await s.call(olivia, 'PUT', `/projects/${id}/way`, { choice: 'own', wayId: Bun.randomUUIDv7() }), 404, 'not_found')
     refused(await s.call(grace, 'GET', `/projects/${id}/way`), 404, 'not_found')
     refused(await s.call(grace, 'GET', `/projects/${id}/way`, undefined, s.r.m.c.orgB.id), 404, 'not_found')
+    // an Admin who only looks at this project chooses nothing for it, and is not told that they may
+    const { admin } = s.r.m.w.t
+    await admin`update studio_projects set access = 'people' where id = ${id}`
+    await admin`insert into studio_project_people (id, org_id, project_id, user_id, may, how) values (gen_random_uuid(), ${s.r.m.c.orgA.id}, ${id}, ${adam.userId}, 'look', 'added')`
+    expect((await s.of(id, adam)).may).toEqual({ choose: false, change: true })
+    refused(await s.call(adam, 'PUT', `/projects/${id}/way`, { choice: 'own', wayId: own.id }), 403, 'forbidden')
+    await admin`update studio_projects set access = 'everyone' where id = ${id}`
     // a way that is deleted is no choice any more
     await s.choose(id, { choice: 'own', wayId: own.id })
     expect((await s.call(olivia, 'DELETE', `/ways/${own.id}?version=1`)).status).toBe(204)
@@ -310,7 +317,11 @@ describe('which areas get a release', () => {
     const way = await s.make([step('Development', { kind: 'others' }), step('Live', { kind: 'main' }, { places: at(one, REAL_AREA.id, TEST_AREA.id) })])
     expect(way.steps[1]!.places).toEqual([{ runtimeId: one.id, area: REAL_AREA.id, name: 'Plant one', isTest: false, isThere: true }, { runtimeId: one.id, area: TEST_AREA.id, name: 'Plant one', isTest: true, isThere: true }])
     expect((await s.list(olivia)).places.map(({ name, area }) => [name, area])).toEqual([['Plant one', 'finance'], ['Plant one', 'try-out'], ['Plant two', 'finance'], ['Plant two', 'try-out']])
+    // the page before a release counts only the areas to which it would go
+    const goesTo = async () => (await s.r.page(id)).places.map(({ name, area }) => [name, area])
+    expect(await goesTo()).toEqual([['Plant one', 'finance'], ['Plant two', 'finance']])
     await s.choose(id, { choice: 'own', wayId: way.id })
+    expect(await goesTo()).toEqual([['Plant one', 'finance'], ['Plant one', 'try-out']])
     await s.r.haveKey()
     const release = async (version: string) => {
       await s.r.number(id, version, adam)

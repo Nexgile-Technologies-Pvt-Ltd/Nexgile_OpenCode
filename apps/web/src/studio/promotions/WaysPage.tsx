@@ -189,7 +189,7 @@ function OneWay({ way, mayChange, onEdit, onDelete }: { way: StudioWay; mayChang
           <h2 dir="auto" className={`${SECTION_TITLE} flex min-w-0 flex-wrap items-center gap-2`}><span className="min-w-0 wrap-anywhere">{way.name}</span>{way.isDefault && <span className={`${BADGE} bg-accent-tint text-accent`} data-is-default="">{t('studio.ways.standard')}</span>}</h2>
           <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t('studio.ways.projects', { count: way.projects, number: formatNumber(way.projects) })} {t('studio.ways.changed', { name: whoWords(t, way.changed.by, t('studio.releases.somebody')), time: formatDateTime(way.changed.at) })}</p>
         </div>
-        {mayChange && <div className="flex gap-2"><SecondaryButton onClick={onEdit} aria-label={t('studio.ways.changeOf', { name: way.name })} data-edit-way="">{t('studio.ways.change')}</SecondaryButton><DangerButton onClick={onDelete} aria-label={t('studio.ways.deleteOf', { name: way.name })} data-delete-way="">{t('studio.ways.delete')}</DangerButton></div>}
+        {mayChange && <div className="flex gap-2"><SecondaryButton onClick={onEdit} aria-label={t('studio.ways.changeOf', { name: way.name })} data-edit-way="">{t('studio.ways.changeIt')}</SecondaryButton><DangerButton onClick={onDelete} aria-label={t('studio.ways.deleteOf', { name: way.name })} data-delete-way="">{t('studio.ways.deleteIt')}</DangerButton></div>}
       </div>
       <ol className="flex min-w-0 flex-col">
         {way.steps.map((step, at) => {
@@ -245,7 +245,7 @@ export function Ways({ client, orgId, orgSlug }: { client: StudioClient; orgId: 
       {deleting && (
         <ConfirmDialog
           name="delete-way" danger title={t('studio.ways.deleteTitle', { name: deleting.name })} description={<p>{t('studio.ways.deleteAbout', { count: deleting.projects, number: formatNumber(deleting.projects) })}</p>}
-          confirmLabel={t('studio.ways.delete')} busyLabel={t('studio.ways.deleting')} describe={wayProblem} onClose={() => setDeleting(null)}
+          confirmLabel={t('studio.ways.deleteIt')} busyLabel={t('studio.ways.deleting')} describe={wayProblem} onClose={() => setDeleting(null)}
           onConfirm={async () => {
             await press().watch(untilGone(client.call('studio.ways.delete', { params: { orgId, wayId: deleting.id }, query: { version: deleting.version } })))
             done(t('studio.ways.said.deleted', { name: deleting.name }))

@@ -196288,6 +196288,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/promotions": {
       "get": {
         "operationId": "studio.promotions.list",
+        "summary": "What was brought from one branch of a project into another one, and what waits, the newest first.",
         "security": [
           {
             "bearerAuth": [
@@ -196994,6 +196995,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/promotions/{promotionId}": {
       "get": {
         "operationId": "studio.promotions.get",
+        "summary": "One of them: how far it is, what was decided, who said yes, and what it still needs.",
         "security": [
           {
             "bearerAuth": [
@@ -198073,6 +198075,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/promotions/{promotionId}/request": {
       "get": {
         "operationId": "studio.promotions.request",
+        "summary": "Its pull request as the Git host has it now: the checks, the people who look at it, and what they said.",
         "security": [
           {
             "bearerAuth": [
@@ -198467,6 +198470,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/promotions/compare": {
       "post": {
         "operationId": "studio.promotions.compare",
+        "summary": "The whole comparison of what would become different: files, steps of the workflow and settings.",
         "security": [
           {
             "bearerAuth": [
@@ -199530,7 +199534,7 @@
                 "additionalProperties": false
               },
               "example": {
-                "into": "01a2b3c4-7a10-7003-8166-600031666000"
+                "into": "01a2b3c4-1a2b-7c6d-8b7a-5f4e3d2c1b0a"
               }
             }
           }
@@ -199540,6 +199544,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/promotions/files": {
       "post": {
         "operationId": "studio.promotions.files",
+        "summary": "The words of files as they are in the branch into which it goes, and as they would be.",
         "security": [
           {
             "bearerAuth": [
@@ -199803,9 +199808,9 @@
                 "additionalProperties": false
               },
               "example": {
-                "into": "01a2b3c4-7a10-7003-8166-600031666000",
+                "into": "01a2b3c4-1a2b-7c6d-8b7a-5f4e3d2c1b0a",
                 "paths": [
-                  "refund"
+                  "agents/letter-reader.yaml"
                 ]
               }
             }
@@ -199816,6 +199821,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/promotions/look": {
       "post": {
         "operationId": "studio.promotions.look",
+        "summary": "What would become different when one branch is brought into another one, what both changed, and what it still needs. Nothing is kept. A person brings it.",
         "security": [
           {
             "bearerAuth": [
@@ -200525,6 +200531,65 @@
                     "ways"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "source": {
+                    "id": "01a2b3c4-5d6e-7f80-9a1b-2c3d4e5f6071",
+                    "name": "fix/limits",
+                    "version": 4
+                  },
+                  "target": {
+                    "id": "01a2b3c4-1a2b-7c6d-8b7a-5f4e3d2c1b0a",
+                    "name": "main",
+                    "version": 13,
+                    "protected": true
+                  },
+                  "files": {
+                    "total": 1,
+                    "first": [
+                      {
+                        "path": "agents/letter-reader.yaml",
+                        "change": "changed"
+                      }
+                    ]
+                  },
+                  "more": 0,
+                  "comes": 2,
+                  "conflicts": [],
+                  "open": 0,
+                  "decided": 0,
+                  "chosen": [],
+                  "kept": {
+                    "total": 0,
+                    "first": []
+                  },
+                  "tests": {
+                    "state": "passed",
+                    "cases": 24,
+                    "notPassed": 0,
+                    "at": "2026-12-28T09:30:00.000Z"
+                  },
+                  "needs": {
+                    "yes": {
+                      "because": [
+                        "protected"
+                      ],
+                      "title": null,
+                      "who": [
+                        {
+                          "id": "01a2b3c4-0b20-7d2a-8f31-1c9e4a6b5d80",
+                          "name": "Eddie Editor"
+                        }
+                      ],
+                      "more": 0
+                    },
+                    "step": null
+                  },
+                  "waits": null,
+                  "ways": {
+                    "direct": null,
+                    "pull_request": "no_repository"
+                  }
                 }
               }
             }
@@ -200637,7 +200702,7 @@
                 "additionalProperties": false
               },
               "example": {
-                "into": "01a2b3c4-7a10-7003-8166-600031666000"
+                "into": "01a2b3c4-1a2b-7c6d-8b7a-5f4e3d2c1b0a"
               }
             }
           }
@@ -236933,6 +236998,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/way": {
       "get": {
         "operationId": "studio.ways.get",
+        "summary": "The way that a project goes, and where each of its branches stands.",
         "security": [
           {
             "bearerAuth": [
@@ -237431,6 +237497,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/way/settings": {
       "get": {
         "operationId": "studio.ways.settings",
+        "summary": "The settings of a file that can be such a value.",
         "security": [
           {
             "bearerAuth": [
@@ -237590,6 +237657,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/way/values": {
       "get": {
         "operationId": "studio.ways.values",
+        "summary": "The values that each step keeps for itself, as each branch has them. What looks like a secret is never shown.",
         "security": [
           {
             "bearerAuth": [
@@ -276094,6 +276162,7 @@
     "/api/v1/orgs/{orgId}/studio/ways": {
       "get": {
         "operationId": "studio.ways.list",
+        "summary": "The ways of the organisation from development to live: which branch is which step, and what each step asks for.",
         "security": [
           {
             "bearerAuth": [
