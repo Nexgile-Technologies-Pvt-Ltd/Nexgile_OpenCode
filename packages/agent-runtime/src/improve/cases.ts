@@ -7,11 +7,11 @@ import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import type { WentWrong } from '@nexgile/agent-spec/improve'
 import { type AgentPackage, type Judged, type PackageJudge, type PackageTest, saidInTest, TestSchema } from '@nexgile/agent-spec/schema'
 import { shorten } from '../agent-step/data-text.ts'
-import { buildCase, buildTalk, type CaseData, type Finder, madeUp, makeUp, NotLookedAt, peopleOf, type SeenCase, seeCase, type SeenOptions, testOfCase } from '../case-tests/index.ts'
+import { aboutCase, buildCase, buildTalk, type CaseData, type Finder, madeUp, makeUp, NotLookedAt, type SeenCase, seeCase, type SeenOptions, testOfCase } from '../case-tests/index.ts'
 import { MeaningsAway } from '../content-checks/index.ts'
 import type { Json } from '../contracts/index.ts'
 import { TalkTexts } from '../conversations/texts.ts'
-import { judgedInTest, type JudgedWork, looksAtCalls } from '../evals/index.ts'
+import { judgedInTest, type JudgedWork, looksAtCalls, placesOfJudges } from '../evals/index.ts'
 import type { ChatTurn } from '../interpreter/index.ts'
 import { fileOfJudge } from '../quality/judge-work.ts'
 import type { JudgeOfSetting } from '../quality/setting.ts'
@@ -79,7 +79,7 @@ export class CasesOfGroup {
     const release = seen && (await store.inArea(areaId, (tx) => getRelease(tx, seen.releaseId), 'improve.release'))
     const ran = release && (await releases.load(areaId, release.digest))
     if (!ran) return null
-    const { people, rolesOfStarter } = await store.inArea(areaId, (tx) => peopleOf(tx, seen), 'improve.people')
+    const { people, rolesOfStarter, judged } = await store.inArea(areaId, (tx) => aboutCase(tx, seen), 'improve.people')
     const agent = chatAgentOf(seen.runs[0].workflow)
     const talk = agent === null ? null : await this.talkOf(pkg, areaId, agent, seen, signal)
     if (agent !== null && !talk) return null
@@ -95,12 +95,15 @@ export class CasesOfGroup {
     const made = await makeUp(ran, seen, { ...built, data: { ...built.data, said, came } as unknown as CaseData }, { find, people }, signal)
     const { said: madeSaid, came: madeCame } = madeUp(made.data as unknown as Json, made.state.pieces) as { said: Json; came: Json }
 
-    const judges = row.kind === 'low_score' ? await this.judgesOf(pkg, areaId, row, talk ? null : { ran, workflow: built.shape.workflow, steps: seen.runs[0].steps }) : []
+    const work = talk ? null : { ran, workflow: built.shape.workflow, steps: seen.runs[0].steps }
+    const judges = row.kind === 'low_score' ? await this.judgesOf(pkg, areaId, row, work) : []
+    // the judges of every test look at the case too, and where they looked at this work
+    const places = work === null ? [] : placesOfJudges(pkg, work, judged).filter((one) => !judges.some(({ expects }) => expects.judge === one.judge))
     const again = testOfCase(made)
     const test = readTest({
       // a try needs what the case began with and what the systems said. What came out of it was wrong, so nobody waits for that
       ...again, id: `case-${randomUUID()}`, ...(talk && { workflow: undefined, agent, input: {}, talk: again.input.messages }),
-      expect: { state: 'done', ...(judges.length > 0 && { judges: judges.map(({ expects }) => expects) }) },
+      expect: { state: 'done', ...(judges.length + places.length > 0 && { judges: [...judges.map(({ expects }) => expects), ...places] }) },
     })
     if (!test) return null
     const messages = saidInTest(test).map(({ says }) => says)

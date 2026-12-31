@@ -12,7 +12,7 @@ import { getRelease, getRun, isAway, isCaseHeld, isRunDeleted, type MadeCaseSet,
 import { type Body, closeBody } from './body.ts'
 import { buildCase, canBeTest } from './build.ts'
 import { canCover, touchedBy } from './cover.ts'
-import { type CaseTestDeskOptions, peopleOf } from './desk.ts'
+import { aboutCase, type CaseTestDeskOptions } from './desk.ts'
 import { doublesIn, formOf } from './doubles.ts'
 import { type Finder, strictFinder } from './finder.ts'
 import { leftIn, lookedAtByRules, titleOfCase } from './given-out.ts'
@@ -175,10 +175,10 @@ async function readCase(options: SetMakerOptions, packages: PackagesOfSet, areaI
   if (!its) return { state: 'cannot', reason: 'no_workflow' }
   const seen = await seeCase({ store, record, files, content }, { areaId, runId }, signal)
   if (!seen) return deleted
-  const { people, rolesOfStarter } = await store.inArea(areaId, (tx) => peopleOf(tx, seen), 'case_sets.people')
+  const { people, ...about } = await store.inArea(areaId, (tx) => aboutCase(tx, seen), 'case_sets.people')
   const marks = await marksWithWords({ store, keys }, areaId, [{ runId, caseId: run.caseId }], () => true)
   try {
-    const built = buildCase(its.pkg, seen, { rolesOfStarter })
+    const built = buildCase(its.pkg, seen, about)
     if ('problem' in built) return { state: 'cannot', reason: built.problem }
     const said = marks.flatMap(({ why }) => (why ? [why] : []))
     if (said.length > 0) built.data.said = said

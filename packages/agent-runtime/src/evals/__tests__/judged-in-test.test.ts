@@ -1,7 +1,7 @@
 /** A judge that found the work of one agent wrong looks at the same work in a test of the whole workflow, or no test says that it does. */
 import { describe, expect, test } from 'bun:test'
 import type { AgentPackage, PackageJudge, Step } from '@nexgile/agent-spec/schema'
-import { judgedInTest, looksAtCalls } from '../index.ts'
+import { judgedInTest, looksAtCalls, placesOfJudges } from '../index.ts'
 
 const TEXT = { type: 'string', maxLength: 100 }
 const object = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties) })
@@ -57,5 +57,30 @@ describe('no test can say it', () => {
   test('of an agent that did not work in this run, and of a step that the version of today has no more', () => {
     expect(inTest(judge(), pkg(), { agent: 'checker' })).toBeNull()
     expect(inTest(judge(), pkg(), { now: pkg([{ ...read, id: 'look' }], null) })).toBeNull()
+  })
+})
+
+describe('the judges of every test, in a test of a real run', () => {
+  const every = (id: string, more: Partial<PackageJudge> = {}): PackageJudge => judge({ id, for: 'every_test', ...more })
+  const within = (...judges: PackageJudge[]): AgentPackage => ({ ...pkg(), judges: Object.fromEntries(judges.map((one) => [one.id, one])) })
+  const places = (one: AgentPackage, judged: ReadonlyArray<readonly [judge: string, agent: string]>, steps = at('read', 'done')) => placesOfJudges(one, { ran: one, workflow: 'bills', steps }, judged.map(([name, agent]) => ({ judge: name, agent })))
+
+  test('look where they looked in real work', () => {
+    const one = within(every('dates'), every('sums', { of: '${output.lines}' }))
+    expect(places(one, [['sums', 'reader'], ['dates', 'reader']])).toEqual([{ judge: 'dates', of: '${steps.read.output}' }, { judge: 'sums', of: '${steps.read.output.lines}' }])
+  })
+  test('look at the work of each agent that they have judged', () => {
+    const two = { ...within(every('dates')), workflows: pkg([read, { id: 'check', title: 'Check', kind: 'agent', agent: 'checker', with: { bill: '${input.bill}' } }]).workflows } as AgentPackage
+    expect(places(two, [['dates', 'checker'], ['dates', 'reader'], ['dates', 'reader']], at('read', 'check')).map(({ of }) => of)).toEqual(['${steps.check.output}', '${steps.read.output}'])
+  })
+  test('stay at the end of the workflow when nobody knows better', () => {
+    const one = within(every('dates'), judge({ id: 'named' }), every('total', { of: '${output.total}' }))
+    // never asked about this work, asked by name only, about what the workflow alone gives, no judge of this version, and of an agent that did not work here
+    expect(places(one, [])).toEqual([])
+    expect(places(one, [['named', 'reader'], ['total', 'reader'], ['gone', 'reader'], ['constructor', 'reader'], ['dates', 'checker']])).toEqual([])
+  })
+  test('and where the workflow gives nothing of its own: that is what its agents wrote', () => {
+    const one = { ...within(every('dates')), workflows: pkg([read], null).workflows } as AgentPackage
+    expect(places(one, [['dates', 'reader']])).toEqual([])
   })
 })

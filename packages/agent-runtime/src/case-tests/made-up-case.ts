@@ -229,7 +229,7 @@ function testOf(id: string, title: string, { shape, data }: Pick<MadeUpCase, 'sh
       // whatever a test does not name may not change, so it says what this case has kept
       kept: list(shape.expect.kept.map((one, at) => ({ ...one, ...keptAs(data.expect.kept[at]!) }))),
       judge: isSaid ? undefined : [`A person has said what would have been right in this case: “${right.text}” Is that what came out of it?`.slice(0, PACKAGE_LIMITS.reason)],
-      judges: right.judge === undefined ? undefined : [{ judge: right.judge, of: judgedAt }],
+      judges: list([...(right.judge === undefined ? [] : [{ judge: right.judge, of: judgedAt }]), ...(shape.expect.judges ?? []).filter(({ judge }) => judge !== right.judge)]),
     },
   }
   return withoutNothing(value) as PackageTest

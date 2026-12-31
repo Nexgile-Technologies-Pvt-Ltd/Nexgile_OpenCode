@@ -11,8 +11,8 @@ import { type AgentPackage, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import type { CaseFiles } from '../agent-step/input-files.ts'
 import type { ContentPolicy, MeaningFinder } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, JsonObject, Stops } from '../contracts/index.ts'
-import { type AreaActor, addCaseTest, agreeToCaseTest, type AreaTx, askForCaseTest, type CaseTestRow, type CaseTestWithBody, changeCaseTest, dropCaseTest, getCaseTest, getPersonInArea, getRelease, getRun, listCaseTests, listCaseTestsForStudio, listJudgedRuns, noteCaseTestLeaves, noteCaseTestSent, noteCaseTestWaits, returnCaseTest, rolesOf, type SeenCaseTest, sha256, type Store } from '../store/index.ts'
-import { judgedInTest } from '../evals/index.ts'
+import { type AreaActor, addCaseTest, agreeToCaseTest, type AreaTx, askForCaseTest, type CaseTestRow, type CaseTestWithBody, changeCaseTest, dropCaseTest, getCaseTest, getPersonInArea, getRelease, getRun, listCaseTests, listCaseTestsForStudio, listJudgedAgents, listJudgedRuns, noteCaseTestLeaves, noteCaseTestSent, noteCaseTestWaits, returnCaseTest, rolesOf, type SeenCaseTest, sha256, type Store } from '../store/index.ts'
+import { type JudgedAgent, judgedInTest } from '../evals/index.ts'
 import { readCaseKey, type RuntimeKeys, type StoredRunRecord } from '../record/index.ts'
 import { type AskedFor, type Body, closeBody, openBody } from './body.ts'
 import { buildCase, canBeTest, type NoTestOf, type NoteOfTest } from './build.ts'
@@ -112,8 +112,8 @@ export class CaseTestDesk {
     const [pkg, seen] = await Promise.all([releases.load(areaId, release.digest), seeCase({ store, record, files, content }, { areaId, runId }, signal)])
     if (!seen) return { problem: 'gone' }
     if (!pkg) return { problem: 'no_workflow' }
-    const { people, rolesOfStarter } = await store.inArea(areaId, (tx) => peopleOf(tx, seen), 'case_tests.people')
-    const built = buildCase(pkg, seen, { rolesOfStarter })
+    const { people, ...about } = await store.inArea(areaId, (tx) => aboutCase(tx, seen), 'case_tests.people')
+    const built = buildCase(pkg, seen, about)
     if ('problem' in built) return built
     const find = await this.finderOf(areaId, release.digest)
     const made = await whenLookedAt(() => makeUp(pkg, seen, built, { find, people }, signal))
@@ -347,8 +347,11 @@ export interface CaseForStudio {
   test: string
 }
 
-/** Who took part in the case: their names can stand in what they and the systems wrote. */
-export async function peopleOf(tx: AreaTx, { runs }: SeenCase): Promise<{ people: Known[]; rolesOfStarter: string[] }> {
+/** So long the daily sample says which judges look at the work of an agent. */
+const JUDGED_DAYS = 90
+
+/** Who took part in the case: their names can stand in what they and the systems wrote. And which judges look at the work of its agents. */
+export async function aboutCase(tx: AreaTx, { package: name, runs }: SeenCase): Promise<{ people: Known[]; rolesOfStarter: string[]; judged: JudgedAgent[] }> {
   const starter = runs[0].startedBy.kind === 'person' ? runs[0].startedBy.id : null
   const ids = new Set([...(starter === null ? [] : [starter]), ...runs.flatMap(({ asks }) => asks.flatMap(({ said }) => said.map(({ person }) => person)))])
   const people: Known[] = []
@@ -356,7 +359,10 @@ export async function peopleOf(tx: AreaTx, { runs }: SeenCase): Promise<{ people
     const person = await getPersonInArea(tx, id)
     if (person) people.push({ kind: 'name', value: person.name }, ...(person.email === null ? [] : [{ kind: 'email' as const, value: person.email }]))
   }
-  return { people, rolesOfStarter: starter === null ? [] : (await rolesOf(tx, starter)).map(({ role }) => role) }
+  return {
+    people, rolesOfStarter: starter === null ? [] : (await rolesOf(tx, starter)).map(({ role }) => role),
+    judged: await listJudgedAgents(tx, { package: name, runId: runs[0].id, since: new Date(runs[0].startedAt.getTime() - JUDGED_DAYS * 86_400_000) }),
+  }
 }
 
 const plainRight = (right: Right, { state: { pieces } }: MadeUpCase): Right => {

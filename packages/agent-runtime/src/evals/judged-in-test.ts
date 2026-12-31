@@ -3,7 +3,7 @@
  * the end of that can hold less of it, or something else. So the test says at which step the judge looks, and whoever reads it sees that too.
  */
 import { canJudge, checkPlace, judgedPlace } from '@nexgile/agent-spec/places'
-import { answerFieldOf, judgeOf, needsAnswer } from '@nexgile/agent-spec/judges'
+import { answerFieldOf, judgeNeedsKnown, judgeOf, needsAnswer } from '@nexgile/agent-spec/judges'
 import { writeReference } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, agentOfStep, type Judged, type PackageJudge, type PackageTest, walkSteps } from '@nexgile/agent-spec/schema'
 import { withoutAttempt } from './evidence.ts'
@@ -38,6 +38,28 @@ export function judgedInTest(pkg: AgentPackage, file: PackageJudge, { ran, workf
   const answer = (path: readonly string[]): string => writeReference({ root: 'steps', step: last.step, path: [...(field === null ? [] : [field]), ...path] })
   const of = file.of === undefined ? answer([]) : withAnswerOf(file.of, testOf({ agent }), ran, answer)
   return canJudge(of, testOf({ workflow }), pkg) ? { judge: file.id, of } : null
+}
+
+/** Which judge of the package has judged the work of which agent. */
+export interface JudgedAgent {
+  judge: string
+  agent: string
+}
+
+/**
+ * Where the judges of every test look in a test of this run. They judge the end of a workflow, which can hold less than its agents wrote, such as the number
+ * and the total of a bill without its lines. Then a judge that finds nothing there finds every such test wrong. So one that has judged the work of an agent
+ * looks at the same in the test. Of all others, and of a workflow without an output of its own, nothing has to be said.
+ */
+export function placesOfJudges(pkg: AgentPackage, { ran, workflow, steps }: Omit<JudgedWork, 'agent'>, judged: readonly JudgedAgent[]): Judged[] {
+  if (!Object.hasOwn(pkg.workflows, workflow) || pkg.workflows[workflow]!.output === undefined) return []
+  const places = judged.flatMap(({ judge, agent }) => {
+    const file = Object.hasOwn(pkg.judges, judge) ? pkg.judges[judge]! : null
+    if (file?.for !== 'every_test' || judgeNeedsKnown(file)) return []
+    const at = judgedInTest(pkg, file, { ran, workflow, steps, agent })
+    return at?.of === undefined ? [] : [at]
+  })
+  return [...new Map(places.map((at) => [JSON.stringify([at.judge, at.of]), at])).values()].sort((a, b) => (`${a.judge} ${a.of}` < `${b.judge} ${b.of}` ? -1 : 1))
 }
 
 /** The same words, with the step in the place of the output. */
