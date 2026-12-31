@@ -163,7 +163,8 @@ export async function pullRequestsWorld() {
   async function repository(opts: { orgId?: string; provider?: string; name?: string; isPrivate?: boolean; baseUrl?: string; htmlUrl?: string } = {}): Promise<{ id: string; host: MemoryRequests; name: string }> {
     const orgId = opts.orgId ?? A
     const provider = opts.provider ?? 'github'
-    const place = `${orgId}:${provider}`
+    const baseUrl = opts.baseUrl ?? `https://${provider}.test`
+    const place = `${orgId}:${provider}:${baseUrl}`
     const name = opts.name ?? `northwind/shop-${++count}`
     if (!connections.has(place)) {
       const id = Bun.randomUUIDv7()
@@ -174,7 +175,7 @@ export async function pullRequestsWorld() {
       if (provider !== 'github') {
         await w.t.admin`
           insert into git_token_credentials (installation_id, org_id, host, base_url, username, label, token_encrypted, validated_at)
-          values (${id}, ${orgId}, ${`${provider}.test`}, ${opts.baseUrl ?? `https://${provider}.test`}, 'x', 'Test', '\\x00'::bytea, now())`
+          values (${id}, ${orgId}, ${new URL(baseUrl).host}, ${baseUrl}, 'x', 'Test', '\\x00'::bytea, now())`
       }
     }
     const id = Bun.randomUUIDv7()

@@ -204,13 +204,14 @@ describe('their own pull request', () => {
     expect((await olaf.review()).me).toMatchObject({ own: 'author', mayApproveOwn: true })
     // the host has its own rule, and says so in its words
     expect((await olaf.press('approve')).status).toBe(202)
-    await x.send()
+    // a host that says no is not asked again: the person hears it at once
+    expect(await x.send()).toBe(1)
     expect((await olaf.review()).sending).toMatchObject({ state: 'stopped', problem: 'refused', part: 'decision', words: expect.stringMatching(/own pull request/i) })
 
     // the rule changes between the button and the host
     expect((await olaf.press('approve')).status).toBe(202)
     expect((await allow(x.P.owner, false)).body.approveOwn).toBe(false)
-    await x.send()
+    expect(await x.send()).toBe(1)
     expect((await olaf.review()).sending).toMatchObject({ state: 'stopped', problem: 'own' })
   })
 })
