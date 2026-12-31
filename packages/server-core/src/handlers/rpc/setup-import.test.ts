@@ -24,7 +24,7 @@ describe('bring your setup, where the workspace is', () => {
   /** As the cloud runner has it, or as the desktop app has it */
   function host(kind: 'cloud' | 'computer') {
     const handlers = new Map<string, HandlerFn>()
-    const server = { handle: (channel, handler) => { handlers.set(channel, handler) }, push: channel => { pushed.push(channel) } } as RpcServer
+    const server = { handle: (channel: string, handler: HandlerFn) => { handlers.set(channel, handler) }, push: (channel: string) => { pushed.push(channel) } } as unknown as RpcServer
     const log = (line: unknown) => { lines.push(String(line)) }
     registerSetupImportHandlers(server, { platform: { logger: { info: log, warn: log, error: log, debug: log } }, ...(kind === 'computer' ? { chatsToCloud: 'account' } : {}) } as unknown as HandlerDeps)
     return <T>(channel: string, ...args: unknown[]) => handlers.get(channel)!(ctx, ...args) as Promise<T>
