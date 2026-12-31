@@ -110,6 +110,18 @@ describe('-p', () => {
     expect(await good.code).toBe(EXIT.done)
   })
 
+  it('says that the model is asked again, once for each time', async () => {
+    const run = begin({ isJson: true })
+    await Bun.sleep(5)
+    run.say({ type: 'retry', phase: 'backoff', message: 'Connection Error. Retrying in 2s (attempt 1/4)' })
+    run.say({ type: 'retry', phase: 'active' })
+    answers(run.say, 'Done.')
+    run.say({ type: 'complete', tokenUsage: usage })
+    expect(await run.code).toBe(EXIT.done)
+    expect(run.lines().filter((line) => line.type === 'waiting')).toEqual([{ type: 'waiting', message: 'Connection Error. Retrying in 2s (attempt 1/4)' }])
+    expect(run.notes).toEqual(['Connection Error. Retrying in 2s (attempt 1/4)'])
+  })
+
   it('stops the agent when it is interrupted', async () => {
     const run = begin()
     await Bun.sleep(5)
