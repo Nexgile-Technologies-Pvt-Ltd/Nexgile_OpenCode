@@ -174,6 +174,13 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
       world.later(2_000)
       return ((await connector.shows!(callOf(action, input).call)) as any).output
     },
+    /** Refused with these words before a person is asked at all. */
+    async notShown(action: string, input: JsonObject, words: string | RegExp): Promise<void> {
+      world.later(2_000)
+      const outcome = await connector.shows!(callOf(action, input).call)
+      expect({ action, ...outcome }).toMatchObject({ action, message: expect.stringMatching(words) })
+      expect(outcome?.kind).toMatch(/^(refused|not_sent)$/)
+    },
     /** With the yes of a person to what is there now. */
     async agreed(action: string, input: JsonObject): Promise<any> {
       const agreed = await world.shown(action, input)

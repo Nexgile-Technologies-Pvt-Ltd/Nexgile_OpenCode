@@ -1,4 +1,5 @@
 /** What the functions for Microsoft 365 share: how Microsoft Graph is asked (https://learn.microsoft.com/en-us/graph/overview). */
+import { NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, instant, jsonIn, type Query, valuesFor } from '../asking.ts'
 import { isText } from '../common.ts'
@@ -73,4 +74,15 @@ export async function sentInParts(parts: Asks, at: string, link: string, file: P
     answer = await parts.ask({ method: 'PUT', at, path: '/', headers: { 'Content-Range': range } }, {}, { ...how, link, bytes: { data, type: 'application/octet-stream' } })
   }
   return answer!
+}
+
+/** Microsoft has taken an order and done nothing of it yet. */
+export const ORDERED = { hasDone: () => false } as const
+/** An order is on its way, so whatever goes wrong with a question about it, nobody knows how it ends. */
+export async function afterAnOrder<Of>(question: () => Promise<Of>, notSeen: string): Promise<Of> {
+  try {
+    return await question()
+  } catch {
+    throw new NotYet(notSeen)
+  }
 }

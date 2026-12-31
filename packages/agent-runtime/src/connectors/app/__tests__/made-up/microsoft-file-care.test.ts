@@ -93,7 +93,7 @@ describe('a copy', () => {
   test('that goes wrong over there says why', async () => {
     const file = await lies('Broken.zip')
     await w.tell('sharepoint', { copy_breaks: true })
-    expect(await w.ask('copy-file', { file, name: 'Copy.zip' })).toMatchObject({ code: 'bad_input', message: expect.stringMatching(/could not copy it: ./) })
+    expect(await w.ask('copy-file', { file, name: 'Copy.zip' })).toMatchObject({ kind: 'not_sent', code: 'bad_input', message: expect.stringMatching(/could not copy it: ./) })
   })
 })
 
@@ -138,7 +138,10 @@ describe('checked out', () => {
     await w.tell('library', { in: 'Finance/Contracts', needs: 'Cost center' })
     const hidden = await w.done('put-file', { library, content: w.file('Newer.txt', 'N', 'text/plain') })
     expect(notesOf(hidden)).toMatch(/nobody else sees it.*Cost center/)
-    await w.refused('check-in-file', { library, file: 'Newer.txt' }, /did not take the check-in.*Cost center/, 'bad_input').catch((error) => { if (!String(error).includes('checkin')) throw error })
+    // SharePoint itself says no here, so the call goes out and nothing changes
+    const before = JSON.stringify(there('Finance/Contracts'))
+    expect(await w.ask('check-in-file', { library, file: 'Newer.txt' })).toMatchObject({ code: 'bad_input', message: expect.stringMatching(/did not take the check-in.*Cost center/) })
+    expect(JSON.stringify(there('Finance/Contracts'))).toBe(before)
   })
   test('a draft is only for those who write', async () => {
     const library = await contracts()

@@ -23,7 +23,6 @@ import { nameOfSite, siteAt } from './sites.ts'
 const NAMED = 'id,displayName,description,webUrl,createdBy,list'
 const LONGEST = 255
 /** SharePoint takes more, and nobody chooses among them: https://support.microsoft.com/en-us/office/sharepoint-limits */
-const MOST_COLUMNS = 100
 /** Longest name that SharePoint keeps for its own use. */
 const INNER = 32
 
@@ -206,8 +205,7 @@ const changeColumn: AppFunction = async (parts) => {
 }
 const putColumnBack: AppFunction = async (parts) => {
   const { before, ...rest } = parts.input
-  if (typeof before !== 'object' || before === null || Array.isArray(before)) throw new BadInput('"before" is what "change-list-column" has given.')
-  return changeColumn({ ...parts, input: { ...rest, ...before } })
+  return changeColumn({ ...parts, input: { ...rest, ...(before as JsonObject) } })
 }
 
 /** Only when nothing stands in it: the bin of SharePoint holds no columns, so what stood there would be lost for good. */
@@ -241,7 +239,6 @@ const makeList: AppFunction = async (parts) => {
   const site = await siteAt(parts, input.site)
   const name = titleIn(input.name)
   const asked = (Array.isArray(input.columns) ? input.columns : []) as unknown as Asked[]
-  if (asked.length > MOST_COLUMNS) throw new BadInput(`A list takes at most ${MOST_COLUMNS} columns here.`)
   notTwice(asked.map((one) => titleIn(one.name)))
   const title = asked.find((one) => titleIn(one.name).toLowerCase() === 'title')
   if (title) throw new BadInput('Every list has a column "Title" already. Leave it out.')
@@ -300,8 +297,7 @@ async function noFilesIn(parts: Asks, place: string, list: string): Promise<void
 }
 const putListBack: AppFunction = async (parts) => {
   const { before, list } = parts.input
-  if (typeof before !== 'object' || before === null || Array.isArray(before)) throw new BadInput('"before" is what "change-list" has given.')
-  return changeList({ ...parts, input: { list: list!, ...before } })
+  return changeList({ ...parts, input: { list: list!, ...(before as JsonObject) } })
 }
 
 /** Into the bin of the site, with everything in it. `bring-back-file` takes it out again. */

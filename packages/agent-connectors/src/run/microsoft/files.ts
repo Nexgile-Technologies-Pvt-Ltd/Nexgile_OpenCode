@@ -156,7 +156,7 @@ const findFiles: AppFunction = async (parts) => {
   const start = isText(input.folder) ? await folderIn(parts, input) : null
   const drive = driveOf(input)
   const { all, more } = await listed<DriveItem>(parts, `${drive.path}/root/delta`, Number.POSITIVE_INFINITY, { values: drive.values, query: { $select: `${LISTED},root,deleted` }, page: 200, isSome: true, stop: (pages) => pages >= MOST_PAGES })
-  if (more) parts.note(`This library has more than ${MOST_PAGES * 200} things, and not all were looked through. Say the folder and leave "words" out to see what lies in it.`)
+  if (more) parts.note(`This library has more than ${MOST_PAGES * 200} things, and not all were looked through. Say the folder and leave "words" out to see what lies in it, or look with "find-in-site", which finds a file in a library of any size.`)
   // something can come twice, and then the last one counts
   const there = new Map(all.map((item) => [item.id, item]))
   const wanted = words.toLowerCase().split(' ')

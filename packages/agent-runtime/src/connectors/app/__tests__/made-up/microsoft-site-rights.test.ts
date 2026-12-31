@@ -144,6 +144,57 @@ describe('rights of its own', () => {
   })
 })
 
+describe('what the yes said and what came', () => {
+  // the same steps in each run, and others for each number
+  const chance = (seed: number) => () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
+  test.each([1, 2, 3, 4, 5, 6])('are the same after forty steps over all kinds, one after the other (%d)', async (seed) => {
+    const next = chance(seed * 7919)
+    const one = <T>(of: readonly T[]): T => of[Math.floor(next() * of.length)]!
+    const places: Record<string, JsonObject> = { site: { site: FINANCE }, list: { list: LIST }, library: { library }, folder: { library, file: '2026' }, file: at }
+    /** Who may do what there, by name. */
+    const all = async (): Promise<Record<string, Record<string, string>>> =>
+      Object.fromEntries(await Promise.all(Object.entries(places).map(async ([name, where]) => [name, Object.fromEntries((await w.out('read-who-may-open', where)).people.map(({ who, may: what }: any) => [who, what]))])))
+    const inherits = async (name: string): Promise<boolean> => (await w.out('read-who-may-open', places[name]!)).isInherited
+    const [below, kept] = [{ site: ['list', 'library', 'folder', 'file'], list: [], library: ['folder', 'file'], folder: ['file'], file: [] } as Record<string, string[]>, new Map<string, string>()]
+    const [done, refused] = [new Set<string>(), new Set<string>()]
+    for (let step = 0; step < 40; step++) {
+      // SharePoint takes only so many calls in a minute
+      w.later(61_000)
+      const place = one(Object.keys(places))
+      const action = one(['end-inherited-rights', 'inherit-rights-again', 'give-right', 'give-right', 'take-right-away', 'put-rights-back'])
+      const who = one([ADAM, EDDIE, MIA, 'accounting@fabrikam.test', 'Finance Visitors', 'Finance Members'])
+      const input: JsonObject = { ...places[place], ...(action === 'give-right' ? { who, may: one(['read', 'change']) } : action === 'take-right-away' ? { who } : action === 'put-rights-back' ? { before: kept.get(place) ?? '' } : {}) }
+      const told = `${seed}.${step}: ${action} ${place} ${JSON.stringify(input)}`
+      const before = await all()
+      const follows = await Promise.all(below[place]!.map(inherits))
+      const shown = await w.shown(action, input).catch(() => null)
+      const outcome = await w.ask(action, input, { agreed: shown } as never)
+      const after = await all()
+      if (outcome.kind !== 'done') {
+        refused.add(action)
+        expect({ told, after }).toEqual({ told, after: before })
+        continue
+      }
+      done.add(action)
+      if (typeof (outcome.output as any).before === 'string') kept.set(place, (outcome.output as any).before)
+      const wanted = { ...before[place] }
+      for (const [name, , now] of shown === null ? [] : rows(shown)) {
+        if (now === null) delete wanted[name]
+        else wanted[name] = now
+      }
+      expect({ told, there: after[place] }).toEqual({ told, there: wanted })
+      // what lies below and has no rights of its own follows, and everything else stays as it was
+      for (const [other, people] of Object.entries(after)) {
+        const at = below[place]!.indexOf(other)
+        const parents = at < 0 ? [] : below[place]!.slice(0, at).filter((between) => below[between]!.includes(other))
+        const isLed = at >= 0 && follows[at]! && parents.every((between) => follows[below[place]!.indexOf(between)])
+        if (other !== place) expect({ told, other, people }).toEqual({ told, other, people: isLed ? after[place]! : before[other]! })
+      }
+    }
+    expect(done.size).toBeGreaterThanOrEqual(4)
+  }, 60_000)
+})
+
 describe('what only a person does', () => {
   test('something is never opened to everybody, and nobody becomes or stops being an owner', async () => {
     await w.agreed('end-inherited-rights', at)
@@ -160,7 +211,7 @@ describe('what only a person does', () => {
       const outcome = await w.ask('put-rights-back', { ...at, before: JSON.stringify(before) })
       expect(outcome).toMatchObject({ kind: expect.stringMatching(/^(refused|not_sent)$/), message: expect.stringMatching(words) })
     }
-    for (const before of ['', 'x', '[]', '{"add":[["5","1"]],"remove":[]}', '{"add":[]}', 'null']) expect((await w.ask('put-rights-back', { ...at, before })).kind).toBe('not_sent')
+    for (const before of ['', 'x', '[]', '{"add":[["5","1"]],"remove":[]}', '{"add":[]}', 'null', '7', '{"add":[],"remove":[],"expects":1}']) await w.refused('put-rights-back', { ...at, before }, before === '' ? /"before"/ : /"before" is what an action that changes rights has given/)
     expect(may(await w.out('read-who-may-open', at))).toEqual(GROUPS)
   })
   test('everybody or a guest has a right that a person gave: it can go, and only a person gives it again', async () => {

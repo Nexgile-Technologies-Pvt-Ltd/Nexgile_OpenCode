@@ -1462,7 +1462,7 @@ actions:
         library: *library
         toFolder: { type: string, title: 'Folder of the copy: its path, such as "Contracts/2027", or its number. Without it, beside the file, or at the top of the other library', maxLength: 1000 }
         toLibrary: { type: string, title: "Number of the library of the copy, when it is another one", maxLength: 200 }
-        name: { type: string, title: "Name of the copy. Without it, that of the file", maxLength: 255 }
+        name: { type: string, title: "Name of the copy, with the same ending. Without it, that of the file", maxLength: 255 }
         sameName: *same_name
       required: [file]
     output: *file

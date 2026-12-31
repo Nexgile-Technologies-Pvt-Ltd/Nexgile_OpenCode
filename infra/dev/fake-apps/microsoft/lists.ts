@@ -432,9 +432,26 @@ export function createLists(base: GraphBase, files: FilesArea, subscriptions: Su
       ...route('DELETE', '/{list}/items/{item}', WRITE, (c) => {
         const { list, entry } = entryIn(c, 'write')
         matches(c, list, entry)
+        const { modified, modifiedBy } = entry
         list.entries.splice(list.entries.indexOf(entry), 1)
         touched(list, entry, c.person)
         list.gone.push({ id: entry.id, change: entry.change })
+        // it lies in the bin of the site, by the name that SharePoint gives to an entry: https://support.microsoft.com/en-us/office/restore-items-in-the-recycle-bin-that-were-deleted-from-sharepoint-or-teams-6df466b6-55f2-4898-8d6e-c0dff851a0be
+        if (!list.drive) {
+          files.throwAway(list.site, {
+            name: `${entry.id}_.000`, title: String(entry.fields.Title ?? ''), folder: `sites/${list.site.key}/Lists/${list.leaf}`, type: 3, size: 0, by: c.person,
+            back() {
+              if (!lists.includes(list)) return 'The list to which it belongs does not exist any more.'
+              list.gone = list.gone.filter(({ id }) => id !== entry.id)
+              list.entries.push(entry)
+              list.entries.sort((one, other) => Number(one.id) - Number(other.id))
+              touched(list, entry, modifiedBy)
+              // it is as it was, with the day of its last change
+              entry.modified = modified
+              return null
+            },
+          })
+        }
         return { status: 204 }
       }),
     ],
