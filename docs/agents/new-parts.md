@@ -252,6 +252,7 @@ Then run `cd packages/agent-spec && bun run docs`, and the tests of `packages/ag
 - [ ] [`apps/agent-runtime/src/try-read.ts`](../../apps/agent-runtime/src/try-read.ts): What `try-read` says and tries, so that an administrator sees whether the connection works.
 - [ ] [`apps/agent-runtime/src/package-tests/systems.ts`](../../apps/agent-runtime/src/package-tests/systems.ts): Which request a test means when it orders a fault for one read or action.
 - [ ] [`apps/agent-runtime/src/package-tests/bench.ts`](../../apps/agent-runtime/src/package-tests/bench.ts): What stands behind it in a test when that is not a made-up system with a world for each test.
+- [ ] [`apps/agent-runtime/src/package-tests/in-test.ts`](../../apps/agent-runtime/src/package-tests/in-test.ts): Whether its content stands in the test itself, so that nothing outside is asked.
 - [ ] [`infra/dev`](../../infra/dev): A made-up service that refuses what the real one refuses, with the address of the page that says so. `agents:dev` starts it.
 - [ ] [`apps/web/src/studio/store/Needs.tsx`](../../apps/web/src/studio/store/Needs.tsx): The kind in the list of what a ready project needs.
 - [ ] [`packages/shared/src/i18n/locales/en.json`](../../packages/shared/src/i18n/locales/en.json): The words: `studio.changes.word.connection` and `studio.store.connection`, each with the kind behind it.
