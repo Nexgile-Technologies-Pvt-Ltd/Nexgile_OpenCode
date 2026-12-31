@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { SourceSignInCard } from '@nexgile/core/types'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { askForOwnSignIn, ownSignInRuleOf, type OwnSignIn, type OwnSignInRule, type OwnSignInsHost, type OwnSignInWait } from '@nexgile/shared/sources/own-sign-ins'
+import { loadSession } from '@nexgile/shared/sessions'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 import type { ManagedSession } from './session-manager/managed-session'
 import { beginTurnSignIns, endTurnSignIns, sourcePersonOf, sourceTurnOf, turnSignInsNote, waitsForSignIn } from './session-manager/own-sign-ins'
@@ -49,7 +50,12 @@ describe('sources that each person signs in to themselves', () => {
     return made
   }
   const writes = (id: string, name: string) => { managed.messages.push({ id: `m-${managed.messages.length}`, role: 'user', content: 'Go', timestamp: 2, author: { id, name } }) }
-  const tick = () => new Promise(resolve => setTimeout(resolve, 5))
+  /** What was begun is done, and written down. */
+  const tick = async () => {
+    await new Promise(resolve => setTimeout(resolve, 5))
+    for (const id of sm.sessions.keys()) await sm.flushSession(id)
+    await new Promise(resolve => setTimeout(resolve, 0))
+  }
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'own-sign-ins-'))
@@ -246,6 +252,33 @@ describe('sources that each person signs in to themselves', () => {
     expect([cards()[1]!.status, waits, managed.signInNotice]).toEqual(['signed_in', [], undefined])
   })
 
+  it('it is looked for until the disk says that the card is settled, so a kill in between does not leave one that waits for ever', async () => {
+    needed()
+    await sm.flushSession('chat')
+    const onDisk = () => loadSession(root, 'chat')!.messages.flatMap(message => message.sourceSignIn?.status ?? [])
+    let atTheEnd: string[] | undefined
+    const { stopWaiting } = host
+    host.stopWaiting = (...all) => { atTheEnd ??= onDisk(); stopWaiting(...all) }
+    try {
+      await there(waits[0]!, 'signed_in')
+      expect([cards()[0]!.status, onDisk(), waits.length]).toEqual(['signed_in', ['waiting'], 1])
+      // said once more meanwhile: nothing begins again, and it does not end sooner either
+      await there(waits[0]!, 'signed_in')
+      expect([said.length, onDisk(), waits.length]).toEqual([1, ['waiting'], 1])
+      await tick()
+      expect([atTheEnd, waits]).toEqual([['signed_in'], []])
+      // the agent asks once more while the first one is written down: the new card is looked for
+      needed('ended')
+      beginTurnSignIns.call(sm, managed)
+      sourceTurnOf.call(sm, managed, true).found!(TICKETS, { state: 'signed_in', person: 'olivia', signIn: '2' })
+      needed('ended')
+      await tick()
+      expect([cards().at(-1)!.status, waits.length]).toEqual(['waiting', 1])
+    } finally {
+      host.stopWaiting = stopWaiting
+    }
+  })
+
   it('two sign-ins at once: each card is settled', async () => {
     needed()
     needed('needed', WIKI)
@@ -340,6 +373,7 @@ describe('sources that each person signs in to themselves', () => {
     needed()
     await there(waits[0]!, 'signed_in')
     expect([taken, said]).toEqual([['ws/chat true {"hidden":true}'], []])
+    await tick()
     stop()
     needed('needed', WIKI)
     await there(waits[0]!, 'signed_in')

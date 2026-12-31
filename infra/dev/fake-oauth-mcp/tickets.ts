@@ -94,6 +94,8 @@ export class TicketDesk {
   private readonly access = new Map<string, { grant: Grant; until: number }>()
   private readonly renewals = new Map<string, Grant>()
   private readonly sessions = new Map<string, DeskPerson>()
+  /** Calls in the session of somebody else. */
+  strangers = 0
   private readonly keysGone = new Set<DeskPerson>()
 
   constructor(private readonly now: () => number = Date.now, private readonly browserUrl: () => string | null = () => null) {
@@ -104,6 +106,7 @@ export class TicketDesk {
     this.record.length = 0
     this.written.length = 0
     this.makes = {}
+    this.strangers = 0
     for (const map of [this.clients, this.codes, this.access, this.renewals, this.sessions]) map.clear()
     this.keysGone.clear()
     this.clients.set(DESK_CLIENT.id, { redirects: [], secret: DESK_CLIENT.secret })
@@ -329,6 +332,7 @@ export class TicketDesk {
       return answer({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'ticket-desk', title: 'Ticket desk', version: '1.0.0' } }, { 'mcp-session-id': name })
     }
     if (typeof session !== 'string') return json(400, { jsonrpc: '2.0', id: said.id ?? null, error: { code: -32000, message: 'Bad Request: Mcp-Session-Id header is required' } })
+    if (this.sessions.has(session) && this.sessions.get(session) !== person) this.strangers++
     if (this.sessions.get(session) !== person) return json(404, { jsonrpc: '2.0', id: said.id ?? null, error: { code: -32001, message: 'Session not found' } })
     if (said.id === undefined) return json(202, undefined)
     if (said.method === 'ping') return answer({})

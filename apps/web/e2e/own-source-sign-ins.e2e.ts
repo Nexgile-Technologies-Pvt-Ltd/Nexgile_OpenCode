@@ -261,7 +261,7 @@ test.describe('sources that people sign in to themselves (CTL-7)', () => {
         await expect.poll(card, { timeout: 90_000 }).toBe('waiting')
         // by turns: around the sign-in, before the workspace hears of it, and in the work that goes on after it
         const goesOn = run % 2 === 1
-        const moment = Math.round(Math.random() * (goesOn ? 1_500 : 4_000))
+        const moment = Math.round(Math.random() * (goesOn ? 1_000 : 4_000))
         const signedIn = hers.call('me.sourceSignIns.begin', { params, body: { key: { key: deskKey('mia') } } })
         if (goesOn) await expect.poll(card, { timeout: 60_000, intervals: [50] }).toBe('signed_in')
         await Promise.all([signedIn, new Promise((done) => setTimeout(done, moment)).then(() => killAndStart(org, workspace.id))])

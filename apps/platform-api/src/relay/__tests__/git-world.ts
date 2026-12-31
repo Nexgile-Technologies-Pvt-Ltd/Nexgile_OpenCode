@@ -113,6 +113,9 @@ export interface Running {
   session: string
 }
 
+/** What a runner of this workspace begins with, before it has a session. */
+export const bootstrapTokenOf = (workspaceId: string): string => provider.bootstrapTokenOf(workspaceId)
+
 /** A workspace with these repositories, whose runner registered. */
 export async function workspaceWith(repositoryIds: string[]): Promise<Running> {
   const { id } = (ok(await call('POST', '/workspaces', { name: `Relayed ${++n}`, repositoryIds }, P.owner), 201) as { workspace: { id: string } }).workspace

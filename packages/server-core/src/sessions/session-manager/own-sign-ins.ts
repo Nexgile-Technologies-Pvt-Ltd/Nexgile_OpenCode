@@ -142,7 +142,22 @@ function settleCards(this: SessionManager, managed: ManagedSession, { person, so
     show(this, managed, message)
   }
   if (isSame(managed.signInNotice, person, sourceId)) managed.signInNotice = undefined
-  this.ownSignInsHost?.stopWaiting(managed.id, { person, sourceId })
+  waitsNoMore(this, managed, { person, sourceId })
+}
+
+/**
+ * Nothing looks for this sign-in any more, once the disk says that the card is settled and the turn runs. The other way round, a runner that
+ * is killed in between would come back with a card that waits, and with nothing that ever looks for it.
+ */
+function waitsNoMore(manager: SessionManager, managed: ManagedSession, wait: Pick<OwnSignInWait, 'person' | 'sourceId'>): void {
+  manager.flushSession(managed.id).then(
+    () => {
+      // the agent may have asked for it once more meanwhile
+      const isAskedAgain = managed.messages.some(message => message.sourceSignIn?.status === 'waiting' && isOf(message, wait.sourceId, wait.person))
+      if (!isAskedAgain) manager.ownSignInsHost?.stopWaiting(managed.id, { person: wait.person, sourceId: wait.sourceId })
+    },
+    (error: unknown) => sessionLog.warn(`Session ${managed.id}: its card for a sign-in could not be written down, so it is looked for once more:`, error),
+  )
 }
 
 const isSame = (notice: SignInNotice | undefined, person: string, sourceId: string): boolean => notice?.wait.person === person && notice.wait.sourceId === sourceId
@@ -158,7 +173,7 @@ export async function onSignedIn(this: SessionManager, wait: OwnSignInWait, how:
   if (isSame(managed.signInNotice, wait.person, wait.sourceId)) return
   const card = managed.messages.findLast(message => message.sourceSignIn?.status === 'waiting' && isOf(message, wait.sourceId, wait.person))?.sourceSignIn
   if (card) endWith(this, managed, { ...wait, how }, how === 'over' ? ownSignInWords.over(card.source.name) : ownSignInWords.there(card.source.name), card.isUnattended === true)
-  else this.ownSignInsHost?.stopWaiting(managed.id, wait)
+  else waitsNoMore(this, managed, wait)
 }
 
 /** The card's buttons. Only the person whom it is for answers it. */
