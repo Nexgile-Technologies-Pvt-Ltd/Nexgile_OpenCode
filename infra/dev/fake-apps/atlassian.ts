@@ -25,7 +25,7 @@ const OWN_ADDRESS = `https://${OWN_HOST}/jira`
 /** Boards and sprints have scopes of their own: https://developer.atlassian.com/cloud/jira/software/scopes-for-oauth-2-3LO-and-forge-apps/ */
 const SCOPES = [
   'read:jira-work', 'write:jira-work', 'read:jira-user', 'manage:jira-project', 'manage:jira-configuration', 'offline_access',
-  'read:board-scope:jira-software', 'write:board-scope:jira-software', 'read:board-scope.admin:jira-software', 'read:sprint:jira-software', 'write:sprint:jira-software', 'read:project:jira', 'read:issue-details:jira',
+  'read:board-scope:jira-software', 'write:board-scope:jira-software', 'read:board-scope.admin:jira-software', 'read:sprint:jira-software', 'write:sprint:jira-software', 'delete:sprint:jira-software', 'read:project:jira', 'read:issue-details:jira', 'read:jql:jira',
 ] as const
 const PROGRAM = { clientId: 'made-up-atlassian-app', clientSecret: 'made-up-atlassian-secret' } as const
 /** `cloud`: the number of the site, which every address of the cloud has. */
@@ -116,6 +116,8 @@ class Company {
       const ticket = [...planning.inside.tickets.values()].find((one) => one.key === key)!
       Object.assign(ticket, { sprints: sprint === null ? [] : [sprint], fixVersions: [version] })
     }
+    // the search has known all of this for a long time
+    for (const ticket of planning.inside.tickets.values()) ticket.before = []
 
     // whoever is not in it does not even hear that it is there
     const staff = jira.project('STAFF', 'Staff', { readers: [olivia, adam], types: ['Task'] })
@@ -177,7 +179,7 @@ class Company {
       })),
       // what a customer has got as a mail
       mails: jira.keys('HELP').flatMap((key) => jira.commentsOf(key).filter(({ isInternal, by }) => !isInternal && by !== 'Kim Kunde').map(({ text }) => ({ issue: key, to: 'kim@kunde.test', text: asRead(text, this.isCloud) }))),
-      changes: [...jira.writes], ...this.planning.state(),
+      changes: jira.writes.map((one, index) => ({ id: index + 1, ...one })), ...this.planning.state(),
       webhooks: jira.webhooks.map(({ id, url, project, events }) => ({ id, url, project, events })),
     }
   }

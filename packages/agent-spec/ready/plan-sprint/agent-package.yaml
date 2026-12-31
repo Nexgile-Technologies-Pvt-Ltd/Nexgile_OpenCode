@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: plan-sprint
+version: "1.0.0"
+title: Plan a sprint
+description: Which issues of the backlog may go into the next sprint say your own rules. An agent chooses among them for the goal of the sprint, and code counts that no more goes in than the team can do. The product owner sees the list before the sprint starts in Jira. When it is over, what is still open goes into the next one, and there is a page about what was done.
+owner: role:product-owner

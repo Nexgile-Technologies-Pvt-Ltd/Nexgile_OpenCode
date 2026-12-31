@@ -11,9 +11,9 @@ export type Group = (typeof GROUPS)[number]
 
 /**
  * Why a person has to say yes before a change, also when no package asks for one: everybody can see it, it goes to many people, something is gone for
- * good, it changes who may do what, it costs money, or it starts something over there that does more than the action itself.
+ * good, it changes who may do what, it costs money, it starts something over there that does more than the action itself, or a whole team works with what it changes.
  */
-export const ASKS_FIRST = ['public', 'many', 'deletes', 'rights', 'costs', 'starts'] as const
+export const ASKS_FIRST = ['public', 'many', 'deletes', 'rights', 'costs', 'starts', 'team'] as const
 export type AsksFirst = (typeof ASKS_FIRST)[number]
 
 /** Whether an action gives a list, page by page. */

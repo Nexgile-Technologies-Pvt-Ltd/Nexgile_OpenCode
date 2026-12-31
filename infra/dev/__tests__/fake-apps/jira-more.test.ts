@@ -167,7 +167,12 @@ describe.each([['jira', true], ['jira_data_center', false]] as const)('%s', (ser
     expect((await api('/project', 'POST', await input(), 'olivia')).body.errors).toHaveProperty('projectKey')
     expect((await api('/project/SHOP', 'PUT', { name: 'The shop', description: 'New' }, 'olivia')).body).toMatchObject({ name: 'The shop', description: 'New', lead: { displayName: 'Eddie Editor' } })
     expect(named((await agile('/board?projectKeyOrId=SHOP')).body.values)).toEqual(['SHOP board'])
-    expect((await api('/project/type/accessible')).body.map(({ key }: any) => key)).toContain('business')
+    // a Jira on one's own servers has no list of them, and says it of one after another
+    if (isCloud) expect((await api('/project/type/accessible')).body.map(({ key }: any) => key)).toContain('business')
+    else expect((await api('/project/type/accessible')).status).not.toBe(200)
+    expect((await api('/project/type/business/accessible')).body).toMatchObject({ key: 'business' })
+    expect((await api('/project/type/nothing/accessible')).status).toBe(404)
+    expect((await api('/configuration')).body.timeTrackingConfiguration).toMatchObject({ workingHoursPerDay: 8, workingDaysPerWeek: 5 })
   })
 
   it('tells of a sprint that begins or ends and of a version that is released, also by hand', async () => {
@@ -181,6 +186,26 @@ describe.each([['jira', true], ['jira_data_center', false]] as const)('%s', (ser
     expect(state().sprints.find(({ name }: any) => name === 'Sprint fifteen').issues).toEqual(['PAY-2'])
   })
 
+  it('takes a version away from its issues, and a project with all that is in it, for those who may', async () => {
+    const version = (await api('/project/PAY/version')).body.values.find((one: any) => one.name === '1.1').id
+    expect((await api(`/version/${version}/removeAndSwap`, 'POST', {})).status).toBe(204)
+    expect(named((await api('/project/PAY/version')).body.values)).not.toContain('1.1')
+    expect((await api('/issue/PAY-2')).body.fields.fixVersions ?? []).toEqual([])
+    const lead = await person('olivia')
+    await api('/project', 'POST', { key: 'SHOP', name: 'Shop', projectTypeKey: 'software', projectTemplateKey: 'com.pyxis.greenhopper.jira:gh-simplified-agility-scrum', ...(isCloud ? { leadAccountId: lead } : { lead }) }, 'olivia')
+    const made = (await agile('/board', 'GET', undefined, 'olivia')).body.values.some((one: any) => one.location?.projectKey === 'SHOP')
+    if (made) expect((await api('/project/SHOP', 'DELETE')).status).toBeGreaterThanOrEqual(403)
+    expect((await api('/project/PAY', 'DELETE', undefined, 'olivia')).status).toBe(204)
+    expect((await api('/project/PAY', 'GET', undefined, 'olivia')).status).toBe(404)
+    expect((await api('/issue/PAY-2')).status).toBe(404)
+    expect(named((await agile('/board')).body.values)).not.toContain('Payments board')
+  })
+  it('keeps who leads a project when only its name changes', async () => {
+    const leads = async () => (await api('/project/PAY', 'GET', undefined, 'olivia')).body.lead.displayName
+    const before = await leads()
+    expect((await api('/project/PAY', 'PUT', { name: 'Money' }, 'olivia')).body.name).toBe('Money')
+    expect(await leads()).toBe(before)
+  })
   test('what it refuses', async () => {
     const [id, helpDesk] = [await board('Payments board'), await board('Help desk board')]
     const [over, running] = [await sprintOf('Sprint 13'), await sprintOf('Sprint 14')]

@@ -720,7 +720,7 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
     priority: { kind: 'choice', of: (t) => oneOf('priority', t.priority), isKnown: (value) => priorities.some((one) => oneOf('priority', one)[0]!.includes(value.toLowerCase())) }, resolution: { kind: 'choice', of: (t) => oneOf('resolution', t.resolution) },
     // in a data center, a story in an epic has a field of its own for it
     parent: { kind: 'choice', of: (t) => (t.parent && (cloud || types.get(t.parent.type)!.level !== 1) ? [lower(t.parent.key, String(t.parent.id))] : []) },
-    fixversion: { kind: 'choice', of: (t) => t.fixVersions.map((one) => lower(one, versionId(t, one))) }, sprint: { kind: 'choice', of: (t) => t.sprints.map((one) => lower(one.name, String(sprintId(one)))) },
+    fixversion: { kind: 'choice', of: (t) => t.fixVersions.map((one) => lower(one, versionId(t, one))) }, sprint: { kind: 'choice', of: (t) => t.sprints.map((one) => lower(one.name, String(sprintId(one)), `${{ active: 'open', future: 'future', closed: 'closed' }[one.state ?? 'active']}Sprints()`)) },
     summary: { kind: 'words', of: (t) => t.title }, description: { kind: 'words', of: (t) => wiki(textOf(t)) ?? '' }, comment: { kind: 'words', of: (t) => t.comments.map((c) => wiki(c.text)).join('\n') }, text: { kind: 'words', of: every },
   }
   /** The number of a version, as an answer has it. */
@@ -1251,6 +1251,12 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
     }
     const issue = /^\/issue(?:\/([^/]+)(\/[a-z]+(?:\/\d+)?)?)?$/.exec(path)
     if (issue) return inScope(request.method === 'GET' ? 'read:jira-work' : 'write:jira-work') ? answerIssue(request, issue[1], issue[2] ?? '', who) : outOfScope()
+    // https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-users/#api-rest-api-3-user-get
+    if (path === '/user' && cloud) {
+      if (!inScope('read:jira-user')) return outOfScope()
+      const found = [...people.values()].find((p) => p.accountId === q.get('accountId'))
+      return found ? { status: 200, body: userOf(found) } : errors(404, 'Specified user does not exist or you do not have required permissions')
+    }
     if (!inScope('read:jira-work')) return outOfScope()
     if (path === '/user' && !cloud) {
       const found = [...people.values()].find((p) => p.key === q.get('key') || p.username === q.get('username'))

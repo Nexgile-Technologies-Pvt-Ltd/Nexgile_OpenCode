@@ -1083,7 +1083,7 @@ message Approval {
   string asked_by = 19;
   optional string agent = 20;
   repeated Check checks = 21;
-  // One of: public, many, deletes, rights, costs, starts.
+  // One of: public, many, deletes, rights, costs, starts, team.
   repeated string asks_first = 22;
   bool has_open_documents = 23;
   bool is_marked = 24;
@@ -1177,7 +1177,7 @@ message Approval {
 
     message Fact {
       // One of: belongs_to, written_down_at, from_template, with_files, keeps, takes, makes, goes_to, stands_in,
-      // seen_by, at, until, costs, left, into, lacks.
+      // seen_by, at, until, costs, left, into, lacks, begins, ends, runs_already.
       string kind = 1;
       string value = 2;
     }

@@ -1,0 +1,5 @@
+id: rule-just-too-large
+title: A little more may not
+rule: may-go-in
+input: { isFlagged: false, points: "8.5" }
+expect: { output: ["not ${output.goes} and contains(${output.why}, 'too large')"] }

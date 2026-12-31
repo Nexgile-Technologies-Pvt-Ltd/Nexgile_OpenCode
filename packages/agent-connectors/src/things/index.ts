@@ -4,6 +4,7 @@
  */
 export const THINGS = {
   'a board': 'ein Board',
+  'a board with sprints': 'ein Board mit Sprints',
   'a business partner for the customer': 'ein Geschäftspartner zum Kunden',
   'a category of discussions': 'eine Kategorie für Diskussionen',
   'a colleague': 'ein Kollege oder eine Kollegin',
@@ -22,6 +23,8 @@ export const THINGS = {
   'a kind of day off that is counted in days': 'eine Abwesenheitsart, die in Tagen zählt',
   'a kind of day off that needs no reason': 'eine Abwesenheitsart, die keinen Grund braucht',
   'a kind of issue': 'eine Vorgangsart',
+  'a kind of link': 'eine Art der Verknüpfung',
+  'a kind of project with sprints': 'eine Art von Projekt mit Sprints',
   'a kind of record that the company has added': 'eine Art von Datensatz, die die Firma ergänzt hat',
   'a kind of request': 'eine Anfrageart',
   'a kind of ticket for customers': 'eine Ticketart für Kunden',
@@ -79,6 +82,7 @@ export const THINGS = {
   'an address that Google knows': 'eine Adresse, die Google kennt',
   'an article': 'ein Artikel',
   'an invoice to the customer': 'eine Rechnung an den Kunden',
+  'an issue': 'ein Vorgang',
   'an issue with a file in its text': 'ein Issue mit einer Datei im Text',
   'an item whose goods are still to come': 'eine Position, deren Ware noch aussteht',
   'an older version of this file': 'eine ältere Fassung dieser Datei',

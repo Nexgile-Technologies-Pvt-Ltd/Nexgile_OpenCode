@@ -152,7 +152,7 @@ function wrongIn(call: string): string[] {
 /** A system whose guide says what cannot be taken back, and why. */
 const NO_WAY_BACK = '### What has no way back, and why'
 const parted = pagesIn(DOCS).flatMap(({ name, text }) => text.split(/^## /m).filter((part) => part.includes(NO_WAY_BACK)).map((part) => ({ name, system: part.split('\n')[0]!, table: part.split(NO_WAY_BACK)[1]!.split(/^#/m)[0]! })))
-test('the systems with many ways to change something say which of them cannot be taken back', () => expect(parted.map(({ system }) => system)).toEqual(expect.arrayContaining(['Asana', 'Trello'])))
+test('the systems with many ways to change something say which of them cannot be taken back', () => expect(parted.map(({ system }) => system)).toEqual(expect.arrayContaining(['Asana', 'Jira', 'Trello'])))
 test.each(parted)('$name: $system names each action that cannot be taken back, and no other one', ({ system, table }) => {
   const app = Object.values(APPS).find((one) => one.name === system)!
   const titles = Object.values(app.actions).filter(({ changes, undo }) => changes && undo === null).map(({ title }) => title.en)

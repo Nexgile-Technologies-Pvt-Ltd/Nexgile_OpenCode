@@ -2923,6 +2923,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async inSystem({ system, command, input = {} }: { system: Parameters<typeof apps.state>[0]; command: string; input?: Record<string, unknown> }) {
     return (await apps.do(system as never, command as never, input as never)) ?? {}
   },
+  /** Some minutes go by in the made-up systems. The search of Jira then knows what was just changed. */
+  async minutesGoBy({ minutes }: { minutes: number }) {
+    await apps.forward(minutes * 60_000)
+    return {}
+  },
   /** What stands in the made-up Zendesk or in another system by now: its tickets with their messages, and the mails that went to customers. */
   async deskState({ system = 'zendesk' }: { system?: Parameters<typeof apps.state>[0] }) {
     return apps.state(system)

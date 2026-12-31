@@ -237,6 +237,7 @@ function Asked({ area, one, asks, times, at, refresh }: { area: string; one: Tri
       ))}
       <ComesOfIt area={area} view={{ shows: asks.shows, files: [], asksFirst: one.asksFirst }} times={times} />
       {asks.shows === null && ('cut' in asks.input ? <p className="break-words">{visible(asks.input.cut)}</p> : <Values value={inOrder(one.schema, asks.input.value as Json)} fields={fieldsOf(one.schema)} times={times} />)}
+      {one.undo === null && <p>{t('connections.try.final')}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <Button look="main" disabled={isOff} onClick={say('yes')}>
           {t('connections.try.yes')}
