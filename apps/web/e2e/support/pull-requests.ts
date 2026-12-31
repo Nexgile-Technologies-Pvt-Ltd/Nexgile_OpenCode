@@ -2,10 +2,11 @@
  * The pages of pull requests (PRQ-4) on the local stack: their switch is off by default, so a test opens it for its own organisation. The shop is a copy of
  * the made-up one at the fake GitHub; its change has a file of each kind, and the stack's made-up model explains it from its lines (`infra/dev/made-up-explainer.ts`).
  */
-import { expect, type APIRequestContext } from '@playwright/test'
+import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import type { PullRequestPageAnswer } from '@nexgile/platform-client'
 import { setFlag } from './admin.ts'
 import type { FakeGithubHelpers, TestOrg } from './fixtures.ts'
+import { signedInAtGithub } from './git-accounts.ts'
 import { platformClient } from './platform.ts'
 import { stack } from './stack.ts'
 import { shareModel } from './workspace.ts'
@@ -66,3 +67,18 @@ export async function openChange(fakeGithub: FakeGithubHelpers, shop: Shop, over
 
 export const readPage = (request: APIRequestContext, org: Pick<TestOrg, 'id'>, repositoryId: string, number: number): Promise<PullRequestPageAnswer> =>
   platformClient(request).call('pullRequests.get', { params: { orgId: org.id, repositoryId, number } })
+
+/** The organisation lets its people work under their own names at the Git host (PRQ-6), which is where a review of theirs is written in their name. */
+export async function letPeopleWriteAsThemselves(org: TestOrg, request: APIRequestContext): Promise<void> {
+  await setFlag('cloud.person_commits', '--allow-org', org.slug)
+  await expect.poll(async () => (await platformClient(request).call('flags.org', { params: { orgId: org.id } })).flags['cloud.person_commits'], { timeout: 30_000 }).toBe(true)
+  await platformClient(request).call('git.settings.update', { params: { orgId: org.id }, body: { commits: { identity: 'person', required: false } } })
+}
+/** The signed-in person links the account `login` of the fake GitHub, as they do it on the page of their accounts. Unlink it at the end (`unlinkGithub`). */
+export async function linkMyGithub(page: Page, org: Pick<TestOrg, 'slug'>, login: string): Promise<void> {
+  await signedInAtGithub(page, login)
+  await page.goto('/account/git-accounts')
+  const account = page.locator(`[data-commit-accounts="${org.slug}"] [data-commit-account]`)
+  await account.locator('[data-commit-link]').click()
+  await expect(account).toHaveAttribute('data-state', 'works', { timeout: 30_000 })
+}

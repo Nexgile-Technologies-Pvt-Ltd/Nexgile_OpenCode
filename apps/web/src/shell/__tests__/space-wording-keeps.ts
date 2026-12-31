@@ -500,6 +500,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.git.azure.removeUserLink': 'thirdParty',
   'web.settings.git.azure.replaceHelp': 'thirdParty',
   // BRN-4: the read-only words are for roles below admin; the owner of a personal space gets the switch
+  'web.settings.git.ownApprovals.offReadOnly': 'team',
+  'web.settings.git.ownApprovals.onReadOnly': 'team',
   'web.settings.git.personAccess.offReadOnly': 'team',
   'web.settings.git.personAccess.onReadOnly': 'team',
   'web.settings.git.review.helpReader': 'team',
