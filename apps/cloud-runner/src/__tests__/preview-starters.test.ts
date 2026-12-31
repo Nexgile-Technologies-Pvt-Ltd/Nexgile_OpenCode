@@ -9,7 +9,7 @@ interface FakeChat { id: string; isProcessing: boolean; messages: Array<{ outsid
 let chat: FakeChat
 let sent: unknown[][]
 let started: unknown[][]
-let threads: Record<string, { isOver: boolean }>
+let threads: Record<string, { isOver: boolean; isElsewhere: boolean }>
 let toThread: 'sent' | 'again' | 'closed'
 let isEngineThere: boolean
 let engine: PreviewEngine
@@ -18,7 +18,7 @@ beforeEach(() => {
   chat = { id: CHAT, isProcessing: false, messages: [], messageQueue: [], workspace: { id: 'w', rootPath: '/data' } }
   sent = []
   started = []
-  threads = { t1: { isOver: false }, t2: { isOver: true } }
+  threads = { t1: { isOver: false, isElsewhere: false }, t2: { isOver: true, isElsewhere: false }, t3: { isOver: false, isElsewhere: true }, t4: { isOver: true, isElsewhere: true } }
   toThread = 'sent'
   isEngineThere = true
   engine = {
@@ -46,6 +46,11 @@ describe('an app that starts again', () => {
     await own.start({ command: 'npm run dev', cwd: '/data/workspace/shop' } as never)
     expect(started).toEqual([['thread', 't1'], ['project', 'p1'], [CHAT, { command: 'npm run dev', cwd: '/data/workspace/shop', env: { API_URL: 'http://localhost:4000' } }]])
     await expect(own.start(null)).rejects.toThrow('Nobody knows')
+  })
+
+  it('never starts here when its thread has a machine of its own (MCH-2), and is gone with that thread', () => {
+    expect(starterOf(engine, 'thread-app-t3')).toBeNull()
+    expect(starterOf(engine, 'thread-app-t4')).toBe('gone')
   })
 
   it('is gone with its thread, its workstream and its chat', () => {

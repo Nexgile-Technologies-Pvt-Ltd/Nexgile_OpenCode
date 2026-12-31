@@ -24,6 +24,15 @@ function randomFrom(seed: number): () => number {
   }
 }
 
+/** Asks until there is an answer. */
+async function until<T>(ask: () => T | Promise<T>, ms = 15_000): Promise<NonNullable<T>> {
+  for (const end = Date.now() + ms; ; await Bun.sleep(200)) {
+    const answer = await ask()
+    if (answer) return answer
+    if (Date.now() > end) throw new Error(`It did not happen in ${ms} ms: ${ask}`)
+  }
+}
+
 const reported = (summary: string) => (thread: ThreadRecord) => thread.lastReport?.report.summary === summary && !thread.running
 
 describe.skipIf(!!threadMachinesSkip)('trouble between a workspace and the machines of its threads', () => {
@@ -135,6 +144,45 @@ describe.skipIf(!!threadMachinesSkip)('trouble between a workspace and the machi
     const awake = await world.until('Sleeps', reported('Awake.'), 'the report', 60_000)
     expect((await onlyOnce(awake)).some(m => m.toolResult === 'hello\n')).toBe(true)
   }, 120_000)
+
+  it('the app that others may open is found on its machine, which only sleeps while they may, and never runs in the workspace', async () => {
+    await world.olivia.invoke('projects:saveEnvironment', world.workspace, world.project.slug, { variables: [], runCommand: `exec bun -e 'Bun.serve({ port: Number(process.env.PORT), fetch: () => new Response("an app") })'` })
+    await world.say('Please.\nSTART Shares :: RUN echo from the thread > page.txt // REPORT It runs.')
+    const thread = await world.until('Shares', reported('It runs.'), 'the report')
+    const chat = thread.sessionId!
+    const { port } = await call<{ port: number }>('threads:runApp', thread.id)
+    // The workspace knows it by the word of the machine
+    const running = await until(async () => (await world.askPreviews<{ apps: Array<{ port: number; owner: string; chat: string | null }> }>('home', 'previews:apps', {})).apps.find(app => app.port === port))
+    expect(running).toMatchObject({ owner: `thread-app-${thread.id}`, chat })
+    // It is asked, which knows the apps in its sandboxes: this test has none, so nothing answers there (`thread-machines.e2e.ts` has them)
+    const asked = () => world.lineCalls.filter(({ to, kind }) => to === 'machine' && kind === 'app').length
+    expect(await world.askPreviews('home', 'previews:describe', { port, sessionId: chat })).toEqual({ state: 'no_listener' })
+    expect(asked()).toBe(1)
+
+    const day = Date.now() + 86_400_000
+    const app = { port, owner: `thread-app-${thread.id}`, chat }
+    expect(await world.askPreviews('home', 'previews:link', { ...app, url: 'https://quiet-otter-12.previews.example.test/', until: day, sharedUntil: day })).toEqual({ state: 'kept' })
+    expect((await world.thread('Shares'))!.preview).toMatchObject({ url: 'https://quiet-otter-12.previews.example.test/' })
+    // Nobody uses it any more: it sleeps, and is not over
+    await call('threads:stopApp', thread.id)
+    await until(() => world.rests.find(rest => rest.threadId === thread.id), 60_000)
+    expect(world.rests.filter(rest => rest.threadId === thread.id)).toEqual([{ threadId: thread.id, how: 'stop' }])
+    await world.until('Shares', th => !!th.machine?.asleep, 'its sleep')
+    expect(await world.askPreviews('home', 'previews:describe', { port, sessionId: chat })).toEqual({ state: 'no_listener' })
+    expect(asked()).toBe(1)
+    expect(await world.askPreviews('home', 'previews:start', app)).toMatchObject({ state: 'unknown' })
+
+    // A visitor came: the platform wakes that machine and asks it for the app
+    await world.wakeMachine(thread.id)
+    expect(await world.askPreviews({ threadId: thread.id }, 'previews:start', app)).toMatchObject({ state: 'starting' })
+    expect(await until(() => fetch(`http://127.0.0.1:${port}`).then(answer => answer.text(), () => undefined))).toBe('an app')
+    expect((await world.thread('Shares'))!.preview?.url).toBe('https://quiet-otter-12.previews.example.test/')
+    // Nobody may open it any more: now the machine is over
+    await call('threads:stopApp', thread.id)
+    await world.askPreviews('home', 'previews:link', { ...app, url: null, until: null, sharedUntil: null })
+    await until(() => world.rests.find(rest => rest.threadId === thread.id && rest.how === 'over'), 60_000)
+    expect((await world.thread('Shares'))!.preview?.url).toBeUndefined()
+  }, 180_000)
 
   it('without a machine for it a thread works in the workspace, and nobody needs to do anything', async () => {
     world.refuses = { status: 403, reason: 'feature_disabled' }

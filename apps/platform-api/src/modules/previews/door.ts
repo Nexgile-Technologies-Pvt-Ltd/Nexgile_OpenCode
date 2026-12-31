@@ -40,7 +40,7 @@ import { createPreviewMetrics, type PreviewKind, type PreviewMetrics, type Previ
 import { doorPage, type DoorPage, isPage, PAGES } from './pages.ts'
 import { endPreview, hashOfPass, newPass, PREVIEW_PATHS } from './service.ts'
 import { COMMENT_HOST, previewNameOf, previewOrigin, type PreviewsConfig } from './settings.ts'
-import { insertGuestPass, insertPass, PREVIEW_CHANGED_CHANNEL, type PreviewRow, readGuestPass, readPass, readVisit, takeCode, takeGuestCode } from './store.ts'
+import { type AppPlace, insertGuestPass, insertPass, PREVIEW_CHANGED_CHANNEL, type PreviewRow, readGuestPass, readPass, readVisit, takeCode, takeGuestCode } from './store.ts'
 import { Starting } from './starting.ts'
 import { signVisitor, VISITOR_TOKEN_SECONDS } from './visitor-token.ts'
 import { mayThere, type PersonPlace } from '@nexgile/platform-client'
@@ -67,7 +67,8 @@ export interface Visitor {
   person: { id: string; name: string } | null
   /** What they are in the workspace; null for a guest and for somebody who only has the address. */
   place: PersonPlace | null
-  workspace: { state: string; isWanted: boolean }
+  /** Where the app runs. */
+  app: AppPlace
   ownerName: string
   session: (Pick<SessionTimes, 'lastSeenAt' | 'absoluteExpiresAt'> & { id: string }) | null
 }
@@ -120,7 +121,7 @@ const GOODBYE_WORKER = "self.addEventListener('install',()=>self.skipWaiting());
 export class PreviewsDoor {
   readonly metrics: PreviewMetrics
   private readonly known = new Map<string, { at: number; visitor: Promise<Visitor | null>; previewId?: string }>()
-  private readonly ways = new Map<string, { at: number; way: Promise<Way | null> }>()
+  private readonly ways = new Map<string, { at: number; to: string; way: Promise<Way | null> }>()
   private readonly names = new Map<string, { until: number; token: Promise<string> }>()
   readonly places: Places
   private readonly comments: PreviewComments
@@ -292,9 +293,9 @@ export class PreviewsDoor {
       return visit
     }, { name: 'previews.door' })
     if (!answer.allowed || !answer.value?.mayOpen) return null
-    const { preview, place, workspace, ownerName } = answer.value
+    const { preview, place, app, ownerName } = answer.value
     const { lastSeenAt, absoluteExpiresAt } = row
-    return { orgId: row.orgId, preview, person: { id: row.userId, name: row.name?.trim().slice(0, 200) || 'Somebody' }, place, workspace, ownerName: ownerName?.trim() || 'the owner of the workspace', session: { id: row.sessionId, lastSeenAt, absoluteExpiresAt } }
+    return { orgId: row.orgId, preview, person: { id: row.userId, name: row.name?.trim().slice(0, 200) || 'Somebody' }, place, app, ownerName: ownerName?.trim() || 'the owner of the workspace', session: { id: row.sessionId, lastSeenAt, absoluteExpiresAt } }
   }
 
   private async lookUpGuest({ orgId, previewId }: { orgId: string; previewId: string }, at: number): Promise<Visitor | null> {
@@ -302,7 +303,7 @@ export class PreviewsDoor {
     if (!isOn(orgId)) return null
     const visit = await deps.db.withOrg(orgId, (tx) => readVisit(tx, previewId, null, new Date(at)), { name: 'previews.door_guest' })
     if (!visit?.mayOpen) return null
-    return { orgId, preview: visit.preview, person: null, place: null, workspace: visit.workspace, ownerName: visit.ownerName?.trim() || 'the owner of the workspace', session: null }
+    return { orgId, preview: visit.preview, person: null, place: null, app: visit.app, ownerName: visit.ownerName?.trim() || 'the owner of the workspace', session: null }
   }
 
   /** Whoever works with a preview works with the platform: their session does not end meanwhile. */
@@ -407,30 +408,30 @@ export class PreviewsDoor {
   // ── the way to the app ─────────────────────────────────────────────────────
 
   /** Null: the workspace does not run. `fresh`: do not believe what is known. */
-  async wayTo({ orgId, preview }: Visitor, fresh = false): Promise<Way | null> {
+  async wayTo({ orgId, preview, app }: Visitor, fresh = false): Promise<Way | null> {
     const at = this.o.deps.now()
     const before = this.ways.get(preview.id)
-    if (!fresh && before && at - before.at < KNOWN_MS && at >= before.at) return before.way
+    if (!fresh && before?.to === app.workspaceId && at - before.at < KNOWN_MS && at >= before.at) return before.way
     if (this.ways.size >= MOST_KNOWN) this.ways.clear()
-    const mine = { at, way: this.lookForWay(orgId, preview) }
+    const mine = { at, to: app.workspaceId, way: this.lookForWay(orgId, preview, app.workspaceId) }
     this.ways.set(preview.id, mine)
     const forget = () => { if (this.ways.get(preview.id) === mine) this.ways.delete(preview.id) }
     mine.way.then((way) => way ?? forget(), forget)
     return mine.way
   }
 
-  private async lookForWay(orgId: string, preview: PreviewRow): Promise<Way | null> {
+  private async lookForWay(orgId: string, preview: PreviewRow, workspaceId: string): Promise<Way | null> {
     const { deps } = this.o
-    const running = await deps.runners.runningEndpoint(orgId, preview.workspaceId)
+    const running = await deps.runners.runningEndpoint(orgId, workspaceId)
     if (!running) return null
-    return { base: baseOf(running), token: await this.callToken(orgId, preview, running) }
+    return { base: baseOf(running), token: await this.callToken(orgId, preview, workspaceId, running) }
   }
 
-  private callToken(orgId: string, preview: PreviewRow, running: RunningRunner): Promise<string> {
+  private callToken(orgId: string, preview: PreviewRow, workspaceId: string, running: RunningRunner): Promise<string> {
     const { deps } = this.o
     const iat = Math.floor(deps.now() / 1000)
     const claims: PreviewCallClaims = {
-      iss: deps.config.publicOrigin, aud: `nexgile-runner:${preview.workspaceId}`, sub: preview.id, org: orgId, ws: preview.workspaceId, rid: running.runnerInstanceId, scope: 'preview',
+      iss: deps.config.publicOrigin, aud: `nexgile-runner:${workspaceId}`, sub: preview.id, org: orgId, ws: workspaceId, rid: running.runnerInstanceId, scope: 'preview',
       port: preview.port, owner: preview.appOwner, ...(preview.sessionId !== null && { chat: preview.sessionId }), jti: randomUUID(), iat, exp: iat + PREVIEW_CALL_MAX_LIFETIME_SECONDS,
     }
     return deps.keys.signing.sign(claims, { typ: PREVIEW_CALL_TOKEN_TYP, maxLifetimeSeconds: PREVIEW_CALL_MAX_LIFETIME_SECONDS })
@@ -639,8 +640,8 @@ export class PreviewsDoor {
 
   /** Somebody came to look, and the app does not run: it is started as it was before, and the page says how far it is. */
   private async startOf(visitor: Visitor, to: string): Promise<DoorPage> {
-    const { preview, place, ownerName, orgId } = visitor
-    const said = await this.starting.ask(orgId, preview)
+    const { preview, place, app, ownerName, orgId } = visitor
+    const said = await this.starting.ask(orgId, preview, app.workspaceId)
     if (said === null || said.state === 'unknown') return this.nothingThere(visitor)
     if (said.state === 'gone') return PAGES.threadClosed(ownerName)
     if (said.state === 'running') return PAGES.appStarts({ seconds: 1, own: null })
@@ -654,7 +655,7 @@ export class PreviewsDoor {
     const pass = readCookie(request.headers.get('cookie'), this.cookie)
     const visitor = pass === null || isFromElsewhere(request, previewOrigin(this.o.previews, name)) ? null : await this.visitor(name, pass)
     if (!visitor || !startsApps(visitor.place)) return plain(403, 'forbidden', "Only the workspace's owner and its editors start an app again.")
-    await this.starting.ask(visitor.orgId, visitor.preview, true)
+    await this.starting.ask(visitor.orgId, visitor.preview, visitor.app.workspaceId, true)
     return redirect(pathIn(url.searchParams.get('to')))
   }
 
@@ -671,15 +672,15 @@ export class PreviewsDoor {
    */
   private async asleep(request: Request, visitor: Visitor, meta: DoorMeta): Promise<Response> {
     const { deps } = this.o
-    const { preview, workspace, orgId, person } = visitor
-    if (workspace.isWanted && workspace.state !== 'failed') return doorPage(request, PAGES.starts())
+    const { preview, app, orgId, person } = visitor
+    if (app.isWanted && app.state !== 'failed') return doorPage(request, PAGES.starts())
     const isOwnWill = request.headers.get('sec-fetch-user') === '?1' || (request.headers.get('sec-fetch-site') ?? 'none') !== 'same-origin'
     if (!isPage(request) || !isOwnWill) return doorPage(request, PAGES.sleeps(`${previewOrigin(this.o.previews, preview.name)}/`))
     try {
-      await deps.runners.wake(orgId, preview.workspaceId, 'connect', { actor: person ? { type: 'user', id: person.id } : { type: 'system', id: 'previews.door' } })
+      await deps.runners.wake(orgId, app.workspaceId, 'connect', { actor: person ? { type: 'user', id: person.id } : { type: 'system', id: 'previews.door' } })
     } catch (err) {
       if (!(err instanceof WorkspaceUnavailableError)) throw err
-      deps.logger.info('A workspace was not woken for a preview', { event: 'preview_not_woken', preview_id: preview.id, org_id: orgId, workspace_id: preview.workspaceId, request_id: meta.requestId, reason: err.reason })
+      deps.logger.info('A workspace was not woken for a preview', { event: 'preview_not_woken', preview_id: preview.id, org_id: orgId, workspace_id: app.workspaceId, request_id: meta.requestId, reason: err.reason })
       return doorPage(request, PAGES.cannotWake(visitor.ownerName))
     }
     this.forget(preview)

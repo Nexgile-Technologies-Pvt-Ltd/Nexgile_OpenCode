@@ -651,3 +651,96 @@ test('everything is off with the switch', async () => {
   await all.flags('--enabled', 'true', '--percent', '100')
   expect(revision).toBeGreaterThan(0)
 })
+
+describe('the app of a thread that works on a machine of its own (MCH-2)', () => {
+  const PLACE = { thread: 'thr_far', chat: 'chat-far', owner: 'thread-app-thr_far' }
+  const desired = async (id: string) => (await all.w.t.admin`select desired_state from workspaces where id = ${id}`)[0]!.desired_state as string
+  const stop = async (id: string) => {
+    await all.w.t.admin`update workspaces set desired_state = 'stopped' where id = ${id}`
+    await all.settle(id)
+    later()
+  }
+  /** A workspace, and the machine of a thread of it: a row of `workspaces` with a runner, as MCH-1 makes it. Its runner speaks. */
+  const pair = async (port: number) => {
+    const home = await all.workspace({ access: [[people().editor, 'editor']] })
+    const machine = await all.workspace()
+    const ask = await all.asRunner(machine)
+    await all.w.t.admin`update workspaces set kind = 'thread', thread_of = ${home} where id = ${machine}`
+    await all.w.t.admin`insert into thread_machines (workspace_id, org_id, parent_id, thread_id, created_at) values (${machine}, ${all.ctx.orgA.id}, ${home}, ${PLACE.thread}, ${new Date(all.w.clock.now)})`
+    all.listening.push({ owner: PLACE.owner, port, at: all.appPort })
+    all.chats.add(PLACE.chat)
+    all.engine.threads.set(PLACE.chat, PLACE.thread)
+    return { home, machine, ask }
+  }
+
+  test('is reached there: it is woken there, starts there, and the workspace is not needed for it', async () => {
+    const { owner, admin } = people()
+    const { home, machine } = await pair(3101)
+    const one = await all.share(home, { port: 3101, sessionId: PLACE.chat })
+    // Its workspace hears how long the machine is needed, also when no pull request says the address
+    const [{ previews: [there] }] = [await listOf(owner, home)]
+    expect(there).toMatchObject({ id: one.id, inPullRequest: false })
+    expect(all.engine.links).toEqual([{ thread: PLACE.thread, preview: null, sharedUntil: there!.expiresAt }])
+    const { cookie } = await all.enter(one, admin)
+    const page = () => all.go(one, '/cart', { headers: { ...PAGE, 'sec-fetch-site': 'none' }, cookie })
+    expect(await (await page()).text()).toEndWith('an app at /cart')
+
+    await stop(home)
+    expect(await (await page()).text()).toEndWith('an app at /cart')
+    expect(await desired(home)).toBe('stopped')
+
+    await stop(machine)
+    expect((await page()).status).toBe(503)
+    expect([await desired(machine), await desired(home)]).toEqual(['running', 'stopped'])
+    await all.settle(machine)
+    later()
+    await until(async () => (await (await page()).text()).endsWith('an app at /cart'))
+
+    // The app stopped: its machine is asked to start it
+    all.listening.splice(all.listening.findIndex(({ port }) => port === 3101), 1)
+    all.engine.start = { state: 'starting', command: 'npm run dev', startedAt: all.w.clock.now, output: '' }
+    await page()
+    expect(all.engine.asked).toEqual([{ owner: PLACE.owner, port: 3101, again: false }])
+
+    // The thread is over: nothing of that machine is reached any more, and its workspace, which would answer, sleeps
+    await all.w.t.admin`update thread_machines set over_at = now(), delete_at = now() where workspace_id = ${machine}`
+    await all.app.call(owner, 'POST', `${org()}/workspaces/${machine}/stop`)
+    later()
+    expect((await page()).status).toBe(503)
+    expect(await desired(home)).toBe('running')
+  })
+
+  test('has the rights of its workspace', async () => {
+    const { editor, viewer } = people()
+    const { home, machine } = await pair(3102)
+    const one = await all.share(home, { port: 3102, sessionId: PLACE.chat, audience: 'workspace' }, editor)
+    expect([await statusFor(editor, one.name), await statusFor(people().owner, one.name)]).toEqual(['open', 'first'])
+    expect(await statusFor(viewer, one.name)).toBe('ask')
+    expect(await statusFor(all.ctx.members.B.owner, one.name)).toBe('404')
+    // The machine is no workspace that a page could name
+    expect((await all.app.call(people().owner, 'POST', `${org()}/workspaces/${machine}/previews`, { port: 3102, sessionId: PLACE.chat })).status).toBe(404)
+    expect((await all.app.call(people().owner, 'GET', `${org()}/workspaces/${machine}/previews`)).status).toBe(404)
+  })
+
+  test('is shared by its machine for the workspace, which hears of it, of a change and of its end', async () => {
+    const { owner } = people()
+    const { home, machine, ask } = await pair(3103)
+    const made = await ask('previews', { sessionId: PLACE.chat, owner: PLACE.owner, port: 3103, title: 'Voucher', command: 'npm run dev', branch: 'voucher' })
+    const [one] = (await listOf(owner, home)).previews
+    expect(made).toEqual({ status: 200, body: { preview: { url: `${one!.url}`, until: one!.expiresAt } } })
+    expect(await all.w.t.admin`select 1 from previews where workspace_id = ${machine}`).toHaveLength(0)
+    const [job] = await all.w.t.admin`select org_id, status from jobs where kind = 'previews.links' order by created_at desc, id desc limit 1`
+    expect(job).toMatchObject({ org_id: all.ctx.orgA.id, status: 'queued' })
+    await tellDueLinks(all.app.deps, all.ctx.orgA.id)
+    expect(all.engine.links).toEqual([{ thread: PLACE.thread, preview: { url: one!.url, until: one!.expiresAt }, sharedUntil: one!.expiresAt }])
+    expect(await tellDueLinks(all.app.deps, all.ctx.orgA.id)).toBe(0)
+
+    const shared = { ...one!, workspaceId: home } as unknown as Shared
+    const shorter = (await change(owner, shared, { days: 1, inPullRequest: false })).body.preview as Preview
+    expect(all.engine.links.at(-1)).toEqual({ thread: PLACE.thread, preview: null, sharedUntil: shorter.expiresAt })
+    expect((await change(owner, shared, { days: 3 })).status).toBe(200)
+    expect(all.engine.links).toHaveLength(3)
+    await all.app.call(owner, 'DELETE', `${org()}/workspaces/${home}/previews/${one!.id}`)
+    expect(all.engine.links.at(-1)).toEqual({ thread: PLACE.thread, preview: null, sharedUntil: null })
+  })
+})

@@ -148,6 +148,39 @@ for (const own of [true, false]) {
       expect(after.findLast(m => m.toolName?.toLowerCase() === 'bash')!.toolResult).toContain('one\ntwo')
     }, 90_000)
 
+    storyIt('mends the checks of its pull request when a person says so', async () => {
+      const [pull] = world.gh.state.pullsOf(REPO)
+      world.gh.state.createCheckRun(REPO, { name: 'ci', head_sha: world.gh.state.headSha(pull!)!, conclusion: 'failure' })
+      await call('threads:openProject')
+      await world.until('One', th => th.pr?.checks === 'failing', 'the failing check on its card')
+      const before = (await world.messages(one.sessionId!)).length
+      // The model does what it was told last
+      expect(await call<unknown>('threads:prAction', one.id, 'fix_ci')).toEqual({ asked: true })
+      await world.until('One', async () => (await world.messages(one.sessionId!)).length > before + 1, 'its answer')
+      expect((await world.messages(one.sessionId!)).slice(before).find(m => m.role === 'user')!.content).toStartWith('Fix the failing checks on pull request #1')
+      await world.until('One', th => !th.running, 'the end of the turn')
+      // A button that its card does not have
+      await expect(call('threads:prAction', one.id, 'resolve_conflicts')).rejects.toThrow('no longer on the thread')
+    }, 60_000)
+
+    storyIt('takes the changes of others into its branch, and is told of a conflict', async () => {
+      expect(await call<unknown>('threads:updateFromBase', one.id)).toEqual({ outcome: 'refused', detail: 'dirty' })
+      await world.tell(one.id, 'RUN git add -A && git commit -qm rest\nREPORT Committed.')
+      await world.until('One', reported('Committed.'), 'the report')
+      world.commitAtGitHub('theirs.txt', 'theirs\n')
+      expect(await call<unknown>('threads:updateFromBase', one.id)).toMatchObject({ outcome: 'merged' })
+      expect(await world.olivia.invoke<string>('file:read', join(one.worktree!, 'theirs.txt'))).toBe('theirs\n')
+      const chat = async () => (await world.state()).chat.filter(entry => entry.kind === 'event' && entry.event === 'update_from_base').map(entry => (entry as { outcome?: string }).outcome)
+      await world.until('One', async () => (await chat()).join() === 'refused,merged', 'the word in the chat of the workstream')
+      expect(await call<unknown>('threads:updateFromBase', one.id)).toMatchObject({ outcome: 'up_to_date' })
+
+      world.commitAtGitHub('one.txt', 'not one\n')
+      const before = (await world.messages(one.sessionId!)).length
+      expect(await call<unknown>('threads:updateFromBase', one.id)).toMatchObject({ outcome: 'conflict', detail: expect.stringContaining('one.txt') })
+      await world.until('One', async () => (await world.messages(one.sessionId!)).length > before + 1, 'the thread to work on it')
+      await world.until('One', async th => !th.running && (await chat()).join() === 'refused,merged,up_to_date,conflict', 'all three words')
+    }, 60_000)
+
     if (own) {
       storyIt('what it wants to remember is a proposal in the workspace', async () => {
         await world.tell(one.id, 'REMEMBER The tests need port 3000.\nREPORT Remembered.')

@@ -1401,6 +1401,8 @@ const previews = createRunnerPreviews({
   gitOf: rememberedGitState(),
   comment: commentTaker(previewEngine),
   link: threadsPreviews.keepThreadPreview,
+  appElsewhere: threadsPreviews.appElsewhere,
+  appsElsewhere: threadsPreviews.appsElsewhere,
   verify: verifier.jwks && verifierCfg.tokenIssuer
     ? previewTokenVerifier({ jwks: verifier.jwks, issuer: verifierCfg.tokenIssuer, workspaceId: cfg.workspaceId, runnerId: cfg.runnerId })
     : null,
@@ -1680,6 +1682,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
             isBusy: () => Date.now() - usedAt < THREAD_USED_MS * cfg.timeScale || terminals.activeShells() > 0 || editorServices.liveDebugSessions() > 0,
             releaseClient: clientId => { releaseClient(clientId) },
             browsers: () => browserHost.manager.listInstances(),
+            describeApp: args => previews.describe(args),
             used,
             orgId: session!.registration.workspace.orgId,
           }),

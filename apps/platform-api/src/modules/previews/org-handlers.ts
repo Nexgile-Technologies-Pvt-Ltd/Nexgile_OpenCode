@@ -16,7 +16,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { actorOf, changedMeanwhile } from './handlers.ts'
-import { PREVIEWS_LINKS_JOB } from './jobs.ts'
+import { PREVIEWS_LINKS_JOB } from './links.ts'
 import { endPreview, previewJson } from './service.ts'
 import { capExpiry, type KeptRules, openOnes, openWithMaker, orgPreviews, reachOf, readRules, writeRules } from './store.ts'
 

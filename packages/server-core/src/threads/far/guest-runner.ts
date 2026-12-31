@@ -92,4 +92,9 @@ export class GuestThreadRunner extends ThreadRunner {
     if (!thread || !('text' in note)) return false
     return !!thread.pendingNotes?.includes(note.text) || !!thread.inbox?.some(message => message.text === note.text) || (!thread.sessionId && thread.task.endsWith(note.text))
   }
+
+  /** SHW-2: the workspace writes the address of the app into the pull request (`HomeThreadRunner.shownCommit`). Two who write into one text undo each other's words. */
+  protected override linkPreview(): Promise<boolean> {
+    return Promise.resolve(true)
+  }
 }

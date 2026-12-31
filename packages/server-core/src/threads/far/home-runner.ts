@@ -411,6 +411,22 @@ export class HomeThreadRunner extends ThreadRunner {
     return theirs.length ? [...ours.filter(app => !theirs.some(one => one.threadId === app.threadId)), ...theirs] : ours
   }
 
+  /** Its app is where it works, and a page's **Run app** goes there (`FarRouter`). Here it would run in a folder that is not the thread's. */
+  override async runApp(...args: Parameters<ThreadRunner['runApp']>): Promise<ThreadAppStatus> {
+    if (this.farThread(args[0], args[1], args[2])) throw new Error('The app of this thread runs on the machine of the thread, which is not there now.')
+    return super.runApp(...args)
+  }
+
+  /** SHW-2: its machine shares its app, on the port that it has there. */
+  protected override async shareWithRequest(workspaceId: string, project: LoadedProject, thread: ThreadRecord | undefined): Promise<ThreadRecord | undefined> {
+    return thread && onOwnMachine(thread) ? thread : super.shareWithRequest(workspaceId, project, thread)
+  }
+
+  /** What its machine handed over with its last report. */
+  protected override async shownCommit(thread: ThreadRecord, cwd: string): Promise<string> {
+    return onOwnMachine(thread) ? thread.machine.handedOver?.commit ?? thread.preview?.commit ?? '' : super.shownCommit(thread, cwd)
+  }
+
   // ─── What follows from it ─────────────────────────────────────────────────
 
   protected override async changedNothing(project: LoadedProject, thread: ThreadRecord): Promise<boolean> {

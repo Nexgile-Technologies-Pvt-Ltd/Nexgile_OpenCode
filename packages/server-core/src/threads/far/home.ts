@@ -43,6 +43,7 @@ const OFFER_KNOWN_MS = 30_000
 const OFFER_SHOWN_MS = 1_500
 /** How long changes of the thread's fields in the workspace are gathered before the machine hears of them. */
 const NOW_AFTER_MS = 300
+const DAY_MS = 24 * 60 * 60_000
 
 export interface FarThreadsHost {
   line: WorkspaceLine
@@ -445,6 +446,8 @@ export class FarThreads {
     // A run of the machine that is over: its last words came late
     if (live.run && live.run !== message.run) return { kind: 'not_known' }
     const isBack = !live.run
+    // It started for somebody, as for a visitor of its app: it does not go to sleep at once
+    if (isBack) live.usedAt = this.now()
     live.run = message.run
     live.failures = 0
     live.notes.done(message.done)
@@ -829,14 +832,33 @@ export class FarThreads {
     live.overTimer = undefined
     const at = this.at(live)
     if (!at?.thread.machine?.id || !this.isOver(at.thread) || this.hasToWake(live)) return
-    const wait = at.thread.resolvedAt ? 0 : Math.max(0, live.usedAt + this.timing.overMs - this.now())
+    // Others may open its app, for which its machine starts: it sleeps until nobody may any more
+    const shared = at.thread.machine.asleep && this.isShared(at.thread) ? Math.min(DAY_MS, Date.parse(at.thread.machine.sharedUntil!) - this.now()) : 0
+    const wait = at.thread.resolvedAt ? 0 : Math.max(shared, live.usedAt + this.timing.overMs - this.now(), 0)
     live.overTimer = setTimeout(() => {
       live.overTimer = undefined
       const now = this.at(live)
-      if (now && this.isOver(now.thread) && !this.hasToWake(live) && (now.thread.resolvedAt || this.now() - live.usedAt >= this.timing.overMs)) void this.end(live, 'over')
-      else this.restWhenOver(live)
+      if (!now || !this.isOver(now.thread) || this.hasToWake(live) || !(now.thread.resolvedAt || this.now() - live.usedAt >= this.timing.overMs)) this.restWhenOver(live)
+      else if (!this.isShared(now.thread)) void this.end(live, 'over')
+      else if (now.thread.machine?.asleep) this.restWhenOver(live)
+      else void this.end(live, 'stop').then(() => { if (this.at(live)?.thread.machine?.asleep) this.restWhenOver(live) })
     }, wait)
     live.overTimer.unref?.()
+  }
+
+  /** SHW-2: its app has an address that others may open. */
+  private isShared({ machine, resolvedAt }: ThreadRecord): boolean {
+    return !resolvedAt && !!machine?.sharedUntil && Date.parse(machine.sharedUntil) > this.now()
+  }
+
+  /** SHW-2: until when others may open the app on its machine; null: nobody may. */
+  shared(workspaceId: string, project: LoadedProject, threadId: string, until: string | null): void {
+    const live = this.liveOf(workspaceId, project, threadId)
+    this.patchMachine(live, (machine) => {
+      if (until) machine.sharedUntil = until
+      else delete machine.sharedUntil
+    })
+    this.restWhenOver(live)
   }
 
   private isOver(thread: ThreadRecord): boolean {
@@ -867,7 +889,7 @@ export class FarThreads {
         const { ok, busy } = await this.call<{ ok?: boolean; busy?: boolean }>(live, { kind: 'settle' }, { userId: null, timeoutMs: 120_000 })
         await Promise.all(this.chatsOf(live.threadId, live.workspaceId).map(id => this.host.chats.flushSession(id)))
         // Somebody wants something of it after all
-        if (how === 'over' && (busy || live.usedAt !== since || this.hasToWake(live))) {
+        if (how !== 'now' && (busy || live.usedAt !== since || this.hasToWake(live))) {
           live.usedAt = this.now()
           this.restWhenOver(live)
           return
@@ -893,6 +915,8 @@ export class FarThreads {
       this.host.changed(live.workspaceId, live.projectId)
     } catch (error) {
       this.host.log?.warn(`[threads] the machine of thread ${live.threadId} was not let go: ${words(error)}`)
+      live.usedAt = this.now()
+      this.restWhenOver(live)
     }
   }
 
@@ -952,6 +976,7 @@ export class FarThreads {
           this.lookSoon()
         } else if (this.hasToWake(live)) this.sendSoon(live)
         else if (thread.machine.id && !thread.machine.since) this.lookSoon()
+        else if (thread.machine.sharedUntil) this.restWhenOver(live)
       }
     }
   }

@@ -105,6 +105,30 @@ the app closed, then shows its report.
 
 If the organisation has turned waking off for a while (an operator's switch), the page says so instead of waking it.
 
+## Threads on machines of their own
+
+While `cloud.thread_machines` is on for the organisation, a thread can work on a machine of its own. Five threads that build and test at the
+same time then have five machines, and none makes another one slow.
+
+- **Where the threads of a workstream work** is said under **Workstream settings, Threads, Threads work on**: this workspace's machine, or a machine
+  of their own in one of the sizes that the plan has. It holds for threads that start from then on.
+- **For one thread** the same choice, **Works on**, stands on the coordinator's card before you start it, and in the thread's pane until it starts.
+- **What it begins with** is a copy of the workspace as it is at that moment: the repositories, installed packages, caches and databases. It has its own processors, memory,
+  ports and Docker. It gets the workstream's memory, instructions, skills, sources and variables, and no other chat.
+- **You work with it as with every thread.** Steps, questions, Review changes, Run app, Browser, the terminal, Rewind, Update from base, Fix CI and Resolve are in the same
+  places. Its app has its own port there, so two threads can both use port 3000: **Open** shows it in the thread's own browser.
+- **Your plan says how many machines work at once**, all workspaces of the organisation together. One more thread waits for its machine, and its card says its place in the line. You can press **Use
+  this workspace's machine** instead.
+- **The workspace may sleep** while its threads work. When it wakes up, it shows what happened.
+- **When the thread is finished** and nobody uses it, its machine sleeps, and is deleted some hours later. Nothing is lost with it: the branch, what was not committed, the chat and the
+  files are in the workspace. **Keep it** keeps the machine for 30 days. Looking at the thread never wakes the machine; a message, its app and its terminal do.
+- **What it wants to remember** is shown in its pane: **Remember** puts it into the memory of the workstream, **Dismiss** drops it.
+- **What it costs** is shown beside the machine. The time of each machine counts for the workspace ([usage](usage-and-quotas.md#the-machines-of-threads)).
+
+Viewers see all of this and change nothing. A thread without a repository, and one that goes on from a chat, always work on the workspace's machine.
+
+How it works inside: [How a thread works there](workspaces-and-runners.md#how-a-thread-works-there).
+
 ## When the connection drops
 
 The page reconnects by itself and says what is going on:

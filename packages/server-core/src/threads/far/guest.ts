@@ -181,6 +181,8 @@ export interface GuestHost {
   /** Whether something runs here that the workspace does not see in the thread: a terminal, an app. */
   isBusy?(): boolean
   log?: Log
+  /** SHW-2: what the runner says of the app on a port, for one of its chats (`previews:describe`). */
+  describeApp?(input: { port: number; sessionId?: string }): Promise<unknown>
   /** The workspace does not know this machine any more. */
   notKnown?(): void
 }
@@ -602,6 +604,10 @@ export class ThreadGuest {
       case 'left':
         this.host.left(message.clients)
         return {}
+      case 'app': {
+        const sessionId = this.thread()?.sessionId
+        return (await this.host.describeApp?.({ port: message.port, ...(sessionId ? { sessionId } : {}) })) ?? null
+      }
     }
   }
 

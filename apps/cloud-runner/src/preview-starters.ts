@@ -29,6 +29,8 @@ export function starterOf(engine: PreviewEngine, owner: string): AppStarter | 'g
   if (threadId) {
     const thread = threads.previewThread(threadId)
     if (!thread || thread.isOver) return 'gone'
+    // Its machine is not there any more, or it would have been asked: the next message for the thread brings another one
+    if (thread.isElsewhere) return null
     return { start: async () => ({ port: (await threads.runPreviewThreadApp(threadId)).port }) }
   }
   const projectId = engine.projectOfRun(owner)

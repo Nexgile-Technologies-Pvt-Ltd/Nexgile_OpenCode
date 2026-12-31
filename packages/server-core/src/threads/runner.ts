@@ -3374,13 +3374,13 @@ export class ThreadRunner {
    * SHW-2: the address at which others open the thread's app, in the text of its open pull request, with the commit that the app shows. Read and written
    * when the address or the commit changed, not at each look. False when the text could not be read or written.
    */
-  private async linkPreview(project: LoadedProject, thread: ThreadRecord): Promise<boolean> {
+  protected async linkPreview(project: LoadedProject, thread: ThreadRecord): Promise<boolean> {
     const { pr, preview } = thread
     const cwd = this.prPlace(project, thread)
     if (!pr || !openPr(pr) || !cwd || !existsSync(cwd)) return true
     const key = `${project.config.id}/${thread.id}`
     try {
-      const commit = preview ? (await gitText(cwd, ['rev-parse', 'HEAD'])) || undefined : undefined
+      const commit = preview ? (await this.shownCommit(thread, cwd)) || undefined : undefined
       const wanted = `${pr.url} ${preview?.url ?? ''} ${preview?.until ?? ''} ${commit ?? ''}`
       if (this.linkedPreviews.get(key) === wanted) return true
       const address = { number: pr.number, url: pr.url, repo: pr.repo || prRepoOf(pr.url) || '' }
@@ -3399,7 +3399,7 @@ export class ThreadRunner {
   }
 
   /** SHW-2: where the workstream says so, a thread whose pull request is open shares its app, once. */
-  private async shareWithRequest(workspaceId: string, project: LoadedProject, thread: ThreadRecord | undefined): Promise<ThreadRecord | undefined> {
+  protected async shareWithRequest(workspaceId: string, project: LoadedProject, thread: ThreadRecord | undefined): Promise<ThreadRecord | undefined> {
     const { config, workspaceRootPath: root } = project
     if (!thread?.pr || !openPr(thread.pr) || !thread.sessionId || thread.preview || thread.previewShared || !projectThreadSettings(config).previewInPullRequest) return thread
     if (threadAppRefusal(config, thread, this.appPlace(project, thread))) return thread
@@ -3443,11 +3443,16 @@ export class ThreadRunner {
     await this.runApp(workspaceId, project.config.id, threadId, 'thread', true)
   }
 
+  /** The commit that the thread's app shows: the one of its folder. */
+  protected async shownCommit(_thread: ThreadRecord, cwd: string): Promise<string> {
+    return (await gitText(cwd, ['rev-parse', 'HEAD'])).trim()
+  }
+
   /** SHW-2: which commit the address shows now, for the thread's report. A thread whose folder is gone keeps the last one. */
   private async noteShownCommit(project: LoadedProject, threadId: string): Promise<boolean> {
     const thread = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === threadId)
     const cwd = thread?.preview && this.appPlace(project, thread)
-    const commit = cwd ? (await gitText(cwd, ['rev-parse', 'HEAD']).catch(() => '')).trim() : ''
+    const commit = cwd ? await this.shownCommit(thread, cwd).catch(() => '') : ''
     if (!commit || commit === thread!.preview!.commit) return false
     this.patch(project, threadId, th => { if (th.preview) th.preview = { ...th.preview, commit } })
     return true

@@ -46,6 +46,8 @@ export const threadMachineSchema = z.object({
   problem: z.object({ code: z.string().min(1), text: z.string().optional(), at: isoTime }).optional().catch(undefined),
   /** It sleeps, and all that is on it is in the workspace. */
   settled: z.boolean().optional(),
+  /** SHW-2: others may open its app until then: a machine that has nothing to do sleeps, and is not deleted. */
+  sharedUntil: isoTime.optional().catch(undefined),
   /** Its last report came with no change in its folder. */
   nothingChanged: z.boolean().optional(),
   /** The work that is in the workspace's repository: the branch, where it left its base, and what was not committed. */
@@ -122,4 +124,5 @@ export function mayWorkHere(thread: Placed & { resolvedAt?: string }): boolean {
 export const THREAD_FIELDS_OF_WORKSPACE = [
   'id', 'title', 'fromEntryId', 'askedBy', 'createdAt', 'waitsFor', 'waitFailed', 'labels', 'pinned', 'snoozed', 'color', 'unread', 'resolvedAt', 'resolvedBy',
   'insights', 'attempt', 'workItem', 'cloudTask', 'scheduled', 'outside', 'machine', 'worksOn', 'wantsToRemember', 'movedFromChat', 'movedToFolderAt',
+  'preview', 'previewComments',
 ] as const

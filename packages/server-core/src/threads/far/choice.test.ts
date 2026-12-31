@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { createProject, getProjectMemoryPath } from '@nexgile/shared/projects'
 import { newThreadsId, readThreadsIndex, threadMachineState, updateThreads, type ThreadMachinesOffer, type ThreadRecord } from '@nexgile/shared/threads'
 import { ThreadsService, type ThreadsServiceHost } from '../service'
+import type { FarTiming } from './home'
 import type { HomeThreadRunner } from './home-runner'
 import { LineError, type SeenMachine, type WorkspaceLine } from './line'
 
@@ -21,12 +22,13 @@ let offer: (ThreadMachinesOffer & { isOn: boolean; items: SeenMachine[] }) | Err
 let asked: number
 let ended: string[]
 let services: ThreadsService[]
+let restFails = 0
 
-const make = (far = true): ThreadsService => {
+const make = (far = true, timing?: Partial<FarTiming>): ThreadsService => {
   const line: WorkspaceLine = {
     machines: async () => { asked++; if (offer instanceof Error) throw offer; return offer },
     start: async () => { throw new LineError('away', 'not now') },
-    rest: async (id: string, how: string) => { ended.push(`${id} ${how}`); return undefined as never },
+    rest: async (id: string, how: string) => { ended.push(`${id} ${how}`); if (restFails-- > 0) throw new LineError('away', 'not now'); return undefined as never },
     call: async () => { throw new LineError('away', 'not now') },
   } as never
   const made = new ThreadsService({
@@ -39,7 +41,7 @@ const make = (far = true): ThreadsService => {
         line, workspaces: () => [{ id: 'ws', rootPath: root }], credentials: { list: async () => [], get: async () => null },
         // What the workspace does after its start is not looked at here
         chats: { waitForSessionsLoaded: () => new Promise(() => {}), sessionIdsOf: () => [], farThreadOf: () => undefined, keepFarSession: async () => {}, deleteSession: async () => {}, farSender: null },
-        dataFolder: root, browserFolder: join(root, 'browser'), scratch: join(dir, 'scratch'), push: () => {},
+        dataFolder: root, browserFolder: join(root, 'browser'), scratch: join(dir, 'scratch'), push: () => {}, ...(timing ? { timing } : {}),
       },
     } : {}),
   } as unknown as ThreadsServiceHost)
@@ -63,6 +65,7 @@ beforeEach(() => {
   asked = 0
   ended = []
   services = []
+  restFails = 0
 })
 afterEach(async () => {
   for (const made of services) made.farThreads?.close()
@@ -101,6 +104,64 @@ describe('a machine that sleeps', () => {
     expect(threadMachineState(thread(gone))).toBe('deleted')
     expect(thread(there).machine).toMatchObject({ id: 'm2', since: at })
     expect(threadMachineState(thread(there))).toBe('asleep')
+  })
+})
+
+describe('the machine of a finished thread', () => {
+  const OVER_MS = 30
+  const report = { report: { outcome: 'finished', asked: 'Repair it.', did: 'Done.', summary: 'Done.', assumed: [], couldNotReach: [], doneWhen: [] }, at: new Date().toISOString() } as unknown as ThreadRecord['lastReport']
+  /** A machine that nothing is on: it is let go without a question. */
+  const finished = (over: Partial<ThreadRecord['machine'] & object> = {}, more: Partial<ThreadRecord> = {}) => {
+    const at = new Date().toISOString()
+    return add({ sessionId: 's1', lastReport: report, machine: { at, id: 'm1', since: at, ...over }, ...more })
+  }
+  const farOf = (service: ThreadsService) => {
+    const { far } = service.runner as HomeThreadRunner
+    far.projects = () => [{ workspaceId: 'ws', project: service.project('ws', slug) }]
+    return far
+  }
+  const soon = (ms: number) => new Date(Date.now() + ms).toISOString()
+  const settles = async (what: () => unknown, is: unknown) => {
+    for (let i = 0; i < 100 && JSON.stringify(what()) !== JSON.stringify(is); i++) await Bun.sleep(10)
+    expect(what()).toEqual(is)
+  }
+
+  it('goes when nobody uses it; while others may open its app it only sleeps, and goes when they may not any more', async () => {
+    const service = make(true, { overMs: OVER_MS })
+    const id = finished({ asleep: true })
+    const far = farOf(service)
+    far.shared('ws', service.project('ws', slug), id, soon(300))
+    expect(thread(id).machine!.sharedUntil).toBeString()
+    await Bun.sleep(OVER_MS * 4)
+    expect(ended).toEqual([])
+    await settles(() => ended, ['m1 over'])
+  })
+
+  it('goes at once when its address is ended, and when the thread is resolved', async () => {
+    const service = make(true, { overMs: OVER_MS })
+    const id = finished({ asleep: true })
+    const far = farOf(service)
+    far.shared('ws', service.project('ws', slug), id, soon(60_000))
+    await Bun.sleep(OVER_MS * 3)
+    expect(ended).toEqual([])
+    far.shared('ws', service.project('ws', slug), id, null)
+    expect(thread(id).machine!.sharedUntil).toBeUndefined()
+    await settles(() => ended, ['m1 over'])
+
+    const other = finished({ asleep: true, id: 'm2', sharedUntil: soon(60_000) }, { sessionId: 's2' })
+    updateThreads(root, slug, threads => { threads.find(th => th.id === other)!.resolvedAt = new Date().toISOString() })
+    far.mayRest('ws', service.project('ws', slug), other)
+    await settles(() => ended, ['m1 over', 'm2 over'])
+  })
+
+  it('is tried again when the platform does not answer, and not without a pause', async () => {
+    const service = make(true, { overMs: OVER_MS })
+    restFails = 2
+    const id = finished({ asleep: true })
+    farOf(service).mayRest('ws', service.project('ws', slug), id)
+    await settles(() => ended, ['m1 over', 'm1 over', 'm1 over'])
+    await Bun.sleep(OVER_MS * 3)
+    expect(ended).toHaveLength(3)
   })
 })
 

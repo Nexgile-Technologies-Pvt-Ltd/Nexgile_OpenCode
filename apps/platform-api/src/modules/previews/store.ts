@@ -5,6 +5,7 @@
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import { audiencesWithin, mayThere, type OrgRole, ownsIt, type PersonPlace, placeIn, PREVIEW_RULES, type PreviewAudience, type PreviewEndReason, type PreviewReach, type PreviewRules, type WorkspaceRole } from '@nexgile/platform-client'
+import { threadAppOwner } from '@nexgile/shared/threads/apps'
 import { standingAcross, standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import type { SessionTimes } from '../identity/session-expiry.ts'
@@ -230,11 +231,29 @@ export async function previewsOfChat(tx: OrgTx, workspaceId: string, sessionId: 
 
 // ── who may open it ──────────────────────────────────────────────────────────
 
+/** Where an app runs: in the workspace itself, or on the machine that its thread has for itself (MCH-2). Each is a workspace with a runner. */
+export interface AppPlace {
+  workspaceId: string
+  state: string
+  isWanted: boolean
+}
+
+const THREAD_APP = threadAppOwner('')
+/** The machine of the thread whose app a preview is, while the thread may still start it: "t". */
+const threadPlace = (tx: Tx) => tx.fragment`left join thread_machines t on starts_with(p.app_owner, ${THREAD_APP}) and t.org_id = p.org_id and t.parent_id = p.workspace_id
+  and t.thread_id = substr(p.app_owner, ${THREAD_APP.length + 1}::int) and t.gone_at is null and t.over_at is null`
+
+/** Whether the app of a preview runs on a machine of its thread. */
+export async function isOnThreadMachine(tx: OrgTx, previewId: string): Promise<boolean> {
+  return (await tx.named('previews.on_thread_machine')`select 1 from previews p ${threadPlace(tx)} where p.org_id = ${tx.orgId} and p.id = ${previewId} and t.workspace_id is not null`).length > 0
+}
+
 /** A preview as somebody comes to it: whose it is, and what they may do. */
 export interface PreviewVisit {
   preview: PreviewRow
   organization: string
-  workspace: { state: string; name: string; isWanted: boolean }
+  workspace: { name: string }
+  app: AppPlace
   /** What the visitor is in the workspace; null: they are not on its list, or came with the password. */
   place: PersonPlace | null
   /** The people who may start the workspace, for one who may not: its owner. */
@@ -250,6 +269,9 @@ interface VisitRow extends PreviewRow {
   desiredState: string
   kind: string
   workspaceName: string
+  appId: string
+  appState: string
+  appDesired: string
   ownerName: string | null
   visitorRole: WorkspaceRole | null
   isNamed: boolean
@@ -267,16 +289,18 @@ interface VisitRow extends PreviewRow {
 export async function readVisit(tx: OrgTx, id: string, visitor: { userId: string; who: Standing } | null, at: Date): Promise<PreviewVisit | null> {
   const userId = visitor?.userId ?? null
   const [row] = await tx.named('previews.visit')<VisitRow>`
-    select ${columns(tx)}, o.name as organization, w.state, w.desired_state as "desiredState", w.kind, w.name as "workspaceName", (select u.display_name from users u where u.id = w.owner_user_id) as "ownerName",
+    select ${columns(tx)}, o.name as organization, w.state, w.desired_state as "desiredState", w.kind, w.name as "workspaceName",
+      coalesce(m.id, w.id) as "appId", coalesce(m.state, w.state) as "appState", coalesce(m.desired_state, w.desired_state) as "appDesired", (select u.display_name from users u where u.id = w.owner_user_id) as "ownerName",
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = ${userId}::uuid) as "visitorRole",
       exists (select 1 from preview_people pp where pp.org_id = p.org_id and pp.preview_id = p.id and pp.user_id = ${userId}::uuid) as "isNamed", r.owners, r.editors,
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = p.created_by) as "makerRole",
       (select ${standingOfRow(tx)} from memberships m where m.org_id = p.org_id and m.user_id = p.created_by) as "makerWho",
       (select coalesce(u.disabled_at, u.suspended_at, u.deleted_at) from users u where u.id = p.created_by) as "makerBarredAt"
     from previews p join workspaces w on w.id = p.workspace_id join organizations o on o.id = p.org_id left join preview_rules r on r.org_id = p.org_id
+      ${threadPlace(tx)} left join workspaces m on m.id = t.workspace_id
     where p.org_id = ${tx.orgId} and p.id = ${id}`
   if (!row) return null
-  const { organization, state, desiredState, kind, workspaceName, ownerName, visitorRole, isNamed, owners, editors, makerRole, makerWho, makerBarredAt, ...preview } = row
+  const { organization, state, desiredState, kind, workspaceName, appId, appState, appDesired, ownerName, visitorRole, isNamed, owners, editors, makerRole, makerWho, makerBarredAt, ...preview } = row
   const place = placeIn(visitorRole, visitor?.who)
   const maker = placeIn(makerRole, makerWho)
   const isDeleted = kind !== 'interactive' || state === 'deleted' || state === 'deleting' || desiredState === 'deleted'
@@ -285,7 +309,7 @@ export async function readVisit(tx: OrgTx, id: string, visitor: { userId: string
     : !audiencesWithin(reachOf(rules, maker)).includes(preview.audience) ? 'rules' : null)
   const { audience } = preview
   const isShared = visitor === null ? audience === 'public' : place !== null || audience === 'org' || audience === 'public' || (audience === 'people' && isNamed)
-  return { preview, organization, workspace: { state, name: workspaceName, isWanted: desiredState === 'running' }, place, ownerName, gone, mayOpen: gone === null && isShared }
+  return { preview, organization, workspace: { name: workspaceName }, app: { workspaceId: appId, state: appState, isWanted: appDesired === 'running' }, place, ownerName, gone, mayOpen: gone === null && isShared }
 }
 
 // ── the door ─────────────────────────────────────────────────────────────────

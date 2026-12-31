@@ -59,6 +59,8 @@ export interface WorldOptions {
 export class ThreadMachinesWorld {
   readonly machines = new Map<string, Machine>()
   readonly lineCalls: Array<{ to: 'home' | 'machine'; kind: string; ms: number }> = []
+  /** Which machines were let go, and how, in this order. */
+  readonly rests: Array<{ threadId: string; how: string }> = []
   /** Whether the platform gives machines to threads. */
   isOn = true
   /** So many machines of threads work at once, and the next one waits. */
@@ -146,6 +148,7 @@ export class ThreadMachinesWorld {
       const { machineId, how } = RunnerThreadMachineRest.parse(await request.json())
       const machine = this.byId(machineId)
       if (!machine) return refusal(404, 'not_found')
+      this.rests.push({ threadId: machine.threadId, how })
       if (how === 'now') await this.remove(machine)
       else {
         machine.state = 'stopped'
@@ -318,6 +321,17 @@ export class ThreadMachinesWorld {
     }
   }
 
+  /** The platform asks the workspace, or the machine of a thread, about shared apps, in the name of Olivia (`apps/platform-api/src/modules/previews`). */
+  async askPreviews<T>(where: 'home' | { threadId: string }, channel: string, args: unknown): Promise<T> {
+    const side = where === 'home' ? this.home : this.machines.get(where.threadId)!
+    const line = await connectRpc(side.runner!.rpcUrl, await side.platform.mintPlatformCall({ service: 'previews', actSub: OLIVIA }))
+    try {
+      return await line.invoke<T>(channel, args)
+    } finally {
+      await line.close()
+    }
+  }
+
   // ─── What goes wrong ──────────────────────────────────────────────────────
 
   /** The line between a thread's machine and the workspace is gone, or there again. */
@@ -333,6 +347,13 @@ export class ThreadMachinesWorld {
     await machine.runner!.stop('SIGKILL')
     machine.state = 'stopped'
     if (startsAgain) this.wake(machine)
+  }
+
+  /** It starts for somebody else than the workspace, as for a visitor of its app. */
+  async wakeMachine(threadId: string): Promise<void> {
+    const machine = this.machines.get(threadId)!
+    this.wake(machine)
+    await machine.starting
   }
 
   /** It sleeps, as after an idle stop. */
@@ -375,12 +396,12 @@ export class ThreadMachinesWorld {
   }
 
   /** Waits until the thread is so, and says how it was when that takes too long. */
-  async until(title: string, isSo: (thread: ThreadRecord) => boolean, what: string, ms = 30_000): Promise<ThreadRecord> {
+  async until(title: string, isSo: (thread: ThreadRecord) => boolean | Promise<boolean>, what: string, ms = 30_000): Promise<ThreadRecord> {
     const end = performance.now() + ms
     let last: ThreadRecord | undefined
     for (;;) {
       last = await this.thread(title).catch(() => last)
-      if (last && isSo(last)) return last
+      if (last && await isSo(last)) return last
       if (performance.now() > end) {
         const machine = last && this.machines.get(last.id)
         throw new Error(`"${title}": ${what} did not happen in ${ms} ms.\n${JSON.stringify(last, null, 1)?.slice(0, 3_000)}\n--- tools\n${this.toolResults().slice(-6).join('\n')}\n--- workspace\n${linesOf(this.home.runner)}\n--- machine (${machine?.state})\n${linesOf(machine?.runner)}`)
@@ -409,6 +430,24 @@ export class ThreadMachinesWorld {
   /** A command of Git in the repository at GitHub. */
   atGitHub(...args: string[]): string {
     return spawnSync('git', ['--git-dir', bareRepoPath(this.gh.gitRoot, REPO), ...args], { encoding: 'utf8' }).stdout.trim()
+  }
+
+  /** Somebody else's commit on the main branch at GitHub. */
+  commitAtGitHub(file: string, text: string): void {
+    const folder = mkdtempSync(join(tmpdir(), 'thread-line-other-'))
+    const git = (...args: string[]) => {
+      const { status, stderr } = spawnSync('git', ['-C', folder, '-c', 'user.name=Eddie Editor', '-c', 'user.email=editor@acme.test', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' })
+      if (status !== 0) throw new Error(`git ${args[0]}: ${stderr}`)
+    }
+    try {
+      git('clone', '-q', '--branch', 'main', bareRepoPath(this.gh.gitRoot, REPO), '.')
+      writeFileSync(join(folder, file), text)
+      git('add', '-A')
+      git('commit', '-q', '-m', `Change ${file}`)
+      git('push', '-q', 'origin', 'main')
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
   }
 
   /** The same in the workspace's checkout. */

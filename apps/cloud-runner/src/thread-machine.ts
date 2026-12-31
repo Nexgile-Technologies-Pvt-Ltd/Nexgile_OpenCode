@@ -191,7 +191,7 @@ export interface GuestSide {
   /** What the workspace's chats sign in with, for as long as this machine is. */
   takeSignIns(manager: SignInManager): Promise<void>
   /** `ThreadsServiceHost.guest`. */
-  create(host: Pick<GuestHost, 'chats' | 'runner' | 'round' | 'projectChanged' | 'rename' | 'isBusy'> & {
+  create(host: Pick<GuestHost, 'chats' | 'runner' | 'round' | 'projectChanged' | 'rename' | 'isBusy' | 'describeApp'> & {
     guard: ChannelGuard
     /** What ends when a page goes. */
     releaseClient(clientId: string): void

@@ -37,7 +37,7 @@ import { lookBeforeMaking, makePreview, mostDays } from './making.ts'
 import { endPreview, hashOfPass, hashOfPassword, isPassword, newPass, PREVIEW_PATHS, previewJson, PREVIEWS_FLAG } from './service.ts'
 import { previewOrigin, type PreviewsConfig } from './settings.ts'
 import {
-  changePreview, countGuest, findPreview, insertGuestPass, insertPass, type KeptRules, membersAmong, openedBefore, openPreviews, passwordByName, PREVIEW_CODE_MS,
+  changePreview, countGuest, findPreview, insertGuestPass, insertPass, isOnThreadMachine, type KeptRules, membersAmong, openedBefore, openPreviews, passwordByName, PREVIEW_CODE_MS,
   previewByName, type PreviewRow, reachOf, readRules, readVisit,
 } from './store.ts'
 
@@ -71,10 +71,10 @@ const member = { action: 'workspace.list', orgFrom: 'params.orgId' } as const
 
 /** Refuses whoever is not on the workspace's access list, and with `share` whoever may only look. */
 async function mayIn(tx: OrgTx, workspaceId: string, by: Pick<ReturnType<typeof actorOf>, 'userId' | 'looksOnly'>, need: 'look' | 'share'): Promise<PersonPlace> {
-  const place = await placeFor(tx, workspaceId, by.userId)
+  const [ws, place] = [await getWorkspace(tx, workspaceId), await placeFor(tx, workspaceId, by.userId)]
+  // The app on the machine of a thread belongs to the thread's workspace, and is shared there (MCH-2)
+  if (!ws || ws.state === 'deleted' || ws.kind === 'thread') throw new ApiError('not_found')
   if (place !== null && (need === 'look' || (mayThere(place, 'cowork.browser.use') && !by.looksOnly))) return place
-  const ws = await getWorkspace(tx, workspaceId)
-  if (!ws || ws.state === 'deleted') throw new ApiError('not_found')
   const target = { workspace_id: workspaceId }
   if (place === null) throw new AuthzRefusal('workspace.connect', 'resource', 'forbidden', { target, message: 'You were not added to this workspace.' })
   throw new AuthzRefusal('workspace.connect', 'workspace_viewer', 'forbidden', { target, message: "Only the workspace's owner and its editors can share an app." })
@@ -146,7 +146,7 @@ export function previewHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<Rou
         if (body.audience === 'public' && body.password === undefined) throw wrong('body.password', 'is needed for people without an account')
         const said = await describe({ orgId, workspaceId }, by.userId, body.port, body.sessionId, ctx)
         const passwordHash = body.audience === 'public' ? await hashOfPassword(body.password!) : null
-        const { preview, isNew } = await deps.db.withOrg(orgId, async (tx) => {
+        const { preview, isNew, isAway } = await deps.db.withOrg(orgId, async (tx) => {
           const app = { owner: said.owner, port: body.port, chat: said.chat, title: said.title, command: said.command, branch: said.branch ?? null }
           const there = await lookBeforeMaking(tx, workspaceId, app)
           const role = await mayIn(tx, workspaceId, by, 'share')
@@ -156,15 +156,16 @@ export function previewHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<Rou
             // Whoever asks for few people never gets an address that is open to many, or the other way round
             const isSame = body.audience === undefined || (body.audience === there.audience && (body.audience !== 'people' || sameIds(body.people ?? [], there.people)) && body.audience !== 'public')
             if (!isSame) throw new ApiError('conflict', 'Somebody shared this app already, with other people. Look at it as it is now, then change it.', { details: { reason: 'already_shared', previewId: there.id } })
-            return { preview: there, isNew: false }
+            return { preview: there, isNew: false, isAway: false }
           }
           const audience = body.audience ?? (audiencesWithin(reachOf(rules.rules, role)).includes('org') ? 'org' : 'workspace')
           mayReach(rules, role, audience, workspaceId)
           const people = await named(tx, audience, body.people ?? [])
           const days = Math.min(body.days ?? PREVIEW_MAX_DAYS, mostDays(rules, config))
-          return { preview: await makePreview(deps, tx, { workspaceId, app, there, audience, people, passwordHash, namesVisitors: body.namesVisitors, inPullRequest: body.inPullRequest, days, at, maker: by.userId, by }), isNew: true }
+          const made = await makePreview(deps, tx, { workspaceId, app, there, audience, people, passwordHash, namesVisitors: body.namesVisitors, inPullRequest: body.inPullRequest, days, at, maker: by.userId, by })
+          return { preview: made, isNew: true, isAway: await isOnThreadMachine(tx, made.id) }
         }, { userId: by.userId, name: 'previews.create' })
-        if (isNew && preview.inPullRequest) await tellOfLink(deps, config, preview)
+        if (isNew && (preview.inPullRequest || isAway)) await tellOfLink(deps, config, preview)
         return { preview: previewJson(config, preview) }
       },
     },
@@ -191,7 +192,7 @@ export function previewHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<Rou
         const by = actorOf(ctx)
         const { orgId, workspaceId, previewId } = params
         const passwordHash = body.password === undefined ? null : await hashOfPassword(body.password)
-        const { before, after, config } = await deps.db.withOrg(orgId, async (tx) => {
+        const { before, after, config, isAway } = await deps.db.withOrg(orgId, async (tx) => {
           const role = await mayIn(tx, workspaceId, by, 'share')
           const config = configured()
           const at = new Date(deps.now())
@@ -223,9 +224,9 @@ export function previewHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<Rou
               ...(passwordHash !== null && { new_password: true }),
             }, requestId: by.requestId, ip: by.ip, userAgent: by.userAgent,
           }, tx)
-          return { before, after: (await findPreview(tx, workspaceId, previewId))!, config }
+          return { before, after: (await findPreview(tx, workspaceId, previewId))!, config, isAway: await isOnThreadMachine(tx, previewId) }
         }, { userId: by.userId, name: 'previews.update' })
-        if (after.inPullRequest !== before.inPullRequest || (after.inPullRequest && after.expiresAt.getTime() !== before.expiresAt.getTime())) await tellOfLink(deps, config, after)
+        if (after.inPullRequest !== before.inPullRequest || ((after.inPullRequest || isAway) && after.expiresAt.getTime() !== before.expiresAt.getTime())) await tellOfLink(deps, config, after)
         return { preview: previewJson(config, after) }
       },
     },
@@ -252,15 +253,15 @@ export function previewHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<Rou
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
         const by = actorOf(ctx)
-        const { config, before, after } = await deps.db.withOrg(params.orgId, async (tx) => {
+        const { config, before, after, isAway } = await deps.db.withOrg(params.orgId, async (tx) => {
           await mayIn(tx, params.workspaceId, by, 'share')
           const config = configured()
           const before = await findPreview(tx, params.workspaceId, params.previewId)
           if (!before) throw new ApiError('not_found')
           await endPreview(deps.auditSink, tx, before.id, new Date(deps.now()), 'person', by)
-          return { config, before, after: (await findPreview(tx, params.workspaceId, params.previewId))! }
+          return { config, before, after: (await findPreview(tx, params.workspaceId, params.previewId))!, isAway: await isOnThreadMachine(tx, before.id) }
         }, { userId: by.userId, name: 'previews.end' })
-        if (before.endedAt === null && before.inPullRequest) await tellOfLink(deps, config, after)
+        if (before.endedAt === null && (before.inPullRequest || isAway)) await tellOfLink(deps, config, after)
         return { preview: previewJson(config, after) }
       },
     },

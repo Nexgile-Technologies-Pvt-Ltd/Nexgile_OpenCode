@@ -31,7 +31,7 @@ import { decodeProtectedHeader, jwtVerify, type JWTPayload } from 'jose'
 import {
   PREVIEW_CALL_BRANCH_HEADER, PREVIEW_CALL_COMMIT_HEADER, PREVIEW_CALL_FROM_APP, PREVIEW_CALL_MAX_LIFETIME_SECONDS, PREVIEW_CALL_PREFIX, PREVIEW_CALL_PROBLEM_STATUS, PREVIEW_CALL_RESULT_HEADER,
   PREVIEW_CALL_TOKEN_HEADER, PREVIEW_CALL_TOKEN_TYP, PREVIEW_CALL_WITHOUT_HEADER, PreviewCallClaims, PreviewCommentArgs, PreviewDescribeArgs,
-  PreviewLinkArgs, PreviewStartArgs, type PreviewAppsResult, type PreviewCallProblem, type PreviewCommentResult, type PreviewDescribeResult, type PreviewLinkResult,
+  PreviewDescribeResult, PreviewLinkArgs, PreviewStartArgs, type PreviewAppsResult, type PreviewCallProblem, type PreviewCommentResult, type PreviewLinkResult,
   type PreviewStartResult,
 } from '@nexgile/platform-client/internal'
 import type { PortRouterResult, PortRouterWithOutcome } from '@nexgile/server-core/dev-servers/port-router'
@@ -202,7 +202,10 @@ export interface RunnerPreviewsOptions {
   gitOf?: (folder: string) => GitState | null
   comment?: (threadId: string | null, comment: PreviewCommentArgs) => Promise<PreviewCommentResult>
   /** Keeps the address for a thread's report and its pull request. False: there is no such thread. */
-  link?: (threadId: string, preview: ThreadPreview | null) => Promise<boolean>
+  link?: (threadId: string, preview: ThreadPreview | null, sharedUntil?: string | null) => Promise<boolean>
+  /** MCH-2: what the machine of a thread says of its app on a port; undefined: the thread works here. Null: that machine does not run. */
+  appElsewhere?: (threadId: string, port: number) => Promise<unknown>
+  appsElsewhere?: () => Array<{ threadId: string; port: number; command: string }>
   /** False while the engine starts or the runner stops: calls wait outside. */
   ready?: () => boolean
   /** Whether a chat of the workspace is still there. */
@@ -504,6 +507,14 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     async describe({ port, sessionId }) {
       if (sessionId && !options.chatExists(sessionId)) return { state: 'unknown_chat' }
       const thread = sessionId ? options.threadOfChat?.(sessionId) : undefined
+      const there = thread && await options.appElsewhere?.(thread.threadId, port)
+      if (there === null) return { state: 'no_listener' }
+      if (there !== undefined) {
+        // It is shared for this workspace: the chat's end is told from here
+        const said = PreviewDescribeResult.parse(there)
+        if (said.state === 'app' && said.chat) shared.add(said.chat)
+        return said
+      }
       // The chat's own app first, then the one of its thread, then whichever answers on the port
       const orders = [...(sessionId ? [{ onlyOwner: sessionId }] : []), ...(thread ? [{ onlyOwner: threadAppOwner(thread.threadId) }] : []), {}]
       for (const order of orders) {
@@ -526,7 +537,12 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
         const chat = chatOf(owner)
         return { port, owner, chat, title: ((chat && options.chatTitle?.(chat)) || null)?.slice(0, 200) ?? null, command: options.commandOf?.(owner)?.slice(0, 500) ?? null }
       })
-      return { apps: apps.sort((a, b) => a.port - b.port) }
+      // Those of threads on machines of their own, as they said last
+      for (const { threadId, port, command } of options.appsElsewhere?.() ?? []) {
+        const chat = options.chatOfThread?.(threadId) ?? null
+        apps.push({ port, owner: threadAppOwner(threadId), chat, title: ((chat && options.chatTitle?.(chat)) || null)?.slice(0, 200) ?? null, command: command.slice(0, 500) || null })
+      }
+      return { apps: apps.sort((a, b) => a.port - b.port).slice(0, MOST_LISTED) }
     },
     async start({ owner, port, chat, again }) {
       isOn()
@@ -542,11 +558,13 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
       options.used?.()
       return options.comment(threadBehind(args.owner, args.chat), args)
     },
-    async link({ owner, chat, url, until }) {
+    async link({ owner, chat, url, until, sharedUntil }) {
       if (!options.chatExists(chat)) return { state: 'gone' }
       const thread = threadBehind(owner, chat)
       if (!thread || !options.link) return { state: 'no_thread' }
-      return { state: await options.link(thread, url && until !== null ? { url, until: new Date(until).toISOString() } : null) ? 'kept' : 'no_thread' }
+      if (sharedUntil) shared.add(chat)
+      const kept = await options.link(thread, url && until !== null ? { url, until: new Date(until).toISOString() } : null, ...(sharedUntil === undefined ? [] : [sharedUntil === null ? null : new Date(sharedUntil).toISOString()]))
+      return { state: kept ? 'kept' : 'no_thread' }
     },
     chatDeleted(sessionId) {
       options.apps?.forget(sessionId)

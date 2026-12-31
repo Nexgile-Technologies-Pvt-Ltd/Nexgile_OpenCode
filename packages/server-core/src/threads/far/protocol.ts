@@ -192,6 +192,8 @@ export type MachineMessage =
   | { kind: 'settle' }
   /** These pages are gone. */
   | { kind: 'left'; clients: string[] }
+  /** SHW-2: the app of the thread that answers on this port there: somebody wants to share it (`GuestHost.describeApp`). */
+  | { kind: 'app'; port: number }
 
 /** What a call of a page came to. An error is one of the machine's own words, and not one of the line. */
 export type CallAnswer = { ok: true; result?: unknown } | { ok: false; error: { message: string; code?: string; data?: unknown } }
