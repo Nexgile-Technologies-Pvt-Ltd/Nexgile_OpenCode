@@ -16,8 +16,8 @@ import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import type { BitbucketHostClient } from '../../specs/repo-sync/bitbucket-host-client.ts'
 import { serverCommentsOf } from '../../specs/repo-sync/bitbucket-server-client.ts'
 import { HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
-import { bitbucketBuild, FILES_MAX, headMoved, OVERTAKEN } from './bitbucket.ts'
-import { changedFileOf, isRefused, spanOf, type Talk, type TalkComment, type TalkHost, type ToWrite } from './connected.ts'
+import { besideOf, bitbucketBuild, FILES_MAX, headMoved, OVERTAKEN } from './bitbucket.ts'
+import { changedFileOf, isRefused, openPullRequests, spanOf, type Talk, type TalkComment, type TalkHost, type ToWrite } from './connected.ts'
 
 const { read: READ, write: WRITE } = SERVER_PERMISSIONS
 const CHANGE_TRIES = 3
@@ -90,6 +90,8 @@ export function bitbucketServerTalks(client: BitbucketHostClient): TalkHost {
 
   return {
     product: 'bitbucket_server',
+    relayProblem: () => client.relayProblem,
+    open: (max) => openPullRequests(client.openRequests(max)),
     async readPullRequest(number) {
       const pr = await client.pullRequest(number)
       return pr && { ...pullRequestDataOfBitbucket(pr, pr.head ?? ''), author: pr.author?.login ?? null }
@@ -112,7 +114,7 @@ export function bitbucketServerTalks(client: BitbucketHostClient): TalkHost {
     async beside(number, headSha, paths) {
       const files = new Map((await client.listPullRequestFiles(number, FILES_MAX, true, paths)).files.map((f) => [f.path, f]))
       if (!(await isAt(number, headSha))) throw headMoved()
-      return async (what) => {
+      return besideOf(() => isAt(number, headSha), async (what) => {
         const file = files.get(what.path)
         const anchor = file ? anchorOf(file, what.place) : null
         if (!anchor) return null
@@ -123,14 +125,15 @@ export function bitbucketServerTalks(client: BitbucketHostClient): TalkHost {
           if (isRefused(err)) return null
           throw err
         }
-        if (!(await isAt(number, headSha))) {
-          // a relay deletes nothing
-          const isGone = await client.send('comments.delete', `${at(number, made.id)}?version=${Number(made.version) || 0}`, { method: 'DELETE' }).then((res) => res.status < 300, () => false)
-          if (!isGone && (await change(number, made.id, OVERTAKEN)) && what.isTask) await edit(number, String(made.id), () => ({ severity: 'NORMAL' }))
-          throw headMoved()
+        return {
+          id: made.id,
+          async takeBack() {
+            // a relay deletes nothing
+            const isGone = await client.send('comments.delete', `${at(number, made.id)}?version=${Number(made.version) || 0}`, { method: 'DELETE' }).then((res) => res.status < 300, () => false)
+            if (!isGone && (await change(number, made.id, OVERTAKEN)) && what.isTask) await edit(number, String(made.id), () => ({ severity: 'NORMAL' }))
+          },
         }
-        return made.id
-      }
+      })
     },
     change,
     async setClosed(number, key, how) {

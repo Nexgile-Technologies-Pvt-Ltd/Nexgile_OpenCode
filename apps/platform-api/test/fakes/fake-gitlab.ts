@@ -123,7 +123,7 @@ export interface FakeGitLabToken {
   active?: boolean
   /** false: a personal access token (its user is not a bot). */
   bot?: boolean
-  /** PRQ-3: a project's token with the Reporter role: it comments, and resolves nothing that it did not begin. */
+  /** PRQ-3: a project's token with the Reporter role: it comments, resolves nothing that it did not begin, and sets no status of a commit. */
   role?: 'reporter'
 }
 
@@ -1543,6 +1543,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   async function setStatusRoute(req: Request, tok: FakeGitLabToken, p: FakeGitLabProject, shaParam: string): Promise<Response> {
     if (req.method !== 'POST') return json({ message: '405 Method Not Allowed' }, { status: 405 })
     if (!tok.scopes.includes('api')) return insufficientScope()
+    // PRQ-3: a Developer's right (https://docs.gitlab.com/user/permissions/)
+    if (tok.role === 'reporter') return json({ message: '403 Forbidden' }, { status: 403 })
     const b = await readBody(req)
     const sha = knownCommit(p, shaParam)
     if (!sha) return notFound('Commit')
@@ -1750,9 +1752,11 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       return n.id
     },
     answerNote(projectId, iid, noteId, note) {
-      const talk = mrOrThrow(projectId, iid).discussions.find((d) => d.notes.some((n) => n.id === noteId))
+      const mr = mrOrThrow(projectId, iid)
+      const talk = mr.discussions.find((d) => d.notes.some((n) => n.id === noteId))
       if (!talk) throw new Error(`fake GitLab: no note ${noteId}`)
       talk.notes.push({ ...note, id: nextNoteId, createdAt: new Date().toISOString() })
+      touch(mr)
       return nextNoteId++
     },
     resolveNote(projectId, iid, noteId, by) {

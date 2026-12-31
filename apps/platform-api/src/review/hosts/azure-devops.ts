@@ -17,7 +17,7 @@ import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { pullRequestDataOfAzure } from '../../drift/connected-host.ts'
 import { HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
 import { REVIEW_CHECK_NAME, type CheckState } from '../host.ts'
-import { changedFileOf, isRefused, spanOf, type Talk, type TalkComment, type TalkHost, type ToWrite } from './connected.ts'
+import { changedFileOf, isRefused, openPullRequests, spanOf, type Talk, type TalkComment, type TalkHost, type ToWrite } from './connected.ts'
 
 /** Files of a pull request whose differences are made. */
 const FILES_MAX = 1_000
@@ -81,6 +81,7 @@ export function azureTalks(client: AzureDevOpsHostClient): TalkHost {
 
   return {
     product: 'azure_devops',
+    open: (max) => openPullRequests(client.openRequests(max)),
     async readPullRequest(number) {
       const pr = await client.pullRequest(number, { labels: true })
       return pr && { ...pullRequestDataOfAzure(pr), author: pr.author?.login ?? null }
@@ -103,7 +104,7 @@ export function azureTalks(client: AzureDevOpsHostClient): TalkHost {
       const wanted = iteration.files.slice(0, AZURE_COMPARE_MAX_FILES).filter((f) => paths.has(f.path))
       const diffs = new Map((await client.diffsOf(wanted)).map((d): [string, ComparedFileChanges] => [d.path, d]))
       const files = new Map(wanted.map((change) => [change.path, { change, patch: diffs.get(change.path)?.patch ?? null }]))
-      return async (what) => {
+      const write = async (what: ToWrite): Promise<number | null> => {
         const file = files.get(what.path)
         const threadContext = file ? threadContextOf(file, what.place) : null
         if (!file || !threadContext) return null
@@ -116,6 +117,7 @@ export function azureTalks(client: AzureDevOpsHostClient): TalkHost {
           throw err
         }
       }
+      return { write }
     },
     async change(number, commentId, body) {
       const { thread, comment: id } = azureThreadOf(commentId)

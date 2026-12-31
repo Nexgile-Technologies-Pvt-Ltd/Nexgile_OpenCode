@@ -16,7 +16,7 @@ import { pullRequestDataOfMergeRequest } from '../../drift/connected-host.ts'
 import { HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
 import type { GitLabCommitState, GitLabHostClient } from '../../specs/repo-sync/gitlab-host-client.ts'
 import { REVIEW_CHECK_NAME, type CheckState } from '../host.ts'
-import { changedFileOf, isRefused, type Talk, type TalkComment, type TalkHost, type ToWrite } from './connected.ts'
+import { changedFileOf, isRefused, openPullRequests, type Talk, type TalkComment, type TalkHost, type ToWrite } from './connected.ts'
 
 /** GitLab.com shows the differences of at most 3,000 files, a server of its own 1,000 or what its admin set. */
 const FILES_MAX = 3_000
@@ -126,6 +126,8 @@ export function gitLabTalks(client: GitLabHostClient): TalkHost {
 
   return {
     product: 'gitlab',
+    relayProblem: () => client.relayProblem,
+    open: (max) => openPullRequests(client.openRequests(max)),
     async readPullRequest(number) {
       const mr = await client.driftMergeRequest(number)
       return mr && { ...pullRequestDataOfMergeRequest(mr), author: mr.author?.login ?? null }
@@ -145,7 +147,7 @@ export function gitLabTalks(client: GitLabHostClient): TalkHost {
 
     async beside(number, headSha) {
       const version = await versionAt(number, headSha)
-      return async (what) => {
+      const write = async (what: ToWrite): Promise<number | null> => {
         const position = positionOf(version, what)
         if (!position) return null
         try {
@@ -156,6 +158,7 @@ export function gitLabTalks(client: GitLabHostClient): TalkHost {
           throw err
         }
       }
+      return { write }
     },
     async change(number, commentId, body) {
       const path = at(number, `/notes/${commentId}`)

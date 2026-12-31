@@ -10,9 +10,11 @@
  */
 import type { PullRequestData } from '../../drift/pull-request-job.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError } from '../../specs/repo-sync/host-error-types.ts'
-import type { FileToRead } from '../../specs/repo-sync/request-to-read.ts'
+import type { FileToRead, OpenRequest } from '../../specs/repo-sync/request-to-read.ts'
 import { parsePatch, type ChangedFile, type DiffLine, type Place } from '../diff.ts'
-import { findingIn, HostTrouble, SUMMARY_MARK, type CheckState, type FindingToWrite, type HostCheckout, type HostWriter, type OwnComment, type ReviewHost, type WrittenHow } from '../host.ts'
+import { findingIn, HostTrouble, SUMMARY_MARK, type CheckState, type FindingToWrite, type HostCheckout, type HostWriter, type OpenPullRequest, type OwnComment, type ReviewHost, type WrittenHow } from '../host.ts'
+import type { GitRelayProblem } from '../../relay/git-errors.ts'
+import type { RightNotes } from '../missing-right.ts'
 import { wordsOfHost, type ReviewProduct } from './words.ts'
 
 export interface TalkComment {
@@ -40,9 +42,19 @@ export interface ToWrite {
   isTask: boolean
 }
 
+export interface Beside {
+  /** Writes one comment and returns its number; null: the host does not take it there. */
+  write(what: ToWrite): Promise<number | null>
+  /** Where the host takes no commit with a comment: looks whether the branch moved meanwhile, and then takes back what was written. */
+  end?(): Promise<void>
+}
+
 /** What one host answers and takes. The numbers of comments are its own, or made of its own. */
 export interface TalkHost {
   product: Exclude<ReviewProduct, 'github'>
+  /** Where a connection can go through a relay: why its last call did not come through. */
+  relayProblem?(): GitRelayProblem | null
+  open(max: number): Promise<{ items: OpenPullRequest[]; more: boolean }>
   readPullRequest(number: number): Promise<PullRequestData | null>
   checkoutOf(pr: PullRequestData): HostCheckout | null
   changedFiles(number: number): Promise<{ files: ChangedFile[]; more: boolean }>
@@ -50,8 +62,8 @@ export interface TalkHost {
   me(): Promise<((writer: HostWriter) => boolean) | null>
   /** All conversations, the oldest first. */
   talks(number: number): Promise<Talk[]>
-  /** Makes ready to write at this commit, in these files. Each call then writes one comment and returns its number; null: the host does not take it there. */
-  beside(number: number, headSha: string, paths: ReadonlySet<string>): Promise<(what: ToWrite) => Promise<number | null>>
+  /** Makes ready to write at this commit, in these files. */
+  beside(number: number, headSha: string, paths: ReadonlySet<string>): Promise<Beside>
   /** Changes the text of a comment; false: it is gone, or not ours. */
   change(number: number, commentId: number, body: string): Promise<boolean>
   /** Closes a conversation with all that belongs to it, because it is solved or because a person said that it is no problem, or opens it again. */
@@ -67,13 +79,18 @@ export interface TalkHost {
   showCheck(at: { number: number; headSha: string }, state: CheckState, url: string): Promise<void>
 }
 
-/** What a failure of the host means for a review. */
-export function troubleOf(op: string, err: unknown): unknown {
+/** What only whoever looks after the relay can change: a repository that its file does not list, or lists for reading alone, and a relay from before the review. */
+const RELAY_REFUSES: ReadonlySet<GitRelayProblem> = new Set(['repository_not_listed', 'push_not_allowed', 'request_not_allowed'])
+
+/** What a failure of the host means for a review. `relay`: why the relay of the connection did not pass the call on. */
+export function troubleOf(op: string, err: unknown, relay: GitRelayProblem | null = null): unknown {
+  // the file of the relay, or its age, says no; no right of a credential would help
+  if (relay !== null && RELAY_REFUSES.has(relay)) return new HostTrouble('lost', op, null, relay, `relay:${relay}`)
   if (err instanceof HostRateLimitError) return new HostTrouble('wait', op, err.resetAt, String(err.status))
   if (err instanceof HostAccessError) return new HostTrouble('lost', op, null, err.reason)
   if (err instanceof HostScopeError) return new HostTrouble('lost', op, null, '403', err.scope)
   if (err instanceof HostRequestError) {
-    const status = err.status === null ? 'error' : String(err.status)
+    const status = err.status === null ? (relay ?? 'error') : String(err.status)
     if (err.retryAt !== null) return new HostTrouble('wait', op, err.retryAt, status)
     // refused, or the repository is not there any more
     return new HostTrouble(!err.retryable && (err.status === 401 || err.status === 403 || err.status === 404) ? 'lost' : 'away', op, null, status)
@@ -83,6 +100,13 @@ export function troubleOf(op: string, err: unknown): unknown {
 
 /** A line, a file or a text that the host does not take, and the call was right in all else. */
 export const isRefused = (err: unknown): boolean => err instanceof HostRequestError && !err.retryable && (err.status === 400 || err.status === 409 || err.status === 422)
+
+/** The open pull requests as every host's client lists them. */
+const openOf = ({ number, headSha, state, changedAt }: OpenRequest): OpenPullRequest => ({ number, head: headSha, isDraft: state === 'draft', changedAt })
+export const openPullRequests = async (listed: Promise<{ items: OpenRequest[]; isMore: boolean }>): Promise<{ items: OpenPullRequest[]; more: boolean }> => {
+  const { items, isMore } = await listed
+  return { items: items.map(openOf), more: isMore }
+}
 
 /** A changed file as every host's client reads it, for the review. */
 export const changedFileOf = (f: FileToRead): ChangedFile => ({ path: f.path, previousPath: f.previousPath, status: f.status, additions: f.additions ?? 0, deletions: f.deletions ?? 0, patch: f.patch })
@@ -98,14 +122,19 @@ export function spanOf(patch: string | null, place: Place): { start: DiffLine; e
   return null
 }
 
-export function connectedReviewHost(host: TalkHost): ReviewHost {
+export function connectedReviewHost(host: TalkHost, rights?: RightNotes): ReviewHost {
   const words = wordsOfHost(host.product)
   const guarded = async <T>(op: string, run: () => Promise<T>): Promise<T> => {
+    let done: T
     try {
-      return await run()
+      done = await run()
     } catch (err) {
-      throw troubleOf(op, err)
+      const trouble = troubleOf(op, err, host.relayProblem?.())
+      if (trouble instanceof HostTrouble) await rights?.missing(op, trouble)
+      throw trouble
     }
+    await rights?.works(op)
+    return done
   }
   let me: ReturnType<TalkHost['me']> | null = null
   const isOurs = async (): Promise<(c: TalkComment | undefined) => boolean> => {
@@ -126,6 +155,9 @@ export function connectedReviewHost(host: TalkHost): ReviewHost {
     return found
   }
 
+  /** The comments of ours that were read last: nothing was written since. */
+  let read: { number: number; comments: Map<string, OwnComment> } | null = null
+
   const setConversation = async (number: number, comment: OwnComment, how: 'solved' | 'closed' | 'open'): Promise<void> => {
     if (!comment.threadId || ((comment.resolved !== 'no') === (how !== 'open') && !(how !== 'open' && comment.isHalfOpen))) return
     try {
@@ -136,7 +168,7 @@ export function connectedReviewHost(host: TalkHost): ReviewHost {
     }
   }
 
-  const writeOne = async (write: (what: ToWrite) => Promise<number | null>, f: FindingToWrite): Promise<WrittenHow> => {
+  const writeOne = async ({ write }: Beside, f: FindingToWrite): Promise<WrittenHow> => {
     for (const how of ['line', 'file'] as const) {
       const id = await write({ path: f.path, place: how === 'line' ? f.place : null, body: how === 'line' ? f.body : f.fileBody, isTask: f.isTask })
       if (id !== null) return { how, commentId: id }
@@ -149,19 +181,28 @@ export function connectedReviewHost(host: TalkHost): ReviewHost {
     readPullRequest: (number) => guarded('pull_request', () => host.readPullRequest(number)),
     checkoutOf: host.checkoutOf,
     changedFiles: (number) => guarded('files', () => host.changedFiles(number)),
-    ownComments: (number) => guarded('threads', () => ownComments(number)),
+    ownComments: (number) => guarded('threads', async () => (read = { number, comments: await ownComments(number) }).comments),
 
     writeFindings: (number, headSha, _said, findings) =>
       guarded('review', async () => {
         const written = new Map<string, WrittenHow>()
-        const there = findings.some((f) => f.place) ? await ownComments(number) : new Map<string, OwnComment>()
-        let write: ((what: ToWrite) => Promise<number | null>) | null = null
-        for (const f of findings) {
-          const comment = there.get(f.id)
-          if (comment) written.set(f.id, { how: 'line', commentId: comment.commentId })
-          else if (!f.place) written.set(f.id, { how: 'summary', commentId: null })
-          else written.set(f.id, await writeOne((write ??= await host.beside(number, headSha, new Set(findings.map((x) => x.path)))), f))
+        const isFresh = read?.number === number
+        const there = isFresh ? read!.comments : findings.some((f) => f.place) ? await ownComments(number) : new Map<string, OwnComment>()
+        read = null
+        let beside: Beside | null = null
+        try {
+          for (const f of findings) {
+            const comment = there.get(f.id)
+            if (comment) written.set(f.id, { how: 'line', commentId: comment.commentId })
+            else if (!f.place) written.set(f.id, { how: 'summary', commentId: null })
+            else written.set(f.id, await writeOne((beside ??= await host.beside(number, headSha, new Set(findings.map((x) => x.path)))), f))
+          }
+        } catch (err) {
+          // what stands there is looked at all the same: the review may be gone when it goes on
+          await (beside as Beside | null)?.end?.().catch(() => {})
+          throw err
         }
+        await (beside as Beside | null)?.end?.()
         return written
       }),
 
@@ -179,6 +220,16 @@ export function connectedReviewHost(host: TalkHost): ReviewHost {
         if (!talk || !comment) return null
         const first = talk.comments[0]!.id
         return { body: comment.body, conversation: first === commentId ? null : first, writer: comment.writer && !comment.writer.isProgram ? { login: comment.writer.login, accountId: comment.writer.accountId } : null }
+      }),
+    openPullRequests: (max) => guarded('open', () => host.open(max)),
+    unanswered: (number, markOf) =>
+      guarded('answers', async () => {
+        const ours = await isOurs()
+        return (await host.talks(number)).flatMap(({ comments: [first, ...rest] }) => {
+          if (!ours(first) || !findingIn(first!.body)) return []
+          const isAnswered = (id: number) => rest.some((c) => ours(c) && c.body.includes(words.hidden(markOf(id))))
+          return rest.filter((c) => c.writer !== null && !c.writer.isProgram && !isAnswered(c.id)).map((c) => ({ id: c.id, body: c.body }))
+        })
       }),
     mayWrite: (writer) => guarded('permission', () => host.mayWrite(writer)),
     markSeen: (number, commentId) =>
@@ -211,6 +262,9 @@ export function connectedReviewHost(host: TalkHost): ReviewHost {
         return host.say(number, body)
       }),
 
+    async mayWriteStill(at, state, url) {
+      if (await rights?.forbidsWriting()) await guarded('check', () => host.showCheck(at, state, url))
+    },
     showCheck: (at, _checkId, state, link) =>
       guarded('check', async () => {
         await host.showCheck(at, state, link.url)

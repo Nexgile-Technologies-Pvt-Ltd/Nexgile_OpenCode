@@ -588,6 +588,11 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       }
     }
     if (r.git.head(r.mainBranch)) r.git.pointHeadAt(r.mainBranch)
+    // the server keeps `refs/pull-requests/<id>/from` at each pull request's head
+    for (const p of r.pullRequests) {
+      const ref = `refs/pull-requests/${p.id}/from`
+      if (r.git.commit(headOf(r, p))) r.git.setRef(ref, headOf(r, p), r.git.commitOf(ref))
+    }
     const { dir } = r.git
     const answered = await gitHttpBackend(new Request(request.url.href, { method: request.method, headers: request.headers, ...(request.method === 'GET' ? {} : { body: request.body }) }), { gitRoot: dirname(dir), pathInfo: `/${basename(dir)}/${rest}`, remoteUser: token.user.name })
     return { status: answered.status, headers: Object.fromEntries(answered.headers), body: new Uint8Array(await answered.arrayBuffer()) }

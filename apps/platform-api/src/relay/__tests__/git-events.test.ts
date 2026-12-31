@@ -7,6 +7,7 @@ import type { Obj } from '../../modules/git/ref-updates.ts'
 import { pullRequestNumbersOf } from '../../modules/runners/watches.ts'
 import { closedMergeRequest } from '../../specs/repo-sync/webhook.ts'
 import { urgentPullRequestOf } from '../../specs/urgent-fixes/pull-request.ts'
+import { askingNoteOf } from '../../modules/git/gitlab-note.ts'
 import { bitbucketPassed, contentFromRelay, gitlabPassed } from '../git-events.ts'
 
 const [A, B, C] = ['a', 'b', 'c'].map((letter) => letter.repeat(40)) as [string, string, string]
@@ -73,7 +74,21 @@ describe("GitLab's messages", () => {
     }
   })
 
+  test('of a comment (PRQ-3) are passed on when it asks something of us, with that line alone', () => {
+    const note = (text: string, over: object = {}) => ({ object_kind: 'note', user: { name: 'Ada', email: 'ada@example.test' }, project: PROJECT, object_attributes: { id: 91, note: text, noteable_type: 'MergeRequest', url: 'https://git.internal/x' }, merge_request: { iid: 12, title: 'A secret plan' }, ...over })
+    const body = note('/nexgile fix\nThe secret plan of Ada says so.')
+    const passed = through('Note Hook', body)
+    expect(askingNoteOf('Note Hook', passed)).toEqual({ id: 91, mergeRequest: 12, asks: '/nexgile fix' })
+    expect(askingNoteOf('Note Hook', passed)).toEqual(askingNoteOf('Note Hook', body))
+    for (const word of ['Ada', 'ada@', 'secret plan', 'git.internal']) expect(JSON.stringify(passed)).not.toContain(word)
+    for (const other of ['A secret plan', 'see /nexgile fix']) expect(gitlabPassed('Note Hook', note(other) as unknown as Obj)).toBeNull()
+    // and of what a relay makes up, only that is taken
+    expect(contentFromRelay('gitlab', 'Note Hook', { ...body, more: 1 } as unknown as Obj)).toEqual(passed)
+    expect(contentFromRelay('gitlab', 'Note Hook', note('A secret plan') as unknown as Obj)).toBeNull()
+  })
+
   test('of another kind, or without a project, are passed on by nobody', () => {
+    expect(gitlabPassed('Issue Hook', PUSH as unknown as Obj)).toBeNull()
     expect(gitlabPassed('Note Hook', PUSH as unknown as Obj)).toBeNull()
     expect(gitlabPassed('Push Hook', { ...PUSH, project: undefined } as unknown as Obj)).toBeNull()
     expect(contentFromRelay('gitlab', 'Note Hook', {})).toBeNull()
@@ -106,6 +121,16 @@ describe("Bitbucket's messages", () => {
     const { target: _target, isFromFork: _fork, ...before } = content.pullRequest as Obj
     expect(contentFromRelay('bitbucket', 'pr:merged', { ...content, pullRequest: before })).toMatchObject({ pullRequest: before })
     expect(contentFromRelay('bitbucket', 'pr:merged', { ...content, pullRequest: { ...before, target: '' } })).toBeNull()
+  })
+
+  test('of a comment (PRQ-3) say that there is news, and the command to us when it is one', () => {
+    const body = (text: string) => ({ ...MERGED, eventKey: 'pr:comment:added', pullRequest: { ...MERGED.pullRequest, state: 'OPEN' }, comment: { id: 44, version: 0, text, author: REFS.actor }, commentParentId: 43 })
+    const asked = bitbucketPassed('pr:comment:added', body('/nexgile fix\nA secret plan') as Obj)!.content
+    expect(contentFromRelay('bitbucket', 'pr:comment:added', JSON.parse(JSON.stringify(asked)) as Obj)).toMatchObject({ pullRequest: { number: 5 }, comment: { id: 44, asks: '/nexgile fix' } })
+    expect(JSON.stringify(asked)).not.toContain('secret plan')
+    const said = bitbucketPassed('pr:comment:added', body('A secret plan') as Obj)!.content
+    expect([said.comment, JSON.stringify(said).includes('secret plan')]).toEqual([undefined, false])
+    for (const comment of [{ id: 44, asks: 'A secret plan' }, { id: 0, asks: '/nexgile fix' }, { id: 44, asks: `/nexgile ${'x'.repeat(200)}` }, { id: 44, asks: '/nexgile fix', by: 'ada' }]) expect(contentFromRelay('bitbucket', 'pr:comment:added', { ...asked, comment } as Obj)).toBeNull()
   })
 
   test('that nobody reads, and what a relay makes up, are not taken', () => {

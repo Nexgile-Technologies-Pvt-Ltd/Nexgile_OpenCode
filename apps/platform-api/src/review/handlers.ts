@@ -17,6 +17,7 @@ import { requireBudget } from '../modules/usage/budget-gate.ts'
 import { reviewEnv, type ReviewEnv } from './env.ts'
 import { fixesOf, fixOnCard, startFix, type FixThread } from './fix.ts'
 import { pullRequestUrl, REVIEW_PROVIDERS } from './hosts.ts'
+import { productOf, wordsOfHost } from './hosts/words.ts'
 import { enqueuePullRequestJob } from './pull-request-job.ts'
 import { readableRepository, signedIn, sourceOf } from './readable.ts'
 import { pullRequestLimit } from './room.ts'
@@ -59,7 +60,7 @@ export function reviewHandlers(deps: AppDeps): Handlers<typeof REVIEW_ROUTES> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        const repository = await readable(ctx, params.orgId, query.repositoryId !== undefined ? { repositoryId: query.repositoryId } : { fullName: query.repository! })
+        const repository = await readable(ctx, params.orgId, query.repositoryId !== undefined ? { repositoryId: query.repositoryId } : query.url !== undefined ? { url: query.url } : { fullName: query.repository! })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return deps.db.withOrg(
           params.orgId,
@@ -159,11 +160,15 @@ async function withFix(tx: OrgTx, f: FindingRow, repository: ReviewRepositoryRow
   return findingJson(f, repository, await fixesOf(tx, f.fixThreadId ? [f.fixThreadId] : []), publicUrl)
 }
 
+/** Whether its comment has the proposed change in a form that the host commits with one press: not every host does for several lines, and none for a comment at the whole file. */
+const canTake = (f: FindingRow, repository: Pick<ReviewRepositoryRow, 'provider' | 'htmlUrl'>): boolean =>
+  f.suggestion !== null && f.line !== null && f.written === 'line' && wordsOfHost(productOf(repository)).suggestion({ line: f.line, startLine: f.startLine, text: f.suggestion }) !== null
+
 function findingJson(f: FindingRow, repository: Pick<ReviewRepositoryRow, 'provider' | 'htmlUrl'>, fixes: ReadonlyMap<string, FixThread>, publicUrl: string): z.input<typeof ReviewFinding> {
   const fix = f.fixThreadId ? fixes.get(f.fixThreadId) : undefined
   return {
     id: f.id, path: f.path, side: f.side, line: f.line ?? f.saidLine, startLine: f.startLine, code: f.code, severity: f.severity, category: f.category, certainty: f.certainty, title: f.title, reason: f.reason, failure: f.failure,
-    suggestion: f.suggestion, status: f.status, statusAt: f.statusAt.toISOString(), solvedSha: f.solvedSha, url: f.commentId !== null && f.written !== 'summary' ? pullRequestUrl(repository, f.prNumber, { finding: f.commentId }) : null, fix: fix ? fixOnCard(fix, publicUrl) : null,
+    suggestion: f.suggestion, canTake: canTake(f, repository), status: f.status, statusAt: f.statusAt.toISOString(), solvedSha: f.solvedSha, url: f.commentId !== null && f.written !== 'summary' ? pullRequestUrl(repository, f.prNumber, { finding: f.commentId }) : null, fix: fix ? fixOnCard(fix, publicUrl) : null,
     rule: f.rule !== null && f.rulePath !== null ? { text: f.rule, path: f.rulePath } : null,
   }
 }

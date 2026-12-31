@@ -3,7 +3,7 @@
  * rules in `REVIEW.md`, the lines that are proposed for it, and the reviews that a limit left out. packages/platform-client/src/schemas/reviews.ts has the shapes and who may call them.
  */
 import { CSV_BEGIN, csvLines } from '@nexgile/shared/audit/csv'
-import type { REVIEW_ROUTES, ReviewKind, ReviewMissed, ReviewSettings } from '@nexgile/platform-client'
+import type { REVIEW_ROUTES, ReviewKind, ReviewMissed, ReviewSettings, ReviewStart } from '@nexgile/platform-client'
 import { REVIEW_MISSED_SHOWN } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import type { z } from 'zod'
@@ -20,7 +20,8 @@ import { decideReadiness } from '../specs/agent-jobs/readiness.ts'
 import type { ReviewEnv } from './env.ts'
 import { finishReview } from './finish.ts'
 import { HostTrouble } from './host.ts'
-import { canBeReviewed, pullRequestUrl, REVIEW_PROVIDERS } from './hosts.ts'
+import { canBeReviewed, LOOKED_AT, pullRequestUrl, REVIEW_PROVIDERS } from './hosts.ts'
+import { isHeard, LOOK_EVERY_SECONDS } from './look.ts'
 import { kindsOf, type KindRow } from './learning.ts'
 import { firstMonth, missedReviews, monthOf, monthRange, NO_NUMBERS, numbersOf, spentByRepository, type MissedRow } from './numbers.ts'
 import { enqueuePullRequestJob } from './pull-request-job.ts'
@@ -65,6 +66,12 @@ const kindJson = (k: KindRow): z.input<typeof ReviewKind> => ({
   kind: k.kind, state: k.state, closed: k.closed, line: k.line ?? proposedLine(k.kind), pullRequest: k.prNumber !== null && k.prUrl !== null ? { number: k.prNumber, url: k.prUrl } : null, changedAt: (k.decidedAt ?? k.createdAt).toISOString(),
 })
 
+/** How a review of the repository begins: the host tells of a pull request, or Nexgile looks. */
+const startJson = (r: { provider: string; heardAt: Date | null; lookedAt: Date | null }, now: number): z.input<typeof ReviewStart> =>
+  LOOKED_AT.includes(r.provider)
+    ? { by: isHeard(r, now) ? 'webhook' : 'look', heardAt: r.heardAt?.toISOString() ?? null, lookedAt: r.lookedAt?.toISOString() ?? null, everyMinutes: LOOK_EVERY_SECONDS / 60 }
+    : { by: 'webhook', heardAt: null, lookedAt: null, everyMinutes: null }
+
 const uniqueText = (list: readonly string[]): string[] => [...new Set(list)]
 
 export function reviewTeamHandlers(deps: AppDeps, env: () => ReviewEnv): Handlers<Routes> {
@@ -81,7 +88,7 @@ export function reviewTeamHandlers(deps: AppDeps, env: () => ReviewEnv): Handler
             await tx.named('review.setting_lock')`select pg_advisory_xact_lock(hashtextextended(${`review.setting:${params.repositoryId}`}, 0))`
             const before = await reviewRepository(tx, params.repositoryId)
             if (!before || before.isRemoved) throw new ApiError('not_found')
-            if (!canBeReviewed(before.provider)) throw new ApiError('conflict', 'Pull requests of this code host cannot be reviewed yet.', { details: { reason: 'host_not_supported' } })
+            if (!canBeReviewed(before.provider)) throw new ApiError('conflict', 'Pull requests of this code host cannot be reviewed.', { details: { reason: 'host_not_supported' } })
             const said: Partial<Settings> = Object.fromEntries(FIELD_NAMES.filter((f) => body[f] !== undefined).map((f) => [f, Array.isArray(body[f]) ? uniqueText(body[f] as string[]) : body[f]]))
             const next = { ...before, ...said }
             const changed = FIELD_NAMES.filter((f) => JSON.stringify(before[f]) !== JSON.stringify(next[f]))
@@ -101,7 +108,8 @@ export function reviewTeamHandlers(deps: AppDeps, env: () => ReviewEnv): Handler
                 ${next.strictness}, ${next.language}, ${next.holdsMerge}, ${next.limitPrUsd}, ${next.limitDayUsd}, ${next.limitMonthUsd}, ${version}, ${userId}, ${at})
               on conflict (org_id, repository_id) do update set is_on = excluded.is_on, forks = excluded.forks, drafts = excluded.drafts, branches = excluded.branches, authors = excluded.authors, authors_not = excluded.authors_not,
                 paths_not = excluded.paths_not, strictness = excluded.strictness, language = excluded.language, holds_merge = excluded.holds_merge, limit_pr_usd = excluded.limit_pr_usd, limit_day_usd = excluded.limit_day_usd,
-                limit_month_usd = excluded.limit_month_usd, version = excluded.version, changed_by = excluded.changed_by, changed_at = excluded.changed_at`
+                limit_month_usd = excluded.limit_month_usd, version = excluded.version, changed_by = excluded.changed_by, changed_at = excluded.changed_at,
+                open_seen = case when excluded.is_on and not review_repositories.is_on then null else review_repositories.open_seen end, looked_at = case when excluded.is_on and not review_repositories.is_on then null else review_repositories.looked_at end`
             await deps.auditSink.record({
               action: 'review.repository_changed', orgId: tx.orgId, actor: { type: 'user', id: userId }, target: { type: 'repository', id: before.id }, outcome: 'success',
               details: { is_on: next.isOn, forks: next.forks, was_on: before.isOn, had_forks: before.forks, changed: changed.map((f) => FIELDS[f]), ...limitsOf(changed, before, next) }, ...sourceOf(ctx),
@@ -138,8 +146,9 @@ export function reviewTeamHandlers(deps: AppDeps, env: () => ReviewEnv): Handler
           params.orgId,
           async (tx) => {
             const only = ids === null ? tx.fragment`true` : tx.fragment`r.id = any(${textArray([...ids])}::uuid[])`
-            const rows = await tx.named('review.overview')<Settings & { id: string; version: number; fullName: string; provider: string; htmlUrl: string | null; defaultBranch: string | null; changedAt: Date | null; proposed: number }>`
-              select r.id, r.full_name as "fullName", r.provider, r.html_url as "htmlUrl", r.default_branch as "defaultBranch", s.changed_at as "changedAt", ${settingColumns(tx)}, coalesce(k.n, 0) as proposed
+            const rows = await tx.named('review.overview')<Settings & { id: string; version: number; fullName: string; provider: string; htmlUrl: string | null; defaultBranch: string | null; changedAt: Date | null; proposed: number; missingRight: string | null; missingFor: 'read' | 'comments' | 'status'; missingSince: Date | null; heardAt: Date | null; lookedAt: Date | null }>`
+              select r.id, r.full_name as "fullName", r.provider, r.html_url as "htmlUrl", r.default_branch as "defaultBranch", s.changed_at as "changedAt", s.heard_at as "heardAt", s.looked_at as "lookedAt",
+                s.missing_right as "missingRight", s.missing_for as "missingFor", s.missing_since as "missingSince", ${settingColumns(tx)}, coalesce(k.n, 0) as proposed
               from repositories r left join review_repositories s on s.org_id = r.org_id and s.repository_id = r.id
                 left join (select repository_id, count(*)::int as n from review_kinds where org_id = ${tx.orgId} and state = 'proposed' group by 1) k on k.repository_id = r.id
               where r.org_id = ${tx.orgId} and r.removed_at is null and r.provider = any(${[...REVIEW_PROVIDERS]}::text[]) and ${only} order by coalesce(s.is_on, false) desc, lower(r.full_name), r.id limit 5000`
@@ -155,7 +164,7 @@ export function reviewTeamHandlers(deps: AppDeps, env: () => ReviewEnv): Handler
                 const s = spent.get(r.id) ?? { dayUsd: 0, monthUsd: 0 }
                 return {
                   repositoryId: r.id, fullName: r.fullName, provider: r.provider, url: r.htmlUrl, defaultBranch: r.defaultBranch, settings: settingsJson(r, r.changedAt), numbers: n,
-                  spentDayUsd: s.dayUsd, spentMonthUsd: s.monthUsd, limitReached: limitReached(r, s), proposed: r.proposed,
+                  spentDayUsd: s.dayUsd, spentMonthUsd: s.monthUsd, limitReached: limitReached(r, s), proposed: r.proposed, start: startJson(r, now), missingRight: r.missingRight !== null && r.missingSince !== null ? { right: r.missingRight, for: r.missingFor, since: r.missingSince.toISOString() } : null,
                 }
               }),
               problem,

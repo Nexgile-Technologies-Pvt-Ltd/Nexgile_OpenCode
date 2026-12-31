@@ -2,6 +2,7 @@
 import type { BitbucketBuildState, BitbucketHostClient } from '../../specs/repo-sync/bitbucket-host-client.ts'
 import { HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
 import { REVIEW_CHECK_NAME, type CheckState } from '../host.ts'
+import type { Beside, ToWrite } from './connected.ts'
 
 export const FILES_MAX = 3_000
 /** Bitbucket keeps one build status of this key for each commit. */
@@ -11,6 +12,26 @@ export const OVERTAKEN = '_The branch moved while this was written. The review o
 
 /** The pull request has a newer commit than the one that was read: the review looks again, and ends. */
 export const headMoved = (): HostRequestError => new HostRequestError('bitbucket', 'pull_requests.get', 200, 'The pull request has another commit now.', true)
+
+/**
+ * Bitbucket takes no commit with a comment. So after the last one the pull request is looked at once more: when its branch moved meanwhile, what was
+ * written may stand at another line, and is taken back.
+ */
+export function besideOf(isAt: () => Promise<boolean>, write: (what: ToWrite) => Promise<{ id: number; takeBack(): Promise<void> } | null>): Beside {
+  const made: Array<() => Promise<void>> = []
+  return {
+    async write(what) {
+      const comment = await write(what)
+      if (comment) made.push(comment.takeBack)
+      return comment?.id ?? null
+    },
+    async end() {
+      if (made.length === 0 || (await isAt())) return
+      for (const takeBack of made.splice(0)) await takeBack()
+      throw headMoved()
+    },
+  }
+}
 
 const STATES: Readonly<Record<NonNullable<CheckState['conclusion']>, BitbucketBuildState>> = {
   success: 'SUCCESSFUL', failure: 'FAILED', cancelled: 'STOPPED',

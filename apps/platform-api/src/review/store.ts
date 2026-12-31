@@ -255,6 +255,9 @@ export interface ReviewRepositoryRow {
   limitMonthUsd: number | null
   /** Goes up with each change; 0: nobody set anything. */
   version: number
+  /** PRQ-3: the right that the connection lacks, and for what (missing-right.ts). */
+  missingRight: string | null
+  missingFor: string | null
 }
 
 /** The settings of `review_repositories s`, as somebody who set nothing has them. */
@@ -266,7 +269,7 @@ export const settingColumns = (tx: OrgTx) => tx.fragment`
 export async function reviewRepository(tx: OrgTx, repositoryId: string): Promise<ReviewRepositoryRow | null> {
   const rows = await tx.named('review.repository')<ReviewRepositoryRow>`
     select r.id, r.full_name as "fullName", r.provider, r.installation_id as "installationId", r.html_url as "htmlUrl", r.removed_at is not null as "isRemoved", r.private as "isPrivate",
-      ${settingColumns(tx)}
+      ${settingColumns(tx)}, s.missing_right as "missingRight", s.missing_for as "missingFor"
     from repositories r left join review_repositories s on s.org_id = r.org_id and s.repository_id = r.id where r.org_id = ${tx.orgId} and r.id = ${repositoryId}`
   return rows[0] ?? null
 }

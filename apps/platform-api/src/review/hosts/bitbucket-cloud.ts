@@ -14,7 +14,7 @@ import { objectOf } from '../../modules/git/bitbucket/api.ts'
 import { CLOUD_SCOPES } from '../../modules/git/bitbucket/cloud.ts'
 import type { BitbucketHostClient } from '../../specs/repo-sync/bitbucket-host-client.ts'
 import { HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
-import { bitbucketBuild, FILES_MAX, headMoved, OVERTAKEN } from './bitbucket.ts'
+import { besideOf, bitbucketBuild, FILES_MAX, headMoved, OVERTAKEN } from './bitbucket.ts'
 import { changedFileOf, isRefused, spanOf, type Talk, type TalkComment, type TalkHost, type ToWrite } from './connected.ts'
 
 const COMMENTS_MAX = 5_000
@@ -98,6 +98,13 @@ export function bitbucketCloudTalks(client: BitbucketHostClient): TalkHost {
 
   return {
     product: 'bitbucket_cloud',
+    async open(max) {
+      const list = await client.pages('pull_requests.list', `/pullrequests?q=${encodeURIComponent('state="OPEN"')}&sort=-updated_on&pagelen=50`, max, { scope: SCOPE })
+      return {
+        items: (list?.items ?? []).flatMap((pr) => (typeof pr.id === 'number' ? [{ number: pr.id, head: text(obj(obj(pr.source).commit).hash), isDraft: pr.draft === true, changedAt: text(pr.updated_on) }] : [])),
+        more: list?.more ?? false,
+      }
+    },
     async readPullRequest(number) {
       const pr = await client.pullRequest(number)
       return pr && { ...pullRequestDataOfBitbucket(pr, (await client.headOf(pr)) ?? pr.head ?? ''), author: pr.author?.login ?? null }
@@ -116,7 +123,7 @@ export function bitbucketCloudTalks(client: BitbucketHostClient): TalkHost {
     async beside(number, headSha) {
       const patches = new Map((await client.listPullRequestFiles(number, FILES_MAX)).files.map((f) => [f.path, f.patch]))
       if (!(await isAt(number, headSha))) throw headMoved()
-      return async (what) => {
+      return besideOf(() => isAt(number, headSha), async (what) => {
         const inline = patches.has(what.path) ? inlineOf(patches.get(what.path) ?? null, what) : null
         if (!inline) return null
         let id: number
@@ -126,14 +133,17 @@ export function bitbucketCloudTalks(client: BitbucketHostClient): TalkHost {
           if (isRefused(err)) return null
           throw err
         }
-        if (!(await isAt(number, headSha))) {
-          const res = await client.send('comments.delete', at(number, `/comments/${id}`), { method: 'DELETE', scope: SCOPE })
-          if (res.status >= 300) await change(number, id, OVERTAKEN)
-          throw headMoved()
-        }
         if (what.isTask) await client.send('tasks.create', at(number, '/tasks'), { method: 'POST', json: { content: { raw: 'Fix this before the merge' }, comment: { id } }, scope: SCOPE })
-        return id
-      }
+        return {
+          id,
+          async takeBack() {
+            const res = await client.send('comments.delete', at(number, `/comments/${id}`), { method: 'DELETE', scope: SCOPE })
+            if (res.status < 300) return
+            await change(number, id, OVERTAKEN)
+            for (const t of await tasksOf(number)) if (t.comment === id && !t.isDone) await client.send('tasks.update', at(number, `/tasks/${t.id}`), { method: 'PUT', json: { state: 'RESOLVED' }, scope: SCOPE })
+          },
+        }
+      })
     },
     change,
     async setClosed(number, key, how) {

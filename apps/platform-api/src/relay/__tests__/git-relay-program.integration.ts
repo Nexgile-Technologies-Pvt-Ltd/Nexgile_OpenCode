@@ -6,6 +6,7 @@
  * - From a GitLab, a Bitbucket Data Center and a server with Git only: clone, fetch, push a branch, and open its merge request with the
  *   runner's own clients. The credential of a server is in nothing that the relay sends.
  * - What Specs reads and exports goes the same way.
+ * - The automatic review (PRQ-3) reads a merge request, writes beside its lines and shows its check the same way.
  * - What the relay's file does not list, or lists for reading only, is refused by the relay, whoever asks.
  * - A clone that is cut, by the server, the way to Nexgile or a relay that is killed, ends with a sentence that says so, and the next one is whole.
  *   `RELAY_TEST_CUTS` says how many cuts at random (6).
@@ -29,8 +30,12 @@ import { bitbucketRepositoryOf, gitLabProjectOf } from '../../../../cloud-runner
 import { A, P, w } from '../../knowledge/__tests__/sync-world.ts'
 import type { GitHostClient, RepoRef } from '../../specs/repo-sync/git-host.ts'
 import { bitbucketHost, gitlabHost } from '../../specs/repo-sync/hosts.ts'
+import { fixMark, findingMark, type ReviewHost } from '../../review/host.ts'
+import { bitbucketServerTalks } from '../../review/hosts/bitbucket-server.ts'
+import { connectedReviewHost } from '../../review/hosts/connected.ts'
+import { gitLabTalks } from '../../review/hosts/gitlab.ts'
 import { GitRelayError } from '../git-errors.ts'
-import type { Ask, SeenThere, ServerName, Started } from './company-git.ts'
+import type { Ask, Commented, SeenThere, ServerName, Started } from './company-git.ts'
 import { clearGit, closeGitWorld, connectBody, create as connect, gitTokens, openGitWorld, workspaceWith, type Running } from './git-world.ts'
 import { Beside, RelayPrograms, until, Wire } from './relay-process.ts'
 import { call, codeOf, create, ok, relays, shown } from './relay-world.ts'
@@ -315,6 +320,91 @@ describe('what the file of the relay', () => {
     expect((await connect(connectBody(id, 'gitlab'))).status).toBe(400)
     expect(await asked(id, 'gitlab', REFS('plant/control'))).toBe('host_not_listed')
     expect(await ask<SeenThere[]>({ do: 'seen', server: 'gitlab' })).toEqual([])
+    expect(await programs.stop(program)).toBe(0)
+  })
+})
+
+describe('the automatic review (PRQ-3)', () => {
+  const FILE = 'Größe der orders.ts'
+  const BEFORE = 'export const total = (a: number, b: number) => a + b\nexport const share = 1\n'
+  const AFTER = 'export const total = (a: number, b: number) => a + b\n// one share for each\nexport const share = total(1, 0) / 0\n'
+  const reviewHost = (server: 'gitlab' | 'bitbucket', installationId: string, gitRepositoryId: string): ReviewHost => {
+    const deps = { db: w.t.db, gitTokens }
+    const place = { installationId, gitRepositoryId }
+    return connectedReviewHost(server === 'gitlab' ? gitLabTalks(gitlabHost(deps)(A, place)) : bitbucketServerTalks(bitbucketHost(deps)(A, place)))
+  }
+  const commented = (server: 'gitlab' | 'bitbucket', repository: string, number: number) => ask<Commented>({ do: 'commented', server, repository, number })
+
+  test.each([['gitlab', 'plant/control'], ['bitbucket', 'LINE/robot']] as const)('of a %s: the diff, the comments beside the lines, the summary, the check and the answers go through the relay', async (server, repository) => {
+    const { git, each, program } = await withServers([server])
+    await ask({ do: 'commit', server, repository, branch: 'main', files: { [FILE]: BEFORE } })
+    const { installationId, repositories } = each[server]!
+    const host = reviewHost(server, installationId, repositories.find((r) => r.fullName === repository)!.id)
+    const number = await ask<number>({ do: 'open', server, repository, branch: `review/${server}`, files: { [FILE]: AFTER } })
+    const head = await ask<string>({ do: 'head', server, repository, branch: `review/${server}` })
+
+    // without an address of the server from outside there may be no webhook: a look finds it
+    expect((await host.openPullRequests!(100)).items.find((p) => p.number === number)).toMatchObject({ number, isDraft: false })
+    const pr = (await host.readPullRequest(number))!
+    expect(pr).toMatchObject({ number, headSha: head })
+    const { files } = await host.changedFiles(number)
+    expect(files.map((f) => [f.path, f.patch?.includes('+export const share = total(1, 0) / 0')])).toEqual([[FILE, true]])
+    // the workspace gets the commit in the same way, by the ref of the merge request
+    const { ref } = host.checkoutOf(pr)!
+    await did(git.git(['clone', '-q', git.url(repository), 'reviewed']))
+    await did(git.git(['fetch', '-q', 'origin', ref], 'reviewed'))
+    expect(await did(git.git(['rev-parse', 'FETCH_HEAD'], 'reviewed'))).toBe(head)
+
+    const url = 'https://app.example.test/reviews/1'
+    const at = { number, headSha: head }
+    await host.showCheck(at, null, { status: 'in_progress', title: 'The review runs', line: 'The review runs' }, { externalId: '1', url })
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
+    const body = `A share of nothing.\n${host.words.hidden(findingMark(id))}`
+    const written = await host.writeFindings(number, head, 'One finding.', [{ id, path: FILE, place: { side: 'new', line: 3, startLine: null }, body, fileBody: body, isTask: true }])
+    const { how, commentId } = written.get(id)!
+    expect([how, typeof commentId]).toEqual(['line', 'number'])
+    const summary = await host.writeSummary(number, null, `Two files read.\n${host.words.hidden('nexgile-review:summary')}`)
+    expect(await host.writeSummary(number, summary, `One file read.\n${host.words.hidden('nexgile-review:summary')}`)).toBe(summary)
+    await host.showCheck(at, null, { status: 'completed', conclusion: 'success', title: 'One finding', line: 'One finding' }, { externalId: '1', url })
+    const there = await commented(server, repository, number)
+    expect(there.placed.map((c) => [c.path, c.line, c.text])).toEqual([[FILE, 3, 'export const share = total(1, 0) / 0']])
+    expect(there.said.filter((t) => t.includes('file read.'))).toHaveLength(1)
+    expect(there.checks.at(-1)).toMatchObject({ state: server === 'gitlab' ? 'success' : 'SUCCESSFUL' })
+
+    // a person answers, which the next look finds; it gets one answer
+    const asked = await ask<number>({ do: 'answer', server, repository, number, comment: commentId!, text: '/nexgile fix' })
+    const open = await host.unanswered!(number, (c) => host.words.hidden(fixMark(c)))
+    expect(open.map((c) => [c.id, c.body])).toEqual([[asked, '/nexgile fix']])
+    const comment = (await host.readComment(number, asked))!
+    await host.mayWrite(comment.writer!)
+    await host.markSeen(number, asked)
+    await host.answer(number, commentId!, null, host.words.hidden(fixMark(asked)), `Working on it.\n${host.words.hidden(fixMark(asked))}`)
+    // the next commit solves it
+    const own = (await host.ownComments(number)).get(id)!
+    expect(own).toMatchObject({ commentId, resolved: 'no' })
+    await host.markSolved(number, own, `Solved.\n${host.words.hidden(findingMark(id))}`)
+    const [after] = (await commented(server, repository, number)).placed
+    expect([after!.body.startsWith('Solved.'), after!.isResolved, after!.answers.length, after!.signs]).toEqual([true, true, 2, ['eyes']])
+
+    onlyTheRelay(await ask<SeenThere[]>({ do: 'seen', server }))
+    expect(wire.bytes().includes(TOKEN)).toBe(false)
+    expect(await programs.stop(program)).toBe(0)
+  })
+
+  test('of a repository that the file lists for reading only: it is read, nothing is written, and the trouble names the file of the relay', async () => {
+    const { each, program } = await withServers(['gitlab'])
+    const host = reviewHost('gitlab', each.gitlab!.installationId, each.gitlab!.repositories.find((r) => r.fullName === 'plant/read-me')!.id)
+    const number = await ask<number>({ do: 'open', server: 'gitlab', repository: 'plant/read-me', branch: 'review/read', files: { [FILE]: AFTER } })
+    const pr = (await host.readPullRequest(number))!
+    expect((await host.changedFiles(number)).files).toHaveLength(1)
+    for (const write of [
+      () => host.writeSummary(number, null, 'Read.'),
+      () => host.showCheck({ number, headSha: pr.headSha }, null, { status: 'in_progress', title: 'The review runs', line: 'The review runs' }, { externalId: '1', url: 'https://app.example.test/' }),
+    ]) {
+      const err = await write().then(() => null, (e: unknown) => e as { kind?: string; right?: string })
+      expect([err?.kind, err?.right]).toEqual(['lost', 'relay:push_not_allowed'])
+    }
+    expect((await commented('gitlab', 'plant/read-me', number)).said).toEqual([])
     expect(await programs.stop(program)).toBe(0)
   })
 })

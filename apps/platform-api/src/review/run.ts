@@ -30,7 +30,7 @@ import { extractAround, isWanted, newFindings, settleFinding, type SettledFindin
 import { finishReview } from './finish.ts'
 import { linesGone, takeAnswers } from './answers.ts'
 import { HostTrouble, type FindingToWrite, type HostCheckout, type OwnComment, type PullRequestData, type ReviewHost } from './host.ts'
-import { hostOf } from './hosts.ts'
+import { hostOf, pullRequestUrl } from './hosts.ts'
 import { learnedFor } from './learning.ts'
 import { matcherOf } from './patterns.ts'
 import { enqueuePullRequestJob } from './pull-request-job.ts'
@@ -45,7 +45,7 @@ import {
   type FindingCounts, type FindingRow, type ReviewRepositoryRow, type ReviewRow, type ReviewWork, type RulesSaid,
 } from './store.ts'
 import { summaryOf, wordsOf } from './summary.ts'
-import { fileComment, findingComment, reviewWords, solvedComment } from './texts.ts'
+import { checkState, fileComment, findingComment, reviewWords, solvedComment } from './texts.ts'
 
 /** Of what a review may cost, the first look gets so much; the rest is for the second. */
 const LOOK_SHARE = 0.7
@@ -422,7 +422,8 @@ async function look(p: Pass, row: ReviewRow, host: ReviewHost): Promise<ReviewRo
     // nothing to read; but a commit that took lines away may have solved something
     return next({ found: [], solved: sameMarks(known.marks, reading.marks) ? [] : open.map((f) => f.id), dropped: 0, checkout }, null, null, null)
   }
-  // before anything costs something: a review without the rules of the team is not the one that it asked for
+  // before anything costs something: a token that may not write, and a review without the rules of the team, which is not the one that it asked for
+  await host.mayWriteStill?.({ number: row.prNumber, headSha: row.headSha }, checkState({ status: 'running', reason: null, counts: null }, null, host.words), pullRequestUrl(repository, row.prNumber) ?? env.publicUrl)
   const branch = await readRules(env, orgId, repository, pr.baseRef, reading.files.map((f) => f.path))
   const rules = rulesFor(branch?.files ?? [], reading.files.map((f) => f.path))
   const learned = await env.db.withOrg(orgId, (tx) => learnedFor(tx, row.repositoryId, row.prNumber, reading.files.flatMap((f) => (f.previousPath ? [f.path, f.previousPath] : [f.path]))), { name: 'review.learned' })

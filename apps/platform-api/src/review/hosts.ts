@@ -9,27 +9,36 @@ import { bitbucketServerTalks } from './hosts/bitbucket-server.ts'
 import { connectedReviewHost } from './hosts/connected.ts'
 import { gitLabTalks } from './hosts/gitlab.ts'
 import { productOf } from './hosts/words.ts'
+import { rightNotes } from './missing-right.ts'
 import type { ReviewRepositoryRow } from './store.ts'
 
 /** The hosts whose pull requests can be reviewed. */
 export const REVIEW_PROVIDERS = ['github', 'gitlab', 'azure_devops', 'bitbucket'] as const
+/** Those whose webhooks are set up by hand, so that a repository may have none. */
+export const LOOKED_AT: readonly string[] = ['gitlab', 'azure_devops', 'bitbucket']
 export const canBeReviewed = (provider: string): boolean => (REVIEW_PROVIDERS as readonly string[]).includes(provider)
 
 /** Null: nothing can be read or written there from this service. */
-export function hostOf(env: Pick<ReviewEnv, 'github' | 'connected'>, orgId: string, repository: Pick<ReviewRepositoryRow, 'id' | 'fullName' | 'provider' | 'installationId' | 'htmlUrl'>): ReviewHost | null {
+export function hostOf(
+  env: Pick<ReviewEnv, 'github' | 'connected' | 'db' | 'now' | 'logger'>,
+  orgId: string,
+  repository: Pick<ReviewRepositoryRow, 'id' | 'fullName' | 'provider' | 'installationId' | 'htmlUrl' | 'missingFor' | 'missingRight'>,
+): ReviewHost | null {
   const { installationId } = repository
   if (!installationId || !canBeReviewed(repository.provider)) return null
   const place = { installationId, gitRepositoryId: repository.id }
   const { gitlab, azure, bitbucket } = env.connected
-  switch (productOf(repository)) {
+  const product = productOf(repository)
+  const rights = rightNotes(env, orgId, repository, product)
+  switch (product) {
     case 'gitlab':
-      return connectedReviewHost(gitLabTalks(gitlab(orgId, place)))
+      return connectedReviewHost(gitLabTalks(gitlab(orgId, place)), rights)
     case 'azure_devops':
-      return connectedReviewHost(azureTalks(azure(orgId, place)))
+      return connectedReviewHost(azureTalks(azure(orgId, place)), rights)
     case 'bitbucket_cloud':
-      return connectedReviewHost(bitbucketCloudTalks(bitbucket(orgId, place)))
+      return connectedReviewHost(bitbucketCloudTalks(bitbucket(orgId, place)), rights)
     case 'bitbucket_server':
-      return connectedReviewHost(bitbucketServerTalks(bitbucket(orgId, place)))
+      return connectedReviewHost(bitbucketServerTalks(bitbucket(orgId, place)), rights)
     case 'github': {
       const { client, tokens, botLogin } = env.github
       if (!tokens) return null

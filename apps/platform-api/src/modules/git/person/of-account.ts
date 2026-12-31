@@ -6,6 +6,7 @@
  * is for the caller to check.
  */
 import type { Db } from '@nexgile/db'
+import { standingOfRow } from '../../../authz/own-roles.ts'
 import type { AccountPerson } from '../github/person-of-account.ts'
 
 export async function personOfServerAccount(db: Db, orgId: string, installationId: string, hostUserId: string): Promise<AccountPerson | null> {
@@ -13,7 +14,7 @@ export async function personOfServerAccount(db: Db, orgId: string, installationI
   const found = await db.withOrg(
     orgId,
     (tx) => tx.named('git.person.of_server_account')<AccountPerson>`
-      select a.user_id as "userId", m.role from git_token_credentials c
+      select a.user_id as "userId", ${standingOfRow(tx)} as who from git_token_credentials c
         join person_git_accounts a on a.org_id = c.org_id and a.base_url = rtrim(c.base_url, '/')
         join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
       where c.org_id = ${tx.orgId} and c.installation_id = ${installationId} and lower(a.host_user_id) = ${hostUserId.toLowerCase()} limit 2`,

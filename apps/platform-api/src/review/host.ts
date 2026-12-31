@@ -81,6 +81,16 @@ export interface CheckState {
   line?: string
 }
 
+/** An open pull request in the host's list. */
+export interface OpenPullRequest {
+  number: number
+  /** The newest commit, or the beginning of its id; null: the host does not know it yet. */
+  head: string | null
+  isDraft: boolean
+  /** Its last change, a comment too; null: the host does not say it. */
+  changedAt: string | null
+}
+
 /** Where an agent finds the commit of a pull request in the repository. */
 export interface HostCheckout {
   ref: string
@@ -109,6 +119,10 @@ export interface ReviewHost {
   readComment(number: number, commentId: number): Promise<HostComment | null>
   /** Whether this account of the host may write to the repository; null: the host does not tell the connection. */
   mayWrite(writer: HostWriter): Promise<boolean | null>
+  /** The newest open pull requests; `more`: there are others. Left out where the host always tells of them itself. */
+  openPullRequests?(max: number): Promise<{ items: OpenPullRequest[]; more: boolean }>
+  /** What people wrote below our findings and has no answer of ours with `markOf(its number)`. There where `openPullRequests` is. */
+  unanswered?(number: number, markOf: (commentId: number) => string): Promise<Array<{ id: number; body: string }>>
   /** Shows the person that their comment beside a line was seen. */
   markSeen(number: number, commentId: number): Promise<void>
   /**
@@ -118,6 +132,11 @@ export interface ReviewHost {
   answer(number: number, conversation: number, answerId: number | null, mark: string, body: string): Promise<number | null>
   /** The one summary of the pull request, made or changed. Returns its number. */
   writeSummary(number: number, commentId: number | null, body: string): Promise<number>
+  /**
+   * Before an agent is asked: when the host refused what was written last, the check of the commit is written now, and a refusal ends the review before it
+   * costs anything. Left out where the host's App always has its rights.
+   */
+  mayWriteStill?(at: { number: number; headSha: string }, state: CheckState, url: string): Promise<void>
   /** The check of the commit, made or changed. Returns its number; null: the host finds it by its name. */
   showCheck(at: { number: number; headSha: string }, checkId: number | null, state: CheckState, link: { externalId: string; url: string }): Promise<number | null>
 }

@@ -17,7 +17,7 @@ import { useFlagOffByDefault } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { FindingCard } from './FindingCard'
 import { isReviewing, usePullRequestReview, type ReviewClient, type ReviewState, type ReviewStore } from './review-store'
-import { brokenRules, COUNT_KEYS, pullRequestAt, rulesOf, standKey, type ReviewProblem } from './review-words'
+import { brokenRules, COUNT_KEYS, keyAt, pullRequestAt, rulesOf, standKey, type ReviewProblem } from './review-words'
 import { Words } from './Words'
 
 const COUNT_COLORS: Readonly<Record<ReviewFinding['severity'], BadgeColor>> = { must: 'destructive', should: 'warning', note: 'default' }
@@ -81,7 +81,7 @@ export function ReviewPart({ url, isOpen, state, store, mayWrite, canStart }: Re
     setRefused(problem?.silent ? null : problem)
     setAsking(false)
   }
-  const says = stand ? t(stand, { host }) : counts.length === 0 ? t('cloud.review.nothing') : null
+  const says = stand ? t(keyAt(url, stand), { host }) : counts.length === 0 ? t('cloud.review.nothing') : null
   return (
     <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-1.5 border-t border-separator pt-2 text-label-sm" data-review={review?.status ?? 'none'}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -103,14 +103,14 @@ export function ReviewPart({ url, isOpen, state, store, mayWrite, canStart }: Re
         <p className="text-tertiary">{t('cloud.review.read', { count: review.counts.files, read: review.counts.filesRead, commit: review.headSha.slice(0, 7) })}</p>
       )}
       {review && <Followed answer={answer} />}
-      {review?.hostError && <p className="wrap-anywhere text-info">{t(review.hostError === 'access_lost' ? 'cloud.review.refused.access' : 'cloud.review.notShown', { host })}</p>}
+      {review?.hostError && <p className="wrap-anywhere text-info">{t(review.hostError === 'access_lost' ? 'cloud.review.notAllowed' : 'cloud.review.notShown', { host })}</p>}
       {state.problem && (
         <p role="alert" className="flex min-w-0 flex-wrap items-center gap-2 text-destructive">
           <span className="min-w-0 wrap-anywhere">{t(state.problem.key, state.problem.values)}</span>
           <Button size="sm" variant="secondary" className="max-sm:min-h-11" disabled={state.isReading} onClick={() => void store.load()}>{t('cloud.review.retry')}</Button>
         </p>
       )}
-      {refused && <p role="alert" className="wrap-anywhere text-destructive">{t(refused.key, refused.values)}</p>}
+      {refused && <p role="alert" className="wrap-anywhere text-destructive">{t(keyAt(url, refused.key), refused.values)}</p>}
       {findings.length > 0 && (
         <>
           <Button size="sm" variant="ghost" className="-ml-1 self-start max-sm:min-h-11" aria-expanded={isShown} aria-controls={`${id}-list`} onClick={() => setShown((v) => !v)} data-review-show="">
@@ -121,7 +121,7 @@ export function ReviewPart({ url, isOpen, state, store, mayWrite, canStart }: Re
             {isShown &&
               findings.map((f) => (
                 <FindingCard
-                  key={f.id} finding={f} host={host} isOpen={isOpen}
+                  key={f.id} finding={f} url={url} isOpen={isOpen}
                   onStatus={mayWrite ? (status) => store.setStatus(f.id, status) : undefined}
                   onFix={canStart ? () => store.fix(f.id) : undefined}
                 />
