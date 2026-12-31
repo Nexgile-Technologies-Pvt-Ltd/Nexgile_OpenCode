@@ -411,12 +411,17 @@ test('the secret of a visitor, a code and what was said stand in no line of the 
 })
 
 // at the end of this file: so many who are new within a minute mean a riddle for everybody else
-test('twelve write at the same moment, and there is room for five: five are let in, whether they come from many networks, from one or are one', async () => {
+test('twelve write at the same moment, and there is room for five: five are let in, whether they are one, come from many networks or from one', async () => {
   const sendAll = async (visitors: Visitor[], talks: string[] = []) => {
     const answers = await Promise.all(visitors.map((who, n) => who.send('All at once', { talk: talks[n] ?? null })))
     expect(new Set(answers.map(({ status, body }) => `${status} ${body.kind ?? body.error.reason}`))).toEqual(new Set(['200 taken', '429 limit']))
     return answers.filter(({ status }) => status === 200).length
   }
+  // the one comes first: once so many are new within this minute that each of their messages needs a riddle, six messages are too many for one of them
+  await terms({ perVisitor: 5 })
+  const [secret, own] = [newSecret(), newNetwork()]
+  expect(await sendAll(Array.from({ length: 6 }, () => come({ secret, network: own })))).toBe(5)
+  await terms({})
   const { agents } = (await area('GET', '/public-agents')).body
   await terms({ forAll: (agents[0].today.counts.messages?.count ?? 0) + 5 })
   expect(await sendAll(Array.from({ length: 12 }, () => come()))).toBe(5)
@@ -427,8 +432,5 @@ test('twelve write at the same moment, and there is room for five: five are let 
   const talks = await Promise.all(known.map(async (who) => (await who.say('First')).talk))
   await terms({ perNetwork: 9 })
   expect(await sendAll([...known, ...known, ...known], [...talks, ...talks, ...talks])).toBe(5)
-  await terms({ perVisitor: 5 })
-  const [secret, own] = [newSecret(), newNetwork()]
-  expect(await sendAll(Array.from({ length: 6 }, () => come({ secret, network: own })))).toBe(5)
   await terms({})
 })
