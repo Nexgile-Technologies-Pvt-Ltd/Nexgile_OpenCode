@@ -51,7 +51,7 @@ So one trial costs less than 30 US dollars with the usual settings, and `STUDIO_
 5. **Do the [first trial](#the-first-trial)**, then offer it to one organisation after the other:
 
    ```sh
-   bun run admin flags set studio.gaps.hst --enabled true --allow-org <slug>
+   bun run admin flags set studio.gaps.hst --enabled true --allow-org <slug> --reason "<text>" --operator <email>
    ```
 
 | Variable | Usual | What it is |

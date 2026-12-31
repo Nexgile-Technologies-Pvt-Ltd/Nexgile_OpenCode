@@ -62,7 +62,7 @@ function Listed({ area, data, known, mayChange }: DesignsPart) {
       )}
       {isWaiting && <NotHereYet area={area} mayChange={mayChange} studio={data.studio!} />}
       {designs.length === 0 ? (
-        <p className="max-w-3xl px-4 pb-4">{t(isWaiting ? 'outside.design.none.waits' : data.studio ? 'outside.design.none.studio' : 'outside.design.none')}</p>
+        <p className="max-w-3xl px-4 pb-4">{t(isWaiting ? 'outside.design.none.waits' : data.studio ? 'outside.design.none.studio' : data.mayBring ? 'outside.design.none' : 'outside.design.none.others')}</p>
       ) : (
         <ul className="divide-y divide-subtle border-t border-subtle">
           <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">

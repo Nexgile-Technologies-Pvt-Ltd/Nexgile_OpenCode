@@ -339,6 +339,7 @@ test('into the library: a second person approves it, a project takes it from the
   await dialog(page).locator('[data-taken-open]').click()
   await expect(page.locator('[data-skill-part="ready"]')).toContainText(words('studio.skills.ready.part.newest', { version: '1.0' }))
   await expect(page.locator('[data-skill-version="1"]').first()).toHaveAttribute('data-version-state', 'waits')
+  await expect(page.locator('[data-skill-source="ready"]')).toHaveText(words('studio.skills.source.ready'))
   await expect(page.locator('[data-skill-part="versions"]')).toContainText(words('studio.skills.source.readyDe', { id: 'letters-to-customers', version: '1.0' }))
   const id = /skills\/([0-9a-f-]{36})/.exec(page.url())![1]!
   await as(browser, second, async (theirs) => {

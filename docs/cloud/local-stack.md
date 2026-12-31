@@ -166,8 +166,8 @@ staging's.
 
 ```sh
 bun run local:dev --local-db --detach
-bun run admin flags set studio.enabled --allow-org acme-dev
-bun run admin flags set studio.gaps.hst --allow-org acme-dev
+bun run admin flags set studio.enabled --allow-org acme-dev --reason "On my machine" --operator owner@acme.test
+bun run admin flags set studio.gaps.hst --allow-org acme-dev --reason "On my machine" --operator owner@acme.test
 ```
 
 Then open http://localhost:5180/o/acme-dev/studio/runtimes/trial and ask for one. Its Console answers at
