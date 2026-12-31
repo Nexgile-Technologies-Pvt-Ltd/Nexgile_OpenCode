@@ -56,8 +56,14 @@ describe('the word', () => {
 
   test('has its cost while the run can be changed', () => {
     const estimates = { quick: { lowUsd: 1.204, highUsd: 1.9 }, recommended: { lowUsd: 9.4, highUsd: 14.2 }, strong: { lowUsd: 12, highUsd: 19 } }
-    expect(estimateWords(model({ estimates }), 'recommended', 3)).toEqual({ low: '$9', high: '$15', spent: '$3' })
-    expect(estimateWords(model({ estimates }), 'quick', 0)!.low).toBe('$1.20')
+    expect(estimateWords(model({ estimates }), 'recommended', 3)).toEqual({ key: 'specs.recovery.models.costs', values: { low: '$9', high: '$15', spent: '$3' } })
+    expect(estimateWords(model({ estimates }), 'quick', 0)!.values.low).toBe('$1.20')
+    // nearly all of it is done, and nothing is left
+    const said = (lowUsd: number, highUsd: number) => {
+      const costs = estimateWords(model({ estimates: { ...estimates, quick: { lowUsd, highUsd } } }), 'quick', 6)
+      return costs && en(costs.key, costs.values)
+    }
+    expect([said(7, 7), said(0, 0)]).toEqual(['The whole run then costs about $7. $6 of it is spent.', null])
     expect(estimateWords(model(), 'quick', 0)).toBeNull()
   })
 })

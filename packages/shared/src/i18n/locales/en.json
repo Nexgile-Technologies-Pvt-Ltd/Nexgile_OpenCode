@@ -31462,6 +31462,7 @@
   "specs.recovery.models.changeText": "Pages that are written stay as they are. What is left is done with your choice.",
   "specs.recovery.models.changeTitle": "How strong the model is",
   "specs.recovery.models.costs": "The whole run then costs about {{low}} to {{high}}. {{spent}} of it is spent.",
+  "specs.recovery.models.costsOne": "The whole run then costs about {{low}}. {{spent}} of it is spent.",
   "specs.recovery.models.did.change_page": "Changing pages after the report",
   "specs.recovery.models.did.check": "Checking the rules",
   "specs.recovery.models.did.compare": "Comparing documents with the code",

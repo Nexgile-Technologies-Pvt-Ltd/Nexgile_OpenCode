@@ -282,7 +282,7 @@ export function ModelDialog({ client, params, words, run, isUnpriced, onClose, o
       <WordSegments words={words} value={word} busy={busy} onChange={setWord} />
       <div className="flex min-w-0 flex-col gap-1 text-label-sm text-foreground/80" aria-live="polite">
         <p>{t(word ? wordHint(word) : 'specs.recovery.models.before')}</p>
-        {costs && <p data-recovery-model-costs={word}>{t('specs.recovery.models.costs', costs)}</p>}
+        {costs && <p data-recovery-model-costs={word}>{t(costs.key, costs.values)}</p>}
       </div>
       <WeakerTick value={mayBeWeaker} busy={busy} onChange={setWeaker} />
       <SpecsProblemNotice problem={problem} />

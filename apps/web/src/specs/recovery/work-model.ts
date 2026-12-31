@@ -9,9 +9,12 @@ const HINTS = { quick: 'specs.recovery.tree.how.quick', recommended: 'specs.reco
 export const wordHint = (word: ModelWord): string => HINTS[word]
 
 /** What the whole run costs with a word; null while nobody can say it. */
-export function estimateWords(model: Pick<RunModel, 'estimates'>, word: ModelWord, spentUsd: number): { low: string; high: string; spent: string } | null {
+export function estimateWords(model: Pick<RunModel, 'estimates'>, word: ModelWord, spentUsd: number): { key: string; values: { low: string; high: string; spent: string } } | null {
   const range = model.estimates?.[word]
-  return range ? { ...costRange(range), spent: money(spentUsd) } : null
+  // nothing is left to do that costs anything
+  if (!range || range.highUsd <= 0) return null
+  const values = { ...costRange(range), spent: money(spentUsd) }
+  return { key: values.low === values.high ? 'specs.recovery.models.costsOne' : 'specs.recovery.models.costs', values }
 }
 
 export interface AwayLine {
