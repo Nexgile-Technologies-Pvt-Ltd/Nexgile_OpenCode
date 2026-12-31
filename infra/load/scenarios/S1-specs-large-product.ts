@@ -61,6 +61,8 @@ export const S1: Scenario = {
         notes: [
           ...done.pages.slice(0, 25).map((one) => `page ${line(one)}`),
           ...done.routes.slice(0, 25).map((one) => `route ${line(one)}`),
+          // what the walk asked for most often: where a page less, or an answer that is cheaper, helps most
+          ...[...done.routes].sort((a, b) => b.count - a.count).slice(0, 25).map((one) => `often ${line(one)}`),
           ...done.queries.map((one) => `query ${one.name}: ${one.seconds.toFixed(1)} s in all, ${one.count} times, ${one.meanMs.toFixed(0)} ms each`),
           ...done.failures.map((one) => `failed ${one}`), ...done.leaks.map((one) => `a stranger got ${one}`), ...done.logged.slice(0, 10).map((one) => `in a log: ${one}`), ...done.answers.missing.map((one) => `no answer: ${one}`),
           ...done.checked.lost.map((one) => `lost: ${one}`), ...done.checked.gone.map((one) => `gone: ${one}`), ...done.checked.doubled.map((one) => `twice: ${one}`), ...done.checked.tree.map((one) => `tree: ${one}`),
@@ -68,7 +70,7 @@ export const S1: Scenario = {
           ...done.runs.problems.map((one) => `run: ${one}`), ...done.runs.missing.map((one) => `page of a run missing: ${one}`), ...done.runs.doubled.map((one) => `page of a run twice: ${one}`), ...done.runs.misplaced.map((one) => `page of a run at a wrong place: ${one}`),
           ...done.strange.map((one) => `looking around: ${one}`),
           `a stranger tried ${done.strangerTried} routes; ${done.together.opened} opened one page at the same moment, the last one had it after ${done.together.openedMs} ms; ${done.together.moved} changed one tree in ${done.together.movedMs} ms`,
-          ...done.minutes.map((one) => `minute ${one.minute}: ${one.count} pages, p50 ${one.p50} ms, p95 ${one.p95} ms`),
+          ...done.minutes.map((one) => `minute ${one.minute}: ${one.count} pages, p50 ${one.p50} ms, p95 ${one.p95} ms, the API has ${one.apiMib ?? '?'} MiB`),
         ],
       }
     } finally {

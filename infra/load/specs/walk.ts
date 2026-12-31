@@ -42,7 +42,7 @@ export interface Walked {
   strangerTried: number
   answers: { count: number; p50: number; p95: number; missing: string[] }
   /** The pages, minute by minute. */
-  minutes: ReturnType<World['book']['minutes']>
+  minutes: Array<ReturnType<World['book']['minutes']>[number] & { apiMib: number | null }>
   together: { opened: number; openedMs: number; moved: number; movedMs: number; exportMs: number | null }
   written: Record<Written['kind'], number> & { typed: number }
   checked: Checked
@@ -180,6 +180,7 @@ export async function walk(world: World, { workMs, awayMs, afterKillMs, log }: W
   }
   const { missing, doubled, misplaced } = await checkRuns(sql, world.runs)
   const answers = timesOf(ledger.answersMs)
+  const apiMemory = watch.memoryByMinute('api', book.startedAt)
   const count = (kind: Written['kind']) => ledger.written.filter((one) => one.kind === kind && one.isKept).length
   return {
     pages: rowsOf(book.pages, () => PAGE_BUDGET_MS), routes: rowsOf(book.routes, () => PAGE_BUDGET_MS),
@@ -187,7 +188,7 @@ export async function walk(world: World, { workMs, awayMs, afterKillMs, log }: W
     requests: book.requests, failed: book.failed(), failures: book.failures.notes(), failedWhileAway: [...book.whileAway.counts.values()].reduce((sum, n) => sum + n, 0),
     leaks: book.leaks, strangerTried, logged: tellsTooMuch([...api.lines, ...worker.lines], [...walkers, ...neighbours, stranger].flatMap((one) => one.secrets)),
     answers: { count: answers.count, p50: answers.p50, p95: answers.p95, missing: ledger.unanswered },
-    together: { ...met, exportMs }, minutes: book.minutes(), written: { comment: count('comment'), item: count('item'), question: count('question'), typed: ledger.typed.filter((one) => one.isKept).length },
+    together: { ...met, exportMs }, minutes: book.minutes().map((one) => ({ ...one, apiMib: mib(apiMemory.get(one.minute) ?? null) })), written: { comment: count('comment'), item: count('item'), question: count('question'), typed: ledger.typed.filter((one) => one.isKept).length },
     checked, runs: { ended: runs.ended, written: world.runs.reduce((sum, run) => sum + pagesOf(run), 0), taken, tookOverMs, problems: runs.problems, missing, doubled, misplaced }, memory, processors, connections, queries, strange: [...strange],
   }
 }

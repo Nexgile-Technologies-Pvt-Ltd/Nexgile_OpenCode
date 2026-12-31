@@ -15,6 +15,8 @@ export const LARGE_PRODUCT_PAGES = {
   'what the tests of the home count': { 'specs.projects.stage': 1_300 },
   // 62,000 rules: every criterion is one
   rules: { 'specs.ruleChecks.areas': 3_500 },
+  // the state of each of them, for five numbers
+  reasons: { 'specs.ruleReasons.get': 400 },
   'what can go': { 'specs.room.mayGo': 400 },
 } satisfies Record<string, Partial<Record<keyof typeof ROUTES, number>>>
 export const LARGE_PRODUCT_SEARCH_MS = 800

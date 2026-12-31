@@ -34,7 +34,7 @@ export class Book {
   private away: Array<{ from: number; to: number }> = []
   /** Of the pages of the large product: when each one was there, and after how long. */
   private times: Array<{ at: number; ms: number }> = []
-  private startedAt: number
+  startedAt: number
 
   constructor(private readonly now: () => number = () => performance.now()) {
     this.startedAt = now()
@@ -177,6 +177,11 @@ export class Watch {
 
   stop(): void {
     if (this.timer) clearInterval(this.timer)
+  }
+
+  /** The memory of a program at the end of each minute after `from`, in bytes. */
+  memoryByMinute(program: string, from: number): Map<number, number> {
+    return new Map(this.samples.flatMap((s) => (s.at >= from && s.programs[program] ? [[Math.floor((s.at - from) / 60_000) + 1, s.programs[program].memoryBytes] as const] : [])))
   }
 
   /** How much more memory a program had at the end than at `from`, as a share; null: not measured. */
