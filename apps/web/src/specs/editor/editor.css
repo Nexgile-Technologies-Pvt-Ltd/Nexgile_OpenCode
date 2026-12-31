@@ -1013,6 +1013,25 @@
 .spec-editor .spec-link-notOnMain { text-decoration: underline wavy var(--destructive-solid); text-underline-offset: 0.25em; }
 
 /*
+ * DGN-3: a reference to code reads as its file and its lines, `cancel-order.ts:7-14`. The rest of it is in the text and not on the
+ * screen (`design-docs/CodeReferenceNames.ts` says why it has no size and is not left out); the signs between the name and the lines are drawn here.
+ */
+.spec-editor .spec-code-ref-cut { font-size: 0; line-height: 0; letter-spacing: 0; word-spacing: 0; }
+.spec-editor :is(.spec-code-ref-name, .spec-code-ref-line) {
+  padding-block: 0.1em;
+  background: var(--foreground-5, transparent);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8125em;
+  overflow-wrap: anywhere;
+}
+.spec-editor .spec-code-ref-name { padding-inline-start: 0.3em; border-start-start-radius: 0.25rem; border-end-start-radius: 0.25rem; }
+.spec-editor .spec-code-ref-end { padding-inline-end: 0.3em; border-start-end-radius: 0.25rem; border-end-end-radius: 0.25rem; }
+.spec-editor .spec-code-ref-folder::after { content: '/'; }
+.spec-editor .spec-code-ref-line::before { content: ':'; }
+.spec-editor .spec-code-ref-to::before { content: '-'; }
+.spec-editor .spec-editor-content[contenteditable='false'] :is(.spec-code-ref-name, .spec-code-ref-line) { cursor: pointer; }
+
+/*
  * SPC-14: a search result opened in the document. Its block and the words it matched stay highlighted for 3 s
  * (`search/jump.ts`), as decorations: nothing is written to the document.
  */

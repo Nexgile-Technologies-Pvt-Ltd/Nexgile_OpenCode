@@ -487,6 +487,11 @@ what each document points at:
   The desktop app shows such a reference in a steering file as text ("file in the repository acme/api: …"), never as a
   missing file, unless the file is there: the project folder is a checkout of that repository (one of its Git remotes),
   or holds a checkout of it under its full name.
+  **How a reference reads.** On the page and in the cards beside it a reference is its file and its lines,
+  `cancel-order.ts:7-14`, a folder with a slash behind it. Two files of one name say as much of their folders as tells
+  them apart (`desk/src/main.ts`, `shop-web/src/main.ts`), one path in two repositories the repository too. The title has
+  the whole path. The document itself is not changed: copying, exporting and searching use the reference as it is
+  written, and while you edit, a caret inside it shows it so.
 - **Outside links**: an address with a scheme (`https://…`, `mailto:`) or starting `//`. They are listed but never
   opened by the service.
 - A path that climbs above the repository root is `outside_repo`, and so is a reference that starts with `/`
