@@ -63411,6 +63411,7 @@
   "studio.unit.contentKind.name": "Names of people",
   "studio.unit.contentKind.national_id": "Identity card numbers",
   "studio.unit.contentKind.number_plate": "Number plates",
+  "studio.unit.contentKind.opened": "What a step has decrypted",
   "studio.unit.contentKind.passport": "Passport numbers",
   "studio.unit.contentKind.phone": "Phone numbers",
   "studio.unit.contentKind.secret": "Keys, tokens and passwords of known shapes",

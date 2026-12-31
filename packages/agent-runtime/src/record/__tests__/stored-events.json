@@ -3076,6 +3076,34 @@
       },
       "private": null,
       "digest": "f191e8dd9963e9b3b14eebc382f72c6f23bc2efaea4e0c9353e0b56f1aaf1330"
+    },
+    {
+      "number": 116,
+      "key": "example-116",
+      "at": "2026-12-04T10:01:56.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "protect.used",
+      "v": 1,
+      "previousDigest": "f191e8dd9963e9b3b14eebc382f72c6f23bc2efaea4e0c9353e0b56f1aaf1330",
+      "details": {
+        "type": "protect.used",
+        "v": 1,
+        "step": "open",
+        "does": "check",
+        "way": "openpgp",
+        "keys": [
+          "north-pgp.5f0c93ab12de7781"
+        ],
+        "count": null,
+        "file": "file-1",
+        "valid": false,
+        "why": "changed"
+      },
+      "private": null,
+      "digest": "b53bf061396fcc422360ed844533b7314e369249554d3da33b3e534a875cfdc6"
     }
   ]
 }

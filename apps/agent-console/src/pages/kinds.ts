@@ -8,6 +8,8 @@ export { PERSONAL_SHAPES as PERSONAL, SHAPES_BY_CHOICE as BY_CHOICE } from '@nex
 export type Content = Answer<'area.get'>['content']
 export type Place = keyof Content['places']
 export type Kind = keyof Content['places'][Place]
+/** What people may be shown. What a step has decrypted is no kind that a rule finds. */
+export type KindForPeople = Content['shownToPeople'][number]
 export type Rule = Content['places'][Place][Kind]
 
 export const kindsToHide: readonly Kind[] = [...PERSONAL, ...BY_CHOICE, 'secret']
@@ -16,8 +18,8 @@ export const hideable = ({ features = [] }: { features?: readonly string[] | und
   features.includes('organization_rules') ? kindsToHide : kindsToHide.filter((kind) => !BY_CHOICE.some((one) => one === kind))
 
 /** `names of people, postal addresses, IP addresses`. `isStart`: the sentence begins with it. */
-export function kindsInWords({ t, language }: Texts, kinds: readonly Kind[], isStart = false): string {
-  const inOrder = kindsToHide.filter((kind) => kinds.includes(kind))
+export function kindsInWords({ t, language }: Texts, kinds: readonly KindForPeople[], isStart = false): string {
+  const inOrder = [...kindsToHide, 'opened' as const].filter((kind) => kinds.includes(kind))
   const words = inOrder.map((kind, index) => {
     const word = t(`content.kind.${kind}`)
     // German writes its nouns with a capital wherever they stand, and nobody writes `iP addresses`

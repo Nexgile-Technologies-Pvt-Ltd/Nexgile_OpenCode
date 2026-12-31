@@ -9,7 +9,7 @@ import { BY_SEVERITY, isTableInOrder, SEVERITIES } from './severity.ts'
 import { SourcesRuleSchema } from './sources.ts'
 import {
   CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_ANSWERS, HARM_LEVELS, HARM_RULES, harmLevels, HIDDEN_DATES, HIDDEN_LINKS, isInOrder, LONGEST_READABLE, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS, READABLE_MOST,
-  SHAPES_FOR_PEOPLE, TOPIC_RULES,
+  KINDS_FOR_PEOPLE, TOPIC_RULES,
 } from './words.ts'
 
 const partly = <K extends string, T extends z.ZodType>(names: readonly K[], value: T) => z.strictObject(Object.fromEntries(names.map((name) => [name, value.optional()])) as Record<K, z.ZodOptional<T>>)
@@ -81,7 +81,7 @@ const contentFields = {
   own: z.array(OwnRuleSchema).max(OWN_MOST).refine(...eachNameOnce).optional(),
   topics: z.array(TopicSchema).max(TOPICS_MOST).refine(...eachNameOnce).optional(),
   readable: z.array(z.string().trim().min(2, 'has fewer than 2 characters').max(LONGEST_READABLE, `has more than ${LONGEST_READABLE} characters`)).max(READABLE_MOST).optional(),
-  shownToPeople: z.array(z.enum(SHAPES_FOR_PEOPLE)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
+  shownToPeople: z.array(z.enum(KINDS_FOR_PEOPLE)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
   /** What a rule hides of these kinds is kept nowhere, not encrypted either: its sign stays, and nobody can put the value back (GRD-1). */
   notKept: z.array(z.enum(CONTENT_SHAPES)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
   /** What is left to read of a hidden date and a hidden link (GRD-7). Without it: nothing. */

@@ -4,7 +4,7 @@ import { judgedRulesOf, QUESTION_SETS, USUAL_JUDGED_PLACES } from './judged/form
 import type { OrganizationRules } from './rules.ts'
 import { SEVERITIES } from './severity.ts'
 import { sourcesRuleOf } from './sources.ts'
-import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, harmLevels, type HarmLevel, type HarmRule, ORDER_MARKS, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES } from './words.ts'
+import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, harmLevels, type HarmLevel, type HarmRule, KINDS_FOR_PEOPLE, ORDER_MARKS, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES } from './words.ts'
 
 /** Which part of the rules a change is in. The words are stored nowhere, and the page has a sentence for each. */
 export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'not_kept', 'hidden_as', 'outside', 'sources', 'sources_below', 'only_topic', 'only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says', 'sense', 'sense_least', 'sense_says', 'severity_then', 'severity_asks', 'severity_of', 'judged_question', 'judged_own', 'judged_places', 'judged_model', 'judged_away', 'judged_usd', 'judged_seconds', 'check', 'model', 'label', 'maker_not', 'place_not', 'memory', 'memory_service', 'set', 'set_edition', 'set_answer', 'set_value', 'set_day', 'set_lawyer'] as const
@@ -76,7 +76,7 @@ export function changesOfRules(before: OrganizationRules, after: OrganizationRul
     if (was !== is || fields.length > 0) changes.push({ part: 'topic', what, before: was ?? null, after: is ?? null, ...(fields.length > 0 && { fields }) })
   }
   list('readable', a.readable, b.readable)
-  for (const what of CONTENT_SHAPES) line({ part: 'shown', what }, a.shownToPeople?.some((one) => one === what) ? 'yes' : null, b.shownToPeople?.some((one) => one === what) ? 'yes' : null)
+  for (const what of KINDS_FOR_PEOPLE) line({ part: 'shown', what }, a.shownToPeople?.some((one) => one === what) ? 'yes' : null, b.shownToPeople?.some((one) => one === what) ? 'yes' : null)
   for (const what of CONTENT_SHAPES) line({ part: 'not_kept', what }, a.notKept?.includes(what) ? 'yes' : null, b.notKept?.includes(what) ? 'yes' : null)
   for (const what of ['date', 'link'] as const) line({ part: 'hidden_as', what }, a.hiddenAs?.[what], b.hiddenAs?.[what])
   line({ part: 'outside' }, a.outsideCheckFails, b.outsideCheckFails)
