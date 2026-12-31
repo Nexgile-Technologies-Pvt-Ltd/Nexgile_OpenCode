@@ -10,6 +10,7 @@
  * The settings are in `specs-ticket-starts.e2e.ts`.
  */
 import { randomUUID } from 'node:crypto'
+import { writeFileSync } from 'node:fs'
 import type { CoworkThread } from '@nexgile/platform-client'
 import { offeredToolName, toolResultTexts, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
@@ -131,7 +132,7 @@ test('assigned, asked, answered and finished with its pull request, all in the t
   }).toPass({ timeout: 60_000 })
   const threads = await threadsOf(team)
   expect(threads.map((thread) => [thread.door, thread.state])).toEqual([['ticket', 'finished']])
-  if (process.env.SHOTS) await Bun.write(`${process.env.SHOTS}/ticket.json`, JSON.stringify(await ticketOf(key), null, 2))
+  if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/ticket.json`, JSON.stringify(await ticketOf(key), null, 2))
 })
 
 test('mentioned in the ticket of somebody else, refused to a stranger, and stopped when the ticket is taken away @slow', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }) => {

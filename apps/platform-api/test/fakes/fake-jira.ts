@@ -340,6 +340,8 @@ export interface FakeJira extends SourceFake {
   attach(key: string, file: AddFile): string
   /** To another project, where it gets a new key; its id stays. */
   move(key: string, project: string): string
+  /** Gives a project another key: its tickets get it too, their numbers and ids stay, and the old keys lead to them still (https://confluence.atlassian.com/adminjiraserver0816/editing-a-project-key-1063164303.html). */
+  rekey(project: string, next: string): void
   remove(key: string): void
   /** The tokens for the next page that were given so far are no longer good. */
   expirePages(): void
@@ -532,6 +534,8 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
   let pagesFrom = 0
   const tokens = new Map<string, JiraToken>()
   const projects = new Map<string, ProjectState>()
+  /** Of projects whose key was changed: calls and searches with the old one work still. */
+  const oldKeys = new Map<string, ProjectState>()
   const tickets = new Map<number, Ticket>()
   const byKey = new Map<string, Ticket>()
   const types = new Map<string, { id: string; name: string; level: -1 | 0 | 1 }>()
@@ -736,7 +740,7 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
 
   /** The tickets a JQL query finds, or what is wrong with it. */
   function search(jql: string, who: JiraPerson): Ticket[] | string {
-    const seenBy = (value: string) => [...projects.values()].find((p) => (p.key === value.toUpperCase() || p.id === value || p.name.toLowerCase() === value.toLowerCase()) && sees(p, who))
+    const seenBy = (value: string) => [...projects.values()].find((p) => (p.key === value.toUpperCase() || oldKeys.get(value.toUpperCase()) === p || p.id === value || p.name.toLowerCase() === value.toLowerCase()) && sees(p, who))
     const project: JqlField<Ticket> = { kind: 'choice', of: (t) => [lower(t.project.key, t.project.id, t.project.name)], isKnown: (value) => seenBy(value) !== undefined, says: (value) => `The value '${value}' does not exist for the field 'project'.` }
     const found = readJql<Ticket>(jql, {
       field: (name) => (name.toLowerCase() === 'project' ? project : (SEARCHED[SAME[name.toLowerCase()] ?? name.toLowerCase()] ?? ownSearched(name))),
@@ -832,7 +836,7 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
     const names = q.get('permissions')?.split(',') ?? (cloud ? [] : Object.keys(PERMISSIONS))
     const unknown = names.find((n) => !PERMISSIONS[n])
     if (names.length === 0 || unknown) return errors(400, names.length === 0 ? "The 'permissions' query parameter is required." : `Unrecognized permission: ${unknown}`)
-    const project = q.get('projectKey') ? projects.get(q.get('projectKey')!) : undefined
+    const project = q.get('projectKey') ? (projects.get(q.get('projectKey')!) ?? oldKeys.get(q.get('projectKey')!)) : undefined
     if (q.get('projectKey') && !(project && sees(project, who))) return errors(404, `No project could be found with key '${q.get('projectKey')}'.`)
     return { status: 200, body: { permissions: Object.fromEntries(names.map((n) => [n, { id: PERMISSIONS[n]!.id, key: n, name: PERMISSIONS[n]!.name, type: 'PROJECT', description: '', havePermission: may(who, n) }])) } }
   }
@@ -1271,7 +1275,7 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
     const partsOf = /^\/project\/([^/]+)\/components$/.exec(path)
     if (partsOf) {
       const id = decodeURIComponent(partsOf[1]!)
-      const project = projects.get(id) ?? [...projects.values()].find((p) => p.id === id)
+      const project = projects.get(id) ?? oldKeys.get(id) ?? [...projects.values()].find((p) => p.id === id)
       if (!project || !sees(project, who)) return errors(404, `No project could be found with ${/^\d+$/.test(id) ? 'id' : 'key'} '${id}'.`)
       // those that a screen of the project offers, and those that a ticket has
       const names = [...(screens.get(project.key) ?? []).filter((f) => f.id === 'components').flatMap((f) => f.options ?? []).map((o) => (typeof o === 'string' ? o : o.name)), ...[...tickets.values()].filter((t) => t.project === project).flatMap((t) => t.components)]
@@ -1280,7 +1284,7 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
     const one = /^\/project\/([^/]+)(\/statuses)?$/.exec(path)
     if (one) {
       const id = decodeURIComponent(one[1]!)
-      const project = projects.get(id) ?? [...projects.values()].find((p) => p.id === id)
+      const project = projects.get(id) ?? oldKeys.get(id) ?? [...projects.values()].find((p) => p.id === id)
       if (!project || !sees(project, who)) return errors(404, `No project could be found with ${/^\d+$/.test(id) ? 'id' : 'key'} '${id}'.`)
       const issueTypes = project.types.map(typeOf)
       if (!one[2]) return { status: 200, body: { ...projectOf(project), description: '', lead: userOf(author), components: [], issueTypes, versions: [] } }
@@ -1436,7 +1440,7 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
           need(types.get(a.type ?? 'Story'), `type ${a.type}`)
           const done = need(statuses.get(a.status ?? 'To Do'), `status ${a.status}`).category === 'done'
           const t: Ticket = {
-            id: ++lastId, key: `${key}-${++project.last}`, project, title: a.title, type: a.type ?? 'Story', status: a.status ?? 'To Do', text: a.text ?? null, parent: a.parent ? ticketOf(a.parent) : null, labels: a.labels ?? [], components: a.components ?? [], fixVersions: a.fixVersions ?? [], versions: a.versions ?? [],
+            id: ++lastId, key: `${project.key}-${++project.last}`, project, title: a.title, type: a.type ?? 'Story', status: a.status ?? 'To Do', text: a.text ?? null, parent: a.parent ? ticketOf(a.parent) : null, labels: a.labels ?? [], components: a.components ?? [], fixVersions: a.fixVersions ?? [], versions: a.versions ?? [],
             priority: a.priority ?? 'Medium', resolution: a.resolution ?? (done ? 'Done' : null), resolvedAt: done ? at : null, due: a.due ?? null, by: a.by ?? author, assignee: a.assignee ?? null, fields: a.fields ?? {}, sprints: a.sprints ?? [], links: [], createdAt: at, changedAt: at, comments: [], files: [], properties: new Map(), before: [], history: [],
           }
           project.tickets.set(t.id, t)
@@ -1561,6 +1565,18 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
       byKey.set(next, t)
       tell('jira:issue_updated', t, author, t.history.at(-1)!.items)
       return next
+    },
+    rekey(key, next) {
+      const project = need(projects.get(key), `project ${key}`) as { -readonly [K in keyof ProjectState]: ProjectState[K] }
+      project.key = next
+      projects.delete(key)
+      projects.set(next, project)
+      oldKeys.set(key, project)
+      for (const t of project.tickets.values()) {
+        t.key = `${next}-${t.key.split('-').at(-1)}`
+        byKey.set(t.key, t)
+      }
+      for (const h of webhooks) if (h.project === key) h.project = next
     },
     remove(key) {
       const t = ticketOf(key)
