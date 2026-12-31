@@ -6,7 +6,7 @@
 
 import { createScopedLogger, CONSOLE_LOGGER, type PlatformServices, type Logger } from '@nexgile/server-core/runtime'
 import type { BackendHostRuntimeContext } from '@nexgile/shared/agent/backend'
-import type { TaskStart } from '@nexgile/shared/threads/task-starts'
+import type { StampedStart, TaskStart } from '@nexgile/shared/threads/task-starts'
 
 // Module-level platform ref — set once during init via setSessionPlatform()
 export let _platform: PlatformServices | null = null
@@ -38,9 +38,9 @@ export interface SessionRuntimeHooks {
    */
   startScheduledThread: ((input: ScheduledThreadInput) => Promise<ScheduledThreadStart | null>) | null
   /** AUT-1: the thread that a start from outside has already, or null */
-  threadOfStart?: ((input: { workspaceId: string; projectId: string; taskId: string; start: TaskStart }) => Promise<Extract<ScheduledThreadStart, { threadId: string }> | null>) | null
+  threadOfStart?: ((input: { workspaceId: string; projectId: string; taskId: string; start: StampedStart }) => Promise<Extract<ScheduledThreadStart, { threadId: string }> | null>) | null
   /** AUT-1: where a thread has the start, or null while it is on its way to the thread's chat; `chat` is the one to write to the disk */
-  startKeptIn?: ((input: { workspaceId: string; projectId: string; threadId: string; start: TaskStart }) => { chat?: string } | null) | null
+  startKeptIn?: ((input: { workspaceId: string; projectId: string; threadId: string; start: StampedStart }) => { chat?: string } | null) | null
   /**
    * THR-23: shows a project's notification (Project settings > Notifications); a click opens the
    * project. Absent where the host shows none.
@@ -63,6 +63,12 @@ export interface SessionRuntimeHooks {
   taskRunChanged?: (change: import('../../threads/task-run-events').TaskRunChanged) => void
   /** AUT-1: tells `taskRunChanged` how a thread's run stands, also when nothing changed since it was told last */
   tellThreadRun?: (input: { workspaceId: string; projectId: string; threadId: string; taskId: string; startId: string }) => void
+  /** AUT-5: a message for the owner of a task: its limits skipped starts (once a day), or it switched itself off. */
+  taskLimitReached?: (notice: import('@nexgile/shared/automations/task-limits').TaskLimitNotice & { workspaceId: string }) => void
+  /** AUT-5: a person changed the limits of a task, or raised them for today: the cloud runner writes it to the audit log. */
+  taskLimitsSet?: (change: { workspaceId: string; taskId: string; change: 'set' | 'raised' | 'raise_ended'; limits: import('@nexgile/shared/automations/task-limits').TaskLimits; by?: string }) => void
+  /** AUT-5: which tasks are full is different now: the cloud runner tells the platform, which then keeps back what comes in. */
+  taskFullChanged?: (workspaceId: string) => void
   /** DOR-1: a thread that somebody started from outside the app changed (`threads/outside-events.ts`). Only the cloud runner sets it. */
   outsideThreadChanged?: (changed: import('../../threads/outside-events').OutsideThreadChanged) => void
   /** DOR-1: whether the platform switched work from outside the app off. */
@@ -86,7 +92,7 @@ export interface ScheduledThreadInput {
   name: string
   prompt: string
   /** What started the run (absent: its time came). */
-  trigger?: 'run_now' | 'wake_link' | 'github' | 'start'
+  trigger?: 'schedule' | 'run_now' | 'wake_link' | 'github' | 'start'
   /** A wake link's text from the script. */
   scriptText?: string
   /** The GitHub event a `github` run is for. */
@@ -95,6 +101,10 @@ export interface ScheduledThreadInput {
   start?: TaskStart
   /** Each run continues the task's own thread (`inside_thread`) or starts a new one. */
   runMode?: 'inside_thread' | 'new_thread'
+  /** AUT-5: what the run may cost, in US dollars; null for no limit. */
+  runUsd?: number | null
+  /** AUT-5: the id of a start that waited for the task's limits. */
+  waited?: string
 }
 
 /**

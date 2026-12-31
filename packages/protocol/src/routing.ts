@@ -925,6 +925,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.automations.RUN_SCHEDULE_NOW,
   RPC_CHANNELS.automations.START_TASKS,
   RPC_CHANNELS.automations.CHANGED,
+  RPC_CHANNELS.automations.GET_LIMITS,
+  RPC_CHANNELS.automations.SET_LIMITS,
+  RPC_CHANNELS.automations.RAISE_LIMITS,
+  RPC_CHANNELS.automations.LIMITS_CHANGED,
 
   // memory — memory view and settings (runs where the workspace's agents run)
   RPC_CHANNELS.memory.GET_OVERVIEW,

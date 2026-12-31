@@ -10,6 +10,7 @@
  * Pure and browser-safe: the platform, the cloud runner and the task's page use it.
  */
 
+import type { TaskLimitName } from '../automations/task-limits.ts'
 import { THREADS_TITLE_MAX } from './types.ts'
 
 /** What can start a task from outside. */
@@ -61,8 +62,22 @@ export type TaskStartRefusal = (typeof TASK_START_REFUSALS)[number]
 /** What became of one start. `skipped`: the task did not want another run now, with the reason in words. */
 export type TaskStartResult =
   | { id: string; state: 'started'; threadId?: string; projectId?: string; sessionId?: string; continued?: true; repeated?: true }
-  | { id: string; state: 'skipped'; reason: string }
+  /** `limit`: of the task (AUT-5), until when: null while somebody has to change it. */
+  | { id: string; state: 'skipped'; reason: string; limit?: { by: TaskLimitName; until: string | null } }
   | { id: string; state: 'refused'; code: TaskStartRefusal; message: string }
+
+/** AUT-5: a task that wants its starts later: they stay with the platform. `until` null: until one of its runs ends. */
+export interface HeldTask {
+  taskId: string
+  by: TaskLimitName
+  until: string | null
+}
+
+/** What `automations:startTasks` answers. A start without a result comes again; those of a held task when it has room. */
+export interface TaskStartsAnswer {
+  results: TaskStartResult[]
+  held: HeldTask[]
+}
 
 /** What the workspace tells the platform of a run that a start began, each time it changes. */
 export const TASK_RUN_STATES = ['queued', 'working', 'needs_you', 'finished', 'blocked', 'failed', 'stopped'] as const
@@ -79,6 +94,8 @@ export interface StartableTask {
   runs: TaskRunKind
   /** The fields that its instructions ask for (`{{event.title}}`). */
   uses: string[]
+  /** AUT-5: a limit holds back a start now: until when, and whether the start waits or is skipped. Null: there is room. */
+  full?: { by: TaskLimitName; until: string | null; waits: boolean } | null
 }
 export const TASK_RUN_KINDS = ['thread', 'continue', 'chat'] as const
 export type TaskRunKind = (typeof TASK_RUN_KINDS)[number]
@@ -148,11 +165,18 @@ export function taskStartWords(start: Pick<TaskStart, 'kind' | 'number'>): strin
   return `${KIND_WORDS[start.kind]} (message ${start.number})`
 }
 
+/** What came in from outside, or a start that waited for the limits of its task (AUT-5), by its id. */
+export type StampedStart = Pick<TaskStart, 'number' | 'at'> | { waited: string }
+
+/** AUT-5: what a run is told that could not begin at once. */
+export const waitedWords = (waited: string): string => `It waited for room within the limits of the task ${taskStartStamp({ waited })}.`
+
 /**
  * How one start is told from every other one of the same task in the words of a run: its number and its moment. The workspace looks
  * for it before it gives a thread the same start a second time.
  */
-export function taskStartStamp(start: Pick<TaskStart, 'number' | 'at'>): string {
+export function taskStartStamp(start: StampedStart): string {
+  if ('waited' in start) return `(start ${start.waited})`
   return `(message ${start.number}), received ${start.at}`
 }
 

@@ -1514,12 +1514,12 @@ export class ProjectCoordinator {
 
   /**
    * THR-20: a run of one of the project's scheduled tasks: a new Queued thread with its card in the
-   * chat (under no message), which runs as soon as it has a place.
+   * chat (under no message), which runs as soon as it has a place. AUT-5: it stops at `budgetUsd` as any thread does.
    */
   startScheduledThread(
     workspaceId: string,
     project: LoadedProject,
-    fields: { title: string; task: string; scheduled: NonNullable<ThreadRecord['scheduled']> },
+    fields: { title: string; task: string; scheduled: NonNullable<ThreadRecord['scheduled']>; budgetUsd?: number },
   ): StartThreadToolResult {
     return this.createThread(workspaceId, project, fields)
   }

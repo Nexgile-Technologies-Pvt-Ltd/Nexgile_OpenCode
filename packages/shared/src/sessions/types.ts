@@ -306,6 +306,8 @@ export interface SessionConfig {
     depth?: number;
     /** AUT-1: the platform's id of what came in from outside and started it: the same start again finds this session. */
     startId?: string;
+    /** The start that waited for the limits of the task (AUT-5) */
+    waited?: string;
   };
   /** Workspace-scoped project id this session belongs to (undefined = unbound). */
   projectId?: string;
@@ -466,6 +468,8 @@ export interface SessionHeader {
     depth?: number;
     /** AUT-1: the platform's id of what came in from outside and started it: the same start again finds this session. */
     startId?: string;
+    /** The start that waited for the limits of the task (AUT-5) */
+    waited?: string;
   };
   /** Workspace-scoped project id this session belongs to (undefined = unbound). */
   projectId?: string;
