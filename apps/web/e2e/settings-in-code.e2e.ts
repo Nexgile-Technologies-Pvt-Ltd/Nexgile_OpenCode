@@ -126,6 +126,20 @@ test('the page says which token keeps a setting, and asks before a person change
   await expect(kept(page)).toContainText('Budgets of the organisation and of single people')
   await pictures(page, page.locator('[data-settings-content]'), testInfo, 'usage')
 
+  // of several the person says which of them are not kept in code any more
+  await code.keep('budget-raises', 'org', {})
+  await page.reload()
+  await expect(kept(page).locator('[data-kept-kind]')).toHaveCount(2)
+  await kept(page).locator('[data-kept-forget]').click()
+  const forget = dialog(page, 'kept-forget').getByRole('button', { name: words('keptInCode.forgetConfirm'), exact: true })
+  await forget.click()
+  await expect(dialog(page, 'kept-forget')).toContainText(words('keptInCode.chooseOne'))
+  await dialog(page, 'kept-forget').locator('[data-forget-kind="budgets"]').check()
+  await forget.click()
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+  await expect(kept(page).locator('[data-kept-kind]')).toHaveCount(1)
+  await expect(kept(page).locator('[data-kept-kind="budget-raises"]')).toBeVisible()
+
   // whoever may not change it reads the fact, and gets no button
   await signInAs(page, 'viewer@acme.test', settings(org, 'general'))
   await expect(kept(page)).toContainText('Changed by the token “infra-repo”')

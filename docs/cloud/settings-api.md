@@ -58,7 +58,9 @@ All of them live under `/api/v1/orgs/:orgId/config`. `:kind` is a name of [the l
 
 - **`If-Match`** is the `etag` that you read. Did somebody change the setting since, on the page or with another token, then nothing is
   written: 412 `precondition_failed` with `details: { reason: "changed_meanwhile", etag }`. `*` stands for whatever is there. A
-  request without the header answers 400.
+  request without the header answers 400. A page and a program that change the same setting in the same instant go one after the
+  other, and the program is told. Only where the page asks another system before it writes, such as a Git server for a new key,
+  or has no version of its own (`git`), the last of two changes within that instant stands, as it does for two people on the page.
 - **The same request again** is no change: where the setting stands as asked for already, the answer is the setting, nothing is written
   and the audit log gets no row, also with the tag of before. So a program that lost an answer sends its request again.
 - **A field that is only written**, such as the value of a secret, is in no answer. Sent again it is written again, because nobody can
@@ -333,6 +335,7 @@ Nothing is set there, or it had its routes before:
 | --- | --- |
 | Taking the audit log out | `audit:read` |
 | The organisation’s own machines | `machines:write` |
+| For which repositories the platform keeps an index of the code | `code_index:write` |
 | Changing many people at once | `members:write` |
 | A library that a script fills, and its files | `knowledge:write` |
 

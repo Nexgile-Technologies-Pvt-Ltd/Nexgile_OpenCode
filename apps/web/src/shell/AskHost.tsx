@@ -29,6 +29,9 @@ export async function askOver<Question, Answer>(load: () => Promise<{ default: C
   })
 }
 
+/** The questions that still wait: each of them holds a request back until somebody answers it. */
+export const withoutAnswered = <T extends { id: number }>(waiting: readonly T[], id: number): readonly T[] => waiting.filter((asked) => asked.id !== id)
+
 export function AskHost() {
   const [waiting, setWaiting] = useState<readonly (Asked & { id: number })[]>([])
   const last = useRef(0)
@@ -36,7 +39,7 @@ export function AskHost() {
     show = (asked) => {
       const id = ++last.current
       const onAnswer = (chosen: unknown) => {
-        setWaiting((now) => now.filter((a) => a.id !== id))
+        setWaiting((now) => withoutAnswered(now, id))
         asked.onAnswer(chosen)
       }
       setWaiting((now) => [...now, { ...asked, id, onAnswer }])

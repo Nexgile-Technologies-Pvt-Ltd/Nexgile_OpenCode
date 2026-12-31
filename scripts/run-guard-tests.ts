@@ -42,6 +42,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/role-names.test.ts', keeps: 'every place asks for a right, never for the name of a role: own roles count there too (docs/cloud/roles.md)' },
   { path: 'scripts/__tests__/private-area-readers.test.ts', keeps: 'the code that sees private areas which are not its reader\'s is listed with its reason' },
   { path: 'scripts/__tests__/limits-catalogue.test.ts', keeps: 'docs/cloud/limits.md (bun scripts/limits/catalogue.ts)' },
+  { path: 'apps/platform-api/src/modules/settings-api/__tests__/every-setting.test.ts', keeps: 'every setting of an organisation can be kept in code, or says why only a person sets it (apps/platform-api/src/modules/settings-api/kinds/words.ts, docs/cloud/settings-api.md)' },
   { path: 'apps/platform-api/test/limits-policy.test.ts', keeps: 'each route keeps the bound of its kind, or says why not (apps/platform-api/test/limits-exemptions.ts)' },
   { path: 'infra/tests/pentest/__tests__/pentest-docs.test.ts', keeps: 'docs/security/pentest-scope.md names every route without a session' },
   { path: 'packages/platform-client/test/bidi-names.test.ts', keeps: 'no route takes a hidden sign that turns text around in a name' },

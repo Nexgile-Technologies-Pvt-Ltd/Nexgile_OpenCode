@@ -160,6 +160,7 @@ export const NOT: readonly NotByCode[] = [
 export const ELSEWHERE: readonly { name: string; scope: string; routes: readonly RouteId[] }[] = [
   { name: 'Taking the audit log out', scope: 'audit:read', routes: ['audit.export'] },
   { name: 'The organisation’s own machines', scope: 'machines:write', routes: ['machines.keys.create', 'machines.keys.withdraw', 'machines.update', 'machines.remove', 'machines.people.add', 'machines.people.remove', 'machines.empty'] },
+  { name: 'For which repositories the platform keeps an index of the code', scope: 'code_index:write', routes: ['codeIndex.update', 'codeIndex.build', 'codeIndex.remove'] },
   { name: 'Changing many people at once', scope: 'members:write', routes: ['orgs.people.change'] },
   { name: 'A library that a script fills, and its files', scope: 'knowledge:write', routes: ['specs.knowledge.org.sources.create', 'specs.knowledge.sources.seen', 'specs.knowledge.sources.sync', 'specs.knowledge.sources.retry', 'specs.knowledge.sources.deleteFile'] },
 ]

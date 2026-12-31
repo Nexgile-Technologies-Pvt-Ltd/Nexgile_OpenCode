@@ -40,6 +40,12 @@ const missing = () => new ApiError('not_found')
 const there = (kind: SettingsKind, id: string) => new ApiError('conflict', `There is one already (${kind}).`, { details: { reason: 'exists', kind, id } })
 const cannot = (kind: SettingsKind, what: Doing) => new ApiError('method_not_allowed', `A setting of the kind ${kind} cannot be ${what === 'create' ? 'made' : what === 'change' ? 'changed' : 'deleted'} through the API.`, { details: { reason: 'not_possible', kind, may: settingsKind(kind).may } })
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export function canBeId(kind: SettingsKind, id: string): boolean {
+  const { one, named } = settingsKind(kind)
+  return one ? id === SETTINGS_ONE : named === true || UUID.test(id)
+}
+
 /** Everything that was tried goes with the transaction. */
 class TakenBack extends Error {}
 
@@ -262,7 +268,7 @@ export class Settings {
 
   /** What the pages say about code: the marks of what the caller sees, with the names that people know. */
   async managed(ctx: RequestContext, { page, kind: only }: { page?: string | undefined; kind?: SettingsKind | undefined }): Promise<ManagedSetting[]> {
-    const kinds = SETTINGS_KIND_NAMES.filter((k) => (page === undefined || settingsKind(k).page === page) && (only === undefined || k === only) && this.isOn(k, ctx))
+    const kinds = SETTINGS_KIND_NAMES.filter((k) => (page === undefined || settingsKind(k).page === page) && (only === undefined || k === only))
     const marks = await this.withMarks(ctx, undefined, (tx) => readMarks(tx, kinds))
     const out: ManagedSetting[] = []
     for (const kind of kinds) {
@@ -296,7 +302,7 @@ export class Settings {
       await this.withMarks(ctx, undefined, (tx) => this.writes(kind, ctx, tx))
       return true
     } catch (err) {
-      if (err instanceof ApiError && (err.code === 'forbidden' || err.code === 'feature_disabled')) return false
+      if (err instanceof ApiError && err.code === 'forbidden') return false
       throw err
     }
   }
@@ -371,6 +377,7 @@ export class Settings {
     let was: Found<Json> | null = null
     const id = one.id ?? (info.one ? SETTINGS_ONE : null)
     if (id) {
+      if (!canBeId(kind, id)) throw missing()
       was = await this.find(kind, c, id)
       if (!was) throw missing()
     } else if (one.gone) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.id', message: 'is needed to say what would be deleted' }] })
@@ -421,11 +428,6 @@ export class Settings {
     if (changed.size === 0) return
     await may()
     await tries(() => this.drivers[kind].change!(writes, was!, value, changed))
-    if (isTried) {
-      // what the platform made of it, such as a host in small letters
-      const now = await this.again(kind, writes, was!.id)
-      answer.differences = [...changed].map((field) => difference(info.writeOnly, field, was!.value[field], now.value[field]))
-    }
   }
   /** A name is enough to find it; whether the rest is right is said afterwards. */
   private async twinFor(kind: SettingsKind, c: Calls, given: Json): Promise<string | null> {
