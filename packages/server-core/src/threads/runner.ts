@@ -661,6 +661,8 @@ export class ThreadRunner {
   /** THR-11: turns being started (where each starts is kept before its message goes), for `settled()`. */
   private readonly turnsStarting = new Set<Promise<void>>()
   private readonly startingByThread = new Map<string, Promise<void>>()
+  /** The person's words that wait for the turn being started to have its message, by thread: the last ones. */
+  private readonly wordsBehind = new Map<string, Promise<void>>()
   /** RUN-19: reports that are passed on once the app has opened the thread's merge request, for `settled()`. */
   private readonly telling = new Set<Promise<void>>()
   /** THR-21: the working thread sessions of projects that keep the computer awake. */
@@ -1519,6 +1521,7 @@ export class ThreadRunner {
     await this.personSends.get(threadId)?.catch(() => undefined)
     await this.startingByThread.get(threadId)?.catch(() => undefined)
     await this.handing.get(threadId)?.catch(() => undefined)
+    await this.wordsBehind.get(threadId)?.catch(() => undefined)
   }
 
   /** Runs a thread that does not work with these words, its chat followed. False: they wait. */
@@ -2997,11 +3000,22 @@ export class ThreadRunner {
       })
     }
     if (working) {
-      // Written while the turn being started still waits for its worktree: after its message,
-      // never before it into a folder still being set up.
-      const starting = this.handing.get(threadId)
-      if (starting) void starting.then(() => { void send().catch(fail) }, keep)
-      else void send().catch(fail)
+      // Written while a turn is being started: after its message, never before it. Its worktree may still be
+      // set up (`handing`), and before that where it starts is kept with Git, which takes a moment: words that
+      // overtook it there began a turn of their own, and the turn after them reported over their answer.
+      const starting = this.startingByThread.get(threadId)?.then(() => {
+        const handing = this.handing.get(threadId)
+        if (handing) return handing
+        // That turn could not start. A thread that would try again later goes on with the words now, as with any
+        // written while it waits for that; for one that stopped there they wait for its next turn.
+        if (this.clearRetry(config.id, threadId)) this.patch(project, threadId, th => { th.retry = undefined })
+        else if (!this.threadOf(project, threadId).running) throw new Error('The turn before these words did not start.')
+      }) ?? this.handing.get(threadId)
+      if (starting) {
+        const behind = starting.then(() => { void send().catch(fail) }, keep)
+        this.wordsBehind.set(threadId, behind)
+        void behind.catch(() => undefined).finally(() => { if (this.wordsBehind.get(threadId) === behind) this.wordsBehind.delete(threadId) })
+      } else void send().catch(fail)
       return 'steered'
     }
     this.handOver(threadId, ready, send, fail, keep)
