@@ -26,7 +26,7 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { editorSpec, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, specsPaths, testBefore as test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'

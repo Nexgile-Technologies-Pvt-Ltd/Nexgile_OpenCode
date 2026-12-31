@@ -82,7 +82,7 @@ import { holds } from '../support/waits.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { inItemMenu, unfoldChats } from './support/item-screen.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createSpec, expect, specsPaths, test, testBefore, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectOpenTab } from './support/project-tabs.ts'
 import { leaveAgent, openPanel, showTab } from './support/side-panel.ts'
 
@@ -443,7 +443,7 @@ test.describe('Ask the agent with runner containers', () => {
     console.log(`[sag-09] real model ${realModel.provider} ${realModel.upstreamModel}: ${stored.status} in ${Date.now() - startedAt} ms, ${stored.text.length} characters, ${stored.citations.length} citations (${stored.citations.map(c => c.kind).join(', ') || 'none'}), ${stored.proposals.length} proposals, tools ${stored.toolsUnreachable ? 'not reachable' : 'reachable'}, cost ${stored.costUsd ?? '?'} USD; ${answers.length} model requests (${answers.filter(a => a.status !== 200).length} not 200), ${realModel.proxy.toolCalls().length} tool calls (${[...new Set(realModel.proxy.toolCalls().map(c => c.name))].join(', ') || 'none'})`)
   })
 
-  test("KB-1: asked what the checkout screen shows, the chat calls view_knowledge_image and the tool's answer reaches the model", async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  testBefore("KB-1: asked what the checkout screen shows, the chat calls view_knowledge_image and the tool's answer reaches the model", async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
     test.setTimeout(480_000)
     let fileId = ''
     const bodies: unknown[] = []
@@ -613,7 +613,7 @@ const card = (page: Page) => chat(page).locator('[data-chat-questions]')
 test.describe('GRN-2: the Questions card with runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 
-  test('the agent asks two choices and a free-text question and its turn ends; Ana answers by keyboard once, the next turn reads her answers, the card turns read-only, and a second tab is told', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  testBefore('the agent asks two choices and a free-text question and its turn ends; Ana answers by keyboard once, the next turn reads her answers, the card turns read-only, and a second tab is told', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
     test.setTimeout(480_000)
     let toolName: string | undefined
     let appAsks: string | undefined
@@ -746,7 +746,7 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     console.log(`[grn-2] scripted: tool ${toolName}, ${afterTool} model request(s) after the call's result, follow-up ${followUp.length} characters`)
   })
 
-  test('AGT-2: the agent suggests in three documents, comments and proposes a design and a delete; the answer lists what it changed, and nothing changes until the person accepts, creates or confirms', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  testBefore('AGT-2: the agent suggests in three documents, comments and proposes a design and a delete; the answer lists what it changed, and nothing changes until the person accepts, creates or confirms', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
     test.setTimeout(600_000)
     const docs: Array<{ id: string; slug: string }> = []
     let itemKey = ''
@@ -850,7 +850,7 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     expect(await items()).not.toContain(itemKey)
   })
 
-  test('GRN-1.2: the agent proposes two feature documents and a spec; Create makes each with its title only and the sections as suggestions, a double click makes one, the link opens the feature page, a name taken meanwhile is said, and a second tab makes nothing twice', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  testBefore('GRN-1.2: the agent proposes two feature documents and a spec; Create makes each with its title only and the sections as suggestions, a double click makes one, the link opens the feature page, a name taken meanwhile is said, and a second tab makes nothing twice', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
     test.setTimeout(600_000)
     const model = await scriptedModel(body => {
       if (!JSON.stringify(body?.messages ?? []).includes(FEATURE_QUESTION)) return undefined
