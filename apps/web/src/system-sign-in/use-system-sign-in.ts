@@ -37,7 +37,7 @@ export interface SignInDeps {
   /** Null in a browser that has none. */
   channel(name: string): Channel | null
 }
-const inBrowser: SignInDeps = {
+export const inBrowser: SignInDeps = {
   openPopup: () => browserSignInPopup(SYSTEM_SIGN_IN_WINDOW),
   channel(name) {
     try {

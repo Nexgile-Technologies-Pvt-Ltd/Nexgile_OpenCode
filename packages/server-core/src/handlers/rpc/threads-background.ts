@@ -30,7 +30,7 @@ import { projectThreadsPaths, readThreadsIndex, type ThreadsIndex } from '@nexgi
 import { waitsForBudget } from '@nexgile/shared/threads/state'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { expandPath } from '@nexgile/shared/utils'
-import { getThreadsService, githubTriggerTasks, threadsServiceStarted } from '../../threads/service'
+import { getThreadsService, githubTriggerTasks, threadsServiceStarted, type ThreadsService } from '../../threads/service'
 
 export { localTimeZone, runScheduleTool } from '../../threads/schedule-tool'
 
@@ -117,6 +117,9 @@ export function budgetsChanged(): void {
   service.runner.budgetsChanged()
   service.coordinatorIfStarted?.budgetsChanged()
 }
+
+/** CTL-7: a chat that waited for a sign-in goes on with these words. False: it is no thread, and goes on by itself. */
+export const takeNotice = (...notice: Parameters<ThreadsService['takeNotice']>): boolean => getThreadsService().takeNotice(...notice)
 
 /** Threads whose turn runs (their record says `running`, and they do not wait for money) and coordinator turns that run, in every project. */
 export function threadsActivity(projects: BackgroundProject[] = threadsProjects()): { threadsWorking: number; coordinatorTurns: number } {

@@ -7,7 +7,7 @@
  */
 
 import type { Workspace, WorkspaceInfo, ActiveSessionInfo } from '@nexgile/core/types'
-import type { StoredAttachment, AnnotationV1, HookConfirmState, PermissionArgument, PermissionFileChange, SkillProposalCard } from '@nexgile/core/types'
+import type { StoredAttachment, AnnotationV1, HookConfirmState, PermissionArgument, PermissionFileChange, SkillProposalCard, SourceSignInCard } from '@nexgile/core/types'
 import type { SkillProposalReview } from '@nexgile/shared/skills/proposals/types'
 import type { PermissionMode } from '@nexgile/shared/agent/mode-types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
@@ -32,6 +32,7 @@ import type {
 } from '@nexgile/shared/protocol'
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
+import type { OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import type { EventSink } from '../transport'
 import type { WentOn } from '../sessions/session-manager/budget-end'
@@ -208,6 +209,12 @@ export interface ISessionManager {
   /** Whose name stands on commits and pull requests, where an organisation chose it (PRQ-6). */
   readonly personGitHost?: PersonGitHost | null
   setPersonGitHost?(host: PersonGitHost | null): void
+  /** The sources that each person signs in to with their own account, where an organisation has it (CTL-7). */
+  setOwnSignInsHost?(host: OwnSignInsHost | null): void
+  /** Takes up the work of a chat that waited for a sign-in in place of the chat itself, as a project does for its threads; false: not one of theirs. */
+  onNotice?(taker: (workspaceId: string, sessionId: string, text: string, options: Pick<SendMessageOptions, 'hidden' | 'actsFor'>) => boolean): () => void
+  /** The card of a sign-in that is missing, by the person whom it is for. */
+  answerSourceSignIn?(sessionId: string, messageId: string, answer: 'signed_in' | 'without', by: string | undefined): Promise<SourceSignInCard>
   /** Whether this chat may have the specs: MCP servers are on, and its project's tools do not leave them out. */
   mayHaveCoworkSpecs?(sessionId: string): boolean
   /** Announce a session to the workspace's clients (`session_created`), except `exclude` (a client id). */
@@ -430,6 +437,7 @@ export interface ISessionManager {
   runEditorCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(
     sessionId: string,
     request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }>,
+    by?: string,
   ): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
   /** Per-prompt checkpoints (KR-107/108), in transcript order. */
   listSessionCheckpoints(sessionId: string): Promise<import('@nexgile/shared/protocol').SessionCheckpoint[]>

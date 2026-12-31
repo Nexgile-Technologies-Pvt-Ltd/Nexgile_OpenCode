@@ -144,6 +144,7 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   slash: 'shared',
   sourceControl: 'shared',
   sourceInfo: 'shared',
+  sourceSignInCard: 'shared',
   sourcesList: 'shared',
   // Second-level groups are owned per group: see SPECS_GROUPS.
   specs: 'shared',

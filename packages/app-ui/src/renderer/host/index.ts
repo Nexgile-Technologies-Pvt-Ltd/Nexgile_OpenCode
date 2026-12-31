@@ -13,12 +13,12 @@
  */
 import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostPreviews, HostPullRequestReviewProps, HostTaskStarts, HostThreadMachines, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostPreviews, HostPullRequestReviewProps, HostSourceSignIns, HostTaskStarts, HostThreadMachines, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import type { HostDictation } from '../dictation/source'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostPreviews, HostPreviewsProps, HostPullRequestReviewProps, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostPreviews, HostPreviewsProps, HostPullRequestReviewProps, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -197,6 +197,11 @@ const neverOffered = () => false
 export function usePreviewsOffered(): boolean {
   const useIsOffered = previewsOfHost()?.useIsOffered ?? neverOffered
   return useIsOffered()
+}
+
+/** CTL-7: what draws a person's own sign-in at a source; undefined on desktop. The host is set once, before the app mounts. */
+export function sourceSignInsOfHost(): HostSourceSignIns | undefined {
+  return peekAppHost()?.sourceSignIns
 }
 
 /** The organisation a skill page publishes to on this host (SAG-03); undefined on desktop. */

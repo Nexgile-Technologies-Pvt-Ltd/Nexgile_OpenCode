@@ -147,7 +147,7 @@ import { OutsideThreadEvents, type OutsideThreadChanged } from './outside-events
 import { projectOfFolder, realFolder } from './checkout-project'
 import { RESUMABLE_STOPS, stoppedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
 import type { Message, MessageAuthor } from '@nexgile/core'
-import type { CheckpointRestoreOutcome, CheckpointRestorePreview } from '@nexgile/shared/protocol'
+import type { CheckpointRestoreOutcome, CheckpointRestorePreview, SendMessageOptions } from '@nexgile/shared/protocol'
 import { createProjectWithContext } from '@nexgile/shared/projects'
 import {
   chatTranscript,
@@ -1115,6 +1115,15 @@ export class ThreadsService {
       if (thread) return { slug: config.slug, thread }
     }
     return undefined
+  }
+
+  /** CTL-7: a chat that waited for a sign-in goes on with these words. A thread's does as every thread that is woken. False: it is none. */
+  takeNotice(workspaceId: string, sessionId: string, text: string, options: Pick<SendMessageOptions, 'hidden' | 'actsFor'>): boolean {
+    const chat = this.threadOfSession(workspaceId, sessionId)
+    if (!chat) return false
+    // Nothing waits in one that somebody resolved meanwhile
+    if (!chat.thread.resolvedAt) this.runner.wakeWithNote(workspaceId, chat.slug, chat.thread.id, text, options)
+    return true
   }
 
   /**

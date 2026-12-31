@@ -24,6 +24,7 @@ import { countOpenTurn } from './turn-usage-count'
 import { sealTurnCheckpoint } from './checkpoints'
 import { endTurnGit } from './person-git'
 import { turnOfTaskEnded } from './task-limits'
+import { beginTurnSignIns, endTurnSignIns, waitsForSignIn } from './own-sign-ins'
 
 /**
  * Centralized setter for session processing state.
@@ -39,6 +40,7 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
     startTurnLimit.call(this, managed)
     managed.turnInFlight = { startedAt: Date.now(), pid: process.pid }
     endBudgetWait(this, managed)
+    beginTurnSignIns.call(this, managed)
     this.persistSession(managed)
   } else if (was && !processing) {
     clearTurnLimit(managed)
@@ -51,6 +53,7 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
     this.persistSession(managed)
     endTurnGit.call(this, managed)
     turnOfTaskEnded.call(this, managed)
+    endTurnSignIns.call(this, managed)
   }
 }
 
@@ -506,6 +509,7 @@ export async function onProcessingStopped(
       managed.turnLimitNotice = undefined
       const budgetEnd = managed.turnBudgetEnd
       managed.turnBudgetEnd = undefined
+      const waitsFor = waitsForSignIn(managed)
       const turnFinalMessageId = didReceiveNewFinalMessage ? currentFinalMessageId : undefined
       this.emitSessionComplete({
         sessionId,
@@ -518,6 +522,7 @@ export async function onProcessingStopped(
           : undefined),
         ...(reason === 'error' ? { errorText: lastErrorText(managed.messages), errorCode: lastError(managed.messages)?.errorCode } : reason !== 'complete' && limitNotice ? { errorText: limitNotice } : {}),
         ...(reason !== 'complete' && budgetEnd ? { budgetEnd, ...(managed.budgetWait ? { goesOn: true } : {}) } : {}),
+        ...(waitsFor && !managed.signInNotice ? { waitsFor } : {}),
         backgroundWorkRunning: this.countRunningBackgroundWork(managed),
         fromUser: managed.turnFromUser !== false,
         tokenUsage: managed.tokenUsage,

@@ -50,6 +50,8 @@ export interface SharedAppHostExtras {
   threadMachines?: AppHost['threadMachines']
   /** SHW-2: sharing its apps */
   previews?: AppHost['previews']
+  /** CTL-7: signing in to its sources with an account of one's own (`cloud/source-sign-ins/host-source-sign-ins.tsx`). */
+  sourceSignIns?: AppHost['sourceSignIns']
 }
 
 export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extras: SharedAppHostExtras = {}): AppHost {
@@ -74,6 +76,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     ...(extras.dictation ? { dictation: extras.dictation } : {}),
     ...(extras.threadMachines ? { threadMachines: extras.threadMachines } : {}),
     ...(extras.previews ? { previews: extras.previews } : {}),
+    ...(extras.sourceSignIns ? { sourceSignIns: extras.sourceSignIns } : {}),
     // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)
     ...(endpointHosts.length > 0 ? { devEndpointHosts: endpointHosts } : {}),
   }

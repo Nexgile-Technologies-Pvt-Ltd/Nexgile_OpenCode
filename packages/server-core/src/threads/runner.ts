@@ -517,7 +517,7 @@ function requeueUnstarted(thread: ThreadRecord): void {
  * looks. Only a later turn of a thread that already reported Finished (it answered the person's
  * question in its pane, say) keeps Finished, with its last message, as before.
  */
-export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick<ThreadRecord, 'lastReport'>>, evt: Pick<SessionCompletionEvent, 'reason' | 'finalText' | 'refused' | 'errorText'>, stoppedByPerson: boolean): ThreadReport {
+export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick<ThreadRecord, 'lastReport'>>, evt: Pick<SessionCompletionEvent, 'reason' | 'finalText' | 'refused' | 'errorText' | 'waitsFor'>, stoppedByPerson: boolean): ThreadReport {
   const text = evt.finalText?.trim() ?? ''
   const base = { asked: cutText(thread.task, 300), assumed: [], couldNotReach: [], doneWhen: [] }
   // stopped by the app at the time limit of one turn: that is no person's Stop
@@ -532,6 +532,8 @@ export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick
       : cutText(['Its turn failed before it reported.', evt.errorText].filter(Boolean).join(' '), SUMMARY_MAX)
     return { ...base, outcome: 'failed', summary: failed, did: text ? cutText(text, SUMMARY_MAX) : '' }
   }
+  // It said why it stopped, and goes on by itself
+  if (evt.waitsFor) return { ...base, outcome: 'blocked', summary: text ? cutText(text, SUMMARY_MAX) : evt.waitsFor, did: '', waitsOn: evt.waitsFor }
   if (thread.lastReport?.report.outcome === 'finished') {
     return { ...base, outcome: 'finished', summary: text ? cutText(text, SUMMARY_MAX) : 'Finished without a summary.', did: '' }
   }
@@ -1420,7 +1422,7 @@ export class ThreadRunner {
    * turn starts is kept before the message goes; `turnStarted(threadId)` resolves once it is and
    * the message is handed over.
    */
-  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string, options?: Pick<SendMessageOptions, 'sender' | 'author' | 'outside' | 'turnNote' | 'actsFor'>): boolean {
+  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string, options?: Pick<SendMessageOptions, 'sender' | 'author' | 'outside' | 'turnNote' | 'actsFor' | 'hidden'>): boolean {
     const sessionId = thread.sessionId!
     if (this.holdForBudget(workspaceId, project, thread, message)) return false
     // THR-24: while the project is paused the message waits; Resume runs the thread with it.
@@ -3644,7 +3646,7 @@ export class ThreadRunner {
    * end of its task, and in a paused project they wait for Resume. A resolved thread takes none.
    * `sender`: a script's text is the app's to hand on, never a bubble of the person's.
    */
-  wakeWithNote(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, from?: Pick<SendMessageOptions, 'sender' | 'actsFor'>): 'sent' | 'added' | 'held' | 'woken' {
+  wakeWithNote(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, from?: Pick<SendMessageOptions, 'sender' | 'actsFor' | 'hidden'>): 'sent' | 'added' | 'held' | 'woken' {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
     if (thread.resolvedAt) throw new Error('The thread is resolved')
@@ -4163,7 +4165,7 @@ export class ThreadRunner {
     return readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId) ?? thread
   }
 
-  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused' | 'errorText' | 'errorCode' | 'budgetEnd'>): void {
+  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused' | 'errorText' | 'errorCode' | 'budgetEnd' | 'waitsFor'>): void {
     const live = this.bySession.get(evt.sessionId)
     if (!live || this.compacting.has(evt.sessionId)) return
     if (live.subtaskChecks) {
@@ -4236,7 +4238,7 @@ export class ThreadRunner {
     const budgetSpent = !!spent.budget && budgetReached(spent.budget)
     const wasAsked = live.askedToGoOn
     live.askedToGoOn = undefined
-    if (evt.reason === 'complete' && !evt.finalText?.trim() && !live.report && !stoppedByPerson && !wasAsked && !budgetSpent && !thread.resolvedAt && !this.isPaused(project)) {
+    if (evt.reason === 'complete' && !evt.finalText?.trim() && !evt.waitsFor && !live.report && !stoppedByPerson && !wasAsked && !budgetSpent && !thread.resolvedAt && !this.isPaused(project)) {
       live.askedToGoOn = true
       this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} ended its turn without a word, and is asked to go on`)
       void this.sendToThread(project.workspaceRootPath, project.config.slug, thread.id, evt.sessionId, GO_ON_MESSAGE, FROM_THE_APP).catch((error: unknown) => {

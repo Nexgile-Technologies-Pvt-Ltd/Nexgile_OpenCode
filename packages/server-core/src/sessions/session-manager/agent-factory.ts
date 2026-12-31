@@ -91,6 +91,7 @@ import { resizeImageForAPI } from '@nexgile/server-core/services'
 import { _platform, sessionLog, buildBackendHostRuntimeContext } from './runtime'
 import { AGENT_FLAGS, DEFAULT_TOKEN_USAGE } from './constants'
 import { buildServersFromSources, sessionProjectRoot, sourcesForSession } from './source-servers'
+import { refuseWithoutSignIn, sourceTurnOf } from './own-sign-ins'
 import { type AgentInstance, type ManagedSession, isAttendedSession, resolveSupportsBranching } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 import { sourcesOnForSession, isSourceOnForSession, skillCheckForSession, skillRefusalForSession } from './project-tools'
@@ -187,7 +188,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     const enabledSources = sourcesForSession(managed, allSources.filter(s => enabledSlugs.includes(s.config.slug))).filter(isSourceUsable)
 
     // Build server configs for enabled sources
-    const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager)
+    const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager, undefined, sourceTurnOf.call(this, managed))
 
     // Create centralized MCP client pool (all backends use it)
     managed.mcpPool = new McpClientPool({
@@ -1850,7 +1851,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         if (!cb) {
           return { ok: false, reason: 'Agent has no activation callback wired' }
         }
-        const ok = await cb(sourceSlug)
+        const ok = await cb(sourceSlug).catch((error: unknown) => error instanceof Error ? error : new Error(String(error)))
+        if (ok instanceof Error) return { ok: false, reason: ok.message }
         if (!ok) {
           return {
             ok: false,
@@ -1935,7 +1937,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       const allEnabledSources = sourcesForSession(managed, getSourcesBySlugs(workspaceRootPath, managed.enabledSourceSlugs || []))
       // Pass session path so large API responses can be saved to session folder
       const sessionPath = getSessionStoragePath(workspaceRootPath, managed.id)
-      const { mcpServers, apiServers, errors } = await buildServersFromSources(allEnabledSources, sessionPath, managed.tokenRefreshManager, managed.agent?.getSummarizeCallback())
+      const { mcpServers, apiServers, errors } = await buildServersFromSources(allEnabledSources, sessionPath, managed.tokenRefreshManager, managed.agent?.getSummarizeCallback(), sourceTurnOf.call(this, managed))
 
       if (errors.length > 0) {
         sessionLog.warn(`Source build errors during auto-enable:`, errors)
@@ -1944,6 +1946,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // Check if our target source was built successfully
       const sourceBuilt = sourceIsOn(source, { mcpServers, apiServers })
       if (!sourceBuilt) {
+        // The person has to sign in first (CTL-7): it stays on, and is there once they did
+        await refuseWithoutSignIn.call(this, managed, source)
         sessionLog.warn(`Source ${sourceSlug} failed to build`)
         // Only remove if WE added it (not if it was already there)
         if (!wasAlreadyEnabled) {

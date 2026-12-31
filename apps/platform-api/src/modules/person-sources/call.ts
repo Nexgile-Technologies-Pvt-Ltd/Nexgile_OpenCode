@@ -17,6 +17,7 @@
 import type { Context, Hono } from 'hono'
 import { ROUTES, addressBelow } from '@nexgile/platform-client'
 import {
+  PERSON_SOURCE_ANSWER_HEADER,
   PERSON_SOURCE_ANSWER_SECONDS,
   PERSON_SOURCE_BODY_BYTES,
   PERSON_SOURCE_CALL_PATH,
@@ -215,7 +216,7 @@ function sessionAt(given: string, signIn: string): string | null {
   const [of, ...rest] = given.split('~')
   return of === signIn && rest.length > 0 ? rest.join('~') : null
 }
-const sessionOver = () => Response.json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Session not found' } }, { status: 404, headers: { 'Cache-Control': 'no-store' } })
+const sessionOver = () => Response.json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Session not found' } }, { status: 404, headers: { [PERSON_SOURCE_ANSWER_HEADER]: '1', 'Cache-Control': 'no-store' } })
 
 async function answered(deps: AppDeps, c: Context<AppEnv>, told: { outcome: string; ids: Record<string, string | number> }): Promise<Response> {
   const sources = deps.personSources
@@ -286,7 +287,7 @@ async function answered(deps: AppDeps, c: Context<AppEnv>, told: { outcome: stri
   told.ids.status = res.status
 
   const words = hiddenWords(access.secret)
-  const back = new Headers({ 'Cache-Control': 'no-store' })
+  const back = new Headers({ [PERSON_SOURCE_ANSWER_HEADER]: '1', 'Cache-Control': 'no-store' })
   for (const [name, value] of res.headers) {
     if (NOT_BACK.has(name) || name.startsWith('x-nexgile-') || name === 'cache-control') continue
     if (name === SESSION) back.set(name, `${access.signIn}~${value}`)

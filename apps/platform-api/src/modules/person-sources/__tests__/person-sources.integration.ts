@@ -73,6 +73,9 @@ describe('a call goes out as the person whom it serves', () => {
     expect(text).not.toContain('made-up-access')
     const cookie = await ask(ws.session, { source: id, for: person(P.admin), path: '/me' })
     expect(cookie.headers.get('set-cookie')).toBeNull()
+    // a workspace tells the source's own answer, and one of the platform, from any other's
+    const refused = await ask(ws.session, { source: id, for: person(P.owner), path: '/me' })
+    expect([cookie, refused].map((answer) => [answer.headers.get('x-nexgile-answer'), noOf(answer)])).toEqual([['1', null], [null, 'sign_in_needed']])
   })
 
   test('a redirect goes back as it is, and nothing leaves the address of the source', async () => {
@@ -572,6 +575,10 @@ describe('1,000 entries', () => {
     const found = ok(await call('GET', `/person-sources?q=${encodeURIComponent('<b>שלום')}`))
     expect([found.total, found.items[0].id, found.items[0].name]).toEqual([1, id, NAME])
     expect(ok(await call('GET', '/person-sources?q=100%25')).total).toBe(0)
+    // the link of a chat leads to the one source it speaks of, for the people of that organisation
+    const only = async (who: typeof P.admin, query: string) => ok(await me(who, 'GET', query)).items.map((s: { id: string }) => s.id)
+    expect([await only(P.admin, `?source=${id}`), await only(P.admin, `?source=${id}&q=Service`), await only(P.outsider, `?source=${id}`)]).toEqual([[id], [], []])
+    expect((await me(P.admin, 'GET', '?source=tickets')).status).toBe(400)
     const other = await shared()
     const refused = await (async () => { await report(other.session, MCP({ address: `${deskUrl}/tickets/mcp?one=more` })); return call('PUT', at(other, 'tickets'), { mode: 'own', version: null }, P.owner) })()
     expect([refused.status, refused.body.error.details]).toEqual([409, { reason: 'too_many', max: 1000 }])

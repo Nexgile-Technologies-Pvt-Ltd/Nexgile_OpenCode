@@ -14,7 +14,8 @@ import { SourceMenu } from './SourceMenu'
 import { SendResourceToWorkspaceDialog } from './SendResourceToWorkspaceDialog'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { EditPopover, getEditConfig, type EditContextKey } from '@/components/ui/EditPopover'
-import type { LoadedSource, SourceConnectionStatus, SourceFilter } from '../../../shared/types'
+import type { LoadedSource, SourceFilter } from '../../../shared/types'
+import type { ShownSourceStatus } from '@/components/ui/source-connection-status'
 import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
 import { useMcpServerAllowed } from '@/hooks/useManagedSettings'
 import { useAtomValue } from 'jotai'
@@ -30,12 +31,13 @@ const SOURCE_TYPE_LABEL_KEYS: Record<string, string> = {
 }
 
 /** A state other than connected replaces the description on the second line, in its status color */
-const SOURCE_STATUS_CONFIG: Record<SourceConnectionStatus, { labelKey: string; textClass: string } | null> = {
+const SOURCE_STATUS_CONFIG: Record<ShownSourceStatus, { labelKey: string; textClass: string } | null> = {
   connected: null,
   needs_auth: { labelKey: 'sourcesList.statusAuthRequired', textClass: 'text-info' },
   failed: { labelKey: 'sourcesList.statusDisconnected', textClass: 'text-destructive' },
   untested: { labelKey: 'sourcesList.statusNotTested', textClass: 'text-tertiary' },
   local_disabled: { labelKey: 'sourcesList.statusDisabled', textClass: 'text-tertiary' },
+  own_sign_in: { labelKey: 'sourcesList.statusOwnSignIn', textClass: 'text-tertiary' },
 }
 
 const SOURCE_TYPE_FILTER_LABEL_KEYS: Record<string, string> = {

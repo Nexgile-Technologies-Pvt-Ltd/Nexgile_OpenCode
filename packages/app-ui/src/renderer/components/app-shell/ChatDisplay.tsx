@@ -102,6 +102,7 @@ import { isMarkdownReviewPath } from "@/lib/markdown-review"
 import { GitAccountCard } from "./chat-display/GitAccountCard"
 import { HookConfirmCard } from "./chat-display/HookConfirmCard"
 import { SkillProposalCard } from "./chat-display/SkillProposalCard"
+import { SourceSignInCard } from "./chat-display/SourceSignInCard"
 import { BudgetEndCard } from "./chat-display/BudgetEndCard"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
 import { useResponseReactions, useToggleSessionReaction } from "@/components/reactions/use-session-reactions"
@@ -1926,6 +1927,21 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           isAnyMatch={isAnyMatch}
                         >
                           <GitAccountCard card={turn.message.gitAccount} />
+                        </TurnFrame>
+                      )
+                    }
+
+                    // A sign-in at a source that the chat waits for (CTL-7)
+                    if (turn.type === 'system' && turn.message.sourceSignIn) {
+                      return (
+                        <TurnFrame
+                          key={turnKey}
+                          turnKey={turnKey}
+                          registerRef={registerTurnRef}
+                          isCurrentMatch={isCurrentMatch}
+                          isAnyMatch={isAnyMatch}
+                        >
+                          <SourceSignInCard messageId={turn.message.id} card={turn.message.sourceSignIn} sessionId={session?.id} />
                         </TurnFrame>
                       )
                     }

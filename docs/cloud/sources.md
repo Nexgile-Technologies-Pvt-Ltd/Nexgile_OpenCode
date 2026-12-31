@@ -4,7 +4,8 @@ A source connects a workspace to something outside it: an MCP server, an API suc
 the cloud, a workspace's sources live on its runner, and so does each source's sign-in: **a sign-in belongs to the
 workspace, and every member's chats in that workspace use it.** This page says who can do what, how signing in to a
 source works from the browser, what each ending of a sign-in means, and what the platform's operators set up. The
-technical detail is in WEB-16 (#442); the runner's side is in
+technical detail is in WEB-16 (#442); an Owner or Admin can choose for a source that [each person signs in with their own
+account](personal-sign-ins.md) instead, and then there is no sign-in of the workspace; the runner's side is in
 [`apps/cloud-runner/README.md`](../../apps/cloud-runner/README.md#source-sign-ins-web-16).
 
 ## Who can do what

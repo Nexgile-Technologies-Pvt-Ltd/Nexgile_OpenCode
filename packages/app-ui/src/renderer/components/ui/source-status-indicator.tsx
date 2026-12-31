@@ -17,11 +17,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@nexgile/ui'
-import type { SourceConnectionStatus } from '../../../shared/types'
+import type { ShownSourceStatus } from './source-connection-status'
 
 export interface SourceStatusIndicatorProps {
   /** Connection status */
-  status?: SourceConnectionStatus
+  status?: ShownSourceStatus
   /** Error message (shown in tooltip if status is 'failed') */
   errorMessage?: string
   /** Size variant */
@@ -31,7 +31,7 @@ export interface SourceStatusIndicatorProps {
 }
 
 // Status configurations
-const STATUS_CONFIG: Record<SourceConnectionStatus, {
+const STATUS_CONFIG: Record<ShownSourceStatus, {
   color: string
   pulseColor: string
   label: string
@@ -66,6 +66,12 @@ const STATUS_CONFIG: Record<SourceConnectionStatus, {
     pulseColor: 'bg-foreground/20',
     label: 'Disabled',
     description: 'Local MCP servers are disabled in Settings',
+  },
+  own_sign_in: {
+    color: 'bg-foreground/40',
+    pulseColor: 'bg-foreground/30',
+    label: 'Own Sign-in',
+    description: 'Each person signs in with their own account',
   },
 }
 
