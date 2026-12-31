@@ -5,7 +5,7 @@ import { teamsOf } from '../one-agent/index.ts'
 import type { AgentPackage, PackageTest } from '../schema/index.ts'
 import { COMPARE_DEFAULTS } from '../compare/index.ts'
 import { decide } from './decide.ts'
-import { casesOf, testSetDigest, toolDigests } from './digests.ts'
+import { casesOf, numbersOutside, testSetDigest, toolDigests } from './digests.ts'
 import { judgedBefore } from './judges.ts'
 import { COMPARED_KEPT, type GateException, type GateRules, type LevelsPart, LONGEST_MESSAGE, mainPart, type OneAgentPart, REPORT_FORMAT, type ReportAlike, type ReportCase, type ReportJudged, type ReportPart, type ReportRun, ReportSchema, START_RULES, type TestReportFile, WITHOUT_EXCEPTION } from './report.ts'
 
@@ -70,9 +70,7 @@ export async function makeReport({ package: pkg, digest, locked = [], parts, one
   const set = casesOf(pkg, locked)
   const twice = locked.find(({ id }) => Object.hasOwn(pkg.tests, id))
   if (twice) throw new RangeError(`The case "${twice.id}" is in the package and locked too.`)
-  // the numbers of the locked cases follow from their names, so they are the same in both versions and in the next report
-  const names = new Map(set.map(({ test, locked: isLocked }) => [test.id, isLocked ? '' : test.id]))
-  ;[...names].filter(([, name]) => name === '').map(([id]) => id).sort().forEach((id, index) => names.set(id, `#${index + 1}`))
+  const names = new Map([...Object.values(pkg.tests).map(({ id }) => [id, id] as const), ...numbersOutside(locked.map(({ id }) => id))])
 
   const runsOf = (results: readonly TestedRun[]): Map<string, TestedRun[]> => {
     const byTest = Map.groupBy(results, ({ test }) => test)
