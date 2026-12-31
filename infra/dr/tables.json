@@ -1124,6 +1124,24 @@
   "rule_samples": {
     "optional": true
   },
+  "rule_wishes": {
+    "optional": true
+  },
+  "rule_reason_rules": {
+    "optional": true
+  },
+  "rule_reason_repositories": {
+    "optional": true
+  },
+  "rule_reason_pairs": {
+    "optional": true
+  },
+  "rule_reason_jobs": {
+    "optional": true
+  },
+  "rule_reason_checks": {
+    "optional": true
+  },
   "old_system_publications": {
     "optional": true
   },

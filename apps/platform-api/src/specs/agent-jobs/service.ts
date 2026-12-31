@@ -188,6 +188,8 @@ export interface CreateAgentJobInput {
   codeSort?: { sortId: string; look: 1 | 2 | 3; pieces: number }
   /** PAS-1's `read_past_work`: a step of the reading of a project's history, about so many pieces of work, or items (never taken from a request body). */
   pastWork?: { pastWorkId: string; step: 'read' | 'gather' | 'phases'; works: number }
+  /** SOU-5's `match_tickets`: how many rules of a comparison (never taken from a request body). */
+  ruleReasons?: { checkId: string; rules: number }
   /** OLD-3's `check_rules` and `rewrite_rules`: how many rules of a recovery run (never taken from a request body). */
   ruleCheck?: { runId: string; rules: number }
   /** WHL-2's `change_feature_tree`: the recovery run whose tree the agent changes, and how many features it has (never taken from a request body). */

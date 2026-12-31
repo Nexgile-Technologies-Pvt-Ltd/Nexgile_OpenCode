@@ -82,6 +82,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'push.keys',
       'relay',
       'retention.sweep',
+      'rule_reasons.follow',
       'runner.auth',
       'runner.reconcile',
       'runners.capacity',

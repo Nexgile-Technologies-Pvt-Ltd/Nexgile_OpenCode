@@ -48,6 +48,7 @@ import { newPieces } from '../src/specs/code-sorts/pieces.ts'
 import { insertSystem, readSystem, setRepositories as setSystemRepositories, writeSystem } from '../src/specs/old-system/store.ts'
 import { insertPublication, takePublication, writeReady } from '../src/specs/old-system-files/store.ts'
 import { hold, insertSample, placesOf as drawnPlacesOf, setGraders } from '../src/specs/rule-samples/store.ts'
+import { answerPairs as answerReasonPairs, insertCheck as insertReasonCheck, pairsOf as reasonPairsOf, putPairs as putReasonPairs, putRequests as putReasonRequests, readCheck as readReasonCheck, writeCheck as writeReasonCheck, writeRules as writeReasonRules } from '../src/specs/rule-reasons/store.ts'
 import { insertRepositories as insertSortRepositories, insertSort, readRepository as readSortRepository, readSort, writeFiles as writeSortFiles, writePieces, writeRepository as writeSortRepository, writeSort } from '../src/specs/code-sorts/store.ts'
 import { addRepositories as addPastWorkRepositories, insertItems as insertPastWorkItems, insertPastWork, insertPhases as insertPastWorkPhases, insertSources as insertPastWorkSources, putIntoPhases as putPastWorkIntoPhases, readPastWork, repositoriesOf as pastWorkRepositoriesOf, writeJoined as writePastWorkJoined, writePastWork } from '../src/specs/past-work/store.ts'
 import { insertItems as insertRecheckItems, readItems as readRecheckItems, writeItem as writeRecheckItem, writeRecheck } from '../src/specs/feature-rechecks/store.ts'
@@ -2338,6 +2339,45 @@ function pastWorkFixture(make: (p: { projectId: string; itemId: string; ruleId: 
       )
       const input = make({ projectId: p.projectId, itemId, ruleId }, ctx)
       return { input, ids: [...p.ids, past.id, itemId, phaseId, featureId, ruleId, 'Keep a secret basket', 'Secret baskets', 'A secret foundation', 'A secret typo', 'A secret rule', 'a5ec2e7'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SOU-5: a rule of A's project with an entry of a list of change requests as its reason, and one that fits none; compared, or while it is read. */
+function ruleReasonsFixture(make: (p: { projectId: string; ruleId: string; wishId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, state: 'done' | 'reading' = 'done'): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const at = new Date(ctx.world.clock.now)
+      const fileId = await addKnowledgeFile(ctx.world.t.admin, { orgId: ctx.orgA.id, projectId: p.projectId, name: 'secret-change-requests.md', createdBy: owner, chunks: [{ path: ['SEC-1'], text: 'A secret wish of a customer' }] })
+      const [wishId, alone, checkId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const ruleId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const feature = await createProjectDoc(tx, sctx, actor, p.projectId, { kind: 'feature', name: `a-secret-reason-${p.key.toLowerCase()}`, title: 'A secret feature with reasons' })
+          await writeMarkdown(tx, feature.id, RULE_FEATURE('The system shall keep the reason of a secret.'))
+          await syncProjectRules(tx, p.projectId, at)
+          const [rule] = (await rulesWithCode(tx, p.projectId, [feature.id])) as [RuleWithCode]
+          await insertReasonCheck(tx, { id: checkId, projectId: p.projectId, budgetUsd: 3, follows: false, startedBy: owner }, at)
+          const wish = { kind: 'request' as const, trackerItemId: null, fileId, repositoryId: null, section: null, outcome: 'done' as const, askedOn: '2026-01-02', doneOn: null, digest: 'a'.repeat(32), requestNumber: null, url: null, named: [], files: [] }
+          await putReasonRequests(tx, p.projectId, [
+            { ...wish, id: wishId, key: 'SEC-1', name: 'SEC-1', title: 'A secret wish', body: 'A secret wish of a customer' },
+            { ...wish, id: alone, key: 'SEC-2', name: 'SEC-2', title: 'A secret wish that fits nothing', body: 'A secret wish that fits nothing' },
+          ], at)
+          await writeReasonRules(tx, p.projectId, [{ ruleId: rule.id, documentId: feature.id, textKey: rule.textKey, evidenceKey: null, commits: null, since: null, tries: 0, rankedAt: at, lookedAt: at }])
+          await putReasonPairs(tx, p.projectId, [{ ruleId: rule.id, wishId, score: 0.9, words: ['secret'], files: [], lines: false, days: null, ruleKey: rule.textKey, wishDigest: wish.digest }], at)
+          const [pair] = await reasonPairsOf(tx, p.projectId)
+          await answerReasonPairs(tx, [{ id: pair!.id, fit: 90, words: ['secret'], quote: 'A secret wish of a customer', ruleKey: rule.textKey, wishDigest: wish.digest }], at)
+          if (state === 'done') await writeReasonCheck(tx, { ...(await readReasonCheck(tx, { id: checkId }))!, state, turn: 'over', endedAt: at }, at)
+          return rule.id
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, ruleId, wishId }, ctx)
+      return { input, ids: [...p.ids, checkId, ruleId, wishId, alone, fileId, 'secret-change-requests.md', 'A secret wish', 'A secret feature with reasons', 'The system shall keep the reason of a secret'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -6638,6 +6678,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.codeSorts.start': codeSortFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sortId: p.sortId }, body: { budgetUsd: 9 } })),
   'specs.codeSorts.stop': codeSortFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sortId: p.sortId } }), 'running'),
   'specs.codeSorts.delete': codeSortFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sortId: p.sortId } })),
+  'specs.ruleReasons.get': ruleReasonsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.ruleReasons.rules': ruleReasonsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.ruleReasons.rule': ruleReasonsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, ruleId: p.ruleId } })),
+  'specs.ruleReasons.wishes': ruleReasonsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.ruleReasons.report': ruleReasonsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.ruleReasons.compare': ruleReasonsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { budgetUsd: 3 } })),
+  'specs.ruleReasons.stop': ruleReasonsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), 'reading'),
+  'specs.ruleReasons.decide': ruleReasonsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { decision: 'refuse', pairs: [{ ruleId: p.ruleId, wishId: p.wishId }] } })),
   'specs.pastWork.get': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.pastWork.items': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.pastWork.item': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, itemId: p.itemId } })),

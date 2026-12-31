@@ -109,6 +109,8 @@ import {
   CODE_SORT_KINDS,
   CODE_SORT_PAUSES,
   PAST_WORK_CHANGES,
+  RULE_REASON_CHANGES,
+  RULE_REASON_PAUSES,
   PAST_WORK_PAUSES,
   OLD_SYSTEM_CHANGES, OLD_SYSTEM_FILE_RULES, OLD_SYSTEM_FORMS, RULE_GRADES, RULE_SAMPLE_CHANGES, VALUE_CHANGE_EVENTS, VALUE_CHANGE_KINDS, WORD_CHANGE_EVENTS, WORD_CHANGE_PAUSES, WORD_TEXT_KINDS,
   OLD_SPEC_PAUSES,
@@ -2374,6 +2376,13 @@ export const AUDIT_ACTIONS = {
     description:
       'The history of the code of a project is read into phases and finished items, a proposal (PAS-1): somebody started the reading, stopped it, went on with it or deleted what it found, by the person of the entry; or it paused, went on or was done, by the service. PAS-2: somebody corrected it (`corrected`), made phases and work items of it that are done already (`taken_over`) or took those away again (`taken_back`); the items have no entry of their own. `repositories`: those whose history is read; `phases`, `items`: how many there are when it is done, or were changed, made or taken away; `reason`: why it paused. The entry holds no title and nothing of the history.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'started', repositories: 3 },
+  },
+  'specs.rule_reasons.changed': {
+    targetType: 'rule_reasons',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(RULE_REASON_CHANGES), rules: Count.optional(), reason: z.enum(RULE_REASON_PAUSES).optional() }),
+    description:
+      'The tickets and change requests of a project are compared with the rules of its features (SOU-5): somebody started the comparison or stopped it, kept some of them as the reasons of rules (`kept`), said that they do not fit (`refused`) or took that back (`taken_back`), by the person of the entry; or it paused, went on or was done, by the service. `rules`: how many it is about; `reason`: why it paused. The entry holds nothing of a ticket and nothing of a rule.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'kept', rules: 3 },
   },
   'specs.old_system.changed': {
     targetType: 'old_system',

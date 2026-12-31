@@ -93,6 +93,7 @@ import type {
   SPECS_OLD_SPECS_ROUTES,
   SPECS_CODE_SORTS_ROUTES,
   SPECS_PAST_WORK_ROUTES,
+  SPECS_RULE_REASONS_ROUTES,
   SPECS_RULE_VERDICT_ROUTES,
   SPECS_DEPTH_ROUTES,
   SPECS_RULE_SAMPLE_ROUTES,
@@ -210,6 +211,7 @@ import { cutoverHandlers } from './cutover/routes.ts'
 import { recheckHandlers } from './feature-rechecks/routes.ts'
 import { codeSortsHandlers } from './code-sorts/routes.ts'
 import { pastWorkHandlers } from './past-work/routes.ts'
+import { ruleReasonsHandlers } from './rule-reasons/routes.ts'
 import { ruleVerdictsHandlers } from './rule-verdicts/routes.ts'
 import { depthCheckHandlers } from './depth/check-routes.ts'
 import { oldSystemFileHandlers } from './old-system-files/routes.ts'
@@ -333,6 +335,7 @@ export function specsHandlers(
     typeof SPECS_OLD_SPECS_ROUTES &
     typeof SPECS_CODE_SORTS_ROUTES &
     typeof SPECS_PAST_WORK_ROUTES &
+    typeof SPECS_RULE_REASONS_ROUTES &
     typeof SPECS_RULE_VERDICT_ROUTES &
     typeof SPECS_DEPTH_ROUTES &
     typeof SPECS_RULE_SAMPLE_ROUTES &
@@ -460,6 +463,7 @@ export function specsHandlers(
     ...oldSpecsHandlers(deps),
     ...codeSortsHandlers(deps),
     ...pastWorkHandlers(deps),
+    ...ruleReasonsHandlers(deps),
     ...ruleVerdictsHandlers(deps),
     ...depthCheckHandlers(deps),
     ...wordChangesHandlers(deps),

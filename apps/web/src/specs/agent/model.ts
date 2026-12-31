@@ -168,6 +168,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   sort_code: 'specs.agent.panel.kindSortCode',
   // PAS-1: the agent says what the merged work of a project was
   read_past_work: 'specs.agent.panel.kindReadPastWork',
+  // SOU-5: the agent says how well tickets and change requests fit requirements
+  match_tickets: 'specs.agent.panel.kindMatchTickets',
   skill_try: 'specs.agent.panel.kindSkillTry',
   // OLD-3: the agent reads rules beside their code, and writes those again that are wrong
   check_rules: 'specs.agent.panel.kindCheckRules',

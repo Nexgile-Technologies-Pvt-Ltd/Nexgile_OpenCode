@@ -102,6 +102,7 @@ import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
 import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-rechecks/index.ts'
 import { registerCodeSortsJobs, startCodeSorts } from './specs/code-sorts/index.ts'
 import { registerPastWorkJobs, startPastWork } from './specs/past-work/index.ts'
+import { registerRuleReasonsJobs, startRuleReasons } from './specs/rule-reasons/index.ts'
 import { ruleVerdictsEnv, startRuleVerdicts } from './specs/rule-verdicts/env.ts'
 import { startReading } from './specs/recovery/reading.ts'
 import { registerRuleVerdictJobs } from './specs/rule-verdicts/take-back.ts'
@@ -880,6 +881,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // PAS-1: agents say what the merged work of a project was
     const stopPastWork = startPastWork(deps)
     deps.lifecycle.onShutdown('specs.past_work', async () => stopPastWork())
+    // SOU-5: agents say how well tickets and change requests fit the rules
+    const stopRuleReasons = startRuleReasons(deps)
+    deps.lifecycle.onShutdown('specs.rule_reasons', async () => stopRuleReasons())
     const stopRuleVerdicts = startRuleVerdicts(deps)
     const stopReading = startReading(deps)
     deps.lifecycle.onShutdown('specs.rule_verdicts', async () => stopRuleVerdicts())
@@ -1495,6 +1499,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.code_sorts.pushes', async () => removeCodeSortPushes())
     // PAS-1: the history of the code, read without an agent, and the agents that say what it was
     registerPastWorkJobs(registry, deps)
+    // SOU-5: what was asked for, compared with the rules of the features
+    registerRuleReasonsJobs(registry, deps)
     registerOldSystemJobs(registry, deps)
     registerOldSystemFilesJobs(registry, () => oldSystemFilesEnv(deps))
     registerProductForkJobs(registry, deps)

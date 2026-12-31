@@ -102,7 +102,8 @@ const COMMON: ReadonlySet<string> = new Set([
   ...'peut doit sont été être plus que qui chaque tous toute son sa ses ne pas'.split(' '),
 ]);
 
-interface Word {
+/** A word of a text that says what it is about, or a number. */
+export interface Word {
   /** Digits and the like are compared as they are, words by their stem. */
   number: boolean;
   text: string;
@@ -154,7 +155,7 @@ const pairsOf = (run: string): Word[] => {
 };
 
 /** The words of a rule that say what it is about, and its numbers. */
-function wordsOf(text: string): Word[] {
+export function wordsOf(text: string): Word[] {
   let plain = ruleKey(numbersInDigits(text));
   for (const [sign, word] of UNITS) plain = plain.replace(sign, word);
   const runs = plain.match(UNSPACED) ?? [];
@@ -169,7 +170,7 @@ function wordsOf(text: string): Word[] {
 }
 
 /** Whether two words are forms of one: `approved` and `approval`, `mail` and `email`, `ship` and `shipping`. */
-function sameWord(a: Word, b: Word): boolean {
+export function sameWord(a: Word, b: Word): boolean {
   if (a.number || b.number) return a.number === b.number && a.text === b.text;
   if (a.text === b.text || (a.stem.length >= 3 && a.stem === b.stem)) return true;
   const [short, long] = a.text.length <= b.text.length ? [a.text, b.text] : [b.text, a.text];

@@ -801,6 +801,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.oldSpecs.*', 'RUL-9'],
   ['specs.codeSorts.*', 'OLD-2'],
   ['specs.pastWork.*', 'PAS-1'],
+  ['specs.ruleReasons.*', 'SOU-5'],
   ['specs.oldSystem.*', 'OLD-1'],
   ['specs.ruleVerdicts.*', 'OLD-3'],
   ['specs.ruleSamples.*', 'OLD-5'],

@@ -1467,6 +1467,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.ruleChecks.rules` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
 | `specs.ruleChecks.send` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
 | `specs.ruleIds.create` (POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-1 |
+| `specs.ruleReasons.compare` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-reasons/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-5 |
+| `specs.ruleReasons.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-reasons/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-5 |
+| `specs.ruleReasons.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-reasons) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-5 |
+| `specs.ruleReasons.report` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-reasons/report.xlsx) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-5 |
+| `specs.ruleReasons.rule` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-reasons/rules/:ruleId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-5 |
+| `specs.ruleReasons.rules` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-reasons/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-5 |
+| `specs.ruleReasons.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-reasons/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-5 |
+| `specs.ruleReasons.wishes` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-reasons/wishes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-5 |
 | `specs.ruleSamples.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.grade` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/rules/:ruleId/grade) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |

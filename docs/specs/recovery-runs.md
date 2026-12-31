@@ -337,7 +337,7 @@ and as often as they like while it is planned or paused. Without the switch ever
 | Changing a page after the report (`change_page`) | strong |
 | [The second look](second-look.md) (`second_look`) | strong |
 | Sorting the code of a repository (`sort_code`) | quick |
-| Matching tickets with the rules (`match_tickets`) | quick |
+| [Matching tickets with the rules](rule-evidence.md#why-the-rules-are-as-they-are) (`match_tickets`) | quick |
 
 The table stands in one place, `packages/platform-client/src/schemas/long-work.ts`, and a test fails for a step that is not in it. Which model
 is the strong one and which the quick one, an owner or admin says under [Settings, AI](../cloud/organisation-ai.md); until then

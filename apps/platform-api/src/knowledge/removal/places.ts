@@ -483,7 +483,7 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(f.close_reason) from release_fixes f where f.org_id = p.org_id and f.project_id = p.id and f.close_reason is not null),
         (select jsonb_agg(a.reason) from recovery_areas a where a.org_id = p.org_id and a.project_id = p.id and a.reason is not null),
         (select jsonb_agg(jsonb_build_array(r.tree, r.map)) from recovery_runs r where r.org_id = p.org_id and r.project_id = p.id and (r.tree is not null or r.map is not null)),
-        (select jsonb_agg(jsonb_build_array(f.name, f.sentence, f.sources, f.differences, f.reason)) from recovery_features f where f.org_id = p.org_id and f.project_id = p.id),
+        (select jsonb_agg(jsonb_build_array(f.name, f.sentence, f.sources, f.differences, f.reason, f.idea)) from recovery_features f where f.org_id = p.org_id and f.project_id = p.id),
         (select jsonb_agg(jsonb_build_array(c.ask, c.answer, c.before)) from recovery_tree_changes c where c.org_id = p.org_id and c.project_id = p.id),
         (select jsonb_agg(g.answer) from recovery_readings g where g.org_id = p.org_id and g.project_id = p.id and g.answer is not null),
         (select jsonb_agg(jsonb_build_array(l.decision, l.why, l.reason)) from recovery_report_lines l where l.org_id = p.org_id and l.project_id = p.id),

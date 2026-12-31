@@ -64,6 +64,9 @@ const GOES = [
   'old_spec_files',
   'old_spec_findings',
   'old_spec_rules',
+  // its entries as change requests, with the sentence that fits a rule (SOU-5)
+  'rule_wishes',
+  'rule_reason_pairs',
   // what an agent found in it that a meeting decided (KNW-4)
   'spec_meeting_readings',
   'spec_meeting_points',
@@ -105,7 +108,7 @@ const HOLDS_NONE: Record<string, string> = {
     org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders feedback_alarm_addresses repository_templates spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files old_system_publications old_system_publication_files
     spec_folders spec_folder_items spec_put_offs automation_offers automation_offer_views automation_chances spec_alert_answers document_summaries spec_review_walks spec_review_passes project_places feature_place_states project_topic_checks connection_tries connection_try_steps connection_refusals connection_proofs knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
-  'keys and secrets, encrypted': `connected_system_people connected_system_sign_ins tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
+  'keys and secrets, encrypted': `person_git_accounts person_git_sign_ins git_person_apps connected_system_people connected_system_sign_ins tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events spend_budgets spend_buckets spend_entries spend_notices spend_purses spec_skill_uses abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events work_item_label_starts spec_agent_chat_steps audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events workspace_line
     schema_migrations design_standard_checks drift_checks drift_difference_asks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters feedback_told test_counters spec_exports knowledge_removals knowledge_removal_places
@@ -144,6 +147,11 @@ const HOLDS_NONE: Record<string, string> = {
     `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs`,
   'what another program sent to the address of a scheduled task, without its keys, which task it is for, and what became of it, and no knowledge file':
     `cowork_tasks cowork_task_starts cowork_task_messages cowork_task_queues`,
+  'threads that somebody starts from outside of the app: what was asked, until the workspace has it, and what the thread asks and said last (DOR-1), and no knowledge file':
+    `cowork_threads cowork_thread_changes cowork_thread_messages cowork_thread_files`,
+  'messages on a phone or a computer, with ids and short names, and the browsers that take them (EVR-1)': `push_keys push_devices push_settings push_messages push_deliveries`,
+  'how far the tickets and change requests of a project are compared with its rules, and what that cost':
+    `rule_reason_checks rule_reason_repositories rule_reason_rules rule_reason_jobs`,
   'numbers of tests, with their titles': `studio_test_numbers`,
   'the releases of agent packages, with the reports of their tests, what people wrote when they approved them, and the keys that sign them': `studio_releases studio_release_files studio_signing_keys studio_test_reports`,
   'what the merged work of a project was: the titles of its pull requests, commits and finished tickets, as its code and its tracker hold them, and what an agent makes of them': `past_work past_work_repositories past_work_sources past_work_items past_work_phases past_work_jobs`,
@@ -303,6 +311,12 @@ async function fileEverywhere(mark: string) {
   await sql`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${feature}, ${org}, ${project}, 'feature', ${`closing-${n}`}, 'Closing', '', ${KEY}, 0)`
   await sql`insert into feature_rules (id, org_id, project_id, document_id, section, text, position) values (${said}, ${org}, ${project}, ${feature}, 'requirements', 'A deal closes in May.', 1)`
   await sql`insert into old_spec_rules (id, org_id, project_id, plan_id, rule_id, text_key, state, plan_file_id, version, quote, heading_path, looked_at) values (gen_random_uuid(), ${org}, ${project}, ${plan}, ${said}, ${KEY}, 'same', ${compared}, 1, ${sentence}, ${`{"The ${mark} deal"}`}::text[], now())`
+  // SOU-5: an entry of the file as a change request, with the sentence that is the reason of a rule
+  const wish = Bun.randomUUIDv7()
+  await sql`insert into rule_wishes (id, org_id, project_id, kind, file_id, key, name, title, body, outcome, digest, created_at, updated_at)
+    values (${wish}, ${org}, ${project}, 'request', ${file}, 'CR-1', 'CR-1', 'A deal', ${sentence}, 'done', ${'a'.repeat(32)}, now(), now())`
+  await sql`insert into rule_reason_pairs (id, org_id, project_id, document_id, rule_id, wish_id, score, fit, waits, quote, rule_key, wish_digest, created_at, updated_at)
+    values (gen_random_uuid(), ${org}, ${project}, ${feature}, ${said}, ${wish}, 0.9, 90, false, ${sentence}, ${KEY}, ${'a'.repeat(32)}, now(), now())`
 
   const meeting = Bun.randomUUIDv7()
   await sql`insert into spec_meeting_readings (id, org_id, project_id, file_id, file_version, words_hash, parts, parts_read, started_at, updated_at) values (${meeting}, ${org}, ${project}, ${file}, 2, ${KEY}, 1, 1, now(), now())`

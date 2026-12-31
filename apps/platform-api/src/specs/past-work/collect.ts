@@ -16,7 +16,7 @@
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { PAST_WORK_LIMITS } from '@nexgile/platform-client'
-import type { MergedWork, MergedWorkAnswer, MergedWorkRequest } from '@nexgile/shared/protocol'
+import type { CodeHistoryRequest, MergedWork, MergedWorkAnswer, MergedWorkRequest } from '@nexgile/shared/protocol'
 import { MERGED_WORK_LIMITS } from '@nexgile/shared/protocol'
 import { ApiError } from '../../http/errors.ts'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
@@ -176,7 +176,7 @@ class NotRead extends Error {
   }
 }
 /** No machine can say it now, and trying again by itself does not help. */
-class NoMachine extends Error {
+export class NoMachine extends Error {
   constructor(readonly reason: string) {
     super(`no agent workspace to read a history: ${reason}`)
   }
@@ -215,7 +215,7 @@ export async function collectHistory(env: PastWorkEnv, orgId: string, id: string
     return true
   }
   try {
-    const ask = row.worksOver ? null : await runnerOf(env, { orgId, projectId: past.projectId, userId, scope })
+    const ask = row.worksOver ? null : askMerged(await historyRunner(env, { orgId, projectId: past.projectId, userId, scope }, 'specs.past_work'))
     while (ask && !row.worksOver) {
       if (parts >= PARTS_PER_RUN) return void (await again('more'))
       const cursor = row.cursorSha === null ? null : { commit: row.cursorSha, skip: row.cursorSkip }
@@ -299,16 +299,22 @@ export async function collectHistory(env: PastWorkEnv, orgId: string, id: string
 const PASSES: ReadonlySet<string> = new Set(['workspace_timeout', 'workspace_capacity', 'workspace_failed'])
 
 type Ask = (request: MergedWorkRequest) => Promise<MergedWorkAnswer>
+/** One question to the runner of the project's agent workspace; an older runner without the channel is no machine. */
+export type HistoryRunner = (channel: 'codeHistory:merged' | 'codeHistory:lines', request: MergedWorkRequest | CodeHistoryRequest, timeoutMs: number) => Promise<unknown>
 
-/** The project's agent workspace, started when it sleeps: asks its runner. */
-async function runnerOf(env: PastWorkEnv, who: { orgId: string; projectId: string; userId: string; scope: Parameters<typeof startAgent>[1]['scope'] }): Promise<Ask> {
+/** The project's agent workspace, started when it sleeps: asks its runner. `NoMachine` where nothing helps, a `RunnerCallError` where the next try may. */
+export async function historyRunner(
+  env: Pick<PastWorkEnv, 'jobs' | 'machine'>,
+  who: { orgId: string; projectId: string; userId: string; scope: Parameters<typeof startAgent>[1]['scope'] },
+  name: Parameters<typeof startAgent>[1]['name'],
+): Promise<HistoryRunner> {
   const { orgId, userId } = who
   const calls = env.jobs().runnerCalls
   const options = { service: 'specs-agent', actingFor: { userId } }
   let target: { orgId: string; workspaceId: string }
   let runnerWs: { id: string }
   try {
-    target = { orgId, workspaceId: (await startAgent(env.machine, { ...who, name: 'specs.past_work' })).workspaceId }
+    target = { orgId, workspaceId: (await startAgent(env.machine, { ...who, name })).workspaceId }
     runnerWs = await runnerWorkspaceId(calls, target, options)
   } catch (err) {
     if (err instanceof RunnerCallError && err.reason !== 'refused' && !isUnreachableForGood(err)) throw err
@@ -319,18 +325,21 @@ async function runnerOf(env: PastWorkEnv, who: { orgId: string; projectId: strin
     if (err instanceof ApiError && (!isUnreachableForGood(err) || PASSES.has(reason))) throw new RunnerCallError('workspace_unavailable', 'The agent workspace cannot start now', reason, { cause: err })
     throw new NoMachine(reason)
   }
-  return async (request) => {
-    let raw: unknown
+  return async (channel, request, timeoutMs) => {
     try {
-      raw = await calls.callRunner(target, 'codeHistory:merged', [runnerWs.id, request], { ...options, timeoutMs: CALL_MS })
+      return await calls.callRunner(target, channel, [runnerWs.id, request], { ...options, timeoutMs })
     } catch (err) {
       if (err instanceof RunnerCallError && notAnswered(err).state === 'unavailable' && (notAnswered(err) as { reason?: string }).reason === 'old_version') throw new NoMachine('old_version')
       throw err
     }
-    const answer = mergedAnswer(raw)
-    if (!answer) throw new RunnerCallError('runner_error', 'The runner answered something else', 'no_answer')
-    return answer
   }
+}
+
+/** What was merged, a part at a time. */
+export const askMerged = (runner: HistoryRunner): Ask => async (request) => {
+  const answer = mergedAnswer(await runner('codeHistory:merged', request, CALL_MS))
+  if (!answer) throw new RunnerCallError('runner_error', 'The runner answered something else', 'no_answer')
+  return answer
 }
 
 export function registerCollect(registry: JobRegistry, envOf: () => PastWorkEnv): void {

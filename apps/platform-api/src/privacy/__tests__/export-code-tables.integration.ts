@@ -49,7 +49,7 @@ function valueOf(mark: string, table: string, { name, type }: Column): unknown {
   if (type === 'boolean') return true
   if (type === 'date') return '2026-12-31'
   if (type.startsWith('timestamp')) return AT
-  if (type.startsWith('numeric')) return 0.25
+  if (type.startsWith('numeric') || type === 'real') return 0.25
   if (['integer', 'bigint', 'smallint'].includes(type)) return 3
   throw new Error(`${table}.${name}: no value for a ${type}`)
 }
@@ -63,7 +63,7 @@ interface Whose {
 
 /** What a row needs to be found by its export: what it is below of, and the words of its state. */
 function ownOf(at: Whose): Record<string, Row> {
-  const [importId, tableId, apiId, logId, sampleId, approvalId, reportId, repositoryId] = Array.from({ length: 8 }, id)
+  const [importId, tableId, apiId, logId, sampleId, approvalId, reportId, repositoryId, wishId] = Array.from({ length: 9 }, id)
   const [specA, specB] = [id(), id()].sort()
   return {
     code_imports: { id: importId },
@@ -76,6 +76,9 @@ function ownOf(at: Whose): Record<string, Row> {
     spec_api_logs: { id: logId, api_id: apiId },
     spec_api_log_callers: { log_id: logId },
     rule_samples: { id: sampleId },
+    // of a file that the person reads; of another one only that there is an entry (below)
+    rule_wishes: { id: wishId, file_id: at.fileId },
+    rule_reason_pairs: { wish_id: wishId },
     rule_sample_rules: { sample_id: sampleId },
     expert_statements: { state: 'confirmed' },
     old_spec_findings: { plan_file_id: at.fileId },
@@ -124,14 +127,14 @@ async function fill(at: Whose): Promise<void> {
       const key = keyOf.get(table)!
       const last = columnsOf.get(table)!.find((c) => c.name === key.at(-1))!
       // a second row, which differs from the first one in the last column of the key; what is below of a row that is there once has one
-      // and a project's history is read once
-      if (table === 'spec_impact_approvals' || table === 'past_work') continue
+      // and a project's history is read once, and compared once
+      if (['spec_impact_approvals', 'past_work', 'rule_reason_checks'].includes(table)) continue
       const again = last.type === 'uuid' ? id() : last.type === 'text' ? `${String(first[last.name])} 2` : 40
       const { id: _, ...above } = own[table] ?? {}
       const differs: Row = {}
       for (const c of Object.keys(first)) {
         if (['number', 'nth', 'place'].includes(c)) differs[c] = 40
-        if (['name', 'name_key', 'item_key'].includes(c)) differs[c] = `${String(first[c])} 2`
+        if (['name', 'name_key', 'item_key', 'key'].includes(c)) differs[c] = `${String(first[c])} 2`
       }
       const ofTheSame = Object.fromEntries(key.map((c) => [c, first[c]]))
       await put(table, { ...rowOf(table, above), ...differs, ...(table === 'spec_overlaps' && { spec_a: first.spec_b, spec_b: first.spec_a }), ...ofTheSame, [last.name]: again })
@@ -275,6 +278,11 @@ describe('code, old systems and rules in the export of an organisation', () => {
       expect(of('old_spec_findings', second.projectId).map((r) => [r.title, r.plan_file_id, r.document_quote])).toEqual([
         [null, second.fileId, word('two', 'old_spec_findings', 'document_quote')], [null, second.fileId, word('two', 'old_spec_findings', 'document_quote')],
       ])
+      // SOU-5: an entry of it as a change request, and what it says of a rule
+      for (const r of of('rule_wishes', second.projectId)) expect([r.key, r.name, r.title, r.body, r.section, r.file_id]).toEqual([null, null, null, null, null, second.fileId])
+      expect(of('rule_wishes', first.projectId)[0]).toMatchObject({ body: word('one', 'rule_wishes', 'body'), request_number: 3 })
+      for (const r of of('rule_reason_pairs', second.projectId)) expect([r.quote, r.words, r.fit]).toEqual([null, null, 3])
+      expect(of('rule_reason_pairs', first.projectId)[0]).toMatchObject({ quote: word('one', 'rule_reason_pairs', 'quote') })
       expect(out.text).toContain(word('two', 'old_spec_decisions', 'reason'))
       expect(of('vendor_upgrade_findings', second.projectId).map((r) => [r.names, r.said_file, r.said_passage, r.reason])).toEqual(Array(2).fill([[], second.fileId, null, word('two', 'vendor_upgrade_findings', 'reason')]))
       expect(of('vendor_upgrade_findings', first.projectId)[0]).toMatchObject({ names: [{ name: word('one', 'vendor_upgrade_findings', 'names'), passage: 2 }], said_passage: 3 })
