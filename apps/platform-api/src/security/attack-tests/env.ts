@@ -36,7 +36,7 @@ export interface AttackTestEnv {
   hasRunners: boolean
 }
 
-export function attackTestEnv(deps: AppDeps, reach?: Partial<TargetReach>): AttackTestEnv {
+export function attackTestEnv(deps: AppDeps, reach: Partial<TargetReach> = deps.attackTestReach ?? {}): AttackTestEnv {
   const txt = reach?.txt ?? resolverFor(deps.config.sso)
   return {
     db: deps.db,

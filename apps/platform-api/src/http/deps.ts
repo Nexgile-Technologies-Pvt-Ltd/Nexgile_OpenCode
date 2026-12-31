@@ -64,6 +64,7 @@ import { OWN_MACHINES_FLAG, OwnMachineServices } from '../modules/own-machines/i
 import { RELAY_FLAG, RelayService } from '../relay/service.ts'
 import { PRIVATE_NETWORK_FLAG, takenHosts } from '../relay/systems/rules.ts'
 import type { ServiceFileRules } from '../studio/ontology/service-file.ts'
+import type { TargetReach } from '../security/attack-tests/env.ts'
 import { createPackagePlaces, type PackagePlaces } from '../studio/reading/places.ts'
 import { RELEASES } from '../studio/releases/list.ts'
 import { classesKeeper } from '../studio/classes/measure.ts'
@@ -286,6 +287,8 @@ export interface AppDeps {
   serviceFiles: ServiceFileRules
   /** How the message about an incident reaches the address that a team gave (AUT-6), beside the rules of `safeFetch`. Tests have a network of their own. */
   incidentWebhooks: FetchRules
+  /** How attack tests resolve and reach a target's network (SCN-6), beside the rules of `safeFetch`. Left unset for the real network; tests have a network of their own. */
+  attackTestReach?: Partial<TargetReach>
   /**
    * Single sign-on (PLT-18): the DNS resolver of PLATFORM_SSO_DNS_RESOLVER that verifies domains (tests pass their
    * own), the `sso_*` metrics, and the organisation providers' clients and outbound rules (tests replace the latter).
@@ -702,6 +705,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     knowledgeConnections,
     serviceFiles: overrides.serviceFiles ?? (config.knowledge.connectionsFakeUrl ? developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: FAKE_SERVICE_FILE_HOSTS }]) : {}),
     incidentWebhooks: overrides.incidentWebhooks ?? (config.chatProgramsFakeUrl ? madeUpWebhooks(config.chatProgramsFakeUrl) : {}),
+    ...(overrides.attackTestReach ? { attackTestReach: overrides.attackTestReach } : {}),
     relays,
     threadFollowers,
     ownMachines,

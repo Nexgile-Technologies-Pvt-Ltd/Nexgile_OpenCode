@@ -1,0 +1,196 @@
+/**
+ * The routes of attack tests (SCN-6), end to end against a real database, with a network of the test's own: a target
+ * is added, ownership is proven, an owner accepts the agreement with a fresh sign-in, a run starts (and stands still
+ * without a runner) and is stopped. It also checks what the gateway and the service refuse: a target that resolves to
+ * a cloud's metadata service or an inner address, an address that is not under `.test`, a run before proof or before
+ * an agreement, an agreement without a fresh sign-in, a viewer who may not write, and another organisation that sees
+ * none of it. Every change leaves an audit row.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { ATTACK_TEST_LIMITS, type AttackTest, type AttackTestTarget } from '@nexgile/platform-client'
+import { changeFlag } from '../../../flags/store.ts'
+import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import type { TargetReach } from '../env.ts'
+
+setDefaultTimeout(60_000)
+
+// A Monday at noon UTC: the agreement's window is open at this hour, and the sign-ins the world makes are fresh here.
+const NOON = Date.UTC(2027, 0, 4, 12, 0, 0)
+const PUBLIC_IP = '93.184.216.34'
+
+let w: OrgsWorld
+let app: WorldApp
+let A: string
+let B: string
+let aPeople: Record<'owner' | 'admin' | 'editor' | 'viewer', Person>
+let bOwner: Person
+
+// The network the test stands in for: which IPs a host resolves to, and the token served at its proof file.
+const resolveTo = new Map<string, readonly string[]>()
+const served = new Map<string, string>()
+const reach: Partial<TargetReach> = {
+  resolve: async (host) => resolveTo.get(host) ?? [PUBLIC_IP],
+  readText: async (url) => {
+    const address = new URL(url).hostname
+    const text = served.get(address)
+    return text === undefined ? { status: 404, text: '' } : { status: 200, text }
+  },
+  txt: { resolveTxt: async () => [] },
+}
+
+const at = (path: string, org = A) => `/api/v1/orgs/${org}/attack-tests${path}`
+const ask = (who: Person | null, method: string, path: string, body?: unknown, org = A) => app.call(who, method, at(path, org), body)
+const actions = async (org = A) => (await w.t.admin`select action from audit_events where org_id = ${org} and action like 'attack_test.%' order by id`).map((r: { action: string }) => r.action)
+
+const AGREEMENT = {
+  addresses: [] as string[], // filled per target
+  window: { days: [0, 1, 2, 3, 4, 5, 6], fromHour: 0, toHour: 23, timeZone: 'UTC' },
+  ratePerSecond: ATTACK_TEST_LIMITS.ratePerSecond,
+  accounts: ['tester@acme.test'],
+  contact: 'the security team, on the usual channel',
+}
+const START = { checks: ['sign_in', 'injection'] as const, limitUsd: ATTACK_TEST_LIMITS.usd }
+
+/** Adds a target, serves its token, and proves it is owned. Returns the proven target. */
+async function provenTarget(address: string, who: Person = aPeople.owner): Promise<AttackTestTarget> {
+  const added = await ask(who, 'POST', '/targets', { address, proof: 'file' })
+  expect([added.status, added.text.slice(0, 300)]).toEqual([201, added.text.slice(0, 300)])
+  served.set(address, added.body.token)
+  const verified = await ask(who, 'POST', `/targets/${(await targetIdFor(address, who))}/verify`)
+  expect(verified.status).toBe(200)
+  return verified.body
+}
+
+async function targetIdFor(address: string, who: Person = aPeople.owner): Promise<string> {
+  const list = await ask(who, 'GET', '/targets')
+  return (list.body as AttackTestTarget[]).find((t) => t.address === address)!.id
+}
+
+beforeAll(async () => {
+  w = await orgsWorld()
+  w.clock.now = NOON
+  app = w.app({ deps: { attackTestReach: reach } })
+  const ctx = await twoOrgs(w, 'attack')
+  A = ctx.orgA.id
+  B = ctx.orgB.id
+  aPeople = ctx.members.A
+  bOwner = ctx.members.B.owner
+  await changeFlag(w.t.db, 'cloud.attack_tests', () => ({ enabled: true, allowOrgs: [A, B] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'SCN-6 integration test' })
+  await app.deps.flags.refresh()
+})
+afterAll(() => w?.close())
+beforeEach(() => {
+  w.clock.now = NOON
+  resolveTo.clear()
+  served.clear()
+})
+
+describe('the whole flow', () => {
+  test('add, prove, accept with a fresh sign-in, run (stands still without a runner), stop — and the audit', async () => {
+    const address = `shop-${Date.now().toString(36)}.acme.test`
+    const target = await provenTarget(address)
+    expect([target.ownership, target.refusal]).toEqual(['proven', null])
+    const id = target.id
+
+    // A run before an agreement is refused.
+    const early = await ask(aPeople.owner, 'POST', '', { targetId: id, ...START })
+    expect([early.status, early.body.error?.code]).toEqual([412, 'precondition_failed'])
+
+    // Accept the agreement (a fresh sign-in is in force here).
+    const accepted = await ask(aPeople.owner, 'PUT', `/targets/${id}/agreement`, { ...AGREEMENT, addresses: [address], version: 0 })
+    expect([accepted.status, accepted.body.acceptedBy]).toEqual([200, aPeople.owner.userId])
+
+    // Now a run starts: it is queued, waiting for a runner to pick it up. No jobs run in this test, so it stays
+    // queued and nothing leaves (no request has been made).
+    const started = await ask(aPeople.owner, 'POST', '', { targetId: id, ...START })
+    expect([started.status, started.body.status]).toEqual([202, 'queued'])
+    const run: AttackTest = started.body
+    expect(run.counts.requests).toBe(0)
+
+    const got = await ask(aPeople.owner, 'GET', `/${run.id}`)
+    expect(got.body.id).toBe(run.id)
+
+    const stopped = await ask(aPeople.owner, 'POST', `/${run.id}/stop`)
+    expect([stopped.status, stopped.body.status, stopped.body.stoppedBy]).toEqual([200, 'stopped', aPeople.owner.userId])
+
+    expect(await actions()).toEqual(['attack_test.target_added', 'attack_test.verified', 'attack_test.agreed', 'attack_test.started', 'attack_test.stopped'])
+  })
+})
+
+describe('what is refused', () => {
+  test('a target that resolves to a cloud metadata service is not proven', async () => {
+    const address = `meta-${Date.now().toString(36)}.acme.test`
+    const added = await ask(aPeople.owner, 'POST', '/targets', { address, proof: 'file' })
+    served.set(address, added.body.token)
+    resolveTo.set(address, ['169.254.169.254'])
+    const verified = await ask(aPeople.owner, 'POST', `/targets/${added.body ? await targetIdFor(address) : ''}/verify`)
+    expect([verified.body.ownership, verified.body.refusal]).toEqual(['unproven', 'cloud_metadata'])
+  })
+
+  test('a target that resolves to an inner address is not proven', async () => {
+    const address = `inner-${Date.now().toString(36)}.acme.test`
+    const added = await ask(aPeople.owner, 'POST', '/targets', { address, proof: 'file' })
+    served.set(address, added.body.token)
+    resolveTo.set(address, ['127.0.0.1'])
+    const verified = await ask(aPeople.owner, 'POST', `/targets/${await targetIdFor(address)}/verify`)
+    expect([verified.body.ownership, verified.body.refusal]).toEqual(['unproven', 'internal_address'])
+  })
+
+  test('an address that is not under .test is refused', async () => {
+    const bad = await ask(aPeople.owner, 'POST', '/targets', { address: 'shop.acme.example.com', proof: 'file' })
+    // Either the add is refused, or verify refuses it as not_test_tld; in both the target never becomes proven.
+    if (bad.status === 201) {
+      const verified = await ask(aPeople.owner, 'POST', `/targets/${await targetIdFor('shop.acme.example.com')}/verify`)
+      expect([verified.body.ownership, verified.body.refusal]).toEqual(['unproven', 'not_test_tld'])
+    } else {
+      expect(bad.status).toBeGreaterThanOrEqual(400)
+    }
+  })
+
+  test('a run needs proof: an unproven target cannot be run against', async () => {
+    const address = `unproven-${Date.now().toString(36)}.acme.test`
+    const added = await ask(aPeople.owner, 'POST', '/targets', { address, proof: 'file' })
+    const id = await targetIdFor(address)
+    await ask(aPeople.owner, 'PUT', `/targets/${id}/agreement`, { ...AGREEMENT, addresses: [address], version: 0 })
+    const started = await ask(aPeople.owner, 'POST', '', { targetId: id, ...START })
+    expect([started.status, started.body.error?.code]).toEqual([412, 'precondition_failed'])
+    void added
+  })
+
+  test('accepting an agreement needs a fresh sign-in', async () => {
+    const address = `fresh-${Date.now().toString(36)}.acme.test`
+    const target = await provenTarget(address)
+    // Let the sign-in go stale (older than the fresh-auth window), the window stays open.
+    w.clock.now = NOON + (ATTACK_TEST_LIMITS.acceptAuthAgeSeconds + 60) * 1000
+    const stale = await ask(aPeople.owner, 'PUT', `/targets/${target.id}/agreement`, { ...AGREEMENT, addresses: [address], version: 0 })
+    expect([stale.status, stale.body.error?.code]).toEqual([401, 'reauth_required'])
+    // A fresh sign-in, and it is accepted.
+    const fresh = await w.signIn(aPeople.owner.email, { prompt: 'login' })
+    const ok = await ask(fresh, 'PUT', `/targets/${target.id}/agreement`, { ...AGREEMENT, addresses: [address], version: 0 })
+    expect(ok.status).toBe(200)
+  })
+
+  test('a viewer may not add a target', async () => {
+    const denied = await ask(aPeople.viewer, 'POST', '/targets', { address: `viewer-${Date.now().toString(36)}.acme.test`, proof: 'file' })
+    expect(denied.status).toBe(403)
+  })
+})
+
+describe('another organisation sees none of it', () => {
+  test("B's owner cannot read, verify, agree on or run A's target", async () => {
+    const address = `iso-${Date.now().toString(36)}.acme.test`
+    const target = await provenTarget(address)
+    for (const [method, path, body] of [
+      ['GET', `/targets/${target.id}`, undefined],
+      ['POST', `/targets/${target.id}/verify`, undefined],
+      ['PUT', `/targets/${target.id}/agreement`, { ...AGREEMENT, addresses: [address], version: 0 }],
+      ['POST', '', { targetId: target.id, ...START }],
+    ] as const) {
+      const answer = await app.call(bOwner, method, at(path, A), body)
+      expect([path, answer.status]).toEqual([path, 404])
+    }
+    // And A's target is not in B's own list.
+    const bList = await ask(bOwner, 'GET', '/targets', undefined, B)
+    expect((bList.body as AttackTestTarget[]).some((t) => t.id === target.id)).toBe(false)
+  })
+})

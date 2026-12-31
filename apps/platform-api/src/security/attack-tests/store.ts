@@ -112,7 +112,7 @@ export async function tokenOf(tx: OrgTx, id: string): Promise<Uint8Array | null>
 }
 
 const agreementCols = (tx: OrgTx) => tx.fragment`
-  org_id as "orgId", target_id as "targetId", addresses, window_days as "windowDays", window_from_hour as "windowFromHour", window_to_hour as "windowToHour",
+  org_id as "orgId", target_id as "targetId", addresses, array_to_json(window_days) as "windowDays", window_from_hour as "windowFromHour", window_to_hour as "windowToHour",
   window_time_zone as "windowTimeZone", rate_per_second as "ratePerSecond", accounts, contact, version, accepted_by as "acceptedBy", accepted_at as "acceptedAt"`
 
 export async function readAgreement(tx: OrgTx, targetId: string, opts: { lock?: boolean } = {}): Promise<AgreementRow | null> {
@@ -144,14 +144,14 @@ export async function upsertAgreement(
       addresses = excluded.addresses, window_days = excluded.window_days, window_from_hour = excluded.window_from_hour, window_to_hour = excluded.window_to_hour,
       window_time_zone = excluded.window_time_zone, rate_per_second = excluded.rate_per_second, accounts = excluded.accounts, contact = excluded.contact,
       accepted_by = excluded.accepted_by, accepted_at = excluded.accepted_at, changed_at = excluded.changed_at, version = attack_test_agreements.version + 1
-    returning org_id as "orgId", target_id as "targetId", addresses, window_days as "windowDays", window_from_hour as "windowFromHour", window_to_hour as "windowToHour",
+    returning org_id as "orgId", target_id as "targetId", addresses, array_to_json(window_days) as "windowDays", window_from_hour as "windowFromHour", window_to_hour as "windowToHour",
       window_time_zone as "windowTimeZone", rate_per_second as "ratePerSecond", accounts, contact, version, accepted_by as "acceptedBy", accepted_at as "acceptedAt"`
   return out!
 }
 
 const runCols = (tx: OrgTx) => tx.fragment`
   r.org_id as "orgId", r.id, r.target_id as "targetId", t.address, r.status, r.reason, r.checks, r.allowed_addresses as "allowedAddresses", r.rate_per_second as "ratePerSecond",
-  r.window_days as "windowDays", r.window_from_hour as "windowFromHour", r.window_to_hour as "windowToHour", r.window_time_zone as "windowTimeZone",
+  array_to_json(r.window_days) as "windowDays", r.window_from_hour as "windowFromHour", r.window_to_hour as "windowToHour", r.window_time_zone as "windowTimeZone",
   r.requests, r.refused, r.findings, r.traps_touched as "trapsTouched", r.calls, r.tokens_in as "tokensIn", r.tokens_out as "tokensOut", r.usd, r.thread_id as "threadId",
   r.report, r.limit_usd as "limitUsd", r.started_at as "startedAt", r.ended_at as "endedAt", r.stopped_by as "stoppedBy", r.created_by as "createdBy", r.created_at as "createdAt", r.changed_at as "changedAt"`
 
