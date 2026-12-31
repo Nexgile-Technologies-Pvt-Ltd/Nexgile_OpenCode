@@ -17,7 +17,6 @@ import { silenceBehind } from '@nexgile/ui/silence-behind'
 import { installUsualDigits } from '@nexgile/ui/usual-digits'
 import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
-import { crashBeforeSend } from '@/host/crash-filter'
 import { appStringsOptions } from './app-strings'
 import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
 import { formatNumber } from './format'
@@ -53,7 +52,7 @@ installHtmlLang(i18n)
 const missing = missingFeatures().required
 
 try {
-  webCrashReporter.init({ beforeSend: crashBeforeSend })
+  webCrashReporter.init()
 } catch (error) {
   webLogger.error('[crash] The crash reporter did not start; the page runs without crash reports.', error)
 }
