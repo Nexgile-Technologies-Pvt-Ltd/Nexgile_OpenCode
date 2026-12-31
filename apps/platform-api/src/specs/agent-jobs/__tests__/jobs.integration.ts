@@ -26,7 +26,7 @@
  * and a final job keeping no passage's text.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AgentJob, DocumentCaseStates, SpecCommentThreadList, type HeldText, type SpecCommentThread } from '@nexgile/platform-client'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -2258,9 +2258,17 @@ describe('the instance that waits for an answer stops (a deployment)', () => {
 })
 
 describe('the instance that waits for an answer is killed', () => {
-  /** What looks whether an instance is still there, the last one last. */
-  const looks = async (id: string) =>
-    (await w.t.admin`select id, payload, run_at as "runAt" from jobs where kind = ${WATCHDOG_JOB} and payload->>'jobId' = ${id} and payload ? 'since' order by created_at, id`) as Array<{ id: string; payload: Record<string, unknown>; runAt: Date }>
+  // A test that fails leaves a wait behind: the next one would wait for it without end
+  afterEach(killAgentJobWaitsForTests)
+
+  /** What looks whether an instance is still there, the last one last. The instance puts it into the queue beside its wait, so it comes a moment after the dispatch. */
+  const looks = async (id: string, count = 1) => {
+    const read = async () =>
+      (await w.t.admin`select id, payload, run_at as "runAt" from jobs where kind = ${WATCHDOG_JOB} and payload->>'jobId' = ${id} and payload ? 'since' order by created_at, id`) as Array<{ id: string; payload: Record<string, unknown>; runAt: Date }>
+    let all = await read()
+    await until(async () => (all = await read()).length >= count, `${count} looks at the instance`)
+    return all
+  }
   const comes = async (look: { id: string; payload: Record<string, unknown> }) => {
     const { logger: log, db } = w.deps
     await registry.get(WATCHDOG_JOB)!.handler(look.payload, { jobId: look.id, kind: WATCHDOG_JOB, orgId: A, attempt: 1, maxAttempts: 3, log, signal: new AbortController().signal, db, queue, now: () => new Date(w.clock.now) })
@@ -2298,7 +2306,7 @@ describe('the instance that waits for an answer is killed', () => {
   test('killed every time, the job ends; the watchdog of a wait that is over says nothing about the next one', async () => {
     const { id } = await running()
     for (let n = 1; n <= LOST_AT_MOST + 1; n++) {
-      const all = await looks(id)
+      const all = await looks(id, n)
       expect(all).toHaveLength(n)
       if (n > 1) {
         await comes(all[0]!)
