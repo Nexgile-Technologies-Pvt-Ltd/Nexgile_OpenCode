@@ -34,6 +34,7 @@ import { lineAbout, storyOf } from '../story.ts'
 import type { Times } from '../times.ts'
 import { nameIn } from '../types.ts'
 import { eachOnce } from '../used.ts'
+import { beganAfterWait } from '../waited.ts'
 import { waitSentences } from '../waits.ts'
 import { LINE, runLinePath } from '../ways.ts'
 import { placeOf } from '../words.ts'
@@ -167,7 +168,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
             </section>
           )}
           <Said>{byOthers && <Notice>{t('runs.byOthers')}</Notice>}</Said>
-          <Head area={area.id} me={me.id} run={run} schedule={scheduleOfRun(area, run)} times={times} hasLength={mayDraw} isShort={isPicture} />
+          <Head area={area.id} me={me.id} run={run} schedule={scheduleOfRun(area, run)} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength={mayDraw} isShort={isPicture} />
           {!isPicture && area.classes && !run.recordDeleted && <OpenPage<RunClassProps> page={CLASS} area={area} run={run.id} times={times} onChanged={changed} />}
           {!isPicture && run.hasTries && <OpenPage<TriesOfRunProps> page={TRIES} area={area} run={run.id} timeZone={times.timeZone} state={run.state} onChanged={changed} />}
           {!isPrint && !isPicture && <RunTags area={area} known={known} />}
@@ -190,7 +191,7 @@ function targetsOf(texts: Texts, { id, workflow }: Run, names: ReadonlyMap<strin
 const titleOfStep = ({ names }: Run, key: string): string => names.steps[placeOf(key).id]?.title ?? key
 
 /** What it is, how it stands and whom it waits for. */
-function Head({ area, me, run, schedule, times, hasLength, isShort }: { area: string; /** Of the person who reads it. */ me: string; run: Run; /** The way to it, for a call that a schedule makes by itself. */ schedule: string | null; times: Times; /** How long it was there, beside its end: in an area with the numbers of the runs. */ hasLength: boolean; /** One line: the picture below says the rest. */ isShort: boolean }) {
+function Head({ area, me, run, schedule, times, began, hasLength, isShort }: { /** When it began, for one that had to wait first. */ began: string | null; area: string; /** Of the person who reads it. */ me: string; run: Run; /** The way to it, for a call that a schedule makes by itself. */ schedule: string | null; times: Times; /** How long it was there, beside its end: in an area with the numbers of the runs. */ hasLength: boolean; /** One line: the picture below says the rest. */ isShort: boolean }) {
   const texts = useTexts()
   const { t, language } = texts
   const { address } = useConsole()
@@ -255,8 +256,9 @@ function Head({ area, me, run, schedule, times, hasLength, isShort }: { area: st
             ))}
           </ul>,
         ],
-    [run.state === 'queued' ? 'runs.head.startedAt' : 'runs.head.began', times.moment(run.createdAt)],
-    run.endedAt === null ? (run.deadlineAt === null ? null : ['runs.head.deadline', times.moment(run.deadlineAt)]) : ['runs.head.ended', hasLength ? t('runs.head.ended.after', { at: times.moment(run.endedAt), time: lengthIn(language, Date.parse(run.endedAt) - Date.parse(run.createdAt)) }) : times.moment(run.endedAt)],
+    [run.state === 'queued' || began !== null ? 'runs.head.startedAt' : 'runs.head.began', times.moment(run.createdAt)],
+    began === null ? null : ['runs.head.began', times.moment(began)],
+    run.endedAt === null ? (run.deadlineAt === null ? null : ['runs.head.deadline', times.moment(run.deadlineAt)]) : ['runs.head.ended', hasLength ? t('runs.head.ended.after', { at: times.moment(run.endedAt), time: lengthIn(language, Date.parse(run.endedAt) - Date.parse(began ?? run.createdAt)) }) : times.moment(run.endedAt)],
     Number(run.costUsd) === 0 ? null : ['runs.head.cost', <Cost usd={run.costUsd} />],
     !run.hasDecisionRecord
       ? null

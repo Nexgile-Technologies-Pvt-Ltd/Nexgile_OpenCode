@@ -20,8 +20,8 @@ import { type BetweenPages, LEASE_MS, shared, whileOurs } from '../share.ts'
 import type { PageOfFile } from '../text.ts'
 import { isUnclear, type KeptPage } from '../words.ts'
 import { UNSURE_FROM } from './clear.ts'
-import { countOfJoined, joined } from './join.ts'
-import { isSurePiece, keepingRight, type KeptPieces, openPieces, piecesOn, sealPieces } from './kept.ts'
+import { countOfJoined, joined, shownOn } from './join.ts'
+import { isSurePiece, keepingRight, type KeptPieces, openPieces, sealPieces } from './kept.ts'
 import type { PiecesAnswer, PiecesReader } from './reader.ts'
 
 /** How a page is read in an area now, or for one of its fields or bases. */
@@ -62,6 +62,8 @@ export interface PiecesOfPage {
   isKept: boolean
   /** Null: nothing was, or nobody can open it any more. */
   found: KeptPieces | null
+  /** How many things people see there, and how many of them are not sure: counted when the page was read or put right, for a list of many pages. */
+  counts?: { pieces: number; unsure: number }
 }
 
 export interface PagePiecesOptions {
@@ -108,7 +110,7 @@ export function withPieces(
   const { state, why, dueAt, reader, model, costUsd, version, readAt, isWanted, askedAt, content, words, unsure, certainty } = row
   const found = content === null || key === null ? null : openPieces(key, { areaId, fileId, page: page.page }, content)
   const isBusy = state === 'reading' && row.busyUntil! > now
-  const pieces: PiecesOfPage = { state: isOpen ? 'open' : state, ...(isBusy && { isBusy }), why, dueAt, reader: reader === '' ? (plan?.name ?? '') : reader, model: reader === '' ? (plan?.model ?? null) : model, costUsd, version, readAt, isWanted, askedAt, isKept: content !== null, found }
+  const pieces: PiecesOfPage = { state: isOpen ? 'open' : state, ...(isBusy && { isBusy }), why, dueAt, reader: reader === '' ? (plan?.name ?? '') : reader, model: reader === '' ? (plan?.model ?? null) : model, costUsd, version, readAt, isWanted, askedAt, isKept: content !== null, found, ...(found && { counts: { pieces: row.pieces, unsure: row.unsurePieces } }) }
   return { ...page, ...(content !== null && { state: 'read', why: null, words, unsure, certainty }), pieces }
 }
 
@@ -116,7 +118,7 @@ const unusedOf = ({ state, why, costUsd, content, version }: PagePiecesRow): Pag
 
 /** How much stands on a page, after both readings. */
 export function countsOf(content: KeptPage | null, found: KeptPieces): Pick<PagePiecesRow, 'pieces' | 'unsurePieces' | 'words' | 'unsure' | 'certainty'> {
-  const there = piecesOn(found)
+  const there = shownOn(content, found)
   return { pieces: there.length, unsurePieces: there.filter((piece) => !isSurePiece(piece)).length, ...countOfJoined(joined(content, found)) }
 }
 

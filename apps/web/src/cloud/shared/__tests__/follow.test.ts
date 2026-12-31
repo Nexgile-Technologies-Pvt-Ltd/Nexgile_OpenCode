@@ -16,7 +16,7 @@ function world({ isHidden = false } = {}) {
   const asks: Ask[] = []
   const waits: number[] = []
   let changed = () => {}
-  const w = { isHidden, asks, waits, downloads: 0 }
+  const w = { isHidden, asks, waits, downloads: 0, signedOut: [] as string[] }
   const client = {
     call: (route: string, input: { query?: Record<string, unknown>; body?: unknown }, options: { signal?: AbortSignal } = {}) => new Promise((answer, fail) => {
       asks.push({ route, query: input.query ?? {}, body: input.body, signal: options.signal, answer, fail })
@@ -26,7 +26,7 @@ function world({ isHidden = false } = {}) {
   } as unknown as VisitClient
   let ids = 0
   const follow = new SharedChatFollow(client, { orgId: 'o', sharedChatId: 's' }, {
-    isHidden: () => w.isHidden, onVisibility: (look) => { changed = look; return () => { changed = () => {} } }, newId: () => `mine-${++ids}`, now: () => 5, wait: async (ms) => { waits.push(ms) },
+    isHidden: () => w.isHidden, onVisibility: (look) => { changed = look; return () => { changed = () => {} } }, newId: () => `mine-${++ids}`, now: () => 5, wait: async (ms) => { waits.push(ms) }, onSignedOut: (text) => { w.signedOut.push(text) },
   })
   const tick = async () => { for (let i = 0; i < 8; i++) await Promise.resolve() }
   const last = () => asks.filter(({ route }) => route === 'sharedChats.entries').at(-1)!
@@ -203,7 +203,7 @@ describe('writing in it', () => {
   })
 
   test('one that failed keeps its number, so that sending it again never doubles it; or the person takes it back', async () => {
-    const { follow, asks, whole, open, tick } = world()
+    const { w, follow, asks, whole, open, tick } = world()
     follow.start()
     await whole(0, ['a'])
     void follow.say('Add a test')
@@ -221,6 +221,13 @@ describe('writing in it', () => {
     asks.at(-1)!.fail(refusal(409, 'limit_reached'))
     await tick()
     expect([follow.takeBack('mine-1'), open().outgoing]).toEqual(['Add a test', []])
+    expect(w.signedOut).toEqual([])
+    // The sign-in had ended: the page goes, and the words are kept for the next one
+    void follow.say('And for Spain')
+    await tick()
+    asks.at(-1)!.fail(refusal(401, 'unauthenticated'))
+    await tick()
+    expect(w.signedOut).toEqual(['And for Spain'])
   })
 })
 

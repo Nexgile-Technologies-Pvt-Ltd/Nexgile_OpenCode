@@ -377,6 +377,7 @@ async function measured(browser: Browser, page: Page, specsTeam: SpecsTeamBuilde
   const large = await largeProduct(team, 'BIGS', 1_000)
   const { home } = large
   const deepest = (await treeNow(team, large)).find((n) => n.level === 5)!
+  const design = (await clientOf(team).call('specs.projectDocs.list', { params: large.params, query: { kind: 'system_design' } })).items.find((d) => d.design?.featureId === deepest.id)!
   const pages: ReadonlyArray<readonly [name: string, address: string]> = [
     ['Home', home],
     ['Requirements', `${home}/requirements`],
@@ -386,7 +387,7 @@ async function measured(browser: Browser, page: Page, specsTeam: SpecsTeamBuilde
     ['Contents', `${home}/contents`],
     ['Designs: the map', `${home}/design`],
     ['Designs: the texts', `${home}/design?view=text`],
-    ['A design', `${home}/design/how-${deepest.name}-works`],
+    ['A design', `${home}/design/${design.name}`],
     ['Search', `${specsPaths.home(team.orgSlug)}/search?q=${encodeURIComponent('project:BIGS customer')}`],
     ['Work', `${home}/items`],
     ['Tests', `${home}/tests`],
@@ -437,7 +438,8 @@ test.describe('@perf BIG-1: 1,000 features and 1,000 designs (Chromium, built ap
       await openShown(page, team, `${home}/features`, rows(page).first())
       const typed = await keystrokeToPaintP95(filter(page), 'payment reminder of customers')
       await filter(page).fill('')
-      // all are closed again, as before the search
+      // all are there and closed again, as before the search, which may have found none
+      await expect(list(page).locator('[data-feature-toggle="closed"]').first()).toBeVisible()
       await expect(list(page).locator('[data-feature-toggle="open"]')).toHaveCount(0)
       const folds: number[] = []
       for (let i = 0; i < 12; i++) folds.push(await pressToShown(page, '[data-features-list] [data-feature-toggle="closed"]', '[data-features-list] [data-feature-toggle="open"]', i + 1))

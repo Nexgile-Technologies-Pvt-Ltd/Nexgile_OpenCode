@@ -185,7 +185,9 @@ describe('a browser outside that several copies want', () => {
     await one.there.open(its)
     const stop = new AbortController()
     const slow = two.there.act(its.id, 'a', TYPE('slow'), stop.signal).catch((error: Error) => error.message)
-    await Bun.sleep(200)
+    // the browser is at work on it: only then the next act has to wait, and is not done yet when its copy ends
+    for (const last = performance.now() + 5_000; !done.includes('a') && performance.now() < last; ) await Bun.sleep(10)
+    expect(done).toEqual(['a'])
     stop.abort(new Error('stopped'))
     expect(await slow).toBe('stopped')
     const waits = two.there.act(its.id, 'b', LOOK)
@@ -203,7 +205,8 @@ describe('a browser outside that several copies want', () => {
     await one.there.open(second)
     one.keeper = one.newKeeper()
     expect(await one.there.act(first.id, 'a', LOOK)).toMatchObject({ kind: 'gone' })
-    for (const last = performance.now() + 3_000; open.size > 0 && performance.now() < last; ) await Bun.sleep(10)
+    // the browser ends first, then its row goes
+    for (const last = performance.now() + 3_000; (open.size > 0 || (await rows())[0] > 0) && performance.now() < last; ) await Bun.sleep(10)
     expect([open.size, ...(await rows())]).toEqual([0, 0, 0])
     expect(await two.there.act(second.id, 'a', LOOK)).toMatchObject({ kind: 'gone' })
     expect(done).toEqual([])

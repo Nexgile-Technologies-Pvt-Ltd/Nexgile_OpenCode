@@ -68,7 +68,8 @@ async function written(work: () => Promise<unknown>): Promise<void> {
     throw error
   }
 }
-const placeGone = (which?: { kind: string; id: string }): ApiError => new ApiError('not_found', 'One of them is not there any more.', { details: { reason: 'place_not_found', ...which } })
+/** Its number is not said: it may be another organisation's, and an answer names nothing of those. */
+const placeGone = (which?: { kind: string }): ApiError => new ApiError('not_found', 'One of them is not there any more.', { details: { reason: 'place_not_found', ...(which && { kind: which.kind }) } })
 
 const wordsOf = (to: SignInChange) => ({ name: to.name, settings: to.settings, audience: to.audience, minutes: to.minutes, outside: to.outside })
 const once = (ids: readonly string[]): string[] => [...new Set(ids)].sort()

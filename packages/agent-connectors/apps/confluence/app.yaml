@@ -717,8 +717,8 @@ actions:
       en: 'Those that have all the labels, or with "anyOfThem" one of them. The one that was changed last comes first.'
       de: 'Die alle Labels haben, oder mit „anyOfThem“ eines davon. Das zuletzt Geänderte zuerst.'
     words:
-      en: [pages with a label, everything tagged with a word, posts with a label, pages with this label]
-      de: [Seiten mit einem Label, alles mit einem Schlagwort, Beiträge mit einem Label, Seiten mit diesem Stichwort]
+      en: [which pages have a label, pages with a label, everything tagged with a word, posts with a label, pages with this label]
+      de: [welche Seiten haben ein Label, Seiten mit einem Label, alles mit einem Schlagwort, Beiträge mit einem Label, Seiten mit diesem Stichwort]
     docs: https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-content/#api-wiki-rest-api-content-search-get
     changes: false
     right: ["read:content-details:confluence"]
@@ -1068,8 +1068,8 @@ actions:
       en: 'Those in "mayOpen" read it, and those in "mayChange" change it too. Without "mayOpen", everybody goes on reading it. The account of the connection keeps both, so that this can be taken back.'
       de: 'Wer in „mayOpen“ steht, liest sie, wer in „mayChange“ steht, ändert sie auch. Ohne „mayOpen“ lesen sie weiter alle. Das Konto der Verbindung behält beides, damit sich das zurücknehmen lässt.'
     words:
-      en: [close a page, make a page confidential, only the board may read it, lock a page, limit who can edit, only the managers may see the page, hide the page from the others, nobody but some people should read the page]
-      de: [Seite sperren, Seite vertraulich machen, nur die Leitung darf sie lesen, Seite schließen, Bearbeiten einschränken, nur die Leitung darf die Seite sehen, die Seite vor anderen verbergen, außer einigen soll niemand die Seite lesen]
+      en: [let only one team open the page, close a page, make a page confidential, only the board may read it, lock a page, limit who can edit, only the managers may see the page, hide the page from the others, nobody but some people should read the page]
+      de: [nur ein Team darf die Seite öffnen, Seite sperren, Seite vertraulich machen, nur die Leitung darf sie lesen, Seite schließen, Bearbeiten einschränken, nur die Leitung darf die Seite sehen, die Seite vor anderen verbergen, außer einigen soll niemand die Seite lesen]
     docs: https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-content-permissions/#api-pages-id-permissions-put
     changes: true
     undo: open-page-again

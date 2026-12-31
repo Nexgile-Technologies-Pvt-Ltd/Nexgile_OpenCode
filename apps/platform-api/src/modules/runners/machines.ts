@@ -55,6 +55,8 @@ export interface MachineRunners {
   mayHold(tx: OrgTx, workspaceId: string, repositoryIds: readonly string[]): Promise<boolean>
   /** 409 when a rule keeps these repositories out of our cloud. */
   mayRepositoriesLieInCloud(tx: OrgTx, repositoryIds: readonly string[]): Promise<void>
+  /** Those of them that a rule keeps out of our cloud. */
+  keptOutOfCloud(tx: OrgTx, repositoryIds: readonly string[]): Promise<ReadonlySet<string>>
   /** 409 when a rule keeps the workspace out of our cloud. The reconciler asks before it makes a runner there, however the workspace came to run. */
   mayLieInCloud(tx: OrgTx, ws: Pick<WorkspaceRow, 'id'>): Promise<void>
   /** Throws the same for one that should run already when nobody can reach it: its machine is away or was removed. */

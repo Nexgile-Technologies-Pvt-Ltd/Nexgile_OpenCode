@@ -1277,7 +1277,7 @@ describe('own roles of the organisation (CTL-3): each call has its right, and a 
   const flag = async (on: boolean) => {
     await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${OWN_ROLES_FLAG}, ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test')
       on conflict (key) do update set rules = excluded.rules, updated_at = now()`
-    for (const s of [gwA, gwB]) await s.app.deps.flags.refresh()
+    for (const s of [gwA, gwB]) await s.app.deps.flags.reread()
   }
   beforeAll(async () => {
     o = await ownOrg('own')

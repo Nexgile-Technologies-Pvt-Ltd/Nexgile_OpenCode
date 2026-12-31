@@ -35,13 +35,13 @@ export interface MemoryMonth {
   used: number
 }
 
-/** How many entries there are, by agent and by the time at which they were written first. `idle`: nobody has read or written them since `idleSince`. */
-export async function countMemory(tx: AreaTx, { times, idleSince, now }: { times: readonly Date[]; idleSince: Date; now: Date }): Promise<{ months: MemoryMonth[]; idle: number }> {
+/** How many entries there are, by agent and by the time at which they were written first. `idle`: nobody has read or written them since `idleSince`. `without`: entries of these kinds do not count. */
+export async function countMemory(tx: AreaTx, { times, idleSince, now, without = [] }: { times: readonly Date[]; idleSince: Date; now: Date; without?: readonly string[] }): Promise<{ months: MemoryMonth[]; idle: number }> {
   const sql = sqlOf(tx)
   const months = all(await sql<MemoryMonth>`
     select package, agent, width_bucket(first_at, array(select jsonb_array_elements_text(${JSON.stringify(times)}::text::jsonb)::timestamptz)) as after, count(*)::int as entries, count(used_at)::int as used
-    from agent_memory_state where area_id = ${tx.area} and until > ${now} and deletion_id is null group by 1, 2, 3 order by 1, 2, 3`)
-  const idle = one(await sql<{ count: number }>`select count(*)::int as count from agent_memory_state where area_id = ${tx.area} and idle_since < ${idleSince} and until > ${now} and deletion_id is null`)
+    from agent_memory_state s where area_id = ${tx.area} and until > ${now} and deletion_id is null ${ofKind(tx, { without })} group by 1, 2, 3 order by 1, 2, 3`)
+  const idle = one(await sql<{ count: number }>`select count(*)::int as count from agent_memory_state s where area_id = ${tx.area} and idle_since < ${idleSince} and until > ${now} and deletion_id is null ${ofKind(tx, { without })}`)
   return { months, idle: idle!.count }
 }
 
@@ -104,12 +104,13 @@ export async function listEntriesOf(tx: AreaTx, memoryIds: readonly string[], { 
     order by s.changed_at desc, s.memory_id desc, s.number desc limit ${limit}`)
 }
 
-/** How many entries stand in each of these memories, and how many of them have to stay, also after their time. */
-export async function countEntriesOf(tx: AreaTx, memoryIds: readonly string[], now: Date): Promise<Array<{ id: string; entries: number; held: number }>> {
+/** How many entries stand in each of these memories, and how many of them have to stay, also after their time. `without`: entries of these kinds do not count. */
+export async function countEntriesOf(tx: AreaTx, memoryIds: readonly string[], now: Date, without: readonly string[] = []): Promise<Array<{ id: string; entries: number; held: number }>> {
   if (memoryIds.length === 0) return []
   return all(await sqlOf(tx)<{ id: string; entries: number; held: number }>`
-    select memory_id as id, count(*)::int as entries, (count(*) filter (where memory_is_held(area_id, memory_id, number)))::int as held from agent_memory_state
-    where area_id = ${tx.area} and memory_id in (select jsonb_array_elements_text(${JSON.stringify(memoryIds)}::text::jsonb)) and (until > ${now} or memory_is_held(area_id, memory_id, number)) and deletion_id is null group by memory_id`)
+    select memory_id as id, count(*)::int as entries, (count(*) filter (where memory_is_held(area_id, memory_id, number)))::int as held from agent_memory_state s
+    where area_id = ${tx.area} and memory_id in (select jsonb_array_elements_text(${JSON.stringify(memoryIds)}::text::jsonb)) and (until > ${now} or memory_is_held(area_id, memory_id, number)) and deletion_id is null
+      ${ofKind(tx, { without })} group by memory_id`)
 }
 
 /** What stood in these entries before, the newest first. */

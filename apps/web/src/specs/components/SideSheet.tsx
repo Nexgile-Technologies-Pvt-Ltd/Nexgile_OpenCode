@@ -24,7 +24,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ChevronDown, ChevronUp, Maximize2, X, type LucideIcon } from 'lucide-react'
-import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import './side-sheet.css'
 import { guardLeaving, useShellSearch } from '../../shell/router'
 import { DRAWER_WITH_SHEET_MIN_PX, DRAWER_WITH_TEXT_MIN_PX, foldAgentDrawer, unfoldAgentDrawer } from '../agent/chat/drawer-state'
@@ -118,6 +118,8 @@ function giveFocusBack(name: string): void {
   const row = link?.closest<HTMLElement>('[role="gridcell"], [role="rowheader"]') ?? link
   const back = row ?? opener ?? document.querySelector<HTMLElement>('main h1')
   back?.focus({ preventScroll: true })
+  // A bar that got its width back has not drawn its buttons again yet: one that had no room beside the sheet cannot take it before
+  if (back && document.activeElement !== back) focusSoon(() => back, { preventScroll: true })
   // The list stands where it stood, unless the person went on to a row that is not in sight
   if (row && !own) row.scrollIntoView({ block: 'nearest' })
 }

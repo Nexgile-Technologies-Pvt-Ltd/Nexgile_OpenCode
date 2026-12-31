@@ -1733,7 +1733,7 @@ actions:
     about:
       en: "A file, a page, a list or an entry goes back to where it lay. An area gets it only when its settings name it."
       de: "Eine Datei, eine Seite, eine Liste oder ein Eintrag kommt dorthin zurück, wo es lag. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
-    words: { en: [restore a deleted file, undelete a document, recover a deleted list, bring back a file that was deleted by mistake], de: [gelöschte Datei aus dem Papierkorb zurückholen, Dokument wiederherstellen, gelöschte Liste retten, eine versehentlich gelöschte Datei zurückholen] }
+    words: { en: [get back what somebody threw away, restore a deleted file, undelete a document, recover a deleted list, bring back a file that was deleted by mistake], de: [Weggeworfenes zurückholen, gelöschte Datei aus dem Papierkorb zurückholen, Dokument wiederherstellen, gelöschte Liste retten, eine versehentlich gelöschte Datei zurückholen] }
     docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#recyclebinitem-resource
     changes: true
     undo: null
@@ -5077,8 +5077,8 @@ actions:
       en: "Into a chat that is there, or to one person of the company, in the name of the account. It goes once. To look for it after a lost answer, the account needs the right to read there."
       de: "In einen Chat, den es gibt, oder an eine Person der Firma, im Namen des Kontos. Es geht einmal hinaus. Um nach einer verlorenen Antwort nachzusehen, braucht das Konto das Recht, dort zu lesen."
     words:
-      en: [send a teams message to somebody, chat message, ping somebody, tell a colleague, send a file in a chat]
-      de: [jemandem eine Teams-Nachricht schicken, Chatnachricht, jemanden anschreiben, einem Kollegen Bescheid geben, Datei in einem Chat schicken]
+      en: [tell somebody in a chat, send a teams message to somebody, chat message, ping somebody, tell a colleague, send a file in a chat]
+      de: [jemandem im Chat etwas sagen, jemandem eine Teams-Nachricht schicken, Chatnachricht, jemanden anschreiben, einem Kollegen Bescheid geben, Datei in einem Chat schicken]
     docs: https://learn.microsoft.com/en-us/graph/api/chat-post-messages
     changes: true
     undo: take-message-back

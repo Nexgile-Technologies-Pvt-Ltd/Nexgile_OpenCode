@@ -6,11 +6,11 @@ import { type Behaviour, type Books, type Company, RARE, serveCompany, VECTOR_SI
 import { olderVersions } from '../../agent-runtime/older.ts'
 import { mondayFiles, mondaySettings } from '../agents/monday-package.ts'
 import { outside, slowestMoments } from '../agents/monday.ts'
-import { A8, backOf, breaksOf, partsOf, waitingOf } from '../scenarios/A8-agents-monday.ts'
+import { A8, backOf, breaksOf, fileOf, partsOf, waitingOf } from '../scenarios/A8-agents-monday.ts'
 
 describe('A8', () => {
   it('is what the issue asks for at scale 1, and a small run has some of everything', () => {
-    // 2 GB of files at the same moment: no file has more than 50 MB
+    // 2 GB of files at the same moment, of 50 MB each
     expect(A8.plan(1)).toEqual({ people: 2_000, conversations: 300, eventsPerSecond: 50, filesAtOnce: 40, searchers: 20, programsInBoxes: 20, reportsAtOnce: 10, approvalsThatWait: 5_000, messagesOfOneTalk: 500, refusalsPerSecond: 20, peopleWithLetters: 20 })
     expect(Object.values(A8.plan(0.001)).every((many) => many >= 1)).toBe(true)
   })
@@ -44,6 +44,13 @@ describe('A8', () => {
     expect(backOf({}, 20 * 60_000)).toBe(5 * 60_000)
     expect(backOf({ AGENTS_LOAD_BACK_MINUTES: '0' }, 60_000)).toBe(0)
     for (const wrong of ['-1', 'soon', '90']) expect(() => backOf({ AGENTS_LOAD_BACK_MINUTES: wrong }, 3_600_000)).toThrow('AGENTS_LOAD_BACK_MINUTES')
+  })
+
+  it('has files of 50 MB, of 100 when it is told, and says it to the area; the last version does not know such files', () => {
+    const MIB = 2 ** 20
+    expect([fileOf({}, CHANGES), fileOf({ AGENTS_LOAD_FILE_MB: '100' }, TWENTY)]).toEqual([50 * MIB, 100 * MIB])
+    expect(() => fileOf({ AGENTS_LOAD_FILE_MB: '100' }, CHANGES)).toThrow('without an update')
+    for (const wrong of ['0', '101', 'large', '1.5']) expect(() => fileOf({ AGENTS_LOAD_FILE_MB: wrong }, [])).toThrow('AGENTS_LOAD_FILE_MB')
   })
 
   it('has a handbook as large as the company, or as large as it is told', () => {

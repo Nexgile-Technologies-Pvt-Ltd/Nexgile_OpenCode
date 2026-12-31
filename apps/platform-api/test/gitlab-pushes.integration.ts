@@ -677,11 +677,15 @@ describe('the look every 15 minutes, without a webhook', () => {
   })
 
   // the last test: the clock moves past the end of everyone's session
-  test('nobody used it for 14 days: not looked at; a workspace or something happening in its project brings it back', async () => {
-    const quiet = await repository('none')
+  test('nobody used it for 14 days: not looked at, unless the platform keeps an index of its code; a workspace or something happening in its project brings it back', async () => {
+    const [quiet, kept, left] = [await repository('none'), await repository('none'), await repository('none')]
+    const hosted = (r: typeof kept, state: string) => w.t.admin`
+      insert into hosted_code_indexes (org_id, repository_id, state, changed_at) values (${A}, ${r.repositoryId}, ${state}, now()) on conflict (org_id, repository_id) do update set state = excluded.state`
+    await hosted(kept, 'ready')
+    await hosted(left, 'off')
     await look()
     // connected to nothing and in no workspace
-    expect(asked(quiet)).toBe(0)
+    expect([asked(quiet), asked(kept), asked(left)]).toEqual([0, 1, 0])
     const inWorkspace = await repository('none')
     const ws = await workspace(inWorkspace.repositoryId)
     const inProject = await repository('none')
@@ -695,6 +699,9 @@ describe('the look every 15 minutes, without a webhook', () => {
     w.clock.now += QUARTER
     await look()
     expect([asked(quiet), asked(inWorkspace), asked(inProject)]).toEqual([0, 2, 2])
+    // WIS-1: an index is to follow its repository for as long as it is kept
+    expect([asked(kept), asked(left)]).toEqual([3, 0])
+    await hosted(kept, 'over_limit')
     // used again
     await w.t.admin`update workspaces set last_active_at = ${new Date(w.clock.now)} where id = ${ws}`
     await w.t.db.withOrg(A, (tx) =>
@@ -710,5 +717,6 @@ describe('the look every 15 minutes, without a webhook', () => {
     w.clock.now += QUARTER
     await look()
     expect([asked(inWorkspace), asked(inProject)]).toEqual([3, 3])
+    expect([asked(kept), asked(left)]).toEqual([3, 0])
   })
 })

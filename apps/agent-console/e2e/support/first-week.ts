@@ -105,7 +105,9 @@ export async function connects(walk: Walk, release: string): Promise<void> {
     await main(page).getByLabel('Client ID, or application ID').fill(office.client!)
     await main(page).getByLabel('Client secret, never shown again').fill(office.secret!)
     // one of nearly two hundred actions: the release reads the rows of a workbook
-    await expect(main(page).getByRole('group', { name: /^Actions \(1 of \d+\)$/ })).toBeVisible()
+    const actions = main(page).getByRole('group', { name: /^Actions \(1 of \d+\)$/ })
+    await expect(actions.getByRole('checkbox')).toHaveCount(1)
+    await expect(actions.getByText(/^\d+ more that the release does not need$/)).toBeVisible()
     await saves()
     await main(page).getByRole('link', { name: 'Connect an account' }).click()
     await page.getByRole('button', { name: 'Choose the account' }).click()

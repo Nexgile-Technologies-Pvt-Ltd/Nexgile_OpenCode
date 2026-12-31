@@ -22,6 +22,7 @@ export function useFindings({ client, orgId, who, url, number, head, isOpen }: {
   const at = useMemo(() => (isOn && url !== null ? { url, number } : null), [isOn, url, number])
   const { state, store } = usePullRequestReview(client, orgId, at, { isOpen, isInSight: isOn && head !== null })
   const mayWrite = memberAllows(who, 'workspace.create')
+  const mayStart = memberAllows(who, 'cowork.threads.start') && canStart
   const { answer } = state
   return useMemo(() => {
     const beside = new Map<string, Beside[]>()
@@ -29,9 +30,9 @@ export function useFindings({ client, orgId, who, url, number, head, isOpen }: {
     const shown = (answer?.findings ?? []).filter((finding) => finding.status !== 'solved')
     for (const finding of shown) {
       const place = finding.side !== null && head !== null && isOfCommit(answer, head) ? { side: finding.side, line: finding.line } : null
-      const node = <FindingCard finding={finding} url={url ?? ''} isOpen={isOpen} onStatus={mayWrite ? (status) => store.setStatus(finding.id, status) : undefined} onFix={mayWrite && canStart ? () => store.fix(finding.id) : undefined} />
+      const node = <FindingCard finding={finding} url={url ?? ''} isOpen={isOpen} onStatus={mayWrite ? (status) => store.setStatus(finding.id, status) : undefined} onFix={mayStart ? () => store.fix(finding.id) : undefined} />
       beside.set(finding.path, [...(beside.get(finding.path) ?? []), { at: place, key: finding.id, node }])
     }
     return { beside, open: shown.filter((finding) => finding.status === 'open'), answer }
-  }, [answer, head, url, isOpen, mayWrite, canStart, store])
+  }, [answer, head, url, isOpen, mayWrite, mayStart, store])
 }

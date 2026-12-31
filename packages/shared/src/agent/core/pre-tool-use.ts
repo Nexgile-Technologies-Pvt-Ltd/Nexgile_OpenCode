@@ -1623,8 +1623,8 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     workingDirectory: workingDirectory ?? workspaceRootPath,
     workspaceRootPath,
   });
-  const protectedLeftToMode = alwaysAsk?.kind === 'protected_path'
-    && (effectivePermissionMode === 'guarded' || effectivePermissionMode === 'allow-all');
+  const leftToMode = (alwaysAsk?.kind === 'protected_path' && effectivePermissionMode === 'guarded')
+    || ((alwaysAsk?.kind === 'protected_path' || alwaysAsk?.kind === 'own_rights') && effectivePermissionMode === 'allow-all');
   // #347: a thread deleting only what it made itself (untracked files in its own worktree, its own
   // temp files) is not asked; the line is still checked below like any other.
   const ownCleanup = alwaysAsk?.kind === 'deletion' && effectivePermissionMode !== 'safe'
@@ -1634,7 +1634,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
       protectedFolders: [resolveConfigDir(), workspaceRootPath],
     });
   if (ownCleanup) onDebug?.(`Always-ask (deletion) skipped: the thread deletes only what it made (${toolName})`);
-  if (alwaysAsk && !protectedLeftToMode && !ownCleanup) {
+  if (alwaysAsk && !leftToMode && !ownCleanup) {
     if (effectivePermissionMode === 'safe' && !planAsks) {
       const reason = alwaysAskBlockReason(alwaysAsk, PERMISSION_MODE_CONFIG.safe.displayName);
       onDebug?.(`Always-ask (${alwaysAsk.kind}) blocked in Explore: ${toolName}`);

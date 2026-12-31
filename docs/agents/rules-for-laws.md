@@ -61,7 +61,12 @@ one holds, and **Several sets ask for the same** says which one and why.
 
 **"This is not about us"** takes a rule out, with your reason. An auditor asks for the reason of each rule that is left out, so none goes without one.
 
-**Several sets ask for the same.** With nine sets on, a rule that several of them ask for stands there once, with the names of all of them. It is repaired or answered once.
+**Several sets ask for the same.** A number that several sets ask for stands there once, with the names of all of them and with the strictest one, which holds. **Repair** says that number too, so nobody
+writes 30 minutes for one standard and comes back for the 15 of another one.
+
+**A question is answered once.** Many sets ask a person the same, such as what your suppliers promise. The answer goes to every set that is on, asks the same and has no answer yet, and its form names them; take
+the tick away, and it is for this set alone. Where the question was answered in another set before, that answer stands in the form already, and somebody only looks at it and saves it. An answer that says something
+else in another set stays as it is. A changed answer changes the same one elsewhere too.
 
 **An answer gets old.** Some things have to be done again: look at all roles twice a year, try a restore each quarter. After that time the state is "Proof is old", and somebody looks again and writes the new day.
 

@@ -69,9 +69,12 @@ try {
 
   const wanted = process.argv.slice(2)
   // One process for each file, as each has engines of its own
+  const failed: string[] = []
   for (const name of wanted.length ? wanted : ['everywhere', 'packed']) {
-    await run([process.execPath, 'test', `./test/e2e/${name}.e2e.ts`], { NEXGILE_TERMINAL: program }, join(ROOT, 'apps', 'terminal'))
+    // The others are tried too: a computer of another system is not at hand again soon
+    await run([process.execPath, 'test', `./test/e2e/${name}.e2e.ts`], { NEXGILE_TERMINAL: program }, join(ROOT, 'apps', 'terminal')).catch((error: Error) => { console.error(error.message); failed.push(name) })
   }
+  if (failed.length) throw new Error(`Not everything works in the installed program: ${failed.join(', ')}.`)
   console.log(`${file}: installed and tried, version ${note.version}`)
 } finally {
   await host.stop(true)

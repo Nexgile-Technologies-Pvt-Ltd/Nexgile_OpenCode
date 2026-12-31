@@ -285,6 +285,10 @@ export class OwnMachines {
    * on its disk. A second time is the same as once, and also stops what an administrator let start since.
    */
   async empty(tx: OrgTx, who: Asker, machineId: string): Promise<{ machine: Machine; stopped: number }> {
+    const runningHere = () => tx.named('machines.empty_workspaces')<{ id: string; state: WorkspaceState }>`
+      select id, state from workspaces where org_id = ${tx.orgId} and own_machine_id = ${machineId} and desired_state = 'running' and state <> 'deleted' order by id`
+    // Before the limits, in the order of every start: one that starts at this moment would else wait for this, and this for it
+    for (const { id } of await runningHere()) await lockWorkspace(tx, id)
     await lockOrgLimits(tx)
     const m = await machineOf(tx, machineId)
     if (!m) throw new ApiError('not_found')
@@ -292,8 +296,7 @@ export class OwnMachines {
     await tx.named('machines.empty')`
       update own_machines set paused_at = coalesce(paused_at, ${at}), paused_by = coalesce(paused_by, ${who.userId}::uuid), emptied_at = coalesce(emptied_at, ${at}), updated_at = ${at}
       where org_id = ${tx.orgId} and id = ${machineId}`
-    const running = await tx.named('machines.empty_workspaces')<{ id: string; state: WorkspaceState }>`
-      select id, state from workspaces where org_id = ${tx.orgId} and own_machine_id = ${machineId} and desired_state = 'running' and state <> 'deleted' order by id`
+    const running = await runningHere()
     for (const ws of running) {
       await lockWorkspace(tx, ws.id)
       await setDesiredState(tx, ws.id, 'stopped', 'machine_emptied')

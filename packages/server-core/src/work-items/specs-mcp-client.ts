@@ -24,13 +24,7 @@ import { getRuntimeManagedSettings } from '@nexgile/shared/managed-settings/runt
 import { mcpServerNotAllowedMessage } from '@nexgile/shared/managed-settings/match'
 import { getSourceCredentialManager, loadSource, TokenRefreshManager, type LoadedSource } from '@nexgile/shared/sources'
 import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
-import {
-  SPECS_MCP_TOOLS,
-  SpecsMcpToolError,
-  type SpecsMcpToolInput,
-  type SpecsMcpToolName,
-  type SpecsMcpToolOutput,
-} from '@nexgile/platform-client/mcp-tools'
+import type { SpecsMcpToolInput, SpecsMcpToolName, SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { parseAnswer } from '@nexgile/platform-client/newer-answers'
 
 /** A connection is closed after this long without a call. */
@@ -231,6 +225,7 @@ export class SpecsMcpClient {
    * output schemas. Throws `SpecsMcpError` with the problem when there is no answer.
    */
   async call<N extends SpecsMcpToolName>(workspace: SpecsWorkspace, name: N, input: SpecsMcpToolInput<N>): Promise<SpecsMcpToolOutput<N>> {
+    const { SPECS_MCP_TOOLS, SpecsMcpToolError } = await import('@nexgile/platform-client/mcp-tools')
     const definition = SPECS_MCP_TOOLS[name]
     const args = definition.input.safeParse(input)
     if (!args.success) {

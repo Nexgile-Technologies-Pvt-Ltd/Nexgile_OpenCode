@@ -198,8 +198,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   })
   const askOf = async (connector: AppConnector, id: string, call: ToolCall): Promise<ToolOutcome> => {
     const outcome = await (app.actions[id]!.changes ? connector.write(call) : connector.read(call))
-    // whatever it is, nobody gets to read the secret in it
-    for (const secret of [...(way === 'none' ? [] : [SECRET]), ...(signed.length > 0 ? [SIGNS] : []), TOKEN, '9876-made-up']) expect(JSON.stringify(outcome)).not.toContain(secret)
+    // whatever it is, nobody gets to read the secret in it, and not in a file either. A large file as a list of numbers would take seconds and hide it
+    const all = JSON.stringify(outcome, (_, value: unknown) => (value instanceof Uint8Array ? Buffer.from(value).toString('latin1') : value))
+    for (const secret of [...(way === 'none' ? [] : [SECRET]), ...(signed.length > 0 ? [SIGNS] : []), TOKEN, '9876-made-up']) if (all.includes(secret)) throw new Error(`The secret "${secret}" stands in what came back`)
     return outcome
   }
 

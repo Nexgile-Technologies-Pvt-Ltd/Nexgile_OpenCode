@@ -277,7 +277,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
 
   // --- Things ----------------------------------------------------------------------------------------------------------------------------
 
-  const [making, setMaking] = useState<{ part: PartName; use?: (id: string) => void; forWhat?: TemplateFor; problem: string | null } | null>(null)
+  const [making, setMaking] = useState<{ part: PartName; use?: (id: string) => void; forWhat?: TemplateFor; kind?: string; problem: string | null } | null>(null)
   /** What of a ready connection is taken into the project (`../ready`). */
   const [taking, setTaking] = useState<{ wanted: Wanted; first?: What; use?: (id: string) => void; problem: string | null } | null>(null)
   const ownFields = useMemo(() => (thing && (thing.part === 'reads' || thing.part === 'actions') ? ownIn(files, valueOfThing(files, thing), editing.systems) : null), [files, thing, editing.systems])
@@ -420,7 +420,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
     const kind = STUDIO_MAP_FILE_KINDS.find((one) => `${one}s` === part)
     return kind ? studioProjectPath(org.slug, project.id, 'map', { entry: `${kind}/${id}` }) : null
   }
-  const onNew: OnNew = (part, use, forWhat) => setMaking({ part, use, forWhat, problem: null })
+  const onNew: OnNew = (part, use, forWhat, kind) => setMaking({ part, use, forWhat, kind, problem: null })
   const aside = panel?.kind === 'step'
     ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} hasOthers={offersData} kinds={STEP_KINDS.filter((kind) => isOn(groupsOfStep(kind), groupsOn))} onAdd={addStep} onClose={closePanel} />
     : panel?.kind === 'parts'
@@ -530,8 +530,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
           if (run(question.commands, t('studio.edit.did.removed', { title: question.title }))) question.after()
         }} />
       )}
-      {making && (making.part === 'connections' && hasConnections
-        ? <Suspense><NewConnection files={files} problem={making.problem} onClose={() => setMaking(null)} onMake={(id, title, value) => make('connections', id, title, value)} /></Suspense>
+      {making && (making.part === 'connections' && (hasConnections || making.kind !== undefined)
+        ? <Suspense><NewConnection files={files} kind={making.kind} hasBases={groupsOn.has('kbs')} problem={making.problem} onClose={() => setMaking(null)} onMake={(id, title, value) => make('connections', id, title, value)} /></Suspense>
         : making.part === 'templates'
           ? <Suspense><NewTemplateDialog files={files} systems={editing.systems} forWhat={making.forWhat ?? null} problem={making.problem} onMake={makeTemplate} onClose={() => setMaking(null)} /></Suspense>
         : (

@@ -19,7 +19,7 @@ import { debug } from '../../utils/debug.ts'
 import { guardLargeResult } from '../../utils/large-response.ts'
 import { SourceActivationDrainController } from '../source-activation-drain.ts'
 import { getSessionScopedTools } from '../session-scoped-tools.ts'
-import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSpecsAgentSession, isThreadSession, isUnwatchedSession, sessionTriesOut, threadHasRunSteps, threadLooksIntoAlarm, threadMeasures, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
+import { endDelegatedTurnsWhenSpent, getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSpecsAgentSession, isThreadSession, isUnwatchedSession, sessionTriesOut, threadHasRunSteps, threadLooksIntoAlarm, threadMeasures, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
 import { teamToolsOffered } from '../../modes/agent-teams/offer.ts'
 import type { SdkAutomationCallback, SdkAutomationCallbackMatcher } from '../../automations/index.ts'
 import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from '../mode-manager.ts'
@@ -892,6 +892,13 @@ export async function* chatTurn(
             async (input) => this.agentPostToolUseHook(input),
             async () => this.waitForRequestSlot(),
           ],
+        }],
+        // The run's limit of steps (a sub-task's `maxTurns`, `nexgile -p --max-steps`): the last one's tools are done, and no
+        // further request goes out. The steps of a sub-agent are not counted
+        PostToolBatch: [{
+          hooks: [async (input) => (input as { agent_id?: string }).agent_id || !endDelegatedTurnsWhenSpent(this.config.session?.id)
+            ? { continue: true }
+            : { continue: false, stopReason: 'The limit of steps is reached.' }],
         }],
         // The profile's rate limit (PRV-04) for a turn's first request
         UserPromptSubmit: [{

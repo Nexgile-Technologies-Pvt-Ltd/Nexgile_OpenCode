@@ -60,7 +60,8 @@ hour is deleted. A runner that is started again begins anew.
 ## When they are made
 
 A repository gets its files when it is connected, after each push to its default branch, and when somebody presses **Build now**.
-platform-api hears of a push from the Git host's webhook (`code_index.hosted_pushes`) and asks a machine of its own for the files:
+platform-api hears of a push from the Git host's webhook (`code_index.hosted_pushes`) and asks a machine of its own for the files. Where a GitLab, Azure DevOps
+or Bitbucket has no webhook to us, it looks for pushes every 15 minutes, as long as the index is kept. Another default branch counts as a push.
 
 - **Only a hidden machine makes them.** An organisation has one hidden workspace of the kind `code_index` for each 200 repositories: nobody
   can open it, it has no secret and no AI connection, and it reaches the Git host and nothing else. It works on two repositories at a time.
@@ -68,6 +69,11 @@ platform-api hears of a push from the Git host's webhook (`code_index.hosted_pus
   the way.
 - **People come first.** The machine takes a place like every machine that runs. It starts only when nobody waits for one, and where the
   plan has several it leaves the last one free. It sleeps when there is nothing to do and keeps its clones, so the next push costs a fetch.
+- **The size follows the code.** The machine is a `medium` one, or a smaller one where the plan has no other. When a file does not fit into its
+  memory, it becomes a larger one by itself, up to `large`, as far as the plan has one, and that build is made again. It keeps the size: it costs something only
+  while it works. A graph needs about 0.4 MB for each source file ([code-graph.md](code-graph.md#memory-and-time)), so a `medium` machine is enough for
+  some 5,000 files and a `large` one for some 15,000. A repository that is too large for that too has its index, for words and names, and the page
+  says that it has no graph.
 - **The words first.** The file `index` is stored as soon as it is there, and `graph` after it. The files of the commit before stay until
   the new ones are complete, so a question never meets half an index.
 - **Many pushes, one build.** Pushes that come while a build runs are answered by one more build of the newest commit.
@@ -80,7 +86,7 @@ When a build fails, the files of the commit before stay and are searched. It is 
 
 | Error | Why |
 | --- | --- |
-| `kept_out` | a rule of the organisation keeps the repository on a machine of its own, out of our cloud |
+| `kept_out` | a rule of the organisation keeps the repository on [machines of its own](own-machines.md), out of our cloud. An index that was there before the rule goes within a minute, with its files; without the rule it is made again |
 | `machine_failed` | the machine could not start |
 | `machine_lost` | the machine has said nothing for ten minutes |
 | `runner_too_old` | the runner of the machine does not know the question; a newer image is needed |
@@ -133,8 +139,8 @@ repository out in both cases, and **Build now** puts it back. The plan can limit
 default): then the ones that somebody added come first, after them the ones that were connected first, and the others are shown as over
 the limit.
 
-A repository that is disconnected, removed or given to nobody loses its files within a minute, and an organisation that is deleted loses
-all of them.
+A repository that is disconnected, removed or given to nobody loses its files within a minute. An organisation that is deleted loses all of
+them together with everything else that it has, when the days are over in which an owner can bring it back.
 
 ## How they are kept
 
@@ -179,4 +185,10 @@ commit and the age of each index, how many repositories were searched, and which
 - How fast it is: `apps/platform-api/test/load/code-index-load.ts` measures it, and `scripts/perf-report.ts` prints the table. On 31 December 2026, on
   4 cores with the settings as they are: words over 200 repositories of 400 files in 0.12 s (p95), and the first question to an index of 43 MB that
   lay in the storage only in 0.7 s (p95).
+- The first index of many: two repositories at a time, so 200 small ones that are connected together are ready after about 8 minutes. In the running
+  application a question over 202 repositories took 0.06 s (p95), the very first one 0.4 s.
+- How old it gets: a push to a repository of 12,000 files was found after 125 to 135 seconds, of which up to 120 are the pause between two builds of one
+  repository (`apps/web/e2e/code-index-age.e2e.ts`, with a machine in Docker). The first index of it took 10 seconds, its graph 75 more.
+- An index holds 20,000 files, and more where the machine has the memory ([code-index.md](code-index.md)). Of a larger repository the page says how many were read, and each
+  answer that only a part is in it (`isPartly`). One with 500,000 files was read in 13 seconds that way.
 - The log lines `hosted_code.*` name ids, sizes, short commits and codes, never a name, a path or a word of the code.

@@ -644,7 +644,9 @@ test('the page is only where the part is on, and only for whoever may see it', a
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('There is no such system in the catalogue.')
   }
   await page.getByRole('link', { name: 'Ready connections' }).click()
-  await expect(cards(page)).toHaveCount(LISTED)
+  await expect(main(page)).toContainText(`${LISTED} systems`)
+  // the search of the web is no system with a card to open: where none is connected, it leads to the page that adds one
+  await expect(cards(page)).toHaveCount(SUMMARIES.length)
   await open(page, bench, 'brewery', '?group=nothing&system=nothing&find=%F0%9F%A6%8A')
   await expect(main(page)).toContainText('Nothing in the catalogue does that.')
 })

@@ -1366,6 +1366,8 @@ export const RPC_CHANNELS = {
     RUN_SCHEDULE_NOW: 'automations:runScheduleNow',
     /** AUT-1: what came in from outside starts runs of tasks (workspaceId, TaskStart[]) → { results: TaskStartResult[] }; the platform alone calls it. */
     START_TASKS: 'automations:startTasks',
+    /** AUT-4: scripts of the workspace look at what came in for tasks (workspaceId, TaskCheckRun[]) → { results: TaskCheckSaid[] }; the platform alone calls it. */
+    CHECK_STARTS: 'automations:checkStarts',
     CHANGED: 'automations:changed',
     /** AUT-5: what a task may use at most, and what it used (workspaceId, taskId) → TaskLimitsView | null */
     GET_LIMITS: 'automations:getLimits',
@@ -1752,6 +1754,22 @@ export const RPC_CHANNELS = {
     GET_GATEWAY_TOKEN: 'cloudAccount:getGatewayToken',
   },
   /**
+   * Bring your setup (CLI-9: shared `setup-import/types.ts`): files of other tools, looked at and taken over. `home` is a home folder that was sent (a cloud
+   * workspace has none of yours); `keys` are the desktop app's shortcuts.
+   */
+  setupImport: {
+    /** (workspaceId, workingDirectory?, home?: SetupHome, keys?: SetupKeys) → SetupLook. Writes, runs and opens nothing. */
+    LOOK: 'setupImport:look',
+    /** (workspaceId, workingDirectory, SetupChoice[], home?, keys?) → SetupTakeResult. What it needs follows from the kinds of the choices. */
+    TAKE: 'setupImport:take',
+    /** (workspaceId, workingDirectory, id, values) → SetupWaitingSource[]: the keys of a source that was taken over */
+    SET_KEYS: 'setupImport:setKeys',
+    /** (workspaceId, workingDirectory, id, print) → SetupSwitchedOff[]: the commands of a command or a skill may run, as they were read */
+    LET_RUN: 'setupImport:letRun',
+    /** (repository?: name) → SetupHome: the home folder of this computer, without keys. Local only. */
+    COLLECT_HOME: 'setupImport:collectHome',
+  },
+  /**
    * A chat of this computer goes on in a cloud workspace (CLI-5: shared `chat-moves/to-cloud.ts`). Local only: the folder,
    * its Git and the cloud account are on this computer.
    */
@@ -1807,6 +1825,8 @@ export const RPC_CHANNELS = {
     SHELL: 'terminalProgram:shell',
     /** (isStopping) → HandOverAnswer: the desktop app opens, and the terminal's engine makes room for it */
     HAND_OVER: 'terminalProgram:handOver',
+    /** (workspaceId, folder) → FolderParts: the hooks and the MCP servers that files of this folder bring, and which of them a person allowed */
+    FOLDER_PARTS: 'terminalProgram:folderParts',
   },
   /**
    * A chat of a cloud workspace comes to this computer (CLI-6: shared `chat-moves/to-computer.ts`). Local only, also in a window of a cloud

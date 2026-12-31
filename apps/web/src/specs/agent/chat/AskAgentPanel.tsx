@@ -1570,7 +1570,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
             {...(props.questionRef ? { questionRef: props.questionRef } : {})}
           />
           <PersonalDataHint text={state.draft} onHide={(next) => onQuestion(next, next.length)} />
-          <div className="flex flex-col gap-0.5 text-label-sm text-destructive" aria-live="polite" data-chat-notices="">
+          <div className="flex flex-col gap-0.5 text-label-sm text-destructive empty:hidden" aria-live="polite" data-chat-notices="">
             {state.notices.map((n, i) => (
               <p key={i} data-chat-notice={n.key}>
                 {t(n.key, n.values)}

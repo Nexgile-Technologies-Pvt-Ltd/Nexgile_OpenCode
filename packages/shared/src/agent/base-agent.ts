@@ -87,7 +87,7 @@ import { loadAllSkills, loadNestedSkills } from '../skills/storage.ts';
 import type { LoadedSkill } from '../skills/types.ts';
 import { buildSkillList, fileSkillsToOffer } from '../skills/skill-list-builder.ts';
 import { renderFileSkillOffer, renderSkillGuidance, renderSkillGuidanceUpdate } from '../skills/skill-list.ts';
-import { maskShellCommands, runShellCommands, skillShellActive, unmaskAsWritten, unmaskShellCommands, type SkillShellEntry, type SkillShellHost, type SkillShellSource } from '../skills/skill-shell.ts';
+import { isShellSwitchedOffIn, maskShellCommands, runShellCommands, skillShellActive, unmaskAsWritten, unmaskShellCommands, type SkillShellEntry, type SkillShellHost, type SkillShellSource } from '../skills/skill-shell.ts';
 import type { CommandShellPlan } from '../slash-commands/commands.ts';
 import { createSkillShellHost } from './core/skill-shell-host.ts';
 import { recordSkillUse } from '../skills/usage.ts';
@@ -1299,7 +1299,7 @@ export abstract class BaseAgent implements AgentBackend {
     if (!skill || this.config.isSkillAllowed?.(skill.slug) === false) return null;
     const raw = readFileSync(path, 'utf-8');
     const masked = maskShellCommands(raw);
-    if (!masked) return null;
+    if (!masked || isShellSwitchedOffIn(raw)) return null;
     const run = await runShellCommands(masked.spans, {
       kind: 'skill',
       name: skill.slug,

@@ -8,6 +8,8 @@ export type Tone = 'success' | 'warning' | 'destructive' | 'default' | 'accent'
 
 /** What a message's state is called, and its colour. The words say it all: the colour only helps. */
 export const STATES: Readonly<Record<TaskMessageState, { key: string; tone: Tone }>> = {
+  checking: { key: 'cloud.taskStarts.state.checking', tone: 'accent' },
+  asking: { key: 'cloud.taskStarts.state.asking', tone: 'warning' },
   waiting: { key: 'cloud.taskStarts.state.waiting', tone: 'default' },
   queued: { key: 'cloud.taskStarts.state.queued', tone: 'default' },
   working: { key: 'cloud.taskStarts.state.working', tone: 'accent' },
@@ -40,6 +42,13 @@ export const REASONS: Readonly<Record<NonNullable<TaskMessage['reason']>, string
   limit_month: 'cloud.taskStarts.reason.limitMonth',
   limit_zero: 'cloud.taskStarts.reason.limitZero',
   limit_unknown: 'cloud.taskStarts.reason.limitUnknown',
+  check_no: 'cloud.taskStarts.reason.checkNo',
+  check_unsure: 'cloud.taskStarts.reason.checkUnsure',
+  check_failed: 'cloud.taskStarts.reason.checkFailed',
+  person_no: 'cloud.taskStarts.reason.personNo',
+  questions_full: 'cloud.taskStarts.reason.questionsFull',
+  nobody_answered: 'cloud.taskStarts.reason.nobodyAnswered',
+  no_check: 'cloud.taskStarts.reason.noCheck',
   other: 'cloud.taskStarts.reason.other',
 }
 
@@ -74,12 +83,22 @@ const CONFLICTS: Readonly<Record<string, string>> = {
   limit_month: 'cloud.taskStarts.problem.limitMonth',
   limit_zero: 'cloud.taskStarts.problem.limitZero',
   limit_unknown: 'cloud.taskStarts.problem.limitUnknown',
+  no_model: 'cloud.taskStarts.check.noModel',
+  budget: 'cloud.taskStarts.problem.checkBudget',
+  workspace_not_running: 'cloud.taskStarts.problem.asleep',
+  workspace_outdated: 'cloud.taskStarts.problem.oldVersion',
+  answered: 'cloud.taskStarts.problem.answered',
+  not_asked: 'cloud.taskStarts.problem.answered',
+  asking: 'cloud.taskStarts.problem.asks',
+  checking: 'cloud.taskStarts.problem.checking',
 }
 
 export function taskProblem(error: unknown): AgentsProblem {
   const code = codeOf(error) ?? ''
   const reason = reasonOf(error) ?? ''
   if (code === 'conflict' && CONFLICTS[reason]) return { key: CONFLICTS[reason] }
+  // the workspace is there and says nothing: another try may do
+  if (code === 'unavailable' && reason.startsWith('runner_')) return { key: 'cloud.taskStarts.problem.noAnswer' }
   if (code === 'limit_reached') return { key: 'cloud.taskStarts.triggers.full', values: { number: formatNumber(TASK_TRIGGER_LIMITS.perTask) } }
   if (PROBLEMS[code]) return { key: PROBLEMS[code] }
   if (code === 'validation_failed') {

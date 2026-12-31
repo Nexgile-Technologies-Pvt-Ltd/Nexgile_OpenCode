@@ -35,7 +35,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { stripJsonComments } from '../keybindings/format.ts';
-import { isClaudeHooksDocument, parseClaudeHooksObject } from './claude-format.ts';
+import { CLAUDE_HOOK_EVENT_MAP, isClaudeHooksDocument, parseClaudeHooksObject } from './claude-format.ts';
 import { getProjectNexgileDir } from '../nexgile-project/paths.ts';
 import { FILE_HOOK_EVENTS, POST_TOOL_HOOK_EVENTS, resolveHookEventName, type HookEventName } from './events.ts';
 import { isReservedHookEnvKey } from './contract.ts';
@@ -167,6 +167,8 @@ export interface HooksJsonHook {
   confirm?: boolean | { message?: string; options?: Array<{ label: string; value: string }> };
   /** OpenCode extension (MSH-20): an agent hook starts a new chat instead of instructing the running agent. */
   newChat?: boolean;
+  /** OpenCode extension (CLI-9): the Claude Code event it was written for, before it was taken over. It reads that document, and answers that way. */
+  writtenFor?: string;
 }
 
 /** Who wrote a hook, for display and for Claude Code's vocabulary (MSH-16). */
@@ -218,7 +220,7 @@ const HOOK_KEYS = new Set([
   'matcher', 'enforcement', 'failureMode', 'passStdin', 'prompt', 'stdinFormat',
   'url', 'headers', 'allowedEnvVars', 'server', 'tool', 'input', 'apiConfigId',
   // OpenCode extensions (MSH-20)
-  'name', 'confirm', 'newChat',
+  'name', 'confirm', 'newChat', 'writtenFor',
 ]);
 /** The fields each action type reads, past the common ones. */
 const TYPE_FIELDS: Record<HooksJsonActionType, readonly string[]> = {
@@ -308,6 +310,9 @@ export function parseHooksJsonHook(
   if (raw.description !== undefined && (typeof raw.description !== 'string' || raw.description.length > 500)) errors.push('"description" must be a string of at most 500 characters');
   // OpenCode extensions (MSH-20)
   if (raw.name !== undefined && (typeof raw.name !== 'string' || !raw.name.trim() || raw.name.length > 200)) errors.push('"name" must be a non-empty string of at most 200 characters');
+  if (raw.writtenFor !== undefined && (typeof raw.writtenFor !== 'string' || !event || CLAUDE_HOOK_EVENT_MAP[raw.writtenFor] !== event)) {
+    errors.push(`"writtenFor" must be the Claude Code event that "${String(raw.event)}" stands for`);
+  }
   if (raw.newChat !== undefined) {
     if (typeof raw.newChat !== 'boolean') errors.push('"newChat" must be true or false');
     else if (type !== 'agent') errors.push('"newChat" is for agent hooks');
@@ -467,6 +472,7 @@ export function parseHooksJsonHook(
     ...(typeof raw.name === 'string' ? { name: raw.name.trim() } : {}),
     ...(confirm !== undefined && confirm !== false ? { confirm } : {}),
     ...(raw.newChat === true ? { newChat: true } : {}),
+    ...(typeof raw.writtenFor === 'string' ? { writtenFor: raw.writtenFor } : {}),
   };
   return { ok: true, hook, warnings };
 }
@@ -568,7 +574,8 @@ export function parseHooksJsonDocument(raw: unknown, scope: HooksJsonScope, file
     }
     seen.add(parsed.hook.id);
     for (const message of parsed.warnings) issue(message, 'warning', parsed.hook.id);
-    result.hooks.push({ scope, filePath, hook: parsed.hook, origin: { format: 'nexgile' } });
+    const { writtenFor } = parsed.hook;
+    result.hooks.push({ scope, filePath, hook: parsed.hook, origin: { format: 'nexgile', ...(writtenFor ? { claudeEvent: writtenFor } : {}) } });
   });
   return result;
 }

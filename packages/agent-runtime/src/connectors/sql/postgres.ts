@@ -431,7 +431,8 @@ function connectFailure(error: unknown): Error {
   if (code === '3D000') return new SqlFailure('refused', 'no_login', 'The database of the connection does not exist.')
   if (code === '42501') return new SqlFailure('refused', 'no_login', 'The account of the connection may not use this database.')
   if (message.includes('authenticationOk message type')) return new SqlFailure('refused', 'no_login', UNKNOWN_WAY)
-  if (code === '53300' || code === '57P03') return new SqlFailure('not_sent', 'busy', 'The database takes no new connection at the moment.', true)
+  // 55000: an administrator lets nobody into it for a while
+  if (code === '53300' || code === '57P03' || code === '55000') return new SqlFailure('not_sent', 'busy', 'The database takes no new connection at the moment.', true)
   if (code === 'ENOTFOUND') return new SqlFailure('not_sent', 'not_reachable', 'The name of the machine of the database is not known.')
   if (/CERT|SSL|TLS|SELF_SIGNED|UNABLE_TO/i.test(code)) return new SqlFailure('not_sent', 'not_trusted', `The certificate of the database is not trusted (${code}). Put the certificate of your certificate authority into the settings of the connection.`)
   if (message.includes('does not support SSL')) return new SqlFailure('not_sent', 'not_encrypted', 'The database does not offer an encrypted connection.')

@@ -835,9 +835,11 @@ function contentSentence(event: EventOf<'content.checked'>, words: Words): Sente
   const parts: string[] = []
   const judged = (event.checks ?? []).filter((one) => one.judged)
   const checks = (event.checks ?? []).filter((one) => !one.judged)
-  const checksThat = (says: (typeof checks)[number]['says'], isAway: boolean): string => words.list(checks.filter((one) => one.says === says && (one.isAway ?? false) === isAway).map(({ check }) => words.quoted(check)))
+  const checksThat = (says: (typeof checks)[number]['says'], isAway: boolean): string => words.list(checks.filter((one) => one.says === says && (one.isAway ?? false) === isAway).map(({ check }) => words.quoted(words.checkName(check))))
+  // a check of the company only notes a kind of personal data, and the rule of the area then hides it. Or it is another check that stops the text
+  const isWhole = event.verdict === 'pass' && event.found.every(({ rule }) => rule === 'note')
   // what holds the text back comes first
-  for (const [says, text] of [['refuse', 'runs.story.checkRefused'], ['ask', 'runs.story.checkAsks'], ['note', 'runs.story.checkNoted']] as const) {
+  for (const [says, text] of [['refuse', 'runs.story.checkRefused'], ['ask', 'runs.story.checkAsks'], ['note', isWhole ? 'runs.story.checkNoted' : 'runs.story.checkFound']] as const) {
     const [answered, away] = [checksThat(says, false), checksThat(says, true)]
     if (answered) parts.push(sentence(text, { what: answered }))
     if (away) parts.push(sentence('runs.story.checkAway', { what: away }))

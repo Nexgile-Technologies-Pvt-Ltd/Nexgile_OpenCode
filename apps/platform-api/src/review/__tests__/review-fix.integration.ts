@@ -305,7 +305,7 @@ describe('/nexgile fix under a finding', () => {
     await world.w.t.admin`update memberships set role = 'viewer' where org_id = ${world.A} and user_id = ${world.c.members.A.editor.userId}`
     try {
       await write(pr, comment, '/nexgile fix')
-      expect(answers(pr, comment).at(-1)!.body).toStartWith('You may only read in this organisation of Nexgile')
+      expect(answers(pr, comment).at(-1)!.body).toStartWith('Your role in this organisation of Nexgile may not start work')
       expect(await threadOf(finding)).toBeNull()
     } finally {
       await world.w.t.admin`update memberships set role = 'editor' where org_id = ${world.A} and user_id = ${world.c.members.A.editor.userId}`

@@ -4,8 +4,23 @@ import { has } from './help.ts'
 const always = (): boolean => true
 
 /** Everything about a project of our own: it is made, filled, changed, archived, and deleted at the end. Gives its number. */
-async function ofProject({ account, read, make, change, start, choices, given, pick, part, name, day }: Here): Promise<any> {
-  const { value: team } = pick(await choices('team'), always, 'a team')
+/** Enough to find one of the account, and few enough calls for a company with hundreds. */
+const TEAMS = 20
+
+/** In an organisation a project needs a team, and in a team of others Asana may refuse it. A workspace that is no organisation has none. https://developers.asana.com/reference/createproject */
+async function teamOf({ account, read, choices, pick }: Here): Promise<any> {
+  const offered = await choices('team')
+  if (!Array.isArray(offered)) return pick(offered, always, 'a team').value
+  for (const { value: team } of offered.slice(0, TEAMS)) {
+    const people = await read('list-people-of-team', { team })
+    if (Array.isArray(people) && people.some(({ person }: any) => person === account.id)) return team
+  }
+  return offered[0]?.value
+}
+
+async function ofProject(here: Here): Promise<any> {
+  const { account, read, make, change, start, choices, given, pick, part, name, day } = here
+  const team = await teamOf(here)
   const { project } = await make('make-project', { name: name('a project'), team, about: 'A **check**.', sections: ['First', 'Second'], due: day(20) })
   await read('read-project', { project }, { has: { name: name('a project'), about: (text: string) => text.includes('check'), sections: (all: any[]) => all.map((one) => one.name).join() === 'First,Second' } })
   await start('project-made', { alsoOwn: true }, { project })

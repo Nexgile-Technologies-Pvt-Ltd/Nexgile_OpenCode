@@ -22,7 +22,7 @@ test('start() with a database that refuses LISTEN logs specs.collab.listen_faile
       .filter((e) => e.event === 'specs.collab.listen_failed')
       .map((e) => e.channel)
       .sort(),
-  ).toEqual(['session_revoked', 'spec_collab', 'spec_collab_awareness', 'spec_collab_rights'])
+  ).toEqual(['membership_changed', 'session_revoked', 'spec_collab', 'spec_collab_awareness', 'spec_collab_rights'])
   await service.close()
 })
 

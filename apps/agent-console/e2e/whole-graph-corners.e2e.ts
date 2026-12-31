@@ -64,7 +64,8 @@ test('who sees what: two people see different numbers and no hint of what is lef
     await page.goto(`${at}${WHOLE}&thing=${thing}`)
     await expect(main(page)).toContainText('This thing is not among the facts that you have chosen.')
     await rests(page)
-    said.push((await main(page).innerText()).replaceAll(thing, ''))
+    // the number itself, and not a figure of it in the name of the base, which is made up anew each time
+    said.push((await main(page).innerText()).replaceAll(new RegExp(`\\b${thing}\\b`, 'g'), ''))
   }
   expect(said[0]).toBe(said[1])
   await menu(page, 'Find a thing').click()

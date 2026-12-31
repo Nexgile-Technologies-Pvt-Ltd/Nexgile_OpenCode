@@ -39,7 +39,8 @@ test('a picture of an own HTML gets a name that no other one has, and never the 
 
 describe('the HTML that an own design begins with', () => {
   test('has every place, and nothing of it is taken out', () => {
-    for (const one of [design, { ...design, logo }]) {
+    const light = ['#ffe066', '#ffffff', '#5aa9e6', '#777777'].map((header) => ({ ...design, colours: { ...design.colours, header } }))
+    for (const one of [design, { ...design, logo }, ...light]) {
       const html = firstHtml(one)
       const clean = cleanMailHtml(html, { pictures: namesOfPictures(one) })
       expect([clean.taken, clean.problems]).toEqual([[], []])

@@ -460,10 +460,15 @@ test('any two days, a year ago, by week: what is asked for is said in words, and
   await expect(main(page).getByLabel('First day')).toHaveValue(dayAgo(1))
 
   await page.goto(`${bench.address}/areas/${area}/cost?time=days&from=2020-01-01&to=2026-12-28&by=month`)
-  await expect(main(page).getByText(/^The report begins on 1 Dec 2024\. This area keeps no sums from before\.$/)).toBeVisible()
+  // sums are kept for 24 months, so this day moves with the month in which the test runs
+  const kept = `${monthsAgo(24)}-01`
+  const begins = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(kept))
+  await expect(main(page).getByText(`The report begins on ${begins}. This area keeps no sums from before.`, { exact: true })).toBeVisible()
   await expect(cell(page, 'December 2025', 'runs')).toHaveText('2')
   await expect(main(page).getByText(/^Nothing stands beside it: this area has not kept or not counted /)).toBeVisible()
-  expect((await saved(page)).name).toBe('use-farthing-2024-12-01-2026-12-28-by-month.csv')
+  expect((await saved(page)).name).toBe(`use-farthing-${kept}-2026-12-28-by-month.csv`)
+  // this month has work of its own, whichever month it is
+  await bench.tell('worked', { area, day: dayAgo(0), lines: [{ payers: [mia], runs: 1, usd: '1' }] })
   await page.goto(`${bench.address}/areas/${area}/cost?month=2020-01`)
   await expect(main(page).getByText('The sums of these days are gone')).toBeVisible()
   await expectAccessible(page)

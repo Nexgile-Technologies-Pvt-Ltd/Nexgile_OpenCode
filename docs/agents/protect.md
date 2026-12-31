@@ -4,7 +4,7 @@ A payroll provider sends the salaries of the month as a file that only the compa
 
 The key is never in the package. An administrator gives it to the area under a name, such as `north-pgp`, and the package says only the name. What a step has decrypted is treated like a hidden value: it is not in the record and not in a log, and an agent reads it only where the package allows it.
 
-It comes with the switch `flows` of the area, and with `studio.gaps.flw` in Studio.
+It comes with the switch `flows` of the area, and with `studio.gaps.flw` in Studio. The page **Secrets**, on which an administrator [makes the keys](#give-the-key), comes with the switches `connections` and `settings`.
 
 ## What it does, and with what
 

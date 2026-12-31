@@ -52,7 +52,7 @@ import {
 } from './bitbucket-host-client.ts'
 import { followedOf, whenOf, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { rootsOf } from './gitlab-host-client.ts'
-import { bitbucketReviewersOf, checkOf, fileOf, personOf, summaryOf, type CommitToRead, type FileToRead, type OpenRequest, type RequestToRead } from './request-to-read.ts'
+import { bitbucketReviewersOf, checkOf, fileOf, madeBy, personOf, summaryOf, type CommitToRead, type FileToRead, type OpenRequest, type RequestToRead } from './request-to-read.ts'
 
 /** Comments read of one pull request to find the drift check's: a pull request with more gets a new one. */
 const COMMENTS_MAX = 1_000
@@ -308,11 +308,12 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
 
   /** `GET /pullrequests` with a condition, pages of 50, those that changed last first. */
   async followedRequests(wanted: RequestsWanted, max: number): Promise<ListedRequest[]> {
-    const condition = wanted.state === 'open' ? 'state="OPEN"' : `state="MERGED" AND updated_on>=${wanted.since.toISOString()}`
+    const states = { open: 'state="OPEN"', merged: 'state="MERGED"', closed: '(state="DECLINED" OR state="SUPERSEDED")' }
+    const condition = wanted.state === 'open' ? states.open : `${states[wanted.state]} AND updated_on>=${wanted.since.toISOString()}`
     const list = await this.pages('pull_requests.list', `/pullrequests?q=${enc(condition)}&sort=-updated_on&pagelen=50`, max, { scope: CLOUD_SCOPES.readRequests })
     return (list?.items ?? []).flatMap((item) => {
       const pr = pullRequestOf(item)
-      if (!pr || (wanted.state === 'merged' && (pr.mergedAt?.getTime() ?? 0) < wanted.since.getTime())) return []
+      if (!pr || (wanted.state !== 'open' && ((wanted.state === 'merged' ? pr.mergedAt : closedOf(item))?.getTime() ?? 0) < wanted.since.getTime())) return []
       return [{ number: pr.number, title: pr.title, body: text(obj(item.summary).raw) ?? pr.description, headRef: pr.sourceBranch }]
     })
   }
@@ -357,6 +358,8 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
       files: files.length,
       commits: null,
       mergedAt: pr.mergedAt?.toISOString() ?? null,
+      closedAt: pr.state === 'closed' ? (closedOf(found)?.toISOString() ?? null) : null,
+      mergeCommit: pr.mergeCommit,
     }
   }
 
@@ -365,7 +368,7 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     const commits = (list?.items ?? []).flatMap((c) => {
       const id = text(c.hash)
       const by = obj(c.author)
-      return id ? [{ sha: id, title: (text(c.message) ?? '').split('\n')[0]!, author: text(obj(by.user).display_name) ?? text(by.raw)?.replace(/\s*<[^>]*>\s*$/, '') ?? null, at: whenOf(c.date)?.toISOString() ?? null }] : []
+      return id ? [{ sha: id, title: (text(c.message) ?? '').split('\n')[0]!, author: text(obj(by.user).display_name) ?? text(by.raw)?.replace(/\s*<[^>]*>\s*$/, '') ?? null, at: whenOf(c.date)?.toISOString() ?? null, ...madeBy(c.message) }] : []
     })
     return { commits: commits.reverse(), isMore: list?.more ?? false }
   }
@@ -524,6 +527,9 @@ export function pullRequestOf(v: Record<string, unknown>): BitbucketPullRequest 
     mergeCommit: state === 'merged' ? text(obj(v.merge_commit).hash) : null,
   }
 }
+
+/** When one that nobody merged was closed. */
+const closedOf = (v: Record<string, unknown>): Date | null => DAY(v.closed_on) ?? DAY(v.updated_on)
 
 /**
  * The form of a commit: its fields, and each file under its path. It is written here because a file that may be run needs

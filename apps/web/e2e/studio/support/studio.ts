@@ -23,7 +23,7 @@ async function reads(request: APIRequestContext, org: StudioOrg, on: boolean): P
 
 /** With `NEXGILE_TEST_PARTS=all` a test has every group of new parts on, but for those that it turns off itself (`setGaps(…, false)`): RDY-2 (#2128), docs/agents/new-parts.md. */
 export const ALL_ON = process.env.NEXGILE_TEST_PARTS === 'all'
-const GROUPS = Object.keys(STUDIO_GROUPS) as NewPartsGroup[]
+export const GROUPS = Object.keys(STUDIO_GROUPS) as NewPartsGroup[]
 
 /**
  * `without`: the test is about how something is without these groups, so they are off in the mode too. `tours`: as in `setGaps`, for the mode that turns on `lib` here. `every`: the test

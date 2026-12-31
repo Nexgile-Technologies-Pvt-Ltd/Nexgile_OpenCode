@@ -4,12 +4,14 @@
  * behind one search. A customer without an account asks on the website, proves whose order it is, and is handed over to an employee, who works on with an agent of their own: a chart beside
  * the chat, three files, and one action after their yes.
  *
- * No file is written by hand, and no command is typed. Every part of Studio and of the area that needs no program of its own is on.
+ * No file is written by hand, and no command is typed. Every part of Studio and of the area that needs no program of its own is on. With `NEXGILE_E2E_ONLY_GUIDE_PARTS=1` only those are on
+ * that the guide names in "Before you begin".
  */
 import { mergeTests, type Locator, type Page } from '@playwright/test'
 import { test as companyTest } from '../../../agent-console/e2e/support/company.ts'
 import { walkFirstWeek } from '../../../agent-console/e2e/support/first-week.ts'
 import { guidePicture } from '../../../agent-console/e2e/support/guide-picture.ts'
+import { GUIDE_GROUPS, ONLY_GUIDE_PARTS } from '../../../../infra/acceptance/first-week-parts.ts'
 import { expect, signInAs, test as webTest } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
@@ -18,7 +20,7 @@ import { byCode, joinRuntime, pagesOf, trustKey } from './support/by-pages.ts'
 import { lampAssistant, TAKEN, WORDS } from './support/lamp-desk.ts'
 import { shareModel } from './support/model.ts'
 import { projectPath } from './support/projects.ts'
-import { leaveStudio, openStudio, studioPaths } from './support/studio.ts'
+import { GROUPS, leaveStudio, openStudio, studioPaths } from './support/studio.ts'
 
 const test = mergeTests(webTest, companyTest)
 test.use({ studio: stack.api, actionTimeout: 20_000, navigationTimeout: 30_000, lampShop: true })
@@ -36,7 +38,7 @@ test('company G: the first week of a shop, from an empty organisation to a custo
   const { csrfToken } = (await (await olivia.request.get(`${stack.web}/api/v1/me`)).json()) as { csrfToken: string }
   const named = await olivia.request.patch(`${stack.web}/api/v1/orgs/${org.id}`, { headers: { origin: stack.web, 'x-csrf-token': csrfToken }, data: { name: 'Lampenhaus' } })
   expect(named.status()).toBe(200)
-  await openStudio(olivia.request, org, { every: true })
+  await openStudio(olivia.request, org, { every: true, without: ONLY_GUIDE_PARTS ? GROUPS.filter((group) => !GUIDE_GROUPS.includes(group)) : [] })
   try {
     await shareModel(olivia.request, org, await scriptedModel(lampAssistant('en')))
     await addMember(org, 'admin@acme.test', 'admin')

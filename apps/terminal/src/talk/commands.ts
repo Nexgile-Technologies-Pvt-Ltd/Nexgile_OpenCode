@@ -13,8 +13,10 @@ import { choicesOf, findModel, usable, type ModelChoice } from '../engine/models
 import { clean, wrap, type Line } from '../screen/text'
 import { t } from '../words'
 import { runAppCommand } from './app-commands'
+import { showTrust } from './ask-parts'
 import { chatOptions } from './chats'
 import type { Option } from './dialog'
+import { dollars } from './money'
 import type { Talk } from './talk'
 
 /** What only the one who shows can do. */
@@ -132,10 +134,10 @@ function limit(talk: Talk, args: string): unknown {
   if (args) {
     const usd = Number(args.replace(/^\$|\s*(usd|dollars?)$/gi, '').replace(',', '.'))
     if (!Number.isFinite(usd) || usd <= 0) throw new Error('Write the limit as an amount in US dollars, such as /limit 2, or /limit off.')
-    return talk.setCostLimit(usd).then(() => talk.say(`The agent stops in this chat when it has cost ${usd.toFixed(2)} US dollars.`))
+    return talk.setCostLimit(usd).then(() => talk.say(`The agent stops in this chat when it has cost ${dollars(usd)} US dollars.`))
   }
   const { usd, limit: most } = talk.cost
-  return talk.say(`This chat has cost ${usd.toFixed(2)} US dollars. ${most === null ? 'It has no limit of its own; /limit 2 sets one.' : `It stops at ${most.toFixed(2)}; /limit off takes the limit away.`}`)
+  return talk.say(`This chat has cost ${dollars(usd)} US dollars. ${most === null ? 'It has no limit of its own; /limit 2 sets one.' : `It stops at ${dollars(most)}; /limit off takes the limit away.`}`)
 }
 
 async function rewind(talk: Talk): Promise<void> {
@@ -183,7 +185,7 @@ async function sources(talk: Talk): Promise<void> {
 
 const KEYS: Array<[string, string]> = [
   ['Enter', 'send'], ['Shift+Enter, Alt+Enter, Ctrl+J', 'a new line'], ['Esc', 'stop the agent, or go back'], ['Shift+Tab', 'the next mode'], ['Ctrl+R', 'show or fold the steps'],
-  ['Up, Down', 'what you wrote before'], ['Page Up, Page Down, wheel', 'look through the chat'], ['Ctrl+C', 'empty the box, stop, twice: leave'], ['Ctrl+D', 'leave'], ['Ctrl+L', 'draw the screen again'],
+  ['Up, Down', 'what you wrote before'], ['Page Up, Page Down, wheel', 'look through the chat'], ['Ctrl+C', 'empty the box, then stop, then leave'], ['Ctrl+D', 'leave'], ['Ctrl+L', 'draw the screen again'],
 ]
 
 function help(talk: Talk): void {
@@ -212,6 +214,7 @@ export const OWN_COMMANDS: readonly OwnCommand[] = [
   { name: 'limit', also: ['cost'], hint: '[amount | off]', description: 'What this chat has cost, and where it stops', run: limit },
   { name: 'rewind', also: ['undo'], description: 'Go back to before a message, with the files', run: rewind },
   { name: 'sources', also: ['mcp'], description: 'Choose the sources that this chat may use', run: sources },
+  { name: 'trust', also: ['hooks'], description: 'The trust in this folder, and what of its hooks and sources runs', run: showTrust },
   { name: 'steps', description: 'Show or fold the steps (Ctrl+R)', run: (talk, _args, face) => { if (!face.toggleSteps()) talk.say('The steps are written out here as they come.') } },
   { name: 'copy', description: 'Copy the last answer', run: (talk, _args, face) => {
     const answer = talk.chat?.lastAnswer

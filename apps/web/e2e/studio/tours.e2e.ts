@@ -21,6 +21,7 @@ import { holds } from '../support/waits.ts'
 import { TOURS } from '../../src/studio/tours/tours.ts'
 import { example, makeProject } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps } from './support/studio.ts'
+import { withoutOurs } from './support/test-runtime.ts'
 import { REAL_AREA, tryArea, TryRuntime } from './support/tries.ts'
 
 type Press = 'start' | 'later' | 'never' | 'back' | 'next' | 'done' | 'goOn' | 'close'
@@ -93,7 +94,7 @@ const test = base.extend<Fixtures>({
     await page.goto('about:blank').catch(() => {})
     await setGaps(request, org, 'lib', false)
     await request.dispose()
-    await signInAs(page, org.owner.email, '/account')
+    await signInAs(page, org.owner.email, '/unsubscribe')
     await leaveStudio(page, org)
   },
   somebody: async ({ page, org, addMember, owner: _ }, use) => {
@@ -204,6 +205,7 @@ test('the first project: another one, by doing what the tour says, left at step 
   await expect(page.locator('[data-store-use]'), 'the focus is not lost').toBeFocused()
 
   await elsewhere(browser, email, home(org), async (there) => {
+    await withoutOurs(there)
     await expect(there.locator('[data-studio-home][data-ready]')).toBeVisible()
     await openHelp(there)
     await expect(card(there)).toHaveCount(0)

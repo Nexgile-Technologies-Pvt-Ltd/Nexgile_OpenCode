@@ -9,7 +9,7 @@
  */
 import { memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CalendarClock, CalendarCheck, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleDot, Combine, Eye, FileText, Lightbulb, ListPlus, Move, MoreHorizontal, Pencil, Split, Undo2, UserCheck, type LucideIcon } from 'lucide-react'
+import { CalendarClock, CalendarCheck, Check, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleDot, Combine, Eye, FileText, Lightbulb, ListPlus, Move, MoreHorizontal, Pencil, Scale, Split, Undo2, UserCheck, type LucideIcon } from 'lucide-react'
 import type { RecoveryFeature } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatList, formatNumber } from '../../format'
@@ -211,6 +211,7 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
   const DiffersIcon = KIND_LOOK.differs.icon
   const BuiltIcon = BUILT_LOOK[built ?? 'built'].icon
   const asked = isNew ? askedBy(f, t, (list) => formatList(list)) : null
+  const AskedIcon = asked?.isDecision ? Scale : FileText
   const show = (event: MouseEvent) => {
     event.stopPropagation()
     hands.focus(f.id)
@@ -291,7 +292,7 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
           )}
         </span>
         <span className={`ms-auto flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden ${oneLine}`}>
-          {asked && <span title={asked.said} className="inline-flex max-w-44 min-w-0 items-center gap-1 text-caption text-secondary" data-tree-asked-by={f.sources.length}><FileText aria-hidden="true" className="size-3.5 shrink-0" /><span dir="auto" className="truncate">{asked.name}</span>{asked.more > 0 && <span className="shrink-0">{t('specs.recovery.tree.new.fromMore', { more: formatNumber(asked.more) })}</span>}</span>}
+          {asked && <span title={asked.said} className="inline-flex max-w-44 min-w-0 items-center gap-1 text-caption text-secondary" data-tree-asked-by={f.sources.length}><AskedIcon aria-hidden="true" className="size-3.5 shrink-0" /><span dir="auto" className="truncate">{asked.name}</span>{asked.more > 0 && <span className="shrink-0">{t('specs.recovery.tree.new.fromMore', { more: formatNumber(asked.more) })}</span>}</span>}
           {f.idea !== undefined && <span title={t('specs.recovery.tree.new.ideaWhy', { why: f.idea })} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-transparent bg-foreground/[0.06] px-1.5 py-0.5 text-caption font-medium text-secondary" data-tree-idea=""><Lightbulb aria-hidden="true" className="size-3.5" />{t('specs.recovery.tree.new.idea')}</span>}
           {f.later && <span title={t('specs.recovery.tree.new.laterWhy')} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-caption text-secondary" data-tree-later=""><CalendarClock aria-hidden="true" className="size-3.5" />{t('specs.recovery.tree.new.later')}</span>}
           {built && <span title={t(BUILT_KEYS[built].why)} className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-caption ${BUILT_LOOK[built].look}`} data-tree-built={built}><BuiltIcon aria-hidden="true" className="size-3.5" />{t(BUILT_KEYS[built].word)}</span>}

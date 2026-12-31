@@ -302,7 +302,8 @@ test('when its connection goes away it says so and calls nothing, and goes on wh
   await expect(dialog(page)).toHaveCount(0)
   expect((await stock()).asked).toEqual([])
   await connect(await last())
-  await expect(row(page, id)).toContainText('On', { timeout: 30_000 })
+  // the clock hears of it within half a minute, and the page asks again after that
+  await expect(row(page, id)).toContainText('On', { timeout: 45_000 })
   await expect(form(page, 'Send the turnover of the day')).not.toContainText('any more')
   await stock([{ status: 200, body: 'back again' }])
   await bench.tell('due', { area: 'intercom', schedule: id })

@@ -100,7 +100,7 @@ export function ScheduleButtons({ area, schedule, only = null, at, refresh, onDo
             {isCall && changes(schedule.call!.method) && <li className="font-medium">{t('schedules.call.now.changes')}</li>}
             <li>{t(isPaused ? 'schedules.start.paused' : 'schedules.start.next')}</li>
             {schedule.state === 'stopped' && <li className="font-medium">{t('schedules.start.stopped')}</li>}
-            {schedule.last?.run && ['queued', 'running', 'waiting', 'paused'].includes(schedule.last.run.state) && <li className="font-medium">{t('schedules.start.runs')}</li>}
+            {['queued', 'running', 'waiting', 'paused'].includes((schedule.last?.series?.tries.at(-1) ?? schedule.last?.run)?.state ?? '') && <li className="font-medium">{t('schedules.start.runs')}</li>}
           </ul>
         </Asking>
       )}

@@ -278,6 +278,20 @@ async function inVerifiedDomain(tx: OrgTx, userId: string): Promise<boolean> {
   return inDomain?.found === true
 }
 
+/**
+ * For what stays open after `decide()` let somebody in, such as the line to a workspace (LST-3): whether they have to sign in through the organisation's provider
+ * by now, and did not. Never an owner, as in `decide()`.
+ */
+export async function hasToSignInThere(tx: OrgTx, principal: Principal, options: Pick<DecideOptions, 'ssoEnforcementOff'> = {}): Promise<boolean> {
+  const subject = ssoSubject(principal)
+  const userId = memberIdOf(principal)
+  if (!subject || !userId || options.ssoEnforcementOff) return false
+  const [provider] = await tx.named('authz.sso_still')<{ id: string; role: OrgRole }>`
+    select p.id, m.role from org_identity_providers p join memberships m on m.org_id = p.org_id and m.user_id = ${userId}
+    where p.org_id = ${tx.orgId} and p.state = 'active' and p.enforced`
+  return provider !== undefined && provider.id !== subject.identityProviderId && !isOwner(provider.role) && (await inVerifiedDomain(tx, userId))
+}
+
 /** CTL-4: the refusal of a caller whom the organisation knows, and who comes from an address that is not one of its own. */
 async function refusedAddress(tx: OrgTx, principal: Principal, { addresses }: DecideOptions, role?: OrgRole): Promise<Denied | null> {
   const refused = await addresses?.refuses(tx, principal, role !== undefined && isOwner(role))

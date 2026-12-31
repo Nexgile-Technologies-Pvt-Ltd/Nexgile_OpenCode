@@ -405,7 +405,8 @@ export interface TreeAnswer {
 export interface TreeQuestion {
   ask: string;
   why: string;
-  answers: Array<{ say: string; pro: string; con: string }>;
+  /** `wants`: the codes of the features of the tree that the answer asks for. */
+  answers: Array<{ say: string; pro: string; con: string; wants?: string[] }>;
   /** The place of the answer that the agent would take. */
   recommended: number;
 }
@@ -605,7 +606,8 @@ const mayLeaveOut = (f: PlacedFinding, why: AgentLeftOut): boolean => f.document
 /** What is read more of the answer about a new product (product-reading-new.ts), whose plans are what the tree is for. */
 export interface MoreOfTree {
   feature(entry: Record<string, unknown>): Pick<TreeFeature, 'later' | 'idea' | 'requirements'>;
-  tree(answer: Record<string, unknown>, tree: TreeAnswer): TreeAnswer;
+  /** `codeOf`: the code that a feature has in the tree, by the one that the answer gave it. */
+  tree(answer: Record<string, unknown>, tree: TreeAnswer, codeOf: (named: unknown) => string | undefined): TreeAnswer;
 }
 
 /**
@@ -675,7 +677,7 @@ export function parseTreeReply(reply: string, known: { findings: ReadonlyArray<P
     return from.length === 0 ? [] : [{ why, text: said(o.text, L.sentenceChars), from }];
   });
   if (features.length + shared.length + leftOut.length === 0) return null;
-  if (known.more) return known.more.tree(answer, { features: inOrder(narrowest(features, documents)), shared, leftOut });
+  if (known.more) return known.more.tree(answer, { features: inOrder(narrowest(features, documents)), shared, leftOut }, (named) => codes[byCode.get(codeOf(named)) ?? -1]);
   const { there, planned } = withoutPlans(narrowest(features, documents), new Set(known.findings.flatMap((f) => (f.isPlan ? [f.id] : []))));
   const { own, otherProduct } = withoutOthers(there, objects(answer.otherProduct), documents, (value) => keysNamed(value, order, ids));
   return { features: inOrder(own), shared, leftOut: [...leftOut, ...planned].slice(0, L.leftOut), ...(otherProduct.length > 0 ? { otherProduct } : {}) };

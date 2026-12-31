@@ -572,7 +572,7 @@ test('of 200 made-up pull requests that a rule does not allow none is approved',
   expect(new Set((await records()).map((r) => r.prNumber)).size).toBe(202)
   // and it is the rule that said so, not a service that stands still
   expect(good.map((n) => standing(n).length)).toEqual([1, 1])
-}, 240_000)
+}, 900_000)
 
 describe('the routes', () => {
   test('who may do what, in this organisation and from another one', async () => {

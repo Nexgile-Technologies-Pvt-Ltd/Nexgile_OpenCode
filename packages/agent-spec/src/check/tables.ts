@@ -51,22 +51,27 @@ export function checkTables(known: Known, add: Add): void {
     if (!variants) continue
     // what a variant has from the basis is said there, and what several of them have alike is said once
     const said = new Set(basis.map(({ message }) => message))
-    const found = new Map<string, { problem: Problem; titles: string[] }>()
+    const found = new Map<string, { problem: Problem; titles: string[]; nth: number }>()
     variants.of.forEach((variant, index) => {
       const own = new Map(variant.rows?.map(({ id }, place) => [id, place]))
       const at: ProblemPath = ['table', 'variants', 'of', index]
       const pathOf = (row: string | null): ProblemPath =>
         row === null ? at : own.has(row) ? [...at, 'rows', own.get(row)!] : Object.hasOwn(variant.cells ?? {}, row) ? [...at, 'cells', row] : at
-      for (const problem of problemsOf({ rule: { ...rule, input: inputOf(whole, variant), table: tableOf(whole, variant) }, pathOf }, Math.ceil(WORK / Math.min(10, variants.of.length)))) {
-        if (said.has(problem.message)) continue
+      problemsOf({ rule: { ...rule, input: inputOf(whole, variant), table: tableOf(whole, variant) }, pathOf }, Math.ceil(WORK / Math.min(10, variants.of.length))).forEach((problem, nth) => {
+        if (said.has(problem.message)) return
         const one = found.get(problem.message)
         if (one) one.titles.push(variant.title)
-        else found.set(problem.message, { problem, titles: [variant.title] })
-      }
+        else found.set(problem.message, { problem, titles: [variant.title], nth })
+      })
     })
-    for (const { problem, titles } of [...found.values()].slice(0, MOST_OF_VARIANTS)) {
-      add({ ...problem, file, message: `${titles.length === 1 ? `In the variant "${titles[0]}"` : `In the variants ${listed(titles, 5)}`}: ${problem.message}` })
-    }
+    // a case that nothing decides comes first, and the first problem of each variant before the second one of any, so that no variant stands behind the others
+    const all = [...found.values()].sort((a, b) => Number(b.problem.code === 'TABLE_CASE_WITHOUT_ROW') - Number(a.problem.code === 'TABLE_CASE_WITHOUT_ROW') || a.nth - b.nth)
+    const [told, left] = [all.slice(0, MOST_OF_VARIANTS), all.slice(MOST_OF_VARIANTS)]
+    const others = [...new Set(left.flatMap(({ titles }) => titles))]
+    told.forEach(({ problem, titles }, index) => {
+      const more = left.length > 0 && index === told.length - 1 ? ` This table has ${left.length === 1 ? 'one more problem' : `${left.length} more problems`} of this sort, in ${others.length === 1 ? 'the variant' : 'the variants'} ${listed(others, 5)}.` : ''
+      add({ ...problem, file, message: `${titles.length === 1 ? `In the variant "${titles[0]}"` : `In the variants ${listed(titles, 5)}`}: ${problem.message}${more}` })
+    })
     variants.of.forEach((variant, index) => {
       const held = heldCells(whole, variant)
       if (held.length === 0) return

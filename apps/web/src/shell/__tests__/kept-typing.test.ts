@@ -1,7 +1,7 @@
 /** What waits in the tab for the person whose sign-in ended (`kept-typing.ts`). The fields of a page are in e2e/specs/specs-sign-in-ends.e2e.ts. */
 import { describe, expect, test } from 'bun:test'
 import { COMMENT_DRAFT_PREFIX, KEPT_TYPING_PREFIX } from '../../security/clear-browser-data'
-import { hasKeptTyping, keepTyping, PAGES, readKeptTyping, returnComments, taken, writeKeptTyping } from '../kept-typing'
+import { hasKeptTyping, keepAlso, keepTyping, PAGES, readKeptTyping, returnComments, taken, writeKeptTyping } from '../kept-typing'
 
 function storage(entries: Record<string, string> = {}, refuses = false) {
   const map = new Map(Object.entries(entries))
@@ -37,6 +37,17 @@ describe('the words', () => {
     expect(next?.fields.map(({ label }) => label)).toEqual(['Question', 'Add a comment'])
     expect(taken({ ...KEPT, fields: [KEPT.fields[0]!] }, { ...KEPT.fields[0]! })).toBeNull()
     expect(taken(KEPT, { dialog: 'x', label: 'Add a comment', text: '' })).toEqual(KEPT)
+  })
+
+  test('what was on its way waits with the others of its page', () => {
+    const store = storage(), sent = { dialog: '', label: 'Message', text: 'And for Spain.' }
+    keepAlso('olivia', KEPT.page, sent, store)
+    expect(readKeptTyping('olivia', store)).toEqual({ page: KEPT.page, fields: [sent] })
+    writeKeptTyping('olivia', KEPT, store)
+    keepAlso('olivia', KEPT.page, sent, store)
+    expect(readKeptTyping('olivia', store)?.fields).toEqual([...KEPT.fields, sent])
+    keepAlso('olivia', '/o/acme/agents/shared/1', sent, store)
+    expect(readKeptTyping('olivia', store)).toEqual({ page: '/o/acme/agents/shared/1', fields: [sent] })
   })
 
   test('what is not of this page is nothing, and a browser that keeps nothing stops nobody', () => {

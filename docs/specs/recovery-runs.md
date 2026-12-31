@@ -287,6 +287,13 @@ than one feature, "All features in one go" is its first answer. The agent names 
 - **Up to five questions** stand above the tree, one at a time: only such whose answer would change the tree. Each has its answers with what
   speaks for and against them, and one that is recommended. The tree is made as if that one was given, so nobody has to answer before the
   approval. Another answer, also in own words, has the agent change the tree as [in words](#the-tree-of-the-product); taking that change back takes the answer back.
+  - **What an answer asks for is no idea any more.** An answer names the features that it asks for. Once a person gives it, these features, the parts under them and
+    the headings above them stop being ideas, for everybody: "Leave out all ideas" passes them over, and each names the answer as who asks for it ("Decided here", with
+    the question and the answer). A feature that was left out comes back. No agent works for the recommended answer, and "Take back the last change" stands beside it.
+  - Taking the answer back, or another answer that does not ask for the feature, makes it an idea again. Something else that asks for it keeps it from that.
+  - The same holds for what somebody asks the agent for in words: what is added or wanted for it rests on those words.
+  - The pages that are written later can name the answer as the source of a criterion, with who gave it and when. A tree that was made before December 31, 2026 has
+    questions that name no feature; they work as before.
 - **What the agent found no answer to** and the pages would need is listed beside the tree, and nobody makes it up. First stands what a source itself leaves
   open ("Open: what happens when a tool is lost?"), then what the agent misses. The tree is made from a line about each thing and not from the whole
   documents, so each page looks into the sources for an answer first; what it does not find is a flag there.
@@ -798,7 +805,8 @@ worked on counts with its limit, so a run never spends **more than its budget an
 dearest part that the run has read so far counts for it, at least 5 cents and never more than its limit. While no part is read yet, its limit counts.
 
 **With branches** each answer gets its share of what is left when it begins, at most the same 5 US dollars and at most what the branch has left of its own limit. When
-the shares would be smaller than a page of this run costs, fewer branches begin. An answer learns that its money is over only after a step that cost some more, so
+the shares would be smaller than a page of this run costs, fewer branches begin. While others work, or their pages are looked at, a branch doesn't begin with less than half
+as much again as its own pages cost in this run: it would stop in the middle of them and read everything again. An answer learns that its money is over only after a step that cost some more, so
 three percent of the budget and of the day's limit are given to nobody. A run stays below its budget that way, also when six answers end at the same moment.
 When the branches finished so far say that the budget will not reach for all of them, the page says it beside the estimate while the run still works.
 An answer that writes a page of the system's design, or the designs of some features, reads the code and the pages of these features before it writes its first word.

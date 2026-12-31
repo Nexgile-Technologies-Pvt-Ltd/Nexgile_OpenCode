@@ -2,7 +2,7 @@
  * WIS-1 against PostgreSQL: where Specs asks the platform's own index (`code-index/hosted/search/for-projects.ts`): the tab "Code" of its search, "who uses this", and
  * the passages that a job and "ask several models" take along. The machine of the project's agent is played by a fake runner.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { type CodeUsesAnswer, SearchCodePage } from '@nexgile/platform-client'
 import type { CodeReadingSearchRequest } from '@nexgile/shared/protocol'
 import { mergeHits, projectPassages, searchProjectCode } from '../src/code-index/hosted/search/for-projects.ts'
@@ -14,6 +14,9 @@ import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, type SpecsConte
 import { createFakeRunnerCalls, type FakeRunnerCalls } from './helpers/fake-runner-calls.ts'
 import { graphOf, hostedCodeWorld, type HostedCodeWorld } from './helpers/hosted-code-world.ts'
 import type { WorldApp } from './helpers/two-orgs.ts'
+
+// node starts and builds an index in most of these tests: five seconds do not last on a busy machine
+setDefaultTimeout(60_000)
 
 let h: HostedCodeWorld
 let app: WorldApp

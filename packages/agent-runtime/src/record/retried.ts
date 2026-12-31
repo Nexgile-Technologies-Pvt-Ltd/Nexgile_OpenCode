@@ -21,6 +21,8 @@ export interface RetryTools {
   clock: Pick<Clock, 'now'>
   /** In the same transaction, just before the run is an open one again: what has to hold it, because its release was taken back. */
   beforeItGoesOn?(tx: AreaTx, release: ReleaseRow): Promise<void>
+  /** In the same transaction, as soon as the run is an open one again: what waited for its end, or has told somebody of it. */
+  whenItGoesOn?(tx: AreaTx, runId: string): Promise<void>
 }
 
 /** The durable step in which a step of the workflow writes that it failed. */
@@ -50,6 +52,7 @@ export async function recordRetry(tools: RetryTools, retry: StepRetry): Promise<
       const goesOn = await moveRun(tx, runId, { from: ['failed'], to: 'running', at: clock.now() })
       await record.appendIn(tx, { scope, eventKey: `step.retried:${number}`, actor: { kind: 'person', id: by }, event: { type: 'step.retried', v: 1, step, person: by, reason } })
       if (!goesOn) return
+      await tools.whenItGoesOn?.(tx, runId)
       // What begins anew says so by itself, and what was done because of the failure may not be done again
       const keys = again.filter((key) => key.endsWith(FAILED)).map((key) => key.slice(0, -FAILED.length)).filter((key) => !again.includes(key))
       for (const one of await startStepsAgain(tx, { runId, keys, attempt: number + 1, at: clock.now() })) {

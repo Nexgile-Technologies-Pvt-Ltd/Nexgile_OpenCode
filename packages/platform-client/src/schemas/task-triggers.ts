@@ -215,9 +215,9 @@ export const ShownTaskTrigger = z.strictObject({
 })
 export type ShownTaskTrigger = z.infer<typeof ShownTaskTrigger>
 
-/** Which trigger started a run, and what of it matched. */
+/** Which trigger started a run, and what of it matched. `id`: null for an event that the workspace saw by itself (**Also run on a GitHub event**, AUT-4). */
 export const TaskMessageTrigger = z.strictObject({
-  id: Id,
+  id: Id.nullable(),
   type: z.string().max(64),
   /** Its number among the triggers of the task now, from 1; null when it was removed. */
   number: z.int().min(1).nullable(),

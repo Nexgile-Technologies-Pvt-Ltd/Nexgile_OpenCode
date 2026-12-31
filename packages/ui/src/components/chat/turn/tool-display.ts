@@ -6,7 +6,7 @@ import i18n from 'i18next'
 import { normalizePath, pathStartsWith, stripPathPrefix } from '@nexgile/core/utils'
 import { parseDiffFromFile, type FileContents } from '@pierre/diffs'
 import { fileNameOfPath } from '../../../lib/file-name'
-import { getDiffStats, getUnifiedDiffStats } from '../../code-viewer'
+import { getDiffStats, getUnifiedDiffStats } from '../../code-viewer/diff-stats'
 import type { ActivityItem } from '../TurnCard'
 
 /**

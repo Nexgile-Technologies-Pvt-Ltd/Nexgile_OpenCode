@@ -652,13 +652,33 @@ export function noteDelegatedModelTurn(sessionId: string | undefined | null): vo
   const cap = delegatedTurnCaps.get(sessionId);
   if (!cap || cap.reached) return;
   cap.turns += 1;
-  if (cap.turns <= cap.maxTurns) return;
+  if (cap.turns > cap.maxTurns) reachTurnCap(cap);
+}
+
+function reachTurnCap(cap: DelegatedTurnCap): void {
   cap.reached = true;
   try {
     cap.onReached();
   } catch {
     // the host's stop failed: the tool refusal still holds the run
   }
+}
+
+/** How often the session's main agent may still ask the model, or undefined without a limit. */
+export function delegatedTurnsLeft(sessionId: string | undefined | null): number | undefined {
+  const cap = sessionId ? delegatedTurnCaps.get(sessionId) : undefined;
+  return cap && Math.max(0, cap.maxTurns - cap.turns);
+}
+
+/**
+ * The tools of a turn are done, and the model would be asked again: true when it may not be, and then the run is over now, before
+ * a request that would be paid for.
+ */
+export function endDelegatedTurnsWhenSpent(sessionId: string | undefined | null): boolean {
+  const cap = sessionId ? delegatedTurnCaps.get(sessionId) : undefined;
+  if (!cap || cap.turns < cap.maxTurns) return false;
+  if (!cap.reached) reachTurnCap(cap);
+  return true;
 }
 
 /** Whether a delegated sub-task is past its turn limit (its tool calls are refused while it stops). */

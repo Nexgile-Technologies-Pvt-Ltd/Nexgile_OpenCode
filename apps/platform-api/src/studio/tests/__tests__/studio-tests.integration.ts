@@ -312,6 +312,12 @@ describe('a search among the cases of a set (#1663)', () => {
     expect((await search(id, set.id, '2027-02-16 paid')).found).toEqual(found(0, 0, 0, 0))
     for (const words of ['amount', 'status', 'allowed', 'decision', 'times', '%', '_', '"', '\\', '.*', 'null', '1200x07']) expect([words, (await search(id, set.id, words)).found]).toEqual([words, words === '"' ? expect.anything() : words === 'null' ? expect.anything() : found(0, 0, 0, 0)])
 
+    // A case is found by its whole id, as a test report leads to it. Nobody sees the id, so a part of it finds nothing
+    const byId = (await search(id, set.id, '7.50')).cases[0]!.id
+    expect((await search(id, set.id, byId.toUpperCase())).cases.map(({ id }) => id)).toEqual([byId])
+    expect((await search(id, set.id, `paid ${byId}`)).found).toEqual(found(0, 0, 0, 0))
+    expect((await search(id, set.id, byId.slice(0, -1))).found).toEqual(found(0, 0, 0, 0))
+
     // What a person wrote and decided
     const one = (await search(id, set.id, '7.50')).cases[0]!
     await s.decide(id, set.id, one, { who: 'other', right: { allowed: false, reason: 'Réclamation: “C:\\Übergabe”' }, note: 'Asked Anaïs O’Connor, "by phone".' })

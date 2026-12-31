@@ -29,6 +29,7 @@ it('takes a repository that is checked out as it is, opens one on demand, and re
     refresh: async () => { refreshed++; list.set(late, 'acme/late') },
     indexes: {
       commitOf: () => COMMIT,
+      hasNoCommit: async () => false,
       open: async () => { throw new Error('it is there already') },
       refresh: async () => { throw new Error('it is there already') },
       still: async (repository, work) => work({ copy: repository, root: dir, commit: COMMIT, total: 1 }),

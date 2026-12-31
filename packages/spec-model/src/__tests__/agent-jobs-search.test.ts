@@ -107,6 +107,10 @@ describe('the four searches for something else than weaknesses (SCN-5)', () => {
     const unusedOf = (unused: unknown) => parseDisproveAnswer(JSON.stringify({ claims: [{ id: 'C1', holds: false, why: 'One is called.', unused }], known: [] }))!.claims[0]!.unused;
     expect(unusedOf(['`old_total`', 'run()', 'run', '', 7, 'x'.repeat(300)])).toEqual(['old_total', 'run']);
     for (const none of [undefined, [], null, 'old_total', {}]) expect(unusedOf(none)).toBeUndefined();
+    // a file with hundreds of them: the question and the answer hold the first forty
+    const many = Array.from({ length: 300 }, (_, n) => `piece_${n}`);
+    const long = buildDisprovePrompt({ repository: 'acme/shop', picture: null, notes: null, claims: [{ ...claim, pieces: many.map(piece) }], known: [] }, SEARCH_TEXTS.unused_code);
+    expect([long.includes('"piece_39"'), long.includes('"piece_40"'), unusedOf(many)!.length]).toEqual([true, false, 40]);
   });
   for (const search of OTHERS) {
     test(`${search}: asks for its own thing, in the same shape of answer, and what stands in the code stays data`, () => {

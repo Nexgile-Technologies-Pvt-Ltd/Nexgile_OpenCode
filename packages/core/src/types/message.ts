@@ -967,7 +967,7 @@ export interface PermissionRequest {
    * (`deletion`) or writes to a protected path such as `.git` or agent/hook configuration
    * (`protected_path`). These ask in every permission mode and are never remembered.
    */
-  alwaysAsk?: 'deletion' | 'protected_path' | 'rules';
+  alwaysAsk?: 'deletion' | 'protected_path' | 'own_rights' | 'rules';
   /**
    * The permission rule "Always Deny" saves to the workspace permissions.json (issue #13),
    * e.g. `{ capability: 'shell', match: 'git push *', effect: 'deny' }`. Absent: no "Always Deny".

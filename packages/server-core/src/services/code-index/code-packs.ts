@@ -43,7 +43,7 @@ export class CodePackFailure extends Error {
 export type GraphPacker = (at: { repository: string; path: string; commit: string; workspaceRootPath: string }, out: string) => Promise<{ files: number; version: number; commit: string }>
 
 export interface CodePacksOptions {
-  indexes: Pick<RepoCodeIndexes, 'commitOf' | 'open' | 'refresh' | 'still'>
+  indexes: Pick<RepoCodeIndexes, 'commitOf' | 'hasNoCommit' | 'open' | 'refresh' | 'still'>
   /** The name of a repository of the workspace, and whether it is opened on demand; null for one that is not the workspace's. */
   repositoryOf: (repositoryId: string) => Promise<{ name: string; onDemand: boolean } | null>
   /**
@@ -222,6 +222,7 @@ export class CodePacks {
     }
     if (isAt()) return
     const status: CodeIndexRepoStatus = request.commit ? await indexes.refresh({ repository: name, commit: request.commit }) : await indexes.open(name)
+    if (status.lastError?.code === 'commit_not_found' && !old && (await indexes.hasNoCommit(name))) throw new CodePackFailure('empty')
     if (status.lastError) throw old && NOT_FETCHED.has(status.lastError.code) ? cloneFailure(old) : new CodePackFailure(CODE_OF_INDEX[status.lastError.code], status.lastError.code)
     if (!status.commit) throw new CodePackFailure('empty')
   }

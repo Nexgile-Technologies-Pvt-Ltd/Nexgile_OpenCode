@@ -27,6 +27,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { JobContext } from '../../jobs/registry.ts'
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import { openConnection, openConnectionWith, type ConnectionDeps } from '../../knowledge/connections/service.ts'
+import { isOwnBudget } from '../../modules/usage/budget-gate.ts'
 import { personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { ticketAddress, type ReadTicket } from '../../trackers/client.ts'
 import { commentRuleOf, readingOf } from '../../trackers/comments.ts'
@@ -123,6 +124,7 @@ function refusalOf(err: unknown): Refusal | 'off' | null {
   if (err.code === 'feature_disabled' || err.code === 'org_suspended') return 'off'
   if (reasonOf(err) === 'repository_archived') return 'repository_archived'
   if (reasonOf(err) === 'too_many_waiting') return 'too_many_waiting'
+  if (isOwnBudget(err)) return 'budget'
   return REFUSED_BY[err.code] ?? 'failed'
 }
 

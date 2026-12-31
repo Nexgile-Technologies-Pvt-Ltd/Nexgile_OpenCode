@@ -1,0 +1,96 @@
+/**
+ * LST-3 (#2403): the table of doors and rules (`infra/tests/doors-and-rules/table.ts`, docs/security/doors-and-rules.md) knows every way in and everything that a
+ * company can forbid. Whoever adds a door, a right in a workspace, a kind of rule or a kind of setting hears here that it needs its fields.
+ */
+import { describe, expect, test } from 'bun:test'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { COWORK_RIGHTS, COWORK_THREAD_DOORS, RIGHT_IDS, RULE_DOORS, RULE_KINDS, SETTINGS_KIND_NAMES } from '@nexgile/platform-client'
+import { DOCUMENT, documentOf } from '../../infra/tests/doors-and-rules/document.ts'
+import { type Door, DOOR_IDS, DOORS, DOORS_TO_COME, FIELDS, NO_COLUMN, NO_ROW, type Rule, RULE_IDS, RULES, RULES_TO_COME } from '../../infra/tests/doors-and-rules/table.ts'
+
+const ROOT = resolve(import.meta.dir, '..', '..')
+const read = (path: string): string => readFileSync(join(ROOT, path), 'utf8')
+const doors: readonly Door[] = Object.values(DOORS)
+const rules: readonly Rule[] = Object.values(RULES)
+
+/** What the code has, against what the table names: nothing is left out, and nothing is named that is not there. */
+export function compare(there: readonly string[], named: readonly string[]): { without: string[]; gone: string[]; twice: string[] } {
+  return { without: there.filter((one) => !named.includes(one)), gone: named.filter((one) => !there.includes(one)), twice: named.filter((one, i) => named.indexOf(one) !== i) }
+}
+const FITS = { without: [], gone: [], twice: [] }
+
+/** Where platform-api names a door as the one that a thread begins through. */
+function usesDoor(name: string): string[] {
+  const root = join(ROOT, 'apps/platform-api/src')
+  const isOf = new RegExp(`\\b(?:door|DOOR)\\b[^\\n]*'${name}'`)
+  return (readdirSync(root, { recursive: true }) as string[]).filter((path) => path.endsWith('.ts') && !path.includes('__tests__') && isOf.test(readFileSync(join(root, path), 'utf8')))
+}
+
+describe('the doors', () => {
+  const sections = [...read('docs/security/doors-of-cowork.md').matchAll(/^### (.+)$/gm)].map((m) => m[1]!)
+
+  test('each section of the list of doors is a column, or says why it is none', () => {
+    const columns = [...new Set(doors.flatMap((door) => door.sections))]
+    expect(compare(sections, [...columns, ...Object.keys(NO_COLUMN)])).toEqual(FITS)
+    for (const [section, why] of Object.entries(NO_COLUMN)) expect([section, why.length > 20]).toEqual([section, true])
+  })
+
+  test('each door through which a thread begins, and each door that can have a set of rules, is a column', () => {
+    const toCome = DOORS_TO_COME.flatMap((door) => door.names)
+    const names = [...COWORK_THREAD_DOORS, ...RULE_DOORS.filter((name) => !(COWORK_THREAD_DOORS as readonly string[]).includes(name))].filter((name) => !toCome.includes(name))
+    expect(compare(names, doors.flatMap((door) => door.names ?? []))).toEqual(FITS)
+  })
+
+  test('a door that was still to come is not there yet: when it is, it gets its column', () => {
+    for (const { title, names, section } of DOORS_TO_COME) {
+      expect([title, names.flatMap(usesDoor)]).toEqual([title, []])
+      expect([title, sections.filter((one) => section.test(one))]).toEqual([title, []])
+    }
+    // the way to look finds the doors of today
+    for (const name of ['mcp', 'comment', 'security', 'ticket']) expect([name, usesDoor(name).length > 0]).toEqual([name, true])
+  })
+
+  test('each column names a right that there is', () => {
+    expect(doors.filter(({ right }) => !(RIGHT_IDS as readonly string[]).includes(right))).toEqual([])
+  })
+})
+
+describe('the rules', () => {
+  test('each right in a workspace is in a row', () => {
+    expect(compare(COWORK_RIGHTS, rules.flatMap((rule) => rule.rights ?? []))).toEqual(FITS)
+  })
+  test('each kind of rule of a set is in a row', () => {
+    expect(compare(RULE_KINDS, rules.flatMap((rule) => rule.kinds ?? []))).toEqual(FITS)
+  })
+  test('each kind of setting is in a row, or says why nobody is kept from work by it', () => {
+    const inRows = [...new Set(rules.flatMap((rule) => rule.set))]
+    expect(compare(SETTINGS_KIND_NAMES, [...inRows, ...NO_ROW.flatMap(({ kinds }) => kinds)])).toEqual(FITS)
+  })
+  test('a rule that was still to come is not there yet: when it is, it gets its row', () => {
+    for (const { title, set } of RULES_TO_COME) expect([title, set.filter((kind) => (SETTINGS_KIND_NAMES as readonly string[]).includes(kind))]).toEqual([title, []])
+  })
+})
+
+describe('the fields', () => {
+  test('every rule has a field at every door, with what the door says or why nothing can be tried', () => {
+    for (const rule of RULE_IDS) {
+      expect([rule, compare(DOOR_IDS, Object.keys(FIELDS[rule]))]).toEqual([rule, FITS])
+      for (const door of DOOR_IDS) {
+        const field = FIELDS[rule][door]
+        const words = 'says' in field ? field.says : 'later' in field ? field.later : field.cannot
+        expect([rule, door, words.trim().length >= ('says' in field ? 5 : 20), words.includes('?')]).toEqual([rule, door, true, false])
+      }
+    }
+    expect(compare(RULE_IDS, Object.keys(FIELDS))).toEqual(FITS)
+  })
+  test('a door or a rule that nobody names is found', () => {
+    expect(compare(['api', 'ssh'], ['api'])).toEqual({ without: ['ssh'], gone: [], twice: [] })
+    expect(compare(['api'], ['api', 'fax', 'api'])).toEqual({ without: [], gone: ['fax'], twice: ['api'] })
+  })
+})
+
+test('the document says what the table says: bun infra/tests/doors-and-rules/document.ts', () => {
+  expect(existsSync(join(ROOT, DOCUMENT))).toBe(true)
+  expect(read(DOCUMENT)).toBe(documentOf())
+})

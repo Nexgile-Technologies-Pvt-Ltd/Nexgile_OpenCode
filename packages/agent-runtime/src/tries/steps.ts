@@ -58,11 +58,13 @@ interface Told {
   tools: Map<string, TryTool>
   asks: Map<string, TryAsk>
   code: Map<string, TryCode>
+  /** By the name of the file: another version of it takes its place. */
+  written: Map<string, NonNullable<TryStep['written']>[number]>
   leftOut: number
   /** Whether it has begun here, or only stands in the record as done. */
   hasBegun: boolean
 }
-const nothingTold = (): Told => ({ rules: [], memory: [], answers: [], plan: null, computer: null, workbench: null, proposed: null, sentences: null, fit: null, lists: null, models: [], tools: new Map(), asks: new Map(), code: new Map(), leftOut: 0, hasBegun: false })
+const nothingTold = (): Told => ({ rules: [], memory: [], answers: [], plan: null, computer: null, workbench: null, proposed: null, sentences: null, fit: null, lists: null, models: [], tools: new Map(), asks: new Map(), code: new Map(), written: new Map(), leftOut: 0, hasBegun: false })
 
 /** What the events say of the computer of a step. How long it has worked and whether it waits stands in its row. */
 type ToldComputer = Pick<TryComputer, 'acts' | 'page' | 'act'> & { files: Map<string, string> }
@@ -277,8 +279,13 @@ export class TrySteps {
       case 'file.made': {
         const step = event.type === 'file.came' ? stepOfField(event.field) : event.step
         if (step === null) return
-        const { computer, workbench } = about(step)
-        for (const its of [computer, workbench]) its?.files.set(event.file, event.name.slice(0, 300))
+        const { computer, workbench, written } = about(step)
+        const name = event.name.slice(0, 300)
+        for (const its of [computer, workbench]) its?.files.set(event.file, name)
+        if (event.type === 'file.written') {
+          written.delete(name)
+          written.set(name, { run: this.of.runId, file: event.file, name })
+        }
         return
       }
       case 'step.finished': {
@@ -513,8 +520,8 @@ const NOTHING: ObjectData = { type: 'object', properties: {} }
 const beside = (key: string, kind: 'told' | 'sheet'): TryStep => ({ key, id: CHAT_STEP, kind, state: 'done', startedAt: null, endedAt: null, input: null, output: null, problem: null, costUsd: '0', waits: null, ...toldOf(undefined) })
 const listsOf = ({ lists }: Told): TryLists => lists ?? { sent: [], saved: { calls: 0, tokens: 0, usd: '0' }, answers: [] }
 
-const toldOf = ({ rules, memory, answers, plan, proposed, sentences, fit, lists, models, tools, asks, code, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'answers' | 'plan' | 'proposed' | 'sentences' | 'fit' | 'lists' | 'models' | 'tools' | 'asks' | 'code' | 'leftOut'> =>
-  ({ rules: [...rules], memory: [...memory], ...(answers.length > 0 && { answers: [...answers] }), ...(plan?.versions[0] && { plan: planOf(plan, plan.versions[0]) }), ...(proposed && { proposed }), ...(sentences && { sentences }), ...(fit && { fit }), ...(lists && { lists }), models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], code: [...code.values()].map((one) => ({ ...one })), leftOut })
+const toldOf = ({ rules, memory, answers, plan, proposed, sentences, fit, lists, models, tools, asks, code, written, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'answers' | 'plan' | 'proposed' | 'sentences' | 'fit' | 'lists' | 'models' | 'tools' | 'asks' | 'code' | 'written' | 'leftOut'> =>
+  ({ rules: [...rules], memory: [...memory], ...(answers.length > 0 && { answers: [...answers] }), ...(plan?.versions[0] && { plan: planOf(plan, plan.versions[0]) }), ...(proposed && { proposed }), ...(sentences && { sentences }), ...(fit && { fit }), ...(lists && { lists }), models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], code: [...code.values()].map((one) => ({ ...one })), ...(written.size > 0 && { written: [...written.values()].slice(-L.perStep) }), leftOut })
 
 const planOf = ({ plan: { version, jobs }, versions, ended }: ToldPlan, first: ToldVersion): TryPlan => ({
   version, madeAt: first.at, changed: versions.slice(1).filter(({ enough }) => !enough).length, why: (versions.at(-1)?.why ?? '').slice(0, L.text), isOver: ended !== null, more: Math.max(0, jobs.length - L.perStep),

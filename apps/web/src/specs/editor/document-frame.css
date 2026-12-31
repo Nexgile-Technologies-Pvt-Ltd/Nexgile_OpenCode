@@ -406,8 +406,9 @@
 .frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: max(50%, min(68%, 100% - 18.5rem)); }
 
 /* A small phone and a phone that was turned have no room for both: while something of the meeting waits to be taken over, the panel is its own, with the
-   button in sight (#2231). The chat comes back under it when that is done. It has to go, not to scroll: it lies over its seat (AgentDrawer.tsx) */
-@media (height < 600px) {
+   button in sight (#2231). The chat comes back under it when that is done. It has to go, not to scroll: it lies over its seat (AgentDrawer.tsx).
+   A phone needs more: its buttons stand in two lines, and at 320 x 640 px three lines of the points were left above them */
+@media (height < 600px), (width < 640px) and (height < 720px) {
   .frame-agent > [data-frame-slot]:has(> .meeting-panel .meeting-buttons) {
     max-height: none;
     flex: 1;

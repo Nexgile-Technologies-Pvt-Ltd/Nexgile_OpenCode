@@ -103,7 +103,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'studio', 'studioLink',
     ],
     channels: [
-      'skills', 'plugins', 'mcpConfig', 'catalog', 'marketplaces', 'automations', 'hooks', 'steering', 'steeringDocs', 'customAgents', 'modes', 'memory',
+      'skills', 'plugins', 'mcpConfig', 'catalog', 'marketplaces', 'automations', 'hooks', 'setupImport', 'steering', 'steeringDocs', 'customAgents', 'modes', 'memory',
       'caching', 'agentIgnore', 'rtk', 'decisions', 'tools', 'coworkSpecs',
     ],
   },
@@ -193,12 +193,12 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'tests-and-operation',
     title: 'Test cases, test runs and bugs; plans, limits, operation of the cloud',
     pages: [
-      'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/budgets', 'cloud/limits', 'cloud/feature-flags', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
+      'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/budgets', 'cloud/benefit', 'cloud/limits', 'cloud/feature-flags', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
       'cloud/observability', 'cloud/slo', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
       'cloud/infrastructure', 'cloud/single-customer', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack',
     ],
     routes: [
-      'health', 'openapi', 'usage', 'budgets', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.lineTests', 'specs.testData', 'specs.testExecutions',
+      'health', 'openapi', 'usage', 'budgets', 'benefit', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.lineTests', 'specs.testData', 'specs.testExecutions',
       'specs.testBugs',
     ],
     channels: [],

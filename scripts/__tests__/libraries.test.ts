@@ -277,6 +277,7 @@ describe('who may publish', () => {
     ['a tag on a commit that is not on main', { isOnMain: false }, {}, 'is not on main'],
     ['nobody has approved it', { approvals: [] }, {}, 'Nobody has approved this run'],
     ['somebody said no', { approvals: [{ state: 'rejected', environments: [{ name: ENVIRONMENT }], user: { login: 'owner-of-acme' } }] }, {}, 'Nobody has approved this run'],
+    ['one person said yes and another one no', { approvals: [{ state: 'approved', environments: [{ name: ENVIRONMENT }], user: { login: 'owner-of-acme' } }, { state: 'rejected', environments: [{ name: ENVIRONMENT }], user: { login: 'admin-of-acme' } }] }, {}, 'Nobody has approved this run'],
     ['somebody approved another environment', { approvals: [{ state: 'approved', environments: [{ name: 'staging' }], user: { login: 'owner-of-acme' } }] }, {}, 'Nobody has approved this run'],
   ])('not: %s', async (_, run, env, problem) => {
     expect((await ask(run, env)).join('\n')).toContain(problem)

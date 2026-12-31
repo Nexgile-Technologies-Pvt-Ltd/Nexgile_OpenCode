@@ -181,7 +181,7 @@ export function buildHookPayload(
     ...fields,
   };
   // A hook read from Claude Code config reads Claude Code's document, with this one under `nexgile` (MSH-16)
-  if (loaded.origin.format === 'claude' && loaded.origin.claudeEvent) {
+  if (loaded.origin.claudeEvent) {
     return buildClaudeHookDocument(loaded.origin.claudeEvent, payload, { sessionId: identity.sessionId, cwd: workspace.root });
   }
   return payload;

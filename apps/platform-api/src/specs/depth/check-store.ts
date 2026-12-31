@@ -162,8 +162,10 @@ const BEGINS_WITHIN_MS = 120_000
 export interface ChecksOfRun {
   /** At work now. */
   running: number
-  /** Asked for by an answer that just ended, and not begun yet. */
+  /** Asked for by an answer that just ended, and not begun yet; and those that were put off. */
   coming: number
+  /** That found no room, because what works in the run held the money (check-start.ts). They begin when some of it ended, however long that takes. */
+  putOff: number
   /** What both may cost. */
   reservedUsd: number
 }
@@ -174,11 +176,12 @@ export interface ChecksOfRun {
  */
 export async function checksOfRun(tx: OrgTx, runId: string, at: Date, but: string | null = null): Promise<ChecksOfRun> {
   const [row] = await tx.named('specs.depth_check.of_run')<ChecksOfRun>`
-    select count(*)::int as running, coalesce(sum(max_cost_usd), 0)::float8 as "reservedUsd",
-      (select count(*)::int from recovery_jobs r join jobs q on q.dedupe_key = ${DEPTH_ANSWER_KEY} || r.message_id::text
-        where r.org_id = ${tx.orgId} and r.run_id = ${runId} and r.message_id is distinct from ${but}::uuid and r.finished_at > ${new Date(at.getTime() - BEGINS_WITHIN_MS)}
-          and q.org_id = r.org_id and q.kind = ${DEPTH_START_JOB} and q.status in ('queued', 'running')
-          and not exists (select 1 from depth_checks d where d.org_id = r.org_id and d.message_id = r.message_id)) as coming
+    with later as (
+      select q.last_error is not null as is_put_off from recovery_jobs r join jobs q on q.dedupe_key = ${DEPTH_ANSWER_KEY} || r.message_id::text
+      where r.org_id = ${tx.orgId} and r.run_id = ${runId} and r.message_id is distinct from ${but}::uuid and r.finished_at is not null
+        and q.org_id = r.org_id and q.kind = ${DEPTH_START_JOB} and q.status in ('queued', 'running', 'failed') and (q.last_error is not null or r.finished_at > ${new Date(at.getTime() - BEGINS_WITHIN_MS)})
+        and not exists (select 1 from depth_checks d where d.org_id = r.org_id and d.message_id = r.message_id))
+    select count(*)::int as running, coalesce(sum(max_cost_usd), 0)::float8 as "reservedUsd", (select count(*)::int from later) as coming, (select count(*)::int from later where is_put_off) as "putOff"
     from depth_checks where org_id = ${tx.orgId} and run_id = ${runId} and ended_at is null`
   return { ...row!, reservedUsd: row!.reservedUsd + row!.coming * CHECK_LEAST_USD }
 }

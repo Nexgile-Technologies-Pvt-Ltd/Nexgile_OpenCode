@@ -9,7 +9,7 @@ import { valueOfFile } from '../../files/index.ts'
 import { randomFrom, randomValue } from '../../files/__tests__/random.ts'
 import { jsonSchemaOf, type JsonSchema } from '../../hints/json-schema.ts'
 import { PACKAGE_PARTS, partOfPath, readPart, type Json, type PartName, type StepPath } from '../../schema/index.ts'
-import { formAt, isComplete, isSettled, isWord, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField, type Input } from '../index.ts'
+import { formAt, isComplete, isSettled, isWord, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField, type Input, type Named } from '../index.ts'
 
 const EXAMPLES = (['refund', 'everything', 'countries', 'credit', 'claims', 'complaints', 'judges', 'judged-desk', 'severe-desk', 'bills', 'lending', 'talks', 'incoming-letters', 'parts-offer', 'supplier-portal', 'data-delivery', 'small-repair', 'many-repositories', 'letters', 'offer', 'open-invoices', 'price-check', 'opening-hours', 'customs-news', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'tasks', 'notes', 'freight', 'parcels', 'helpdesk', 'signed-contract', 'contract-changes', 'credit-check', 'new-offer', 'delays', 'waiting-orders', 'lamp-help', 'salaries'] as const).map(good)
 const refund = EXAMPLES[0]!
@@ -198,7 +198,16 @@ describe('the names of things', () => {
     const portal = EXAMPLES.find((files) => files.has('workflows/prices.yaml'))!
     const flow = new TextDecoder().decode(portal.get('workflows/prices.yaml'))
     const begun: PackageFiles = new Map([...portal, ['workflows/prices.yaml', bytes(flow.replace('  - { id: ready', () => '  - { id: days, title: Days, kind: computer }\n  - { id: ready'))]])
-    for (const step of [0, 1]) expect(fieldAt(begun, 'workflows/prices.yaml', ['steps', step, 'browser', 'connection']).input).toEqual({ kind: 'name', names: [{ name: 'portal', title: 'The portal of the supplier' }], of: [{ part: 'connections', before: '' }] })
+    for (const step of [0, 1]) expect(fieldAt(begun, 'workflows/prices.yaml', ['steps', step, 'browser', 'connection']).input).toEqual({ kind: 'name', names: [{ name: 'portal', title: 'The portal of the supplier' }], of: [{ part: 'connections', before: '', kind: 'web' }] })
+  })
+  test('what can be made new for a connection says its kind, where only one fits', () => {
+    const flow = (step: object, trigger: object = { id: 'by-hand', kind: 'manual' }): PackageFiles => new Map([['workflows/a.yaml', bytes(JSON.stringify({ id: 'a', triggers: [trigger], steps: [step] }))]])
+    const kindAt = (files: PackageFiles, file: string, path: StepPath) => { const { input } = fieldAt(files, file, path); return input.kind === 'name' ? input.of : null }
+    const only = (kind?: string): Named[] => [{ part: 'connections', before: '', ...(kind !== undefined && { kind }) }]
+    expect(kindAt(flow({ id: 'keep', kind: 'keep-in-knowledge' }), 'workflows/a.yaml', ['steps', 0, 'connection'])).toEqual(only('knowledge'))
+    expect(kindAt(flow({ id: 'keep', kind: 'each', steps: [{ id: 'one', kind: 'keep-in-knowledge' }] }), 'workflows/a.yaml', ['steps', 0, 'steps', 0, 'connection'])).toEqual(only('knowledge'))
+    expect(kindAt(flow({ id: 'keep' }, { id: 'begin', kind: 'app' }), 'workflows/a.yaml', ['triggers', 0, 'connection'])).toEqual(only('app'))
+    expect(kindAt(new Map([['ontology/reads/a.yaml', bytes('id: a\n')]]), 'ontology/reads/a.yaml', ['connection'])).toEqual(only())
   })
   test('with their titles, also when there is none yet', () => {
     const agent = fieldAt(refund, FLOW, ['steps', 0, 'agent'])

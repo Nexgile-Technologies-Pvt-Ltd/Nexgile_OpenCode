@@ -6,13 +6,19 @@ The pictures show a made-up shop for lamps. Its customers ask where their order 
 
 ## Before you begin
 
+Your IT service needs a day or two for what stands here, so ask for it first. After that you need nobody but the people of your team.
+
 | You need | Who has it |
 | --- | --- |
 | Two people in your organisation of Studio, both with the role **Admin** or **Owner**. One builds, and the other one approves. Nobody approves their own work | An owner of the organisation invites them |
-| A Runtime with one area for real work. Both people sign in there once, and are administrators of it | Your IT service [installs it](../install.md). [Nexgile runs one](../hosted-runtime.md) for you, if you want |
-| In that area, the parts for this week: the chat, knowledge bases, sheets beside the chat, and agents for people without an account | An administrator turns them on, on the page **New parts** of the Console, each with a reason ([what they are](../new-parts.md)) |
-| The addresses and keys of your systems: where orders stand, Microsoft 365, Google | Whoever looks after them |
-| One person of the desk who will answer customers, with a role of the desk in the area | An administrator, on the page **People and keys** |
+| Five new parts of Studio, which an organisation does not have by itself: **Talk with an agent**, **Knowledge bases**, **Connect systems**, **Library** and **Files in and out** | One of the two turns them on in Studio, under **Settings**, **New parts of Studio**. A part without a switch has **Ask for it**: Nexgile opens it for you |
+| A Runtime with two areas: one for real work, and one for tests | Your IT service [installs it](../install.md), marks the second area with `forTests: true`, lets Studio [run the tests of a draft](../connect-studio.md#the-tests-of-a-draft) there, and turns on the page **Studio** (`studio.onPages: true`). [Nexgile runs one](../hosted-runtime.md) for you, if you want |
+| Both people as **Administrator** of both areas, and at least one of them as **Operator** too: administrators connect and trust, and an operator installs a release and activates it | Both sign in to the Console once. Then the first administrator, whom your IT service has named, gives them the roles on the page **People and keys** |
+| In the area for real work, the parts for this week: **Changing settings**, **Connections**, **Chat**, **Files**, **Knowledge bases** and **Public agents**. In the area for tests the same, but for the last one | An administrator turns them on, on the page **New parts** of the Console, each with a reason ([what they are](../new-parts.md)) |
+| For the area for tests, a second account in each system that the agents reach: a test shop, a workbook and a document that nobody needs. The tests of Day 3 work with them | Whoever looks after the system. An administrator connects them in the area for tests, each with the tick **Tests of packages and drafts may use it too** ([why](../tests.md#business-systems-for-tests)) |
+| The Runtime as a program that Microsoft 365 and Google know. They give it a number and a secret, and you give them the address to come back to | An administrator of [Microsoft 365](../microsoft-365.md#each-person-signs-in) and of [Google](../google-workspace.md#each-person-signs-in) does this once |
+| The addresses and keys of your own systems, such as the one where orders stand. A system inside of your network has to be [named in the settings of the Runtime](../connections.md#what-a-page-may-not-do) | Whoever looks after them, and your IT service |
+| One person of the desk who will answer customers, with a role of the desk in the area | The person signs in to the Console once. Then an administrator gives the role on the page **People and keys** |
 
 ## Day 1: say what customers ask
 
@@ -22,25 +28,27 @@ The pictures show a made-up shop for lamps. Its customers ask where their order 
 
 ![The picture of the project in Studio: what happens when a customer wants a person. Somebody of the desk is asked, then it is done. The button "All parts" is above it](pictures/week-1-picture.webp)
 
-**Is it right?** Yes, when nothing stands under the picture that has to be repaired.
+The picture shows what happens when a customer wants a person. The agent that answers them before that stands under **All parts**, with everything else that the project has.
+
+**Is it right?** Yes, when nothing stands above the picture that has to be repaired. That some entries wait for the approval of their owners is right today: you approve them on Day 3.
 
 ## Day 2: take what others have made ready
 
 Much of what your desk needs is there already.
 
-1. **A system.** Press **All parts**, then **Ready connections**. Find what your agent has to do in words, such as "read an Excel file". Choose the action, and under **Whose account** say in whose name it is done. Then press **Add to the project**. For a document that people write in, choose **Each person their own**: the agent works in the name of who asks, and sees no more than that person.
-2. **A skill.** Press **Project**, **Skills**, then **Look at the ready skills**. A skill says how a thing is done well, such as a letter to a customer. Open one, read it, and press **Take it into the project**.
-3. **A second agent.** Open **Assistant** and say what your desk needs: "Now our desk needs an agent, too. It finds answers in the help pages and in the handbook, shows what came back as a chart, and writes into our minutes." It uses what you have just taken.
+1. **A system.** Press **All parts**, then **Ready connections**. Find what your agent has to do in words, such as "read an Excel file". Choose the action, and under **Whose account** say in whose name it is done. Then press **Add to the project**. The other fields can stay as they are. For a document that people write in, choose **Each person their own**: the agent works in the name of who asks, and sees no more than that person. Our desk needs three actions: **Read rows of a workbook** for the list of what came back, and **Find in a document** and **Insert text** for its minutes.
+2. **A skill.** Press **Project**, **Skills**, then **Look at the ready skills**. A skill says how a thing is done well, such as a letter to a customer. Open one, read it, and press **Take it**, then **Take it into the project**.
+3. **A second agent.** Open **Assistant** and say what your desk needs: "Now our desk needs an agent, too. It finds answers in the help pages and in the handbook, shows what came back as a chart, and writes into our minutes." It uses what you have just taken. Until its draft is in the project, Studio lists in red what has to be repaired, because nobody uses the new actions yet and nothing takes them back. The draft brings that.
 
 ![The ready connections in Studio: "Insert text" of Google Docs is chosen, with its connection, whose account it uses and its title](pictures/week-2-ready.webp)
 
 ## Day 3: approve, test and release
 
-1. Open the step **Rules** and press **Begin with the first one**. Read each entry and press **Approve**. What writes into a system of yours needs the second person as well: send them the address of the page.
+1. Open the step **Rules** and press **Begin with the first one**. Read each entry and press **Approve**. Some of what writes into a system of yours needs the second person as well. The list says at each entry when it has your approval and waits for that of somebody else: send them the address of the page.
 2. Join the Runtime, which you do once. In Studio, open **Runtimes** and press **Connect a Runtime**. In the Console, open the page **Studio** and enter the code that you see. It works once, and for 15 minutes.
 3. Make the key of your company, once too: the step **Release** leads to **Signing key**. Then one administrator presses **Ask to trust it** on the page **Studio** of the Console, and the other one compares the two ids and presses **Agree**.
-4. Go to the step **Release** and press **Run the tests**. They run in your Runtime with made-up answers, so nothing real happens.
-5. Say what the release is for, and press **Ask for the release**. The second person reads it, presses **Approve** and then **Sign and publish**.
+4. Go to the step **Release** and press **Run the tests**. They run in the area for tests of your Runtime, so nothing real happens: what a test says itself, such as the rows of a workbook, is made up, and for everything else the agents work with the systems for tests. A test that could not run names what is missing there.
+5. Say what the release is for, and press **Ask for the release**. When only one person can approve it, the button has their name. The second person reads it, presses **Approve** and then **Sign and publish**.
 
 ![The request for the release in Studio: what it is for, what is different, and the report of the tests](pictures/week-3-release.webp)
 
@@ -57,9 +65,9 @@ Now you are in the Console, as an administrator.
 
 ![The page of the release in the Console. It says that three connections and three knowledge bases are missing, and each name leads to its form](pictures/week-4-missing.webp)
 
-3. **Connections.** Fill in the address and the key, and press **Connect it**. For Microsoft 365 and Google Docs you sign in there and agree. The page there names the rights: they are the ones that this release needs, and no others. When your company lets only an administrator agree, the page says so and tells you what to send them.
-4. **Knowledge bases.** Say who answers for what stands in it. That can be a role that nobody has yet. Then press **Add a source** for a website, for SharePoint or for Confluence, or press **Add files**. In a system where not everybody may read everything, let the rights stay as they are there: an agent then finds for a person only what this person may open.
-5. Go back to the release. When nothing is missing any more, press **Activate …** and write why.
+3. **Connections.** Fill in the address and the key, and press **Connect it**. For Microsoft 365 and Google Docs you enter the number and the secret that your administrator got there, then sign in and agree. The page there names the rights: they are the ones that this release needs, and no others. What the release needs is ticked already, and everything else of that system stands folded away below it. When your company lets only an administrator agree, the page says so and tells you what to send them.
+4. **Knowledge bases.** Say who answers for what stands in it. That can be a role that nobody has yet. Then press **Add a source** for a website, or press **Add files**. For SharePoint or Confluence the form first asks for an account that may read there: press **Connect an account**, and come back. In a system where not everybody may read everything, let the rights stay as they are there: an agent then finds for a person only what this person may open.
+5. Go back to the release. When nothing is missing any more, press **Activate …** and write why. The page then says in red that calls to your systems are refused. That is right until the next step.
 6. Open **People and keys** and press **Give access** for each agent: who answers for it, until when, and which systems it uses.
 
 ![A knowledge base in the Console after its first reading: its documents, each with its version and where it comes from](pictures/week-4-base.webp)

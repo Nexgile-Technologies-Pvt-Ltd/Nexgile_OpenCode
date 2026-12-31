@@ -90,4 +90,5 @@ export function lastMoment(notAfter: string | null, plannedAt: Date, timeZone: s
   return nextTime({ cron: `${Number(minute)} ${Number(hour)} * * *`, timeZone }, plannedAt)
 }
 
-export const asJson = (setting: SeriesSetting): JsonObject => ({ ...setting })
+/** `called`: the title of the workflow, for a start that has none of its own. Whoever reads of the end of the series gets no id of a file. */
+export const asJson = (setting: SeriesSetting, called?: string): JsonObject => ({ ...setting, ...(called !== undefined && { called }) })

@@ -6,9 +6,10 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { PreviewReach, ResourceClassName, RuleKind } from '@nexgile/platform-client'
+import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
 import { bothLists, type HeldRules, SHARING_ORDER, SIZE_ORDER } from '@nexgile/shared/rule-sets'
 import { ApiError } from '../../http/errors.ts'
-import { type About, type HeldSet, joined, meeting, setsFor } from './collect.ts'
+import { type About, type HeldSet, joined, meeting, setsFor, setsOfRepositories } from './collect.ts'
 import { ruleSetsOn } from './switch.ts'
 
 export interface RulesOf {
@@ -93,6 +94,17 @@ export interface AskedFor {
   userId?: string | null
   repositoryIds?: readonly string[]
 }
+/** Those of the repositories whose own sets keep this model from them. */
+export async function closedToModel(tx: OrgTx, model: string, repositoryIds: readonly string[]): Promise<Set<string>> {
+  const out = new Set<string>()
+  if (!ruleSetsOn(tx.orgId) || repositoryIds.length === 0) return out
+  for (const { sets, ids } of await setsOfRepositories(tx, repositoryIds)) {
+    const { models } = joined(sets).rules
+    if (models && !isModelAllowed({ allowedModels: models }, model)) for (const id of ids) out.add(id)
+  }
+  return out
+}
+
 /** The models that the organisation allows, as far as the sets for this work allow them too; null: all. */
 export async function modelsAllowedFor(tx: OrgTx, allowed: readonly string[] | null, { userId, repositoryIds }: AskedFor): Promise<string[] | null> {
   const models = (await rulesFor(tx, { repositoryIds, people: [userId] }))?.rules.models

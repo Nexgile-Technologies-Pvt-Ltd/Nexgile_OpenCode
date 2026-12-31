@@ -62,6 +62,7 @@ import {
   listProviders,
   lockOrgProviders,
   setState,
+  tellPeopleOfTheDomains,
   updateProvider,
   updateSettings,
   type ProviderChanges,
@@ -544,6 +545,8 @@ export function ssoProviderHandlers(deps: AppDeps): {
         // whom the directory put into a group has the new role now, not only at their next sign-in
         else if (changes.groupRoles) await followDirectory(deps, tx, null)
         await audit(ctx, tx, 'sso.settings.changed', active.id, { fields, enforced: updated.enforced })
+        // whoever signed in elsewhere: their open lines to workspaces are looked at now, not only with the next check of the gateway
+        if (changes.enforced) await tellPeopleOfTheDomains(tx)
         if (changes.enforced !== undefined) {
           ctx.log.info(changes.enforced ? 'Single sign-on enforcement turned on' : 'Single sign-on enforcement turned off', {
             event: 'sso_enforcement_changed',

@@ -11,7 +11,7 @@ const plain = (s: string) => textOf(s).replace(/[\u2066-\u2069]/g, '')
 const no = async () => null
 const store = { load: async () => {}, again: no, setStatus: no, fix: no }
 const part = (answer: ReturnType<typeof answerOf> | null, over: Partial<ReviewPartProps> = {}) =>
-  render(createElement(ReviewPart, { url: PR_URL, isOpen: true, state: { answer, problem: null, isReading: false, isOff: false }, store, mayWrite: true, canStart: true, ...over }))
+  render(createElement(ReviewPart, { url: PR_URL, isOpen: true, state: { answer, problem: null, isReading: false, isOff: false }, store, mayWrite: true, mayAsk: true, canStart: true, ...over }))
 const card = (finding = findingOf(), over: Partial<FindingCardProps> = {}) => render(createElement(FindingCard, { finding, url: PR_URL, isOpen: true, onStatus: no, onFix: no, ...over }))
 
 describe('the part under a card', () => {
@@ -66,7 +66,9 @@ describe('the part under a card', () => {
   })
 
   test('who only reads, and a pull request that is merged, get no buttons', () => {
-    expect(part(answerOf(), { mayWrite: false, canStart: false })).not.toContain('data-review-again')
+    expect(part(answerOf(), { mayWrite: false, mayAsk: false, canStart: false })).not.toContain('data-review-again')
+    // an own role that may make workspaces, and start no work
+    expect(part(answerOf(), { mayAsk: false, canStart: false })).not.toContain('data-review-again')
     expect(part(answerOf(), { isOpen: false })).not.toContain('data-review-again')
     expect(part(answerOf({ review: reviewOf({ status: 'running' }) }))).not.toContain('data-review-again')
   })

@@ -23,7 +23,7 @@ import { FIX_NOTE_MAX, fixesOf, fixJson, startFix } from './fix.ts'
 import { fixMark, HostTrouble, type HostWriter } from './host.ts'
 import { hostOf } from './hosts.ts'
 import { enqueueFixShow, FIX_SHOW_JOB, readFinding, reviewRepository, SHOW_MAX_ATTEMPTS, type FindingRow, type ReviewRepositoryRow } from './store.ts'
-import { fixAnswer, fixRefusal } from './texts.ts'
+import { fixAnswer, fixRefusal, MAY_NOT_START } from './texts.ts'
 
 export const FIX_COMMAND_JOB = 'review.fix_command'
 const COMMAND_MAX_ATTEMPTS = 6
@@ -101,8 +101,8 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'jobId'>, orgId: str
     return 'not_linked'
   }
   // the same right as the button needs (reviews.findings.fix)
-  if (!memberAllows(person.who, 'workspace.create')) {
-    await refuse('You may only read in this organisation of Nexgile: ask somebody who may work there')
+  if (!memberAllows(person.who, 'cowork.threads.start')) {
+    await refuse(MAY_NOT_START)
     return 'refused'
   }
   let started: FindingRow

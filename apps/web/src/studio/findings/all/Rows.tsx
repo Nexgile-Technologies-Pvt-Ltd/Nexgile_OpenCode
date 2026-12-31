@@ -88,7 +88,8 @@ function Row({ agent, orgSlug, asked, now }: Omit<RowsProps, 'agents'> & { agent
       <Cell name="trend" label={t('studio.findings.all.column.trend', { days: L.days })}>{marks === null ? NOTHING(t('studio.findings.all.notTold')) : <Spark marks={marks} to={new Date(now).toISOString().slice(0, 10)} />}</Cell>
       <Cell name="runs" label={t('studio.findings.all.column.runs')}>{runs === null ? NOTHING(t('studio.findings.all.notTold')) : <span className="tabular-nums" data-runs={runs}>{formatNumber(runs)}</span>}</Cell>
       <Cell name="last" label={t('studio.findings.all.column.last')}>
-        {places.length === 0 ? NOTHING(t('studio.findings.all.nowhere')) : (
+        {/* what no agent can be named for has no look of its own */}
+        {agent.agent === null ? NOTHING(t('studio.findings.noAgent')) : places.length === 0 ? NOTHING(t('studio.findings.all.nowhere')) : (
           <span className="flex min-w-0 flex-col gap-2">
             {places.map((place) => <Looked key={`${place.runtime.id} ${place.area}`} place={place} isOne={places.length === 1} now={now} />)}
             {morePlaces > 0 && <span className="text-label-sm text-secondary">{t('studio.agents.more', { count: morePlaces, number: formatNumber(morePlaces) })}</span>}

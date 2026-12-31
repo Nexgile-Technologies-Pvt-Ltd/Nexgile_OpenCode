@@ -386,7 +386,7 @@ test('an auditor asks which agents read personal data: which data, for which wor
 
 test('an area without an agent, and an agent that is not there', async ({ context, bench }) => {
   const page = await open(bench, context, 'island')
-  await expect(main(page).getByText('No release in this area is active, so there is no agent yet.')).toBeVisible()
+  await expect(main(page).getByText('No active release in this area has an agent yet.')).toBeVisible()
   await page.goto(`${listAt(bench, 'island')}/bookings/refund-booker`)
   await expect(h1(page)).toHaveText('Agent')
   await expect(main(page).getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)

@@ -35,6 +35,7 @@ import { stripJsonComments } from '../keybindings/format.ts';
 import { getGlobalAgentsDir, getGlobalSteeringDir } from '../nexgile-project/paths.ts';
 import { globalCommandsDir } from './commands.ts';
 import { IMPORT_TOOLS, IMPORT_TOOL_LABELS, type ImportTool } from './editor-commands.ts';
+import { PROJECT_SOURCES, USER_SOURCES, type McpSource, type RuleDialect, type RuleSource } from '../setup-import/sources.ts';
 
 export type ImportItemKind = 'rule' | 'skill' | 'command' | 'agent' | 'mcp';
 
@@ -122,138 +123,6 @@ export function importTargets(ctx: ImportContext): ImportTargets {
     };
   return { ...defaults, ...ctx.targets };
 }
-
-// ---------------------------------------------------------------------------
-// Where each tool keeps its files (the Coding Agent's tables)
-// ---------------------------------------------------------------------------
-
-type RuleDialect = 'none' | 'claude' | 'cursor' | 'kiro' | 'windsurf' | 'copilot' | 'nexgile';
-
-interface RuleSource {
-  tool: ImportTool;
-  path: string;
-  kind: 'file' | 'directory';
-  dialect: RuleDialect;
-  recursive?: boolean;
-  /** Only files ending so (default: any file in a directory) */
-  extension?: string;
-  /** Read only when this path does not exist */
-  unlessExists?: string;
-  /** `rules-<mode>` folders and `.roorules-<mode>` files next to it (not importable) */
-  perMode?: boolean;
-}
-
-interface FolderSource { tool: ImportTool; path: string; recursive?: boolean; suffix?: string; extensions?: readonly string[] }
-interface McpSource { tool: ImportTool; path: string; format?: 'opencode' }
-
-interface SourceTable {
-  rules: readonly RuleSource[];
-  skills: readonly FolderSource[];
-  commands: readonly FolderSource[];
-  agents: readonly FolderSource[];
-  mcp: readonly McpSource[];
-}
-
-const PROJECT_SOURCES: SourceTable = {
-  rules: [
-    { tool: 'claude', path: 'CLAUDE.md', kind: 'file', dialect: 'none' },
-    { tool: 'claude', path: '.claude/CLAUDE.md', kind: 'file', dialect: 'none' },
-    { tool: 'claude', path: 'CLAUDE.local.md', kind: 'file', dialect: 'none' },
-    { tool: 'claude', path: '.claude/rules', kind: 'directory', dialect: 'claude', recursive: true, extension: '.md' },
-    { tool: 'cursor', path: '.cursor/rules', kind: 'directory', dialect: 'cursor', recursive: true, extension: '.mdc' },
-    { tool: 'cursor', path: '.cursorrules', kind: 'file', dialect: 'none' },
-    { tool: 'kiro', path: '.kiro/steering', kind: 'directory', dialect: 'kiro', recursive: true, extension: '.md' },
-    { tool: 'windsurf', path: '.devin/global_rules.md', kind: 'file', dialect: 'none' },
-    { tool: 'windsurf', path: '.windsurf/global_rules.md', kind: 'file', dialect: 'none', unlessExists: '.devin/global_rules.md' },
-    { tool: 'windsurf', path: '.devin/rules', kind: 'directory', dialect: 'windsurf', extension: '.md' },
-    { tool: 'windsurf', path: '.windsurf/rules', kind: 'directory', dialect: 'windsurf', extension: '.md' },
-    { tool: 'windsurf', path: '.windsurfrules', kind: 'file', dialect: 'none' },
-    { tool: 'copilot', path: '.github/copilot-instructions.md', kind: 'file', dialect: 'none' },
-    { tool: 'copilot', path: '.github/instructions', kind: 'directory', dialect: 'copilot', recursive: true, extension: '.instructions.md' },
-    { tool: 'roo', path: '.roo/rules', kind: 'directory', dialect: 'nexgile', recursive: true, perMode: true },
-    { tool: 'roo', path: '.roorules', kind: 'file', dialect: 'nexgile', unlessExists: '.roo/rules', perMode: true },
-    { tool: 'cline', path: '.clinerules', kind: 'file', dialect: 'claude' },
-    { tool: 'cline', path: '.clinerules', kind: 'directory', dialect: 'claude', extension: '.md' },
-    { tool: 'kilo', path: '.kilocode/rules', kind: 'directory', dialect: 'nexgile', recursive: true, perMode: true },
-    { tool: 'gemini', path: 'GEMINI.md', kind: 'file', dialect: 'none' },
-  ],
-  skills: [
-    { tool: 'claude', path: '.claude/skills' },
-    { tool: 'cursor', path: '.cursor/skills' },
-    { tool: 'kiro', path: '.kiro/skills' },
-    { tool: 'windsurf', path: '.devin/skills' },
-    { tool: 'windsurf', path: '.windsurf/skills' },
-    { tool: 'copilot', path: '.github/skills' },
-    { tool: 'roo', path: '.roo/skills' },
-    { tool: 'cline', path: '.cline/skills' },
-    { tool: 'cline', path: '.clinerules/skills' },
-    { tool: 'kilo', path: '.kilo/skills' },
-    { tool: 'kilo', path: '.kilocode/skills' },
-    { tool: 'codex', path: '.codex/skills' },
-    { tool: 'gemini', path: '.gemini/skills' },
-    { tool: 'opencode', path: '.opencode/skills' },
-    { tool: 'opencode', path: '.opencode/skill' },
-    { tool: 'junie', path: '.junie/skills' },
-  ],
-  commands: [
-    { tool: 'claude', path: '.claude/commands', recursive: true, suffix: '.md' },
-    { tool: 'cursor', path: '.cursor/commands', suffix: '.md' },
-    { tool: 'copilot', path: '.github/prompts', suffix: '.prompt.md' },
-    { tool: 'roo', path: '.roo/commands', suffix: '.md' },
-    { tool: 'cline', path: '.clinerules/workflows', suffix: '.md' },
-    { tool: 'kilo', path: '.kilocode/workflows', suffix: '.md' },
-    { tool: 'kilo', path: '.kilo/commands', suffix: '.md' },
-    // OpenCode reads Windsurf's workflows as commands too
-    { tool: 'windsurf', path: '.windsurf/workflows', suffix: '.md' },
-  ],
-  agents: [
-    { tool: 'claude', path: '.claude/agents', extensions: ['.md'] },
-    { tool: 'kiro', path: '.kiro/agents', recursive: true, extensions: ['.md', '.json'] },
-    { tool: 'copilot', path: '.github/agents', suffix: '.agent.md' },
-    { tool: 'copilot', path: '.github/chatmodes', suffix: '.chatmode.md' },
-    { tool: 'kilo', path: '.kilo/agents', extensions: ['.md'] },
-    { tool: 'kilo', path: '.kilo/agent', extensions: ['.md'] },
-  ],
-  mcp: [
-    { tool: 'claude', path: '.mcp.json' },
-    { tool: 'cursor', path: '.cursor/mcp.json' },
-    { tool: 'kiro', path: '.kiro/settings/mcp.json' },
-    { tool: 'copilot', path: '.vscode/mcp.json' },
-    { tool: 'roo', path: '.roo/mcp.json' },
-    { tool: 'kilo', path: '.kilocode/mcp.json' },
-    { tool: 'kilo', path: '.kilo/kilo.json', format: 'opencode' },
-    { tool: 'kilo', path: '.kilo/kilo.jsonc', format: 'opencode' },
-  ],
-};
-
-/** `--user`: the user's own files, relative to the home folder */
-const USER_SOURCES: SourceTable = {
-  rules: [
-    { tool: 'claude', path: '.claude/CLAUDE.md', kind: 'file', dialect: 'none' },
-    { tool: 'claude', path: '.claude/rules', kind: 'directory', dialect: 'claude', recursive: true, extension: '.md' },
-    { tool: 'kiro', path: '.kiro/steering', kind: 'directory', dialect: 'kiro', recursive: true, extension: '.md' },
-    { tool: 'windsurf', path: '.codeium/windsurf/memories/global_rules.md', kind: 'file', dialect: 'none' },
-    { tool: 'gemini', path: '.gemini/GEMINI.md', kind: 'file', dialect: 'none' },
-  ],
-  skills: [
-    { tool: 'claude', path: '.claude/skills' },
-    { tool: 'kiro', path: '.kiro/skills' },
-    { tool: 'copilot', path: '.copilot/skills' },
-    { tool: 'codex', path: '.codex/skills' },
-    { tool: 'gemini', path: '.gemini/skills' },
-    { tool: 'opencode', path: '.config/opencode/skills' },
-    { tool: 'opencode', path: '.config/opencode/skill' },
-    { tool: 'junie', path: '.junie/skills' },
-  ],
-  commands: [{ tool: 'claude', path: '.claude/commands', recursive: true, suffix: '.md' }],
-  agents: [{ tool: 'claude', path: '.claude/agents', extensions: ['.md'] }],
-  mcp: [
-    { tool: 'claude', path: '.claude.json' },
-    { tool: 'cursor', path: '.cursor/mcp.json' },
-    { tool: 'kiro', path: '.kiro/settings/mcp.json' },
-    { tool: 'windsurf', path: '.codeium/windsurf/mcp_config.json' },
-  ],
-};
 
 // ---------------------------------------------------------------------------
 // Reading
@@ -429,7 +298,7 @@ export function discoverToolItems(tool: ImportTool, root: string, user = false):
     }
   }
 
-  for (const source of table.commands.filter(s => s.tool === tool)) {
+  for (const source of table.commands.filter(s => s.tool === tool && !s.isConverted)) {
     const full = at(source.path);
     for (const file of walk(full, source.recursive === true)) {
       if (!file.toLowerCase().endsWith(source.suffix ?? '.md')) continue;
@@ -439,7 +308,7 @@ export function discoverToolItems(tool: ImportTool, root: string, user = false):
     }
   }
 
-  for (const source of table.agents.filter(s => s.tool === tool)) {
+  for (const source of table.agents.filter(s => s.tool === tool && !s.isConverted)) {
     const full = at(source.path);
     for (const file of walk(full, source.recursive === true)) {
       const lower = file.toLowerCase();
@@ -449,7 +318,7 @@ export function discoverToolItems(tool: ImportTool, root: string, user = false):
     }
   }
 
-  for (const source of table.mcp.filter(s => s.tool === tool)) items.push(...mcpServersIn(source, at(source.path)));
+  for (const source of table.mcp.filter(s => s.tool === tool && s.format !== 'codex')) items.push(...mcpServersIn(source, at(source.path)));
   return items;
 }
 

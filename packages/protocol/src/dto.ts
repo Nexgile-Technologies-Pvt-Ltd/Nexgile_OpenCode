@@ -1648,6 +1648,14 @@ export interface HookTrustResult {
   hooks: HookTrustItem[]
 }
 
+/** What files of a folder would run on this computer, for the program for the terminal (CLI-1); the desktop app asks for each kind by itself. */
+export interface FolderParts {
+  /** Off in Settings → Hooks, or by a rule of the organisation: none of `hooks` runs, allowed or not. */
+  areHooksOn: boolean
+  hooks: HookTrustResult
+  servers: import('@nexgile/shared/mcp-config/types').ProjectMcpReview | null
+}
+
 /** One hook for its detail page. */
 export interface HookDetailResult {
   scope: import('@nexgile/shared/hooks/types').HookScope

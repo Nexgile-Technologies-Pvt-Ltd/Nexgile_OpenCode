@@ -10,6 +10,7 @@ import { depthPageParts } from '@nexgile/spec-model/depth-page'
 import { hasCases, type CasedRequirement } from '@nexgile/spec-model/cased-requirements'
 import { wordsOf } from '@nexgile/spec-model/source-anchors'
 import { ApiError } from '../../http/errors.ts'
+import { RetryJobAt } from '../../jobs/registry.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
@@ -38,6 +39,8 @@ const PER_REQUIREMENT_USD = 0.1
 const TIMES_USUAL = 2
 /** With less than this left in the budget of a run nothing begins. */
 const RUN_LEAST_USD = 0.05
+/** So long until a check looks again whether what works in its run has left it some money. */
+const ROOM_AGAIN_MS = 30_000
 
 interface Wanted {
   projectId: string
@@ -98,7 +101,9 @@ const rowOf = (want: Wanted, more: Pick<DepthCheckRow, 'agentJobId' | 'maxCostUs
 async function begun(env: DepthCheckEnv, tx: OrgTx, want: Wanted, isAsked: boolean): Promise<DepthCheckRow> {
   const jobs = env.jobs()
   const run = want.runId === null ? null : await readRun(tx, want.runId, { lock: true })
-  const room = run ? await roomInRun(tx, run, want, new Date(env.now())) : Infinity
+  const { usd: room, laterUsd } = run ? await roomInRun(tx, run, want, new Date(env.now())) : { usd: Infinity, laterUsd: Infinity }
+  // what works in the run holds the money, and takes a part of it only: nobody would look at these pages, while the run ends with money left
+  if (run && room < (run.treeVersion > 0 ? CHECK_LEAST_USD : RUN_LEAST_USD) && room < laterUsd && laterUsd >= RUN_LEAST_USD) throw new RetryJobAt(new Date(env.now() + ROOM_AGAIN_MS), 'What works in the run holds its money', true)
   if (room < RUN_LEAST_USD) return notBegun(env, tx, want, 'cost_limit')
   const ready = isAsked ? null : await refuseWhenNotReady(tx, want.projectId, env.hostedModel)
   // TIM-3: in a run its word says which model looks; one that is away is not replaced in silence
@@ -124,14 +129,18 @@ async function begun(env: DepthCheckEnv, tx: OrgTx, want: Wanted, isAsked: boole
  *
  * In a run without a tree an answer may cost what an area may, however little the run has left. A small run would never have room beside it, so what
  * works there holds half of what is left at most.
+ *
+ * `laterUsd`: when nothing works in the run any more. Checks that were put off hold nothing against each other, or none of them would ever begin.
  */
-async function roomInRun(tx: OrgTx, run: RunRow, { messageId, writingUsd }: Pick<Wanted, 'messageId' | 'writingUsd'>, at: Date): Promise<number> {
-  if (run.budgetUsd === null) return Infinity
-  const left = run.budgetUsd - run.spentUsd - (await checksOfRun(tx, run.id, at, messageId)).reservedUsd
+async function roomInRun(tx: OrgTx, run: RunRow, { messageId, writingUsd }: Pick<Wanted, 'messageId' | 'writingUsd'>, at: Date): Promise<{ usd: number; laterUsd: number }> {
+  if (run.budgetUsd === null) return { usd: Infinity, laterUsd: Infinity }
+  const checks = await checksOfRun(tx, run.id, at, messageId)
   const working = await readJobs(tx, run.id, { state: 'running' })
   const own = working.filter((j) => j.messageId === messageId).reduce((n, j) => n + Math.min(j.maxCostUsd, writingUsd ?? Infinity), 0)
   const others = working.filter((j) => j.messageId !== messageId).reduce((n, j) => n + j.maxCostUsd, 0)
-  return left - own - (run.treeVersion > 0 ? others : Math.min(others, Math.max(0, left - own) / 2))
+  const laterUsd = run.budgetUsd - run.spentUsd - own
+  const left = laterUsd - (checks.reservedUsd - checks.putOff * CHECK_LEAST_USD)
+  return { usd: left - (run.treeVersion > 0 ? others : Math.min(others, Math.max(0, left) / 2)), laterUsd }
 }
 
 async function notBegun(env: DepthCheckEnv, tx: OrgTx, want: Wanted, reason: DepthCheckReason): Promise<DepthCheckRow> {

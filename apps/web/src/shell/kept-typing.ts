@@ -191,6 +191,12 @@ export function keepTyping(userId: string, page: string, store: StorageLike | nu
   }
 }
 
+/** Words that had left their field when the sign-in ended, such as a message on its way (SHW-4): they wait with the others of the page. */
+export function keepAlso(userId: string, page: string, field: KeptField, store: StorageLike | null = storage()): void {
+  const before = readKeptTyping(userId, store)
+  writeKeptTyping(userId, { page, fields: before?.page === page ? [...before.fields, field] : [field] }, store)
+}
+
 /** The same person is back: their comments stand in their boxes again. */
 export function returnComments(userId: string, store: StorageLike | null = storage()): void {
   try {

@@ -20,6 +20,7 @@ import { checkKeys } from '@nexgile/agent-runtime/keys'
 import { PageDesk, StoredPages } from '@nexgile/agent-runtime/knowledge'
 import { azureTokens } from '@nexgile/agent-runtime/models'
 import { type GivenModelKeys, KeptSecrets, localSecrets, ModelKeys, tellSecretsToRenew } from '@nexgile/agent-runtime/secrets'
+import { seriesGoesOn } from '@nexgile/agent-runtime/series'
 import { SignsOfLife } from '@nexgile/agent-runtime/signs'
 import { StoredCaseFiles, tellsOfHarm, tellsOfRules } from '@nexgile/agent-runtime/people'
 import { MadeUpPictures, type PictureModels } from '@nexgile/agent-runtime/pictures'
@@ -582,7 +583,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const policyOf = (area: string): ContentPolicy => areaSettings.of(area, 'content')
     const harm = harmDesk(policyOf)
     const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys, tell: async (...told) => { await tellsOfHarm(harm)(...told); await tellsOfRules(...told) } })
-    const engine = createEngine({ settings, objects, log, clock, awayWhileOpeningMs: Math.max(waitForDatabaseMs, 5_000), onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release) }, retry) })
+    const engine = createEngine({ settings, objects, log, clock, awayWhileOpeningMs: Math.max(waitForDatabaseMs, 5_000), onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release), whenItGoesOn: (tx, runId) => seriesGoesOn(tx, runId, clock.now()) }, retry) })
     // the models come later, and nobody asks one before the Runtime is ready
     const askModel: ModelClient['call'] = (...args) => models.call(...args)
     const secrets = createSecrets({ settings, store, network, env: options.lentSecrets ? { ...env, ...options.lentSecrets } : env, clock: machineClock, log, isKey: (area, name) => isKeyOf(areaSettings.of(area, 'secrets'), name) })

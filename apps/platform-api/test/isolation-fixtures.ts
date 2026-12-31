@@ -431,6 +431,19 @@ const pullRequestFixture = ({ params: more, ...rest }: { params?: Record<string,
   },
 })
 
+/** The numbers of A that show whether it helps (CTL-11): a repository in which agents had something merged, and a group that is large enough to have numbers. */
+async function someBenefit(ctx: TwoOrgContext): Promise<{ groupId: string; repositoryId: string; ids: string[] }> {
+  const repo = await aInstallation(ctx)
+  const { admin } = ctx.world.t
+  const org = ctx.orgA.id
+  const [groupId, day] = [Bun.randomUUIDv7(), new Date(ctx.world.clock.now - 86_400_000).toISOString().slice(0, 10)]
+  const name = `Secret group ${n}`
+  await admin`insert into spend_groups (org_id, id, name, from_directory) values (${org}, ${groupId}, ${name}, false)`
+  await admin`insert into benefit_orgs (org_id, began_on, counted_until, counted_at) values (${org}, ${`${day.slice(0, 7)}-01`}, ${day}, now()) on conflict (org_id) do update set began_on = excluded.began_on, counted_until = excluded.counted_until, counted_at = excluded.counted_at`
+  await admin`insert into benefit_sums (org_id, day, made_by, work, repository_id, place, opened, merged, merge_minutes) values (${org}, ${day}, 'agent', 'thread', ${repo.repoId}, ${groupId}, 1, 1, '{60}')`
+  await admin`insert into benefit_people (org_id, span, starts_on, place, used, of_people) values (${org}, 'month', ${`${day.slice(0, 7)}-01`}, ${groupId}, 6, 9)`
+  return { groupId, repositoryId: repo.repoId, ids: [repo.repoId, repo.fullName, groupId, name] }
+}
 /** The wiki of a repository of A (WIS-3), with one page and a part that somebody wrote by hand. */
 async function aWiki(ctx: TwoOrgContext): Promise<{ repositoryId: string; page: string; section: string; ids: string[] }> {
   const repo = await aInstallation(ctx)
@@ -895,7 +908,7 @@ async function aAccess(ctx: TwoOrgContext, workspaceId: string, userId: string, 
 }
 
 /** AUT-1: a scheduled task of one of A's workspaces, its address with a secret for signatures, and a message that waits. */
-let taskOfA: Promise<{ ids: string[]; workspaceId: string; taskId: string; messageId: string; madeAt: string; triggerId: string; repositoryId: string }> | undefined
+let taskOfA: Promise<{ ids: string[]; workspaceId: string; taskId: string; messageId: string; askedId: string; madeAt: string; triggerId: string; repositoryId: string }> | undefined
 const aStartableTask = (ctx: TwoOrgContext) =>
   (taskOfA ??= (async () => {
     const ws = await aWorkspace(ctx)
@@ -908,18 +921,22 @@ const aStartableTask = (ctx: TwoOrgContext) =>
     const actor = { userId: ctx.members.A.owner.userId, tokenId: null, requestId: `iso-${n}`, ip: null, userAgent: null }
     // AUT-2: a trigger that listens to a repository of A
     const { repoId: repositoryId, fullName } = await aInstallation(ctx)
-    const { secret, messageId, madeAt, triggerId } = await ctx.world.t.db.withOrg(
+    const { secret, messageId, askedId, madeAt, triggerId } = await ctx.world.t.db.withOrg(
       ctx.orgA.id,
       async (tx) => {
         await putTasks(tx, ws.id, [{ id: taskId, name: 'A secret task', project, enabled: true, runs: 'thread', uses: ['a_secret_field'] }], now)
         const { secret, address } = await makeAddress(tx, env, actor, key, null)
         const { taken } = await addMessages(tx, key, [{ kind: 'address', title: 'A secret title', content: { kind: 'json', value: { a_secret_field: 'a secret value of a message' } }, bytes: 60, keyHash: null, inNameOf: actor.userId }], now)
         const triggerId = await insertTrigger(tx, key, { type: 'code_push', repositoryId, branches: ['a-secret-branch'] }, actor.userId, now)
-        return { secret, messageId: (taken[0] as { id: string }).id, madeAt: address.madeAt.toISOString(), triggerId }
+        // AUT-4: a check, and a message that it asks a person about
+        const { taken: asked } = await addMessages(tx, key, [{ kind: 'address', title: 'A secret title', content: { kind: 'json', value: { a_secret_field: 'a secret value of a message' } }, bytes: 60, keyHash: null, inNameOf: actor.userId }], now)
+        return { secret, messageId: (taken[0] as { id: string }).id, askedId: (asked[0] as { id: string }).id, madeAt: address.madeAt.toISOString(), triggerId }
       },
       { userId: actor.userId },
     )
-    return { ids: [secret, messageId, taskId, ws.id, 'A secret task', project.id, project.slug, project.name, 'a_secret_field', 'A secret title', 'a secret value of a message', triggerId, 'a-secret-branch', fullName, repositoryId], workspaceId: ws.id, taskId, messageId, madeAt, triggerId, repositoryId }
+    await ctx.world.t.admin`insert into cowork_task_checks (org_id, workspace_id, task_id, kind, sentence, not_sure, failed, made_by, made_at, since) values (${ctx.orgA.id}, ${ws.id}, ${taskId}, 'sentence', 'A secret question', 'ask', 'ask', ${actor.userId}, ${now}, ${now})`
+    await ctx.world.t.admin`update cowork_task_messages set state = 'asking', check_answer = 'unsure', check_reason = 'A secret reason', checked_at = ${now} where id = ${askedId}`
+    return { ids: [secret, messageId, askedId, taskId, ws.id, 'A secret task', 'A secret question', 'A secret reason', project.id, project.slug, project.name, 'a_secret_field', 'A secret title', 'a secret value of a message', triggerId, 'a-secret-branch', fullName, repositoryId], workspaceId: ws.id, taskId, messageId, askedId, madeAt, triggerId, repositoryId }
   })())
 type StartableTaskOfA = Awaited<ReturnType<typeof aStartableTask>>
 const taskFixture = (of: (t: StartableTaskOfA) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture => ({
@@ -6809,6 +6826,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'tasks.messages.list': taskFixture((t) => ({ params: { taskId: t.taskId } })),
   'tasks.messages.read': taskFixture((t) => ({ params: { taskId: t.taskId, messageId: t.messageId } })),
   'tasks.messages.again': taskFixture((t) => ({ params: { taskId: t.taskId, messageId: t.messageId }, body: {} })),
+  'tasks.messages.decide': taskFixture((t) => ({ params: { taskId: t.taskId, messageId: t.askedId }, body: { run: true } })),
+  'tasks.check.read': taskFixture((t) => ({ params: { taskId: t.taskId } })),
+  'tasks.check.save': taskFixture((t) => ({ params: { taskId: t.taskId }, body: { version: 1, check: { kind: 'script', script: 'checks/a.ts', network: false, notSure: 'skip', failed: 'skip' } } })),
+  'tasks.check.try': taskFixture((t) => ({ params: { taskId: t.taskId }, body: { check: { kind: 'sentence', sentence: 'Is it an alarm?', model: null, monthUsd: null, notSure: 'skip', failed: 'skip' } } })),
+  'tasks.check.remove': taskFixture((t) => ({ params: { taskId: t.taskId } })),
   'tasks.triggers.offer': taskFixture((t) => ({ params: { taskId: t.taskId } })),
   'tasks.triggers.choices': taskFixture((t) => ({ params: { taskId: t.taskId }, query: { of: 'repositories' } })),
   'tasks.triggers.try': taskFixture((t) => ({ params: { taskId: t.taskId }, body: { trigger: { type: 'code_push', repositoryId: t.repositoryId } } })),
@@ -7511,6 +7533,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'data.updateSchedule': dataPageFixture(({ page, schedule }) => ({ params: { pageId: page, scheduleId: schedule }, body: { expectedVersion: 1, isPaused: true } })),
   'data.deleteSchedule': dataPageFixture(({ page, schedule }) => ({ params: { pageId: page, scheduleId: schedule } })),
   'data.sendNow': dataPageFixture(({ page, schedule }) => ({ params: { pageId: page, scheduleId: schedule } })),
+  // CTL-11: the numbers that show whether it helps
+  'benefit.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: (await someBenefit(ctx)).ids }) },
+  'benefit.lines': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { by: 'repository' } }, ids: (await someBenefit(ctx)).ids }) },
+  'benefit.lines.csv': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { by: 'group' } }, ids: (await someBenefit(ctx)).ids }) },
+  'benefit.settings.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { expectedVersion: 1, requestMinutes: 1, lookMinutes: 1, peopleShown: false } }, ids: (await someBenefit(ctx)).ids }) },
+  'benefit.count': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { from: '2026-01' } }, ids: (await someBenefit(ctx)).ids }) },
+  'benefit.peopleShown': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await someBenefit(ctx)).ids }) },
   'wiki.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aWiki(ctx)).ids }) },
   'wiki.org.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'wiki.org.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { expectedVersion: 0, isAutomatic: false, monthlyUsd: 1 } }, ids: [] }) },
@@ -10353,8 +10382,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'oauth.token': { exempt: 'public OAuth token endpoint: the code or refresh token is the credential, and tokens carry no organisation access' },
   'oauth.revoke': { exempt: 'public OAuth token revocation (RFC 7009): whoever holds a token may end it; no organisation data' },
   'oauth.deviceAuthorization': { exempt: 'public first step of signing in with a code (RFC 8628); it stores a request that belongs to no one yet' },
-  // CLI-1: the code of a program that a member of A opened already: nobody else can open it
-  'oauth.device.open': { setup: async (ctx) => aDeviceCode(ctx) },
+  // CLI-1: the code of a program that a member of A opened already: nobody else can open it. The switch is an organisation's, so to somebody in none it is off
+  'oauth.device.open': { setup: async (ctx) => ({ ...(await aDeviceCode(ctx)), expectOfNoOrg: 403 }) },
   // HND-06: an authorization request a member of A opened is theirs; a member of B neither sees nor decides it.
   'oauth.requests.get': { setup: async (ctx) => aOAuthRequest(ctx, undefined) },
   'oauth.requests.decide': { setup: async (ctx) => aOAuthRequest(ctx, { allow: true }) },

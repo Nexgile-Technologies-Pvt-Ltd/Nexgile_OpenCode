@@ -6,6 +6,7 @@
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
 import { AGENT_LIMITS_ROUTES } from './schemas/agent-limits.ts'
 import { BUDGET_ASK_ROUTES } from './schemas/budget-asks.ts'
+import { BENEFIT_ROUTES } from './schemas/benefit.ts'
 import { BUDGET_GROUP_ROUTES } from './schemas/budget-groups.ts'
 import { BUDGET_ROUTES } from './schemas/budgets.ts'
 import { OWN_USE_ROUTES } from './schemas/own-use.ts'
@@ -249,6 +250,7 @@ import { SPECS_THEME_CASES_ROUTES } from './schemas/specs-theme-cases.ts'
 import { SPECS_THEME_VERDICT_ROUTES } from './schemas/specs-theme-verdicts.ts'
 import { SPECS_THEME_ANSWER_ROUTES } from './schemas/specs-theme-answers.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
+import { TASK_CHECK_ROUTES } from './schemas/task-checks.ts'
 import { TASK_START_ROUTES } from './schemas/task-starts.ts'
 import { TASK_TRIGGER_ROUTES } from './schemas/task-triggers.ts'
 import { TICKET_START_ROUTES } from './schemas/ticket-starts.ts'
@@ -307,6 +309,7 @@ export const ROUTES = {
   ...WORKSPACE_ROUTES,
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,
+  ...TASK_CHECK_ROUTES,
   ...TASK_TRIGGER_ROUTES,
   ...TICKET_START_ROUTES,
   ...CHAT_PROGRAM_ROUTES,
@@ -523,6 +526,7 @@ export const ROUTES = {
   ...AGENT_LIMITS_ROUTES,
   ...BUDGET_ROUTES,
   ...BUDGET_GROUP_ROUTES,
+  ...BENEFIT_ROUTES,
   ...BUDGET_ASK_ROUTES,
   ...OWN_USE_ROUTES,
   ...OWN_ROLE_ROUTES,

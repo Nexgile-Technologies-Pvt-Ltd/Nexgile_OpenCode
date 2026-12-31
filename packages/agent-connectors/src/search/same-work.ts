@@ -10,8 +10,8 @@ add append insert enter
 replace swap exchange
 ersetzen tauschen austauschen
 hinzufügen anhängen einfügen eintragen aufnehmen ergänzen
-delete remove erase trash discard rid
-löschen entfernen wegwerfen
+delete remove erase trash discard rid thrown threw
+löschen entfernen wegwerfen weggeworfen
 change edit update modify correct adjust fix
 ändern bearbeiten anpassen verbessern korrigieren aktualisieren
 send mail-out dispatch
@@ -65,6 +65,7 @@ kopieren duplizieren
 move shift drag
 verschieben schieben bewegen
 restore recover undelete revert
+bring get fetch
 wiederherstellen zurückholen zurücksetzen
 quote offer quotation
 angebot offerte

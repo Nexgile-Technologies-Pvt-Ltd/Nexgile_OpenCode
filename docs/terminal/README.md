@@ -54,7 +54,8 @@ nexgile
 1. **The model.** Without a key the program asks for one, or takes the one that stands in the environment (such as `ANTHROPIC_API_KEY`). A model that the
    desktop app uses is there already. `nexgile login` does the same at any time.
 2. **Trust.** In a folder that is new to you the program asks whether you trust it. Until you say yes, the hooks, sources, skills and instructions
-   that the folder brings do not run and are not read.
+   that the folder brings do not run and are not read. Its hooks, and the sources that its files declare (such as `.mcp.json`), are then shown with all that they run,
+   and each runs only after your yes. When one of them is changed, that yes is over, and the program says so. `/trust` shows what runs and takes it back.
 3. **Write a message** and press Enter.
 
 ## The chat
@@ -79,14 +80,17 @@ the agent needs your yes it says what for, and shows a change to a file line by 
 | Ctrl+R | show or fold the steps |
 | Up, Down | what you wrote before |
 | Page Up, Page Down, the wheel | look through the chat |
-| Ctrl+C | empty the box, stop the agent; twice: leave |
+| Ctrl+C | empty the box; then stop the agent; then, or twice when nothing works: leave |
 | Ctrl+D | leave |
 | Ctrl+Z | back to the shell; `fg` goes on |
 | Ctrl+L | draw the screen again |
 
 `@` finds a file of the folder. `/` lists the commands, together with your skills and the commands of the folder: `/model`, `/mode`, `/effort`, `/new`, `/resume`,
-`/rewind` (back to before a message, with the files), `/limit` (what the chat has cost, and where it stops), `/sources`, `/rename`, `/copy`, `/doctor`, `/help`,
+`/rewind` (back to before a message, with the files), `/limit` (what the chat has cost, and where it stops), `/sources`, `/trust`, `/rename`, `/copy`, `/doctor`, `/help`,
 `/quit`, and the ones of the app such as `/compact`.
+
+`nexgile --continue` goes on with the newest chat of the folder. `--model`, `--mode`, `--effort`, `--max-cost` and `--source` are then for that chat too, before
+anything is sent to it.
 
 **When you leave, the chat stays.** An agent that still works goes on without the window, and `nexgile resume` shows you where it is. A message that you
 wrote while the engine was away stays in the box or waits, and goes out when the engine answers again.
@@ -130,7 +134,8 @@ Nobody can be asked here, so what would need a yes is refused and the agent is t
 | `end` | `outcome` (`done`, `failed`, `limit`, `refused`, `stopped`), `code`, `text` (the last answer), `steps`, `refused`, `cost_usd`, `tokens`, `chat` |
 
 The chat is kept, and `nexgile resume <chat>` opens it. `--no-save` deletes it at the end. `--no-input` does not read the pipe. `--continue` and `--resume <chat>`
-go on with a chat. `--trust` trusts the folder: write it only where you know what is in it.
+go on with a chat. `--trust` trusts a folder that you did not trust before, with its hooks and sources as they are now, and says which they are: write it only where
+you know what is in the folder. What is new or changed later waits for your yes all the same, in a chat or with `nexgile config trust yes`.
 
 ## The other commands
 
@@ -141,6 +146,7 @@ go on with a chat. `--trust` trusts the folder: write it only where you know wha
 | `nexgile config [name] [value]` | look at `model`, `mode`, `effort`, `trust` and `sandbox`, or set one |
 | `nexgile mcp list`, `add`, `remove`, `test`, `login` | the sources, such as `nexgile mcp add tickets https://example.test/mcp` or `nexgile mcp add files -- npx some-server` |
 | `nexgile login`, `logout` | the key of a provider, or [Nexgile Cloud](#keys-and-the-sign-in) |
+| `nexgile setup [what…]` | takes over instructions, commands, agents, skills, hooks, sources, keys and rules of other tools, from this folder and your home folder: a look first, then what you tick ([the guide](../../packages/agent-resources/resources/docs/bring-your-setup.md)). `--out <file>` writes them for a cloud workspace, without your keys; `setup keys` asks for the keys of a source |
 | `nexgile doctor` | looks at the files, the engine, the keys, the model, the cloud, Git, the folder, the sandbox and the terminal, and says what to do about each fault |
 | `nexgile update [version]` | the newest version, or [the way back](#update-the-way-back-and-removing-it) |
 
@@ -168,6 +174,9 @@ The modes are those of the app: `plan` (only look), `manual` (ask before each ch
 and `bypass` (everything, without asking). The rules for commands, the sandbox, the limits, your organisation's settings and the record of what was done are the
 app's own, in the same engine: the program has no way around any of them. Where commands run in a sandbox, `nexgile config sandbox` says so and turns it on.
 
+When an agent runs `nexgile` itself, you are asked each time, except in `bypass`: with it the agent could trust a folder, choose a mode for itself or start
+another agent. What only shows something (`nexgile sessions`, `doctor`, `config`, `mcp list`) does not ask.
+
 ## Update, the way back, and removing it
 
 ```sh
@@ -192,8 +201,11 @@ keys and settings stay in `~/.nexgile-opencode`, which belongs to the desktop ap
 and says so. Give it a key in the environment:
 
 ```sh
-docker run --rm --read-only --tmpfs /tmp -e ANTHROPIC_API_KEY -v "$PWD:/work" -w /work <your image> nexgile -p "Repair the failing test" --mode auto
+docker run --rm --read-only --tmpfs /tmp -e ANTHROPIC_API_KEY -v "$PWD:/work" -w /work <your image> nexgile -p "Repair the failing test" --mode auto --trust
 ```
+
+Each run in a new container meets the folder for the first time. Without `--trust` the agent still reads and changes files, but commands that would need a question
+are refused, and the hooks, sources, skills and instructions of the folder stay off. Write it only for a folder whose content you know.
 
 To keep the chats, name a folder that stays with `NEXGILE_CONFIG_DIR`. The image needs glibc and the certificates of the usual authorities (`ca-certificates`).
 

@@ -112,6 +112,19 @@ describe('sessions, config and mcp', () => {
     expect((await world.run(['mcp', 'test', 'shop'])).code).toBe(2)
   })
 
+  it('gives the agent a source that a file of the folder brings, only after it was allowed as it is', async () => {
+    const world = await World.make({ isTrusted: false, files: { 'tools.js': TOOLS, '.mcp.json': JSON.stringify({ mcpServers: { shop: { command: 'node', args: ['tools.js'] } } }) } })
+    const offered = () => world.model.chatRequests.filter((request) => request.tools?.length).map((request) => JSON.stringify(request.tools).includes('stock'))
+    await world.run(['config', 'trust', 'no'])
+    expect((await world.run(['-p', 'Hello'])).err).toContain('This folder is not trusted')
+    expect((await world.run(['config', 'trust', 'yes'])).err).toContain('node tools.js')
+    expect((await world.run(['-p', 'Hello'])).err).not.toContain('waits for your yes')
+    writeFileSync(join(world.folder, '.mcp.json'), JSON.stringify({ mcpServers: { shop: { command: 'node', args: ['tools.js', '--other'] } } }))
+    expect((await world.run(['-p', 'Hello'])).err).toContain('1 source of this folder waits for your yes')
+    expect(states((await world.run(['doctor', '--json'])).out).trust).toBe('warn')
+    expect(offered()).toEqual([false, true, false])
+  })
+
   it('has one engine for several programs at once', async () => {
     const world = await World.make({ script: Array.from({ length: 4 }, (_, i) => reply(`Answer ${i + 1}.`)) })
     await world.engineGone()

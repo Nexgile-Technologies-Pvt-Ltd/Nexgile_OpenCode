@@ -355,7 +355,7 @@ BUDGET_AREAS.belltower = { parts: SCHEDULE_PARTS, settings: '    twoPeople: [sch
 BUDGET_AREAS.meridian = { parts: SCHEDULE_PARTS, settings: `    locked: [schedules]\n    schedules: { orders_returns__ofthefil: { title: Of the file, at: ["0 7 * * *"], timeZone: Europe/Berlin, input: { order: { time: day } } } }\n` }
 BUDGET_AREAS.almucantar = { parts: SCHEDULE_PARTS, settings: `    schedules: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`orders_returns__${String(i + 1).padStart(8, 'a')}`, { title: `Counter number ${i + 1}`, at: [`${i % 60} 3 1 1 *`], timeZone: 'Asia/Tokyo', input: { order: { time: 'day' } } }])))}\n` }
 // and those whose schedule is tried again when it fails (STP-5): the form, the history, who may what, what goes wrong, a telephone, and a thousand nights. The buttons are pressed in `vigil`
-const NIGHT_AREAS = ['dusk', 'midnight', 'cockcrow', 'moonrise', 'owlery', 'nightfall', 'daybreak', 'twilight', 'vigil', 'afterglow']
+const NIGHT_AREAS = ['dusk', 'midnight', 'cockcrow', 'moonrise', 'owlery', 'nightfall', 'daybreak', 'twilight', 'vigil', 'afterglow', 'smallhours', 'gloaming']
 for (const id of NIGHT_AREAS) BUDGET_AREAS[id] = { parts: [...SCHEDULE_PARTS, 'flows', 'memory', 'runs'] }
 // and those whose schedules call a web address by themselves (STP-6), over the connection `stock`: a new one, what goes wrong, who may what, a telephone, a connection that goes away, where two people have to agree, and a thousand of the file. The buttons are pressed in `teletype`
 const CLOCK_CALL_AREAS = ['telegraph', 'semaphore', 'switchroom', 'heliograph', 'intercom', 'pigeonry', 'ticker', 'teletype']
@@ -2968,6 +2968,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async suppliersToChoose({ area, more }: { area: string; more?: Record<string, string> }) {
     await accounts.openIn(program!, area, more)
   },
+  /** The package `spares` waits to be activated, for which the area has no connection of the right name: `{ area }`. */
+  async sparesToActivate({ area }: { area: string }) {
+    await accounts.installIn(program!, area)
+  },
   /** What each supplier did until now, `{ north: ['read A-1', 'booked A-1'] }`. `away`: one of them gives no answer, until it is told again without it. */
   async suppliersDid({ away }: { away?: string } = {}) {
     for (const [name, shop] of Object.entries(accounts.world.shops)) shop.isAway = name === away
@@ -3144,6 +3148,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /** Everything that is over in this area was so yesterday at noon. */
   async toYesterday({ area }) {
+    // an answer is there a moment before its run has ended, and a run that ends after this would be one of today
+    await until('no run is at work', async () => (await installation.owner`select 1 from runs where area_id = ${area} and state in ('queued', 'running') limit 1`).length === 0)
     await moveToYesterday(installation.owner, area)
   },
   /** So many copies of a conversation, or of a call, with a low score: `{ area, kind, count }`. */

@@ -956,7 +956,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       commandHash?: string;
       approvalTtlSeconds?: number;
       canRemember?: boolean;
-      alwaysAsk?: 'deletion' | 'protected_path' | 'rules';
+      alwaysAsk?: 'deletion' | 'protected_path' | 'own_rights' | 'rules';
       denyRule?: import('@nexgile/shared/agent/modes').PermissionRule;
       allowRule?: import('@nexgile/shared/agent/modes').PermissionRule;
       offerAcceptEdits?: boolean;

@@ -27,7 +27,7 @@ export function BesideOurs({ client, slug, page }: { client: StudioClient; slug:
   const { t } = useTranslation()
   const asking = usePlaces(client, useCurrentOrg())
   const { places, place, project, error, isReading, again } = asking
-  const lacks = places === null || error !== null ? null : place === null ? 'place' : project === null ? 'project' : null
+  const lacks = places === null || error !== null ? null : place === null ? 'place' : asking.lacks
   return (
     <Card title={t('studio.contentRules.personal.beside.title')} name="beside-ours">
       <p className="text-label-sm text-secondary">{t('studio.contentRules.personal.beside.about')}</p>
@@ -35,6 +35,7 @@ export function BesideOurs({ client, slug, page }: { client: StudioClient; slug:
       {places === null && error === null && <Reading text={t('studio.contentRules.try.runtime.reading')} />}
       {lacks === 'place' && <Notice tone="info"><span data-beside-lacks="place">{t('studio.contentRules.personal.beside.none')} <ShellLink href={studioRuntimesPath(slug)} className={LINK}>{t('studio.contentRules.try.runtime.open')}</ShellLink></span></Notice>}
       {lacks === 'project' && <p className="text-label-sm text-secondary" data-beside-lacks="project">{t('studio.contentRules.personal.beside.noProject')}</p>}
+      {lacks === 'unit' && <PlaceChoices of={asking} name="beside" label={t('studio.contentRules.personal.beside.where')} disabled={false} />}
       {place && project && <Compare key={`${place.key} ${project.id}`} client={client} page={page} asking={asking} />}
     </Card>
   )

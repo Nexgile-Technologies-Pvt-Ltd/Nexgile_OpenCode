@@ -21,6 +21,9 @@ example because the AI connection's key was revoked during the night. A task tha
 at the next scheduled time, until it failed as often in a row as [its limits](task-limits.md) allow: 20 times when nobody chose another number.
 Then it switches itself off and tells its owner.
 
+A task does not begin while its owner may not start threads in the workspace, because their [roles](roles.md) leave it out or they are no member any more. The
+history says so for each time that was left out, and that does not count as a failure of the task. It begins again by itself at the next time once they may.
+
 ## What a run may do
 
 A workstream's task runs as a thread, with the workstream's permission. A task made with `/schedule` in a chat outside a

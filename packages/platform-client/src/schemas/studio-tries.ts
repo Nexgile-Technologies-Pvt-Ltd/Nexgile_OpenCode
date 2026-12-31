@@ -98,7 +98,8 @@ export const StudioTry = z.strictObject({
   start: StudioTryStart,
   /** The role of the model that every agent gets; null: each agent has the one of the package. */
   model: z.string().nullable(),
-  runtime: z.strictObject({ id: Id, name: z.string() }),
+  /** `console`: the address of its Console, where the files are that a step has written. Null: its settings do not let Studio know it. */
+  runtime: z.strictObject({ id: Id, name: z.string(), console: z.string().nullable() }),
   area: z.string(),
   /** The try before it, whose steps up to this one were taken over. `tryId` is null when that one was deleted. */
   from: z.strictObject({ tryId: Id.nullable(), step: z.string() }).nullable(),

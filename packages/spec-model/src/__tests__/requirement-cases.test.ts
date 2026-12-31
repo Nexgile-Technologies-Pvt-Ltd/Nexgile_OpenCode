@@ -208,6 +208,8 @@ describe('whether a criterion can answer a case', () => {
     for (const line of lines) for (const id of ['dates_languages', 'fields_buttons']) expect([line, id, mayAnswer(id, line)]).toEqual([line, id, false]);
     // the other cases have no words of their own, and what a project asks itself is not ours to judge
     for (const id of ['taken_back', 'no_right', OWN]) expect([id, mayAnswer(id, lines[0]!)]).toEqual([id, true]);
+    // nor what we cannot read
+    for (const id of REQUIREMENT_CASE_IDS) expect([id, mayAnswer(id, '予約が確認されたとき、システムは日付を表示する')]).toEqual([id, true]);
   });
 
   test('a second press and two people at once have words of their own too', () => {
@@ -215,6 +217,21 @@ describe('whether a criterion can answer a case', () => {
     for (const line of ['WHEN a member cancels the same booking twice THEN THE system SHALL cancel it once only', 'IF the place is held already THEN THE system SHALL show it', 'WENN dieselbe Rechnung erneut kommt, MUSS das System nur eine behalten', 'QUAND la même demande arrive deux fois, ALORS le système DOIT en garder une seule']) expect([line, says('done_twice', line)]).toEqual([line, true]);
     for (const line of ['WHEN two people press at the same moment THEN THE system SHALL give the place to one of them', 'FALLS zwei Personen gleichzeitig freigeben, MUSS das System eine Freigabe behalten', 'SI quelqu’un d’autre a modifié la facture entre-temps, ALORS le système DOIT le dire']) expect([line, says('two_at_once', line)]).toEqual([line, true]);
     for (const line of ['WHEN a member pays the supplement THEN THE system SHALL record it with the visit', 'WHILE the network is away THE gate SHALL answer in less than one second']) for (const id of ['done_twice', 'two_at_once']) expect([line, id, says(id, line)]).toEqual([line, id, false]);
+  });
+
+  test('one person who presses twice is not two people at once', () => {
+    for (const line of ['WHEN the same party is sent twice THEN THE system SHALL keep one', 'WENN dieselbe Buchung zweimal kommt, MUSS das System eine behalten', 'QUAND la même demande arrive deux fois, ALORS le système DOIT en garder une seule']) expect([line, mayAnswer('done_twice', line), mayAnswer('two_at_once', line)]).toEqual([line, true, false]);
+  });
+
+  test('what a real model wrote for the form of days and amounts, and what stands beside it', () => {
+    const lines = [
+      'THE system SHALL show each opening time in the time of the site', 'WHEN a day of leaving is shown THEN THE system SHALL show it in the time of the baths, the United Kingdom time',
+      'WHEN a date is shown THEN THE system SHALL show the day, the month in words and the year', 'THE system SHALL write dates as day, month and year', 'THE product SHALL write each date as DD.MM.YYYY', 'WHEN the list shows days and amounts THEN THE product SHALL write them as AC-INV-001.11 says', 'Das System MUSS Tage wie in Kriterium 1.4 zeigen', 'WHEN an amount is shown THEN THE system SHALL show it in pounds and pence',
+      'Das System MUSS jede Uhrzeit in der Zeit des Standorts zeigen', 'WENN ein Datum gezeigt wird, MUSS das System den Tag, den Monat in Worten und das Jahr zeigen', 'Das System MUSS Beträge in Euro und Cent zeigen',
+      'Le système DOIT afficher chaque heure à l’heure du site', 'QUAND une date est affichée, ALORS le système DOIT montrer le jour, le mois en lettres et l’année', 'Le système DOIT afficher les montants en euros et centimes',
+    ];
+    for (const line of lines) expect([line, mayAnswer('dates_languages', line)]).toEqual([line, true]);
+    for (const line of ['WHEN a booking is confirmed THEN THE system SHALL show the site, the day, the start time and the end time', 'WHEN a booking is changed THEN THE system SHALL record the person, the day and the time it was done']) expect([line, mayAnswer('dates_languages', line)]).toEqual([line, false]);
   });
 
   test('what people write for them', () => {

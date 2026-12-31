@@ -30,6 +30,8 @@ test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
 const KEY = 'TRY'
 const userTexts = (body: unknown): string[] => ((body as { messages?: Array<{ role: string; content: unknown }> }).messages ?? []).filter((m) => m.role === 'user').map((m) => firstUserText({ messages: [m] }))
+/** What stands for the answer of a tool whose agent ended before it: the app went on with the thread, and the agent does that step again. */
+const LOST_ANSWER = 'No result provided'
 /** What a password that is made for a test account looks like (`madePasswords`, server-core threads/try-out.ts). */
 const MADE_PASSWORD = /Nx-[A-Za-z0-9_-]{16}9!/
 
@@ -251,7 +253,7 @@ async function runAll({ page, browser: engine, specsTeam, fakeGithub, scriptedMo
     const first = firstUserText(body)
     const i = runs.findIndex(({ title }) => first.includes(title))
     // counted over the whole conversation: a message of the app in the middle does not begin the work again
-    const done = toolResultTexts(body).length
+    const done = toolResultTexts(body).filter((text) => text !== LOST_ANSWER).length
     if (isTester(body)) return runs[i]!.steps[done]?.(answered(body), body) ?? { content: 'Looks good to me!' }
     const who = askedBy(body)
     if (who === 'reviewer') return { content: autoModeVerdict('allow') }

@@ -16,6 +16,7 @@ import { placesIn, showPlaceSoon, startAddingSource } from '../sources/useRequir
 import { isFirstText } from '../editor/edit-mapping'
 import type { SpecDocumentContext } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
+import { LONG_BLOCKS, whenIdle } from '../editor/when-idle'
 import { platform } from '../../shell/platform'
 import { useSheet } from '../components/sheet-address'
 import { connectionsPlace, documentOfRef, refOfPlace } from './connections-address'
@@ -26,30 +27,6 @@ import { offerLinking, offerText, placeWasPressed } from './pressed-place'
 
 /** After the last change of the text the mark is put at its place again. */
 const FOLLOW_MS = 400
-/** A text of more blocks than this opens first, and gets its numbers once the page has nothing else to do: they take as long as the text. */
-const LONG_BLOCKS = 1_000
-/** They come after this time also where the page is busy. */
-const IDLE_MAX_MS = 2_000
-
-/** Calls `steps` one after the other, each when the browser has time, soon where it cannot say so (Safari). Returns the way to call them off. */
-function whenIdle(steps: readonly (() => void)[]): () => void {
-  let callOff = () => undefined as void
-  const next = (i: number) => {
-    const step = () => {
-      if (i + 1 < steps.length) next(i + 1)
-      steps[i]!()
-    }
-    if (typeof window.requestIdleCallback === 'function') {
-      const idle = window.requestIdleCallback(step, { timeout: IDLE_MAX_MS })
-      callOff = () => window.cancelIdleCallback(idle)
-    } else {
-      const timer = setTimeout(step, 200)
-      callOff = () => clearTimeout(timer)
-    }
-  }
-  next(0)
-  return () => callOff()
-}
 
 export interface PlaceFollowerProps {
   editor: Editor | null

@@ -21,7 +21,7 @@ const AWAY_TEXTS: ReadonlyArray<readonly [RegExp, string]> = [
   [/due to lock timeout/i, '55P03'],
   [/read-only transaction/i, '25006'],
   [/authentication failed|not permitted to log in/i, '28000'],
-  [/the database system is |terminating connection/i, '57P03'],
+  [/the database system is |terminating connection|not currently accepting connections/i, '57P03'],
   [AWAY_WORDS, 'connection_lost'],
 ]
 /** Where only the text of the error is there, and it is one that nobody here knows. */
@@ -37,8 +37,10 @@ export function awayCodeIn(line: string): string {
 export function awayCode(err: unknown): string | null {
   if (err === null || typeof err !== 'object') return null
   if (err instanceof StoreError) return isAway(err) ? err.code : null
-  const { code, message, errors, cause } = err as { code?: unknown; message?: unknown; errors?: unknown; cause?: unknown }
+  const { code, severity, message, errors, cause } = err as { code?: unknown; severity?: unknown; message?: unknown; errors?: unknown; cause?: unknown }
   if (typeof code === 'string' && (AWAY_STATES.test(code) || AWAY_ERRNOS.has(code) || isCertificateCode(code))) return code
+  // an administrator lets nobody into this database for a while. As the answer to a statement, 55000 means something else
+  if (code === '55000' && severity === 'FATAL') return code
   if (typeof message === 'string' && AWAY_WORDS.test(message)) return 'connection_lost'
   if (Array.isArray(errors)) for (const one of errors) {
     const found = awayCode(one)

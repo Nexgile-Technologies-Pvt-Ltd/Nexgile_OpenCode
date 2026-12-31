@@ -1,5 +1,5 @@
 /** What a branch would change in another one, as the service works it out: read with the decisions of the person, and again when one of the two branches has something newer. */
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { StudioComparison, StudioFile, StudioPromotionDecision, StudioPromotionLook } from '@nexgile/platform-client'
 import type { Answer } from '../changes/use-read'
 import { useRead } from '../changes/use-read'
@@ -20,6 +20,13 @@ export function useBody({ into, version, waiting, decisions }: Asked) {
   return useMemo(() => ({ into, ...(version !== undefined && { version }), ...(waiting !== undefined && { waiting }), decisions: [...decisions] }), [into, version, waiting, decisions])
 }
 export type Body = ReturnType<typeof useBody>
+
+/** Stays as it was while somebody goes through the places (`isGoing`), who sees nothing of the look there: they decide faster than the service works out a large package again after each one. */
+export function useHeld(body: Body, isGoing: boolean): Body {
+  const [held, setHeld] = useState(body)
+  if (!isGoing && held !== body) setHeld(body)
+  return isGoing ? held : body
+}
 
 /** `news`: another text when a branch has a newer version. */
 export function useLook(client: StudioClient, params: Params, body: Body | null, news: string): Answer<StudioPromotionLook> {
@@ -44,14 +51,14 @@ export async function wordsOf(client: StudioClient, params: Params, body: Body, 
   return all
 }
 /** The file of a place with the words of each of the two there: all other places of it are the same in both. */
-export function useTextsOf(client: StudioClient, params: Params, body: Body): TextsOf {
-  return useCallback(async (conflict, signal) => {
+export function useTextsOf(client: StudioClient, params: Params, { into, version, waiting }: Omit<Body, 'decisions'>): TextsOf {
+  return useCallback(async (conflict, beside, signal) => {
     const { file, path, what, nth, seen } = conflict
     const sideWith = async (take: 'theirs' | 'mine') => {
-      const decisions = [...body.decisions, { file, path, what, ...(nth !== undefined && { nth }), seen, take }]
-      return (await client.call('studio.promotions.files', { params, body: { ...body, decisions, paths: [file] } }, { signal })).after.find((one) => one.path === file)?.content
+      const decisions = [...beside, { file, path, what, ...(nth !== undefined && { nth }), seen, take }]
+      return (await client.call('studio.promotions.files', { params, body: { into, ...(version !== undefined && { version }), ...(waiting !== undefined && { waiting }), decisions, paths: [file] } }, { signal })).after.find((one) => one.path === file)?.content
     }
     const [theirs, mine] = await Promise.all([sideWith('theirs'), sideWith('mine')])
     return { theirs, mine }
-  }, [client, params, body])
+  }, [client, params, into, version, waiting])
 }

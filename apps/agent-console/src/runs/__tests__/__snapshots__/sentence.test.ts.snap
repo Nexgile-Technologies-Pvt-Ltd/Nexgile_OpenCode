@@ -3457,7 +3457,7 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: in what came back from outside"
 ,
   
-"content.checked: The check of the company “Export control” stopped it. The check of the company “Second” noted something and let it through.
+"content.checked: The check of the company “Export control” stopped it. The check of the company “Second” found something.
     (bad)
     Details: on the way to another system
     What the company's check says: Export control We send nothing to Atlantis"
@@ -3467,6 +3467,18 @@ exports[`every event has a sentence in every language en 1`] = `
     (waiting)
     Details: on the way to another system
     What the company's check says: Export control 101 pieces"
+,
+  
+"content.checked: The check of the company “Azure AI Language” found something. The check of the content hid 1 name.
+    (plain)
+    Details: in what a person or the start gave
+    What the company's check says: Azure AI Language Person"
+,
+  
+"content.checked: The check of the company “Azure AI Language” noted something and let it through.
+    (plain)
+    Details: in what a person or the start gave
+    What the company's check says: Azure AI Language Person"
 ,
   
 "content.checked: The check of the company “Export control” did not answer.
@@ -7242,7 +7254,7 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
-"content.checked: Die Prüfung des Unternehmens „Export control“ hat es gestoppt. Die Prüfung des Unternehmens „Second“ hat etwas vermerkt und es durchgelassen.
+"content.checked: Die Prüfung des Unternehmens „Export control“ hat es gestoppt. Die Prüfung des Unternehmens „Second“ hat etwas gefunden.
     (bad)
     Einzelheiten: auf dem Weg zu einem anderen System
     Was die Prüfung des Unternehmens sagt: Export control We send nothing to Atlantis"
@@ -7252,6 +7264,18 @@ exports[`every event has a sentence in every language de 1`] = `
     (waiting)
     Einzelheiten: auf dem Weg zu einem anderen System
     Was die Prüfung des Unternehmens sagt: Export control 101 pieces"
+,
+  
+"content.checked: Die Prüfung des Unternehmens „Azure AI Language“ hat etwas gefunden. Die Prüfung des Inhalts hat 1 Name verdeckt.
+    (plain)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat
+    Was die Prüfung des Unternehmens sagt: Azure AI Language Person"
+,
+  
+"content.checked: Die Prüfung des Unternehmens „Azure AI Language“ hat etwas vermerkt und es durchgelassen.
+    (plain)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat
+    Was die Prüfung des Unternehmens sagt: Azure AI Language Person"
 ,
   
 "content.checked: Die Prüfung des Unternehmens „Export control“ hat nicht geantwortet.

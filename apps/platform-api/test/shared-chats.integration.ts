@@ -370,6 +370,34 @@ describe('who reads', () => {
     expect(SharedChatOfChat.parse((await app.call(P.owner, 'GET', chatPath(ws))).body).share!.people.map(({ name }) => name)).toEqual([expect.any(String), 'Finance'])
   })
 
+  test('a group of 400 people: each of them gets it by the group, who has the page open is listed up to fifty, and who also works in the workspace has both', async () => {
+    const ws = await workspace()
+    const [groupId, run] = [Bun.randomUUIDv7(), ws.slice(-6)]
+    await w.t.admin`insert into org_groups (id, org_id, name) values (${groupId}, ${A}, ${`Everybody ${run}`})`
+    await w.t.admin`with made as (insert into users (id, primary_email, email_verified, display_name) select gen_random_uuid(), 'reads-' || n || ${`-${run}@many.test`}, true, 'Reader ' || lpad(n::text, 3, '0') from generate_series(1, 398) n returning id),
+      placed as (insert into memberships (org_id, user_id, role) select ${A}, id, 'viewer' from made)
+      insert into org_group_members (org_id, group_id, user_id) select ${A}, ${groupId}, id from made`
+    for (const who of [P.vera, P.editor]) await w.t.admin`insert into org_group_members (org_id, group_id, user_id) values (${A}, ${groupId}, ${who.userId})`
+    const share = SharedChat.parse((await give(P.owner, ws, { groupId }, { can: 'write' })).body)
+    expect(share.people).toMatchObject([{ to: { groupId }, people: 400, can: 'write' }])
+    expect((await read(P.vera, share.id)).share.can).toBe('write')
+    // In the workspace and in the group: the page of the readers, and the chat itself, which they may share as well
+    expect((await read(P.editor, share.id)).share.can).toBe('write')
+    expect(SharedChatOfChat.parse((await app.call(P.editor, 'GET', chatPath(ws))).body).share!.id).toBe(share.id)
+    const at = new Date(w.clock.now)
+    await w.t.admin`insert into shared_chat_reads (org_id, shared_chat_id, user_id, since, last_at) select ${A}, ${share.id}, user_id, ${at}, ${at} from org_group_members where org_id = ${A} and group_id = ${groupId} on conflict do nothing`
+    const began = performance.now()
+    const { share: known } = SharedChatOfChat.parse((await app.call(P.owner, 'GET', chatPath(ws))).body)
+    expect(performance.now() - began).toBeLessThan(1_000)
+    expect(known!.reading).toHaveLength(50)
+    // Out of the group, one is out; who works in the workspace has the chat there
+    await w.t.admin`delete from org_group_members where org_id = ${A} and group_id = ${groupId} and user_id in (${P.vera.userId}, ${P.editor.userId})`
+    expect([await status(P.vera, share.id), await status(P.editor, share.id)]).toEqual([404, 404])
+    expect((await app.call(P.editor, 'GET', chatPath(ws))).status).toBe(200)
+    await w.t.admin`delete from org_groups where id = ${groupId}`
+    await w.t.admin`delete from users where primary_email like ${`reads-%-${run}@many.test`}`
+  })
+
   test('it ends with the day that was named, and the copy goes with the next sweep', async () => {
     const ws = await workspace()
     const share = await shared(ws, P.viewer, 'read', { until: later(60_000) })
@@ -468,6 +496,13 @@ describe('who reads', () => {
       await read(P.viewer, share.id)
       expect(await reading()).toEqual([P.viewer.userId])
       expect((await audits('opened', share.id)).length).toBe(2)
+      const two = SharedChat.parse((await give(P.owner, ws, to(P.vera))).body)
+      await read(P.vera, share.id)
+      expect((await reading()).sort()).toEqual([P.viewer.userId, P.vera.userId].sort())
+      // whoever cannot open it any more does not read along either
+      const viewer = two.people.find((one) => 'userId' in one.to && one.to.userId === P.viewer.userId)!
+      expect((await app.call(P.owner, 'DELETE', path(`/${share.id}/people/${viewer.id}`))).status).toBe(200)
+      expect(await reading()).toEqual([P.vera.userId])
     } finally {
       w.clock.now = began
     }
@@ -797,6 +832,9 @@ describe('who writes', () => {
     expect((await give(P.owner, ws, to(P.vera), { can: 'read', was: { can: 'write', until: null } })).status).toBe(200)
     expect((await r.list()).words).toEqual([])
     expect((await read(P.vera, share.id)).share.can).toBe('read')
+    // Nor later, when they may write again
+    expect((await give(P.owner, ws, to(P.vera), { can: 'write', was: { can: 'read', until: null } })).status).toBe(200)
+    expect((await r.list()).words).toEqual([])
   })
 
   test('the chat is gone, and what the workspace refuses', async () => {

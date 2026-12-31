@@ -33,7 +33,7 @@ import { FoundLines } from '../LookedAt'
 import { Refused } from '../parts'
 import { skillProblem } from '../skill-words'
 import { licenceName, refWords, shortCommit, sinceWords } from './from-words'
-import { OneNewer, ownWords, pairsOf, useSides } from './OneNewer'
+import { noteFor, OneNewer, ownWords, pairsOf, useSides } from './OneNewer'
 
 function Newer({ client, now, next, onAgain }: { client: StudioClient; now: StudioSkill; next: StudioSkillNewer; onAgain(): void }) {
   const { t } = useTranslation()
@@ -73,7 +73,7 @@ function Newer({ client, now, next, onAgain }: { client: StudioClient; now: Stud
         <p className="text-label" data-newer-own-words="">{ownWords(t, own, against.length)}</p>
         {isOtherLicence && <Notice tone={licence.kind === 'none' || licence.kind === 'forbids' ? 'error' : 'info'}>{t('studio.skills.from.licence.changed', { before: licenceName(t, licenceBefore), after: licenceName(t, licence) })}</Notice>}
         {pairs.length === 0 ? <p className="text-label" data-equal="">{t('studio.skills.compare.equal')}</p> : (
-          <FileChooser files={pairs} file={query.get('file')} pathOf={({ file }) => studioSkillPath(slug, textId, { file: file ?? null }, '/newer')}>
+          <FileChooser files={pairs} file={query.get('file')} pathOf={({ file }) => studioSkillPath(slug, textId, { file: file ?? null }, '/newer')} noteOf={noteFor(t, files, sides)}>
             {({ path }) => <OneNewer key={path} file={files.find((one) => one.path === path)!} side={sides.get(path)} disabled={isBusy} onSide={(side) => setSide(path, side)} />}
           </FileChooser>
         )}

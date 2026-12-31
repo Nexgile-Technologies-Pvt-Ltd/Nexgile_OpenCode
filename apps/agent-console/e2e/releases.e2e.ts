@@ -292,6 +292,7 @@ test('a file: none chosen, one that is no release, a real one, and the way from 
   await expect(install.getByRole('alert')).toHaveText('Choose a file first.')
   const file = install.getByLabel('A signed release, such as')
   await file.setInputFiles({ name: 'letter.gz', mimeType: 'application/gzip', buffer: Buffer.from('Dear customer') })
+  await expect(install.getByRole('alert')).toHaveCount(0)
   await button.click()
   await expect(install).toContainText('This file is no signed release.')
   // nginx in front, as it is before somebody raises its limit; then one that is too large for the Runtime itself

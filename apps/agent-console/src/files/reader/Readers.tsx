@@ -36,7 +36,7 @@ export function Readers({ area, me, known, now }: ReadersProps) {
       <ul className="divide-y text-label">
         {others.map((choice) => (
           <li key={choice.by} data-reader={choice.by} className="space-y-1.5 py-3 first:pt-0">
-            <Head name={readerName(texts, choice.reader)} isNow={choice.by === now.setting.by} />
+            <Head name={readerName(texts, choice.reader)} isNow={choice.by === now.setting.by && choice.why === null} />
             <About choice={choice} />
             {choice.why === null && <TryReader area={area} known={known} by={choice.by} name={readerName(texts, choice.reader)} />}
           </li>
@@ -50,6 +50,7 @@ export function Readers({ area, me, known, now }: ReadersProps) {
   )
 }
 
+/** `isNow`: it is chosen, and it can. Why it can not stands below it otherwise. */
 function Head({ name, isNow }: { name: string; isNow: boolean }) {
   const { t } = useTexts()
   return (
@@ -82,7 +83,7 @@ function OfService({ area, me, known, now, service }: ReadersProps & { service: 
   const names = new Intl.ListFormat(language).format([...finds, ...(connected?.extras ?? []).map((extra) => KIND_OF[extra])].map((kind) => t(`pieces.kind.${kind}`)))
   return (
     <li data-reader={id} className="space-y-1.5 py-3 last:pb-0">
-      <Head name={title} isNow={id === now.setting.by} />
+      <Head name={title} isNow={id === now.setting.by && !choice?.why} />
       <p>{t('reads.service.of', { vendor })}</p>
       {connected && choice && <About choice={choice} />}
       {connected && <p className="text-secondary">{t('reads.service.finds', { what: names })}</p>}

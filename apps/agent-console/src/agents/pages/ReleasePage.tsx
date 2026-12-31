@@ -18,6 +18,7 @@ import { ownerName, visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import type { Answer } from '../../api/client.ts'
 import { basePath, newBasePath } from '../../knowledge/address.ts'
+import { titleOf } from '../../new-parts/title.ts'
 import { ClosedBases } from './ClosedBases.tsx'
 import { Comparison } from './Comparison.tsx'
 import { ActivateButton, DeleteButton, mayChangeReleases, RetireButton } from './ReleaseButtons.tsx'
@@ -142,7 +143,8 @@ function Head({ release }: { release: OneRelease }) {
 
 /** What stands in the way, before somebody presses the button. */
 function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
-  const { t, language } = useTexts()
+  const texts = useTexts()
+  const { t, language } = texts
   const list = (names: readonly string[]): string => new Intl.ListFormat(language).format(names.map(visible))
   const { missingBases = [], missingPackages = [] } = release
   const unapproved = missingBases.filter(({ why }) => why === 'not_approved')
@@ -158,7 +160,7 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
     ...(release.missingLabels ?? []).map(({ role, agent, labels }) => t('agents.release.missing.labels', { role: visible(role), agent: visible(agent), names: list(labels) })),
     ...(release.missingTools ?? []).map(({ role, agent, model }) => t('agents.release.missing.tools', { role: visible(role), agent: visible(agent), model: visible(model) })),
     ...missingBases.flatMap(({ base, why }) => (why === 'not_there' || why === 'not_open' || why === 'no_label' ? [t(`agents.release.missing.base.${why}`, { base: visible(base) })] : [])),
-    ...(release.missingFeatures ? [t('agents.release.missing.features', { names: list(release.missingFeatures) })] : []),
+    ...(release.missingFeatures ? [t('agents.release.missing.features', { names: list(release.missingFeatures.map((name) => t('runs.quoted', { text: titleOf(texts, name) }))) })] : []),
     ...missingPackages.flatMap(({ why, package: other, called, message }) => (isLater(why) ? [] : [`${t(`agents.release.missing.package.${why}`, { package: visible(other), name: visible(called?.id ?? '') })} ${visible(message)}`])),
     ...reasons.map(({ message }) => visible(message)),
   ]
@@ -179,6 +181,18 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
                 </Link>
               </p>
             ))}
+          {mayConnect(area) && release.missingConnections.length > 0 && (
+            <p>
+              <Link to={`${areaPath(area.id, 'connections')}?list=choices`} className="inline-flex min-h-6 items-center font-medium underline underline-offset-2 pointer-coarse:min-h-11">{t('agents.release.missing.connection.choices')}</Link>
+            </p>
+          )}
+          {release.missingFeatures && area.roles.includes('administrator') && (
+            <p>
+              <Link to={areaPath(area.id, 'new-parts')} className="inline-flex min-h-6 items-center font-medium underline underline-offset-2 pointer-coarse:min-h-11">
+                {t('agents.release.missing.features.go')}
+              </Link>
+            </p>
+          )}
           {area.roles.some((role) => role === 'administrator' || role === 'builder') &&
             missingBases.filter(({ why }) => why === 'not_there').map(({ base, roles }) => (
               <p key={base}>
@@ -189,7 +203,12 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
             ))}
         </Notice>
       )}
-      {release.missingKeys && <Notice>{t('agents.release.missing.keys', { names: list(release.missingKeys) })}</Notice>}
+      {release.missingKeys && (
+        <Notice>
+          <p>{t('agents.release.missing.keys', { names: list(release.missingKeys) })}</p>
+          {!isHere({ feature: 'connections' }, area) && <p>{t('agents.release.missing.keys.noPage', { part: titleOf(texts, 'connections') })}</p>}
+        </Notice>
+      )}
       {release.missingReserves.length > 0 && <Notice>{t('agents.release.missing.reserves', { names: list(release.missingReserves) })}</Notice>}
       {unapproved.length > 0 && (
         <Notice kind={release.isActive ? 'bad' : 'info'} title={t('agents.release.bases')}>

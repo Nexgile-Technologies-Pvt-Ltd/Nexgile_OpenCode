@@ -102,6 +102,7 @@ import { personSourceHandlers } from './modules/person-sources/handlers.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { receiveHandler } from './cowork/task-starts/receive.ts'
 import { taskStartHandlers } from './cowork/task-starts/routes.ts'
+import { taskCheckHandlers } from './cowork/task-checks/routes.ts'
 import { taskTriggerHandlers } from './cowork/task-triggers/routes.ts'
 import { chatEnvOf } from './cowork/chat/jobs.ts'
 import { chatProgramHandlers } from './cowork/chat/routes.ts'
@@ -198,6 +199,7 @@ import { dataHandlers } from './data-connections/handlers.ts'
 import { allPullRequestHandlers } from './pull-requests/index.ts'
 import { hostedCodeHandlers } from './code-index/hosted/handlers.ts'
 import { wikiHandlers } from './wiki/handlers.ts'
+import { benefitHandlers } from './benefit/handlers.ts'
 import { wikiRunnerHandlers } from './wiki/runner-routes.ts'
 import { dataRunnerHandlers } from './data-connections/runner-routes.ts'
 
@@ -281,6 +283,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...addressListHandlers(deps),
     ...taskStartHandlers(deps),
     ...taskTriggerHandlers(deps),
+    ...taskCheckHandlers(deps),
     ...ticketStartHandlers(deps),
     ...chatProgramHandlers(deps, chatEnvOf(deps)),
     ...receiveHandler(deps, taskStartsEnvOf(deps)),
@@ -333,6 +336,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...dictationHandlers(deps),
     ...agentLimitsHandlers(deps),
     ...wikiHandlers(deps),
+    ...benefitHandlers(deps),
     ...hostedCodeHandlers(deps),
     ...dataHandlers(deps),
     ...allPullRequestHandlers(deps),

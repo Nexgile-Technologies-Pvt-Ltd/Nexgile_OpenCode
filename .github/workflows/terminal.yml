@@ -80,4 +80,4 @@ jobs:
       # The whole suite uses the signals and the shells of Unix
       - name: Every end-to-end test
         if: runner.os != 'Windows'
-        run: bun apps/terminal/scripts/try.ts print chat commands cloud killed
+        run: bun apps/terminal/scripts/try.ts print chat commands cloud killed setup

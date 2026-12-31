@@ -59,7 +59,7 @@ export const DISK_FULL_AGAIN_MS = 60_000
 
 /** How a job goes on that has thrown. A full disk is not its fault, so the attempt does not count: mails and documents of that hour come when somebody has made room. */
 function retryOf(err: unknown): { retryAt: Date; isNotCounted?: boolean } | undefined {
-  if (err instanceof RetryJobAt) return { retryAt: err.retryAt }
+  if (err instanceof RetryJobAt) return { retryAt: err.retryAt, ...(err.isNotCounted ? { isNotCounted: true } : {}) }
   return isDbUnavailable(err) && err.reason === 'disk_full' ? { retryAt: new Date(Date.now() + DISK_FULL_AGAIN_MS), isNotCounted: true } : undefined
 }
 

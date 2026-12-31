@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecWorkflowView } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatLanguageName } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { rememberStandard } from '../../checks/id-style'
@@ -36,7 +37,7 @@ export function WritesIn({ client, orgId, project, language, onChanged }: Writes
   const isDone = chosen !== null && !language
   // the button goes with the question: whoever pressed it with a key goes on from the answer, not from the top of the page
   useEffect(() => {
-    if (isDone && (document.activeElement === null || document.activeElement === document.body)) said.current?.focus({ preventScroll: true })
+    if (isDone && isFocusLost()) said.current?.focus({ preventScroll: true })
   }, [isDone])
 
   async function writeIn(one: Language) {

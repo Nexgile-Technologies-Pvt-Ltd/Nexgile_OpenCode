@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import {
-  AREA_FACT_IDS, AREA_FACTS, type AreaFactId, answerOfPoint, asksPerson, bringsOf, findLawSet, isLeast, LAW_SET_IDS, type LawRule, type LawSetId, NOTHING_SEEN, numberOf, pointsOfSet, type SetAnswer, SET_RULE_STATES, seenOutside, switchedOn, wantedOf, type WrittenRules,
+  AREA_FACT_IDS, AREA_FACTS, type AreaFactId, answerOfPoint, asksPerson, bringsOf, findLawSet, isLeast, LAW_SET_IDS, type LawRule, type LawSetId, NOTHING_SEEN, numberOf, pointsOfSet, type SetAnswer, SET_RULE_STATES, seenOutside, switchedOn, wantedOf, wordsOfRule, type WrittenRules,
 } from '@nexgile/agent-spec/content-rules'
 import { StudioContentRulesPage, StudioRuleSetsSeen } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
@@ -12,7 +12,7 @@ import { IDS } from '../../../shell/__tests__/fake-fetch'
 import { answerOf, areasNow, consolePageOf, factOf, isFound, isLeftToYou, keptOf, missingOf, pointsKept, pointsNow, proofLines, setKept, shareOf } from '../laws'
 import { LawsPage } from '../LawsPage'
 import { RepairWords } from '../RuleParts'
-import { type Rules, withAnswer } from '../rules'
+import { isSameAnswer, type Rules, sameQuestion, withAnswer, withAnswerIn } from '../rules'
 import { type RuleNow, rulesNow, type SetsSeen } from '../use-sets'
 
 setupI18n()
@@ -345,6 +345,47 @@ describe('the page', () => {
   })
 })
 
+describe('one question of several sets', () => {
+  const three = on({}, 'soc2', 'iso-27001', 'mas', 'gdpr')
+  const yes: SetAnswer = { says: 'yes', words: 'The register of suppliers.', on: '2026-12-15' }
+  const saidIn = (rules: Rules) => Object.fromEntries((['soc2', 'iso-27001', 'mas'] as const).map((set) => [set, answerOf(rules, set, 'providers')?.says ?? null]))
+
+  test('every set in use that asks the same is named, and no other', () => {
+    expect(sameQuestion(three, 'soc2', 'providers')).toEqual([{ set: 'iso-27001', answer: undefined }, { set: 'mas', answer: undefined }])
+    expect(sameQuestion(withAnswer('mas', 'providers', yes)(three), 'soc2', 'providers').find(({ set }) => set === 'mas')).toEqual({ set: 'mas', answer: yes })
+    // a set that is off, a rule about a setting, a question of one law alone, and a point without a rule
+    expect(sameQuestion(on({}, 'soc2'), 'soc2', 'providers')).toEqual([])
+    expect(sameQuestion(three, 'soc2', 'idle-minutes')).toEqual([])
+    const ofGdpr = findLawSet('gdpr').rules.find(asksPerson)!
+    expect(sameQuestion(three, 'gdpr', ofGdpr.id)).toEqual([])
+    expect(sameQuestion(three, 'soc2', answerOfPoint('CC1.1'))).toEqual([])
+  })
+  test('each question of the shared ones is asked in the same words in every set', () => {
+    const all = on({}, ...LAW_SET_IDS)
+    let pairs = 0
+    for (const id of LAW_SET_IDS) for (const rule of findLawSet(id).rules.filter(asksPerson)) for (const { set } of sameQuestion(all, id, rule.id)) {
+      pairs++
+      expect(wordsOfRule(set, findLawSet(set).rules.find((one) => one.id === rule.id)!, 'ask'), `${id}, ${set}, ${rule.id}`).toBe(wordsOfRule(id, rule, 'ask'))
+    }
+    expect(pairs).toBeGreaterThan(200)
+  })
+  test('one answer goes to all of them, and to none that somebody has answered otherwise meanwhile', () => {
+    expect(saidIn(withAnswerIn('soc2', 'providers', yes, undefined, ['iso-27001', 'mas'])(three))).toEqual({ soc2: 'yes', 'iso-27001': 'yes', mas: 'yes' })
+    expect(saidIn(withAnswerIn('soc2', 'providers', yes, undefined, [])(three))).toEqual({ soc2: 'yes', 'iso-27001': null, mas: null })
+    // the dialog stood open while somebody else said no for one of them
+    const meanwhile = withAnswer('mas', 'providers', { says: 'no' })(three)
+    expect(saidIn(withAnswerIn('soc2', 'providers', yes, undefined, ['iso-27001', 'mas'])(meanwhile))).toEqual({ soc2: 'yes', 'iso-27001': 'yes', mas: 'no' })
+    // and one that was switched off meanwhile stays off
+    expect(withAnswerIn('soc2', 'providers', yes, undefined, ['pspf'])(three).sets).not.toHaveProperty('pspf')
+  })
+  test('a changed answer goes where the old one stood', () => {
+    const all = withAnswerIn('soc2', 'providers', yes, undefined, ['iso-27001'])(three)
+    expect(isSameAnswer(answerOf(all, 'soc2', 'providers'), answerOf(all, 'iso-27001', 'providers'))).toBe(true)
+    expect(saidIn(withAnswerIn('soc2', 'providers', { says: 'no' }, yes, ['iso-27001', 'mas'])(all))).toEqual({ soc2: 'no', 'iso-27001': 'no', mas: null })
+    expect(isSameAnswer(yes, { ...yes, on: '2026-12-16' })).toBe(false)
+  })
+})
+
 describe('how to repair it', () => {
   const repair = (id: LawSetId, rule: string, rules: Rules, sets: SetsSeen, may = true) =>
     whole(<RepairWords id={id} line={lineOf(id, rule, rules, sets)} rules={rules} seen={sets.seen} slug="acme" onSwitchOn={may ? () => {} : null} />)
@@ -359,6 +400,17 @@ describe('how to repair it', () => {
     const shown = repair('pci-dss', 'idle-minutes', on({}, 'pci-dss'), seenAs([area('finance', { idle_minutes: null })]))
     expect(plain(shown)).toMatch(/idleMinutes/)
     expect(shown).not.toContain('data-set-to-page')
+  })
+  test('another set in use asks for more: its number stands in what to write, with its name', () => {
+    const seen = seenAs([area('finance', { idle_minutes: null })])
+    const both = plain(repair('soc2', 'idle-minutes', on({}, 'soc2', 'pci-dss', 'ism', 'fedramp'), seen))
+    expect(both).toContain('Wanted: after 30 minutes at the latest')
+    expect(both).toContain('Stricter is PCI DSS and ISM: after 15 minutes at the latest. That holds for you.')
+    expect(both).toContain('Write “idleMinutes: 15” or less')
+    expect(both).not.toContain('idleMinutes: 30')
+    // the strictest itself, and one without a stricter one beside it, say nothing of it
+    for (const [id, rules] of [['pci-dss', on({}, 'soc2', 'pci-dss')], ['soc2', on({}, 'soc2', 'iso-27001')]] as const) expect(repair(id, 'idle-minutes', rules, seen)).not.toContain('data-set-stricter')
+    expect(plain(repair('soc2', 'idle-minutes', on({}, 'soc2', 'iso-27001'), seen))).toContain('Write “idleMinutes: 30” or less')
   })
   test('a Runtime that is silent, or keeps it back, is no proof, and says why', () => {
     const shown = plain(repair('pci-dss', 'virus', on({}, 'pci-dss'), seenAs([area('a', null, { silentSince: '2026-12-20T10:00:00.000Z' }), area('b', null, { proofs: null, why: 'kept_back' }), area('c', null)])))

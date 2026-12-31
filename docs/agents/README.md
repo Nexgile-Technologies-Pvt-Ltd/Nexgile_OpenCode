@@ -9,6 +9,8 @@ Two programs belong together:
 | **Studio** | Make an agent: write down what counts, try it, test it, release it | On the address of your Nexgile account, under **Studio** |
 | **The Runtime** and its page, **the Console** | Let agents work: install a release, agree to what it asks, stop it, read what it did | On a server of your company, at an address that your administrator gives you |
 
+What there is today, what is switched off and why, and how it was tried stands on [one page](what-is-there.md).
+
 The Runtime works without a line to Studio. Whoever writes code can also make an agent without Studio, as files in Git.
 
 Nobody has to begin with an empty page: Studio's [app store](app-store.md) has whole projects that work, for seven areas of work and for six industries, and those that your own people put in. Organisations can [give projects to each other](given-projects.md) there, once a person at Nexgile has read them.

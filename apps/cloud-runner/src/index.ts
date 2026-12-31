@@ -56,7 +56,7 @@ import { StatusReporter } from './status-reporter.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
 import { workstreamGoals } from './workstream-goals.ts'
-import { createTaskStarts, taskLimitNotifier, taskLimitsSetNotifier, taskRunNotifier } from './task-starts.ts'
+import { createTaskStarts, taskEventNotifier, taskLimitNotifier, taskLimitsSetNotifier, taskRunNotifier } from './task-starts.ts'
 import { outsideThreadNotifier, START_OUTSIDE_FEATURE } from './outside-thread-events.ts'
 import { workItemStepsNotifier, workItemThreadNotifier, workItemTriedNotifier } from './work-item-events.ts'
 import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
@@ -967,7 +967,7 @@ if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
       },
       httpHosts: cfg.devEndpointHosts,
       standIns: cfg.testProviderStandIns,
-      ...(spending ? { spending: { isOn: spending.isOn, pass: spending.pass } } : {}),
+      ...(spending ? { spending: { isOn: spending.isForAll, pass: spending.pass } } : {}),
       ...(messageRules ? { look: { isOn: messageRules.isOn, pass: messageRules.look } } : {}),
       onOutcome: outcome => {
         incrementCounter('runner_key_proxy_requests_total', 1, { result: outcome.result })
@@ -1819,6 +1819,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       taskLimitReached: taskLimitNotifier({ emit: emitTaskEvents }),
       taskLimitsSet: taskLimitsSetNotifier({ emit: emitTaskEvents }),
       taskFullChanged: (_workspaceId, now) => (now ? taskStarts?.tell() : taskStarts?.changed()),
+      ...(taskStarts ? { taskEventSeen: taskEventNotifier({ emit: emitTaskEvents, hasCheck: (taskId) => taskStarts.hasCheck(taskId) }) } : {}),
     })
     setSearchPlatform(platform)
     setImageProcessor(platform.imageProcessor)
@@ -2057,6 +2058,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         },
         spendingOf: sessionId => sessionManager.spendingOf(sessionId),
         isWorking: sessionId => sessionManager.sessions.get(sessionId)?.isProcessing ?? false,
+        hasRoom: sessionId => threadsBackground.mayAskModel(sessionId),
         stopAtBudget: (sessionId, end) => {
           sessionManager.stopTurnAtBudget(sessionId, end).catch(error => logEvent('spending', { result: 'not_stopped', sessionId, error: error instanceof Error ? error.message.slice(0, 200) : 'error' }, 'error'))
         },

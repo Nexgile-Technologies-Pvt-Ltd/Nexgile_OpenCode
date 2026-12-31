@@ -214,7 +214,7 @@ export interface StartsOptions {
     /** Null: there is no such release here, or it cannot be read any more. */
     load(areaId: string, releaseDigest: string): Promise<AgentPackage | null>
   }
-  content: Pick<ContentChecks, 'check'>
+  content: Pick<ContentChecks, 'check' | 'knownIn'>
   hidesInName: HidesInName
   /** Whom to tell and what to say when an input can hurt people. Left out: what holds until an area writes something else. */
   harm?: HarmDesk

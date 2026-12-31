@@ -245,6 +245,8 @@ export interface HostTaskStarts {
   When: ComponentType<{ taskId: string; own: readonly HostOwnStart[]; onOwn: ((type: HostOwnStart['type']) => void) | null; hasGitHub: boolean }>
   /** Below **When**: the address that starts the task. */
   Address: ComponentType<{ taskId: string }>
+  /** Below that: what looks at everything that comes in before it starts a run (AUT-4). */
+  Check: ComponentType<{ taskId: string }>
   /** Beside it: what came in, and what became of it. */
   CameIn: ComponentType<{ taskId: string; onOpenRun(run: HostTaskRun): void }>
 }
@@ -286,6 +288,16 @@ export interface HostPublishing {
   useIsOffered(): boolean
   /** The page on which they say for whom, and look at what is in it. */
   open(creationId: string): void
+}
+
+/** SHW-4: **Share** for one chat of this workspace, with people of the organisation who have no place in it. Only the platform knows them, so the host draws it. */
+export interface HostChatShares {
+  /** A React hook: whether the person may share this chat now, or end what is shared of it. Without a chat: no. */
+  useIsOffered(chatId: string | undefined): boolean
+  /** With whom, and what leaves the workspace. `isWorking`: the chat's agent works, so there are new steps at any moment. */
+  Panel: ComponentType<{ chatId: string; isWorking: boolean }>
+  /** Who reads it now; nothing while nobody does. */
+  Reading: ComponentType<{ chatId: string }>
 }
 
 /**
@@ -524,6 +536,8 @@ export interface AppHost {
   sourceSignIns?: HostSourceSignIns
   /** WIS-4: the databases that a chat asks, beside it. Not set on desktop, whose chats ask databases with their sources. */
   databases?: HostDatabases
+  /** SHW-4: sharing one of its chats. Not set on desktop, and not for a personal space, where there is nobody to share with. */
+  chatShares?: HostChatShares
   /** CTL-6: the rules that hold here, on the page Permissions. Not set on desktop, whose workspaces have no organisation. */
   rules?: HostRules
   /** CLI-8: the list of all work. Not set on desktop, which has its own. */

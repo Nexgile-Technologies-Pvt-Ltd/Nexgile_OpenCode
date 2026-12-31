@@ -27,6 +27,7 @@ import { NoConnection } from './CallFields.tsx'
 import { History } from './History.tsx'
 import { LastCalls } from './LastCalls.tsx'
 import { soon, useAfter } from './use-soon.ts'
+import { triesSoon } from '../../tries/soon.ts'
 import type { DoneWith } from './ScheduleButtons.tsx'
 import { ScheduleFacts } from './ScheduleFacts.tsx'
 import { SCHEDULE_HEADING, ScheduleForm } from './ScheduleForm.tsx'
@@ -48,7 +49,7 @@ export function ByClock({ area, me, tabs }: { area: AreaOfMe; me: { id: string }
   const { address } = useConsole()
   usePlace()
   const asked = askedOf(address.query())
-  const known = useAnswer('schedules.list', { params: { area: area.id }, query: listQuery(asked) }, { every: (last) => soon(last?.schedules ?? []) })
+  const known = useAnswer('schedules.list', { params: { area: area.id }, query: listQuery(asked) }, { every: (last) => Math.min(soon(last?.schedules ?? []), triesSoon(last?.schedules.flatMap((one) => one.last?.series ?? []) ?? [])) })
   const { data } = known
   /** What the last list has said, while another one is on its way. */
   const last = useRef<Schedules | undefined>(undefined)
@@ -205,7 +206,11 @@ function One({ area, me, id, asked, changes, mayAct, refreshList, say }: BelowPr
   const isCall = data?.schedule.call != null
   /** Beside the form of a call stand its last calls, and below them what the form itself puts there. */
   const [beside, setBeside] = useState<HTMLElement | null>(null)
-  const onDone = ({ text, run }: { text: TextKey; run: string | null }): void => say(text, asked, { text, title: data ? nameOf(data.schedule) : '', run: run === null ? null : { runId: run, isNew: true } })
+  const onDone = ({ text, run }: { text: TextKey; run: string | null }): void => {
+    say(text, asked, { text, title: data ? nameOf(data.schedule) : '', run: run === null ? null : { runId: run, isNew: true } })
+    // the list says how the last time stands, so it hears of a try that was begun or stopped too
+    refreshList()
+  }
   const isForm = data !== undefined && data.mayChange && data.setting?.may !== 'locked'
   return (
     <div className={`grid items-start gap-4 ${!data?.schedule.call && (data?.schedule.tryAgain?.times ?? 0) > 0 ? 'xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]' : 'xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]'}`}>

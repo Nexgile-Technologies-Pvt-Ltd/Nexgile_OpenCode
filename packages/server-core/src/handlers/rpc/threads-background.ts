@@ -117,6 +117,9 @@ function threadsIndexOf(p: Pick<BackgroundProject, 'workspaceRootPath' | 'slug'>
   return index
 }
 
+/** #2352: a request to a model is about to leave: whether the thread of this chat has money for it. */
+export const mayAskModel = async (sessionId: string): Promise<boolean> => !threadsServiceStarted() || getThreadsService().runner.mayAskModel(sessionId)
+
 /** CTL-1: a budget was changed: the threads and coordinators that wait for money look now. */
 export function budgetsChanged(): void {
   if (!threadsServiceStarted()) return

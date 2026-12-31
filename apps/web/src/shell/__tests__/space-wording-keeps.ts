@@ -66,6 +66,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'workspace.cloud.unreadable': 'desktop',
   'workspace.cloud.workspacesIn': 'desktop',
 
+  // The list of single people on the page Benefit: a personal space has one person and no such list
+  'web.notifications.email.benefit.people_shown.subject': 'team',
+  'web.notifications.email.benefit.people_shown.subjectNoName': 'team',
   // A step of an organisation's setup, handed to a colleague: a personal space has nobody to hand one to
   'web.notifications.email.budget.answered.subject_less': 'team',
   'web.notifications.email.budget.answered.subject_no': 'team',
@@ -987,4 +990,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.published.visit.stranger': 'otherSpace',
   // How far people may share a chat (SHW-4): the page is not in a personal space, where nobody else is
   'cloud.sharedChat.rule.lead': 'team',
+  'cloud.sharedChat.share.look.locked': 'team',
+  'cloud.sharedChat.share.onlyRead': 'team',
+  'cloud.sharedChat.share.problem.rule': 'team',
+  'cloud.sharedChat.share.whom.nobody': 'team',
 }

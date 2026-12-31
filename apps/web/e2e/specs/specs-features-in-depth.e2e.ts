@@ -233,6 +233,8 @@ test('Details: everything that left the list; the next and the one before, movin
   await page.getByRole('dialog').getByRole('textbox').first().fill('Gift cards')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-side-sheet]').getByRole('heading', { name: 'Gift cards' })).toBeVisible()
+  // the new name can arrive before the answer that closes the dialog, and behind an open dialog no button takes a key
+  await expect(page.getByRole('dialog', { name: en('specs.features.rename.dialogTitle') })).toHaveCount(0)
   await details(page).locator('[data-feature-delete]').press('Enter')
   await expect(details(page).locator('[data-about-said]')).toBeEmpty()
   await page.getByRole('dialog', { name: en('specs.features.delete.dialogTitle') }).getByRole('button', { name: en('specs.features.delete.confirm') }).click()

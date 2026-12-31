@@ -13,11 +13,13 @@ const page = read('docs/agents/plans/63-gaps.md')
 
 const COLUMNS = ['#', 'Line', 'Where it is', 'Picture', 'Test', 'Guide', 'With a real account', 'Says']
 const cellsOf = (line: string) => line.slice(1, -1).split(' | ').map((cell) => cell.trim())
-const lines = page.split('\n').filter((line) => /^\| \d+ \|/.test(line)).map((line) => {
+const lines = page.slice(0, page.indexOf('## The plan before this one')).split('\n').filter((line) => /^\| \d+ \|/.test(line)).map((line) => {
   const cells = cellsOf(line)
   const [number, name, where, picture, tests, guide, account, says] = cells as [string, string, string, string, string, string, string, string]
   return { cells, number: Number(number), name, where, picture, tests, guide, account, says }
 })
+/** What stands under "The plan before this one": the number of an old line, what it was, and the lines here that have the rest of it. */
+const before = page.slice(page.indexOf('## The plan before this one')).split('\n').filter((line) => /^\| \d+ \|/.test(line)).map(cellsOf)
 const inCode = (cell: string) => [...cell.matchAll(/`([^`]+)`/g)].map(([, one]) => one!)
 const linksIn = (cell: string) => [...cell.matchAll(/\]\(([^)]+)\)/g)].map(([, one]) => one!)
 
@@ -64,5 +66,14 @@ describe('the 63 lines of the plan', () => {
     const [, complete, missing, owner, open] = /complete (\d+), something is missing (\d+), needs the owner (\d+), to look at (\d+)/.exec(page) ?? []
     const count = (begins: string) => lines.filter(({ says }) => says.startsWith(begins)).length
     expect([complete, missing, owner, open].map(Number)).toEqual([count('complete'), count('missing'), count('needs the owner'), count('to look at')])
+  })
+  test('an old line has the rest of it in lines that are here, and none of them belongs to two', () => {
+    const numbers = before.map(([number]) => Number(number))
+    expect(numbers).toEqual([...new Set(numbers)].sort((a, b) => a - b))
+    expect(numbers.filter((number) => number < 1 || number > 89)).toEqual([])
+    expect(page).toContain(`asked more of ${numbers.length} of them`)
+    const rest = before.flatMap(([, , here]) => here!.split(', ').map(Number))
+    expect(rest.filter((number) => !lines.some((line) => line.number === number))).toEqual([])
+    expect(new Set(rest).size).toBe(rest.length)
   })
 })

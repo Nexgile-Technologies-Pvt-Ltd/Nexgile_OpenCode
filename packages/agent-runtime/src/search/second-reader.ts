@@ -2,8 +2,8 @@
 import { highestClass } from '@nexgile/agent-spec/classes'
 import { Finder, wordsOf } from '@nexgile/agent-spec/documents'
 import { whoseTexts, withTextsOf } from '../classes/index.ts'
-import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
+import { timeLimit } from '../engine/time-limit.ts'
 import type { FoundDocumentRow } from '../store/index.ts'
 import type { VectorModels } from './models.ts'
 import type { Asker } from './question.ts'
@@ -54,7 +54,7 @@ export class SecondReader {
     const ofClass = highestClass([whoseTexts().ofClass, ...hits.map(({ of }) => of?.class)])
     const within = this.parts.withinMs ?? (isTry ? Math.max(TRY_WITHIN_MS, model.withinMs) : model.withinMs)
     const over = new AbortController()
-    const late = pause(this.parts.clock, within, over.signal).then(() => 'late' as const, () => 'late' as const)
+    const late = timeLimit(this.parts.clock, within, over.signal).then(() => 'late' as const, () => 'late' as const)
     const asked = async (): Promise<{ scores: number[]; model: string } | { why: NotSorted; details: string }> => {
       try {
         // one look at all of it: what the rules of the area hide in one of the texts is hidden, and what they refuse is not sent

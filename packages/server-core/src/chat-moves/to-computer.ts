@@ -7,7 +7,8 @@
  * all of it, and it stays there also after that.
  */
 import type { ChatMoveMark } from '@nexgile/core/types'
-import { CHAT_MOVE_LIMITS, chatMoveParts, PlatformApiError, type ChatMoveOutAnswer, type ChatMoveOutLook } from '@nexgile/platform-client'
+import { PlatformApiError } from '@nexgile/platform-client/errors'
+import { CHAT_MOVE_LIMITS, chatMoveParts, type ChatMoveOutAnswer, type ChatMoveOutLook } from '@nexgile/platform-client/schemas/chat-moves'
 import { isSameRepository } from '@nexgile/shared/chat-moves/addresses'
 import type { PackedChat, TakenChat } from '@nexgile/shared/chat-moves/types'
 import type {

@@ -5,7 +5,8 @@
  * - One reader goes through the requirements with the project's cases, another one holds the page beside its sources, and a third one closes what
  *   they miss. Then the first looks again at what is new: at most `DEPTH_ROUNDS` times. What is open then is a question to a person.
  * - What the first says of a case at its first look is asked about once more before it counts (`depth-proof.ts`): whoever goes through sixty cases at once is
- *   too kind. Where the two differ, the writer settles it. A later look is at a few new sentences, and nobody goes over that again.
+ *   too kind. Where the two differ, the writer settles it, and also where both name a criterion that has no word of what the case asks (`mayAnswer`).
+ *   A later look is at a few new sentences, and nobody goes over that again.
  * - Of a page that is the agent's own words the last look is at what stands beside its sources (`depth-rests.ts`): a criterion that goes further than what
  *   it names is marked as the agent's conclusion, once its words are final.
  * - After each step the page is written and what was said of it is kept, so that a check that ends in the middle leaves a whole page, and a check
@@ -24,7 +25,7 @@ import { buildDepthRestsPrompt, DEPTH_RESTS_BATCH, parseDepthRests, type Resting
 import { isSameQuestion, placesOf, wordsIn, type AskedCase, type DepthPage, type ShownPerson, type ShownSource } from '@nexgile/spec-model/depth-shown'
 import { buildDepthComparePrompt, buildDepthPlacePrompt, buildDepthReadPrompt, buildDepthSharePrompt, DEPTH_READS_MAX, notesTogether, parseDepthPlace, parseDepthRead, parseDepthShare, partsToRead, type SourceNote } from '@nexgile/spec-model/depth-sources'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
-import { caseApplies } from '@nexgile/spec-model/requirement-cases'
+import { caseApplies, mayAnswer } from '@nexgile/spec-model/requirement-cases'
 import { titleKeyOf } from '@nexgile/spec-model/written-pieces'
 import { TurnNotAnswered, type TurnProblem } from '../agent-jobs/turns.ts'
 import { requirementSha } from '../requirement-cases/rows.ts'
@@ -467,7 +468,9 @@ class Page {
 
   /**
    * What a reader says at the first look is asked about once more, for the whole page together: it stands in the question once. What does not hold is a
-   * gap. Of a case that the words of the requirement do not bring up nobody asks again.
+   * gap, and so is an answer whose criterion says nothing of the case: "shows the price before the member confirms" names no field and no button, and both
+   * readers take it for one (of 57 such answers of a real model a third reader found 17 right). Of a case that the words of the requirement do not bring up
+   * nobody asks again.
    */
   private async prove(ask: Going['ask'], shown: ReturnType<Page['shown']>, looks: ReadonlyArray<readonly [AtWork, Look | null]>): Promise<void> {
     const claims: Array<DepthClaim & { look: Look; first: FirstSaid }> = []
@@ -484,8 +487,16 @@ class Page {
     const { refused, held } = await this.proof(ask, shown, claims)
     for (const { key, caseId, look, first } of claims) {
       if (refused.has(key)) look.set(caseId, { is: 'missing', source: null, why: refused.get(key)!, first })
-      else if (first.is === 'not_needed' && held.has(key)) look.set(caseId, { ...first, isProven: true })
+      else if (first.is === 'not_needed') {
+        if (held.has(key)) look.set(caseId, { ...first, isProven: true })
+      } else if (!this.mayAnswer(caseId, first.at.where, shown.page)) look.set(caseId, { is: 'missing', source: null, why: '', first })
     }
+  }
+
+  private mayAnswer(caseId: string, where: string, page: DepthPage): boolean {
+    if (this.work.cases.find((c) => c.id === caseId)?.isReworded) return true
+    const criterion = page.requirements.flatMap((r) => r.criteria).find((c) => c.key === where)
+    return !criterion || mayAnswer(caseId, criterion.text)
   }
 
   /** The claims that do not hold, with what they leave open, and those that hold. */

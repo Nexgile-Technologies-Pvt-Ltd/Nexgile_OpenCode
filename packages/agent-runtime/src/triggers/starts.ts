@@ -487,7 +487,7 @@ export class Starts {
     const tries = seriesOf(this.triesOf(asked, row), start.workflow.safe_again)
     if (!tries) return
     const plannedAt = asked.schedule?.plannedAt ?? at
-    await addSeries(tx, { id: runId, triggerId: row.id, plannedAt, setting: asJson(tries), notAfter: lastMoment(tries.notAfter, plannedAt, row.kind === 'schedule' ? scheduleOf(row).timeZone : start.workflow.time_zone), at })
+    await addSeries(tx, { id: runId, triggerId: row.id, plannedAt, setting: asJson(tries, start.workflow.title), notAfter: lastMoment(tries.notAfter, plannedAt, row.kind === 'schedule' ? scheduleOf(row).timeZone : start.workflow.time_zone), at })
   }
 
   /** What was said about tries: by the request, by the area for a schedule, or by the package. Whoever tries a workflow by hand sees a failure at once. */
@@ -585,7 +585,8 @@ export class Starts {
     // Lists, logs and searches show the key of a case to people who may not see its values. What the input gives away counts for the key too: "Summer Rain, 4 pieces" alone says nothing
     const beside = note.found.some(({ kind }) => (CONTENT_MEANINGS as readonly string[]).includes(kind)) ? [looked] : []
     const { value: seen } = await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: [key, ...beside], onlyHere: true, ...personal })
-    if ((seen as Json[])[0] !== key) {
+    // what a service of the company found alone is hidden in the input by now, and nobody asks the service about the key: this is looked up
+    if ((seen as Json[])[0] !== key || (hides && (await content.knownIn({ areaId, caseId, value: key })).length > 0)) {
       return { hides: true, refusal: await this.refuse(asked, row.id, 'case_key_hidden', 'The key of the case would show something that the rules of this area hide. Make it of another field, such as the number of an order.') }
     }
     const hidden = asked.passOn ? await hiddenHeader(content, { areaId, caseId, release: row.releaseDigest }, asked.passOn) : null

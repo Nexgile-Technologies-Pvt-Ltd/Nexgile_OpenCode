@@ -21,12 +21,14 @@ test('nothing while a try is still to come, and one message after the last one t
   expect(w.mails).toEqual([])
   await w.sql`update run_series set state = 'done', next_at = null`
   await w.triesOf('another-night', w.clock.now(), { tries: 3 })
+  // the start has no title of its own, so the workflow's counts
+  await w.sql`update run_series set setting = setting || '{"called": "Close of the day"}' where state = 'over'`
   w.later(MINUTE)
   await Promise.all([w.step(desk), w.step(w.desk())])
   await w.goOn(desk, 30 * HOUR, 30 * MINUTE)
   expect(w.mails.map(({ to }) => to)).toEqual(['otto@acme.test'])
   const { subject, text } = w.mails[0]!
-  expect(subject).toBe('[Finance] "refunds.refund" of 2026-12-01 at 01:20 (Europe/Berlin) did not go well, 3 times')
+  expect(subject).toBe('[Finance] "Close of the day" of 2026-12-01 at 01:20 (Europe/Berlin) did not go well, 3 times')
   for (const line of ['01:20: "bank" was away', '01:50: "bank" was away', '02:20: "bank" was away', 'It was the last try.']) expect(text).toContain(line)
   expect(text).not.toContain('when it is over')
   // it stood on the page for a day

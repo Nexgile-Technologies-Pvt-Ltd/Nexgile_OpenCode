@@ -18,7 +18,7 @@ export function createSpecsMcpServer(deps: McpToolDeps, ctx: McpToolContext): Mc
   // DOR-3: a sign-in may be for the threads of Cowork alone
   const hasSpecs = ctx.principal.scopes.some((scope) => scope === 'specs:read' || scope === 'specs:write')
   const server = new McpServer({ name: SPECS_MCP_SERVER_NAME, version: deps.app.config.version }, {
-    instructions: instructionsFor({ hasSpecs, codeThreads: !ctx.codeThreads ? 'none' : ctx.codeThreads.organisations.length > 0 ? 'on' : 'off' }),
+    instructions: instructionsFor({ hasSpecs, codeThreads: !ctx.codeThreads ? 'none' : ctx.codeThreads.organisations.length > 0 ? 'on' : { off: ctx.codeThreads.without } }),
     capabilities: { tools: {} },
     jsonSchemaValidator: (validator ??= new AjvJsonSchemaValidator()),
   })

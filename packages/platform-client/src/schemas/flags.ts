@@ -63,6 +63,7 @@ export const FLAG_KEYS = [
   'cloud.prompt_hints',
   // CTL-1: budgets in money for a person and for the organisation
   'cloud.person_budgets',
+  'cloud.adoption_numbers',
   // CTL-3: roles that an organisation puts together itself
   'cloud.own_roles',
   // MCH-13: short-lived sign-in to a cloud account

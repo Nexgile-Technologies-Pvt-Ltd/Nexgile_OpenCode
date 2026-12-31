@@ -172,6 +172,7 @@ test('@slow each of the four finds its place, and a slow one is repaired with a 
   expect(read[0]).toContain('MEASURED 51 questions')
   expect(read[0]).toContain('A count is a proof, a time is not')
   await inBothThemes(page)
+  await detail(page).locator('[data-proof="better"]').scrollIntoViewIfNeeded()
   await shot(page, 'quality-proof')
   const number = Number(await pull.getAttribute('data-repair-pull-request'))
   expect((await fakeGithub.pullRequestFiles(repository.fullName, number)).map(({ filename }) => filename)).toEqual([SLOW])

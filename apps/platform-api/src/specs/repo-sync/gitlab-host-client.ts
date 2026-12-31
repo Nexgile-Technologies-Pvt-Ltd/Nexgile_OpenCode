@@ -70,7 +70,7 @@ import { BRANCHES_PAGE, branchesOf, CHANGE_COMMENTS_MAX, changeText, commitIds, 
 import { followedOf, REQUESTS_PAGE, whenOf, type FollowedHost, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 import { folderOf } from './paths.ts'
-import { checkOf, gitlabFileOf, gitlabReviewersOf, personOf, summaryOf, type CommitToRead, type FileToRead, type OpenRequest, type RequestsToRead, type RequestToRead } from './request-to-read.ts'
+import { checkOf, gitlabFileOf, gitlabReviewersOf, madeBy, personOf, summaryOf, type CommitToRead, type FileToRead, type OpenRequest, type RequestsToRead, type RequestToRead } from './request-to-read.ts'
 
 /** What the client needs of the connection: decrypted when it first calls GitLab. */
 export interface GitLabAccess {
@@ -865,11 +865,11 @@ export class GitLabHostClient implements GitHostClient, FollowedHost, RequestsTo
   /** `GET /merge_requests`, pages of 100, those that changed last first. */
   async followedRequests(wanted: RequestsWanted, max: number): Promise<ListedRequest[]> {
     const out: ListedRequest[] = []
-    const since = wanted.state === 'merged' ? wanted.since : null
+    const since = wanted.state === 'open' ? null : wanted.since
     for (let page = 1; out.length < max; page++) {
-      const list = await this.call<unknown>({ op: 'merge_requests.list', path: '/merge_requests', query: { state: since ? 'merged' : 'opened', order_by: 'updated_at', sort: 'desc', updated_after: since?.toISOString(), per_page: REQUESTS_PAGE, page } })
+      const list = await this.call<unknown>({ op: 'merge_requests.list', path: '/merge_requests', query: { state: wanted.state === 'open' ? 'opened' : wanted.state, order_by: 'updated_at', sort: 'desc', updated_after: since?.toISOString(), per_page: REQUESTS_PAGE, page } })
       const items = (Array.isArray(list) ? list : []) as Array<Record<string, unknown>>
-      out.push(...items.filter((mr) => !since || (whenOf(mr.merged_at)?.getTime() ?? 0) >= since.getTime()).flatMap((mr) => listedRequestOf(mr) ?? []))
+      out.push(...items.filter((mr) => !since || (whenOf(wanted.state === 'merged' ? mr.merged_at : (mr.closed_at ?? mr.updated_at))?.getTime() ?? 0) >= since.getTime()).flatMap((mr) => listedRequestOf(mr) ?? []))
       if (items.length < REQUESTS_PAGE) break
     }
     return out.slice(0, max)
@@ -912,13 +912,15 @@ export class GitLabHostClient implements GitHostClient, FollowedHost, RequestsTo
       files: Number.isNaN(files) ? null : files,
       commits: null,
       mergedAt: at === 'merged' ? (whenOf(mr.merged_at)?.toISOString() ?? null) : null,
+      closedAt: at === 'closed' ? (whenOf(mr.closed_at)?.toISOString() ?? null) : null,
+      mergeCommit: at === 'merged' ? mergedAs(mr) : null,
     }
   }
 
   async commitsToRead(number: number, max: number): Promise<{ commits: CommitToRead[]; isMore: boolean }> {
     const { items, isMore } = await this.listed('merge_requests.commits', `/merge_requests/${number}/commits`, max)
     // GitLab begins with the newest one
-    return { commits: items.flatMap((c) => (typeof c.id === 'string' ? [{ sha: c.id, title: String(c.title ?? ''), author: typeof c.author_name === 'string' ? c.author_name : null, at: whenOf(c.authored_date ?? c.created_at)?.toISOString() ?? null }] : [])).reverse(), isMore }
+    return { commits: items.flatMap((c) => (typeof c.id === 'string' ? [{ sha: c.id, title: String(c.title ?? ''), author: typeof c.author_name === 'string' ? c.author_name : null, at: whenOf(c.authored_date ?? c.created_at)?.toISOString() ?? null, ...madeBy(c.message) }] : [])).reverse(), isMore }
   }
 
   async filesToRead(number: number, max: number): Promise<{ files: FileToRead[]; isMore: boolean }> {

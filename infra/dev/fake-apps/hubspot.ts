@@ -56,6 +56,8 @@ export function createHubspot(around: Around): AppService {
   /** The records that were merged into another one. */
   let merged: Map<string, string>
   let requests: Map<string, number>
+  /** How many people the command `people` has made. */
+  let manyMade: number
   /** How often each record was changed by a batch, also when it already stood so. */
   let batched: Map<string, number>
   /** How a batch says no: for each record, or for all of them, with or without naming the wrong ones. */
@@ -97,6 +99,7 @@ export function createHubspot(around: Around): AppService {
     signIn.reset()
     hook.url = null
     items = []
+    manyMade = 0
     threads = []
     mails = []
     index = new Map()
@@ -1027,7 +1030,9 @@ export function createHubspot(around: Around): AppService {
           onlyFields(input, 'count', 'list', 'wantsMail')
           if (typeof input.count !== 'number' || !Number.isInteger(input.count) || input.count < 1 || input.count > 20_000) throw new BadCommand('count is a whole number from 1 to 20000')
           const at = new Date(now().getTime() - 86_400_000)
-          const before = items.filter(({ values }) => values.get('email')?.endsWith('@many.test')).length
+          // the address of somebody who is forgotten never comes back with another person
+          const before = manyMade
+          manyMade += input.count
           const made = Array.from({ length: input.count }, (_, place) => put('contacts', { email: `person-${before + place + 1}@many.test`, firstname: 'Person', lastname: String(before + place + 1), lifecyclestage: 'lead' }, at))
           if (input.list !== undefined) await marketing.commands.list.run({ list: input.list, add: made.map(({ values }) => values.get('email')!) })
           if (input.wantsMail === true) for (const { values } of made) await marketing.commands.consent.run({ email: values.get('email')!, says: 'yes' })

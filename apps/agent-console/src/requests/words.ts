@@ -42,3 +42,6 @@ export const linesOf = (text: string): string[] => [...new Set(text.split(/\r?\n
 
 /** Whether the program still works on it, so that the page asks more often. */
 export const isAtWork = ({ work, state }: Pick<ListedRequest, 'work' | 'state'>): boolean => work !== null && state !== 'over'
+
+/** The package and the agent or workflow of a find. Both are empty for what a program or a person has written into the memory: no agent stands behind it. */
+export const madeIn = (what: { package: string | null; of: string | null }): string[] => [what.package, what.of].filter((name): name is string => name !== null && name !== '')

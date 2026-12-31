@@ -70,6 +70,7 @@ import {
 } from "@nexgile/ui"
 import { MemoizedAuthRequestCard } from "@/components/chat/AuthRequestCard"
 import { ArtifactCards } from "@/components/artifacts/ArtifactCard"
+import { ReadingAlong } from "@/components/chat-share/ShareChatPane"
 import { savedArtifactCards, withSavedCards } from "@/components/artifacts/save-as-artifact-model"
 import { artifactsAtom } from "@/atoms/artifacts"
 import { handOffReply, replyDraftsAtom, withReplyDraft } from "@/atoms/reply-drafts"
@@ -2264,6 +2265,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                     />
                   )
                 })()}
+                {/* Who has the shared chat open now (SHW-4) */}
+                <ReadingAlong sessionId={session.id} />
                 {/* Scroll Anchor: For auto-scroll to bottom */}
                 <div ref={messagesEndRef} />
               </div>

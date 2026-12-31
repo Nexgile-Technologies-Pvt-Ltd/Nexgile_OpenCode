@@ -153,6 +153,12 @@ export const NOT: readonly NotByCode[] = [
     routes: ['specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.recount', 'specs.knowledgeConnections.discard', 'specs.knowledgeConnections.start'],
   },
   { name: 'Lists of demands and regulations that all projects are compared with', page: 'controls', why: 'they are read out of files, and a person goes through what was found in them', routes: ['specs.controlLists.create', 'specs.controlLists.delete'] },
+  {
+    name: 'What the page Benefit takes for the hours of one pull request, and whether it lists single people',
+    page: null,
+    why: 'every member is told which person switched on the list of single people, and the hours are an estimate that a person answers for',
+    routes: ['benefit.settings.set'],
+  },
   { name: 'Handing a step of the setup to a colleague', page: 'setup', why: 'it is a message from one person to another', routes: ['orgs.setup.handovers.create', 'orgs.setup.handovers.extend', 'orgs.setup.handovers.revoke'] },
   { name: 'Exporting all data of the organisation', page: 'data', why: 'there is nothing to set, and an owner or admin who has just signed in asks for it', routes: ['orgs.exports.create'] },
 ]

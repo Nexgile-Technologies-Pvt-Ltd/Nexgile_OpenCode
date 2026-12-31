@@ -1,5 +1,6 @@
 /** The searches for something else than weaknesses (SCN-5): each writes into its own area of the list, with its own stages, and none of it stands in the view of security. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { changeFlag } from '../../../flags/store.ts'
 import { fenced, SearchWorld, type Step } from './search-world.ts'
 
 const s = new SearchWorld()
@@ -245,6 +246,13 @@ describe('code that nobody uses', () => {
     await s.anew(FILES)
     s.git.branches.set('release/1', s.git.branches.get('main')!)
     expect(await s.call('POST', '', { repositoryId: s.repositoryId, search: 'unused_code', scope: 'all', limitUsd: 5, branch: 'release/1' })).toMatchObject({ status: 400 })
+    const graph = async (enabled: boolean) => {
+      await changeFlag(s.w.t.db, 'cloud.code_graph', () => ({ enabled, percent: enabled ? 100 : 0 }), { audit: s.w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'A test of the searches' })
+      await s.w.deps.flags.refresh()
+    }
+    await graph(false)
+    expect(await s.call('POST', '', { repositoryId: s.repositoryId, search: 'unused_code', scope: 'all', limitUsd: 5 })).toMatchObject({ status: 409, body: { error: { details: { reason: 'no_code_graph' } } } })
+    await graph(true)
     const { settings } = await of('unused_code')
     const { changedAt: _, nextAt: __, ...body } = settings
     expect((await s.call('PUT', `/repositories/${s.repositoryId}/unused_code`, { ...body, beforeVersion: true })).status).toBe(400)

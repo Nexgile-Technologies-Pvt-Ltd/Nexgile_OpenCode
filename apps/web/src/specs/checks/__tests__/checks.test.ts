@@ -629,6 +629,27 @@ describe('the checks of the open document', () => {
     expect(asked).toEqual([{ featureRequirements: true }, {}])
   })
 
+  test('a text that is there when the page opens is checked at once; an empty one, and a very long one, after the wait', async () => {
+    const LONG = `# Requirements Document: Long\n\n${Array.from({ length: 1_001 }, (_, i) => `Sentence ${i}.`).join('\n\n')}\n`
+    const isReadIn = async (editor: ReturnType<typeof standIn>, ms: number) => {
+      stop?.()
+      let runs = 0
+      stop = startSpecChecks(editor as never, { orgId: 'o', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: { broken: null, run: () => (runs++, Promise.resolve(null)), restart: () => {}, dispose: () => {} }, api: null, t, report: () => {}, debounceMs: 300 })
+      await new Promise((resolve) => setTimeout(resolve, ms))
+      return runs
+    }
+    expect(await isReadIn(standIn(DOC), 100)).toBe(1)
+    // the wait after a change stays: one run for all that was typed in it
+    const editor = standIn(DOC)
+    const typed = isReadIn(editor, 600)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    for (const word of ['One.', 'Two.']) editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, editor.state.schema.nodes[N.paragraph]!.create(null, editor.state.schema.text(word))))
+    expect(await typed).toBe(2)
+    expect(await isReadIn(standIn(''), 100)).toBe(0)
+    expect(await isReadIn(standIn(LONG), 100)).toBe(0)
+    expect(await isReadIn(standIn(LONG), 600)).toBe(1)
+  })
+
   test('nothing is underlined before somebody wrote a word; the list has the findings, and the first sentence brings the underlines', async () => {
     const EMPTY = ['# Requirements Document: Visit reminders', '', '## Introduction', '', '<!-- Say what the feature is. -->', '', '## Requirements', ''].join('\n')
     const underlines = (editor: ReturnType<typeof standIn>) => checkDecorationsKey.getState(editor.state)!.decorations.find().length

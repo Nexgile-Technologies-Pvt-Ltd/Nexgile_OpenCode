@@ -39,6 +39,7 @@ import { openHelpDesk } from './help-desk.ts'
 import { openLampShop, playLampShop, SHOP_AREA } from './lamp-shop.ts'
 import { pressIn, shownIn } from '../../apps/agent-runtime/src/__tests__/cards-there.ts'
 import { freePort } from '../../apps/agent-runtime/src/__tests__/free-port.ts'
+import { GUIDE_AREA_PARTS, GUIDE_TEST_PARTS, ONLY_GUIDE_PARTS } from './first-week-parts.ts'
 import { INVOICES_SECRETS, openInvoiceDesk, playInvoiceReader } from './invoices.ts'
 import { startLine } from './line.ts'
 import { plainOffice, plainPages } from './plain-pages.ts'
@@ -202,13 +203,13 @@ if (lampShop) {
   // An area where nothing is yet, with everything switched on that needs no program of its own. Its installer has written who administers it, who works at the desk, and which systems
   // of the company somebody may enter on a page. Beside it, one where the drafts of Studio run
   const people = (...names: string[]) => ({ people: names.map((name) => `${name}@acme.test`) })
-  const features = AREA_PART_NAMES.filter((name) => !NEEDS_BOXES.has(name))
+  const every = AREA_PART_NAMES.filter((name) => !NEEDS_BOXES.has(name))
   settings.areas = {
     [SHOP_AREA]: {
-      name: 'Customer service', timeZone: finance.timeZone, releasesFolder: `./${RELEASES_FOLDER}/${SHOP_AREA}`, features, connectionHosts: lampShop.connectionHosts,
+      name: 'Customer service', timeZone: finance.timeZone, releasesFolder: `./${RELEASES_FOLDER}/${SHOP_AREA}`, features: ONLY_GUIDE_PARTS ? GUIDE_AREA_PARTS : every, connectionHosts: lampShop.connectionHosts,
       roles: { administrator: people('owner', 'admin'), operator: people('admin'), approver: people('owner', 'admin'), service: people('member', 'editor'), 'service-head': people('owner') },
     },
-    'try-out': { name: 'Try out', timeZone: finance.timeZone, forTests: true, releasesFolder: `./${RELEASES_FOLDER}/try-out`, features, connections: lampShop.forTries, roles: { administrator: people('owner', 'admin') } },
+    'try-out': { name: 'Try out', timeZone: finance.timeZone, forTests: true, releasesFolder: `./${RELEASES_FOLDER}/try-out`, features: ONLY_GUIDE_PARTS ? GUIDE_TEST_PARTS : every, connections: lampShop.forTries, roles: { administrator: people('owner', 'admin') } },
   }
   settings.models.areas = { [SHOP_AREA]: settings.models.areas.finance, 'try-out': settings.models.areas.finance }
   Object.assign(settings, { network: lampShop.network })

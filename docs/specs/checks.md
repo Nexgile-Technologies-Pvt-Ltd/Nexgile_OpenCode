@@ -11,7 +11,8 @@ credential check. The same text gives the same findings in both.
 - The open document is serialized with SPC-15's serializer 400 ms after the last change (anyone's) and checked, with
   the spec's other documents as stored, in a Web Worker (`apps/web/src/specs/checks/`). Typing never waits for it.
 - The checks start once the document has loaded (its collaborative content has arrived), so the first run is never of
-  an empty document.
+  an empty document. A document that is there is checked at once, without that wait: the number of what was found stands
+  with the rest of the page. One of more than 1,000 blocks is drawn first.
 - Each finding of the open document is underlined on its text: an error wavy, a warning dashed, an info dotted, in the
   severity's colour. The findings on the same text are one underline, in the most severe one's style, naming every
   code (`data-check-code`) and giving every finding's words; a finding on part of an underlined text (a placeholder
@@ -298,14 +299,15 @@ It is behind the switch `specs.full_depth`. While that is off nothing is looked 
 
 **When.** By itself after an answer of the agent that made a new page with requirements, after each area of a long run, and after everything else that an
 agent suggested in a page of requirements: a draft, a change from the chat, what a meeting decided. What comes together is looked at together, also when somebody accepts it at once. A person can
-have a page looked at with **Fill the gaps** under "Is it complete?" in the Agent panel. An answer that somebody stopped is not looked at.
+have a page looked at with **Fill the 3 gaps** (as many as are open) under "Is it complete?" in the Agent panel. An answer that somebody stopped is not looked at.
 
 **What.** Two readers go over the page, beside each other:
 
 1. The first goes through each requirement with the [cases of the project](templates.md) and says of each case where it is answered, that it is not
    needed and why, or that nothing answers it. It never sees what the writing agent thought. Where the words of the requirement bring
    a case up, its "answered" or "not needed" is then asked about once more: a sentence that is about something else does not answer a case. What does not hold is
-   a gap for the writing agent. When that one finds the case answered or not needed too, two of three say so and it is settled.
+   a gap for the writing agent, and so is an answer to **Each field and button**, **Dates and languages**, **Done twice** or **Two people at once** whose
+   sentence has no word of it, also when both looks take it for one ("shows the price before the member confirms" names no field and no button). When that one finds the case answered or not needed too, two of three say so and it is settled.
 2. The second holds the page beside what it was made from (the files, the pages, the code and the chat that the answer read), and says what a source
    says and the page leaves out, what the two say differently, what stands twice, and what is so unclear that nobody can test it.
    What people of the project decided under [Open points](open-points.md) is one of these sources, and it holds where a document says something else. So does
@@ -349,7 +351,7 @@ criterion that this check wrote because it follows from another one of the page 
 
 - **Under the answer** in the chat, in one line: how many requirements the second agent looks at, with **Stop**; then what it added, how many questions are
   left with **Show the questions**, what it cost, and **Go on** where it ended early.
-- **Beside a page**, at the top of the Agent panel: "Is it complete?", with a line for each case (answered by 9 of 12 requirements), **Fill the gaps**, and
+- **Beside a page**, at the top of the Agent panel: "Is it complete?", with a line for each case (answered by 9 of 12 requirements), **Fill the 3 gaps**, and
   **Show what is open**.
 - **Under the requirement**, in a box: "Open question.", what nobody says, and a button for each answer. **Ask …** asks the person who might know in a comment.
   **Something else …** opens the comment, for an answer in your own words. When somebody changed the line, the answers go and the question stays. A page with
@@ -359,8 +361,9 @@ criterion that this check wrote because it follows from another one of the page 
 
 **How long and how much.** It is one agent job on the project's quick model. It has the limits of all agent jobs, and one of its own: 60 % of what the
 writing cost, or US$0.10 for each requirement where that is not known, but at least US$0.30. In a long run it is paid from the budget of the run, and may take what its
-requirements usually cost with the model of the run, also when that is more than one agent job may cost. The answer says what it
-did and what it cost, and has a **Stop**. What was filled until then stays; the pages are always whole. It has ten minutes. The time in
+requirements usually cost with the model of the run, also when that is more than one agent job may cost. When what works in the run holds the rest of the budget,
+the check waits until some of it ended, and the run doesn't end before it: only when nothing works any more and less than US$0.05 is left it says that the budget is
+used up. The answer says what it did and what it cost, and has a **Stop**. What was filled until then stays; the pages are always whole. It has ten minutes. The time in
 which it waits for a free place on the machine of the workspace, because the agents of a long run write there, does not count, up to 20 minutes. A check that ended early,
 for example because the day's limit was reached or its time was over, says why, and what it did not look at, and the gaps that it did not come to, can be looked at later. Until then each page that it did not reach has a flag for it in the list of the pages, also
 when the check never began because the budget of a run was used up, and [the report](recovery-runs.md#the-report) names these pages under **What is missing**.

@@ -37,6 +37,11 @@ export const USER_DIFFERENCES: readonly UserDifference[] = [
     match: ['chatToCloud', 'chatToComputer', 'transfer', 'sessions:exportRemoteTransfer', 'sessions:importRemoteTransfer'],
   },
   {
+    what: 'Reading the setup of other tools in your home folder (**Settings → Bring your setup**)',
+    instead: 'A cloud workspace cannot read your computer: you pick the folders, or a file that `nexgile setup --out` wrote. Keys stay on your computer ([Bring your setup](./bring-your-setup.md#into-a-cloud-workspace)).',
+    match: ['setupImport:collectHome'],
+  },
+  {
     what: 'The chats and threads of your computer in the list **All work**',
     instead: 'The web app lists the chats and threads of all your cloud workspaces. Those of your computer are in the list of the desktop app, together with the ones of the cloud.',
     match: ['allWork'],

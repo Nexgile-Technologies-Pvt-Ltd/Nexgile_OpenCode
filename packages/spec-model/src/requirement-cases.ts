@@ -494,9 +494,9 @@ const SPEAKS_OF = {
   },
   /** How a date, a time, an amount or a word is shown to whoever reads it. */
   form: {
-    en: ['time zone', 'timezone', 'local time', 'utc$', 'language', 'translat', 'format', 'in the form', 'form of', 'written as', 'currenc', 'decimal', 'english', 'german', 'french', 'spanish', 'italian', 'dutch', 'welsh'],
-    de: ['zeitzone', 'ortszeit', 'utc$', 'sprache', 'übersetz', 'format', 'schreibweise', 'in der form', 'geschrieben als', 'währung', 'dezimal', 'englisch', 'deutsch', 'französisch', 'spanisch', 'italienisch'],
-    fr: ['fuseau', 'heure locale', 'utc$', 'langue', 'tradui', 'format', 'sous la forme', 'écrit comme', 'devise', 'décimal', 'anglais', 'allemand', 'français', 'espagnol', 'italien'],
+    en: ['time zone', 'timezone', 'local time', 'utc$', 'language', 'translat', 'format', 'in the form', 'form of', 'written as', 'currenc', 'decimal', 'in the time of', 'kingdom time', 'european time', 'in pounds', 'in euro', 'in dollar', 'in words', 'as day', 'day and month', 'day, month', 'month and year', 'dd.mm', 'dd/mm', 'mm/dd', 'yyyy', 'english', 'german', 'french', 'spanish', 'italian', 'dutch', 'welsh'],
+    de: ['zeitzone', 'ortszeit', 'utc$', 'sprache', 'übersetz', 'format', 'schreibweise', 'in der form', 'geschrieben als', 'währung', 'dezimal', 'in der zeit', 'europäischer zeit', 'mitteleurop', 'in euro', 'in pfund', 'in dollar', 'in franken', 'in worten', 'als tag', 'tag und monat', 'tag, monat', 'monat und jahr', 'tt.mm', 'jjjj', 'englisch', 'deutsch', 'französisch', 'spanisch', 'italienisch'],
+    fr: ['fuseau', 'heure locale', 'utc$', 'langue', 'tradui', 'format', 'sous la forme', 'écrit comme', 'devise', 'décimal', "à l'heure d", "dans l'heure d", 'heure de paris', 'en euro', 'en livres', 'en dollar', 'en francs', 'en lettres', 'jour et mois', 'jour, mois', 'mois et année', 'jj/mm', 'aaaa', 'anglais', 'allemand', 'français', 'espagnol', 'italien'],
   },
   /** The same thing comes a second time, or was there already. */
   again: {
@@ -506,9 +506,9 @@ const SPEAKS_OF = {
   },
   /** Two people meet at the same thing. */
   together: {
-    en: ['same moment', 'at the moment', 'same time', 'same day', 'at once', 'two people', 'two persons', 'two clerks', 'two members', 'two users', 'two changes', 'meanwhile', 'simultan', 'both$', 'another person', 'somebody else', 'someone else', 'the first$', 'first who', 'before the', 'already', 'twice', 'other person', 'others$', 'people press', 'members press', 'conflict', 'in parallel', 'newer version', 'changed since'],
-    de: ['gleichzeitig', 'im selben moment', 'im gleichen moment', 'im selben augenblick', 'zur selben zeit', 'zur gleichen zeit', 'am selben tag', 'inzwischen', 'währenddessen', 'zwei personen', 'zwei mitglieder', 'beide', 'jemand ander', 'andere person', 'anderen person', 'zuerst', 'als erste', 'bereits', 'schon$', 'zweimal', 'parallel', 'konflikt', 'neuere fassung'],
-    fr: ['même moment', 'même temps', 'même instant', 'même jour', 'simultan', 'entre-temps', 'deux personnes', 'deux membres', 'les deux', "quelqu'un d'autre", 'autre personne', 'le premier', 'la première', 'déjà', 'deux fois', 'parallèle', 'conflit', 'version plus récente'],
+    en: ['same moment', 'at the moment', 'same time', 'same day', 'at once', 'two people', 'two persons', 'two clerks', 'two members', 'two users', 'two changes', 'meanwhile', 'simultan', 'both$', 'another person', 'somebody else', 'someone else', 'the first$', 'first who', 'before the', 'already', 'other person', 'others$', 'people press', 'members press', 'conflict', 'in parallel', 'newer version', 'changed since'],
+    de: ['gleichzeitig', 'im selben moment', 'im gleichen moment', 'im selben augenblick', 'zur selben zeit', 'zur gleichen zeit', 'am selben tag', 'inzwischen', 'währenddessen', 'zwei personen', 'zwei mitglieder', 'beide', 'jemand ander', 'andere person', 'anderen person', 'zuerst', 'als erste', 'bereits', 'schon$', 'parallel', 'konflikt', 'neuere fassung'],
+    fr: ['même moment', 'même temps', 'même instant', 'même jour', 'simultan', 'entre-temps', 'deux personnes', 'deux membres', 'les deux', "quelqu'un d'autre", 'autre personne', 'le premier', 'la première', 'déjà', 'parallèle', 'conflit', 'version plus récente'],
   },
 } as const satisfies Record<string, Readonly<Record<SpecLanguage, readonly string[]>>>;
 type Sign = keyof typeof SPEAKS_OF;
@@ -592,13 +592,17 @@ export function caseApplies(id: string, requirement: RequirementWords): boolean 
  */
 const ANSWERED_WITH: Readonly<Partial<Record<RequirementCaseId, Sign>>> = { fields_buttons: 'control', dates_languages: 'form', done_twice: 'again', two_at_once: 'together' };
 
+/** `as AC-INV-001.11 says`, `siehe Kriterium 1.4`: what holds stands there. */
+const NAMES_ANOTHER = /\b(?:AC|REQ)-[\p{L}\p{N}-]*\d|\b(?:criterion|requirement|kriterium|anforderung|critère|exigence) \d/iu;
+
 /**
  * Whether these words of a criterion can answer a case. "Not later than on the third day" says no time zone and no language. A hint, for whoever
- * claims an answer to look once more: true for each case whose answers have no words of their own, and for a project's own cases.
+ * claims an answer to look once more: true for each case whose answers have no words of their own, for a project's own cases, for one that leaves it to
+ * another criterion ("writes them as AC-INV-001.11 says"), and for what is written in letters that none of our languages has.
  */
 export function mayAnswer(id: string, criterion: string): boolean {
   const sign = isProductCase(id) ? ANSWERED_WITH[id] : undefined;
-  return sign === undefined || SIGN_WORDS[sign].test(folded(criterion).toLowerCase());
+  return sign === undefined || !/\p{Script=Latin}{3}/u.test(criterion) || NAMES_ANOTHER.test(criterion) || SIGN_WORDS[sign].test(folded(criterion).toLowerCase());
 }
 
 /** The heading and the words around the list, in the language of the documents. */

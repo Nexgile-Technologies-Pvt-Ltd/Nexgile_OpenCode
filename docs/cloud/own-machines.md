@@ -280,6 +280,7 @@ disagree, the choice is refused with a sentence that names the pool. It also hol
 - **The rule is about workspaces**, where code is checked out and run. What a page asks the Git server for, such as the changed files of a pull request, passes through our platform as before.
 - **What was in our cloud before the rule** stays there until it is deleted: the disk of an older workspace, its snapshots, an environment that was built. Such a workspace cannot start any more; push what is in it before you
   make the rule, or loosen the rule for a moment. The page lists them before you save. The workspaces of agents hold only copies of what is in Git: they are deleted with the change and made again in the right place.
+  The [index of the code](code-index-on-the-platform.md) that our platform kept goes within a minute, and none is made while the rule holds.
 
 **A pool without room.** The workspace waits and says which place in the line it has. It starts by itself when a machine of the pool has room or comes back, in the order of the line: people before agents, and nobody
 overtakes. (One that waits for nothing but a graphics card holds up only those that need one, too.) A workspace that has run already waits for its own machine, because its disk is there. What no machine of the pool can ever take, such as a size that is larger than each of

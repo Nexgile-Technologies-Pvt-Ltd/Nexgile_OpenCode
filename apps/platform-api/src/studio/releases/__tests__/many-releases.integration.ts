@@ -105,7 +105,27 @@ test('when very much was taken back, the last of it is in the list and the newes
   expect(versions(list, 'taken-back')).toEqual(Array.from({ length: LISTED_TAKEN_BACK - 1 }, (_, n) => n + 102))
   expect([stateOf(list, urgent.release.digest), stateOf(list, first.release.digest)]).toEqual(['published', 'published'])
 
-  // 25 seconds later each connected Runtime asks again: with 7,000 releases the list has to be there quickly
+  await expectQuick()
+})
+
+test('releases that go to some areas only are there as quickly, each with the areas of this Runtime', async () => {
+  const other = { runtimeId: crypto.randomUUID(), area: 'sales' }
+  const [here, elsewhere] = [[{ runtimeId: runtime.id, area: 'finance' }, other], [other]].map((places) => JSON.stringify(places))
+  await released({ package: 'by-steps', count: BUSY })
+  await r.m.w.t.admin`
+    update studio_releases set places = (case when split_part(version, '.', 2)::int % 2 = 0 then ${here} else ${elsewhere} end)::text::jsonb
+    where package in ('by-steps', 'taken-back')`
+  const list = await heard()
+  const areasOf = (name: string, isHere: boolean) => new Set(list.filter((one) => one.package === name && (Number(one.version.split('.')[1]) % 2 === 0) === isHere).map(({ areas }) => areas?.join()))
+  expect([areasOf('by-steps', true), areasOf('by-steps', false)]).toEqual([new Set(['finance']), new Set()])
+  // what was taken back reaches every Runtime, also those that never got it
+  expect([areasOf('taken-back', true), areasOf('taken-back', false)]).toEqual([new Set(['finance']), new Set([''])])
+  expect(list.filter(({ package: name, areas }) => !['by-steps', 'taken-back'].includes(name) && areas !== undefined)).toEqual([])
+  await expectQuick()
+})
+
+/** 25 seconds later each connected Runtime asks again: with 7,000 releases the list has to be there quickly. */
+async function expectQuick() {
   const times: number[] = []
   for (let n = 0; n < 5; n++) {
     const start = performance.now()
@@ -114,4 +134,4 @@ test('when very much was taken back, the last of it is in the list and the newes
   }
   console.log(`the list of ${MOST} out of ${(await r.m.w.t.admin`select count(*)::int as n from studio_releases`)[0]!.n} releases: ${times.map((ms) => `${Math.round(ms)} ms`).join(', ')}`)
   expect(Math.min(...times)).toBeLessThan(1_000)
-})
+}

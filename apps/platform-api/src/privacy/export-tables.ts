@@ -34,6 +34,7 @@ import { PUBLIC_CODE_ORG_COLUMNS } from '../security/public-code/export-columns.
 import { SEARCH_ORG_COLUMNS, SEARCH_PERSONAL_COLUMNS } from '../security/search/export-columns.ts'
 import { INCIDENT_ORG_COLUMNS, INCIDENT_PERSONAL_COLUMNS } from '../incidents/export-columns.ts'
 import { PULL_REQUEST_PERSONAL_COLUMNS } from '../pull-requests/export-columns.ts'
+import { BENEFIT_ORG_COLUMNS, BENEFIT_PERSONAL_COLUMNS } from '../benefit/export-columns.ts'
 import { WIKI_ORG_COLUMNS, WIKI_PERSONAL_COLUMNS } from '../wiki/export-columns.ts'
 import type { ExportKind } from './exports.ts'
 
@@ -818,6 +819,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...INCIDENT_ORG_COLUMNS,
     ...PUBLIC_CODE_ORG_COLUMNS,
     ...ENVIRONMENT_ORG_COLUMNS,
+    // CTL-11's part (benefit/privacy.ts): without the persons
+    ...BENEFIT_ORG_COLUMNS,
     // WIS-3's part (wiki/privacy.ts), which does the same
     ...WIKI_ORG_COLUMNS,
     // WIS-4's part (data-connections/privacy.ts): without a secret, and without what is in the databases
@@ -933,6 +936,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...DATA_PERSONAL_COLUMNS,
     // pull-request-*.json (PRQ-4, PRQ-5, pull-requests/privacy.ts): the files of pull requests that the person marked as read, which ones they had explained, and what they wrote, asked and had repaired
     ...PULL_REQUEST_PERSONAL_COLUMNS,
+    ...BENEFIT_PERSONAL_COLUMNS,
     // studio-releases.json (STU-8): the releases that the person asked for, approved or refused, published or took back
     studio_releases: ['org_id', 'project_id', 'package', 'version', 'for_tests', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'published_by', 'published_at', 'signed_again_at', 'taken_back_by', 'taken_back_at', 'taken_back_words'],
     // studio-store.json (#1775): what the person put in the app store, and about which of its versions they decided
@@ -1058,10 +1062,11 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // published-pages.json (SHW-3's part, modules/publications/privacy.ts): the creations that the person published, and what they wrote into published pages
     publications: ['org_id', 'id', 'title', 'type', 'audience', 'version', 'created_at', 'published_at', 'expires_at', 'ended_at'],
     publication_rows: ['org_id', 'publication_id', 'collection', 'id', 'data', 'updated_at'],
-    // task-addresses.json (AUT-1's part, cowork/task-starts/privacy.ts): the addresses that the person made for tasks, and what they started again
+    // task-addresses.json (AUT-1's part, cowork/task-starts/privacy.ts): the addresses and checks that the person made for tasks, what they started again, and what they answered
     cowork_tasks: ['task_id'],
     cowork_task_starts: ['org_id', 'workspace_id', 'task_id', 'kind', 'made_by', 'made_at'],
-    cowork_task_messages: ['org_id', 'workspace_id', 'task_id', 'again_of', 'received_at', 'in_name_of'],
+    cowork_task_messages: ['org_id', 'workspace_id', 'task_id', 'again_of', 'received_at', 'in_name_of', 'number', 'state', 'decided_by', 'decided_at'],
+    cowork_task_checks: ['org_id', 'workspace_id', 'task_id', 'kind', 'made_by', 'made_at'],
     // chat-accounts.json (DOR-4's part, cowork/chat/privacy.ts): the accounts in chat programs that the person linked
     cowork_chat_accounts: ['org_id', 'outside_id', 'name', 'user_id', 'linked_at', 'last_message_at'],
     cowork_chat_programs: ['kind', 'name'],

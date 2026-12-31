@@ -3787,6 +3787,19 @@ where `cloud.ai` is.
 - **What keeps working**: everything else. A question that is with a model at that moment is still answered and saved; the run then stands still and goes on
   when the switch is on again. Pushes meanwhile are not noted: the next one brings the pages up to date, or **Write it again**. The pages stay.
 
+### cloud.adoption_numbers
+
+Off by default until the owner turns it on (`set cloud.adoption_numbers --enabled true`, or `--allow-org <slug>` for some organisations).
+
+- **When**: the [page Benefit](../cloud/benefit.md) shows numbers that are wrong or that nobody may see, its look at the pull requests asks a Git host too
+  often, or its jobs (`benefit.run`, `benefit.due`) make the database slow.
+- **Command and back on**: `set cloud.adoption_numbers --enabled false`, or `set cloud.adoption_numbers --deny-org <slug>` for one organisation, then
+  `set cloud.adoption_numbers --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: Benefit is not in Settings, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`. The line on Usage
+  and plan that single people are listed is gone too, because nobody can see that list.
+- **What keeps working**: everything else. A look at a repository that is under way ends with the pull request it is at. Nothing is counted while it is off;
+  when it is on again, the next run makes up for the days between, with the same numbers. What was counted stays, for 25 months.
+
 ### cloud.data_agent
 
 Off by default until the owner turns it on (`set cloud.data_agent --enabled true`, or `--allow-org <slug>` for some organisations).

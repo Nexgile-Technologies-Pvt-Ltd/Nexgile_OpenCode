@@ -1,5 +1,5 @@
 /**
- * The checks of the open document (SPC-08 step 5), kept up to date while people type: 400 ms after the last change
+ * The checks of the open document (SPC-08 step 5), kept up to date while people type: when the page opens, and 400 ms after the last change
  * (anyone's), the document is serialized with SPC-15's serializer and its line map, sent with the spec's other
  * documents to the checks worker, and the findings are placed on their blocks (`placement.ts`), underlined
  * (`CheckDecorations.ts`) and listed (`store.ts`, the Checks tab).
@@ -42,6 +42,7 @@ import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { flagsStore } from '../../shell/flags'
 import { waitAfter } from '../editor/edit-mapping'
 import { revealRange } from '../editor/reveal'
+import { LONG_BLOCKS } from '../editor/when-idle'
 import { isComment } from '../editor/nodes/RawBlockView'
 import { checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, setCheckMarks, type CheckMark } from './CheckDecorations'
 import { knownStandard, loadStandard } from './id-style'
@@ -441,7 +442,10 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     : null
   const onUpdate = (event?: { transaction?: Transaction }) => schedule(waitAfter(event, debounceMs))
   editor.on('update', onUpdate)
-  schedule()
+  // a text that is there already is read at once, like one that comes (`waitAfter`): the number of what was found stands with the rest of the
+  // page. A very long one is drawn first.
+  const { content, childCount } = editor.state.doc
+  schedule(content.size > 2 && childCount <= LONG_BLOCKS ? 0 : debounceMs)
 
   return () => {
     stopped = true

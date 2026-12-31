@@ -81,6 +81,8 @@ function Allowed({ app, draft, set, isNeeded }: { app: AppDescription; draft: Dr
   const id = useId()
   const rules = rulesIn(draft)
   const isAll = rules.actions === null && rules.starts === null
+  // what somebody ticks does not move while they tick
+  const [needed] = useState(() => (isNeeded ? { actions: new Set(rules.actions), starts: new Set(rules.starts) } : null))
   const named = toBeNamed(app)
   /** All of them stand in the list, with a note each. */
   const firstOf = (titles: string[]): string => (titles.length <= MOST_NAMED + 1 ? titles.join(', ') : t('connect.list.users.more', { names: titles.slice(0, MOST_NAMED).join(', '), count: titles.length - MOST_NAMED }))
@@ -103,8 +105,8 @@ function Allowed({ app, draft, set, isNeeded }: { app: AppDescription; draft: Dr
       </div>
       {isAll && named.length > 0 && <p className="text-label break-words text-secondary">{t('connect.app.all.but', { actions: firstOf(named.map((one) => app.actions[one]!.title[language])), some: t('connect.app.some') })}</p>}
       {!isAll && isNeeded && <p className="text-label break-words text-secondary">{t('connect.app.needed')}</p>}
-      {!isAll && <TickList label={t('connect.app.actions')} all={actions!} chosen={rules.actions} set={(next) => allow({ actions: next })} />}
-      {!isAll && starts!.length > 0 && <TickList label={t('connect.app.starts')} all={starts!} chosen={rules.starts} set={(next) => allow({ starts: next })} />}
+      {!isAll && <TickList label={t('connect.app.actions')} all={actions!} chosen={rules.actions} needed={needed?.actions} set={(next) => allow({ actions: next })} />}
+      {!isAll && starts!.length > 0 && <TickList label={t('connect.app.starts')} all={starts!} chosen={rules.starts} needed={needed?.starts} set={(next) => allow({ starts: next })} />}
       {waiting.length > 0 && (
         <TickList
           label={t('connect.app.nobody')}

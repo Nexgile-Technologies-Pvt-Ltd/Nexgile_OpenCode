@@ -16,6 +16,7 @@ import { formatDay } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { apart, nameProps } from '../../shell/display'
 import { askedField, useAskedField } from '../components/asked-field'
+import { useSheetPress } from '../components/PageBar'
 import { TextSave } from '../components/TextSave'
 import { MODEL_WORD_NAMES, mayChooseModel, modelWordTip } from '../model-words/model-words'
 import { ModelWordButton } from '../model-words/ModelWordPicker'
@@ -234,6 +235,7 @@ export function ItemFields(props: ItemFieldsProps) {
   const list = useRef<HTMLDivElement>(null)
   /** What was chosen from the menu, until the menu is gone. */
   const next = useRef<(() => void) | null>(null)
+  const press = useSheetPress()
   const isOwned = taskOwned(item)
   const shown = shownFields(item, { mayChooseModel: mayChooseModel(modelWords) })
   const missing = canChange ? fieldsToAdd(item) : []
@@ -383,7 +385,7 @@ export function ItemFields(props: ItemFieldsProps) {
       {ITEM_FIELDS.filter(field => shown.includes(field) || open === field).map(field => rows[field]())}
       {canChange && (
         <Menu.Root modal={false}>
-          <Menu.Trigger ref={add} className="item-add" data-item-add-field=""><Plus aria-hidden="true" />{t('specs.workItems.fields.add')}</Menu.Trigger>
+          <Menu.Trigger ref={add} className="item-add" data-item-add-field="" {...press.trigger}><Plus aria-hidden="true" />{t('specs.workItems.fields.add')}</Menu.Trigger>
           <Menu.Portal>
             <Menu.Content
               align="start"
@@ -392,6 +394,7 @@ export function ItemFields(props: ItemFieldsProps) {
               loop
               className="page-bar-menu"
               data-item-add-entries=""
+              {...press.content}
               onCloseAutoFocus={event => {
                 const go = next.current
                 next.current = null

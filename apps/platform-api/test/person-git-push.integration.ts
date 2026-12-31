@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { useOwnRolesSwitch } from '@nexgile/db'
 import { RunnerPersonGit, RunnerPersonPull, RunnerPersonPush } from '@nexgile/platform-client/internal'
 import { git, gitEnv } from '../../../infra/dev/fake-github/repos.ts'
 import type { RunnerPrincipal } from '../src/http/context.ts'
@@ -346,6 +347,42 @@ describe('what a person may and an agent may not', () => {
     await dev(`repos/${ALPHA}/protected-branches`, { branches: ['main'] })
     await refused('refs/heads/main', 'The branch main is protected at GitHub')
     expect(await audits('git.person_push')).toEqual([])
+  })
+
+  test('nor to the main branch by somebody without the right to merge, and only while they lack it (LST-3)', async () => {
+    await link(eddie)
+    const db = admin()
+    useOwnRolesSwitch((orgId) => orgId === g.org.id)
+    const role = Bun.randomUUIDv7()
+    const rights = ['cowork.threads.start', 'cowork.approve', 'cowork.terminal']
+    await db`insert into org_roles (org_id, id, name, rights, known) values (${g.org.id}, ${role}, 'Writes', ${rights}, ${[...rights, 'cowork.merge']})`
+    await db`insert into org_role_grants (org_id, id, role_id, user_id) values (${g.org.id}, ${Bun.randomUUIDv7()}, ${role}, ${eddie.userId})`
+    await db`update memberships set role = 'viewer' where org_id = ${g.org.id} and user_id = ${eddie.userId}`
+    try {
+      await refused('refs/heads/main', 'do not have the right "Merge", so nothing is pushed to main from here')
+      expect([...(await audits('git.person_push'))].map(({ actor_id, details }) => ({ actor_id, details }))).toEqual([{ actor_id: eddie.userId, details: { provider: 'github', workspace_id: workspaceId, refs: 1, reason: 'right_missing' } }])
+      // several branches at once are one push: none of them goes
+      const dir = await clone()
+      const both = await push(dir, await pushAccess(eddie), 'refs/heads/work/beside', repositoryId, ['--atomic'])
+      expect(both.code).toBe(0)
+      git(['branch', 'work/two'], { cwd: dir })
+      const before = branchAt('main')
+      const url = addressOf().replace('://', `://nexgile-person:${await pushAccess(eddie)}@`)
+      const child = Bun.spawn(['git', '-c', 'credential.helper=', 'push', url, 'HEAD:refs/heads/work/three', 'HEAD:refs/heads/main'], { cwd: dir, env: { ...gitEnv(), GIT_TERMINAL_PROMPT: '0' }, stdout: 'pipe', stderr: 'pipe' })
+      expect(await child.exited).not.toBe(0)
+      expect([branchAt('main'), branchAt('work/three')]).toEqual([before, null])
+      await db`update org_roles set rights = known where id = ${role}`
+      expect(await push(await clone(), await pushAccess(eddie), 'refs/heads/main')).toMatchObject({ code: 0 })
+      // whoever may do no work any more pushes nothing, although their access is good for ten minutes
+      const token = await pushAccess(eddie)
+      await db`update org_roles set rights = '{specs.work}' where id = ${role}`
+      expect(await push(await clone(), token, 'refs/heads/work/after')).toMatchObject({ code: 128, said: expect.stringContaining('the person is not in it') })
+    } finally {
+      await db`delete from org_role_grants where role_id = ${role}`
+      await db`delete from org_roles where id = ${role}`
+      await db`update memberships set role = 'editor' where org_id = ${g.org.id} and user_id = ${eddie.userId}`
+      useOwnRolesSwitch((orgId) => g.w.deps.flags.isEnabled('cloud.own_roles', { orgId }))
+    }
   })
 
   test('nor to a branch or a tag whose rules this person can pass by; rules that hold them are left to GitHub', async () => {

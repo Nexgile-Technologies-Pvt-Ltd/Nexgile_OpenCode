@@ -46,7 +46,7 @@ describe.each([...KINDS])('%s', (kind) => {
   })
 
   test('the reader ends it in the middle: what came counts, and the vendor hears no more of it', async () => {
-    vendors.plan({ kind: 'text', text: ['One ', 'two ', 'three ', ...Array.from({ length: 200 }, () => 'and more ')], pauseMs: 20 })
+    vendors.plan({ kind: 'text', text: ['One ', 'two ', 'three ', ...Array.from({ length: 200 }, () => 'and more ')], pauseMs: 100 })
     const reader = new Reader({ endsAt: 3 })
     const began = performance.now()
     const answer = await clientOf(kind).call(request(), undefined, reader)
@@ -89,12 +89,13 @@ test('enough before it begins, and while it waits for the next try: nothing more
   expect(vendors.seen).toHaveLength(0)
 
   const waiting = new Reader()
-  vendors.plan(() => {
-    setTimeout(waiting.stop, 5)
-    return { kind: 'error', status: 503 }
-  })
+  vendors.plan({ kind: 'error', status: 503 })
   const made = makeClient(vendors, settingsOf(vendors, { main: { connection: 'chat', model: 'made-up', prices: PRICES } }))
-  made.clock.waitUntil = (_time, signal) => new Promise((_resolve, reject) => signal!.addEventListener('abort', () => reject(signal!.reason as Error), { once: true }))
+  made.clock.waitUntil = (_time, signal) =>
+    new Promise((_resolve, reject) => {
+      signal!.addEventListener('abort', () => reject(signal!.reason as Error), { once: true })
+      waiting.stop()
+    })
   expect(await made.client.call(request(), undefined, waiting)).toMatchObject({ kind: 'answer', ended: 'enough', message: { text: '' }, tries: [{ failure: 'server_error' }] })
   expect(vendors.seen).toHaveLength(1)
 })

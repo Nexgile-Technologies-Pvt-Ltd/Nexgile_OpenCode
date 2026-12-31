@@ -24,6 +24,7 @@ import { taskStartMark, type TaskStartRefusal } from '@nexgile/shared/threads/ta
 import { chosenTaskLimitsSchema } from '@nexgile/shared/automations/task-limits'
 import type { Admission } from '@nexgile/shared/automations/task-ledger'
 import { MAX_AUTOMATION_CHAIN_DEPTH } from './constants'
+import { ownerMayNotStart } from './owner-may-start'
 import { costLimitRefusal } from './project-usage'
 import { onceForEvent } from './task-events'
 import { admitRun, limitsOfWorkspace, threadGoingOn } from './task-limits'
@@ -123,6 +124,7 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
   const writeHistory = (entry: Parameters<typeof createPromptHistoryEntry>[0]) =>
     appendAutomationHistoryEntry(workspaceRootPath, createPromptHistoryEntry(entry))
       .catch(e => sessionLog.warn('[Automations] Failed to write history:', e))
+  const mayNot = readyPrompts.length > 0 ? await ownerMayNotStart() : null
 
   await Promise.all(readyPrompts.map(async (pending, idx) => {
     const guard = this.automationLoopGuard(pending)
@@ -131,10 +133,10 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
       if (pending.matcherId) void writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: guard.reason })
       return
     }
-    const archived = await archivedProjectSkipReason(workspaceRootPath, pending.projectId)
-    if (archived) {
-      sessionLog.info(`[Automations] ${pending.automationName ?? 'Automation'} skipped: ${archived}`)
-      if (pending.matcherId) void writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: archived })
+    const notNow = mayNot ?? await archivedProjectSkipReason(workspaceRootPath, pending.projectId)
+    if (notNow) {
+      sessionLog.info(`[Automations] ${pending.automationName ?? 'Automation'} skipped: ${notNow}`)
+      if (pending.matcherId) void writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: notNow })
       return
     }
     // The project's spend reached its cost limit (PRJ-10): the run is skipped and says why.
@@ -249,6 +251,8 @@ export class ScheduledTaskRefusal extends Error {
  * The run goes in the task's history, with what started it.
  */
 export async function runScheduledTask(this: SessionManager, input: RunScheduledTaskInput): Promise<RunScheduledTaskResult> {
+  // AUT-4: a task with a check starts only from what that lets through
+  if (input.trigger === 'github' && input.event && await sessionRuntimeHooks.taskEventSeen?.({ workspaceId: input.workspaceId, taskId: input.taskId, event: input.event })) return { skipped: 'The check of the task looks at it first' }
   // AUT-3: an event of GitHub that comes on two ways has one run
   return onceForEvent.call(this, input, () => runTask.call(this, input))
 }
@@ -314,6 +318,11 @@ async function runTask(this: SessionManager, input: RunScheduledTaskInput): Prom
       if (!chat.told) await tellSession.call(this, chat.sessionId, words)
       await writeHistory({ matcherId: input.taskId, ok: true, sessionId: chat.sessionId, prompt })
       return { sessionId: chat.sessionId, repeated: true }
+    }
+    const mayNot = input.trigger === 'run_now' ? null : await ownerMayNotStart()
+    if (mayNot) {
+      await writeHistory({ matcherId: input.taskId, ok: true, prompt, skipped: mayNot })
+      return { skipped: mayNot }
     }
     if (projectId) {
       // An archived project or one over its cost limit: the run is skipped and says why.

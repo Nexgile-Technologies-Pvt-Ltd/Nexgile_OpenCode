@@ -114,6 +114,8 @@ test('the owner goes through the map without a mouse, and the file and the audit
   await expect(entry(page, 'rule/no-question')).toBeVisible()
   await expect(done(page)).toContainText(en('studio.map.done.needsMore', { title: 'Book a refund' }))
   await headingHasFocus(page)
+  await expect(row(page, 'action/book-refund')).toContainText(en('studio.map.withOthers'))
+  await expect(row(page, 'rule/no-question').locator('[data-with-others]')).toHaveCount(0)
 
   // one value is changed and approved in one go
   await press(page, '[data-open="change"]')

@@ -20,7 +20,7 @@ test.beforeEach(async ({ page, org }) => {
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await closeStudio(page.request, org)
 })
 
@@ -242,7 +242,7 @@ test('whether questions are compared by what they mean is one choice, behind its
     await expect(choice).toHaveAttribute('data-compared-by', 'both')
     await expect(choice.locator('input:enabled')).toHaveCount(0)
   } finally {
-    await signInAs(page, org.owner.email, '/account')
+    await signInAs(page, org.owner.email, '/unsubscribe')
     await setGaps(page.request, org, 'kbs', false)
   }
 })
@@ -305,7 +305,7 @@ test('a document says its class, a marking in its text counts when it is higher,
     await expect(page.locator('[data-open-document] [data-class-mark]')).toHaveText('SECRET')
     await expect(field).toHaveCount(0)
   } finally {
-    await signInAs(page, org.owner.email, '/account')
+    await signInAs(page, org.owner.email, '/unsubscribe')
     await setGaps(page.request, org, 'saf', false)
   }
 })

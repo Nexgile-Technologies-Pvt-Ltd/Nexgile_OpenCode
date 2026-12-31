@@ -93,6 +93,15 @@ describe('the copy of a chat', () => {
     expect((await copier().preview(chat(messages), hides({ steps: messages.map(({ id }) => id) }))).secrets).toBe(0)
   })
 
+  it('names a step for whoever shares it: the command, the file, or what it looked for', async () => {
+    const look = await copier().preview(chat([
+      step('Bash', { command: 'ls -la\necho done' }, 'x'), step('Edit', { file_path: join(folder, 'src/tax.ts'), old_string: 'a', new_string: 'b' }, 'ok'),
+      step('Read', { file_path: join(folder, 'customers.csv') }, 'x', { toolDisplayName: 'Read File' }), step('Read', { file_path: '/etc/hosts' }, 'x'), step('Grep', { pattern: 'tulip-42', path: ' ' }, 'x'),
+      step('WebFetch', { url: 'https://example.org/tax' }, 'x', { toolIntent: 'Read about the tax' }), step('browser_tool', {}, 'x', { toolDisplayName: 'Browser' }), step('list', { path: folder }, 'x'),
+    ]), NOTHING_HIDDEN)
+    expect(look.items.map(({ label }) => label)).toEqual(['ls -la', 'src/tax.ts', 'Read File customers.csv', 'Read /etc/hosts', expect.stringMatching(/^Grep (?!.*tulip)/), 'Read about the tax', 'Browser', `list ${folder}`])
+  })
+
   it('leaves out what may hold personal data until somebody lets it through', async () => {
     const messages = [message('user', 'Who are they?'), step('Bash', { command: 'cat customers.csv' }, CUSTOMERS), message('assistant', 'Four people.')]
     const [, hidden] = await entriesOf(messages)
@@ -124,6 +133,36 @@ describe('the copy of a chat', () => {
     }
     answer = () => ({ then: 'pass', problem: 'Not known yet' })
     await expect(copier({ rules }).copy(chat(messages), NOTHING_HIDDEN)).rejects.toBeInstanceOf(NotLookedAt)
+  })
+
+  it('has no name when that says what is left out, holds personal data or is kept back by a rule', async () => {
+    const [first, second] = [message('user', 'Pay Anna  Huber\n4,000 a month, please. Or more?'), message('assistant', 'I look')]
+    const titleOf = async (title: string, what = NOTHING_HIDDEN, options: Partial<CopierOptions> = {}) => {
+      const one = copier(options)
+      const made = await one.copy(chat([first, second], { title }), what)
+      expect((await one.preview(chat([first, second], { title }), what)).title).toBe(made.title)
+      return made.title
+    }
+    expect(await titleOf('Pay Anna Huber 4,000 a month…')).toBe('Pay Anna Huber 4,000 a month…')
+    for (const what of [hides({ steps: [first.id] }), hides({ until: first.id })]) {
+      expect(await titleOf('Pay Anna Huber 4,000 a month…', what)).toBe('')
+      expect(await titleOf('pay anna huber 4,000 a month...', what)).toBe('')
+      // Somebody gave it another name
+      expect(await titleOf('Bills', what)).toBe('Bills')
+    }
+    expect(await titleOf('Write to anna.huber@gmail.com')).toBe('')
+    const asked: string[] = []
+    const rules = () => ({ look: async (_chat: string, texts: readonly string[]) => texts.map((text): LookedAt => { asked.push(text); return { then: /falcon/i.test(text) ? 'hide' : 'pass', text, rules: [], asked: [] } }), stamp: () => 'one' })
+    expect(await titleOf('Falcon', NOTHING_HIDDEN, { rules })).toBe('')
+    // The same name is looked at once
+    expect(asked.filter(text => text === 'Falcon')).toHaveLength(1)
+  })
+
+  it('does not say what it does now when that step is left out', async () => {
+    const running = step('Bash', { command: 'cat salaries.csv' }, '', { toolStatus: 'executing' })
+    const messages = [message('user', 'Look'), running]
+    expect((await copy(messages, NOTHING_HIDDEN, { isWorking: true, doing: 'cat salaries.csv' })).now.doing).toBe('cat salaries.csv')
+    expect((await copy(messages, hides({ steps: [running.id] }), { isWorking: true, doing: 'cat salaries.csv' })).now).toMatchObject({ isWorking: true, doing: null })
   })
 
   it('leaves out single steps, what was done inside of them, and everything before a message', async () => {
@@ -298,6 +337,21 @@ describe('files', () => {
   it('are no more than a copy may have', async () => {
     const messages = [message('assistant', Array.from({ length: 30 }, (_, i) => { writeFileSync(join(folder, `${i}.png`), Buffer.concat([PNG, Buffer.from([i])])); return `![](${i}.png)` }).join(' '))]
     expect((await entriesOf(messages))[0]!.files).toHaveLength(SHARED_CHAT_LIMITS.filesPerEntry)
+  })
+
+  it('are no more than a whole chat may have: later ones are named, and one that is there already is shown again', async () => {
+    const { files: most, filesPerEntry } = SHARED_CHAT_LIMITS
+    const picture = (i: number) => { writeFileSync(join(folder, `${i}.png`), Buffer.concat([PNG, Buffer.from(String(i))])); return `![](${i}.png)` }
+    const full = Math.floor(most / filesPerEntry)
+    const messages = Array.from({ length: full + 1 }, (_, page) => message('assistant', Array.from({ length: filesPerEntry }, (_, i) => picture(page * filesPerEntry + i)).join(' ')))
+    const mixed = message('assistant', ['![](0.png)', ...Array.from({ length: filesPerEntry - 1 }, (_, i) => picture(most * 2 + i))].join(' '))
+    const made = await copy([...messages, mixed, message('assistant', '![](0.png)')])
+    const keysOf = (place: number) => made.entries.at(place)!.entry.files!.map(({ key, why }) => (key ? 'there' : why))
+    expect(new Set(made.entries.flatMap(({ files }) => files.map(({ key }) => key))).size).toBe(full * filesPerEntry)
+    expect(keysOf(-4)).toEqual(Array(filesPerEntry).fill('there'))
+    expect(keysOf(-3)).toEqual(Array(filesPerEntry).fill('too_many'))
+    expect(keysOf(-2)).toEqual(['there', ...Array(filesPerEntry - 1).fill('too_many')])
+    expect(keysOf(-1)).toEqual(['there'])
   })
 
   it('of a creation are its page at the last step that changed it', async () => {

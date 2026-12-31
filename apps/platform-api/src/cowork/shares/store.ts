@@ -134,7 +134,7 @@ const counts = (tx: OrgTx, at: Date) => tx.fragment`(p.until is null or p.until 
   select 1 from workspace_access a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
   where a.org_id = p.org_id and a.workspace_id = s.workspace_id and a.user_id = p.given_by and ${mayThereRow(tx, 'cowork.threads.start')})`
 
-const isFor = (tx: OrgTx, userId: string) => tx.fragment`(p.user_id = ${userId}
+const isFor = (tx: OrgTx, userId: string | SqlFragment) => tx.fragment`(p.user_id = ${userId}
   or exists (select 1 from org_group_members g where g.org_id = p.org_id and g.group_id = p.group_id and g.user_id = ${userId})
   or exists (select 1 from org_directory_members d join org_directory_people dp on dp.org_id = d.org_id and dp.id = d.person_id
       join memberships dm on dm.org_id = dp.org_id and dm.user_id = dp.user_id
@@ -325,7 +325,10 @@ export async function noteReading(tx: OrgTx, chatId: string, userId: string, at:
 export async function readersOf(tx: OrgTx, chatId: string, at: Date): Promise<SharedChatReader[]> {
   const rows = await tx.named('shared_chats.readers')<{ userId: string; name: string | null; since: Date }>`
     select r.user_id as "userId", nullif(trim(u.display_name), '') as name, r.since from shared_chat_reads r join users u on u.id = r.user_id
-    where r.org_id = ${tx.orgId} and r.shared_chat_id = ${chatId} and r.last_at >= ${new Date(at.getTime() - READS_KEPT_MS)} order by r.since, r.user_id limit 50`
+    where r.org_id = ${tx.orgId} and r.shared_chat_id = ${chatId} and r.last_at >= ${new Date(at.getTime() - READS_KEPT_MS)}
+      and exists (select 1 from shared_chat_people p join shared_chats s on s.org_id = p.org_id and s.id = p.shared_chat_id
+        where p.org_id = r.org_id and p.shared_chat_id = r.shared_chat_id and ${isFor(tx, tx.fragment`r.user_id`)} and ${counts(tx, at)})
+    order by r.since, r.user_id limit 50`
   return rows.map(({ userId, name, since }) => ({ userId, name: cutName(name), since: since.toISOString() }))
 }
 

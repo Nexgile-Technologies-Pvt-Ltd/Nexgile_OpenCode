@@ -27,7 +27,9 @@ sees its tries. Whoever may change the package starts, answers and stops them.
 3. **Choose models, if you like.** The page offers those that the settings of the Runtime give the area. Those that only make vectors or pictures, or sort what a search found, are not among them, because no agent can answer with one. Up to four run side by side with the
    same input, each in a try of its own.
 4. **Watch.** The first step is on the page within 5 seconds after the start, when the Runtime is there. Each step opens to its input and output, the rule and the row that
-   decided, what an agent looked up, how long it took and what its models cost.
+   decided, what an agent looked up, how long it took and what its models cost. A step that wrote [files](written-files.md) says how many, and
+   lists them by name. The files stay in the Runtime: each name opens its file in the Console, where the settings of the Runtime say
+   [`studio.tellsConsole: true`](connect-studio.md#what-the-administrator-of-the-runtime-decides). Without it, look under **Files** of the run there. Either way you need a role in that area.
 5. **Answer.** An approval and a question stand on the page, with what the action would do. Your answer is marked as one of a test. At a step
    that waits, **Go on now** ends the wait, also one of two days. For an event, say what it brings.
 6. **Stop** ends it at any moment. An action that the Runtime has already sent is not taken back.

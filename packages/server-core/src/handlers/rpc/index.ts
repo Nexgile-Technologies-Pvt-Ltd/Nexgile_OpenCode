@@ -40,6 +40,7 @@ import { registerRepositorySurveyHandlers } from './repository-survey'
 import { registerSpecAgentJobHandlers } from './spec-agent-jobs'
 import { registerSpecAgentChatHandlers } from './spec-agent-chat'
 import { registerSpecTestExecutionHandlers } from './spec-test-execution'
+import { registerSetupImportHandlers } from './setup-import'
 import { registerSteeringHandlers } from './steering'
 import { registerClaudeCodeSyncHandlers } from './claude-code-sync'
 import { registerCustomAgentsHandlers } from './custom-agents'
@@ -108,6 +109,7 @@ export function registerCoreRpcHandlers(
   registerRepositorySurveyHandlers(server, deps)
   registerSpecAgentChatHandlers(server, deps)
   registerSpecTestExecutionHandlers(server, deps)
+  registerSetupImportHandlers(server, deps)
   registerSteeringHandlers(server, deps)
   registerClaudeCodeSyncHandlers(server, deps)
   registerCustomAgentsHandlers(server, deps)

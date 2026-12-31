@@ -161,7 +161,7 @@ Owners and Admins can add up to 20 chats and addresses that hear of it too, each
 
 ### Report
 
-**Report for a head** says for each month of the last three to 24 how many mistakes were found, how many of them critical, how many were repaired, how many came back, how long it took, and what the looks cost, for all or for one unit or project. **Save as a file** gives the same as a table.
+**Report for a head** says for each month of the last three to 24 how many mistakes were found, how many of them critical, how many were repaired, how many came back, how long it took, and what the looks cost, for all or for one unit or project. **Save as a file** gives the same as a table. A mistake that came back and is repaired again counts as repaired once more, so there can be more repaired than found.
 
 **Runs saved** is a guess out of counted runs and says so: the share of runs that went wrong before the repair, of all runs since then, without those that went wrong all the same. The amount beside it is what so many runs cost.
 
@@ -314,6 +314,6 @@ What these models get wrong: a small part of the ways that they write is left ou
 | 12, 13 | The release is taken back, and the next one has the repair again | The finding opens again while the old release works |
 | 14 | A green form | The same findings open again, with their history |
 
-At two moments it compares every number that two pages show (`shownTwice`), more than fifty of them, and opens the steps of the story in a browser (`two-weeks-pages.ts`): the Console as operator, Studio as builder and as head of a unit, on a computer and on a phone in the dark. Each page shows what happened, has no serious accessibility finding and is not wider than its window. `TWO_WEEKS_PICTURES=<folder>` keeps a picture of each. In the end it looks for the names, addresses and numbers of every customer on the line to Studio, in each table of Studio's database, in the emails and in the log. `two-weeks-killed.integration.ts` is the same company on bad days: its program is killed about 70 times, its database is away for 30 seconds, and somebody presses Stop.
+At two moments it compares every number that two pages show (`shownTwice`), more than fifty of them, and opens the steps of the story in a browser (`two-weeks-pages.ts`): the Console as operator, Studio as builder and as head of a unit, on a computer and on a phone in the dark. Each page shows what happened, has no serious accessibility finding and is not wider than its window. `TWO_WEEKS_PICTURES=<folder>` keeps a picture of each, and beside it a text with what a screen reader finds there; the job of the night has both as the file `two-weeks-pictures`. In the end it looks for the names, addresses and numbers of every customer on the line to Studio, in each table of Studio's database, in the emails and in the log. `two-weeks-killed.integration.ts` is the same company on bad days: its program is killed about 70 times, its database is away for 30 seconds, and somebody presses Stop.
 
 Both need about half an hour, so they run in [`agent-two-weeks.yml`](../ci.md) each night. By hand: `TWO_WEEKS=1 bun run test:platform studio/runtimes/__tests__/two-weeks`.

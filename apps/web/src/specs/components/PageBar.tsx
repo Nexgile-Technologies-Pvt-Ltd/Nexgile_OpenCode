@@ -13,7 +13,7 @@
  * first entry that is left. Shift+F10 on the name of the page (`data-names-page`), which is where a keyboard stands after a
  * page has opened, opens the menu too.
  */
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactNode, type Ref, type RefObject } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
@@ -153,6 +153,25 @@ const watchPhone = (tell: () => void) => {
 }
 export const useIsPhone = () => useSyncExternalStore(watchPhone, () => window.matchMedia(PHONE).matches, () => false)
 
+/**
+ * For a menu that is a sheet from below in a narrow window. It opens when the mouse is pressed and then lies over its button, so letting go
+ * would choose the entry that came under the mouse. Only a press that began in the sheet chooses there.
+ */
+export function useSheetPress() {
+  const isPhone = useIsPhone()
+  const isOwn = useRef(false)
+  return {
+    trigger: { onPointerDown: () => void (isOwn.current = false) },
+    content: {
+      onPointerDownCapture: () => void (isOwn.current = true),
+      onPointerUpCapture: (event: ReactPointerEvent) => {
+        if (isPhone && !isOwn.current) event.stopPropagation()
+        isOwn.current = false
+      },
+    },
+  }
+}
+
 const isThere = <T,>(value: T | false | '' | null | undefined): value is T => Boolean(value)
 
 export function PageBar({ title, back, walk, isHeading = back === undefined, headingRef, state, fact, chip, marks = [], people = [], peopleLabel, actions = [], menu = [], menuOpen }: PageBarProps) {
@@ -179,11 +198,20 @@ export function PageBar({ title, back, walk, isHeading = back === undefined, hea
   const more = people.length - faces.length
   // Everything that has a width: what stands in the bar changed, so it is measured again before the page is painted
   const drawn = JSON.stringify([title, back !== undefined, walk !== undefined, word?.words.question, state?.label, !!state?.icon, fact, chip?.label, marks.map(m => [m.id, m.label, m.short, !!m.icon]), faces.map(p => p.name), more, buttons.map(b => [b.id, b.label, !!b.icon, !!b.primary])])
-  useBeforePaint(measure, [measure, drawn])
+  const sizes = useRef<ResizeObserver | null>(null)
+  useBeforePaint(() => {
+    measure()
+    // What stands beside the bar can take its room in the same step, after this: a side sheet that is drawn anew gives the room free and takes it
+    // again, so the bar is as wide as it was and nobody is told. Watched anew, it is measured once more when all of it stands, before it is painted
+    if (!bar.current || !sizes.current) return
+    sizes.current.unobserve(bar.current)
+    sizes.current.observe(bar.current)
+  }, [measure, drawn])
   useEffect(() => {
     if (!bar.current || typeof ResizeObserver === 'undefined') return
     // At once: drawn a moment later, the parts would lie over each other until then
     const observer = new ResizeObserver(() => flushSync(measure))
+    sizes.current = observer
     observer.observe(bar.current)
     // "10 of 12" is wider than "9 of 12"
     const steps = bar.current.querySelector('[data-bar-walk] > *')
@@ -193,6 +221,7 @@ export function PageBar({ title, back, walk, isHeading = back === undefined, hea
     void document.fonts?.ready.then(() => !isGone && measure())
     return () => {
       isGone = true
+      sizes.current = null
       observer.disconnect()
     }
   }, [measure, walk !== undefined])
@@ -349,6 +378,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
   const groups = groupsOf(menu)
   const hasSearch = first.length + groups.reduce((sum, group) => sum + group.entries.length, 0) > PAGE_BAR_SEARCH_FROM
   const isPhone = useIsPhone()
+  const press = useSheetPress()
   // A menu holds nothing but its entries: with a field over them it is a box with a menu in it. So it is on a phone, where it lies over the
   // page as a sheet and nothing behind it can be reached
   const isBox = hasSearch || isPhone
@@ -364,7 +394,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
       if (next) openedFrom.current = null
       setOpen(next)
     }}>
-      <Menu.Trigger ref={button} aria-haspopup={isBox ? 'dialog' : 'menu'} className={className} aria-label={words} title={words} {...data}>
+      <Menu.Trigger ref={button} aria-haspopup={isBox ? 'dialog' : 'menu'} className={className} aria-label={words} title={words} {...data} {...press.trigger}>
         {goesOn ? <RingAround><Ellipsis className="size-4" /></RingAround> : <Ellipsis aria-hidden="true" />}
       </Menu.Trigger>
       <Menu.Portal>
@@ -376,6 +406,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
           loop
           className="page-bar-menu"
           data-page-bar-entries=""
+          {...press.content}
           // While the page loads its name takes the focus as it arrives (`usePageHeadingFocus`). The person is in this menu by then.
           onFocusOutside={event => {
             const to = event.detail.originalEvent.target

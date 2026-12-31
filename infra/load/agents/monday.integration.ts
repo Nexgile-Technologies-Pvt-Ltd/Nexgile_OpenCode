@@ -27,7 +27,7 @@ afterAll(() => boxes?.stop())
 it.skipIf(!(await hasDocker()))('nothing is lost or done twice while everything around the Runtime breaks, and each time all is normal again by itself', async () => {
   const result = await runMonday(
     {
-      people: 20, pageEveryMs: 3_000, talks: 3, talkPauseMs: 3_000, ordersPerSecond: 5, files: 1, fileBytes: 20 * 2 ** 20, searchers: 1, sums: 1, reports: 1, judged: 5, waiting: 60, longTalk: 40, refusalsPerSecond: 20, letters: 1, libraries,
+      people: 20, pageEveryMs: 3_000, talks: 3, talkPauseMs: 3_000, ordersPerSecond: 5, files: 1, fileBytes: 100 * 2 ** 20, searchers: 1, sums: 1, reports: 1, judged: 5, waiting: 60, longTalk: 40, refusalsPerSecond: 20, letters: 1, libraries,
       ms: 110_000, quietMs: 8_000, breaks: EACH_ONCE, awayMs: 8_000, backMs: 15_000,
     },
     { programs: 2, parts: 20_000, diskMb: 2_048, modelWithin: 8, boxes: { address: /http:[^']+/.exec(boxes.settings)![0], key: boxes.env.BOXES_KEY! }, log: (line) => console.log(line) },

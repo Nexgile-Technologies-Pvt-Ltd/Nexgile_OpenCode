@@ -18,6 +18,7 @@ import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type 
 import { writeProjectFeed } from '../../../audit/project-feed.ts'
 import type { SpecsCollabConfig } from '../../../config.ts'
 import { changeFlag } from '../../../flags/store.ts'
+import { tellPeopleOfTheDomains } from '../../../modules/sso/providers-store.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
 import { recordSpecsEvent, tellKnowledgeChanged } from '../../activity.ts'
 import { createContract, deleteContract } from '../../contracts/store.ts'
@@ -1195,6 +1196,30 @@ const activityAfter = async (after: string) =>
   (await w.t.admin`select id::text as id, document_id::text as "documentId" from spec_activity a where project_id = ${projectId} and id > ${after}::bigint order by a.id`) as Array<{ id: string; documentId: string | null }>
 
 const newestActivity = async () => ((await w.t.admin`select coalesce(max(id), 0)::text as id from spec_activity where project_id = ${projectId}`) as Array<{ id: string }>)[0]!.id
+
+test('a socket that is open when the organisation turns its own sign-in on ends for whoever signed in elsewhere, and for nobody else (LST-3)', async () => {
+  const doc = docs[0]!
+  const [domain, provider] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const [theirs, others] = [raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id)), raw(socketUrl(await ticketFor(P.commenter, doc.id), doc.id))]
+  await until(() => theirs.syncFrames > 0 && others.syncFrames > 0, 'both synced')
+  const own = `lst3-${provider.slice(-8)}.test`
+  const email = P.editor.email
+  try {
+    await w.t.admin`update users set primary_email = ${`editor@${own}`} where id = ${P.editor.userId}`
+    await w.t.admin`insert into org_domains (id, org_id, domain, token_hash, token_enc, state, verified_at) values (${domain}, ${A}, ${own}, ${Buffer.alloc(32)}, ${Buffer.alloc(32)}, 'verified', now())`
+    await w.t.admin`
+      insert into org_identity_providers (id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, tested_at, enforced)
+      values (${provider}, ${A}, 'oidc', 'The sign-in of the company', 'active', 'https://idp.shop.example', 'nexgile', ${Buffer.alloc(32)}, now(), true)`
+    await w.t.db.withOrg(A, (tx) => tellPeopleOfTheDomains(tx))
+    expect(await theirs.closed).toEqual({ code: 4403, reason: 'sso_required' })
+    expect(await Promise.race([others.closed, tick(300).then(() => 'open')])).toBe('open')
+  } finally {
+    others.ws.close()
+    await w.t.admin`delete from org_identity_providers where id = ${provider}`
+    await w.t.admin`delete from org_domains where id = ${domain}`
+    await w.t.admin`update users set primary_email = ${email} where id = ${P.editor.userId}`
+  }
+})
 
 describe('the addresses from which an organisation is reached (CTL-4)', () => {
   test('a ticket counts at one of them alone, and an open socket ends when its own is not in the list any more', async () => {
