@@ -371,7 +371,7 @@ const readCloudFile: AppFunction = async ({ input, ask, keep }) => {
   const link = sent.headerOf('location')
   if (link === null) throw new TypeError('no address of the file')
   const got = await ask({ method: 'GET', at: link.startsWith(STORE) ? 'store' : 'api', path: '/' }, {}, { asFile: MOST_BYTES, link })
-  return { file, name: title, content: keep({ name: title, type: mediaType ?? got.file!.type, bytes: got.file!.bytes }) }
+  return { file, name: title, content: keep({ name: inAnswer(title, 'the name of the file'), type: mediaType ?? got.file!.type, bytes: got.file!.bytes }) }
 }
 const readOwnFile: AppFunction = async ({ input, ask, keep }) => {
   const file = fileIn(input)
@@ -380,7 +380,7 @@ const readOwnFile: AppFunction = async ({ input, ask, keep }) => {
   small(bytes)
   if (!isText(one._links?.download) || !isText(one._links.base)) throw new TypeError('no address of the file')
   const got = await ask({ method: 'GET', path: '/' }, {}, { asFile: MOST_BYTES, link: `${one._links.base}${one._links.download}` })
-  return { file, name: one.title, content: keep({ name: one.title, type: type ?? got.file!.type, bytes: got.file!.bytes }) }
+  return { file, name: one.title, content: keep({ name: inAnswer(one.title, 'the name of the file'), type: type ?? got.file!.type, bytes: got.file!.bytes }) }
 }
 
 const findSpaces = (way: Way): AppFunction => async ({ input: { words, alsoPersonal }, limit, ask }) => {
@@ -492,7 +492,7 @@ const pageToRestore = (way: Way): Prepare => async ({ input, run, ask }) => {
   const page = await way.page({ ask }, pageIn(input), true)
   if (page.state !== 'trashed') throw new BadInput('The page does not lie in the trash.')
   const { id, title, last } = page
-  if (way === OWN) return { page: { id, type: 'page', title, status: 'current', version: { number: last.number + 1, message: markOf(run) } } }
+  if (way === OWN) return { page: { id, type: 'page', title, status: 'current', version: { number: inAnswer(last.number, 'the version of the page') + 1, message: markOf(run) } } }
   return { page: nextVersion(way, page, page.text ?? way.texts.written(''), { message: markOf(run), above: null }) }
 }
 const isThere = (way: Way): AppFunction => async ({ input, ask }) => ({ found: (await way.page({ ask }, pageIn(input), true)).state === 'current' ? [{}] : [] })

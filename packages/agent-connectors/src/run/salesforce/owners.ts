@@ -9,7 +9,7 @@
  */
 import { BadInput, NotAllowed, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText, stillComing, textOrNull } from '../common.ts'
+import { inAnswer, isText, stillComing, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import type { Show, ShownBefore } from '../shown.ts'
 import { kindOfId, NAMES } from './kinds.ts'
@@ -36,7 +36,8 @@ async function ownedIn(parts: Parts, ids: readonly string[], what: string): Prom
     const [name] = columns.filter((one) => NAMES.includes(one))
     for (const row of await rowsOf(parts, `SELECT ${[...new Set(['Id', ...(name === undefined ? [] : [name]), ...columns.filter((one) => !NAMES.includes(one))])].join(', ')}, Owner.Name FROM ${kind} WHERE ${among('Id', some)}`)) {
       const owner = row.Owner as JsonObject | null
-      found.set(short(String(row.Id)), { id: textOrNull(row.Id), kind, name: name !== undefined && isText(row[name]) ? row[name] : String(row.Id), owner: textOrNull(row.OwnerId), ownerName: isText(owner?.Name) ? owner.Name : null, isConverted: row.IsConverted === true, changedAt: String(row.LastModifiedDate ?? '') })
+      const id = String(inAnswer(row.Id, 'the number of a record'))
+      found.set(short(id), { id, kind, name: name !== undefined && isText(row[name]) ? row[name] : id, owner: String(inAnswer(row.OwnerId, 'the number of the one who has a record')), ownerName: isText(owner?.Name) ? owner.Name : null, isConverted: row.IsConverted === true, changedAt: String(row.LastModifiedDate ?? '') })
     }
   }
   return found
@@ -48,10 +49,10 @@ async function takersIn(parts: Parts, ids: readonly string[]): Promise<Map<strin
   const odd = ids.find((id) => !id.startsWith('005') && !id.startsWith('00G'))
   if (odd !== undefined) throw new BadInput(`"${odd}" in "owner" is neither a person nor a queue. "find-colleagues" and "list-queues" have their numbers.`)
   if (some('005').length > 0) for (const { Id, Name, IsActive } of await rowsOf(parts, `SELECT Id, Name, IsActive FROM User WHERE ${among('Id', some('005'))}`)) {
-    if (IsActive === false) throw new BadInput(`"${String(Name)}" cannot sign in to Salesforce any more, so nothing can be handed over to them.`)
-    names.set(short(String(Id)), String(Name))
+    if (IsActive === false) throw new BadInput(`"${String(Name ?? Id)}" cannot sign in to Salesforce any more, so nothing can be handed over to them.`)
+    names.set(short(String(Id)), textOrNull(Name) ?? String(Id))
   }
-  if (some('00G').length > 0) for (const { Id, Name } of await rowsOf(parts, `SELECT Id, Name FROM Group WHERE Type = 'Queue' AND ${among('Id', some('00G'))}`)) names.set(short(String(Id)), String(Name))
+  if (some('00G').length > 0) for (const { Id, Name } of await rowsOf(parts, `SELECT Id, Name FROM Group WHERE Type = 'Queue' AND ${among('Id', some('00G'))}`)) names.set(short(String(Id)), textOrNull(Name) ?? String(Id))
   const missing = ids.find((id) => !names.has(short(id)))
   if (missing !== undefined) throw new BadInput(`Salesforce has nobody with the number ${missing}, or the account of the connection may not see them.`)
   return names

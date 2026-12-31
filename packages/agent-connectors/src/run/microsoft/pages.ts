@@ -12,7 +12,7 @@
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, got, sent } from '../asking.ts'
-import { isText } from '../common.ts'
+import { isText, withId } from '../common.ts'
 import { textOfPage } from '../texts/page.ts'
 import { wholeOf } from '../files.ts'
 import type { AppFile, AppFunction, FunctionParts } from '../index.ts'
@@ -63,7 +63,7 @@ async function pageIn(parts: Asks & Pick<FunctionParts, 'input'>, { hasContent =
   const text = String(input.page).trim()
   const site = await siteAt(parts, input.site)
   const query = { $select: FACTS, ...(hasContent && { $expand: 'canvasLayout' }) }
-  if (ID.test(text)) return { site, page: (await got(parts, PAGE, { values: { site: site.id, page: text }, query })) as unknown as Page }
+  if (ID.test(text)) return { site, page: withId((await got(parts, PAGE, { values: { site: site.id, page: text }, query })) as unknown as Page, 'the number of the page') }
   const address = URL.canParse(text) ? decoded(new URL(text).pathname) : text.replace(/^\/+/, '')
   const name = address.split('/').at(-1)!
   if (!/\.aspx$/i.test(name)) throw new BadInput('This is neither the address of a page, such as https://acme.sharepoint.com/sites/finance/SitePages/Limits.aspx, nor its number from "list-pages".')
@@ -72,7 +72,8 @@ async function pageIn(parts: Asks & Pick<FunctionParts, 'input'>, { hasContent =
   const ends = address.toLowerCase()
   const found = all.find(({ webUrl }) => decoded(webUrl ?? '').toLowerCase().endsWith(ends)) ?? (address.includes('/') ? undefined : all.find((one) => languageOf(one) === null))
   if (!found) throw new BadInput(`This site has no page "${name.slice(0, 200)}".`)
-  return { site, page: hasContent ? ((await got(parts, PAGE, { values: { site: site.id, page: found.id }, query })) as unknown as Page) : found }
+  withId(found, 'the number of the page')
+  return { site, page: hasContent ? withId((await got(parts, PAGE, { values: { site: site.id, page: found.id }, query })) as unknown as Page, 'the number of the page') : found }
 }
 /** The pages with this name: the page itself, and its versions in other languages. */
 const namesakes = async (parts: Asks, site: string, name: string): Promise<Page[]> =>

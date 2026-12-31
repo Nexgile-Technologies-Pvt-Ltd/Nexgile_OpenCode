@@ -10,7 +10,7 @@
 import type { Json, JsonObject } from '../json.ts'
 import type { AppRequest, RunName } from '../schema/index.ts'
 import {  } from './common.ts'
-import type { KindName, RecordKind } from './fields.ts'
+import { type KindName, type RecordKind, wholeKind } from './fields.ts'
 import * as algolia from './algolia.ts'
 import * as apollo from './apollo.ts'
 import * as arxiv from './arxiv.ts'
@@ -239,4 +239,5 @@ export const SHOWS: AppShows = { algolia: algolia.SHOW, apollo: apollo.SHOW, asa
 export type ChoiceReaders = Readonly<Record<string, Readonly<Record<string, ChoiceReader>>>>
 
 export const CHOICE_READERS: ChoiceReaders = { algolia: algolia.CHOICES, apollo: apollo.CHOICES, arxiv: arxiv.CHOICES, asana: asana.CHOICES, clickup: clickup.CHOICES, confluence: confluence.CHOICES, 'confluence-data-center': confluence.OWN_CHOICES, contentful: contentful.CHOICES, docusign: docusign.CHOICES, github: github.CHOICES, hubspot: hubspot.CHOICES, instantly: instantly.CHOICES, jira: jira.CHOICES, 'jira-data-center': jira.OWN_CHOICES, linear: linear.CHOICES, n8n: n8n.CHOICES, notion: notion.CHOICES, shopify: shopify.CHOICES, successfactors: successfactors.CHOICES, trello: trello.CHOICES, workday: workday.CHOICES }
-export const FIELD_READERS: FieldReaders = { asana: asana.FIELDS, clickup: clickup.FIELDS, dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, github: github.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, jira: jira.FIELDS, 'jira-data-center': jira.OWN_FIELDS, 'microsoft-365': microsoft.FIELDS, notion: notion.FIELDS, salesforce: salesforce.FIELDS, trello: trello.FIELDS, workday: workday.FIELDS, zendesk: zendesk.FIELDS }
+const READERS: FieldReaders = { asana: asana.FIELDS, clickup: clickup.FIELDS, dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, github: github.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, jira: jira.FIELDS, 'jira-data-center': jira.OWN_FIELDS, 'microsoft-365': microsoft.FIELDS, notion: notion.FIELDS, salesforce: salesforce.FIELDS, trello: trello.FIELDS, workday: workday.FIELDS, zendesk: zendesk.FIELDS }
+export const FIELD_READERS: FieldReaders = Object.fromEntries(Object.entries(READERS).map(([system, reader]) => [system, { ...reader, of: async (kind, parts) => wholeKind(kind, await reader.of(kind, parts)) }]))

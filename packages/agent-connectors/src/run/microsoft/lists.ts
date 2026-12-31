@@ -15,7 +15,7 @@ import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
 import { type Asks, got, instant, refusalIn, sent, timeIn } from '../asking.ts'
-import { isSameText, isText } from '../common.ts'
+import { filled, isSameText, isText, withId } from '../common.ts'
 import { noKind, type RecordField, type RecordKind, writtenFields } from '../fields.ts'
 import type { AppFunction, FieldReader, FunctionParts } from '../index.ts'
 import { listed, quoted, timeOf } from './common.ts'
@@ -47,7 +47,7 @@ export const isLibrary = ({ list }: List): boolean => list?.template === 'docume
 const findLists: AppFunction = async (parts) => {
   const site = await siteAt(parts, parts.input.site)
   const { all: lists } = await listed<List>(parts, '/sites/{site}/lists', parts.limit + 1, { values: { site: site.id }, query: { $select: 'id,displayName,description,webUrl,list' }, page: null, isSome: true }, (page) => page.filter((one) => !isLibrary(one) && one.list?.hidden !== true))
-  return { lists: lists.map(({ id, displayName, description, webUrl }) => ({ list: `${site.id}/${id}`, name: displayName ?? '', about: isText(description) ? description : null, site: site.displayName ?? '', link: webUrl ?? null })) }
+  return { lists: lists.map(({ id, displayName, description, webUrl }) => ({ list: filled`${site.id}/${id}`, name: displayName ?? '', about: isText(description) ? description : null, site: site.displayName ?? '', link: webUrl ?? null })) }
 }
 
 // ── Its columns ───────────────────────────────────────────────────────────────────────
@@ -86,6 +86,8 @@ const LINES = 63_999
 
 export function fieldsOf(column: Column): RecordField[] {
   const { name, displayName, description, readOnly, required, defaultValue, text, number, currency, boolean, dateTime, choice, lookup, personOrGroup, calculated } = column
+  // nobody could ask for a column without a name
+  if (!isText(name)) return []
   const title = isText(displayName) ? displayName : name
   const named = (raw: string): Pick<RecordField, 'name' | 'key'> => { const mine = fieldNameOf(raw); return { name: mine, ...(mine !== raw && { key: raw }) } }
   const beside = {
@@ -124,7 +126,7 @@ async function listAt(parts: Asks, kind: string): Promise<{ list: List; at: stri
   // a list can be called something else by now than it was when its address was made
   const list = (await all<List>(parts, '/sites/{site}/lists', { site: id }, { $select: WHAT })).find(({ webUrl }) => plain(webUrl ?? '') === plain(address))
   if (list === undefined) throw noKind('SharePoint', kind)
-  return { list, at: `${id}/${list.id}` }
+  return { list, at: `${id}/${withId(list, 'the number of the list').id}` }
 }
 const WHAT = 'id,displayName,webUrl,list'
 /** A list by its address or its number: for whoever needs the list itself and not its columns. */

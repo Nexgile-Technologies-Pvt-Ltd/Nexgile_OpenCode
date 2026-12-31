@@ -10,7 +10,7 @@ import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
 import { type Asks, got, sent, textsIn } from '../asking.ts'
-import { isText, textOrNull } from '../common.ts'
+import { inAnswer, isText, textOrNull } from '../common.ts'
 import { wholeOf } from '../files.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
@@ -229,7 +229,7 @@ const deleteColumn: AppFunction = async (parts) => {
 // ── The list itself ───────────────────────────────────────────────────────────────────
 
 const shownList = async (parts: Asks, site: string, siteName: string, { id, displayName = '', description, webUrl }: List): Promise<JsonObject> =>
-  ({ list: `${site}/${id}`, name: displayName, about: isText(description) ? description : null, site: siteName, link: webUrl ?? null, columns: (await columnsOf(parts, { site, list: id })).filter(isTheirs).map(shownColumn) })
+  ({ list: `${site}/${inAnswer(id, 'the number of the list')}`, name: displayName, about: isText(description) ? description : null, site: siteName, link: webUrl ?? null, columns: (await columnsOf(parts, { site, list: id })).filter(isTheirs).map(shownColumn) })
 const listCalled = async (parts: Asks, site: string, name: string): Promise<List | undefined> =>
   (await all<List>(parts, '/sites/{site}/lists', { site }, { $select: NAMED })).find(({ displayName }) => (displayName ?? '').toLowerCase() === name.toLowerCase())
 

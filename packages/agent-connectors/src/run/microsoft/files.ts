@@ -11,7 +11,7 @@ import { BadInput, ChangedThere, NotAllowed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFile, AppFunction, AskedAnswer, AskHow, FunctionParts } from '../index.ts'
 import { type Asks, got, isAddress, refusalIn, sent, timeIn } from '../asking.ts'
-import { isText, squeezed } from '../common.ts'
+import { filled, inAnswer, isText, squeezed } from '../common.ts'
 import { base64Of, wholeOf } from '../files.ts'
 import { listed, sentInParts, timeOf } from './common.ts'
 import { siteAt } from './sites.ts'
@@ -122,7 +122,7 @@ export function shown(item: DriveItem, input: JsonObject, folder = pathIn(item.p
   const isFolder = item.folder !== undefined
   return {
     file: item.id, name: item.root === undefined ? item.name : '', kind: kindOf(item), type: item.file?.mimeType ?? null, size: isFolder || item.size === undefined ? null : item.size,
-    path: item.root !== undefined ? '' : folder === null ? null : folder === '' ? item.name : `${folder}/${item.name}`, folder: item.parentReference?.id ?? null, library: isLibrary(input) ? String(input.library).trim() : null,
+    path: item.root !== undefined ? '' : folder === null ? null : folder === '' ? item.name : filled`${folder}/${item.name}`, folder: item.parentReference?.id ?? null, library: isLibrary(input) ? String(input.library).trim() : null,
     changedAt: item.lastModifiedDateTime === undefined ? null : timeOf(item.lastModifiedDateTime), changedBy: nameOfWho(item.lastModifiedBy), link: item.webUrl ?? null,
   }
 }
@@ -221,7 +221,7 @@ async function bytesOf(parts: Asks, item: DriveItem): Promise<Uint8Array> {
 }
 const readFile: AppFunction = async (parts) => {
   const { item, bytes } = await fetched(parts, parts.input, parts.input.file)
-  return { ...shown(item, parts.input), version: item.eTag ?? null, content: parts.keep({ name: item.name, type: item.file?.mimeType ?? null, bytes }) }
+  return { ...shown(item, parts.input), version: item.eTag ?? null, content: parts.keep({ name: inAnswer(item.name, 'the name of the file'), type: item.file?.mimeType ?? null, bytes }) }
 }
 /** https://learn.microsoft.com/en-us/graph/api/shares-get#encoding-sharing-urls */
 const sharedAt = (address: string): string => `u!${base64Of(new TextEncoder().encode(address)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}`
@@ -240,7 +240,7 @@ const readFileAnywhere: AppFunction = async (parts) => {
   const item = value as unknown as DriveItem
   if (!isText(item?.id)) throw new TypeError('This is no file.')
   const drive = item.parentReference?.driveId
-  return { ...shown(item, isText(drive) ? { library: drive } : {}), version: item.eTag ?? null, content: parts.keep({ name: item.name, type: item.file?.mimeType ?? null, bytes: await bytesOf(parts, item) }) }
+  return { ...shown(item, isText(drive) ? { library: drive } : {}), version: item.eTag ?? null, content: parts.keep({ name: inAnswer(item.name, 'the name of the file'), type: item.file?.mimeType ?? null, bytes: await bytesOf(parts, item) }) }
 }
 
 // ── Making ────────────────────────────────────────────────────────────────────────────
@@ -258,7 +258,7 @@ export function nameIn(name: Json | undefined, usual = ''): string {
 /** Behind the folder: `/items/{item}:/{name}`. */
 export const inside = (input: JsonObject, folder: string, name: string): Place => {
   const { path, values } = byNumber(input, folder)
-  return { path: `${path}:/{name}`, values: { ...values, name }, isPath: true }
+  return { path: `${path}:/{name}`, values: { ...values, name: inAnswer(name, 'the name of the file') }, isPath: true }
 }
 /** `Report.docx` is `Report 1.docx` then. */
 function another(name: string, count: number): string {
@@ -494,7 +494,7 @@ const unshareFile: AppFunction = async (parts) => {
     }
     if (!found) throw new BadInput('This person has no right of their own on this file. They may see it through a folder, a group, a link or the site.')
     if (roleOf(found) === 'owner') throw new BadInput('This is the right of an owner. Only a person takes it away.')
-    permission = found.id
+    permission = inAnswer(found.id, 'the number of this right')
     await writeDown({ permission })
   }
   const place = byNumber(input, item.id)

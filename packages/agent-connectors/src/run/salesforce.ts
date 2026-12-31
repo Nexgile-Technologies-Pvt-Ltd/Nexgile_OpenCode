@@ -15,7 +15,7 @@ import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { asText } from '../calls/html.ts'
-import { attemptAt, CLOCKS_MS, isText, isTooEarly, squeezed } from './common.ts'
+import { attemptAt, CLOCKS_MS, inAnswer, isText, isTooEarly, squeezed } from './common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
 import { base64Of, wholeOf } from './files.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
@@ -141,7 +141,7 @@ const readFile: AppFunction = async (parts) => {
     await parts.ask({ method: 'GET', path: `/sobjects/${isVersion ? 'ContentVersion' : 'ContentDocument'}/{id}`, query: { fields: 'Id' } }, { id })
     throw new TypeError('a file that is there and cannot be found')
   }
-  const { file } = await parts.ask({ method: 'GET', path: '/sobjects/ContentVersion/{version}/VersionData' }, { version: found.Id! }, { asFile: MOST_FILE_BYTES })
+  const { file } = await parts.ask({ method: 'GET', path: '/sobjects/ContentVersion/{version}/VersionData' }, { version: inAnswer(found.Id, 'the number of the file') }, { asFile: MOST_FILE_BYTES })
   if (!file) throw new TypeError('no file')
   // it calls every file a row of bytes
   const name = nameOfFile(found)

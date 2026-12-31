@@ -21,6 +21,11 @@ export function inAnswer<T>(value: T, what: string): NonNullable<T> {
   if (isNothing(value)) throw new NotInAnswer(what)
   return value as NonNullable<T>
 }
+/** The same for a thing of an answer that has to have its number, because it is asked or changed with it next. */
+export function withId<One extends { id?: unknown }>(one: One, what: string): One {
+  inAnswer(one.id, what)
+  return one
+}
 /** For "is it this one?": a record without a number is never the one that is meant, also when nothing is meant. */
 export const NO_NUMBER = Symbol('no number')
 

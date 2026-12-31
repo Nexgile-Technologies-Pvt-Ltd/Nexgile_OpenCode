@@ -9,7 +9,7 @@ import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, each, got, instant, sent, timeIn } from '../asking.ts'
 import { asPage, askedTimes, freeTimes, mustKeepDay, mustKnow } from '../calendars.ts'
 import { DAY, dateOf, dayAt, dayOf, MINUTE, minuteAt, momentAt, weekday, written } from '../clock.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { textOfPage } from '../texts/page.ts'
 import { boxOf, listed } from './common.ts'
@@ -262,7 +262,7 @@ const changeEvent: AppFunction = async (parts) => {
     if (Object.keys(body).length === 0) return shown(before)
     mustBeAsRead(parts, before)
     const version = before['@odata.etag']
-    const { status, value } = await sent(parts, 'PATCH', `${box.path}/events/{event}`, { values: { ...box.values, event: before.id }, query: { $select: SHOWN }, body, how: { ...(version !== undefined && { ifVersion: version }), ...(tries < 3 && { takes: [412] }) } })
+    const { status, value } = await sent(parts, 'PATCH', `${box.path}/events/{event}`, { values: { ...box.values, event: inAnswer(before.id, 'the number of the event') }, query: { $select: SHOWN }, body, how: { ...(version !== undefined && { ifVersion: version }), ...(tries < 3 && { takes: [412] }) } })
     if (status === 412) continue
     if (body.attendees !== undefined && rooms !== null && rooms.length > 0) parts.note(ROOM_SAYS)
     return shown(value as unknown as Event)

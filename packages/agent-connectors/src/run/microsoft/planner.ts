@@ -10,7 +10,7 @@
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, got, sent, textsIn } from '../asking.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText, withId } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { listed, timeOf } from './common.ts'
 import { dayIn, middayOf } from './days.ts'
@@ -97,12 +97,12 @@ const findTasks: AppFunction = async (parts) => {
     (!isText(input.dueUntil) || (dayOf(task.dueDateTime) ?? '9999') <= input.dueUntil)
   const { all } = await listed<Task>(parts, plan === null ? '/me/planner/tasks' : '/planner/plans/{plan}/tasks', limit + 1, { values: { plan }, page: null, isSome: true }, (page) => page.filter(isMeant))
   const buckets: Bucket[] = []
-  for (const one of new Set(all.map(({ planId }) => planId))) buckets.push(...(await bucketsOf(parts, one)))
+  for (const one of new Set(all.map(({ planId }) => planId))) buckets.push(...(await bucketsOf(parts, inAnswer(one, 'the plan of a task'))))
   const names = await namesOf(parts, all.flatMap(peopleOn))
   return { tasks: all.map((task) => shown(task, { names, buckets })) }
 }
 
-const taskWith = async (parts: Asks, task: string): Promise<Task> => (await got(parts, '/planner/tasks/{task}', { values: { task } })) as unknown as Task
+const taskWith = async (parts: Asks, task: string): Promise<Task> => withId((await got(parts, '/planner/tasks/{task}', { values: { task } })) as unknown as Task, 'the number of the task')
 const detailsWith = async (parts: Asks, task: string): Promise<Details> => (await got(parts, '/planner/tasks/{task}/details', { values: { task } })) as unknown as Details
 const versionIn = (one: { [VERSION]?: string }): string => {
   if (!isText(one[VERSION])) throw new TypeError('Planner does not say which version this is.')
@@ -114,7 +114,7 @@ const versionOf = (task: Task, details: Details): string => `${versionIn(task)} 
 const readTask: AppFunction = async (parts) => {
   const task = await taskWith(parts, taskIn(parts.input.task))
   const details = await detailsWith(parts, task.id)
-  const buckets = await bucketsOf(parts, task.planId)
+  const buckets = await bucketsOf(parts, inAnswer(task.planId, 'the plan of the task'))
   const names = await namesOf(parts, peopleOn(task))
   const points = Object.entries(details.checklist ?? {}).toSorted(([, a], [, b]) => byOrder(a, b))
   return { ...shown(task, { names, buckets }), text: details.description ?? '', points: points.map(([point, { title, isChecked }]) => ({ point, title: title ?? '', isDone: isChecked === true })), version: versionOf(task, details) }
@@ -125,9 +125,9 @@ const readTask: AppFunction = async (parts) => {
 function bucketIn(buckets: readonly Bucket[], value: Json | undefined): string | null {
   if (!isText(value)) return null
   const wanted = value.trim()
-  const found = buckets.filter(({ id, name }) => id === wanted || name.trim().toLowerCase() === wanted.toLowerCase())
-  if (found.length === 1) return found[0]!.id
-  throw new BadInput(found.length > 1 ? `The plan has more than one bucket "${wanted}". Give its number: ${found.map(({ id }) => id).join(', ')}.` : `The plan has no bucket "${wanted}". There is ${buckets.slice(0, 20).map(({ name }) => `"${name}"`).join(', ') || 'none'}.`)
+  const found = buckets.filter(({ id, name }) => id === wanted || name?.trim().toLowerCase() === wanted.toLowerCase())
+  if (found.length === 1) return inAnswer(found[0]!.id, 'the number of the bucket')
+  throw new BadInput(found.length > 1 ? `The plan has more than one bucket "${wanted}". Give its number: ${found.map(({ id }) => id).join(', ')}.` : `The plan has no bucket "${wanted}". There is ${buckets.flatMap(({ name }) => (isText(name) ? [`"${name}"`] : [])).slice(0, 20).join(', ') || 'none'}.`)
 }
 const ASSIGNED = { '@odata.type': '#microsoft.graph.plannerAssignment', orderHint: ' !' }
 /** Whoever comes to a task and leaves it. */
@@ -233,7 +233,7 @@ const changeTask: AppFunction = async (parts) => {
 
   const before = await taskWith(parts, id)
   const details = await detailsWith(parts, id)
-  const buckets = await bucketsOf(parts, before.planId)
+  const buckets = await bucketsOf(parts, inAnswer(before.planId, 'the plan of the task'))
   const now = peopleOn(before)
   const [come, leave] = [add.map((one) => one.id).filter((one) => !now.includes(one)), away.map((one) => one.id).filter((one) => now.includes(one))]
   const names = new Map([...(await namesOf(parts, now)), ...add.map((one): [string, string] => [one.id, calledAs(one)])])

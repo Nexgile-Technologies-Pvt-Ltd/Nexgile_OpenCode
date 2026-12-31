@@ -9,7 +9,7 @@
  */
 import { BadInput, NotAllowed, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { CLOCKS_MS, isText, squeezed, stillComing, textOrNull } from '../common.ts'
+import { CLOCKS_MS, inAnswer, isText, squeezed, stillComing, textOrNull } from '../common.ts'
 import { writtenFields } from '../fields.ts'
 import { base64Of, wholeOf } from '../files.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index.ts'
@@ -38,11 +38,11 @@ const listTemplates: AppFunction = async (parts) => {
 interface FileThere { version: string; name: string; bytes: number }
 /** A newer template has files of Salesforce, an older one has attachments of its own. */
 async function filesOf(parts: Pick<PrepareParts, 'ask'>, { id, isLightning }: Template): Promise<FileThere[]> {
-  if (!isLightning) return (await rowsOf(parts, `SELECT Id, Name, BodyLength FROM Attachment WHERE ParentId = ${quoted(id)} ORDER BY Name ASC, Id ASC`)).map(({ Id, Name, BodyLength }) => ({ version: String(Id), name: String(Name), bytes: Number(BodyLength ?? 0) }))
+  if (!isLightning) return (await rowsOf(parts, `SELECT Id, Name, BodyLength FROM Attachment WHERE ParentId = ${quoted(id)} ORDER BY Name ASC, Id ASC`)).map(({ Id, Name, BodyLength }) => ({ version: String(inAnswer(Id, 'the number of a file')), name: String(inAnswer(Name, 'the name of a file')), bytes: Number(BodyLength ?? 0) }))
   const links = await rowsOf(parts, `SELECT ContentDocumentId, ContentDocument.Title, ContentDocument.FileExtension, ContentDocument.ContentSize, ContentDocument.LatestPublishedVersionId FROM ContentDocumentLink WHERE LinkedEntityId = ${quoted(id)}`)
   return links.map(({ ContentDocument: document }) => {
     const { Title, FileExtension, ContentSize, LatestPublishedVersionId } = document as JsonObject
-    return { version: String(LatestPublishedVersionId), name: `${String(Title)}${isText(FileExtension) ? `.${FileExtension}` : ''}`, bytes: Number(ContentSize ?? 0) }
+    return { version: String(inAnswer(LatestPublishedVersionId, 'the number of a file')), name: `${String(inAnswer(Title, 'the name of a file'))}${isText(FileExtension) ? `.${FileExtension}` : ''}`, bytes: Number(ContentSize ?? 0) }
   }).sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))
 }
 const readTemplate: AppFunction = async (parts) => {
@@ -68,7 +68,8 @@ export async function recordNamed(parts: Pick<PrepareParts, 'ask' | 'fields'>, v
     await parts.ask({ method: 'GET', path: '/sobjects/{kind}/{id}', query: { fields: 'Id' } }, { kind, id })
     throw new TypeError('a record that is there and cannot be found')
   }
-  return { id: textOrNull(row.Id), kind, name: isText(row[column]) ? row[column] : String(row.Id) }
+  const its = textOrNull(row.Id) ?? id
+  return { id: its, kind, name: isText(row[column]) ? row[column] : its }
 }
 
 /** Who gets one, and who does not. An address stands behind two records at times, and nobody wants the same mail twice. */
