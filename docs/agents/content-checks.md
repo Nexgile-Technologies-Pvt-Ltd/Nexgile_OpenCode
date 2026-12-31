@@ -296,6 +296,8 @@ The Console shows an area these limits on its first page, beside what is looked 
   names in a hundred are still missed. Only the words for a [picture](pictures.md#nobody-real) are looked through for names in every area.
 - Hate, threats, sexual content and self-harm, until the area [asks for it](harmful-content.md#switch-it-on). Then a few sentences in a hundred are
   still missed, and all in another language than English and German.
+- What is encrypted. A step that [decrypts](protect.md) opens it, and what comes out is looked at like the value of a system. It stays hidden from
+  models until the package names it.
 - A password without a known shape.
 - A number that is spread over several fields of a system, or written in words.
 - A file at the moment in which somebody hands it in, with a start or with an answer, and its name. Its text and its name are looked at when an agent, a program or a step reads it.

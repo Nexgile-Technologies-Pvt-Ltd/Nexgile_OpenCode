@@ -1,0 +1,11 @@
+id: salary-month
+title: Salaries of a month
+key: [month]
+fields:
+  month: { type: string, title: Month }
+  people: { type: integer }
+  gross: { type: string, format: decimal, currency: EUR }
+state: approved
+source: { kind: person, ref: Mia Berg }
+owner: role:payroll-lead
+valid: { from: 2027-01-01, until: null }

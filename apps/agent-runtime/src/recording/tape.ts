@@ -144,6 +144,8 @@ export class Tape {
   async started({ areaId, runId, caseId, workflow, input, at }: { areaId: string; runId: string; caseId: string; workflow: string; input: JsonObject; at: Date }): Promise<void> {
     const files = await this.filesIn(areaId, input)
     for (const { name, file } of files) {
+      // what a step has decrypted stays in the store, and its replay says that the file is not there
+      if (file.opened) continue
       const bytes = await this.options.files.whole(areaId, file)
       // the run fails for it by itself, and so does its replay
       if (bytes) this.keepFile(runId, name, file, bytes)

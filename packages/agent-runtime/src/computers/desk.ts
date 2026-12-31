@@ -15,10 +15,7 @@ import type { CameAlongFiles, FilesToSend } from '../gateway/parts.ts'
 import { checkedFile, foundIn } from '../gateway/in-files.ts'
 import { startersOf } from '../gateway/facts.ts'
 import { type WebRules, webRulesOf } from '../gateway/web-rules.ts'
-import type {
-  Actor, ApprovalRequest, Approvals, AskedPeople, ComputerAct, ComputerAnswer, ComputerAsks, ComputerCall, ComputerEnd, ComputerHand, ComputerPage, ComputerPicture, ComputerReason, Computers, ComputerSaid, ContentChecks, DurableEngine, FoundInFile, JsonObject,
-  Problem, Questions, RunEvent, RunScope, Stops,
-} from '../contracts/index.ts'
+import { type Actor, type ApprovalRequest, type Approvals, type AskedPeople, type ComputerAct, type ComputerAnswer, type ComputerAsks, type ComputerCall, type ComputerEnd, type ComputerHand, type ComputerPage, type ComputerPicture, type ComputerReason, type Computers, type ComputerSaid, type ContentChecks, type DurableEngine, type FoundInFile, isHiddenFromAgents, type JsonObject, type Problem, type Questions, type RunEvent, type RunScope, type Stops } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { approvalDigest, mayDecide, type RecordInTx, whoOf } from '../people/index.ts'
@@ -171,6 +168,7 @@ export const fieldOfComputer = (step: string): string => `computer:${step}`
 
 const PRESSES = ['press', 'enter'] as const
 const SENDS_NOTHING = 'This would send, buy, delete or accept something, and in this step nobody may be asked for a yes. So it was not done.'
+const NOT_FOR_AGENTS = 'A step of the workflow has opened this file with a key of the area, and the package lets no agent read it. So it was not attached.'
 const NOT_LET_IN = 'What stands on this page holds something that the rules of the area do not let in, so you do not get to read it.'
 /** Who asks for a yes to what needs none, because the run has read orders to a model. */
 const CONTENT_CHECK = 'content-check'
@@ -448,6 +446,7 @@ export class StoredComputers {
       const { on, file: number } = wanted.attach
       const file = (await filesToSend.of(scope, [number])).get(number)
       if (!file) return { refusal: `There is no file with the number ${number.slice(0, 100)} in this case.`, notes: [] }
+      if (isHiddenFromAgents(file)) return { refusal: NOT_FOR_AGENTS, notes: [] }
       const checked = await checkedFile({ content, filesToSend }, scope, { field: 'file', file, isOpened: true, rules: await filesToSend.rulesFor(scope) }, about, signal)
       if (checked.verdict === 'refuse') return { refusal: 'This file holds something that the rules of the area do not let out.', notes: [checked] }
       const name = await this.revealed(where, on)

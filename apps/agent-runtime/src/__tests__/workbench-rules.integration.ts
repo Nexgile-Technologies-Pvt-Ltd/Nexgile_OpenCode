@@ -29,6 +29,14 @@ describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
   let program: Program
   let later = 0
   let few = ''
+  /** As a gateway writes it, when a read used the own account of somebody. */
+  const addReadFor = async (run: string, person: string): Promise<string> => {
+    const id = `seen-${crypto.randomUUID()}`
+    await t.owner`
+      insert into observations (area_id, id, run_id, tool_kind, tool, input, at, digest, kept_digest, kept_size, keep_until, for_person)
+      values ('finance', ${id}, ${run}, 'read', 'their-mail', '{}', now(), 'd', 'k', 1, now() + interval '1 day', ${person})`
+    return id
+  }
   const who = {} as Record<'olga' | 'dora' | 'ada' | 'vera' | 'sam', TestCaller>
   const runs = deliveriesWith(() => program, () => who.olga)
 
@@ -205,6 +213,25 @@ describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
         expect([act, here.status, here.body.error.message]).toEqual([act, 404, nowhere.body.error.message])
         expect([act, (await runs.post(run, act, body, who.sam)).status]).toEqual([act, 404])
       }
+    })
+
+    test('an operator does not see what the run has read with the access of a person, and so no folder either: the people of "ask" do', async () => {
+      const { run } = await through([], shell('echo a-value > a.txt; cat a.txt'))
+      const path = `/api/v1/areas/finance/runs/${run}/workbenches`
+      const pages = ['/acts?step=repair', '/folder?step=repair', '/folder/file?step=repair&path=a.txt']
+      const seenBy = async (person: TestCaller) => [(await call(program, person, 'GET', path)).body.workbenches.flatMap(({ step, mayTake }: { step: string; mayTake: boolean }) => (step === 'repair' ? [mayTake] : [])), ...(await Promise.all(pages.map(async (more) => (await call(program, person, 'GET', `${path}${more}`)).status)))]
+      expect(await seenBy(who.olga)).toEqual([[true], 200, 200, 200])
+      const id = await addReadFor(run, 'person:somebody-else')
+      expect(await seenBy(who.olga)).toEqual([[], 404, 404, 404])
+      expect(await seenBy(who.dora)).toEqual([[true], 200, 200, 200])
+      const hand = { step: 'repair', act: { do: 'run', command: 'ls' } }
+      for (const [act, body] of [['take', { step: 'repair' }], ['give-back', { step: 'repair' }], ['hand', hand]] as const) {
+        const { status, body: { error } } = await runs.post(run, act, body, who.olga)
+        expect([act, status, error.reason, error.message]).toEqual([act, 403, 'not_asked', expect.stringContaining('read something with the access of a person')])
+      }
+      // what they have read themselves is theirs
+      await t.owner`update observations set for_person = ${who.olga.id} where id = ${id}`
+      expect(await seenBy(who.olga)).toEqual([[true], 200, 200, 200])
     })
   })
 

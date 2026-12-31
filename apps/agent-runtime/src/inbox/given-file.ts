@@ -11,6 +11,7 @@ import { mayDecide } from '@nexgile/agent-runtime/people'
 import { type FileRow, getFile, getFiles, getPersonInArea, getQuestionFile, getQuestionFiles, listAskedWithFile, listGivenFilesOfCase, listNamingFile, listQuestionFilesOfCase, runsForTalksOf } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
+import { HttpError } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import { readerOf } from '../runs/may-see.ts'
 import { firstLooks, maySeeValuesOf } from '../runs/others-data.ts'
@@ -63,12 +64,15 @@ export const GivenFile = z.object({
     /** No program that makes a PDF was there in a try or a test, and a text stands in for it. */
     standsIn: z.boolean(),
   }).nullable(),
+  /** A step has decrypted it, or has written into it what was decrypted, and this caller does not read it: they see that it is there, and `files.content` refuses. */
+  isShut: z.boolean(),
   ...SeenInList,
 })
 type GivenFile = z.input<typeof GivenFile>
 
 type QuestionFile = NonNullable<Awaited<ReturnType<typeof getQuestionFile>>>
-export type Found = { kind: 'start'; file: FileRow } | { kind: 'answer'; file: QuestionFile }
+/** `readsOpened`: also what a step has decrypted into it. Without it nobody has asked, and then such a file goes to nobody. */
+export type Found = { kind: 'start'; file: FileRow; readsOpened?: boolean } | { kind: 'answer'; file: QuestionFile }
 
 /** Null: there is no such file, or it is not this caller's business. */
 export async function givenFile(runtime: Runtime, area: string, caller: Caller, id: string): Promise<Found | null> {
@@ -78,7 +82,19 @@ export async function givenFile(runtime: Runtime, area: string, caller: Caller, 
     const answer = await getQuestionFile(tx, id)
     return answer && { kind: 'answer', file: answer }
   }, 'inbox.file')
-  return found && (await openAmong(runtime, area, caller, [found])).has(found) ? found : null
+  return found && (await openAmong(runtime, area, caller, [found])).has(found) ? await withRight(runtime, area, caller, found) : null
+}
+
+/** Whether a step has decrypted what is in it, and nobody has said that this caller reads it. */
+export const isShut = (found: Found): boolean => found.kind === 'start' && found.file.opened !== null && found.readsOpened !== true
+
+export const fileIsShut = (): HttpError =>
+  new HttpError('forbidden', 'A step has decrypted what is in this file. Only the people who are asked about it read that, and only when an administrator has allowed it for this area.', { reason: 'opened_file' })
+
+/** Whoever is asked something that shows it reads what a step has decrypted, and only in an area that says so (`shownToPeople`): as with the value behind a sign. A program never does. */
+async function withRight(runtime: Runtime, area: string, caller: Caller, found: Found): Promise<Found> {
+  if (!isShut(found) || caller.kind !== 'person' || !runtime.areaSettings.of(area, 'content').shownToPeople.includes('opened')) return found
+  return (await askedAboutFile(runtime, area, caller.id, found)) ? { ...found, readsOpened: true } as Found : found
 }
 
 /** The files of a case that this caller may open, the oldest first: those with which its runs began, and those of the answers. `hidden`: how many others there are. */
@@ -89,7 +105,7 @@ export async function filesOfCase(runtime: Runtime, area: string, caller: Caller
   const open = await openAmong(runtime, area, caller, all)
   // what somebody has only put into the form of an answer belongs to nobody else yet
   const hidden = all.filter((found) => !open.has(found) && (found.kind === 'start' || found.file.isAnswered)).length
-  return { files: await viewsOfFiles(runtime, area, all.filter((found) => open.has(found))), hidden }
+  return { files: await viewsOfFiles(runtime, area, await Promise.all(all.filter((found) => open.has(found)).map((found) => withRight(runtime, area, caller, found)))), hidden }
 }
 
 /** Which of these files this caller may open. The others stand in lists with their name and their size alone. */
@@ -216,9 +232,10 @@ export const viewOfFile = async (runtime: Runtime, area: string, found: Found): 
 
 async function viewsOfFiles(runtime: Runtime, area: string, all: readonly Found[]): Promise<GivenFile[]> {
   const { giver, seen } = await runtime.store.inArea(area, async (tx) => ({ giver: await giversOf(tx, all.flatMap(({ kind, file }) => (kind === 'start' ? [file] : []))), seen: await seenInList(tx, runtime.files, all.map(({ file }) => file)) }), 'files.view')
-  return all.map(({ kind, file }) => {
+  return all.map((found) => {
+    const { kind, file } = found
     const { id, name, type, size, digest, addedAt, runId } = file
-    const both = { id, name, type, size, addedAt, run: runId, ...seen(file) }
+    const both = { id, name, type, size, addedAt, run: runId, isShut: isShut(found), ...seen(file) }
     if (kind === 'answer') return { ...both, givenBy: file.givenBy, madeBy: null, question: file.questionId, state: 'ready', received: size, digest, problem: null, hasPassword: false, lookedBy: null, until: null, written: null }
     const { state, received, why, hasPassword, lookedBy, until, version, newer, madeFrom, holds, told } = file
     return {
