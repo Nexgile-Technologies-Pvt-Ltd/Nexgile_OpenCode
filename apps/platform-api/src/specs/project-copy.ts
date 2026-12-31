@@ -14,7 +14,7 @@
  *   first) and its export path when the new project allows it (else the default one: repositories are not copied).
  *   Links, mentions and design blocks are worked out again in the new project, and the documents are indexed for
  *   search. A feature comes without the specs that change it (`spec_feature_links`: specs are never copied), and with
- *   its place in the feature tree (DOC-2.1: its parent's copy and its key). A link with the whole address of a page that is
+ *   its place in the feature tree (DOC-2.1: its parent's copy and its key), and on the map where a person said it lives (DGN-4). A link with the whole address of a page that is
  *   copied too, a mention of a component among them, leads to the copy's own (`project-copy-links.ts`).
  * - **Folders** (DOC-7): the folders of the specification in their order, and in them the product, steering and design documents that were
  *   copied; the places of its specs stay behind with them.
@@ -51,6 +51,7 @@ import { createAutomation, listProjectAutomations, type AutomationsEnv } from '.
 import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
+import { copySaid } from './design-map/feature-facts.ts'
 import { arrangeFeatures, liveFeatures } from './feature-tree.ts'
 import { followGoalsInTx } from './goals/follow.ts'
 import { addBuiltinSkills, missingBuiltinSkills } from './builtin-skills.ts'
@@ -417,7 +418,10 @@ function documentsCopier(part: 'product' | 'steering' | 'features') {
         await tx.named('specs.project_copy.feature_parents')`
           update spec_documents d set parent_id = r.parent from jsonb_to_recordset((${{ v: parents }}::jsonb) -> 'v') as r(id uuid, parent uuid) where d.org_id = ${tx.orgId} and d.id = r.id`
       }
-      if (kind === 'feature') await joinFeatureDesigns(tx, c)
+      if (kind === 'feature') {
+        await joinFeatureDesigns(tx, c)
+        await copySaid(tx, c.projectId, copies, c.actor.userId, at)
+      }
       await settle(tx, c, docs, copies, at, true)
       // SCP-14: the goals come with their documents; what served them stays with the specs, which are not copied
       if (copies.size > 0 && kind !== 'feature') await followGoalsInTx(tx, c.env.specs, eventActor(c.actor), c.projectId, at)

@@ -250,6 +250,14 @@ describe('from a decision to its cases', () => {
     expect(read[0]!.criteria[0]).toMatchObject({ page: null, at: null, case: null });
   });
 
+  test('a slip in the notes of a decision costs nothing', () => {
+    const m = MADE[2]!;
+    const answer = JSON.stringify(m.answer).slice(1, -1);
+    const reply = `\`\`\`meeting-cases\n{"decisions": [{"decision": "D1", "relies": ["the deputy: is away too, asks, "the list"], "looked": ["C1 there, "C2 "no"\n], ${answer}}, {"decision": "D2", "relies": [], "looked": ["C1 no"], "criteria": [], "questions": []}]}\n\`\`\``;
+    const read = parseMeetingCases(reply, { ...base(m), decisions: [decisionOf(m), decisionOf(m)] })!;
+    expect(read.map((r) => r!.criteria.length)).toEqual([m.keeps.length, 0]);
+  });
+
   test('nonsense, half an answer and an answer about something else are no answer', () => {
     const m = MADE[0]!;
     for (const reply of ['', 'I could not find anything.', '```json\n{"decisions": [{"decision": "D1", "crit', '```json\n{"points": []}\n```', '```json\n{"decisions": "none"}\n```']) expect(parseMeetingCases(reply, base(m))).toBeNull();
@@ -273,6 +281,8 @@ describe('the prompt', () => {
       'Never write as a criterion what nobody said',
       'tagged `meeting-cases`',
       'in English',
+      'One entry, for D1',
+      '`relies` and `looked` are where you think before you decide',
     ])
       expect(prompt).toContain(words);
     for (const c of CASES) expect(prompt).toContain(c.question);
@@ -289,7 +299,9 @@ describe('the prompt', () => {
 
   test('takes five decisions and no more', () => {
     const many = Array.from({ length: 7 }, () => decisionOf(m));
-    expect(buildMeetingCasesPrompt({ ...base(m), decisions: many }).match(/<untrusted_decision /g)).toHaveLength(MEETING_CASES.decisions);
+    const prompt = buildMeetingCasesPrompt({ ...base(m), decisions: many });
+    expect(prompt.match(/<untrusted_decision /g)).toHaveLength(MEETING_CASES.decisions);
+    expect(prompt).toContain('5 entries, one for each of D1 to D5');
   });
 });
 

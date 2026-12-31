@@ -19,6 +19,12 @@ export type TaskRunHeard = z.infer<typeof TaskStartChangedData>
 
 /** False: no such message, or it is over the thirty days. */
 export async function heardOfRun(tx: OrgTx, env: Pick<TaskStartsEnv, 'audit' | 'metrics'>, workspaceId: string, run: TaskRunHeard, now: Date): Promise<boolean> {
+  // the messages before it in the same thread end with it: taken in the one order in which everybody takes them (`lockMessages`)
+  if (run.threadId) {
+    await tx.named('cowork.task_run_lock')`
+      select 1 from cowork_task_messages where org_id = ${tx.orgId} and (id = ${run.startId} or (workspace_id = ${workspaceId} and task_id = ${run.taskId} and thread_id = ${run.threadId} and taken_at is not null and ended_at is null))
+      order by id for update`
+  }
   await runStarted(tx, env, workspaceId, run.startId, run, now)
   const over = isOver(run.state) ? now : null
   const thread = run.threadId ?? null

@@ -19,7 +19,7 @@ import { cut } from '../modules/identity/store.ts'
 import { requireBudget } from '../modules/usage/budget-gate.ts'
 import { reviewEnv, type ReviewEnv } from './env.ts'
 import { finishReview } from './finish.ts'
-import { fixesOf, fixJson, startFix, type FixThread } from './fix.ts'
+import { fixesOf, fixOnCard, startFix, type FixThread } from './fix.ts'
 import { canBeReviewed, pullRequestUrl, REVIEW_PROVIDERS } from './hosts.ts'
 import { enqueuePullRequestJob } from './pull-request-job.ts'
 import { enqueueShow, findingsOf, newestReview, readFinding, reviewRepository, setFindingStatus, type FindingRow, type ReviewRepositoryRow, type ReviewRow } from './store.ts'
@@ -243,6 +243,6 @@ function findingJson(f: FindingRow, repository: Pick<ReviewRepositoryRow, 'provi
   const fix = f.fixThreadId ? fixes.get(f.fixThreadId) : undefined
   return {
     id: f.id, path: f.path, side: f.side, line: f.line ?? f.saidLine, startLine: f.startLine, code: f.code, severity: f.severity, category: f.category, certainty: f.certainty, title: f.title, reason: f.reason, failure: f.failure,
-    suggestion: f.suggestion, status: f.status, statusAt: f.statusAt.toISOString(), solvedSha: f.solvedSha, url: f.commentId !== null && f.written !== 'summary' ? pullRequestUrl(repository, f.prNumber, { finding: f.commentId }) : null, fix: fix ? fixJson(fix, publicUrl) : null,
+    suggestion: f.suggestion, status: f.status, statusAt: f.statusAt.toISOString(), solvedSha: f.solvedSha, url: f.commentId !== null && f.written !== 'summary' ? pullRequestUrl(repository, f.prNumber, { finding: f.commentId }) : null, fix: fix ? fixOnCard(fix, publicUrl) : null,
   }
 }

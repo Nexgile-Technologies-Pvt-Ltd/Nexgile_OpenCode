@@ -2,7 +2,7 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'
-import type { StudioTestCase, StudioTested } from '@nexgile/platform-client'
+import type { StudioSetTests, StudioTestCase } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
@@ -22,7 +22,7 @@ interface CaseCardProps {
   one: StudioTestCase
   number: number
   fields: { input: readonly Field[]; decision: readonly Field[] }
-  kind: StudioTested['kind']
+  kind: StudioSetTests['kind']
   mayDecide: boolean
   onChanged(one: StudioTestCase, words: string): void
   /** Somebody else was faster: the page shows what is true now. */

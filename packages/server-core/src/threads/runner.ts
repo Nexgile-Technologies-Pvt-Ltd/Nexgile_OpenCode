@@ -776,9 +776,24 @@ export class ThreadRunner {
    * two names the project is called: the page says its slug, the scheduler its id.
    */
   schedule(workspaceId: string, projectIdOrSlug: string): Promise<void> {
+    return this.inTurn(workspaceId, projectIdOrSlug, () => this.fill(workspaceId, projectIdOrSlug))
+  }
+
+  /**
+   * Marks the threads that a stop of the app cut off, and starts none. For who needs their true states now and not the time that
+   * its Queued threads take to start, which can be many (`schedule` does that).
+   */
+  markCutOff(workspaceId: string, projectIdOrSlug: string): Promise<void> {
+    return this.inTurn(workspaceId, projectIdOrSlug, async () => {
+      this.ensureListening()
+      await this.closeCutOff(workspaceId, this.resolve(workspaceId, projectIdOrSlug))
+    })
+  }
+
+  private inTurn(workspaceId: string, projectIdOrSlug: string, work: () => Promise<void>): Promise<void> {
     const key = `${workspaceId}:${this.projectId(workspaceId, projectIdOrSlug)}`
     const previous = this.scheduling.get(key) ?? Promise.resolve()
-    const next = previous.then(() => this.fill(workspaceId, projectIdOrSlug)).catch((error: unknown) => {
+    const next = previous.then(work).catch((error: unknown) => {
       this.host.log?.warn(`[threads] could not start threads: ${error instanceof Error ? error.message : String(error)}`)
     })
     this.scheduling.set(key, next)
@@ -2027,16 +2042,7 @@ export class ThreadRunner {
     }
     const { workspaceRootPath: root, config } = project
     this.ensureListening()
-
-    // A thread marked running that no session of this process runs was cut off (the app closed).
-    const stale = readThreadsIndex(root, config.slug).threads.filter(th => th.running && (!th.sessionId || !this.bySession.has(th.sessionId)))
-    for (const th of stale) {
-      if (await this.cutOffAtStart(project, th)) continue
-      this.finish(workspaceId, project, th.id, {
-        ...fallbackReport(th, { reason: 'interrupted' }, true),
-        summary: 'Stopped when Nexgile Code stopped, before it reported.',
-      }, 'app_closed')
-    }
+    await this.closeCutOff(workspaceId, project)
 
     // THR-24: a paused project starts nothing; THR-23: nor does an archived one.
     if (this.isPaused(project)) return
@@ -2072,6 +2078,19 @@ export class ThreadRunner {
       const folder = this.workFolder(project, next)
       if (folder === null) return // no folder or not trusted: everything stays Queued
       if (!(await this.launch(workspaceId, project, next, folder))) return
+    }
+  }
+
+  /** A thread marked running that no session of this process runs was cut off (the app closed). */
+  private async closeCutOff(workspaceId: string, project: LoadedProject): Promise<void> {
+    const { workspaceRootPath: root, config } = project
+    const stale = readThreadsIndex(root, config.slug).threads.filter(th => th.running && (!th.sessionId || !this.bySession.has(th.sessionId)))
+    for (const th of stale) {
+      if (await this.cutOffAtStart(project, th)) continue
+      this.finish(workspaceId, project, th.id, {
+        ...fallbackReport(th, { reason: 'interrupted' }, true),
+        summary: 'Stopped when Nexgile Code stopped, before it reported.',
+      }, 'app_closed')
     }
   }
 
@@ -2190,6 +2209,7 @@ export class ThreadRunner {
           th.startedFrom = made.startedFrom
           th.setup = undefined
         })
+        this.worktrees.isKnown(made.worktree)
         this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} works in ${made.worktree} on ${made.branch} (from ${made.startedFrom?.join(' + ') ?? made.base})`)
         this.host.changed(workspaceId, config.id)
       }
@@ -4017,6 +4037,7 @@ export class ThreadRunner {
       this.patch(project, thread.id, th => {
         th.repos = [...(th.repos ?? []), { folder: normalFolder(made.repoRoot), worktree: made.worktree, ...(made.workDir !== made.worktree ? { workDir: made.workDir } : {}), branch: made.branch, base: made.base }]
       })
+      this.worktrees.isKnown(made.worktree)
       this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} also works in ${made.worktree} on ${made.branch} (from ${made.base})`)
       this.host.changed(workspaceId, config.id)
     }
@@ -4115,6 +4136,7 @@ export class ThreadRunner {
       th.folderGrants = [...(th.folderGrants ?? []), { path: request.path, access, at, ...(given ? { worktree: given.worktree, branch: given.branch } : {}) }].slice(-50)
       th.lastActivityAt = at
     }) ?? thread
+    if (repo) this.worktrees.isKnown(repo.worktree)
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'folder_answer', threadId, folder: request.path, detail: access === 'denied' && couldRead ? 'changeDenied' : access })
     this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} ${access === 'denied' ? 'was denied' : `may ${access}`} ${request.path}`)
     if (saved.sessionId) this.fenceFolders(saved.sessionId, project, saved)

@@ -163,6 +163,7 @@ describe('bun run db:migrate', () => {
       'feature_flags',
       'feature_look_pairs',
       'feature_looks',
+      'feature_map_places',
       'feature_pair_refusals',
       'feature_place_changes',
       'feature_place_states',

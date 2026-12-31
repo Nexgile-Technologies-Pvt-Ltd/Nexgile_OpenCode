@@ -41,6 +41,16 @@ describe('the course of a requirement', () => {
     expect(looks).toBe(DEPTH_ROUNDS)
     expect(c.cases.limits).toMatchObject({ is: 'question', question: { question: 'What about limits?', answers: [], reasons: { writer: 'There is no limit.', reader: 'Look 3: nothing for exactly 5,000.' } } })
   })
+  test('the writer names the words of the page that answer it: the reader decides, and a doubt of its own is settled by them', () => {
+    const rule: Filled = { do: 'answered', where: 'a7', words: 'of two changes the first is saved' }
+    const c = afterFill(afterLook(newCourse(['done_twice']), look({ done_twice: missing }), o), fillOf({ done_twice: rule }), o)
+    expect(c).toMatchObject({ step: 'look', cases: { done_twice: { is: 'look', said: '"of two changes the first is saved"' } } })
+    expect(states(afterLook(c, look({ done_twice: { ...answered, where: 'a7' } }), o))).toEqual({ done_twice: 'answered' })
+    expect(afterLook(c, look({ done_twice: missing }), o).step).toBe('fill')
+    const likely = { ...o, isLikely: () => true }
+    const doubt = afterLook(newCourse(['done_twice']), look({ done_twice: { is: 'not_needed', why: 'It is a rule.' } }), likely)
+    expect(afterFill(doubt, fillOf({ done_twice: rule }), likely)).toMatchObject({ step: 'done', cases: { done_twice: { is: 'answered', at: { where: 'a7', words: 'of two changes the first is saved' }, why: '', doubt: false } } })
+  })
   test('nonsense: asked once more, then "not looked at", never "answered"', () => {
     const once = afterLook(newCourse(['limits', 'no_right']), null, o)
     expect(once).toMatchObject({ step: 'look', rounds: 0, tries: 1 })

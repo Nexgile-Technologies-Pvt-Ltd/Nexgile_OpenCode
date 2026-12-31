@@ -2336,7 +2336,10 @@ The base tables:
   tables on the tenant convention: `thread_machines`, one row beside the row in `workspaces` for each machine of a thread, with whose thread it is and when it
   goes, and `workspace_copies`, the copies of a workspace's disk that the disks of those machines are made from. `workspaces` gets the kind `thread` and
   `thread_of`, the workspace that such a machine belongs to, with an index of its own. Expand only.
-- `0643_studio_sets_of_runs.sql` (EVA-6, [test sets](../agents/test-sets.md)) lets a test set hold real runs. `studio_test_sets` gets the kind `runs`, what a Runtime said
+- `0643_feature_map_places.sql` (DGN-4, [the features on the map](../specs/design-documents.md#the-features-on-the-map)) adds `feature_map_places` on the tenant convention, with
+  the policy for people who have a role on a part of a project: on which boxes of the map a person put a feature (`lives`), and on which of those that its code or its design names it does not
+  live (`not_here`), one row for a feature. What the code and the designs say is worked out when the map is read, and no table has it. Expand only: a new table.
+- `0644_studio_sets_of_runs.sql` (EVA-6, [test sets](../agents/test-sets.md)) lets a test set hold real runs. `studio_test_sets` gets the kind `runs`, what a Runtime said
   of the set that it sent and whether all of its parts are here, who proposed its cases for the project, and who accepted or declined them. `studio_test_cases` gets the test
   of the run, whether the case still waits for that, and the file that it became. Expand only: columns that are empty or have a value for every row from before, and wider
   checks, which are validated after they are added.

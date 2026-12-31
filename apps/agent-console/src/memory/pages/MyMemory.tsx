@@ -80,7 +80,7 @@ export function MyMemory({ area: { id: area, roles }, me, path, children }: MyMe
               const params = { area, memory: entry.memory, number: String(entry.number) }
               return (
                 <EntryCard
-                  key={`${entry.memory} ${entry.number}`} area={area} timeZone={data.timeZone} number={entry.number} until={entry.until} isHeld={entry.isHeld} at={known.at} refresh={refresh} onDeleted={refresh}
+                  key={`${entry.memory} ${entry.number}`} area={area} timeZone={data.timeZone} number={entry.number} until={entry.until} isHeld={entry.isHeld} weight={entry.weight} at={known.at} refresh={refresh} onDeleted={refresh}
                   versions={[{ ...entry, run: mayLook ? entry.run : null }, ...entry.older.map((older) => ({ ...older, run: null }))]}
                   change={{
                     reasonLabel: null,

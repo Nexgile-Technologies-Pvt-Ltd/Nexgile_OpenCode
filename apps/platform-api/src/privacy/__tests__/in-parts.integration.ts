@@ -70,7 +70,7 @@ async function onDelete(table: string, body: string): Promise<void> {
 }
 
 /** They have an org_id that no foreign key holds, so they go along with their workspace. */
-const WITH_THEIR_WORKSPACE = ['runner_instances', 'workspace_access', 'workspace_repositories']
+const WITH_THEIR_WORKSPACE = ['cowork_task_queues', 'cowork_tasks', 'runner_instances', 'workspace_access', 'workspace_repositories']
 
 describe('the tables', () => {
   test('all with an org_id are there for an organisation, each once and after those that go with it', async () => {

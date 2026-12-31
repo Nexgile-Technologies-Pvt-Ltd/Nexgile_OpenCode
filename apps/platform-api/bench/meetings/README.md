@@ -39,3 +39,38 @@ What this says:
   its paragraph says about when it was said (`saidIn` in `packages/file-readers/src/transcript-text.ts`).
 
 What this does not say: how a meeting of an hour with ten people is read, and one that a speech model wrote down with mistakes.
+
+## Everything that a decision needs (SOU-4)
+
+In full depth ([what a decision needs](../../../../docs/specs/knowledge.md#what-a-decision-needs)) the agent reads the meeting and then goes
+through the cases of what was decided. `depth.ts` does both with a transcript and the pages of a product, three questions at a time as an
+organisation may ask them, and says how long it took. The pages are an export of `bun run specs:depth new`
+([the measurements](../../../../docs/test-scenarios/depth/README.md)).
+
+```sh
+cd apps/platform-api
+DEEPSEEK_API_KEY=... bun bench/meetings/depth.ts --pages <run>/new --show
+DEEPSEEK_API_KEY=... bun bench/meetings/depth.ts --pages <run>/new --thinking points=low,cases=low --meeting <file.vtt>
+```
+
+Measured on 2026-12-31 with `deepseek-flash`, the invoice product with 9 features and 94 criteria:
+
+| Meeting | How the model thinks | Read in | All in | Decisions | Criteria and questions | Cost |
+|---|---|---|---|---|---|---|
+| 10 minutes, 12 decisions | as it does by itself, in the application | 120 s | 319 s | 20 | 1 and 25 | US$0.22 |
+| the same | `low` | 89 s | more than 211 s | | | |
+| the same | not at all, before the prompts asked for notes | 6 s | 12 s | 20 | 6 and 11 | US$0.021 |
+| the same | not at all, with notes in its answer, 9 runs | 7 to 8 s | 17 to 22 s | 16 to 18 | 1 to 8 and 14 to 22 | US$0.025 |
+| 45 minutes, the same decisions between other talk | the same, 3 runs | 10 to 11 s | 22 to 26 s | 15 to 25 | 2 to 6 and 16 to 19 | US$0.034 to 0.053 |
+
+What we learned:
+
+- **Nine tenths of the time was thinking**, and `low` was hardly less. A model that may not think first finds less: it called a rule that the
+  meeting changed on purpose a contradiction, and it did not ask what happens when the deputy is away as well.
+- **So the answer itself holds the notes**: what was talked about, how it ended and which statements it touches (`talked`); what a decision relies on
+  (`relies`), and one short note for every case of the list (`looked`). With them it finds what it found by thinking, in a fifteenth of the time.
+- **Notes as text in front of the answer are worse than notes in it.** They grew to 20,000 tokens, and once the answer itself never came.
+- **Hundreds of short texts have a slip now and then**, such as a quote that is missing. The notes are cut out before the answer is read, and what is
+  broken elsewhere costs its own entry. One answer in twenty had only the first of its decisions: the product asks for the others by itself.
+- The 129 statements of six runs (90 different ones) were read by hand beside the meeting. One of them says what nobody said: it has the five seconds
+  before the answer of the ledger and not after it. None has a number, a name or a reason of its own.

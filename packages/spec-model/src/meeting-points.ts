@@ -10,7 +10,7 @@
  * Pure string building and parsing. What people said and wrote is untrusted data, wrapped in `<untrusted_…>` tags as every Specs
  * prompt wraps it.
  */
-import { answerJson } from './answer-json.ts';
+import { answerJson, listsIn } from './answer-json.ts';
 import { escapeUntrustedData, toolsSection, untrustedAttr, type SpecAgentJobTools } from './agent-jobs.ts';
 import { ruleKey } from './feature-rules.ts';
 import { quoteIndex, type QuotePassage } from './quote-find.ts';
@@ -225,8 +225,19 @@ export function buildMeetingPointsPrompt(input: MeetingPointsInput): string {
     '',
     `Answer with one fenced code block tagged \`${MEETING_POINTS_LANGUAGE}\` that holds one JSON object, and nothing after it:`,
     `${FENCE}json`,
-    `{"points": [{"what": "change" | "against" | "add" | "remove" | "page" | "todo" | "discussed", "page": "P1" | null, "at": "<number of the statement or heading>" | null, "title": "<name of a new page>" | null, "folder": ["<name>", "<name>"], "text": "<the statement>", "short": "<at most 12 words>",${inDepth ? ' "why": "<why it belongs there>" | null,' : ''} "when": "<not before February>" | null, "phase": "H1" | null, "who": "<who has to do it>" | null, "quote": "<words of the meeting>"}], "back": []}`,
+    `{${inDepth ? '"talked": [{"about": "<a few words>", "end": "<how it ended, and who said so>", "is": "decided" | "todo" | "discussed" | "elsewhere" | "known", "places": ["P1 <number>: <what it says now>", "P2 [<heading>]: new"]}], ' : ''}"points": [{"what": "change" | "against" | "add" | "remove" | "page" | "todo" | "discussed", ${inDepth ? '"knew": true | false, ' : ''}"page": "P1" | null, "at": "<number of the statement or heading>" | null, "title": "<name of a new page>" | null, "folder": ["<name>", "<name>"], "text": "<the statement>", "short": "<at most 12 words>",${inDepth ? ' "why": "<why it belongs there>" | null,' : ''} "when": "<not before February>" | null, "phase": "H1" | null, "who": "<who has to do it>" | null, "quote": "<words of the meeting>"}], "back": []}`,
     FENCE,
+    ...(inDepth
+      ? [
+          '`talked` is where you think before you decide, in notes of at most 20 words, without quotation marks. Nobody else reads them. Go through the meeting from its beginning to its end, with one entry for each thing that people talked about, also for one that was only mentioned:',
+          '- `end`: look at everything that was said about it later, also much later. When somebody took it back or changed it, that is how it ended.',
+          '- `is`: `elsewhere` is about another product or team, `known` is what a page says exactly so already.',
+          '- `places`: every statement of every page that is no longer true then, or that says the same with an old value, by its page and number. Go through all pages for it. Then the page and heading for what is new.',
+          'Then `points`, made from it: at least one for each thing that is `decided`, one for each of its places, and one for each `todo` and `discussed`. No two of them say the same at the same place.',
+          '`knew`: whether somebody in the meeting said what held until now, or that it changes.',
+          'A `text` that changes a statement keeps its words, but for what the decision changes. What is new, and what is left out of the product, goes to one page only: the one that somebody would open first to look for it.',
+        ]
+      : []),
     `In the order in which it was said, at most ${L.points} points. A \`todo\` or a \`discussed\` has \`text\` as one sentence, \`short\` and \`quote\`, and no page. When nothing was decided and nothing is left to do, answer {"points": [], "back": []}.`,
   ].join('\n')}\n`;
 }
@@ -273,16 +284,28 @@ export function placeOf(v: unknown, letter: string, length: number): number | nu
 
 export const objects = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x)) : []);
 
-/** The answer of an agent: the last block of JSON that has a list under `key`, whatever its tag is. */
-export function answerWith(reply: string, language: string, key: string): Record<string, unknown> | null {
+/**
+ * An answer without the notes in it: from the list `from` to the list `to` behind it. Whoever thinks in an answer writes hundreds of
+ * short texts there that nobody reads, and a quote that is missing in one of them must not cost the rest.
+ */
+export const withoutNotes = (reply: string, from: string, to: string): string => reply.replace(new RegExp(`"${from}"\\s*:\\s*\\[[\\s\\S]*?(?="${to}"\\s*:\\s*\\[)`, 'g'), '');
+
+/** The answer of an agent: the last block of JSON that has a list under `key`, whatever its tag is; `lists`: what else is read of one with a slip. */
+export function answerWith(reply: string, language: string, key: string, lists: readonly string[] = []): Record<string, unknown> | null {
+  const withSlip: string[] = [];
   // the tag of the block, as the prompt names it, is `json` to the reader of blocks
   for (const json of answerJson(reply.replaceAll(`${FENCE}${language}`, `${FENCE}json`), key)) {
     try {
       const v: unknown = JSON.parse(json);
       if (v !== null && typeof v === 'object' && Array.isArray((v as Record<string, unknown>)[key])) return v as Record<string, unknown>;
     } catch {
-      // not JSON: an earlier block may be
+      withSlip.push(json); // an earlier block may be the answer
     }
+  }
+  // a quote that is missing in one entry costs that entry, and not the whole answer
+  for (const json of withSlip) {
+    const read = listsIn(json, [key, ...lists]);
+    if (read?.[key]) return read;
   }
   return null;
 }
@@ -294,8 +317,16 @@ export const numberOf = (v: unknown): string | null => /^\[?\s*(?:P\d+\s+)?([\p{
 export const namedIn = <S extends { id: string }>(statements: readonly S[], at: string | null): S | undefined =>
   at === null ? undefined : (statements.find((s) => s.id.toLowerCase() === at.toLowerCase()) ?? (/^\d+$/.test(at) ? statements.find((s) => s.id === `#${at}`) : undefined));
 
+/** The same with the headings: some models leave out the mark (`rules` for `#rules`), and some write the words of the heading. */
+export function placeNamed<S extends { id: string; text: string; isHeading?: boolean }>(statements: readonly S[], v: unknown): S | undefined {
+  const at = numberOf(v);
+  if (at === null) return undefined;
+  const words = wordsKey(str(v));
+  return namedIn(statements, at) ?? namedIn(statements, `#${at}`) ?? (words === '' ? undefined : statements.find((s) => s.isHeading && wordsKey(s.text) === words));
+}
+
 /** Without the number, the list mark or the heading marks that an answer put before a statement. */
-export const statementOf = (v: unknown): string => cut(oneLine(str(v)).replace(/^(?:#{1,6}\s+|[-*+]\s+|\d{1,4}(?:\.\d{1,4})*[.):]\s+)/, ''), L.textChars);
+export const statementOf = (v: unknown): string => cut(oneLine(str(v)).replace(/^(?:#{1,6}\s+|[-*+]\s+|(?:(?:[A-Z]{2,6}-){1,3})?\d{1,4}(?:\.\d{1,4})*[.):]\s+)/, ''), L.textChars);
 
 const headingOf = (v: unknown, max: number): string => cut(oneLine(str(v)).replace(/^#{1,6}\s+/, '').replace(/[/\\]+/g, ' ').replace(/\s+/g, ' ').trim(), max);
 
@@ -324,6 +355,8 @@ function pointOf(raw: Record<string, unknown>, input: Pick<MeetingPointsInput, '
   const quote = find(str(raw.quote));
   if (!quote) return null;
   const pages: Pages = input.pages.slice(0, L.pages + L.otherPages);
+  // SOU-4: whoever knew what the page says changes it, however the agent calls it
+  if (what === 'against' && raw.knew === true) what = 'change';
   let page = isDecision(what) && what !== 'page' ? placeOf(raw.page, 'P', pages.length) : null;
   let at = page === null ? null : numberOf(raw.at);
   const title = headingOf(raw.title, L.titleChars);
@@ -343,7 +376,7 @@ function pointOf(raw: Record<string, unknown>, input: Pick<MeetingPointsInput, '
     if (same !== -1) [what, page, at] = ['add', same, null];
   }
   const own = page === null ? null : pages[page]!.statements;
-  const statement = own ? namedIn(own, at) : undefined;
+  const statement = own ? placeNamed(own, raw.at) : undefined;
   if (own && at !== null) at = statement?.id ?? null;
   // it names no statement of the page, or a heading: then it is new there
   if ((what === 'change' || what === 'against') && (at === null || statement?.isHeading || isTime)) what = 'add';
@@ -391,7 +424,7 @@ const sameAs = (a: MeetingPoint, b: MeetingPoint): boolean => {
 
 /** What the agent answered about one part of a meeting; null when the reply holds no answer. */
 export function parseMeetingPoints(reply: string, input: Pick<MeetingPointsInput, 'passages' | 'pages' | 'phases' | 'before'>): ReadMeetingPart | null {
-  const raw = answerWith(reply, MEETING_POINTS_LANGUAGE, 'points');
+  const raw = answerWith(withoutNotes(reply, 'talked', 'points'), MEETING_POINTS_LANGUAGE, 'points', ['back']);
   if (!raw) return null;
   const { passages } = input;
   const index = quoteIndex(passages, L.quoteChars);

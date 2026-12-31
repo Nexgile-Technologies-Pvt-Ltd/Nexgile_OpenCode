@@ -241,6 +241,8 @@ An operator can **correct** an entry, **delete** it, or **delete everything** ab
 
 When other agents remember something about the same subject, the page names them, and an operator can **delete everything about it with every agent** at once.
 
+In an area with the part `memory` the page shows how many entries there are of each [kind](#what-an-entry-is-and-how-much-it-weighs), and with one press only those. **Without a kind** are the ones of which nobody has said what they are. The column **Weight today** says how much an entry counts now. On the page of the entry the same line opens and says why, such as "0.80 for its importance (usual) times 0.50 for its age". With **Kind and weight** an operator says something else for this entry, or goes back to what the area says.
+
 The same is there [as an API](http.md): `GET /api/v1/areas/{area}/memory` and what is below it.
 
 ### How it grows, and what nobody uses

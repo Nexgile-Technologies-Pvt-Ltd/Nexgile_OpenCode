@@ -12,6 +12,7 @@ import type { HandlerDeps } from '../handler-deps'
 import { registerThreadsHandlers } from './threads'
 import { registerProjectsHandlers } from './projects'
 import { registerSourcesHandlers } from './sources'
+import { startProjectsInBackground } from './threads-background'
 import { getThreadsService, resetThreadsServiceForTests, threadsServiceStarted } from '../../threads/service'
 import { readProjectChat, readThreadsIndex } from '@nexgile/shared/threads'
 import type { SessionCompletionEvent } from '../../sessions/SessionManager'
@@ -154,6 +155,22 @@ describe('project settings for threads (THR-21)', () => {
     expect(scheduled).toEqual([project.id, project.id])
     await call(RPC_CHANNELS.trust.ADD, repo)
     expect(scheduled).toEqual([project.id, project.id, project.id])
+  })
+
+  // AUT-1: a workspace that was killed with 137 Queued threads stayed shut for everybody until the last of them had started
+  it('a cloud workspace that starts waits for the threads that a stop cut off, not for the line of Queued ones', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    harness()
+    const { runner, coordinator } = getThreadsService()
+    const done: string[] = []
+    const note = (what: string, projectId: string) => { if (projectId === project.id) done.push(what) }
+    runner.markCutOff = async (_workspaceId, projectId) => { note('cut off', projectId) }
+    runner.schedule = (_workspaceId, projectId) => { note('queued', projectId); return new Promise(() => {}) }
+    coordinator.resume = (_workspaceId, projectId) => { note('coordinator', projectId) }
+    const { projects, failed } = await startProjectsInBackground()
+    expect(projects.map(p => p.projectId)).toContain(project.id)
+    expect(failed).toEqual([])
+    expect(done).toEqual(['cut off', 'queued', 'coordinator'])
   })
 
   it("says whether keep awake works here and the folder's kind", async () => {

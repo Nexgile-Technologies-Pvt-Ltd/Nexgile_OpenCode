@@ -5,6 +5,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_PAST_CHARACTERS, STUDIO_PAST_SEPARATORS, STUDIO_TESTS_LIMITS, type StudioPastKept, type StudioPastLook, type StudioPastLooked, type StudioTestSet } from '@nexgile/platform-client'
+import { isSavedSet } from '@nexgile/agent-spec/make-tests'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatBytes, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
@@ -32,12 +33,22 @@ interface FilePageProps {
   testedTitle: string
   model: Parameters<typeof startPlaces>[0]
   onKept(): void
+  /** For a file that was saved from a test set (EVA-6): the page that takes it in goes on with it. Left out while this part is switched off. */
+  onSaved?: ((file: File) => void) | undefined
 }
 
 type Look = Pick<StudioPastLook, 'content' | 'characters' | 'separator'>
 const LARGEST = STUDIO_TESTS_LIMITS.fileBytes
+/** The first lines say it. A file that cannot be read says so where it is opened. */
+const isSaved = async (file: File): Promise<boolean> => {
+  try {
+    return isSavedSet(new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer()))
+  } catch {
+    return false
+  }
+}
 
-export function FilePage({ client, params, hrefOf, onMove, heading, set, testedTitle, model, onKept }: FilePageProps) {
+export function FilePage({ client, params, hrefOf, onMove, heading, set, testedTitle, model, onKept, onSaved }: FilePageProps) {
   const { t } = useTranslation()
   const id = useId()
   const at = useMemo(() => ({ ...params, setId: set.id }), [params, set.id])
@@ -109,6 +120,10 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
     setKept(null)
     setError(null)
     setBusy(null)
+    if (onSaved && await isSaved(chosen)) {
+      if (mine === turn.current) onSaved(chosen)
+      return
+    }
     const problem = chosen.size === 0 ? 'studio.tests.file.empty' : chosen.size > LARGEST ? 'studio.tests.file.tooLarge' : null
     setRefused(problem && t(problem, { name: chosen.name, max: formatBytes(LARGEST) }))
     if (problem) return

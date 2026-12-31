@@ -164,9 +164,9 @@ export interface PageToPlace {
   requirements: ReadonlyArray<{ key: string; title: string }>;
 }
 
-/** The prompt of an agent that says which requirement has to settle each note, over all pages at once: a page alone leaves to the others what the others leave to it. */
-export function buildDepthPlacePrompt(input: { notes: readonly SourceNote[]; pages: readonly PageToPlace[] }): string {
-  const { notes, pages } = input;
+/** The prompt of an agent that says which requirement has to settle each note, over all pages at once: a page alone leaves to the others what the others leave to it. `isPart`: the others are not there yet, so a note about them waits for them. */
+export function buildDepthPlacePrompt(input: { notes: readonly SourceNote[]; pages: readonly PageToPlace[]; isPart: boolean }): string {
+  const { notes, pages, isPart } = input;
   return `${[
     '# Specs agent job: where does each note belong?',
     '',
@@ -192,6 +192,7 @@ export function buildDepthPlacePrompt(input: { notes: readonly SourceNote[]; pag
     '',
     '- `at` is the key of the requirement that it is about, or that comes nearest to it. A label, a number or a tab on a screen belongs to the requirement that shows this screen or this list.',
     '- `same` is the key of an earlier note, only when one answer settles both completely: the same value, the same person, the same moment. Two limits are two decisions, and so are a limit and the person who approves above it.',
+    ...(isPart ? ['- These pages are only a part of the product: the others are not written yet. `at` is `later` for a note about another part of it, which nobody has to know who builds these pages. It has its turn when that page is written. A note about something that one of these requirements says, does or rests on belongs here.'] : []),
     '- `at` is `none` only for a note that has nothing to do with the product. Something that is left for later, or a word that nobody explains, has a requirement too: the one where somebody would stumble over it.',
     '',
     '## Answer',

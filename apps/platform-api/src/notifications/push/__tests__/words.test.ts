@@ -46,6 +46,11 @@ describe('what a message says', () => {
   test('a question: its first words without the marks of the text, cut at a whole letter', () => {
     const say = (text: string) => pushWords(waitGroup(WS, 't-1'), [item('thread.needs_you')], 'line', ctx, { id: 'w', isQuestion: true, text, suggestions: ['No', 'Yes'] })
     expect(say('## **Which** `port`?\n\nTell me.')).toMatchObject({ title: 'Which port? Tell me.', body: 'Prices of Miller', answers: ['No', 'Yes'] })
+    // the signs in a word are a part of it, in a question and in a name
+    expect(say('Rename `user_id` to `owner_id`, or is a > b, 2 * 3 and C# <b>?').title).toBe('Rename user_id to owner_id, or is a > b, 2 * 3 and C# <b>?')
+    expect(say('- Use [the guide](https://example.test/a_b)?').title).toBe('Use the guide?')
+    const named = pushWords(waitGroup(WS, 't-1'), [item('thread.needs_you', { title: '<b>Müller_AG</b> #7 שלום 🚀' })], 'line', ctx)
+    expect(named.title).toContain('<b>Müller_AG</b> #7 שלום 🚀')
     const long = say('😀'.repeat(300)).title
     expect([...long]).toHaveLength(120)
     expect(long.endsWith('😀…')).toBe(true)

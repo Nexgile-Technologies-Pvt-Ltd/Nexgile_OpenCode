@@ -55,6 +55,9 @@ const ROUTES = [
   'specs.features.numbers',
   // DPH-7: what comes next for a feature of theirs
   'specs.features.next',
+  // DGN-4: where the features that they see live: the names of those parts of the system, and boxes without a word for the rest
+  'specs.mapFeatures.get',
+  'specs.mapFeatures.about',
   'specs.features.ofSpec',
   'specs.features.changes',
   'specs.featureDesigns.list',

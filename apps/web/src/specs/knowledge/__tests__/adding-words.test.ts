@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PERSONAL_DATA_KINDS, type KnowledgeFile, type KnowledgePersonalData } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { countsOf, donePercent, headingOf, needGroups, needOf, phaseOf, sampleOf, stateWords, timeLeft } from '../adding/entry-words'
+import { countsOf, donePercent, folderWords, headingOf, needGroups, needOf, phaseOf, sampleOf, sharedAbove, stateWords, timeLeft } from '../adding/entry-words'
 import type { AddEntry } from '../adding/line'
 import { decisionFor } from '../adding/decide-all'
 import { knowledgeFile } from './fixtures/adding-server'
@@ -108,4 +108,14 @@ describe('one decision for the personal data of many files', () => {
     expect(decisionFor(data(), 'keep', '')).toBeNull()
     expect(decisionFor(data({ canHide: false }), 'discard', '')).not.toBeNull()
   })
+})
+
+test('the folder of each file is said without what stands above all of them', () => {
+  const said = (paths: string[][]) => paths.map((path) => folderWords(path, sharedAbove(paths)))
+  expect(said([['Handbook', 'Contracts'], ['Handbook', 'Mail', '2026'], ['Handbook']])).toEqual(['Contracts', 'Mail / 2026', 'Handbook'])
+  // files that were chosen by themselves have none
+  expect(said([[], ['Handbook', 'Contracts'], ['Handbook', 'Contracts']])).toEqual(['', 'Contracts', 'Contracts'])
+  expect(said([['Handbook', 'Contracts'], ['Forms', 'Contracts']])).toEqual(['Handbook / Contracts', 'Forms / Contracts'])
+  expect(said([['Handbook']])).toEqual(['Handbook'])
+  expect(said([[], []])).toEqual(['', ''])
 })

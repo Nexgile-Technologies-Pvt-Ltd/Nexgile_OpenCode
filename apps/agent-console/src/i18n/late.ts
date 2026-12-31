@@ -33,6 +33,7 @@ export const LATE = [
   'bases.measured',
   'bases.sources',
   'bases.test',
+  'bases.together',
   'box',
   'budgets',
   'caseSets',

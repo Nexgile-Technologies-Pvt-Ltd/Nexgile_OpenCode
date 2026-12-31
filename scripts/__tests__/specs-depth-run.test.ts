@@ -211,6 +211,15 @@ describe('new', () => {
     expect(value.material.map((m) => m.name)).not.toContain('meeting-10-december.vtt')
   })
 
+  test('requirements that stand in the pages of the features end it too, and a feature without one does not (DPH-7)', async () => {
+    const feature = (title: string, markdown: string): Answer['pages'] => [{ title, kind: 'feature', markdown }]
+    it.answers.push(...GET_STARTED.slice(0, 3), { questions: [DESIGN], pages: feature('Approving', '## Overview\n\nIt approves.'), step: 'design' }, { pages: feature('Matching', REQUIREMENTS), step: 'design' })
+    const result = await run(['new'])
+    expect(result.run.parts.new!.state).toBe('finished')
+    expect(it.said).toHaveLength(5)
+    expect(exportOf(result, 'new').pages.map((p) => `${p.kind}: ${p.name}`)).toEqual(['product: Product', 'feature: Approving', 'feature: Matching'])
+  })
+
   test('killed after an answer: its cards are pressed and its question is answered when it goes on', async () => {
     it.answers.push(...GET_STARTED.slice(0, 3))
     let sent = 0

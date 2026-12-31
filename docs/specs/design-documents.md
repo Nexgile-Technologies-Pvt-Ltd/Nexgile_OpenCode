@@ -203,7 +203,7 @@ places, and another name does not move a box.
 
 **Who sees it:** everybody who can read the project's documents. A project's designs are open to all its members, so there
 is no box that one of them may see and another may not. A guest of the project sees it too; somebody who was let in to
-single documents only does not.
+single documents only does not. Somebody with a role on a part of the project sees [the parts that their features live on](#the-features-on-the-map).
 
 ### Update from the code
 
@@ -268,6 +268,46 @@ With the switch `specs.full_depth` (DGN-1, off by default) the same press finds 
   answer of the map has `run` then: which one drew it last, and what may be missing.
 - **What an agent concluded says so.** The block of such a part has `concluded_from` with the files and lines, and its box `concludedFrom`. Once you know that there is such a part,
   confirm it on the map; the line leaves the block.
+
+### The features on the map
+
+With the switch `specs.full_depth` (DGN-4) the map knows on which boxes each feature of the product lives, and nobody has to say it.
+`GET …/design-map/features` answers every feature that is not retired with its boxes; `design-map/feature-places.ts` works them out each time from
+what is there now, so nothing of it is kept that could become old. A feature stands on every box that one of these names, and the answer says which it was (`by`):
+
+1. **`person`**: somebody put it there (below). That goes before the rest.
+2. **`code`**: the lines that its requirements name, where they are after the last push, and the code that its page and its designs link. A file belongs to the box that
+   names it most closely; what no box names belongs to the box that is the whole repository, if there is only one. A line that turned out wrong
+   or is gone counts no more. While a page names no line of its own, the folders that [a long run](recovery-runs.md) read for it count.
+3. **`design`**: the boxes that its own design and the designs of its changes describe, name or link, and the designs and components that its page links.
+
+So a feature moves with its code: after a push that takes a file to another part it stands there. One without boxes stands nowhere yet; a feature whose
+sub-features stand somewhere needs no place of its own.
+
+**Its flags, its work and its tests** are the numbers of its page and of the list of the features, from the same count (`featureNumbers`).
+
+**A person's word** (`PUT …/documents/:id/map-places`, whoever may edit the page): the boxes to add and to take away. It is kept in `feature_map_places` and stays when the code moves and when
+a run writes the map again: a box is known again by its document, by the name of its block, by its name, and last by its code. Taking away a box that the code or a design
+names is a word too ("it does not live here"), and adding it again takes that back. A box that the map has no more is named in `lost`, and counts again when it is back. The request names
+the `version` that the person saw; when somebody else said something since, it is refused (409 `changed_meanwhile`) and nothing is written. A copy of the project keeps the words when it takes the designs along.
+
+**What stands behind a box or a feature** (`GET …/design-map/about?box=` or `?feature=`): the open flags with their first words, the work that is not done, the test cases with their last
+result, the lines of code with an address that opens them, and the designs. A box has what is in its pieces too, and a feature what is below it.
+
+**The way of a request** through the parts is read from the design of a feature, never guessed: the first numbered list of which two steps or more name a part (by its name, or as a link), or else a
+`sequenceDiagram`. A step that names no part keeps its number and its words. At most 40 steps.
+
+```markdown
+## How a request goes
+
+1. The Web shop sends the wish to cancel to Orders.
+2. Orders asks Warehouse whether the parcel has left.
+3. Orders tells Payment to give the money back.
+```
+
+**Somebody with a role on a part of the project** ([areas](areas.md)) cannot open the designs. They get their features, and in `part` the map as far as they may know it: the parts that their features live on by
+name, and a box without a word for each other part, so that they see where theirs stand in the whole. What goes over an arrow is said only between two parts of theirs. Such a box has a number for an id; lines of
+code, designs, the way of a request and who said where a feature lives are not answered.
 
 ### What is written on the map
 

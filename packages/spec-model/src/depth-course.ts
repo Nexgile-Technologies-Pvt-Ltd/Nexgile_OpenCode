@@ -166,6 +166,8 @@ export function afterFill(c: RequirementCourse, fill: RequirementFill | null, o:
     const { filled } = said;
     if (filled.do === 'criteria') cases[id] = { ...before, is: 'look', wrote: filled.criteria.map((w) => w.text), said: '', doubt: false };
     else if (filled.do === 'not_needed') cases[id] = before.doubt ? { ...before, is: 'not_needed', why: before.why || filled.why, said: filled.why, doubt: false } : { ...before, is: 'look', said: filled.why, wrote: [] };
+    // one agent says so, with words that stand there: the reader has the last word, but where it had only found the case not needed
+    else if (filled.do === 'answered') cases[id] = before.doubt ? { ...before, is: 'answered', at: { where: filled.where, words: filled.words }, why: '', doubt: false } : { ...before, is: 'look', said: `"${cut(filled.words, DEPTH_CHARS.why - 2)}"`, wrote: [] };
     else if (filled.do === 'question') cases[id] = { ...before, is: 'question', question: asked({ ...said, filled }) };
   }
   const changed = new Set<string>();

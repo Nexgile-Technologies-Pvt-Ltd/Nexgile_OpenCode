@@ -18,6 +18,7 @@ import {
 } from '@nexgile/platform-client'
 import type { RunnerTask, RunnerTasksResponse } from '@nexgile/platform-client/internal'
 import { textArray } from '../../specs/requirement-sources.ts'
+import { uuidArray } from '../../specs/work-items/rules.ts'
 import type { Content } from './message.ts'
 
 export const iso = (d: Date): string => new Date(d).toISOString()
@@ -63,11 +64,14 @@ export const taskJson = (t: TaskRow): CoworkTask => ({
   lastMessageAt: t.lastMessageAt && iso(t.lastMessageAt),
 })
 
-/** The task, null when its workspace has it no more. */
+/**
+ * The task, null when its workspace has it no more. `lock`: one after the other, and without `key`, because PostgreSQL itself looks at this row
+ * for whoever writes one of its messages, who would wait for this transaction while it waits for theirs.
+ */
 export async function readTask(tx: OrgTx, { workspaceId, taskId }: TaskKey, opts: { lock?: boolean } = {}): Promise<TaskRow | null> {
   const rows = await tx.named('cowork.task')<TaskRow>`
     select ${TASK(tx)} from cowork_tasks t where t.org_id = ${tx.orgId} and t.workspace_id = ${workspaceId} and t.task_id = ${taskId} and t.gone_at is null
-    ${opts.lock ? tx.fragment`for update of t` : tx.fragment``}`
+    ${opts.lock ? tx.fragment`for no key update of t` : tx.fragment``}`
   return rows[0] ?? null
 }
 
@@ -82,6 +86,8 @@ export async function tasksOfWorkspace(tx: OrgTx, workspaceId: string, after: { 
 /** All tasks of a workspace, as its runner told them now. One that is missing is gone; one that comes back is the same as before. */
 export async function putTasks(tx: OrgTx, workspaceId: string, tasks: readonly RunnerTask[], now: Date): Promise<{ changed: number; gone: number }> {
   const rows = tasks.map((t) => ({ task_id: t.id, name: t.name, project_id: t.project?.id ?? null, project_slug: t.project?.slug ?? null, project_name: t.project?.name ?? null, enabled: t.enabled, runs: t.runs, uses: t.uses }))
+  // all of them at once and in one order: the runner of before and the one that takes over can tell theirs at the same moment
+  await tx.named('cowork.tasks_lock')`select 1 from cowork_tasks where org_id = ${tx.orgId} and workspace_id = ${workspaceId} order by task_id for no key update`
   const changed = await tx.named('cowork.tasks_put')`
     insert into cowork_tasks as t (org_id, workspace_id, task_id, name, project_id, project_slug, project_name, enabled, runs, uses, created_at, updated_at)
     select ${tx.orgId}, ${workspaceId}, n.task_id, n.name, n.project_id, n.project_slug, n.project_name, n.enabled, n.runs, n.uses, ${now}, ${now}
@@ -133,7 +139,7 @@ const addressRow = (r: AddressRow | undefined): AddressRow | null => (r ? { ...r
 export async function readAddress(tx: OrgTx, { workspaceId, taskId }: TaskKey, opts: { lock?: boolean } = {}): Promise<AddressRow | null> {
   const rows = await tx.named('cowork.task_address')<AddressRow>`
     select ${ADDRESS(tx)} from cowork_task_starts s where s.org_id = ${tx.orgId} and s.workspace_id = ${workspaceId} and s.task_id = ${taskId} and s.kind = 'address'
-    ${opts.lock ? tx.fragment`for update of s` : tx.fragment``}`
+    ${opts.lock ? tx.fragment`for no key update of s` : tx.fragment``}`
   return addressRow(rows[0])
 }
 
@@ -267,6 +273,7 @@ export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly Ne
   }
   if (again.size > 0) {
     const cameAgain = [...again].map(([id, times]) => ({ id, times }))
+    await lockMessages(tx, [...again.keys()])
     await tx.named('cowork.task_messages_again')`
       update cowork_task_messages m set times = m.times + n.times, last_came_at = ${now}
       from jsonb_to_recordset((${{ cameAgain }}::jsonb)->'cameAgain') as n (id uuid, times int)
@@ -286,14 +293,27 @@ export async function addRefused(tx: OrgTx, { workspaceId, taskId }: TaskKey, re
       order by received_at desc, id desc offset ${TASK_START_LIMITS.refused})`
 }
 
-/** Only the latest messages of a task keep their content, and those that wait. */
+/**
+ * For a transaction that writes several messages: they are taken in one order, everywhere. New messages, the answer of a workspace and what it
+ * tells of its runs write the same ones at the same moment, and would wait for each other for ever.
+ */
+export async function lockMessages(tx: OrgTx, ids: readonly string[]): Promise<void> {
+  if (ids.length > 1) await tx.named('cowork.task_messages_lock')`select 1 from cowork_task_messages where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) order by id for update`
+}
+
+/**
+ * Only the latest messages of a task keep their content, and those that wait. Waits for nobody: whoever writes a message at this moment comes
+ * here next, or the message after it does.
+ */
 export async function dropOldContents(tx: OrgTx, workspaceId: string, taskIds: readonly string[]): Promise<void> {
   await tx.named('cowork.task_contents_old')`
-    update cowork_task_messages m set content = null
-    from (
+    with old as (
       select id, row_number() over (partition by task_id order by received_at desc, id desc) as place from cowork_task_messages
-      where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = any(${textArray(taskIds)}::text[]) and content is not null) old
-    where m.org_id = ${tx.orgId} and m.id = old.id and old.place > ${TASK_START_LIMITS.contents} and m.state <> 'waiting'`
+      where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = any(${textArray(taskIds)}::text[]) and content is not null),
+    free as (
+      select m.id from cowork_task_messages m where m.org_id = ${tx.orgId} and m.id in (select id from old where place > ${TASK_START_LIMITS.contents}) and m.state <> 'waiting'
+      for update skip locked)
+    update cowork_task_messages m set content = null from free where m.org_id = ${tx.orgId} and m.id = free.id`
 }
 
 export interface MessagePlace {
@@ -364,13 +384,15 @@ export async function mayGoAtOnce(tx: OrgTx, workspaceId: string, now: Date): Pr
 
 /**
  * The workspace's runner is up: what waited for that goes now. True: a job is needed. Not what a person or the organisation has to change
- * first, and not while somebody works on it.
+ * first. While somebody works on it there is no second job; when their call came too early for this runner, they see in `next_at` that it is
+ * up now, and try again at once.
  */
 export async function runnerIsUp(tx: OrgTx, workspaceId: string, now: Date): Promise<boolean> {
-  const rows = await tx.named('cowork.task_queue_up')`
+  const [row] = await tx.named('cowork.task_queue_up')<{ isFree: boolean }>`
     update cowork_task_queues set next_at = ${now}, updated_at = ${now}
-    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and (held_until is null or held_until <= ${now}) and reason not in ('off', 'rights', 'owner_left')`
-  return countOf(rows) > 0
+    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and reason not in ('off', 'rights', 'owner_left')
+    returning held_until is null or held_until <= ${now} as "isFree"`
+  return row?.isFree === true
 }
 
 /** Runs that the workspace took and that nothing was heard of since `before`, the one that was heard of longest ago first. */

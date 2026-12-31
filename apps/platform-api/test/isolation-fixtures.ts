@@ -2093,10 +2093,12 @@ function recoveryPageFixture(): IsolationFixture {
       const params = made.input.params as { orgId: string; projectId: string; messageId: string; proposalId: string }
       const owner = ctx.members.A.owner.userId
       const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const { repoId } = await aInstallation(ctx)
       const [featureId, areaId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
       const run = await ctx.world.t.db.withOrg(
         ctx.orgA.id,
         async (tx) => {
+          await connectRepository(tx, sctx, { userId: owner, source: 'person' }, params.projectId, { gitRepositoryId: repoId })
           const run = await createRecoveryRun(ctx.world.t.db, tx, sctx, { userId: owner, source: 'person' }, { enabled: true, mayCheck: true, mayPlan: true, treeOn: false, maySetBudget: true }, params.projectId, { budgetUsd: 7 })
           await insertRecoveryAreas(tx, run, [{ id: areaId, position: 1, name: 'A secret branch', repositoryId: null, repositoryName: 'a-secret/repository', paths: [{ path: 'a-secret-folder/', files: 1 }], files: 1, state: 'waiting', reason: null, commitSha: null, branch: { features: [featureId], neighbours: [], others: [] } }], new Date(sctx.now()))
           return run
@@ -7239,6 +7241,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.features.tree': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.features.numbers': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.features.next': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
+  'specs.mapFeatures.get': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.mapFeatures.about': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { feature: f.id } })),
+  'specs.mapFeatures.place': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id }, body: { add: ['name:orders'], version: 0 } })),
   'specs.features.connected': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
   'specs.featureDesigns.list': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { featureId: f.id } })),
   'specs.featureDesigns.write': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { featureIds: [f.id] } })),

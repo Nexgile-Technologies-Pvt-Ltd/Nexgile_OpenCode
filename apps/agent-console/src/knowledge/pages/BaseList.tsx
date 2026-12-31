@@ -1,11 +1,11 @@
 /** The knowledge bases of an area: whose each is, how much is in it, which agents search in it, and how it stands. */
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
-import { Link } from '../../ui/Link.tsx'
+import { Link, LinkButton } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
@@ -13,7 +13,7 @@ import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { momentIn, sinceIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { desksOf } from '../adding.ts'
-import { basePath, basesPath } from '../address.ts'
+import { asOnePath, basePath, basesPath } from '../address.ts'
 import { agentsOf, type Base, fromText, standsOutside, stateOf, STATES } from '../words.ts'
 import { NewBase } from './NewBase.tsx'
 
@@ -25,9 +25,10 @@ const REST_MS = 300
 interface Look {
   search: string
   owner: string
+  label: string
   state: string
 }
-const lookIn = (query: URLSearchParams): Look => ({ search: query.get('search') ?? '', owner: query.get('owner') ?? '', state: query.get('state') ?? '' })
+const lookIn = (query: URLSearchParams): Look => ({ search: query.get('search') ?? '', owner: query.get('owner') ?? '', label: query.get('label') ?? '', state: query.get('state') ?? '' })
 
 export function BaseList({ area, me }: { area: AreaOfMe; me: string }) {
   const { t } = useTexts()
@@ -37,7 +38,7 @@ export function BaseList({ area, me }: { area: AreaOfMe; me: string }) {
   useSyncExternalStore(desks.subscribe, desks.getRound, desks.getRound)
   const { bases = [], mayMake = false, timeZone } = known.data ?? {}
   return (
-    <Page title={t('bases.title')} known={known} actions={mayMake && <NewBase area={area} bases={bases} at={known.at} refresh={() => void known.refresh()} />}>
+    <Page title={t('bases.title')} known={known} actions={<Actions area={area.id} bases={bases}>{mayMake && <NewBase area={area} bases={bases} at={known.at} refresh={() => void known.refresh()} />}</Actions>}>
       <p className="-mt-3 mb-4 max-w-prose text-secondary sm:-mt-5">{t('bases.about')}</p>
       {bases.length === 0 ? (
         <div data-tour-at={mayMake ? 'first-base' : 'no-base'} className="max-w-prose rounded-lg border bg-paper px-4 py-6">
@@ -51,6 +52,18 @@ export function BaseList({ area, me }: { area: AreaOfMe; me: string }) {
         </>
       )}
     </Page>
+  )
+}
+
+/** The way to a search in several bases stands there for whoever may search in more than one, or looks after them. */
+function Actions({ area, bases, children }: { area: string; bases: readonly Base[]; children: ReactNode }) {
+  const { t } = useTexts()
+  const isWay = bases.filter(({ may }) => may.search || may.change).length > 1
+  return (
+    <div className="flex flex-wrap gap-2">
+      {isWay && <LinkButton to={asOnePath(area, null)}>{t('bases.tab.test')}</LinkButton>}
+      {children}
+    </div>
   )
 }
 
@@ -69,16 +82,17 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
     return () => clearTimeout(timer)
   }, [address, area.id, look])
   const owners = useMemo(() => [...new Set(bases.map(({ owner }) => owner))].toSorted(), [bases])
+  const labels = useMemo(() => [...new Set([...bases.flatMap((base) => base.labels), ...(look.label === '' ? [] : [look.label])])].toSorted(), [bases, look.label])
   const words = look.search.trim().toLocaleLowerCase(language)
   const found = useMemo(
     () =>
       bases
-        .filter(({ id, title, about, owner, state }) => (look.owner === '' || owner === look.owner) && (look.state === '' || state === look.state) && (words === '' || `${title} ${id} ${about}`.normalize('NFC').toLocaleLowerCase(language).includes(words.normalize('NFC'))))
+        .filter(({ id, title, about, owner, state, labels: those }) => (look.owner === '' || owner === look.owner) && (look.label === '' || those.includes(look.label)) && (look.state === '' || state === look.state) && (words === '' || `${title} ${id} ${about}`.normalize('NFC').toLocaleLowerCase(language).includes(words.normalize('NFC'))))
         .toSorted((a, b) => a.title.localeCompare(b.title, language) || a.id.localeCompare(b.id)),
     [bases, language, look, words],
   )
   const shown = isAll ? found : found.slice(0, FIRST_ROWS)
-  const isNarrow = words !== '' || look.owner !== '' || look.state !== ''
+  const isNarrow = words !== '' || look.owner !== '' || look.label !== '' || look.state !== ''
   useHeard(() => (isNarrow ? t('bases.found', { count: found.length }) : ''), { when: JSON.stringify(look) })
   // whoever only searches in a base does not hear which agents do
   const seesAgents = bases.some(({ users }) => users.length > 0) || area.roles.some((role) => ['administrator', 'builder', 'operator', 'auditor'].includes(role))
@@ -92,6 +106,14 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
             <option key={owner}>{owner}</option>
           ))}
         </select>
+        {labels.length > 0 && (
+          <select aria-label={t('bases.label')} value={look.label} onChange={(event) => setLook({ ...look, label: event.target.value })} className={`${FIELD} max-sm:flex-1 max-sm:basis-32 sm:w-45`}>
+            <option value="">{t('bases.label.any')}</option>
+            {labels.map((label) => (
+              <option key={label}>{label}</option>
+            ))}
+          </select>
+        )}
         <select aria-label={t('bases.column.state')} value={look.state} onChange={(event) => setLook({ ...look, state: event.target.value })} className={`${FIELD} max-sm:flex-1 max-sm:basis-32 sm:w-45`}>
           <option value="">{t('bases.state.any')}</option>
           {STATES.map((state) => (
@@ -104,7 +126,7 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
       {found.length === 0 ? (
         <p className="flex flex-wrap items-center gap-3 text-label">
           {t('bases.found', { count: 0 })}
-          <Button onClick={() => setLook({ search: '', owner: '', state: '' })}>{t('bases.showAll')}</Button>
+          <Button onClick={() => setLook({ search: '', owner: '', label: '', state: '' })}>{t('bases.showAll')}</Button>
         </p>
       ) : (
         <Table

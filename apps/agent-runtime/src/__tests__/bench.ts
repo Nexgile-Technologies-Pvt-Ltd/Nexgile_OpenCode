@@ -609,17 +609,20 @@ const [CLOUD_AREAS, ONLY_MEM0] = [['oriel', 'moorgate', 'lychgate', 'brickyard',
 const SESSION_AREAS = ['sessions-one', 'sessions-two', 'sessions-pressed']
 // and those where programs write what agents remember (REM-4): for all tests, with a thousand entries, and where no program has written yet
 const PROGRAM_MEMORIES = ['switchboard', 'numbered-letters', 'scrapbook']
+// and those that say what kinds of entries they have, how entries fade and who may have which (REM-3): for all tests, with a thousand entries, and for the buttons
+const KIND_AREAS = ['cabinet', 'thousand-drawers', 'cabinet-pressed']
 /** The access key of each program there, by its area and its name. */
 const memoryKeys = new Map<string, ReturnType<typeof addKey>>()
 MOVING_AREAS.push(...CLOUD_AREAS, ONLY_MEM0, ...SESSION_AREAS)
-MEMORY_AREAS.push(...MOVING_AREAS, ...PROGRAM_MEMORIES)
+MEMORY_AREAS.push(...MOVING_AREAS, ...PROGRAM_MEMORIES, ...KIND_AREAS)
 BOOKING_AREAS.push(...MEMORY_AREAS)
 const memoryService = madeUpMem0({ keys: { 'm0-first': 'first', 'm0-again': 'first', 'm0-other': 'other' } })
 await memoryService.service.open()
 const memoryClouds = { agentcore: MADE_UP_CLOUD_MEMORIES.agentcore(), azurefoundry: MADE_UP_CLOUD_MEMORIES.azurefoundry(), vertex: MADE_UP_CLOUD_MEMORIES.vertex() }
 for (const one of Object.values(memoryClouds)) await one.service.open()
 for (const area of ['folklore', 'legends', FACT_AREA, ...INDEX_AREAS]) MODEL_AREAS[area] = MODEL_AREAS.papyrus!
-const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } }SERVICES }\n'.replace('SERVICES', area === ONLY_MEM0 ? ', services: [mem0]' : '') : '')
+const KINDS_THERE = ', kinds: { warranty: { words: [warranty], importance: high, roles: [operator], agents: [refund/letter-reader] }, date: { fades: month } }, weight: { fades: year }'
+const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } }MORE }\n'.replace('MORE', area === ONLY_MEM0 ? ', services: [mem0]' : KIND_AREAS.includes(area) ? KINDS_THERE : '') : '')
 const withLetters = new Map<string, Promise<unknown>>()
 /** The example "letters". A run of "Letters of a day" also takes the number of the last letter by its name, so that its record says what it found. */
 const lettersIn = async (area: string): Promise<void> => {
@@ -1183,7 +1186,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return drawnOnce(JSON.stringify(options), async () => ({ runId: await runWithRounds(program!, installation.owner, options) }))
   },
   /** A knowledge base with a version for each of `changes`. The people of `searchers` may read in it. `more`: other settings of it. */
-  async base({ area, id, changes, needsApproval = false, searchers = [], ...more }: { area: string; id: string; changes: Array<Array<Omit<GivenDocument, 'changedOn'> & { changedOn?: string }>>; needsApproval?: boolean; searchers?: string[]; title?: string; about?: string; owner?: string; editors?: string[]; agents?: string[] }) {
+  async base({ area, id, changes, needsApproval = false, searchers = [], ...more }: { area: string; id: string; changes: Array<Array<Omit<GivenDocument, 'changedOn'> & { changedOn?: string }>>; needsApproval?: boolean; searchers?: string[]; title?: string; about?: string; owner?: string; editors?: string[]; agents?: string[]; labels?: string[]; examples?: string[] }) {
     const { bases } = program!.runtime
     await bases.make(area, BASE_OWNER, { id, title: 'Refund rules', about: '', owner: 'administrator', editors: [], searchers, agents: ['*'], needsApproval, forTests: false, keepDays: 365, ...more })
     for (const put of changes) {
@@ -1261,9 +1264,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await installation.owner`analyze search_documents, search_parts`
   },
   /** A run that has asked a knowledge base, by whoever is named, and ended with what it found. Its workflow is `ask` of the package `handbook`. */
-  async searchingRun({ area, base, question, person, limit = 3 }: { area: string; base: string; question: string; person: string; limit?: number }) {
+  async searchingRun({ area, base, group, question, person, limit = 3 }: { area: string; base?: string; /** Several as one (KNW-8). */ group?: { label: string } | { bases: string[] }; question: string; person: string; limit?: number }) {
     const { runtime } = program!
-    const releaseId = await installedRelease(program!, { files: handbookFiles({ base, by: null, limit }) }, area)
+    const releaseId = await installedRelease(program!, { files: handbookFiles({ ...(group ? { group } : { base }), by: null, limit }) }, area)
     const active = await runtime.releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
     if (active.kind === 'refused') throw new Error(active.message)
     const result = await runtime.starts.start({ areaId: area, workflow: 'ask', input: { number: crypto.randomUUID(), question }, by: { kind: 'person', id: person } })
@@ -1702,8 +1705,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return apps.do('todoist', command, input)
   },
   /** `document` and `approvedPage` of approved-page.ts: a document that nobody has approved, and one that somebody has. */
-  /** What an agent has kept in runs before: `{ value, texts, field, agent }`. Gives the id of the memory. */
-  async remembered({ area = 'finance', value = null, field = 'customer_id', agent = 'letter-reader', name = 'refund', texts, days = 90, replaces }) {
+  /** What an agent has kept in runs before: `{ value, texts, field, agent }`, and `kinds` with what each text is. Gives the id of the memory. */
+  async remembered({ area = 'finance', value = null, field = 'customer_id', agent = 'letter-reader', name = 'refund', texts, kinds = [], days = 90, replaces }) {
     const { runtime } = program!
     const { store, clock, content, settings } = runtime
     const memory = new StoredAgentMemory({ store, clock, content, keys: settings.encryptionKeys, search: runtime.search.memory, services: runtime.memoryServices.services, onWritten: (area) => (runtime.search.memoryWritten(), runtime.memoryServices.ring(area)), rulesOf: memoryRules(settings) })
@@ -1711,7 +1714,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const scope = await scopeOf(program!, await openRun(program!, { area }), area)
     for (const [index, text] of (texts as string[]).entries()) {
       const place = { scope, package: name, agent, about: value === null ? null : { field, value } }
-      const done = await memory.remember(place, { text, replaces: replaces ?? null, keepMs: days * 86_400_000, requestKey: `remember/${index}`, observationIds: [], personalReads: [] })
+      const done = await memory.remember(place, { text, kind: kinds[index] ?? null, replaces: replaces ?? null, keepMs: days * 86_400_000, requestKey: `remember/${index}`, observationIds: [], personalReads: [] })
       if (done.kind !== 'kept') throw new Error(JSON.stringify(done))
       id = done.memory
     }

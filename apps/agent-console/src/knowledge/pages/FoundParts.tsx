@@ -33,7 +33,26 @@ export function FoundParts(props: FoundProps) {
   const id = useId()
   const { parts, under, underCount, alike, ms, mayNot, isHeld, draft, more, waiting, outside } = found
   const lacks = lacksOf(found)
-  const list = (of: readonly Found[], from: number) => <PartList area={area} base={base} sent={sent} version={found.version} parts={of} from={from} onMarked={onMarked} />
+  const { id: ofBase, inUse, timeZone } = base
+  const list = (of: readonly Found[], from: number) => (
+    <ol className="space-y-3">
+      {of.map((part, at) => (
+        <PartCard
+          key={keyOf(part)}
+          area={area.id}
+          base={{ id: ofBase, inUse, timeZone, mayMark: base.may.change && !standsOutside(base) }}
+          question={sent.question}
+          version={found.version}
+          part={part}
+          place={from + at}
+          onMarked={(is, known) => {
+            const marked = (one: Found): Found => (keyOf(one) === keyOf(part) ? { ...one, is } : one)
+            onMarked((now) => ({ ...now, known, parts: now.parts.map(marked), under: now.under.map(marked), alike: now.alike.map(marked) }))
+          }}
+        />
+      ))}
+    </ol>
+  )
   if (found.version === 0 && outside === null && !mayNot) return <Notice>{t('bases.documents.none')}</Notice>
   if (mayNot) return <Notice>{t('bases.test.mayNot')}</Notice>
   return (
@@ -98,7 +117,7 @@ export function FoundParts(props: FoundProps) {
 }
 
 /** What no agent gets, for whoever asks for it. */
-function Also({ text, label, children }: { text: string; label: string; children: ReactNode }) {
+export function Also({ text, label, children }: { text: string; label: string; children: ReactNode }) {
   const { t } = useTexts()
   const [isOpen, setOpen] = useState(false)
   return (
@@ -114,29 +133,33 @@ function Also({ text, label, children }: { text: string; label: string; children
   )
 }
 
-interface PartListProps extends Pick<FoundProps, 'area' | 'base' | 'sent' | 'onMarked'> {
-  /** The version that was searched. */
+interface PartProps {
+  area: string
+  base: {
+    id: string
+    /** The version that answers now. */
+    inUse: number
+    timeZone: string
+    /** This person says which part answers a question. */
+    mayMark: boolean
+  }
+  /** Of several bases that were searched as one: those in which this text stands. */
+  bases?: readonly string[]
+  question: string
+  /** The one that was searched. 0: an index of the company, which has none. */
   version: number
-  parts: readonly Found[]
-  /** The number of the first one. */
-  from: number
+  part: Found
+  /** Its number in the list. */
+  place: number
+  /** `known`: the known question that has the mark now. */
+  onMarked(is: Found['is'], known: string | null): void
 }
 
 const keyOf = ({ document, number }: Pick<Found, 'document' | 'number'>): string => `${number} ${document.name}`
 /** A longer text shows its beginning first: a part can have 4,000 characters. */
 const LONG_TEXT = 420
 
-function PartList({ area, base, sent, version, parts, from, onMarked }: PartListProps) {
-  return (
-    <ol className="space-y-3">
-      {parts.map((part, at) => (
-        <PartCard key={keyOf(part)} area={area} base={base} question={sent.question} version={version} part={part} place={from + at} onMarked={onMarked} />
-      ))}
-    </ol>
-  )
-}
-
-function PartCard({ area, base, question, version, part, place, onMarked }: Pick<FoundProps, 'area' | 'base' | 'onMarked'> & { question: string; version: number; part: Found; place: number }) {
+export function PartCard({ area, base, bases = [], question, version, part, place, onMarked }: PartProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { document, text, by, score, alsoIn } = part
@@ -151,10 +174,15 @@ function PartCard({ area, base, question, version, part, place, onMarked }: Pick
         <h3 id={id} className="min-w-0 text-label wrap-anywhere">
           <span className="font-semibold">
             {place}.{' '}
-            <Link to={documentPath(area.id, base.id, { name: document.name, version: version === base.inUse || version === 0 ? null : version })} className="underline-offset-2 hover:underline">
+            <Link to={documentPath(area, base.id, { name: document.name, version: version === base.inUse || version === 0 ? null : version })} className="underline-offset-2 hover:underline">
               <bdi>{visible(document.title)}</bdi>
             </Link>
           </span>{' '}
+          {bases.length > 0 && (
+            <>
+              <Pill>{bases.map(visible).join(' · ')}</Pill>{' '}
+            </>
+          )}
           <span className="text-secondary">
             {/* the heading of a short document is its title, which stands in front */}
             {[part.place !== '' && part.place !== document.title && placeText(texts, part.place), version === 0 ? at !== null && t('documents.changed', { day: at }) : at === null ? t('bases.version.short', { version: document.version }) : t('bases.test.version', { version: document.version, day: at })].filter(Boolean).join(' · ')}
@@ -186,7 +214,7 @@ function PartCard({ area, base, question, version, part, place, onMarked }: Pick
           {t('bases.test.why', { why: whyText(texts, part) })}
           {alsoIn.length > 0 && <span className="block">{t('bases.test.alsoIn', { documents: new Intl.ListFormat(language, { type: 'conjunction' }).format(alsoIn.map(visible)) })}</span>}
         </p>
-        {base.may.change && !standsOutside(base) && <Marks area={area.id} base={base} question={question} version={version} part={part} onMarked={onMarked} />}
+        {base.mayMark && <Marks area={area} base={base.id} question={question} version={version} part={part} onMarked={onMarked} />}
       </div>
     </li>
   )
@@ -196,7 +224,7 @@ const MARKS = ['right', 'wrong'] as const
 type Mark = (typeof MARKS)[number]
 
 /** One press keeps the question with this part as its right one, and the same press again takes it back. */
-function Marks({ area, base, question, version, part, onMarked }: { area: string; base: OneBase; question: string; version: number; part: Found; onMarked: FoundProps['onMarked'] }) {
+function Marks({ area, base, question, version, part, onMarked }: Pick<PartProps, 'area' | 'question' | 'version' | 'part' | 'onMarked'> & { base: string }) {
   const { t } = useTexts()
   const { client, voice } = useConsole()
   const [state, setState] = useState<'no' | 'sends' | ReturnType<typeof failureOf>>('no')
@@ -206,10 +234,9 @@ function Marks({ area, base, question, version, part, onMarked }: { area: string
     const is = part.is === mark ? null : mark
     setState('sends')
     try {
-      const { question: known } = await client('knowledge_bases.mark_part', { params: { area, base: base.id }, body: { question, document: part.document.name, version, part: part.number, is } })
+      const { question: known } = await client('knowledge_bases.mark_part', { params: { area, base }, body: { question, document: part.document.name, version, part: part.number, is } })
       setState('no')
-      const marked = (one: Found): Found => (keyOf(one) === keyOf(part) ? { ...one, is } : one)
-      onMarked((now) => ({ ...now, known: known?.id ?? null, parts: now.parts.map(marked), under: now.under.map(marked), alike: now.alike.map(marked) }))
+      onMarked(is, known?.id ?? null)
       voice.say(t(is === null ? 'bases.test.marked.no' : `bases.test.marked.${is}`))
     } catch (error) {
       setState(failureOf(error))

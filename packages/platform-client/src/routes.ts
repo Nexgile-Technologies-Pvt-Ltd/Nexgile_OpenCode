@@ -108,6 +108,7 @@ import { SPECS_ONE_PAGE_ROUTES } from './schemas/specs-one-page.ts'
 import { SPECS_REQUIREMENT_CASE_ROUTES } from './schemas/specs-requirement-cases.ts'
 import { SPECS_DEPTH_ROUTES } from './schemas/specs-depth.ts'
 import { SPECS_PAGE_DEPTH_ROUTES } from './schemas/specs-page-depth.ts'
+import { SPECS_MAP_FEATURE_ROUTES } from './schemas/specs-map-features.ts'
 import { SPECS_SCOPE_ROUTES } from './schemas/specs-scope.ts'
 import { SPECS_VARIANT_ROUTES } from './schemas/specs-variants.ts'
 import { SPECS_GOALS_ROUTES } from './schemas/specs-goals.ts'
@@ -317,6 +318,7 @@ export const ROUTES = {
   ...SPECS_ONE_PAGE_ROUTES,
   ...SPECS_REQUIREMENT_CASE_ROUTES,
   ...SPECS_PAGE_DEPTH_ROUTES,
+  ...SPECS_MAP_FEATURE_ROUTES,
   ...SPECS_DEPTH_ROUTES,
   ...SPECS_SCOPE_ROUTES,
   ...SPECS_GOALS_ROUTES,

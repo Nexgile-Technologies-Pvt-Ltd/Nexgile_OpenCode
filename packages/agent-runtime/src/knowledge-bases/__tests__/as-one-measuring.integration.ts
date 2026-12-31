@@ -9,7 +9,9 @@ let w: BasesWorld
 let one: ReturnType<typeof asOneIn>
 let label = ''
 let count = 0
-const models = madeUpModels(madeUpVectorModel({ scale: { from: 0.3, to: 0.95, alike: 0.9 }, least: null }))
+/** So long the model takes for each call. */
+let slowMs = 0
+const models = madeUpModels(madeUpVectorModel({ scale: { from: 0.3, to: 0.95, alike: 0.9 }, least: null, before: () => (slowMs === 0 ? undefined : Bun.sleep(slowMs)) }))
 const signal = new AbortController().signal
 beforeAll(async () => {
   w = await basesWorld({ models })
@@ -68,6 +70,33 @@ describe('Six bases with known questions', () => {
     expect([wrong.count, wrong.questions.map(({ base, question, found }) => [nameOf(base), question, found!.asked.length, found!.asked.includes(base), found!.place, found!.alone])]).toEqual([1, [['travel', 'Do refunds go to shops, or parking to meals and badges?', 4, false, null, 1]]])
     expect([(await questions(open.id, { only: 'missed' })).count, (await questions(open.id, { limit: 1, from: 1 })).questions.length, (await questions(open.id)).count]).toEqual([1, 1, 3])
     expect(await eventsOf('bases.measured')).toEqual([{ kind: 'system', group: `#${label}`, measurement: open.id, bases: NAMES.map(id).toSorted(), questions: 3, right: 2 }])
+  })
+
+  test('a question that was asked before counts with the time that its words took then, in the group as in the right base alone', async () => {
+    slowMs = 150
+    try {
+      for (const _ of [1, 2]) {
+        const { id: open } = await start()
+        await measure()
+        for (const { question, found } of (await questions(open)).questions) expect([question, found!.ms >= 150, found!.aloneMs >= 150, found!.aloneMs < 300]).toEqual([question, true, true, true])
+      }
+    } finally {
+      slowMs = 0
+    }
+  })
+
+  test('the first question is asked again when what the bases say about themselves is still being read', async () => {
+    one = asOneIn({ store: w.t.store, clock: w.clock, models, cardsWithinMs: 100 })
+    slowMs = 150
+    try {
+      expect((await one.searching.search(AREA, EDDIE, group(), { question: 'What about parking?' })).chosen).toMatchObject({ by: 'all', why: 'late' })
+      one = asOneIn({ store: w.t.store, clock: w.clock, models, cardsWithinMs: 100 })
+      const { id: open } = await start()
+      await measure()
+      expect((await questions(open)).questions.map(({ found }) => [found!.lacks, found!.asked.length])).toEqual([[null, 4], [null, 4], [null, 4]])
+    } finally {
+      slowMs = 0
+    }
   })
 
   test('after its description is repaired the right base is asked, and the measurement of before stays as it was', async () => {

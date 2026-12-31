@@ -205,6 +205,12 @@ describe('the writer', () => {
     expect(fill([{ gap: 'G5', do: 'remove', where: 'R1.2' }])).toEqual([])
     expect(fill([{ gap: 'G5', do: 'remove', where: 'R2.1' }, { gap: 'G3', do: 'remove', where: 'R1.2' }])).toMatchObject([{ gap: 'G5', filled: { do: 'remove', where: 'R2.1' } }])
   })
+  test('what the page says already is named by its words, for each case that it answers, and is not asked', () => {
+    const rule = { do: 'answered', where: 'R2.1', words: 'ask for a reason' }
+    expect(fill([{ gap: 'G1', ...rule, also: ['G4', 'G5', 'G2'] }])).toEqual(['G1', 'G4', 'G2'].map((gap) => ({ gap, with: gap === 'G1' ? null : 'G1', filled: { do: 'answered', where: 'R2.1', words: 'ask for a reason' } })))
+    // a source is no place on the page, made-up words are none, and a finding is not answered
+    expect(fill([{ gap: 'G1', ...rule, where: 'S1', words: 'without the role Approver sees no button' }, { gap: 'G2', ...rule, words: 'nobody said this at all' }, { gap: 'G3', ...rule }])).toEqual([])
+  })
   test('a criterion does not go to another requirement', () => {
     const said = fill([{ gap: 'G1', do: 'criteria', criteria: [{ text: 'IF it is sent twice THEN THE system SHALL keep one', from: 'R1.1', words: 'a clerk approves an invoice' }], also: ['G2', 'G4'] }])!
     expect(said.map((s) => [s.gap, s.with])).toEqual([['G1', null], ['G2', 'G1']])
@@ -213,6 +219,8 @@ describe('the writer', () => {
     expect(criterionText('- **R1.2** WHEN it rains\n THEN it is wet')).toBe('WHEN it rains THEN it is wet')
     expect(criterionText('AC-MAT-001.2: WHEN a THEN b')).toBe('WHEN a THEN b')
     expect(criterionText('10,000 euros are the limit')).toBe('10,000 euros are the limit')
-    for (const bad of ['', '# A heading', '> quoted', 'WHEN <trigger> THEN THE <system> SHALL <response>', '```js', '...', 7, 'x'.repeat(1_001)]) expect(criterionText(bad)).toBe('')
+    for (const bad of ['', '# A heading', '> quoted', 'WHEN <trigger> THEN THE <system> SHALL <response>', '```js', '...', 7, 'x '.repeat(501), 'WHEN SAME_THING', 'It is refused.']) expect(criterionText(bad)).toBe('')
+    // a language without spaces has words too
+    expect(criterionText('金額が限度を超えたとき、システムは拒否する')).not.toBe('')
   })
 })

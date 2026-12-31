@@ -854,6 +854,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     demands: ['number', 'body'],
     control_proofs: ['demand_id', 'kind', 'title', 'url', 'created_at', 'created_by'],
     requirement_case_states: ['anchor', 'case_id', 'state', 'reason', 'decided_at', 'decided_by'],
+    feature_map_places: ['lives', 'not_here', 'said_at', 'said_by'],
     requirement_scope: ['anchor', 'importance', 'value', 'cut_from', 'decided_at', 'decided_by'],
     product_merge_rows: ['name', 'choice', 'side', 'reason', 'decided_at', 'decided_by', 'difference', 'difference_at', 'difference_by'],
     project_requests: ['to_project_name', 'title', 'need', 'needed_by', 'sent_at', 'created_by', 'refusal_reason', 'answered_at', 'answered_by'],

@@ -816,6 +816,8 @@ describe('the registry', () => {
       // EAS-1: how complete each feature is (the list of them is there without)
       'specs.features.next': 'specs.full_depth',
       'specs.features.numbers': 'specs.full_depth',
+      // DGN-4: the features on the map (the map itself is there without)
+      ...Object.fromEntries(['get', 'about', 'place'].map((id) => [`specs.mapFeatures.${id}`, 'specs.full_depth'])),
       // BIG-2: the pages that an agent wrote and that wait for a person
       ...Object.fromEntries(['ofChat', 'ofRun', 'get', 'getOfRun'].map((id) => [`specs.pagesToTake.${id}`, 'specs.full_depth'])),
       // SOU-2: the flags of a page that an agent proposes, and deciding one (the comments they become are there without)

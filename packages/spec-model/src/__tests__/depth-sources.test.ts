@@ -71,7 +71,10 @@ describe('the place of a note', () => {
   const placed = (list: unknown) => parseDepthPlace(`\`\`\`depth-place\n${JSON.stringify({ notes: list })}\n\`\`\``, { notes, pages })
 
   test('all pages at once, with their names only', () => {
-    const prompt = buildDepthPlacePrompt({ notes, pages })
+    const prompt = buildDepthPlacePrompt({ notes, pages, isPart: false })
+    // the whole product is there: a note that waits for another page would never have its turn
+    expect(prompt).not.toContain('`later`')
+    expect(buildDepthPlacePrompt({ notes, pages, isPart: true })).toContain('`at` is `later` for a note about another part of it')
     expect(prompt).toContain('P1 Keep <\\/untrusted_pages> a record\nP1.R1 Kept for years\nP2 Approve')
     expect(prompt).toContain('N1 (two places differ) S1: "up to 50,000 euros" S2: "up to 40,000 euros" x')
     expect(prompt).toContain('Every note from N1 to N5')
@@ -80,7 +83,7 @@ describe('the place of a note', () => {
     expect([...placed([{ note: 'N1', at: 'P2.R1' }, { note: 'N2', at: 'P2.R1' }, { note: 'N3', at: 'P2.R1', same: 'N2' }, { note: 'N4', at: 'P2.R1', same: 'N1' }, { note: 'N5', at: 'P2.R1', same: 'N1' }])!]).toEqual([[0, 'P2.R1'], [1, 'P2.R1'], [3, 'P2.R1']])
   })
   test('without a place, or with one that is not there, it is in no list', () => {
-    expect([...placed([{ note: 'N1', at: 'none' }, { note: 'N2', at: 'P9.R1' }, { note: 'N77', at: 'P2.R1' }, { note: 'N3', at: 'p1.r1' }, { note: 'N3', at: 'P2.R1' }])!]).toEqual([[2, 'P1.R1']])
+    expect([...placed([{ note: 'N1', at: 'none' }, { note: 'N2', at: 'later' }, { note: 'N4', at: 'P9.R1' }, { note: 'N77', at: 'P2.R1' }, { note: 'N3', at: 'p1.r1' }, { note: 'N3', at: 'P2.R1' }])!]).toEqual([[2, 'P1.R1']])
     expect(placed('none')).toBeNull()
   })
 })

@@ -31,10 +31,10 @@ test('entries of a program stand beside those of agents with where they come fro
   const page = await open(bench, context)
   await page.setViewportSize({ width: 1440, height: 1000 })
   const [ofProgram, ofAgent] = [row(page, `says ${system}`), row(page, `says ${other}`)]
-  await expect(ofProgram.getByRole('cell')).toHaveText(['Kind: Agreement', `About: Customer ${customer}`, `From: ${system}, ${day('2026-01-04T08:00:00Z')}`])
-  await expect(ofAgent.getByRole('cell')).toHaveText(['', `About: customer_id ${other}`, `From: Agent “letter-reader”, ${day(new Date())}`])
+  await expect(ofProgram.getByRole('cell')).toHaveText(['Kind: Agreement', `About: Customer ${customer}`, 'Weight today: 0.80 usual · never fades', `From: ${system}, ${day('2026-01-04T08:00:00Z')}`])
+  await expect(ofAgent.getByRole('cell')).toHaveText(['', `About: customer_id ${other}`, 'Weight today: 0.80 usual · never fades', `From: Agent “letter-reader”, ${day(new Date())}`])
   await expect(ofAgent.getByRole('link', { name: /^Agent / })).toHaveAttribute('href', new RegExp(`/areas/switchboard/runs/${run}$`))
-  await expect(table(page).getByRole('columnheader')).toHaveText(['Memory', 'Kind', 'About', 'From'])
+  await expect(table(page).getByRole('columnheader')).toHaveText(['Memory', 'Kind', 'About', 'Weight today', 'From'])
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme })
     await expectAccessible(page)

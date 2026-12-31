@@ -528,7 +528,7 @@ describe('suggest_spec_change', () => {
     const projectId = await aProject()
     const documentId = await aFeature(projectId, RULES)
     const turn = await aTurn(projectId)
-    expect(refusal(await tool(turn, 'suggest_spec_change', change(documentId, { evidence: [evidence('REQ-BIL-001', { lineFrom: 3, lineTo: 4 })] }))).message).toContain('the words are at line 2-3')
+    expect(refusal(await tool(turn, 'suggest_spec_change', change(documentId, { evidence: [evidence('REQ-BIL-001', { lineFrom: 5, lineTo: 6 })] }))).message).toContain('the words are at line 2-3')
     expect(refusal(await tool(turn, 'suggest_spec_change', change(documentId, { evidence: [evidence('REQ-BIL-002')] }))).details).toEqual({ evidence: [{ index: 0, problem: 'anchor_unchanged' }] })
     expect(refusal(await tool(turn, 'suggest_spec_change', { document: documentId, kind: 'delete', quote: { exact: 'REQ-BIL-001: Refunds over 500 need approval.' }, note: 'n', evidence: [evidence('REQ-BIL-001')] })).code).toBe('invalid_input')
     expect((await w.t.admin`select 1 from spec_suggestions where document_id = ${documentId}`).length).toBe(0)
