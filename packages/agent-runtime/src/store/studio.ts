@@ -56,7 +56,7 @@ export async function addStudioScore(tx: AreaTx, of: { day: string; package: str
 export async function readWaitingForPeople(tx: AreaTx): Promise<{ runs: number; since: Date | null }> {
   const [row] = await sqlOf(tx)<{ runs: number; since: Date | null }>`
     select count(distinct w.run_id)::int as runs, min(w.created_at) as since from (
-      select run_id, created_at from approvals where area_id = ${tx.area} and state = 'open' union all select run_id, created_at from questions where area_id = ${tx.area} and state = 'open') w
+      select run_id, created_at from approvals where area_id = ${tx.area} and state = 'open' and goes_at is null union all select run_id, created_at from questions where area_id = ${tx.area} and state = 'open') w
     where not (select r.is_test from runs r where r.area_id = ${tx.area} and r.id = w.run_id)`
   return row!
 }

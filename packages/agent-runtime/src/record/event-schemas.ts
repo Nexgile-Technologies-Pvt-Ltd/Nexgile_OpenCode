@@ -720,6 +720,20 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       saw: personal(z.string()),
       channel: name.nullable(),
     }),
+    3: z.strictObject({
+      type: z.literal('approval.said'),
+      v: z.literal(3),
+      approvalId: name,
+      requestKey: name,
+      person: name,
+      answer: z.enum(['yes', 'no']),
+      role: name,
+      moreNeeded: count,
+      reason: personal(words.nullable()),
+      saw: personal(z.string()),
+      channel: name.nullable(),
+      goesAt: time.nullable(),
+    }),
   },
   'approval.decided': {
     1: z.strictObject({

@@ -2068,6 +2068,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   holdQuestionsAbout: { call: (tx) => store.holdQuestionsAbout(tx, 'approval'), answer: undefined },
   listLiveApprovals: { call: (tx, ids) => store.listLiveApprovals(tx, ids.runId), answer: [] },
   moveApproval: { call: (tx) => store.moveApproval(tx, 'approval', { ...WAITS, nextAt: new Date('2030-01-01'), at }), answer: undefined },
+  putApprovalOff: { call: (tx) => store.putApprovalOff(tx, 'approval', { goesAt: new Date('2030-01-01'), at }), answer: undefined },
+  putApprovalForward: { call: (tx) => store.putApprovalForward(tx, 'approval'), answer: undefined },
   endApproval: { call: (tx) => store.endApproval(tx, 'approval', { state: 'given', reason: null, at }), answer: undefined },
   excludeFromApproval: { call: (tx) => store.excludeFromApproval(tx, 'approval', PERSON), answer: undefined },
   useApproval: { call: (tx) => store.useApproval(tx, 'given', { requestKey: 'refund/2', at }), answer: false },

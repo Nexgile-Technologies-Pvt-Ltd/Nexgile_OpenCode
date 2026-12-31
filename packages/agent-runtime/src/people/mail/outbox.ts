@@ -247,7 +247,7 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, n
     return approval !== null && approval.state !== 'used' && person.roles.length > 0 ? { until: null } : null
   }
   const row = notice.about === 'approval' ? await getApproval(tx, notice.aboutId) : await getQuestion(tx, { id: notice.aboutId })
-  if (row === null || row.state !== 'open') return null
+  if (row === null || row.state !== 'open' || ('goesAt' in row && row.goesAt !== null)) return null
   const isForOperators = notice.kind === 'nobody' || notice.kind === 'nobody_else'
   const may = isForOperators ? person.roles.includes(OPERATOR_ROLE) : notice.about === 'approval' ? await canStillDecide(tx, row as ApprovalRow, person) : canStillAnswer(row as QuestionRow, person)
   if (!may) return null

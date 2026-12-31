@@ -1,5 +1,6 @@
 /** What the card of an approval and that of a question share: who is asked, who has answered, and the way to the inbox. */
 import { useEffect, useRef } from 'react'
+import { GoesOut } from '../../inbox/pages/GoesOut.tsx'
 import { Until } from '../../inbox/pages/parts.tsx'
 import type { Times } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
@@ -22,6 +23,16 @@ export function Asked({ place, asked, times }: CardProps<'approval' | 'question'
   const { t } = texts
   const now = useNow()
   if (asked.state !== 'open') return <Said asked={asked} times={times} />
+  if (asked.kind === 'approval' && asked.goesAt)
+    return (
+      <div className="space-y-1 text-label">
+        <p>
+          <GoesOut at={asked.goesAt} times={times} now={now} />
+        </p>
+        <Said asked={asked} times={times} />
+        <ToInbox place={place} asked={asked} />
+      </div>
+    )
   return (
     <div className="space-y-1 text-label">
       <p className="break-words">{t(asked.kind === 'approval' ? 'chat.card.others' : 'chat.card.others.question', { who: whomInWords(texts, asked) })}</p>

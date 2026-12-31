@@ -3070,6 +3070,27 @@ exports[`every event has a sentence in every language en 1`] = `
     Version: refund 1.4.0"
 ,
   
+"approval.said: Olivia Owner said yes to “Refund to the customer”. It goes out on 8 Dec 2026, 09:00.
+    (good)
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
+    (plain)
+    Goes out: 8 Dec 2026, 09:00
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”.
+    (good)
+    Reason: Ada Example has called.
+    Answered in: Slack
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
 "question.answered: Eddie Editor answered the question.
     (good)
     Answer: address Ada Example, 1 Example Street
@@ -6184,6 +6205,27 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
     (plain)
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. Es geht am 8. Dez. 2026, 09:00 hinaus.
+    (good)
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
+    (plain)
+    Geht hinaus: 8. Dez. 2026, 09:00
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt.
+    (good)
+    Begründung: Ada Example has called.
+    Beantwortet in: Slack
     Was auf der Seite stand: Pay back 300 EUR to Ada Example
     Version: refund 1.4.0"
 ,

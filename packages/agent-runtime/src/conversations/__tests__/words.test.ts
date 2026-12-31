@@ -64,7 +64,7 @@ describe('the file', () => {
   const file = (messages: MessageView[], language: 'en' | 'de' = 'en', about = conversation) => conversationAsMarkdown({ conversation: about, deleted: 0, messages, summary: null, heard: [], sheets: [] }, { language, timeZone: 'Europe/Berlin' })
   const asks = { id: 'a', call: 'answer/tool-1', from: 0, role: 'finance-head', to: [], standIn: null, at, until: at, endedAt: null, you: null }
   const approval = (state: 'open' | 'used' | 'refused', by: string[] = []): MessagePart => ({
-    kind: 'approval', ...asks, action: 'book', title: 'Book a refund', effect: 'final', amount: null, state, peopleNeeded: 1, decisions: by.map((person) => ({ person, isMine: false, answer: 'yes', at })),
+    kind: 'approval', ...asks, action: 'book', title: 'Book a refund', effect: 'final', amount: null, state, goesAt: null, peopleNeeded: 1, decisions: by.map((person) => ({ person, isMine: false, answer: 'yes', at })),
   })
   const document = { page: 'p', version: '7', address: 'https://docs.acme.test/vpn', changedAt: null }
 

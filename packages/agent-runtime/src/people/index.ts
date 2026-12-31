@@ -28,6 +28,7 @@ export { addressesOf, kindOf, outsideOf, personAt, standsOf, type Waiting } from
 export { outsideLink } from './outside/outbox.ts'
 export { OutsideRules, type OutsideAllowed, type RuleResult } from './outside/rules.ts'
 export { PostgresQuestions } from './questions.ts'
+export { asPutOff, latestOf } from './later.ts'
 export { INBOX_REFUSALS, LONGEST_REASON, type InboxRefusal, type Refused, whyNotTaken } from './refusals.ts'
 export { EFFECT_WORDS, filesShown, shownText, type AskedBack } from './shown.ts'
 export { type MayAnswer, mayAnswerNow, mayDecideNow, type Seen, SEES_VALUES, seesAll, sightOfApproval, sightOfQuestion } from './sight.ts'

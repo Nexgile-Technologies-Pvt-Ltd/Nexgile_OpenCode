@@ -49,7 +49,7 @@ export async function listOpenAsked(tx: AreaTx, without: string): Promise<OpenAs
       exists (select 1 from outside_people o where o.area_id = a.area_id and o.approval_id = a.id and o.state = 'asked' and o.can_settle) as "isOutsideOpen",
       not_by as "notBy", own_allowed as "ownAllowed", wanted_by as "wantedBy",
       case when people_needed > 1 then (select array_agg(coalesce('outside:' || d.outside_id, d.person_id)) from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.answer = 'yes') end as "saidYes"
-    from approvals a where area_id = ${tx.area} and state = 'open' and role <> ${without}
+    from approvals a where area_id = ${tx.area} and state = 'open' and goes_at is null and role <> ${without}
       and (effect = 'final' or people_needed > 1 or not exists (select 1 from outside_people o where o.area_id = a.area_id and o.approval_id = a.id and o.state = 'asked' and o.can_settle and (o.reminded_at is null or o.enough is not null)))
     union all
     select 'question', id, role, to_people, stand_in_role, stand_in_asked_at, 1, null,

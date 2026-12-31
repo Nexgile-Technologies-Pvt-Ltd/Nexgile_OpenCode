@@ -85,12 +85,12 @@ function Standing({ place, view, times }: { place: InboxPlace; view: Approval; t
   const { t } = texts
   const people = [...new Set(view.decisions.filter(({ answer }) => answer === (view.state === 'refused' ? 'no' : 'yes')).map(({ person }) => visible(person)))].join(', ')
   // people said yes, and a rule or a limit refused the action all the same: whoever said yes comes here from an email
-  const stand = view.state === 'given' && view.endedReason ? 'notDone' : view.state
+  const stand = view.state === 'given' && view.endedReason ? 'notDone' : view.state === 'open' && view.goesAt !== null ? 'later' : view.state
   return (
     <Said isAside>
       {stand !== 'open' && (
-        <Notice kind={stand === 'notDone' ? 'bad' : stand === 'given' || stand === 'used' ? 'good' : 'info'} title={t(`inbox.state.${stand}`, { people: people || t('inbox.somebody') })}>
-          <p>{t(stand === 'given' && view.takesBack ? 'inbox.state.given.takesBack' : `inbox.state.${stand}.more`)}</p>
+        <Notice kind={stand === 'notDone' ? 'bad' : stand === 'given' || stand === 'used' ? 'good' : 'info'} title={t(`inbox.state.${stand}`, { people: people || t('inbox.somebody'), at: view.goesAt === null ? '' : times.moment(view.goesAt) })}>
+          <p>{t(stand === 'given' && view.takesBack ? 'inbox.state.given.takesBack' : `inbox.state.${stand}.more`, { people: people || t('inbox.somebody') })}</p>
           {view.endedReason && (stand === 'withdrawn' || stand === 'notDone') && <p className="break-words">{visible(view.endedReason)}</p>}
           {view.endedAt && <p className="text-secondary">{times.moment(view.endedAt)}</p>}
           {view.replacedBy && (
@@ -115,6 +115,7 @@ function Head({ place, view, times }: { place: InboxPlace; view: Approval; times
   const now = useNow()
   return (
     <div className="space-y-3">
+      {view.agent !== null && <p className="break-words">{t('inbox.agent.asks', { agent: visible(view.names.agents[view.agent] ?? view.agent) })}</p>}
       <p>{t(view.takesBack ? 'inbox.what.takesBack' : view.workbench ? 'inbox.what.workbench' : 'inbox.what')}</p>
       <Undo effect={view.effect} />
       {view.amount && <p className="text-title break-words">{moneyIn(language, view.amount)}</p>}
@@ -129,7 +130,7 @@ function Head({ place, view, times }: { place: InboxPlace; view: Approval; times
       })}
       <div className="text-label">
         <CaseLine area={place.area} run={view.run} />
-        {view.state === 'open' && (
+        {view.state === 'open' && view.goesAt === null && (
           <p>
             <Until until={view.until} times={times} now={now} />
           </p>

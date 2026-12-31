@@ -110,6 +110,8 @@ export interface ApprovalRequest {
   limits?: LimitUse[]
   /** The rule or the policy that asks for the approval. */
   askedBy: string
+  /** The agent that wants to do it. Not there: a step of the workflow does it by itself, or it takes something back. */
+  agent?: string
   /**
    * It rests on documents, and nobody has held what is done to what approved ones say (KDL-5). That is a reason for a person to look, also when
    * the package does not ask for one. `askedBy` is `documents-check` then.
@@ -155,6 +157,8 @@ export interface ApprovalRequest {
   wantedBy?: string[]
   /** As in the request of the action (`ActionRequest`). Not there: 0. */
   retries?: number
+  /** As in the request of the action (`ActionRequest`). Whoever is asked can put it off until then. */
+  waitsUntil?: Time | null
   /** Two different persons have to say yes. */
   twoPeople: boolean
   /** The package lets a person decide several of these at once, for this reason. Null: each one by itself. */
@@ -172,6 +176,10 @@ export interface Approval {
   request: ApprovalRequest
   state: ApprovalState
   decisions: ApprovalDecision[]
+  /** Everybody who has to has said yes for this time. It is `open` until then, and `given` after that. */
+  goesAt?: Time
+  /** It was put off, and its time went by without it. Ask anew: that is another approval, although nothing is different. */
+  asksAgain?: true
 }
 
 export interface ApprovalDecision {
@@ -212,11 +220,14 @@ export interface Approvals {
    * A person decides. Whether they may is looked up now, not when they were asked. A no needs a reason, and can say what the person wants
    * instead (`wanted`). A yes never changes the request.
    *
+   * `goesAt`: a yes for a later time. The approval stays `open` until then, and until then those who may decide can say no after all, and whoever has
+   * said yes can name another time. Null: at once. Left out by somebody who has said yes before, their time stays.
+   *
    * - Repeat: the same person with the same answer changes nothing. When it is decided, over or withdrawn already, `late`.
    * - Restart: a decision that was answered is there, and the signal reaches the run also when the process stopped in between.
    * - Cancel: an approval of a canceled run is `late`.
    */
-  decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null }): Promise<
+  decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null; goesAt?: Time | null }): Promise<
     { kind: 'taken'; approval: Approval } | { kind: 'late'; approval: Approval } | { kind: 'refused'; problem: Problem }
   >
 

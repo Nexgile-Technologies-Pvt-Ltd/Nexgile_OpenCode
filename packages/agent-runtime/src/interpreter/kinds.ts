@@ -126,6 +126,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }), ...pinnedReads(run.start),
         ...(run.ctx.retries > 0 && { retries: run.ctx.retries }), ...(nth > 1 && { nth }),
+        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {

@@ -65,6 +65,8 @@ const Entry = z.object({
   isOwn: z.boolean(),
   /** The person said yes, and a second one is needed. */
   hasSaidYes: z.boolean(),
+  /** Of what goes out later: when, and the list is in the order of this time. */
+  goesAt: Time.nullable(),
   run: Id,
   ...RunNames,
   isTest: z.boolean(),
@@ -121,6 +123,8 @@ export const inboxRoutes = [
       /** One of the person's roles alone. */
       role: RoleName.optional(),
       kind: z.enum(['approval', 'question']).optional(),
+      /** `yes`: what people have said yes to for a later time, in place of what waits for somebody. */
+      later: z.enum(['yes', 'no']).default('no'),
       /** Only what ends before this time. */
       until: z.iso.datetime().transform((text) => new Date(text)).optional(),
       /** A part of the key of the case or of what its run is about, in any letters, or the id of the run. */
@@ -139,7 +143,7 @@ export const inboxRoutes = [
       })
       const withAskedBack = query.for !== 'role' && query.role === undefined
       return await runtime.store.inArea(area, async (tx) => {
-        const { page: entries, last } = pageOf(await listInbox(tx, { personId: person.id, who: names, withAskedBack, ...(query.kind ? { kinds: [query.kind] } : {}), until: query.until, search: query.search, after: query.after, limit: query.limit + 1 }), query.limit)
+        const { page: entries, last } = pageOf(await listInbox(tx, { personId: person.id, who: names, withAskedBack, ...(query.kind ? { kinds: [query.kind] } : {}), goesOut: query.later === 'yes', until: query.until, search: query.search, after: query.after, limit: query.limit + 1 }), query.limit)
         const runs = new Map((await listRuns(tx, { ids: [...new Set(entries.map(({ runId }) => runId))], limit: 200 })).map((run) => [run.id, run]))
         return {
           entries: entries.map((entry) => {
@@ -157,14 +161,15 @@ export const inboxRoutes = [
     method: 'GET',
     path: `${AREA}/inbox/count`,
     who: PEOPLE,
-    summary: 'How many approvals and questions wait for the person who asks (1,000 at most), and for operators and auditors how many results nobody knows (100 at most).',
-    answer: z.object({ waiting: z.int(), unknown: z.int() }),
+    summary: 'How many approvals and questions wait for the person who asks (1,000 at most), how many of what they may decide was given a yes for a later time (100 at most), and for operators and auditors how many results nobody knows (100 at most).',
+    answer: z.object({ waiting: z.int(), later: z.int(), unknown: z.int() }),
     async handle(ctx) {
       const { runtime, area } = ctx
       const person = await personHere(ctx)
-      const waiting = await runtime.store.inArea(area, (tx) => countInbox(tx, { personId: person.id, who: namesOf(person) }), 'inbox.count')
+      const asked = { personId: person.id, who: namesOf(person) }
+      const [waiting, later] = await runtime.store.inArea(area, async (tx) => [await countInbox(tx, asked), await countInbox(tx, { ...asked, goesOut: true }, 100)] as const, 'inbox.count')
       const looks = person.roles.includes('operator') || person.roles.includes('auditor')
-      return { waiting, unknown: looks ? await countUnknown(runtime, area) : 0 }
+      return { waiting, later, unknown: looks ? await countUnknown(runtime, area) : 0 }
     },
   }),
 
@@ -237,19 +242,21 @@ export const inboxRoutes = [
     method: 'POST',
     path: `${AREA}/approvals/:approval/decide`,
     who: PEOPLE,
-    summary: 'Says yes to exactly what is shown, or no with a reason. It cannot be taken back. The same answer a second time changes nothing.',
+    summary: 'Says yes to exactly what is shown, or no with a reason. It cannot be taken back. The same answer a second time changes nothing. A yes for a later time can be changed, or stopped with a no, until that time.',
     params: ApprovalPath,
     body: z.strictObject({
       answer: z.enum(['yes', 'no']),
       reason: z.string().nullable().default(null),
       /** With a no: the input that the person wants instead. The run may ask for it anew. */
       wanted: z.record(z.string(), z.unknown()).nullable().default(null),
+      /** With a yes: when it goes out, before `latest`. Null: now. Left out by somebody who has said yes before, their time stays. */
+      goesAt: z.iso.datetime({ offset: true }).nullable().optional(),
     }),
     anyText: 'what the person wrote is refused with words for the page, and stays in its field',
     answer: ApprovalAnswer,
     async handle(ctx) {
       const { runtime, area, params, body, caller } = ctx
-      const result = await runtime.approvals.decide({ areaId: area, approvalId: params.approval, person: personOf(caller).id, answer: body.answer, reason: body.reason, wanted: body.wanted as JsonObject | null })
+      const result = await runtime.approvals.decide({ areaId: area, approvalId: params.approval, person: personOf(caller).id, answer: body.answer, reason: body.reason, wanted: body.wanted as JsonObject | null, ...(body.goesAt !== undefined && { goesAt: body.goesAt }) })
       return await approvalAnswer(ctx, params.approval, result)
     },
   }),
@@ -455,6 +462,6 @@ async function unknownOf(ctx: Context, id: string): Promise<UnknownView> {
   return view
 }
 
-const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, runId }: InboxEntry) => ({
-  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, run: runId,
+const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, runId }: InboxEntry) => ({
+  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, run: runId,
 })

@@ -65,6 +65,7 @@ export function standingOf(texts: Texts, asked: Asked, tool?: Pick<Part<'tool'>,
   const { t } = texts
   const { you, state } = asked
   if (state === 'open') {
+    if (asked.kind === 'approval' && asked.goesAt) return { words: t('chat.card.later'), tone: 'good' }
     if (you?.may) return { words: t(asked.kind === 'approval' ? 'chat.card.yours' : 'chat.card.answer'), tone: 'waiting' }
     return { words: you?.why === 'said_yes' ? t('chat.card.second') : t('chat.card.waits', { who: whomInWords(texts, asked) }), tone: 'waiting' }
   }

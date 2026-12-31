@@ -80,7 +80,8 @@ export interface ToolStepInput {
 const LOOK_FOR_END_MS = 60_000
 
 export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
-  const { ctx, request, until = null, onWait } = input
+  const { ctx, until = null, onWait } = input
+  const request: ActionRequest = input.request.tool.kind === 'action' ? { ...input.request, waitsUntil: until?.toISOString() ?? null } : input.request
   const key = request.requestKey
   let asked = request
   let ms = 0

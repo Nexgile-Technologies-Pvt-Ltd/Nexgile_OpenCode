@@ -4,7 +4,7 @@
  */
 import { ASK_REASONS, isUndoKey, type ApprovalRequest, type Json, type JsonObject } from '@nexgile/agent-runtime/contracts'
 import { limitsLeft, type LimitLeft } from '@nexgile/agent-runtime/ledger'
-import { filesShown, stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
+import { asPutOff, filesShown, latestOf, stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
 import {
   getApproval, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listQuestionsAbout, listRuns, namesOfIds,
   type ApprovalRow, type DecisionRow, type Kept, type PersonInArea, type QuestionRow,
@@ -44,6 +44,8 @@ const Decision = z.object({
   /** The role with which they decided. */
   role: z.string().nullable(),
   at: Time,
+  /** With a yes: for when they said it. Null: at once. */
+  goesAt: Time.nullable(),
   /** The chat program in which they said it, `teams`. Null: in the Console. */
   channel: z.string().nullable(),
   /** What the person had before them, word for word. */
@@ -85,6 +87,8 @@ export const ApprovalView = z.object({
   seenOnBench: z.int(),
   /** The rule or the action of the package that asks for people, and its condition. */
   askedBy: z.string(),
+  /** The agent that wants it, and gets what a person writes with a no. Null: a step of the workflow, or a run from before 2027. */
+  agent: z.string().nullable(),
   /** The servers of the company that want a person to look, or that did not answer. `reason`: in the words of the server, null when it gave none or when the values are not `shown`. */
   checks: z.array(z.object({ name: z.string(), reason: z.string().nullable(), isAway: z.boolean() })),
   /** Why the system itself wants a person to say yes, also when the package asks nobody: everybody can see it, it goes to many people, and so on. */
@@ -125,6 +129,10 @@ export const ApprovalView = z.object({
   /** When the stand-in is asked, or when it is over. */
   until: Time,
   endsAt: Time,
+  /** Everybody who has to has said yes for this time, and it is `open` until then. Null: it waits for somebody, or the yes was for now. */
+  goesAt: Time.nullable(),
+  /** A yes can be for a time before this one. Null: for now alone. */
+  latest: Time.nullable(),
   endedAt: Time.nullable(),
   /** Why it is over: the reason of a no, or a sentence of the Runtime. While it is `given`: why nothing was done with the yes so far. */
   endedReason: z.string().nullable(),
@@ -150,6 +158,10 @@ export const ApprovalView = z.object({
     asStandIn: z.boolean(),
     mayAskBack: z.boolean(),
     mayHandOver: z.boolean(),
+    /** It goes out later, and until then the person can say no after all. */
+    mayStop: z.boolean(),
+    /** They have said yes themselves, and can name another time, or say that it goes out now. */
+    mayMove: z.boolean(),
   }),
   names: PackageNames,
 })
@@ -173,6 +185,7 @@ interface Found {
 
 /** The approval with what is due by now: nobody reads that they can still answer because the clockwork is a second late. */
 function asOf(row: ApprovalRow, now: Date): ApprovalRow {
+  if (row.goesAt !== null) return asPutOff(row, now)
   const due = row.state === 'open' ? stepDue(row, now) : null
   if (due === null) return row
   return due.nextAt === null ? { ...due.row, state: 'over', endedAt: due.row.endsAt } : due.row
@@ -226,9 +239,9 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const { changes, hasMore: hasMoreChanges } = request && before ? changesOf(before, (await dataBehind(runtime, area, row.runId, before.observationIds, person)).seen, request, seen) : { changes: [], hasMore: false }
 
   const decisionsOf = (rows: readonly DecisionRow[]): z.input<typeof Decision>[] =>
-    rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, channel, saw }) =>
+    rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, goesAt, channel, saw }) =>
       answer === 'yes' || answer === 'no'
-        ? [{ person: nameOfOutside(outside, by) ?? personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, channel, saw: shows ? saw : '' }]
+        ? [{ person: nameOfOutside(outside, by) ?? personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, goesAt, channel, saw: shows ? saw : '' }]
         : [])
 
   const view: Omit<ApprovalView, 'trueValues'> = {
@@ -236,11 +249,11 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOfRequest(action?.input, request ?? {}), shows: request?.shows ? shownBefore(request.shows) : null, seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut, seenOnBench: onBench,
     sentences: request ? await sentencesOfApproval(runtime, { area, runId: row.runId, person }, row.id, request.input) : [],
     files: request ? await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(found.files, request.input), request.input) : [],
-    askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
+    askedBy: row.rule, agent: request?.agent ?? null, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
     computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
-    askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
+    askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, goesAt: row.goesAt, latest: request && row.state === 'open' ? latestOf(request, row, runtime.clock.now()) : null, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,
     earlier: earlier.map((each) => ({ id: each.id, state: each.state, amount: shows ? each.amount : null, askedAt: each.askedAt, endedReason: shows ? each.endedReason : null, decisions: decisionsOf(found.decisionsOf.get(each.id) ?? []) })),
     changes, hasMoreChanges,
@@ -278,7 +291,8 @@ async function takenBackOf(runtime: Runtime, area: string, request: ApprovalRequ
 }
 
 function rightsOf(row: ApprovalRow, may: MayDecide, hasSaidYes: boolean): ApprovalView['you'] {
-  const isOpen = row.state === 'open'
+  const isOpen = row.state === 'open' && row.goesAt === null
+  const isPutOff = row.state === 'open' && row.goesAt !== null
   const why = !isOpen ? 'closed' : !may.may ? may.why : hasSaidYes ? 'said_yes' : null
   return {
     may: why === null,
@@ -287,6 +301,8 @@ function rightsOf(row: ApprovalRow, may: MayDecide, hasSaidYes: boolean): Approv
     mayAskBack: isOpen && may.may,
     // who started it cannot decide it, and can still give it away
     mayHandOver: isOpen && row.standIn !== null && row.standInAskedAt === null && (may.may || may.why === 'own' || may.why === 'wanted'),
+    mayStop: isPutOff && may.may,
+    mayMove: isPutOff && may.may && hasSaidYes,
   }
 }
 

@@ -9,7 +9,8 @@ import {
 } from '../store/index.ts'
 import { OPERATOR_ROLE, type PeopleDeps, scopeOf } from './deps.ts'
 import { closeOutside, isOpenOutside } from './outside/invite.ts'
-import { TESTER_ROLE } from './testers.ts'
+import { isInTime, MISSED, NOT_THEIRS_NOW } from './later.ts'
+import { personIn, TESTER_ROLE } from './testers.ts'
 import { stepDue } from './times.ts'
 import { mayDecide, type Asked } from './who.ts'
 
@@ -33,7 +34,11 @@ export async function peopleNamed(tx: AreaTx, names: ReadonlyArray<string>): Pro
   return await listPeopleFor(tx, { roles: names.filter(n => !isPerson(n)), people: names.filter(isPerson).map(n => n.slice('person:'.length)) })
 }
 
-export const votesOf = (rows: ReadonlyArray<DecisionRow>): DecisionRow[] => rows.filter(d => d.answer === 'yes' || d.answer === 'no')
+/** What each of them says now: whoever has put it off can name another time, or say no after all, and their last word counts. */
+export const votesOf = (rows: ReadonlyArray<DecisionRow>): DecisionRow[] => {
+  const words = rows.filter(d => d.answer === 'yes' || d.answer === 'no')
+  return words.filter(d => !words.some(other => other.person === d.person && other.turn > d.turn))
+}
 
 export const toDecision = (d: DecisionRow): ApprovalDecision => ({ person: d.person, answer: d.answer as 'yes' | 'no', reason: d.reason, wanted: d.wanted as JsonObject | null, at: d.at.toISOString() })
 
@@ -126,6 +131,9 @@ export async function finishApproval(deps: PeopleDeps, tx: AreaTx, row: Approval
   return { ...row, state, endedAt: row.endedAt ?? now, endedReason: reason, signalDue: state !== 'withdrawn' || isHeard }
 }
 
+/** Everybody who has to has said yes, for now or for a later time. */
+export const hasYes = ({ state, goesAt }: Pick<ApprovalRow, 'state' | 'goesAt'>): boolean => state === 'given' || (state === 'open' && goesAt !== null)
+
 /** Whoever gave a yes hears that nothing was done with it. */
 export async function tellYes(tx: AreaTx, row: ApprovalRow, now: Date): Promise<void> {
   if (row.role === TESTER_ROLE) return
@@ -155,6 +163,7 @@ const NOBODY = 'Nobody answered in time.'
 
 /** Does the due step of an open approval, if there is one, and gives the row as it is then. */
 export async function stepApproval(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, now: Date): Promise<ApprovalRow> {
+  if (row.state === 'open' && row.goesAt !== null) return await stepPutOff(deps, tx, row, row.goesAt, now)
   const due = row.state === 'open' ? stepDue(row, now) : null
   if (due === null) return row
   if (due.nextAt === null) return await finishApproval(deps, tx, due.row, 'over', NOBODY, now)
@@ -162,6 +171,26 @@ export async function stepApproval(deps: PeopleDeps, tx: AreaTx, row: ApprovalRo
   if (due.step === 'stand_in') await askStandIn(tx, 'approval', due.row, now)
   else await remind(tx, 'approval', due.row, now)
   return due.row
+}
+
+/** Everybody said yes for a later time, so there is nobody to remind. When it has come, the yes counts, if it still is one. */
+async function stepPutOff(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, goesAt: Date, now: Date): Promise<ApprovalRow> {
+  if (now < goesAt) return row
+  const why = !isInTime(goesAt, now) ? MISSED : (await areStillAsked(tx, row)) ? null : NOT_THEIRS_NOW
+  if (why === null) return await finishApproval(deps, tx, row, 'given', null, now)
+  const ended = await finishApproval(deps, tx, row, 'withdrawn', why, now, true)
+  await tellYes(tx, row, now)
+  return ended
+}
+
+/** Whoever has left since, or has another role now, could not say yes to it today. */
+async function areStillAsked(tx: AreaTx, row: ApprovalRow): Promise<boolean> {
+  for (const { person } of votesOf(await listDecisions(tx, row.id))) {
+    if (outsideIdOf(person) !== null) continue
+    const now = await personIn(tx, person)
+    if (now === null || !mayDecide(askedOf(row), now).may) return false
+  }
+  return true
 }
 
 export async function stepQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRow, now: Date): Promise<QuestionRow> {

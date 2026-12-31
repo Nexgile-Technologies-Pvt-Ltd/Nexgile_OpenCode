@@ -2,7 +2,7 @@
 
 This page says how an administrator connects X, YouTube, Instagram and Instantly, four of the [ready connections](ready-connections.md), what a package can do there, and what these systems do not say by themselves. All were tried with a [made-up copy](made-up-apps.md) only. The checks with a real account are on the list in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
 
-What goes out here is public or reaches many people at once, and most of it cannot be taken back in the eyes of those who have seen it. So by default [a person says yes first](ready-connections.md#a-person-says-yes-first), also when a package forgot to ask. They see in whose name it goes out, the finished text and the pictures.
+What goes out here is public or reaches many people at once, and most of it cannot be taken back in the eyes of those who have seen it. So by default [a person says yes first](ready-connections.md#a-person-says-yes-first), also when a package forgot to ask. They see in large letters in whose name it goes out, the finished text and the pictures. Their yes can say [when it goes out](approvals.md#a-yes-for-later), and until then they can stop it.
 
 ## X
 

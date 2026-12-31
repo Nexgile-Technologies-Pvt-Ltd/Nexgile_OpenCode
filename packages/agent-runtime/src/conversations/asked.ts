@@ -35,14 +35,14 @@ function whom({ role, standIn, standInAskedAt }: Pick<TurnApproval | TurnQuestio
 }
 
 export function approvalPart(row: TurnApproval, { votes, names, reader }: AskedOfTurns, pkg: AgentPackage | null): Omit<ApprovalPart, 'from'> {
-  const { id, call, action, effect, amount, state, peopleNeeded, at, until, endedAt } = row
+  const { id, call, action, effect, amount, state, goesAt, peopleNeeded, at, until, endedAt } = row
   const mine = votes.filter(({ approvalId }) => approvalId === id)
   const may = reader && mayDecideNow(row, reader)
   const hasSaid = mine.some(({ person }) => person === reader?.id)
   const sees = may && sightOfApproval(may, reader, row.notBy.includes(reader.id) || hasSaid)
-  const why = state !== 'open' ? 'closed' : may?.may === false ? may.why : hasSaid ? 'said_yes' : null
+  const why = state !== 'open' || goesAt !== null ? 'closed' : may?.may === false ? may.why : hasSaid ? 'said_yes' : null
   return {
-    id, call, action, title: action === null ? null : (pkg?.actions[action]?.title ?? action), ...whom(row, [], names), effect, amount: sees === 'shown' ? amount : null, state, peopleNeeded, at, until, endedAt,
+    id, call, action, title: action === null ? null : (pkg?.actions[action]?.title ?? action), ...whom(row, [], names), effect, amount: sees === 'shown' ? amount : null, state, goesAt, peopleNeeded, at, until, endedAt,
     decisions: mine.map(({ person, personName, answer, at: when }) => ({ person: personName, isMine: person === reader?.id, answer, at: when })),
     you: may && { may: why === null, why, sees },
   }

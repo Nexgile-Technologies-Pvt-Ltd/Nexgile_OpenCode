@@ -171,6 +171,16 @@ describe('a run from its start to its end', () => {
     expect(ofTwo(said('person-2', 'yes', 1), said('person-3', 'no', 0), { ...approvalGiven, v: 2, result: 'refused', people: ['person-2', 'person-3'] } as RunEvent)).toEqual([wanted, first, expect.stringContaining('said no to')])
   })
 
+  test('a yes for a later time is told when it was said, and once more when its time has come', () => {
+    const said = (goesAt: string | null, moreNeeded = 0): RunEvent => ({ type: 'approval.said', v: 3, approvalId: 'approval-1', requestKey: 'book', person: 'person-2', answer: 'yes', role: 'finance-lead', moreNeeded, reason: null, saw: 'Pay back 300 EUR', channel: null, goesAt })
+    const told = (...last: RunEvent[]) => tell(views([started, begin('book', 'action'), asked('book', 'book'), approvalAsked, ...last])).slice(3)
+    const yes = '+ Olivia Owner said yes to “Refund to the customer”. It goes out on 8 Dec 2026, 09:00.'
+    expect(told(said('2026-12-08T08:00:00.000Z'))).toEqual([yes])
+    expect(told(said('2026-12-08T08:00:00.000Z'), said('2026-12-09T08:00:00.000Z'), { ...approvalGiven, v: 2 } as RunEvent)).toEqual([yes, yes.replace('8 Dec', '9 Dec'), expect.stringMatching(/ approved “Refund to the customer”\.$/)])
+    // whoever says "now" after that says the last word, which the next line tells
+    expect(told(said('2026-12-08T08:00:00.000Z'), said(null), { ...approvalGiven, v: 2 } as RunEvent)).toHaveLength(2)
+  })
+
   test('what was decided says in which chat programs people did that, each once, and nothing of the Console', () => {
     const said = (person: string, channel: string | null, approvalId = 'approval-1'): RunEvent => ({ type: 'approval.said', v: 2, approvalId, requestKey: 'book', person, answer: 'yes', role: 'finance-lead', moreNeeded: 0, reason: null, saw: 'Pay back 300 EUR', channel })
     const where = (...events: RunEvent[]) => {

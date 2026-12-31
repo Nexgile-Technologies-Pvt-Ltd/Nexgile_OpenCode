@@ -1845,6 +1845,8 @@ It follows these documents, read on 2026-12-30: [docs.x.com/x-api/posts/create-p
 | --- | --- |
 | `POST /_dev/x/post` | `{ text, as?, answers?, times? }` somebody writes: { "text": "@fabrikam How much is it?", "as": "kim" }. answers: the number of a post. times: so many of them |
 | `POST /_dev/x/message` | `{ text, as?, to? }` somebody writes a message: { "text": "Hello", "as": "kim", "to": "mia" } |
+| `POST /_dev/x/renamed` | `{ as, name }` an account calls itself something else from now on: { "as": "mia", "name": "Fabrikam Lamps" } |
+| `POST /_dev/x/delete_post` | `{ "post": number }` whoever wrote it deletes a post in the app |
 | `POST /_dev/x/credits` | `{ "left": 10 }` so much money is left: a post that is read takes 1, one that is written 3, with a link 40. Without it, there is no end |
 | `POST /_dev/x/only_writes` | `{ "on": true }` the program may write and delete, and read nothing but its own account |
 | `POST /_dev/x/forgets_keys` | `{ "on": true }` X takes keys against repeats and does not look at them ("best effort") |

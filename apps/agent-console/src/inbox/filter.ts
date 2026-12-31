@@ -10,6 +10,8 @@ export interface Filter {
   kind: string
   /** Empty, or so many days until it ends. */
   within: string
+  /** What people have said yes to for a later time, in place of what waits for somebody. */
+  isLater: boolean
 }
 
 export const WITHIN = ['1', '7'] as const
@@ -24,17 +26,22 @@ export function filterOf(asked: URLSearchParams): Filter {
     who: who === 'me' || who === 'role' || ROLE.test(who) ? who : '',
     kind: kind === 'approval' || kind === 'question' ? kind : '',
     within: (WITHIN as readonly string[]).includes(within) ? within : '',
+    isLater: asked.get('later') === 'yes',
   }
 }
 
+/** All of what waits for the person. */
+export const EVERYTHING: Filter = { search: '', who: '', kind: '', within: '', isLater: false }
+
 /** `?who=me&within=1`, or nothing. */
-export function searchOf({ search, who, kind, within }: Filter, after: string | null = null): string {
-  const text = new URLSearchParams(Object.entries({ search, who, kind, within, after: after ?? '' }).filter(([, value]) => value !== '')).toString()
+export function searchOf({ search, who, kind, within, isLater }: Filter, after: string | null = null): string {
+  const text = new URLSearchParams(Object.entries({ later: isLater ? 'yes' : '', search, who, kind, within, after: after ?? '' }).filter(([, value]) => value !== '')).toString()
   return text && `?${text}`
 }
 
-export function queryOf({ search, who, kind, within }: Filter, after: string | null, now: number): NonNullable<CallInput<'inbox.list'>['query']> {
+export function queryOf({ search, who, kind, within, isLater }: Filter, after: string | null, now: number): NonNullable<CallInput<'inbox.list'>['query']> {
   return {
+    ...(isLater && { later: 'yes' as const }),
     ...(search === '' ? {} : { search }),
     ...(who.startsWith('role:') ? { role: who.slice(5) } : who === '' ? {} : { for: who as 'me' | 'role' }),
     ...(kind === '' ? {} : { kind: kind as 'approval' | 'question' }),

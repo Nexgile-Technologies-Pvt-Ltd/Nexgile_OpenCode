@@ -48,7 +48,8 @@ export function AsksOnBench({ area, me, approval, times, refresh, hold }: AsksOn
     <section aria-labelledby={id} className="space-y-3 rounded-xl border bg-paper p-4 text-label" data-asks={approval}>
       <h3 id={id} className="text-label-lg font-semibold break-words">{t('workbenches.asks.deed', { deed: deedOf(texts, view) })}</h3>
       {view.push && <ChangeOf area={area.id} view={{ id: view.id, push: view.push }} times={times} />}
-      {(view.you.may || isHeld) && <Decide place={{ area, me, search: '', goOn }} view={view} at={known.at} refresh={known.refresh} times={times} card={{ holds, over }} />}
+      {/* what everybody will read is decided where it can be read */}
+      {view.shows === null && (view.you.may || isHeld) && <Decide place={{ area, me, search: '', goOn }} view={view} at={known.at} refresh={known.refresh} times={times} card={{ holds, over }} />}
       <p>{way}</p>
     </section>
   )

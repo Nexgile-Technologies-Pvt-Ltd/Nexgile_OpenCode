@@ -160,6 +160,14 @@ describe('writing a post', () => {
     expect([answer.status, Number(answer.headers.get('retry-after')) > 0, answer.headers.get('x-rate-limit-remaining')]).toEqual([429, true, '0'])
     expect(Number(answer.headers.get('x-rate-limit-reset')) * 1_000).toBeGreaterThan(time.getTime())
   })
+  it('an account that calls itself something else, and a post that somebody deletes in the app', async () => {
+    await does('renamed', { as: 'mia', name: 'Fabrikam Lamps' })
+    expect((await api('/users/me')).body.data).toMatchObject({ name: 'Fabrikam Lamps', username: 'fabrikam' })
+    const { post } = (await does('post', { text: 'Hello', as: 'kim' })) as { post: string }
+    await does('delete_post', { post })
+    expect((await api(`/tweets/${post}`)).body.data).toBeUndefined()
+    expect(await kind(api('/tweets', 'POST', { text: 'Hi', reply: { in_reply_to_tweet_id: post } }))).toEqual([403, 'about:blank'])
+  })
   it('only an own post is deleted, and once', async () => {
     const post = own('Our lamp')
     expect((await api(`/tweets/${own('My lamp')}`, 'DELETE')).status).toBe(403)
@@ -194,5 +202,5 @@ describe('messages and lists', () => {
 })
 
 it('a command with a mistake does nothing and says why', () => {
-  for (const [command, input] of [['post', { text: 'x', as: 'nobody' }], ['post', { text: 'x', times: 0 }], ['post', { text: 'x', answers: '12' }], ['credits', { left: -1 }], ['lists_are_behind', { seconds: 1.5 }], ['only_writes', { off: true }]] as const) expect(() => does(command, input)).toThrow()
+  for (const [command, input] of [['post', { text: 'x', as: 'nobody' }], ['post', { text: 'x', times: 0 }], ['post', { text: 'x', answers: '12' }], ['credits', { left: -1 }], ['renamed', { as: 'nobody', name: 'x' }], ['renamed', { as: 'mia' }], ['delete_post', { post: '12' }], ['lists_are_behind', { seconds: 1.5 }], ['only_writes', { off: true }]] as const) expect(() => does(command, input)).toThrow()
 })
