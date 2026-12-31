@@ -292,6 +292,8 @@ A file that is nobody's own and that some pages only cite (`packages/common/src/
 **What only designs name.** The requirements of a feature and its lasting design both say how it is now. So where its requirements or its page name code, the code that its lasting design links puts it on no further box: such a design
 also says what the feature does not touch. The code that the design of a change links counts beside them, for it says what will be; but a box of which it names code less than a tenth as often as the most named box is named in passing.
 
+![The map of a made-up shop with its features: "Cancelling or changing an order" is pressed, so Shop, Orders and the arrow between them stay strong and the other parts step back; the panel below says that it lives on Orders with 13 files of its code and on Shop with 2, and has the buttons Flags, Work, Tests, Design and Code](assets/features-on-the-map.webp)
+
 So a feature moves with its code: after a push that takes a file to another part it stands there. One without boxes stands nowhere yet; a feature whose
 sub-features stand somewhere needs no place of its own.
 
