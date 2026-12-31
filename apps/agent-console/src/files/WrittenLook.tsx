@@ -1,5 +1,5 @@
 /**
- * A file that a step or an agent has written (FIL-4), as somebody sees it without saving it: its pages, its rows or its text, each of its versions, what is
+ * A file that a step or an agent has written (FIL-4), as somebody sees it without saving it: its pages, its rows, its tree or its text, each of its versions, what is
  * different between two of them, and who still has to say yes. The Runtime decides who may open it, and says nothing of a version that this person may not see.
  */
 import { wordOfType } from '@nexgile/agent-spec/file-kinds'
@@ -15,6 +15,7 @@ import { visible } from '../ui/outside.ts'
 import { Waiting } from '../ui/Page.tsx'
 import { Said } from '../ui/Voice.tsx'
 import { Comparison } from './Comparison.tsx'
+import { DataLook } from './DataLook.tsx'
 import { Picture, TableLook } from './MadeFile.tsx'
 import { Pager } from './PageViewer.tsx'
 import { EVERY_LONG_MS, MOST_WAITED_MS } from './waits.ts'
@@ -49,6 +50,7 @@ export function WrittenLook({ area, file, title, about, isDecided = false, stand
   const { address } = useConsole()
   const [own, setOwn] = useState(file.id)
   const [isCompared, setCompared] = useState(false)
+  const [isText, setText] = useState(false)
   const [other, setOther] = useState<string | null>(null)
   const id = version ?? own
   // the list stays while another version is chosen, and the field in which somebody has chosen it keeps the focus
@@ -66,7 +68,8 @@ export function WrittenLook({ area, file, title, about, isDecided = false, stand
     else setOwn(to)
   }
   const shown = { ...file, id }
-  const isPicture = wordOfType(file.type) === 'picture'
+  const word = wordOfType(file.type)
+  const isPicture = word === 'picture'
   return (
     <div className="min-w-0 space-y-3">
       <div>
@@ -87,6 +90,11 @@ export function WrittenLook({ area, file, title, about, isDecided = false, stand
             {now && against && (
               <Button aria-pressed={isCompared} className="aria-pressed:border-accent aria-pressed:bg-accent-tint" onClick={() => setCompared(!isCompared)}>
                 {t('written.compare.with', { version: against.version })}
+              </Button>
+            )}
+            {(word === 'web' || word === 'json') && !isCompared && (
+              <Button aria-pressed={isText} className="aria-pressed:border-accent aria-pressed:bg-accent-tint" onClick={() => setText(!isText)}>
+                {t('written.text')}
               </Button>
             )}
             <ButtonLink href={address.base + addressOf('files.content', { area, file: id })} target="_blank" rel="noopener" aria-label={t('written.download.of', { name: visible(file.name) })}>
@@ -132,7 +140,7 @@ export function WrittenLook({ area, file, title, about, isDecided = false, stand
           )}
         </>
       ) : (
-        <Look key={id} area={area} file={shown} standsIn={standsIn} {...paging} />
+        <Look key={id} area={area} file={shown} standsIn={standsIn} isText={isText} {...paging} />
       )}
       {!isDecided && data && data.asked.length > 0 && (
         <p className="text-label text-secondary">{t('written.asked', { who: new Intl.ListFormat(language).format([...new Set(data.asked.map(({ role }) => roleName(texts, role)))]) })}</p>
@@ -143,7 +151,7 @@ export function WrittenLook({ area, file, title, about, isDecided = false, stand
 
 type LookProps = Pick<WrittenLookProps, 'area' | 'file' | 'pageShown' | 'goTo' | 'onCounted'>
 
-function Look({ standsIn, ...props }: LookProps & { standsIn: boolean }) {
+function Look({ standsIn, isText, ...props }: LookProps & { standsIn: boolean; isText: boolean }) {
   const { t } = useTexts()
   const { area, file } = props
   const word = wordOfType(file.type)
@@ -156,6 +164,7 @@ function Look({ standsIn, ...props }: LookProps & { standsIn: boolean }) {
     )
   if (word === 'picture') return <PictureLook area={area} file={file} />
   if (word === 'excel' || word === 'csv') return <TableLook area={area} file={file} />
+  if (word === 'web' || word === 'json' || word === 'xml') return <DataLook area={area} file={file} isText={isText} />
   return word === 'text' ? <LinesLook area={area} file={file} /> : <PagesLook {...props} />
 }
 

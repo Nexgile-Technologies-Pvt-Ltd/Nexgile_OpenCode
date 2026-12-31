@@ -10809,7 +10809,7 @@ export interface ApiRoutes {
     query: {
       version?: number
       search?: string
-      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "json" | "xml" | "zip" | "email" | "sound" | "film" | "program" | "other"
       only?: "in_part" | "own_readers"
       after?: string
       limit?: number
@@ -10843,7 +10843,7 @@ export interface ApiRoutes {
         } | null
         version: number
         type: string
-        kind: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+        kind: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "json" | "xml" | "zip" | "email" | "sound" | "film" | "program" | "other"
         bytes: number
         parts: number
         words: number
@@ -10943,7 +10943,7 @@ export interface ApiRoutes {
       } | null
       version: number
       type: string
-      kind: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+      kind: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "json" | "xml" | "zip" | "email" | "sound" | "film" | "program" | "other"
       bytes: number
       parts: number
       words: number
@@ -11064,7 +11064,7 @@ export interface ApiRoutes {
         newer: string | null
         madeFrom: string | null
         holds: Array<{
-          what: "pages" | "sheets" | "rows" | "slides"
+          what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
           count: number
         }> | null
         standsIn: boolean
@@ -11134,7 +11134,7 @@ export interface ApiRoutes {
         newer: string | null
         madeFrom: string | null
         holds: Array<{
-          what: "pages" | "sheets" | "rows" | "slides"
+          what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
           count: number
         }> | null
         standsIn: boolean
@@ -11193,7 +11193,7 @@ export interface ApiRoutes {
       remove?: Array<string>
       removeAll?: {
         search?: string
-        kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+        kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "json" | "xml" | "zip" | "email" | "sound" | "film" | "program" | "other"
         only?: "in_part" | "own_readers"
       }
       seen?: number
@@ -19971,7 +19971,7 @@ export interface ApiRoutes {
     query: {
       ids?: string
       search?: string
-      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "json" | "xml" | "zip" | "email" | "sound" | "film" | "program" | "other"
       origin?: "came" | "written"
       olderThanDays?: number
       only?: "held" | "personal" | "bank"
@@ -20067,7 +20067,7 @@ export interface ApiRoutes {
         newer: string | null
         madeFrom: string | null
         holds: Array<{
-          what: "pages" | "sheets" | "rows" | "slides"
+          what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
           count: number
         }> | null
         standsIn: boolean
@@ -20100,7 +20100,7 @@ export interface ApiRoutes {
     query: {
       ids?: string
       search?: string
-      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "json" | "xml" | "zip" | "email" | "sound" | "film" | "program" | "other"
       origin?: "came" | "written"
       olderThanDays?: number
       only?: "held" | "personal" | "bank"
@@ -20714,7 +20714,7 @@ export interface ApiRoutes {
         newer: string | null
         madeFrom: string | null
         holds: Array<{
-          what: "pages" | "sheets" | "rows" | "slides"
+          what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
           count: number
         }> | null
         standsIn: boolean
@@ -20791,7 +20791,7 @@ export interface ApiRoutes {
         newer: string | null
         madeFrom: string | null
         holds: Array<{
-          what: "pages" | "sheets" | "rows" | "slides"
+          what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
           count: number
         }> | null
         standsIn: boolean
@@ -20879,7 +20879,7 @@ export interface ApiRoutes {
           newer: string | null
           madeFrom: string | null
           holds: Array<{
-            what: "pages" | "sheets" | "rows" | "slides"
+            what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
             count: number
           }> | null
           standsIn: boolean
@@ -21071,6 +21071,39 @@ export interface ApiRoutes {
       lines: Array<string>
       isWhole: boolean
     }
+  }
+  /** A page of HTML, or a file of JSON or XML, as it is written: its beginning, to look at before it leaves. Of a file that was not written because a value does not fit its shape, what came, with each place that does not fit. For whoever may open the file. */
+  'files.text': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      kind: "html" | "json" | "jsonl" | "xml"
+      text: string
+      isWhole: boolean
+      page: {
+        title: string | null
+        language: string | null
+        outside: number
+      } | null
+      misfits: Array<{
+        place: string
+        message: string
+      }> | null
+    }
+  }
+  /** A page of HTML as a browser shows it, for whoever may open the file. The page is closed: it has no program, no origin of its own and no network, its links lead nowhere, and nothing can be sent from it. Only a frame gets it so; whoever opens the address by itself saves it. */
+  'files.shown': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: unknown
   }
   /** What is different between two versions of a written file: the lines that went and those that came. For whoever may open both. */
   'files.compare': {
@@ -25289,7 +25322,7 @@ export interface ApiRoutes {
         version: number | null
         newer: string | null
         holds: Array<{
-          what: "pages" | "sheets" | "rows" | "slides"
+          what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
           count: number
         }> | null
         lookedBy: string | null
@@ -25836,7 +25869,7 @@ export interface ApiRoutes {
           version: number | null
           newer: string | null
           holds: Array<{
-            what: "pages" | "sheets" | "rows" | "slides"
+            what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
             count: number
           }> | null
           lookedBy: string | null
@@ -26291,7 +26324,7 @@ export interface ApiRoutes {
           version: number | null
           newer: string | null
           holds: Array<{
-            what: "pages" | "sheets" | "rows" | "slides"
+            what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
             count: number
           }> | null
           lookedBy: string | null
@@ -26744,7 +26777,7 @@ export interface ApiRoutes {
           version: number | null
           newer: string | null
           holds: Array<{
-            what: "pages" | "sheets" | "rows" | "slides"
+            what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
             count: number
           }> | null
           lookedBy: string | null
@@ -27090,7 +27123,7 @@ export interface ApiRoutes {
           version: number | null
           newer: string | null
           holds: Array<{
-            what: "pages" | "sheets" | "rows" | "slides"
+            what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
             count: number
           }> | null
           lookedBy: string | null
@@ -29641,6 +29674,8 @@ files.table GET ~/files/{file}/table *
 files.correct_word POST ~/files/{file}/pages/{page}/words/{word} *
 files.versions GET ~/files/{file}/versions *
 files.lines GET ~/files/{file}/lines *
+files.text GET ~/files/{file}/text *
+files.shown GET ~/files/{file}/shown *
 files.compare GET ~/files/{file}/compare *
 conversations.agents GET ~/chat-agents *
 conversations.begin POST ~/conversations *
