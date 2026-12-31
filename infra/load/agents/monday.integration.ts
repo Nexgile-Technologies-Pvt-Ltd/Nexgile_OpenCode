@@ -8,6 +8,7 @@ import { answeringBoxes } from '../../../apps/agent-runtime/src/__tests__/made-u
 import type { Trouble } from './breaks.ts'
 import { wrong } from './compare.ts'
 import { hasDocker } from './container.ts'
+import { languagesOf } from './customers.ts'
 import { runMonday } from './monday-run.ts'
 
 const MINUTE = 60_000
@@ -23,7 +24,7 @@ afterAll(() => boxes?.stop())
 it.skipIf(!(await hasDocker()))('nothing is lost or done twice while everything around the Runtime breaks, and each time all is normal again by itself', async () => {
   const result = await runMonday(
     {
-      people: 20, pageEveryMs: 3_000, talks: 3, talkPauseMs: 3_000, ordersPerSecond: 5, files: 1, fileBytes: 20 * 2 ** 20, searchers: 1, sums: 1, reports: 1, judged: 5, waiting: 60, longTalk: 40, refusalsPerSecond: 20,
+      people: 20, pageEveryMs: 3_000, talks: 3, talkPauseMs: 3_000, ordersPerSecond: 5, files: 1, fileBytes: 20 * 2 ** 20, searchers: 1, sums: 1, reports: 1, judged: 5, waiting: 60, longTalk: 40, refusalsPerSecond: 20, libraries: await languagesOf('typescript,python'),
       ms: 85_000, quietMs: 8_000, breaks: EACH_ONCE, awayMs: 8_000, backMs: 15_000,
     },
     { programs: 2, parts: 20_000, diskMb: 2_048, boxes: { address: /http:[^']+/.exec(boxes.settings)![0], key: boxes.env.BOXES_KEY! }, log: (line) => console.log(line) },
@@ -34,7 +35,7 @@ it.skipIf(!(await hasDocker()))('nothing is lost or done twice while everything 
   expect(result.books.examples).toEqual([])
   expect(wrong(result.books)).toBe(0)
   expect(result.books.right).toBe(result.books.cases)
-  expect(result.missing).toEqual({ orders: 0, doubled: 0, talks: 0, sums: 0, reports: 0, files: 0, judged: 0, open: 0, waiting: 0 })
+  expect(result.missing).toEqual({ orders: 0, doubled: 0, talks: 0, sums: 0, reports: 0, files: 0, judged: 0, open: 0, waiting: 0, libraries: 0 })
   expect(result.studio.told).toBe(result.studio.there)
   expect(result.recordIsWhole).toBe(true)
   expect(result.refused).toEqual({ count: expect.any(Number), weaker: 0 })

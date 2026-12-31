@@ -13,6 +13,7 @@ import { CHANGES, isChange, TWENTY, type Trouble, TROUBLES, WITH_A_SMALL_DISK } 
 import { wrong } from '../agents/compare.ts'
 import { runMonday, type MondayPlan } from '../agents/monday-run.ts'
 import { hasDocker } from '../agents/container.ts'
+import { languagesOf } from '../agents/customers.ts'
 import { lastVersion } from '../agents/last-version.ts'
 import { openBoxes } from '../agents/own-boxes.ts'
 import { MIB, programsOf, ratio } from '../agents/scenario.ts'
@@ -66,10 +67,11 @@ export const A8: Scenario = {
     if (size.programs < 2) size.programs = 2
     const parts = partsOf(process.env, scale)
     const load = A8.plan(scale)
+    const libraries = await languagesOf(process.env.AGENTS_LOAD_LIBRARIES)
     const backMs = backOf(process.env, durationMs)
     const plan: MondayPlan = {
       people: load.people!, pageEveryMs: 60_000, talks: load.conversations!, talkPauseMs: 60_000, ordersPerSecond: load.eventsPerSecond!, files: load.filesAtOnce!, fileBytes: FILE_BYTES, filesEveryMs: 10 * 60_000, searchers: load.searchers!,
-      sums: load.programsInBoxes!, reports: load.reportsAtOnce!, judged: 20, waiting: load.approvalsThatWait!, longTalk: load.messagesOfOneTalk!, refusalsPerSecond: load.refusalsPerSecond!, ms: durationMs, quietMs: 60_000, breaks: breaksOf(process.env), awayMs: 30_000,
+      sums: load.programsInBoxes!, reports: load.reportsAtOnce!, judged: 20, waiting: load.approvalsThatWait!, longTalk: load.messagesOfOneTalk!, refusalsPerSecond: load.refusalsPerSecond!, libraries, ms: durationMs, quietMs: 60_000, breaks: breaksOf(process.env), awayMs: 30_000,
       ...(backMs > 0 && { backMs }),
     }
     const last = plan.breaks.some(isChange) ? await lastVersion() : undefined
@@ -84,7 +86,7 @@ export const A8: Scenario = {
     return {
       load: { ...load, handbookParts: parts, fileBytes: FILE_BYTES, breaks: plan.breaks.filter((one) => !isChange(one)).length, updatesAndBack: plan.breaks.filter(isChange).length, backMinutes: Math.round(backMs / 6_000) / 10 },
       limits: { programs: size.programs, processorsOfEachProgram: size.processors.join('; ') || 'all' },
-      environment: { installation: 'its own, on this machine', database: 'a primary and a synchronous standby', awayMs: plan.awayMs, ...(last && { from: last.name }) },
+      environment: { installation: 'its own, on this machine', database: 'a primary and a synchronous standby', awayMs: plan.awayMs, libraries: libraries.join(', '), ...(last && { from: last.name }) },
       metrics: {
         'agents.cases': books.cases,
         'agents.right': books.right,
@@ -133,6 +135,8 @@ export const A8: Scenario = {
         'agents.first_word.p50_ms': result.load.firstWordMs.p50,
         'agents.first_word.p95_ms': result.load.firstWordMs.p95,
         'agents.first_word_times': ratio(result.load.firstWordMs.p50, usual.firstWordMs.p50),
+        'agents.libraries': count.libraries,
+        'agents.libraries_missing': missing.libraries,
         'agents.long_talk.messages': count.longTalk,
         'agents.long_talk.first_word.p95_ms': result.load.longTalk.firstWordMs.p95,
         'agents.long_talk.page.p95_ms': result.load.longTalk.pageMs.p95,
@@ -147,6 +151,7 @@ export const A8: Scenario = {
         ...[...changed, ...broken].map(({ what, normalAfterMs, after }) => `${what}: ${normalAfterMs === null ? 'not normal within ten minutes' : `normal after ${seconds(normalAfterMs)} s`}, each part after ${JSON.stringify(after)} ms`),
         ...Object.entries(result.load.pages).map(([page, { p50, p95, count: times }]) => `${page}: p50 ${p50} ms, p95 ${p95} ms of ${times}`),
         ...result.slowest.requests.map(({ path, p50, p95 }) => `slowest requests: ${path}: p50 ${p50} ms, p95 ${p95} ms`),
+        ...result.slowest.moments.map(({ what, after, ms, of }) => `slowest moments: ${what} after ${after} s: half of ${of} took more than ${ms.toFixed(0)} ms`),
         ...result.slowest.statements.map(({ what, calls, allMs, eachMs, mostMs }) => `most of the database: ${Math.round(allMs / 1000)} s for ${calls} calls, ${eachMs} ms each and ${mostMs} ms at most: ${what.slice(0, 300)}`),
         ...result.notes,
       ],

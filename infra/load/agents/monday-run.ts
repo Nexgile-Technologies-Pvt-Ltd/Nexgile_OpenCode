@@ -5,12 +5,13 @@
 import type { Tally } from '../driver/stats.ts'
 import { breaks, type Broken, isChange, type Trouble } from './breaks.ts'
 import { compare, type Comparison } from './compare.ts'
+import { type Customers, startCustomers } from './customers.ts'
 import { giveCases } from './drive.ts'
 import { type Done, keepAtWork, sendOrders, TOTAL } from './everything.ts'
 import { AREA, type Installation, until } from './installation.ts'
 import { toldCases, Watch } from './measure.ts'
 import { type Copy, goBack, type Restored, takeCopy } from './monday-restore.ts'
-import { besides, firstRun, handIn, type Headers, judge, longTalk, MODEL_MS, Monday, type MondayOptions, openPages, outside, searchHandbook, talk, type Timed, withoutEnd } from './monday.ts'
+import { besides, firstRun, handIn, type Headers, judge, longTalk, MODEL_MS, Monday, type MondayOptions, openPages, outside, searchHandbook, slowestMoments, talk, type Timed, withoutEnd } from './monday.ts'
 import { keepRefusing, type Known, quietRefusals } from './refusals.ts'
 import { percentiles } from './scenario.ts'
 import type { Statement } from './two-databases.ts'
@@ -39,6 +40,8 @@ export interface MondayPlan {
   longTalk?: number
   /** So many times in a second somebody asks for what is not theirs. */
   refusalsPerSecond?: number
+  /** Programs of customers with the libraries of these languages. */
+  libraries?: readonly string[]
   /** The load goes on for so long, and until the last break is over. */
   ms: number
   /** Without any trouble, to see what is usual. */
@@ -55,7 +58,7 @@ export interface MondayResult {
   books: Comparison
   repeated: number
   /** What was taken and has no end, or a wrong one. `doubled`: more runs than orders. */
-  missing: { orders: number; doubled: number; talks: number; sums: number; reports: number; files: number; judged: number; open: number; waiting: number }
+  missing: { orders: number; doubled: number; talks: number; sums: number; reports: number; files: number; judged: number; open: number; waiting: number; libraries: number }
   /** What Studio was told, and what there is. */
   studio: { told: number; there: number }
   recordIsWhole: boolean
@@ -69,8 +72,8 @@ export interface MondayResult {
   changed: Broken[]
   restored: Restored | null
   /** Where the time goes: the slowest requests of the pages, and the statements that take most of the database. */
-  slowest: { requests: Array<Percentiles & { path: string }>; statements: Statement[] }
-  count: { orders: number; answers: number; pages: number; searches: number; files: number; sums: number; reports: number; judged: number; waiting: number; longTalk: number }
+  slowest: { requests: Array<Percentiles & { path: string }>; statements: Statement[]; moments: Array<{ what: string; after: number; ms: number; of: number }> }
+  count: { orders: number; answers: number; pages: number; searches: number; files: number; sums: number; reports: number; judged: number; waiting: number; longTalk: number; libraries: number }
   drainMs: number
   used: ReturnType<Watch['stop']>
   notes: string[]
@@ -83,6 +86,7 @@ const share = (people: number, of: number): number => Math.max(1, Math.round(peo
 export async function runMonday(plan: MondayPlan, options: MondayOptions, before: (monday: Monday) => Promise<unknown> = async () => {}): Promise<MondayResult> {
   const { log = () => {} } = options
   const monday = await Monday.open(options)
+  let customers: Customers | undefined
   try {
     const { installation } = monday
     const first = await giveCases(installation, { ratePerSecond: 5, count: 20, run: 'first-', twiceEvery: 0 })
@@ -99,6 +103,7 @@ export async function runMonday(plan: MondayPlan, options: MondayOptions, before
     const refusals = plan.refusalsPerSecond ? await quietRefusals(installation, await knownIds(installation, some.run)) : []
     log(`usual: the first word after ${usual.firstWordMs.p50} ms, pages ${usual.pagesMs.p95} ms (p95)`)
 
+    customers = await startCustomers(installation, { languages: plan.libraries ?? [], everyMs: 1_000, log })
     const day = new AbortController()
     const { signal } = day
     const watch = new Watch(() => installation.programs.map(({ pid }) => pid), installation.databaseName).start()
@@ -138,6 +143,7 @@ export async function runMonday(plan: MondayPlan, options: MondayOptions, before
     const used = watch.stop()
     const statements = await monday.databases.slowest()
     const [talks, orders, sums, reports, looked, searches, files, judges, empty, ongoing, refused] = await work
+    const served = await customers.stop()
     log(`all given: ${orders.orders.size} orders, ${talks.taken.size} messages`)
     const drained = performance.now()
     const open = await quietWork(installation)
@@ -148,7 +154,8 @@ export async function runMonday(plan: MondayPlan, options: MondayOptions, before
     const known = new Set(told.map(({ invoiceId }) => invoiceId))
     const books = await installation.books()
     // of what the trier gave without an answer, nobody was told that it is taken
-    const accepted = new Set([...first.accepted, ...orders.orders, ...[...trier.given].filter((order) => known.has(order))])
+    const tried = [...trier.given].filter((order) => known.has(order))
+    const accepted = new Set([...first.accepted, ...orders.orders, ...served.taken, ...tried])
     // the reports and the sums are cases too, and pay nothing
     const compared = compare(accepted, told.filter(({ invoiceId }) => accepted.has(invoiceId)), books.booked)
     const { owner } = installation
@@ -161,8 +168,8 @@ export async function runMonday(plan: MondayPlan, options: MondayOptions, before
     const record = await installation.commandMeanwhile(['record', 'check', '--area', AREA])
     // before the database goes back
     const missing = {
-      orders: await stateOf('order', orders), doubled: orderRuns - accepted.size + first.accepted.size, talks: (await withoutEnd(installation, talks)).length + (ongoing ? (await withoutEnd(installation, ongoing)).length : 0), sums: (await stateOf('sum', sums)) + wrongSums,
-      reports: await stateOf('report', reports), files: files.wrong.length, judged: judges.missing, open, waiting: waits - stillWaiting,
+      orders: await stateOf('order', orders), doubled: orderRuns - orders.orders.size - tried.length, talks: (await withoutEnd(installation, talks)).length + (ongoing ? (await withoutEnd(installation, ongoing)).length : 0), sums: (await stateOf('sum', sums)) + wrongSums,
+      reports: await stateOf('report', reports), files: files.wrong.length, judged: judges.missing, open, waiting: waits - stillWaiting, libraries: [...served.taken].filter((invoice) => !served.paid.has(invoice)).length,
     }
     const restored = taken.copy && (await goBack(monday, await taken.copy, accepted, { trier, usualFirstWordMs: usual.firstWordMs.p50 ?? 0, ratePerSecond: Math.max(20, 4 * plan.ordersPerSecond) }))
     return {
@@ -183,16 +190,18 @@ export async function runMonday(plan: MondayPlan, options: MondayOptions, before
       slowest: {
         requests: [...looked.requests].map(([path, times]) => ({ path, ...quick(times) })).sort((a, b) => (b.p95 ?? 0) - (a.p95 ?? 0)).slice(0, 10),
         statements,
+        moments: Object.entries({ pages: all(looked.pages), 'first words': talks.first }).flatMap(([what, times]) => slowestMoments(times, began).map((one) => ({ what, ...one }))),
       },
-      count: { orders: orders.orders.size, answers: talks.whole.length, pages: all(looked.pages).length, searches: searches.times.length, files: files.whole.length, sums: sums.given.size, reports: reports.given.size, judged: judges.judged, waiting: waits, longTalk: (plan.longTalk ?? 0) + 2 * (ongoing?.whole.length ?? 0) },
+      count: { orders: orders.orders.size, answers: talks.whole.length, pages: all(looked.pages).length, searches: searches.times.length, files: files.whole.length, sums: sums.given.size, reports: reports.given.size, judged: judges.judged, waiting: waits, longTalk: (plan.longTalk ?? 0) + 2 * (ongoing?.whole.length ?? 0), libraries: served.paid.size },
       drainMs,
       used,
       notes: [
-        ...said({ talks, orders, sums, reports, pages: looked, searches, files, judges, 'the area beside it': empty, ...(ongoing && { 'the long conversation': ongoing }), ...(refused && { 'what is not theirs': refused }), 'the person': monday.approver }),
+        ...said({ talks, orders, sums, reports, pages: looked, searches, files, judges, 'the area beside it': empty, ...(ongoing && { 'the long conversation': ongoing }), ...(refused && { 'what is not theirs': refused }), 'the person': monday.approver, 'programs of customers': served }),
         ...files.wrong.slice(0, 5).map((one) => `files: ${one}`), ...compared.examples, ...(record.status === 0 ? [] : [`the record: ${record.said.slice(0, 500)}`]), ...(restored?.notes.map((one) => `the restore: ${one}`) ?? []),
       ],
     }
   } finally {
+    await customers?.close()
     await monday.close()
   }
 }

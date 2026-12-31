@@ -5,7 +5,7 @@ import { CHANGES, isChange, type Trouble, TROUBLES, TWENTY, WITH_A_SMALL_DISK } 
 import { type Behaviour, type Books, type Company, RARE, serveCompany, VECTOR_SIZE, vectorOf } from '../agents/company.ts'
 import { olderVersions } from '../../agent-runtime/older.ts'
 import { mondayFiles, mondaySettings } from '../agents/monday-package.ts'
-import { outside } from '../agents/monday.ts'
+import { outside, slowestMoments } from '../agents/monday.ts'
 import { A8, backOf, breaksOf, partsOf } from '../scenarios/A8-agents-monday.ts'
 
 describe('A8', () => {
@@ -66,6 +66,13 @@ it('what went on during a break does not count as time that people usually wait'
   const times = [{ at: 0, ms: 5 }, { at: 8, ms: 5 }, { at: 12, ms: 1 }, { at: 19, ms: 3 }, { at: 20, ms: 7 }]
   expect(outside(times, [[10, 20]])).toEqual([5, 7])
   expect(outside(times, [])).toEqual([5, 5, 1, 3, 7])
+})
+
+it('says in which ten seconds of the day most had to wait, and not where one alone was slow', () => {
+  const at = (second: number, ...ms: number[]) => ms.map((one, i) => ({ at: 1_000 + second * 1_000 + i, ms: one }))
+  const times = [...at(3, 10, 12, 9_000), ...at(14, 300, 400, 500), ...at(28, 20, 30, 40), ...at(29, 50, 60)]
+  expect(slowestMoments(times, 1_000, 2)).toEqual([{ after: 10, ms: 400, of: 3 }, { after: 20, ms: 40, of: 5 }])
+  expect(slowestMoments([], 1_000)).toEqual([])
 })
 
 describe('the made-up company', () => {

@@ -227,6 +227,7 @@
         { "id": "agents-files-wrong", "metric": "agents.files_wrong", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "files that were lost or came back with other bytes" },
         { "id": "agents-judged-missing", "metric": "agents.judged_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "work that the judges were asked about and have no result for" },
         { "id": "agents-waiting-missing", "metric": "agents.waiting_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "approvals that nobody has answered and that do not wait any more" },
+        { "id": "agents-libraries-missing", "metric": "agents.libraries_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "refunds that a library said were taken, and of which it did not say that they are paid" },
         { "id": "agents-long-talk-page", "metric": "agents.long_talk.page.p95_ms", "op": "<", "value": 2000, "unit": "ms", "source": "driver", "describe": "the page of a conversation with 500 messages p95" },
         { "id": "agents-studio-missing", "metric": "agents.studio_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runs that Studio was not told, or told twice" },
         { "id": "agents-record-broken", "metric": "agents.record_broken", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "a record with a gap" },
