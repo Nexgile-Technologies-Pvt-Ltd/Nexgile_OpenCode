@@ -54789,6 +54789,8 @@
   "studio.form.choice.way_rsa-pss-sha256": "A key pair (RSA-PSS, SHA-256)",
   "studio.form.choice.way_rsa-sha256": "A key pair (RSA, SHA-256)",
   "studio.form.choose": "Choose…",
+  "studio.form.decimal": "Write a number, such as 4.5.",
+  "studio.form.decimalRange": "Write a number from {{least}} to {{most}}, such as {{example}}.",
   "studio.form.empty": "Nothing yet.",
   "studio.form.entry": "Entry {{number}}",
   "studio.form.from": "Write a whole number, at least {{least}}.",

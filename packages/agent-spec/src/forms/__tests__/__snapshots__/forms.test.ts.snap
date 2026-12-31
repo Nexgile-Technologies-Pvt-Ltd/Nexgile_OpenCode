@@ -47,6 +47,7 @@ exports[`every field of the format says what it means, and none is a mystery: an
   "tests expect.kept.*.is",
   "tests kept.*.is",
   "tests recorded.*.gave",
+  "workflows case.class",
   "workflows kept.customers.begin",
   "workflows kept.last-letter.begin",
   "workflows kept.letters-of-customer.begin",
