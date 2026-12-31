@@ -70,6 +70,8 @@ const WITHOUT: Record<string, string> = {
   studio_branches: 'the same: what a branch of it is called after, and what may be done with it (BLD-8)',
   studio_promotions: 'the same: which branch of it goes into which, with what people wrote about it (BLD-9)',
   studio_promotion_answers: 'the same: who said yes or no to that',
+  studio_project_ways: 'the same: which way of the organisation it goes (BLD-9)',
+  studio_step_values: 'the same: which places of its files belong to a step of that way, without what stands there (BLD-9)',
   studio_answer_marks: 'the same: whether an answer of its tries was right (DAT-6)',
   studio_versions: 'the same',
   studio_class_cases: 'the same: a case of a step whose right class people say (FLW-6)',

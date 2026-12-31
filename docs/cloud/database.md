@@ -2630,6 +2630,11 @@ The base tables:
   token have up to 200 scopes, because the settings bring two for each area.
 - `0748_cowork_chat_sees_rooms.sql` (AUT-2, [a message in a channel](start-a-task.md#a-message-in-a-channel)) adds `cowork_chat_accounts.sees_rooms`: which channels somebody
   reads in the chat program, as it answered last, by the id of their `cowork_chat_rooms`. Expand only: a column with a constant default.
+- `0749_studio_ways.sql` (BLD-9, [the way of an organisation](../agents/ways.md)) adds, on the tenant convention with `guest_limit`, `studio_ways`: a way from development to live, with
+  its steps in one column: the branch of each, what must be true before something comes into it, and the areas of Runtimes that get its releases; and with `project_access` besides,
+  `studio_project_ways`: which way a project goes, and `studio_step_values`: the places of its files whose value belongs to the step, without the value. The functions `studio_way_of()` and
+  `studio_step_of()` say which way a project goes and which step a branch is there, for the queries that ask what holds for a branch. `studio_releases.places` says which areas get a release;
+  empty means every one, as before. Expand only: new tables and functions, and a column that may be empty.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -26,7 +26,7 @@ import { GitStore, lookAgainMs, newestOf } from './git-store'
 
 const BranchesPart = lazy(() => import('../branches/BranchesPart'))
 
-export default function GitView({ project, version, findings, mayEdit, onReload }: ProjectViewProps) {
+export default function GitView({ project, version, read, files, findings, mayEdit, onReload }: ProjectViewProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const store = useMemo(() => new GitStore(platform, org.orgId, project.id), [org.orgId, project.id])
@@ -101,7 +101,7 @@ export default function GitView({ project, version, findings, mayEdit, onReload 
   )
   return (
     <div className={SCROLLS} data-keeps-place="page" data-git-view="" data-ready={git ? '' : undefined}>
-      {hasBranches ? <Suspense fallback={card}><BranchesPart key={project.id} client={platform} orgId={org.orgId} orgSlug={org.slug} project={project} git={git} mayManage={mayManage} onMake={store.make} onReload={onReload}>{card}</BranchesPart></Suspense> : card}
+      {hasBranches ? <Suspense fallback={card}><BranchesPart key={project.id} client={platform} orgId={org.orgId} orgSlug={org.slug} project={project} git={git} model={read.package.model} files={files} mayManage={mayManage} onMake={store.make} onReload={onReload}>{card}</BranchesPart></Suspense> : card}
       {connection && isDisconnecting && (
         <ConfirmDialog
           name="disconnect-git"

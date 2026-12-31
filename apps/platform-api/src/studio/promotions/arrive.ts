@@ -4,7 +4,6 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AuditDetailsOf, AuditAction } from '../../audit/catalogue.ts'
-import { mayReleaseProject } from '../branches/check.ts'
 import type { BranchActor, BranchEnv } from '../branches/service.ts'
 import { keepVersions } from '../projects/sittings.ts'
 import { bringApprovals, bringTheRest, type ApprovedWords } from './along.ts'
@@ -43,14 +42,8 @@ export async function settle(env: BranchEnv, tx: OrgTx, by: RecordActor & { user
   await record(env, tx, by, 'studio.promotion.done', mainId, { promotionId: id, from: source.branch, version: source.version, into: target, newVersion: version, changedFiles: paths.length, approvals, cases })
 }
 
-/**
- * Who lets it into the target: whoever asked for it, when they may release the project, or whoever said yes and may release it still. `also`: a person who
- * merged it at the host with an account that is linked with theirs here.
- */
-export async function letInBy(tx: OrgTx, { targetId, askedBy, answers }: Pick<PromotionRow, 'targetId' | 'askedBy' | 'answers'>, also: string | null = null): Promise<string | null> {
-  for (const id of [askedBy, ...answers.filter(({ said }) => said === 'yes').map(({ userId }) => userId), also]) if (id !== null && (await mayReleaseProject(tx, targetId, id))) return id
-  return null
-}
+/** Everybody who said yes to it. */
+export const yesOf = ({ answers }: Pick<PromotionRow, 'answers'>): string[] => answers.filter(({ said }) => said === 'yes').map(({ userId }) => userId)
 
 /** It ended without coming in. What the host still has of it is closed by the job. */
 export async function endWithout(env: BranchEnv, tx: OrgTx, by: RecordActor & { userId: string | null }, row: PromotionRow, state: 'closed' | 'withdrawn', request: PromotionRequest | null = row.request): Promise<void> {

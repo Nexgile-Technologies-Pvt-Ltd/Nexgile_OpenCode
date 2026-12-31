@@ -1,6 +1,6 @@
 /** The words for the branches of a project, without React (BLD-8, docs/agents/branches.md). */
 import type { TFunction } from 'i18next'
-import { studioBranchNameProblem, studioBranchesMeet, STUDIO_BRANCH_LIMITS as L, type StudioBranch, type StudioBranchConflict, type StudioBranches, type StudioBranchNameProblem, type StudioBranchOutside } from '@nexgile/platform-client'
+import { studioBranchNameProblem, studioBranchesMeet, STUDIO_BRANCH_LIMITS as L, type StudioBranch, type StudioBranchConflict, type StudioBranches, type StudioBranchOfStep, type StudioBranchNameProblem, type StudioBranchOutside } from '@nexgile/platform-client'
 import { formatList, formatNumber, formatRelative } from '../../format'
 import { detailsOf, reasonOf } from '../../shell/errors'
 import { studioProblem, type StudioProblem } from '../studio-errors'
@@ -50,7 +50,7 @@ export function goneWords(t: TFunction, branches: StudioBranches['branches']): s
 }
 
 const OUTSIDE: Readonly<Record<StudioBranchOutside['why'], string>> = {
-  same: 'studio.branches.outside.same', left: 'studio.branches.outside.left', name: 'studio.branches.outside.name', name_taken: 'studio.branches.outside.nameTaken', full: 'studio.branches.outside.full',
+  same: 'studio.branches.outside.same', left: 'studio.branches.outside.left', name: 'studio.branches.outside.name', name_taken: 'studio.branches.outside.nameTaken', full: 'studio.branches.outside.full', step: 'studio.branches.outside.step',
 }
 /** Why a branch of the repository is not one of the project. */
 export const outsideWords = (why: StudioBranchOutside['why']): string => OUTSIDE[why]
@@ -64,6 +64,8 @@ export function branchProblem(error: unknown): StudioProblem {
     case 'newer_version': return { key: 'studio.branches.errors.newer' }
     case 'has_releases': return { key: 'studio.branches.errors.hasReleases' }
     case 'is_there': return { key: 'studio.branches.errors.isThere', values: { name: (detailsOf(error) as unknown as StudioBranchConflict).branch.name } }
+    case 'step':
+    case 'step_name': return { key: `studio.branches.errors.${reasonOf(error) === 'step' ? 'step' : 'stepName'}`, values: { name: (detailsOf(error) as unknown as StudioBranchOfStep).step.name } }
     default: return studioProblem(error)
   }
 }

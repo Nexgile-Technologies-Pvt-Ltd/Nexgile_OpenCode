@@ -232,7 +232,7 @@ export interface OutsideBranch {
   /** Somebody deleted this branch here. It does not come back by itself. */
   left?: true
   /** Why one that somebody changed did not come in by itself. */
-  why?: 'same' | 'name' | 'name_taken' | 'full'
+  why?: 'same' | 'name' | 'name_taken' | 'full' | 'step'
 }
 export interface Outside {
   at: string

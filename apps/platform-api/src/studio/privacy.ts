@@ -574,6 +574,12 @@ export async function forgetWriter(db: Db, userId: string): Promise<number> {
       await tx.named('studio.person_given_writer')`update studio_given_versions set written_by = array_remove(written_by, ${userId}::uuid) where ${userId}::uuid = any(written_by)`
       await tx.named('studio.person_rules_writer')`update studio_content_rules set written_by = array_replace(written_by, ${userId}::uuid, null) where ${userId}::uuid = any(written_by)`
       await tx.named('studio.person_promotions_decider')`update studio_promotions set deciders = array_replace(deciders, ${userId}::uuid, null) where ${userId}::uuid = any(deciders)`
+      // a step that wants the yes of a person goes on wanting one, although nobody can say it now: an Owner or Admin names another one (BLD-9)
+      await tx.named('studio.person_ways')`
+        update studio_ways set version = version + 1, steps = (
+          select jsonb_agg(jsonb_set(s.value, '{needs,people}', coalesce((select jsonb_agg(case when e.value = to_jsonb(${userId}::text) then 'null'::jsonb else e.value end order by e.ordinality) from jsonb_array_elements(s.value->'needs'->'people') with ordinality e), '[]')) order by s.ordinality)
+          from jsonb_array_elements(steps) with ordinality s)
+        where exists (select 1 from jsonb_array_elements(steps) s where s.value->'needs'->'people' ? ${userId}::text)`
       return (await tx.named('studio.person_writer')`update studio_versions set written_by = array_replace(written_by, ${userId}::uuid, null) where ${userId}::uuid = any(written_by) returning 1`).length
     },
     { name: 'studio.person_writer' },

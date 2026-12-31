@@ -14,7 +14,7 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   STUDIO_PROMOTION_LIMITS as L, STUDIO_PROJECT_LIMITS, type StudioComparison, type StudioPromotion, type StudioPromotionBring, type StudioPromotionConflict, type StudioPromotionDecision, type StudioPromotionDetails, type StudioPromotionFiles, type StudioPromotionFilesOf,
-  type StudioPromotionList, type StudioPromotionLook, type StudioPromotionLookAt, type StudioPromotionNeeds, type StudioPromotionRefusal, type StudioPromotionTests,
+  type StudioPromotionList, type StudioPromotionLook, type StudioPromotionLookAt, type StudioPromotionRefusal, type StudioTestReport,
 } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { allowsInProject, type ProjectStanding } from '../../authz/studio-project.ts'
@@ -24,22 +24,22 @@ import { holdBranch, holdMain, type BranchActor, type BranchEnv } from '../branc
 import { findBranch, type BranchRow } from '../branches/store.ts'
 import { withoutClosedQuotes } from '../comparison/service.ts'
 import { conflictJson, knownVersion, openProject, saveVersion } from '../projects/service.ts'
-import { findLink } from '../git/links.ts'
+import { askGit, findLink } from '../git/links.ts'
 import { keepVersions } from '../projects/sittings.ts'
 import { versionJson, findVersions, person } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import type { ReleaseEnv } from '../releases/env.ts'
 import { testsOfVersion, writersIn } from '../releases/service.ts'
-import { approversByName, othersOf } from '../releases/store.ts'
+import { conditionsOf, placeOf, testsJson, valuesToKeep, type Judged } from '../ways/conditions.ts'
 import { approvedIn, giveApprovalsBack } from './along.ts'
-import { letInBy, record, settle } from './arrive.ts'
+import { record, settle, yesOf } from './arrive.ts'
 import { Branches, countAgain } from './branches.ts'
 import type { Point } from './history.ts'
 import {
   countPromotions, findPromotion, holdPromotion, insertPromotion, isChangedThere, listPromotions, markUndone, NO_REQUEST, promotionJson, putAnswer, putRequest, renewPromotion, waitingBetween, type KnownEdge, type PromotionRow,
 } from './store.ts'
 import { askRequest, takeBack } from './request.ts'
-import { changesBetween, type FileChange, type Trees, type Joined, type SeenConflict, type SeenDecision } from './trees.ts'
+import { changesBetween, type FileChange, type Trees, type Joined, type SeenConflict, type SeenDecision, type ValueOfStep } from './trees.ts'
 
 export type PromotionEnv = BranchEnv & ReleaseEnv
 export type PromotionActor = BranchActor
@@ -60,13 +60,17 @@ interface Coming extends Joined {
   source: Point
   target: Point
   changes: FileChange[]
+  /** Values of the step into which it goes that stay, although the source says something else. */
+  kept: ValueOfStep[]
 }
-/** What the target would be with everything up to this version of the source. */
-async function whatComes(tx: OrgTx, mainId: string, target: Point, source: Point, decisions: readonly StudioPromotionDecision[]): Promise<Coming> {
-  const all = await Branches.of(tx, mainId)
+/** What the target would be with everything up to this version of the source, which is its newest one when it is left out. */
+async function whatComes(tx: OrgTx, target: BranchRow, from: BranchRow, version: number, decisions: readonly StudioPromotionDecision[]): Promise<Coming> {
+  const all = await Branches.of(tx, target.mainId)
   const trees = all.trees()
-  const joined = await trees.join(await trees.sides(target, source), decisions)
-  return { ...joined, all, trees, source, target, changes: changesBetween(await trees.of(target), joined.files) }
+  const [to, source] = [{ branch: target.id, version: target.version }, { branch: from.id, version }]
+  const { kept, ...sides } = await trees.keeping(await trees.sides(to, source), await valuesToKeep(tx, target.mainId, from, target))
+  const joined = await trees.join(sides, decisions)
+  return { ...joined, all, trees, source, target: to, kept, changes: changesBetween(await trees.of(to), joined.files) }
 }
 
 /** Two branches of the same project. 404 for one that is none of them. */
@@ -78,12 +82,22 @@ async function bothOf(tx: OrgTx, projectId: string, into: string): Promise<{ sou
   return { source, target }
 }
 
-/** What is still needed before it is in the target, for this person. `row`: one that waits already, which somebody may have said yes to. */
-async function needsOf(tx: OrgTx, actor: PromotionActor, target: BranchRow, row: PromotionRow | null = null): Promise<StudioPromotionNeeds> {
-  const isChanged = row?.request ? isChangedThere(row.request) : false
-  if (!target.isProtected || (!isChanged && ((await mayReleaseProject(tx, target.id, actor.userId)) || (row && (await letInBy(tx, row)) !== null)))) return { yes: null }
-  const [who, all] = [await approversByName(tx, target.id, [], null, false, L.people), await othersOf(tx, target.id, [], null, false)]
-  return { yes: { because: isChanged ? ['protected', 'changed_there'] : ['protected'], who: who.map(({ id, name }) => person(id, name)!), more: Math.max(0, all.length - who.length) } }
+/** What is still needed before it is in the target. `row`: one that waits already, which somebody may have said yes to; otherwise this person asks for it now. */
+async function needsOf(env: PromotionEnv, tx: OrgTx, by: string | null, target: BranchRow, source: BranchRow, version: number, { row = null, deciders = row?.deciders ?? [], all, report }: { row?: PromotionRow | null; deciders?: ReadonlyArray<string | null>; all?: Branches; report?: StudioTestReport | null } = {}): Promise<Judged> {
+  const askedBy = row ? row.askedBy : by
+  return conditionsOf(env, tx, {
+    mainId: target.mainId, source: { id: source.id, name: source.name, isMain: source.isMain, version, isThere: source.deletedAt === null }, target, askedBy,
+    sayers: [askedBy, ...(row ? yesOf(row) : [])], isChanged: row?.request ? isChangedThere(row.request) : false,
+    writers: async () => [...(await (all ?? (await Branches.of(tx, target.mainId))).writers({ branch: target.id, version: target.version }, { branch: source.id, version })), ...deciders],
+  }, report)
+}
+const waitsFor = (needs: Judged): boolean => needs.needs.yes !== null
+/** 409 when the way of the organisation does not let it go there now, whoever says yes. */
+function refuseStep({ passage, missing }: Judged, target: BranchRow): void {
+  if (passage?.kind === 'skips') throw refuse('skips_step', `"${target.name}" is "${passage.to.name}" in the way of the organisation, and something comes there only from "${passage.before!.name}". Bring it there first.`, { step: { id: passage.before!.id, name: passage.before!.name } })
+  if (missing.length === 0) return
+  const why = missing.includes('tests') ? 'the tests of this version have to pass first' : 'its judges have to give more first'
+  throw refuse('step_not_ready', `Before something comes into "${passage!.to.name}", ${why}.`, { missing })
 }
 
 /** Whether the branch can have a pull request: it is in a repository that is still connected. */
@@ -92,36 +106,37 @@ async function hasPlace(tx: OrgTx, branchId: string): Promise<boolean> {
   return link !== null && !link.removed && link.start !== 'delete'
 }
 
-async function testsJson(env: PromotionEnv, tx: OrgTx, of: Point): Promise<StudioPromotionTests> {
-  const report = await testsOfVersion(env, tx, of.branch, of.version)
-  if (!report) return { state: 'none', cases: 0, notPassed: 0, at: null }
-  const { result, reasons, counts, notPassed, testedAt } = report
-  return { state: result === 'failed' ? 'failed' : reasons.length > 0 ? 'old' : 'passed', cases: counts.cases + (counts.rows ?? 0), notPassed: notPassed.length, at: testedAt }
+/** Two branches of the project, the version that comes and what is decided about it. The decisions of one that waits between them hold too, as long as nobody says something else now. */
+async function askedAbout(tx: OrgTx, projectId: string, input: z.output<typeof StudioPromotionLookAt>): Promise<{ source: BranchRow; target: BranchRow; version: number; waiting: PromotionRow | null; decisions: readonly StudioPromotionDecision[] }> {
+  const { source, target } = await bothOf(tx, projectId, input.into)
+  const waiting = input.waiting === undefined ? null : await findPromotion(tx, target.mainId, input.waiting)
+  if (input.waiting !== undefined && (waiting?.sourceId !== source.id || waiting.targetId !== target.id)) throw noPromotion()
+  const version = input.version ?? source.version
+  await knownVersion(tx, source.id, version)
+  return { source, target, version, waiting, decisions: [...(waiting?.decisions ?? []), ...input.decisions] }
 }
 
 export async function lookAtPromotion(env: PromotionEnv, tx: OrgTx, actor: PromotionActor, projectId: string, input: z.output<typeof StudioPromotionLookAt>): Promise<StudioPromotionLook> {
-  const { source, target } = await bothOf(tx, projectId, input.into)
-  const version = input.version ?? source.version
-  await knownVersion(tx, source.id, version)
-  const [from, to] = [{ branch: source.id, version }, { branch: target.id, version: target.version }]
-  const { all, conflicts, decided, changes } = await whatComes(tx, source.mainId, to, from, input.decisions)
+  const { source, target, version, waiting, decisions } = await askedAbout(tx, projectId, input)
+  const { all, conflicts, decided, changes, kept, source: from, target: to } = await whatComes(tx, target, source, version, decisions)
   const apart = (await all.apart([{ key: '', a: from, b: to }])).get('')!
+  const report = await testsOfVersion(env, tx, source.id, version)
+  const row = waiting?.state === 'asked' || waiting?.state === 'open' ? waiting : null
+  const { needs } = await needsOf(env, tx, actor.userId, target, source, version, { row, deciders: row && input.decisions.length === 0 ? row.deciders : decided.length > 0 ? [...(row?.deciders ?? []), actor.userId] : [], all, report })
   const rights = mayEdit(actor) ? null : ('rights' as const)
   return {
     source: branchJson(source, version), target: { ...branchJson(target, target.version), protected: target.isProtected },
     files: { total: changes.length, first: changes.slice(0, L.files) }, comes: apart.a, more: apart.b,
-    conflicts: conflictsJson(conflicts), open: conflicts.length, decided: decided.length,
-    tests: await testsJson(env, tx, from), needs: await needsOf(tx, actor, target), waits: await waitingBetween(tx, source.id, target.id),
+    conflicts: conflictsJson(conflicts), open: conflicts.length, decided: decided.length, chosen: decided.slice(0, L.chosen),
+    kept: { total: kept.length, first: kept.slice(0, L.kept).map(({ file, path }) => ({ file, path: [...path] })) }, tests: testsJson(report), needs, waits: await waitingBetween(tx, source.id, target.id),
     ways: { direct: rights, pull_request: rights ?? ((await hasPlace(tx, target.id)) ? null : 'no_repository') },
   }
 }
 
 /** The same as words and as a picture: the target as it is now beside what it will be. */
 export async function comparePromotion(tx: OrgTx, actor: PromotionActor, projectId: string, input: z.output<typeof StudioPromotionLookAt>): Promise<StudioComparison> {
-  const { source, target } = await bothOf(tx, projectId, input.into)
-  const version = input.version ?? source.version
-  await knownVersion(tx, source.id, version)
-  const { trees, files } = await whatComes(tx, source.mainId, { branch: target.id, version: target.version }, { branch: source.id, version }, input.decisions)
+  const { source, target, version, decisions } = await askedAbout(tx, projectId, input)
+  const { trees, files } = await whatComes(tx, target, source, version, decisions)
   const now = await trees.of({ branch: target.id, version: target.version })
   const compared = await packageReading().compare({ before: [...(await trees.texts(now, now.keys()))], after: [...(await trees.texts(files, files.keys()))], histories: [], backwards: false })
   if (!compared) throw new ApiError('limit_reached', 'These branches are too large to compare in words. Look at their files.', { details: { limit: 'comparison', reason: 'too_large' } })
@@ -130,10 +145,8 @@ export async function comparePromotion(tx: OrgTx, actor: PromotionActor, project
 }
 
 export async function filesOfPromotion(tx: OrgTx, projectId: string, input: z.output<typeof StudioPromotionFilesOf>): Promise<StudioPromotionFiles> {
-  const { source, target } = await bothOf(tx, projectId, input.into)
-  const version = input.version ?? source.version
-  await knownVersion(tx, source.id, version)
-  const { trees, files } = await whatComes(tx, source.mainId, { branch: target.id, version: target.version }, { branch: source.id, version }, input.decisions)
+  const { source, target, version, decisions } = await askedAbout(tx, projectId, input)
+  const { trees, files } = await whatComes(tx, target, source, version, decisions)
   const now = await trees.of({ branch: target.id, version: target.version })
   const read = async (tree: typeof files, since: number) => [...(await trees.texts(tree, input.paths))].map(([path, content]) => ({ path, ...tree.get(path)!, since, content }))
   return { before: await read(now, target.version), after: await read(files, version) }
@@ -180,18 +193,20 @@ export async function bringInto(env: PromotionEnv, tx: OrgTx, actor: PromotionAc
   if (source.version !== input.version) throw newer(source)
   const waits = await waitingBetween(tx, source.id, target.id)
   if (waits !== null) throw refuse('waits_already', `Something from "${source.name}" waits already for "${target.name}".`, { promotion: waits })
-  const coming = await whatComes(tx, main.id, { branch: target.id, version: target.version }, { branch: source.id, version: source.version }, input.decisions)
+  const coming = await whatComes(tx, target, source, source.version, input.decisions)
   if (coming.conflicts.length > 0) throw bothChanged(coming.conflicts)
   if (coming.changes.length === 0) throw nothingNew(target)
   const isRequest = input.way === 'pull_request'
   if (isRequest && !(await hasPlace(tx, target.id))) throw refuse('no_repository', `The branch "${target.name}" has no place in a repository, so there is no pull request. Bring it in directly.`)
-  const { yes } = isRequest ? { yes: null } : await needsOf(tx, actor, target)
+  const deciders = coming.decided.length > 0 ? [actor.userId] : []
+  const judged = await needsOf(env, tx, actor.userId, target, source, source.version, { deciders, all: coming.all })
+  refuseStep(judged, target)
   const asked: Asked & Parameters<typeof insertPromotion>[1] = {
     id: Bun.randomUUIDv7(), projectId: main.id, sourceId: source.id, sourceName: source.name, sourceVersion: source.version, targetId: target.id, targetName: target.name, way: input.way, state: isRequest ? 'open' : 'asked', message: input.message, request: isRequest ? NO_REQUEST : null,
-    decisions: coming.decided, deciders: coming.decided.length > 0 ? [actor.userId] : [], askedBy: actor.userId, askedAt: new Date(env.now()),
+    decisions: coming.decided, deciders, askedBy: actor.userId, askedAt: new Date(env.now()),
   }
   await insertPromotion(tx, asked)
-  if (yes || isRequest) {
+  if (isRequest || waitsFor(judged)) {
     // what it is about stays, also when somebody goes on with the branch
     await keepVersions(tx, source.id, [source.version], 'branch')
     if (isRequest) await askRequest(env.queue, tx, asked.id)
@@ -216,15 +231,21 @@ async function holdWaiting(tx: OrgTx, actor: PromotionActor, projectId: string, 
 }
 
 export async function answerPromotion(env: PromotionEnv, tx: OrgTx, actor: PromotionActor, projectId: string, id: string, answer: { said: 'yes'; note: string; target: number } | { said: 'no'; note: string }): Promise<StudioPromotion> {
-  const { main, row, target } = await holdWaiting(tx, actor, projectId, id)
+  const { main, row, target, source } = await holdWaiting(tx, actor, projectId, id)
   if (!(await mayReleaseProject(tx, target.id, actor.userId))) throw refuse('not_yours', 'This waits for somebody who may release the project.')
   const at = new Date(env.now())
-  if (answer.said === 'yes' && answer.target !== target.version) throw newer(target)
+  if (answer.said === 'yes') {
+    if (answer.target !== target.version) throw newer(target)
+    const judged = await needsOf(env, tx, null, target, source, row.sourceVersion, { row })
+    refuseStep(judged, target)
+    if (!judged.helps(actor.userId)) throw refuse('not_yours', judged.needs.yes!.because.includes('people') ? 'This waits for one of the people whom the step names.' : 'This waits for somebody who has written nothing of it.')
+  }
   await putAnswer(tx, row, { userId: actor.userId, said: answer.said, note: answer.note, at })
   await record(env, tx, actor, 'studio.promotion.answered', main.id, { promotionId: id, said: answer.said })
-  // a pull request is merged at the host, and this yes lets it in
-  if (answer.said === 'yes' && row.state === 'asked') {
-    const coming = await whatComes(tx, main.id, { branch: target.id, version: target.version }, { branch: row.sourceId, version: row.sourceVersion }, row.decisions)
+  // somebody merged it at the host before this yes: the target takes it in now, if nothing else is missing
+  if (answer.said === 'yes' && row.request?.isMerged) await askGit(env.queue, tx, target.id)
+  if (answer.said === 'yes' && row.state === 'asked' && !waitsFor(await needsOf(env, tx, null, target, source, row.sourceVersion, { row: (await findPromotion(tx, main.id, id))! }))) {
+    const coming = await whatComes(tx, target, source, row.sourceVersion, row.decisions)
     if (coming.conflicts.length > 0) throw bothChanged(coming.conflicts)
     if (coming.changes.length === 0) throw nothingNew(target)
     await carryOut(env, tx, actor, main.id, row, target, coming)
@@ -232,12 +253,12 @@ export async function answerPromotion(env: PromotionEnv, tx: OrgTx, actor: Promo
   return read(tx, main.id, id)
 }
 
-/** What waits is about the newest version of the source, and about these decisions. Whoever said yes or no to it says so again. */
+/** What waits is about the newest version of the source, and about what was decided before with these decisions: one holds only for the words that the person saw. Whoever said yes or no to it says so again. */
 export async function renewWaiting(env: PromotionEnv, tx: OrgTx, actor: PromotionActor, projectId: string, id: string, input: { version: number; target: number; decisions: readonly StudioPromotionDecision[] }): Promise<StudioPromotion> {
   const { main, row, target, source } = await holdWaiting(tx, actor, projectId, id)
   if (target.version !== input.target) throw newer(target)
   if (source.version !== input.version) throw newer(source)
-  const coming = await whatComes(tx, main.id, { branch: target.id, version: target.version }, { branch: source.id, version: source.version }, input.decisions)
+  const coming = await whatComes(tx, target, source, source.version, [...row.decisions, ...input.decisions])
   if (coming.conflicts.length > 0) throw bothChanged(coming.conflicts)
   if (coming.changes.length === 0) throw nothingNew(target)
   if (row.request && isChangedThere(row.request)) throw refuse('changed_there', 'Somebody else changed the pull request at the host. Merge it there, or withdraw it and bring the branch in again.', { promotion: id })
@@ -245,6 +266,9 @@ export async function renewWaiting(env: PromotionEnv, tx: OrgTx, actor: Promotio
   const known = new Set(row.decisions.map(sideOf))
   // whoever decided about a place that stays decided the same way has still decided it
   const deciders = coming.decided.length === 0 ? [] : [...new Set([...(coming.decided.some((one) => known.has(sideOf(one))) ? row.deciders : []), ...(coming.decided.some((one) => !known.has(sideOf(one))) ? [actor.userId] : [])])]
+  // every yes that it had is gone, so only whoever asked for it can have said one
+  const judged = await needsOf(env, tx, null, target, source, source.version, { row: { ...row, answers: [], request: null }, deciders, all: coming.all })
+  refuseStep(judged, target)
   await renewPromotion(tx, id, { sourceVersion: source.version, decisions: coming.decided, deciders })
   if (row.request) {
     await putRequest(tx, id, { ...row.request, isBehind: true, problem: null })
@@ -252,7 +276,7 @@ export async function renewWaiting(env: PromotionEnv, tx: OrgTx, actor: Promotio
   }
   await keepVersions(tx, source.id, [source.version], 'branch')
   await record(env, tx, actor, 'studio.promotion.renewed', main.id, { promotionId: id, version: source.version, decided: coming.decided.length })
-  if (row.state === 'asked' && !(await needsOf(tx, { ...actor, userId: row.askedBy ?? actor.userId }, target)).yes) await carryOut(env, tx, actor, main.id, { ...row, deciders }, target, coming)
+  if (row.state === 'asked' && !waitsFor(judged)) await carryOut(env, tx, actor, main.id, { ...row, deciders }, target, coming)
   return read(tx, main.id, id)
 }
 const sideOf = ({ file, path, what, nth, seen, take }: SeenDecision): string => JSON.stringify([file, path, what, nth ?? 0, seen, take])
@@ -287,8 +311,9 @@ export async function bringBackPromotion(env: PromotionEnv, tx: OrgTx, actor: Pr
   if (later.length > 0) throw refuse('later_first', 'Something that came in later stands on this. Bring that back first.', { promotions: later })
   const trees = all.trees()
   const at = (version: number) => trees.of({ branch: target.id, version })
+  const values = await valuesToKeep(tx, main.id, await placeOf(tx, main.id, row.sourceId, row.sourceName), target)
   // from what came in to what was there before: that, on the newest version
-  const joined = await trees.join({ base: await at(row.targetVersion), theirs: await at(target.version), mine: await at(row.targetBefore) }, input.decisions)
+  const joined = await trees.join(await trees.keeping({ base: await at(row.targetVersion), theirs: await at(target.version), mine: await at(row.targetBefore) }, values), input.decisions)
   const { conflicts, decided } = joined
   if (conflicts.length > 0) throw bothChanged(conflicts)
   const files = await trees.afterUndo(joined.files, edgeOf(all, id), { branch: target.id, version: target.version })
@@ -298,7 +323,7 @@ export async function bringBackPromotion(env: PromotionEnv, tx: OrgTx, actor: Pr
   const now = new Date(env.now())
   const saved = await saveVersion(env, tx, actor, target.id, {
     base: target.version, message: input.message, named: input.message !== '', files: [...texts].map(([path, content]) => ({ path, content })), deleted: changes.flatMap(({ path, change }) => (change === 'deleted' ? [path] : [])), areRead: true,
-  }, 'person', (await writersIn(tx, target.id, { after: 0, upTo: row.targetBefore }, new Map())).filter((one) => one !== null))
+  }, 'person', (await writersIn(tx, target.id, { after: 0, upTo: row.targetBefore }, new Map())))
   const { version } = saved.version
   await markUndone(tx, id, { version, userId: actor.userId, at: now })
   await keepVersions(tx, target.id, [version], 'branch')
@@ -329,20 +354,23 @@ function cursorOf(before: string): { at: string; id: string } {
 }
 
 /** Whether a person may merge the pull request now, as far as Studio's own rules say. Throws why not. */
-export async function mayMerge(tx: OrgTx, actor: PromotionActor, row: PromotionRow): Promise<void> {
+export async function mayMerge(env: PromotionEnv, tx: OrgTx, row: PromotionRow): Promise<void> {
   const target = row.targetThere ? await findBranch(tx, row.targetId) : null
-  if (!target || !row.request) throw refuse('ended', 'This does not wait any more.', { promotion: row.id })
+  const source = await findBranch(tx, row.sourceId)
+  if (!target || !source || !row.request) throw refuse('ended', 'This does not wait any more.', { promotion: row.id })
   if (isChangedThere(row.request)) throw refuse('changed_there', 'Somebody else changed the pull request at the host. Look at it there, and merge it there.', { promotion: row.id })
   if (row.request.isBehind) throw refuse('head_moved', 'Studio puts something newer into the pull request now. Look at it again in a moment.', { head: null })
-  if ((await needsOf(tx, { ...actor, userId: row.askedBy ?? actor.userId }, target, row)).yes) throw refuse('needs_yes', 'Somebody who may release the project has to say yes first.', { promotion: row.id })
+  const judged = await needsOf(env, tx, null, target, source, row.sourceVersion, { row })
+  refuseStep(judged, target)
+  if (waitsFor(judged)) throw refuse('needs_yes', 'Somebody who may release the project has to say yes first.', { promotion: row.id })
 }
 
-export async function detailsOfPromotion(tx: OrgTx, actor: PromotionActor, projectId: string, id: string): Promise<StudioPromotionDetails> {
+export async function detailsOfPromotion(env: PromotionEnv, tx: OrgTx, actor: PromotionActor, projectId: string, id: string): Promise<StudioPromotionDetails> {
   const mainId = await mainIdOf(tx, projectId)
   const row = await findPromotion(tx, mainId, id)
   if (!row) throw noPromotion()
   const promotion = promotionJson(row)
-  const nothing = { answer: false, renew: false, withdraw: false, undo: false, merge: false }
+  const nothing = { answer: false, yes: false, renew: false, withdraw: false, undo: false, merge: false }
   const target = row.targetThere ? await findBranch(tx, row.targetId) : null
   const mayRelease = target !== null && (await mayReleaseProject(tx, target.id, actor.userId))
   const mayWrite = target !== null && mayEdit(actor) && (!target.isProtected || mayRelease)
@@ -352,16 +380,17 @@ export async function detailsOfPromotion(tx: OrgTx, actor: PromotionActor, proje
     return { promotion, needs: null, stale: null, may: { ...nothing, undo: mayWrite && !row.undoneAt }, first }
   }
   if (row.state !== 'asked' && row.state !== 'open') return { promotion, needs: null, stale: null, may: nothing, first: [] }
-  const source = row.sourceThere ? await findBranch(tx, row.sourceId) : null
-  const isOpen = target !== null && source !== null
-  const conflicts = isOpen ? (await whatComes(tx, mainId, { branch: target.id, version: target.version }, { branch: source.id, version: row.sourceVersion }, row.decisions)).conflicts.length : 0
+  const source = await findBranch(tx, row.sourceId)
+  const isOpen = target !== null && row.sourceThere && source !== null
+  const conflicts = isOpen ? (await whatComes(tx, target, source, row.sourceVersion, row.decisions)).conflicts.length : 0
   const request = row.state === 'open' ? row.request : null
-  const needs = target && (await needsOf(tx, { ...actor, userId: row.askedBy ?? actor.userId }, target, row))
+  const judged = target && source && (await needsOf(env, tx, null, target, source, row.sourceVersion, { row }))
+  const holds = judged !== null && judged.missing.length === 0 && judged.passage?.kind !== 'skips'
   return {
-    promotion, needs, stale: conflicts > 0 ? 'conflicts' : source && source.version > row.sourceVersion ? 'source' : null,
+    promotion, needs: judged && judged.needs, stale: conflicts > 0 ? 'conflicts' : isOpen && source.version > row.sourceVersion ? 'source' : null,
     may: {
-      answer: isOpen && mayRelease, renew: isOpen && mayEdit(actor) && !request?.isMerged && !(request && isChangedThere(request)), withdraw: mayEdit(actor) && !request?.isMerged, undo: false,
-      merge: isOpen && mayEdit(actor) && !!request && request.number !== null && !isChangedThere(request) && !request.isBehind && !request.isMerged && !needs?.yes,
+      answer: isOpen && mayRelease, yes: isOpen && mayRelease && holds && judged.helps(actor.userId), renew: isOpen && mayEdit(actor) && !request?.isMerged && !(request && isChangedThere(request)), withdraw: mayEdit(actor) && !request?.isMerged, undo: false,
+      merge: isOpen && mayEdit(actor) && !!request && request.number !== null && !isChangedThere(request) && !request.isBehind && !request.isMerged && holds && !waitsFor(judged),
     },
     first: [],
   }

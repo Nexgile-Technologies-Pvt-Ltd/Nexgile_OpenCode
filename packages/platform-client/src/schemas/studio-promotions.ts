@@ -38,10 +38,13 @@ export const STUDIO_PROMOTION_LIMITS = {
   /** Files that are named, and files whose words are read at once. */
   files: 200,
   read: 50,
+  /** Places that are named with what a person decided about them. */
+  chosen: 20,
   /** Of one page of the history. */
   page: 100,
-  /** People that are named because they may say yes. */
+  /** People that are named because they may say yes, and values of a step that stay. */
   people: 20,
+  kept: 100,
   /** Of a pull request: its checks and reviewers, its conversations, the comments of one, and the characters of one. */
   checks: 100,
   conversations: 50,
@@ -90,17 +93,45 @@ const Branch = z.strictObject({ id: Id, name: z.string(), version: Version })
 
 /**
  * Why somebody has to say yes before it is there. `protected`: only who may release the project changes this branch; `changed_there`: somebody pushed to the
- * pull request, so what Studio has seen and what would be merged are not the same, and a yes from before does not hold.
+ * pull request, so what Studio has seen and what would be merged are not the same, and a yes from before does not hold; `second`: the step wants somebody who has
+ * written nothing of it; `people`: the step wants one of the people that it names.
  */
-export const STUDIO_PROMOTION_YES = ['protected', 'changed_there'] as const
+export const STUDIO_PROMOTION_YES = ['protected', 'changed_there', 'second', 'people'] as const
+export type StudioPromotionYes = (typeof STUDIO_PROMOTION_YES)[number]
+
+const StepName = z.strictObject({ id: Id, name: z.string() })
+const Holds = z.strictObject({ ok: z.boolean() })
+/** From which step of the way it goes into which one (docs/agents/ways.md). `next`: into the one after it; `skips`: a step lies between, so it does not go; `back`: from a later one, which asks for nothing. */
+export const STUDIO_PASSAGES = ['next', 'skips', 'back'] as const
+export const StudioPromotionStep = z.strictObject({
+  way: StepName,
+  from: StepName,
+  to: StepName,
+  kind: z.enum(STUDIO_PASSAGES),
+  /** From which step something comes into `to`. */
+  before: StepName.nullable(),
+  /** What the step asks for, and whether it holds now. Null: it does not ask for that. */
+  tests: Holds.nullable(),
+  /** The judge that gave the least of what the step wants. `average` null: no judge said anything. */
+  judge: Holds.extend({ least: z.number(), average: z.number().nullable(), title: z.string().nullable() }).nullable(),
+  second: Holds.nullable(),
+  /** `title`: what the people of whom one says yes are called together. */
+  people: Holds.extend({ title: z.string().nullable() }).nullable(),
+})
+export type StudioPromotionStep = z.infer<typeof StudioPromotionStep>
+
 export const StudioPromotionNeeds = z.strictObject({
   /** Null: nobody has to say yes, whoever asks may say it, or somebody has said it. */
   yes: z.strictObject({
     because: z.array(z.enum(STUDIO_PROMOTION_YES)),
+    /** What the people are called together of whom one has to say it, such as "Head of finance". */
+    title: z.string().nullable(),
     /** Who may, by name. `more`: how many beside these. Nobody: somebody has to get the right first. */
     who: z.array(StudioPerson).max(L.people),
     more: Count,
   }).nullable(),
+  /** What the way of the organisation says about it. Null: the project goes no way, or both branches are the same step. */
+  step: StudioPromotionStep.nullable(),
 })
 export type StudioPromotionNeeds = z.infer<typeof StudioPromotionNeeds>
 
@@ -115,6 +146,8 @@ export const StudioPromotionLookAt = z.strictObject({
   into: Id,
   /** The version that comes: the newest one when it is left out. */
   version: Version.optional(),
+  /** One that waits between these two branches: what was decided in it counts too, unless `decisions` says something else about the place. */
+  waiting: Id.optional(),
   decisions: Decisions,
 })
 export type StudioPromotionLookAt = z.input<typeof StudioPromotionLookAt>
@@ -131,6 +164,10 @@ export const StudioPromotionLook = z.strictObject({
   conflicts: z.array(StudioPromotionConflict).max(STUDIO_PROJECT_LIMITS.conflicts),
   open: Count,
   decided: Count,
+  /** The first places that are decided, and whose words stand there. */
+  chosen: z.array(StudioPromotionDecision).max(L.chosen),
+  /** Values of the step into which it goes that stay as they are there, although the branch that comes says something else: the first ones, and how many. */
+  kept: z.strictObject({ total: Count, first: z.array(z.strictObject({ file: z.string(), /** Empty: the whole file. */ path: z.array(z.string()) })).max(L.kept) }),
   tests: StudioPromotionTests,
   needs: StudioPromotionNeeds,
   /** What waits between these two branches already. */
@@ -230,7 +267,8 @@ export const StudioPromotionDetails = z.strictObject({
   needs: StudioPromotionNeeds.nullable(),
   /** The source or the target says something else since then, so somebody has to look at it again: `renew`. */
   stale: z.enum(['source', 'conflicts']).nullable(),
-  may: z.strictObject({ answer: z.boolean(), renew: z.boolean(), withdraw: z.boolean(), undo: z.boolean(), merge: z.boolean() }),
+  /** `answer`: say yes or no; `yes`: a yes of this person helps, because the rest holds and it is not their own work that waits for a second person. */
+  may: z.strictObject({ answer: z.boolean(), yes: z.boolean(), renew: z.boolean(), withdraw: z.boolean(), undo: z.boolean(), merge: z.boolean() }),
   /** Why it cannot be brought back now: these stand on it, and go first. */
   first: z.array(Id),
 })
@@ -278,7 +316,7 @@ export const StudioPromotionAnswer = z.discriminatedUnion('said', [
 ])
 export type StudioPromotionAnswer = z.input<typeof StudioPromotionAnswer>
 
-/** What waits is about these versions and decisions now. Every yes that it had is gone. */
+/** What waits is about these versions now, and about the decisions that it had with these ones. Every yes that it had is gone. */
 export const StudioPromotionRenew = z.strictObject({ version: Version, target: Version, decisions: Decisions })
 export type StudioPromotionRenew = z.input<typeof StudioPromotionRenew>
 
@@ -294,8 +332,11 @@ export type StudioPromotionUndo = z.input<typeof StudioPromotionUndo>
  * Of a pull request: `no_repository`: the target has no place in one; `changed_there`: somebody else pushed to it, which a newer version would take away; `needs_yes`:
  * nobody has said yes yet; `head_moved`: it has a newer commit, `head`; `not_open`: nobody can merge it now; `account`: the person's own account at the host is
  * missing, `needs`; `host`: the host said no, with `words`.
+ *
+ * Of the way of the organisation (docs/agents/ways.md): `skips_step`: a step lies between the two, `step`; `step_not_ready`: `missing` does not hold yet, and no yes helps.
  */
-export const STUDIO_PROMOTION_CONFLICTS = ['both_changed', 'newer_version', 'nothing_new', 'waits_already', 'ended', 'is_undone', 'later_first', 'not_yours', 'no_repository', 'changed_there', 'needs_yes', 'head_moved', 'not_open', 'account', 'host'] as const
+export const STUDIO_PROMOTION_CONFLICTS = ['both_changed', 'newer_version', 'nothing_new', 'waits_already', 'ended', 'is_undone', 'later_first', 'not_yours', 'no_repository', 'changed_there', 'needs_yes', 'head_moved', 'not_open', 'account', 'host', 'skips_step', 'step_not_ready'] as const
+export const STUDIO_STEP_MISSING = ['tests', 'judge'] as const
 export const StudioPromotionRefusal = z.strictObject({
   reason: z.enum(STUDIO_PROMOTION_CONFLICTS),
   conflicts: z.array(StudioPromotionConflict).max(STUDIO_PROJECT_LIMITS.conflicts).optional(),
@@ -306,6 +347,8 @@ export const StudioPromotionRefusal = z.strictObject({
   head: Sha.nullable().optional(),
   needs: z.enum(PULL_REQUEST_ACCOUNTS).optional(),
   words: z.string().max(1_000).optional(),
+  step: StepName.optional(),
+  missing: z.array(z.enum(STUDIO_STEP_MISSING)).optional(),
 })
 export type StudioPromotionRefusal = z.infer<typeof StudioPromotionRefusal>
 

@@ -405,7 +405,7 @@ export const ruleKind: Phrase = (value, say) => {
 
 /** A condition of a row: a value, one of several, a range, or an expression. */
 export const cell: Phrase = (value, say) => {
-  if (Array.isArray(value)) return say.t('studio.changes.value.oneOfThese', { list: formatList(value.map((one) => any(one, say)), { type: 'disjunction' }) })
+  if (Array.isArray(value)) return value.length === 1 ? any(value[0]!, say) : say.t('studio.changes.value.oneOfThese', { list: formatList(value.map((one) => any(one, say)), { type: 'disjunction' }) })
   if (typeof value !== 'object' || value === null) return any(value, say)
   if (typeof value.expr === 'string') return condition(value.expr, say)
   const ends = (['more', 'at_least', 'less', 'at_most'] as const).filter((end) => has(value[end])).map((end) => `${{ more: '>', at_least: '≥', less: '<', at_most: '≤' }[end]} ${bound(value[end], say)}`)
