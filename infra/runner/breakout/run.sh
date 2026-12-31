@@ -10,8 +10,9 @@
 #
 # Local staging (RUN-09 A13, BREAKOUT_TARGET=stack): the same checks against runners platform-api starts. The suite's
 # stand-ins (compose.breakout-stack.yaml: the logging resolver, the exfil capture server, the fake database) join the
-# network the stack's runners leave by, which run.sh creates first; the stack must use it:
-#   NEXGILE_DEV_RUNNERS=provider RUNNER_DOCKER_NETWORK=nexgile-breakout-stack bun run cloud:dev --detach
+# network the stack's runners leave by, which run.sh creates first; the stack must use it. cloud:dev reads the name
+# from infra/.env.local (RUNNER_DOCKER_NETWORK=nexgile-breakout-stack) and not from the shell:
+#   NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
 #   BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh
 # stack.ts then makes two workspaces of acme-dev (the target and a neighbour, which stands in for runner2) as their
 # owner, and the driver goes through platform-api's runner gateway with the owner's session, as the web app does. A
