@@ -9,9 +9,10 @@ import { NOT_KEPT, openHiddenValue } from '../content-checks/stored-hidden-value
 import { canonicalJson } from '../ledger/key.ts'
 import { FileParts } from '../files/parts.ts'
 import { openPage } from '../recognition/kept.ts'
-import { linesOf } from '../recognition/text.ts'
+import { openPieces, type KeptPieces } from '../recognition/pieces/kept.ts'
+import { joinedLinesOf } from '../recognition/text.ts'
 import { wordsOf } from '../recognition/words.ts'
-import { getCase, listFilesOfCase, listGivenFilesOfCase, listHiddenValues, listReadPages, listRunsByCase, loadFile, type QuestionFile, type Store } from '../store/index.ts'
+import { getCase, listFilesOfCase, listGivenFilesOfCase, listHiddenValues, listPagePieces, listReadPages, listRunsByCase, loadFile, type QuestionFile, type Store } from '../store/index.ts'
 import type { RuntimeKeys } from './case-keys.ts'
 import { type ExportCount, exportRecords } from './export.ts'
 import { readCaseKey } from './run-record.ts'
@@ -64,12 +65,14 @@ export async function exportCase({ store, keys }: { store: Store; keys: RuntimeK
   }
   const parts = new FileParts({ objects: store.objects, keys })
   const writePages = async (fileId: string): Promise<void> => {
-    const { pages, caseKey } = await store.inArea(areaId, async (tx) => ({ pages: await listReadPages(tx, fileId), caseKey: await readCaseKey(keys, tx, { areaId, caseId }) }), 'record.copy')
+    const { pages, pieces, caseKey } = await store.inArea(areaId, async (tx) => ({ pages: await listReadPages(tx, fileId), pieces: new Map((await listPagePieces(tx, fileId)).map((row) => [row.page, row])), caseKey: await readCaseKey(keys, tx, { areaId, caseId }) }), 'record.copy')
     for (const row of pages) {
       const { content } = openPage(areaId, row, caseKey)
-      if (content === null) continue
-      const corrected = wordsOf(content).flatMap(({ text, corrected: by }) => (by ? [{ word: text, ...by }] : []))
-      await writeLine({ kind: 'file-text', file: fileId, page: row.page, text: linesOf(content, { saysUnsure: false }).join('\n'), corrected })
+      const seen = pieces.get(row.page)?.content ?? null
+      const found: KeptPieces | null = seen && caseKey && openPieces(caseKey, { areaId, fileId, page: row.page }, seen)
+      if (content === null && found === null) continue
+      const corrected = wordsOf(content ?? { lines: [] }).flatMap(({ text, corrected: by }) => (by ? [{ word: text, ...by }] : []))
+      await writeLine({ kind: 'file-text', file: fileId, page: row.page, text: joinedLinesOf(content, found, { saysUnsure: false }).join('\n'), corrected, ...(found && { found: found.pieces as unknown as Json }) })
     }
   }
   for (const file of found.given) {

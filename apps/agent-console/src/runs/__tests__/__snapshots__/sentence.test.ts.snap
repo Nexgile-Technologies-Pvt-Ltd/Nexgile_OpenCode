@@ -1020,6 +1020,68 @@ exports[`every event has a sentence in every language en 1`] = `
     What stands there: 12"
 ,
   
+"file.page_read: Everything on page 2 of a file was read on this machine. 7 things were found.
+    (plain)
+    Not sure: 1"
+,
+  
+"file.page_read: Everything on page 2 of a file was read on this machine. One thing was found.
+    (plain)"
+,
+  
+"file.page_read: Only the words on page 2 of a file could be read: it took too long or too much memory.
+    (plain)"
+,
+  
+"file.page_read: “eu-model sees-2” read everything on page 2 of a file. 3 things were found.
+    (plain)
+    Cost: USD 0.004"
+,
+  
+"file.page_read: “eu-model sees-2” read everything on page 2 of a file. One thing was found.
+    (plain)
+    Cost: USD 0.004"
+,
+  
+"file.page_read: “eu-model sees-2” could not read page 2 of a file: nobody answered.
+    (plain)
+    Cost: USD 0.03"
+,
+  
+"file.page_read: “eu-model sees-2” could not read page 2 of a file: other_reason.
+    (plain)"
+,
+  
+"file.piece_corrected: Mia Member checked what stands on page 2 of a file.
+    (plain)
+    What was read: 2 pieces nissing
+    What stands there: 2 pieces missing"
+,
+  
+"file.piece_corrected: Mia Member checked what stands on page 2 of a file.
+    (plain)
+    What was read: PAID
+    What stands there: Nothing"
+,
+  
+"file.piece_corrected: Mia Member checked what stands on page 2 of a file.
+    (plain)
+    What was read: There is a signature
+    What stands there: There is no signature"
+,
+  
+"file.piece_corrected: Mia Member checked what stands on page 2 of a file.
+    (plain)
+    What was read: Ticked: Checked
+    What stands there: Not ticked: Checked"
+,
+  
+"file.piece_corrected: Mia Member checked what stands on page 2 of a file.
+    (plain)
+    What was read: May | 40
+    What stands there: May | 42"
+,
+  
 "file.shown: The model of “Read the letter” saw a page of a file as a picture.
     (plain)
     Pages: 1"
@@ -4219,6 +4281,68 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Was gelesen wurde: Kein Wort
     Was dort steht: 12"
+,
+  
+"file.page_read: Alles auf Seite 2 einer Datei wurde auf diesem Rechner gelesen. 7 Dinge wurden gefunden.
+    (plain)
+    Unsicher: 1"
+,
+  
+"file.page_read: Alles auf Seite 2 einer Datei wurde auf diesem Rechner gelesen. Eine Sache wurde gefunden.
+    (plain)"
+,
+  
+"file.page_read: Nur die Wörter auf Seite 2 einer Datei ließen sich lesen: es dauerte zu lange oder brauchte zu viel Speicher.
+    (plain)"
+,
+  
+"file.page_read: „eu-model sees-2“ hat alles auf Seite 2 einer Datei gelesen. 3 Dinge wurden gefunden.
+    (plain)
+    Kosten: 0,004 USD"
+,
+  
+"file.page_read: „eu-model sees-2“ hat alles auf Seite 2 einer Datei gelesen. Eine Sache wurde gefunden.
+    (plain)
+    Kosten: 0,004 USD"
+,
+  
+"file.page_read: „eu-model sees-2“ konnte Seite 2 einer Datei nicht lesen: niemand hat geantwortet.
+    (plain)
+    Kosten: 0,03 USD"
+,
+  
+"file.page_read: „eu-model sees-2“ konnte Seite 2 einer Datei nicht lesen: other_reason.
+    (plain)"
+,
+  
+"file.piece_corrected: Mia Member hat geprüft, was auf Seite 2 einer Datei steht.
+    (plain)
+    Was gelesen wurde: 2 pieces nissing
+    Was dort steht: 2 pieces missing"
+,
+  
+"file.piece_corrected: Mia Member hat geprüft, was auf Seite 2 einer Datei steht.
+    (plain)
+    Was gelesen wurde: PAID
+    Was dort steht: Nichts"
+,
+  
+"file.piece_corrected: Mia Member hat geprüft, was auf Seite 2 einer Datei steht.
+    (plain)
+    Was gelesen wurde: Es gibt eine Unterschrift
+    Was dort steht: Es gibt keine Unterschrift"
+,
+  
+"file.piece_corrected: Mia Member hat geprüft, was auf Seite 2 einer Datei steht.
+    (plain)
+    Was gelesen wurde: Angekreuzt: Checked
+    Was dort steht: Nicht angekreuzt: Checked"
+,
+  
+"file.piece_corrected: Mia Member hat geprüft, was auf Seite 2 einer Datei steht.
+    (plain)
+    Was gelesen wurde: May | 40
+    Was dort steht: May | 42"
 ,
   
 "file.shown: Das Modell von „Read the letter“ hat eine Seite einer Datei als Bild gesehen.

@@ -36,6 +36,8 @@ export type RunEvent =
   | FileReadWhole
   | FileRows
   | FileCorrected
+  | FilePageRead
+  | FilePieceCorrected
   | FileShown
   | StepStarted
   | StepFinished
@@ -398,6 +400,41 @@ interface FileCorrected {
   word: number
   was: string
   now: string
+}
+
+/** A person has looked at a thing that was found on a page (BLD-4): agents read it as it is `now`. Null: nothing stands there. */
+interface FilePieceCorrected {
+  type: 'file.piece_corrected'
+  v: 1
+  file: string
+  page: number
+  /** Its place in the list of the page. The first one is 1. */
+  piece: number
+  /** `handwriting`, `table`, `formula`, `chart`, `stamp`, `signature`, `picture`, `tick` or `print`. */
+  kind: string
+  was: JsonObject
+  now: JsonObject | null
+}
+
+/**
+ * Everything on a page that is a picture was looked for (BLD-4): what is written by hand, charts, stamps and more. `reader`: `here` for the small models of
+ * this machine, so nothing left it. Else the role of the model in the settings of the area, and the picture of the page went to `model`.
+ */
+interface FilePageRead {
+  type: 'file.page_read'
+  v: 1
+  file: string
+  page: number
+  reader: string
+  /** The connection and the name of the model or of the service. Null: `here`. */
+  model: string | null
+  /** So many things were found, and so many of them a person should look at. */
+  pieces: number
+  unsure: number
+  /** `too_much`, `broken`, `not_allowed` or `away`. Null: it was read. */
+  why: string | null
+  /** With what was paid for an answer that nobody could use. */
+  costUsd: Decimal
 }
 
 /** The model of an agent has got pages of a file as pictures (FIL-2). Once for each file and step, and once more when something about it has changed. */
@@ -1701,6 +1738,8 @@ export const RUN_EVENTS = {
   'file.read': [1, 2],
   'file.rows': [1],
   'file.corrected': [1],
+  'file.page_read': [1],
+  'file.piece_corrected': [1],
   'file.shown': [1],
   'step.started': [1],
   'step.finished': [1, 2],
