@@ -19,10 +19,10 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 772 | 0 |
+| Served by runner | 775 | 0 |
 | Served by web host | 56 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 147 | |
+| Not offered | 144 | |
 
 ### Planned, by issue
 
@@ -1173,7 +1173,7 @@ Works in the cloud:
 
 ### tools
 
-7 channels: 4 work, 3 not offered.
+7 channels: 7 work.
 
 Works in the cloud:
 
@@ -1183,14 +1183,9 @@ Works in the cloud:
 | `tools:setBrowserToolEnabled` | Served by runner | owner and up | A setting for every member: turns the agent's browser tool on or off in every chat of the workspace. |
 | `tools:getCodeGraphSettings` | Served by runner | viewer and up | Whether the agent looks code up in an index of each repository; the runner keeps one per connected repository. |
 | `tools:setCodeGraphEnabled` | Served by runner | owner and up | A setting for every member: turns the code graph on or off in every chat of the workspace. |
-
-Not offered:
-
-| Channel | Why |
-| --- | --- |
-| `tools:getComputerUseSettings` | Computer use: there is no screen to control. |
-| `tools:setComputerUseSettings` | Computer use: there is no screen to control. |
-| `tools:getComputerUseStatus` | Computer use: there is no screen to control. |
+| `tools:getComputerUseSettings` | Served by runner | viewer and up | The agents' use of programs on the workspace's own screen (MCH-7): on or off, and the programs that are always allowed or blocked. |
+| `tools:setComputerUseSettings` | Served by runner | owner and up | A setting for every member: what agents may use without asking on the workspace's screen. |
+| `tools:getComputerUseStatus` | Served by runner | viewer and up | Whether the workspace has a screen that agents can use, and why not. |
 
 ### memory
 

@@ -17,7 +17,7 @@ import { isCodeGraphOffered } from '../../../code-graph/index.ts';
 import { isCodeHistoryOffered } from '../../../code-history/index.ts';
 import { isRepositoryWikiOffered } from '../../../repository-wiki/offered.ts';
 import { isLargeFileFetchOffered } from '../../../large-files/index.ts';
-import { isComputerUseOffered } from '../../../computer-use/settings.ts';
+import { computerUseOffer } from '../../../computer-use/settings.ts';
 import type { SessionToolProfileOptions } from '../../session-scoped-tools.ts';
 
 export type SessionToolProxyDef = JsonSchemaToolDef;
@@ -36,7 +36,7 @@ export function getSessionToolProxyDefs(profileOptions?: SessionToolProfileOptio
     // Settings > Browser: "Let the agent use a browser", and for Coding mode "Check UI changes in the browser" (BRW-01).
     includeBrowser: isBrowserToolAvailable(profileOptions?.profile),
     includeOffice: getOfficeAddinsEnabled(),
-    includeComputerUse: isComputerUseOffered(sessionId),
+    includeComputerUse: computerUseOffer(sessionId),
     includeCodeGraph: isCodeGraphOffered(),
     includeCodeHistory: isCodeHistoryOffered(),
     includeRepositoryWiki: isRepositoryWikiOffered(),

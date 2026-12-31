@@ -1274,7 +1274,8 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `outsideThreadChanged` | installed | Runner-only: the changes of a thread that somebody started from outside the app, as the runner event `outside_thread.changed` (DOR-1). The desktop installs none. |
 | `outsideThreadsOff` | installed | Runner-only: whether the platform switched work from outside the app off (`cloud.start_outside`, DOR-1). The desktop installs none. |
 | `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
-| `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setComputerUseHost`, `setArtifactWebHost` | not installed | The person's Chrome, computer use and the desktop's artifact web host are not offered. |
+| `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setArtifactWebHost` | not installed | The person's Chrome and the desktop's artifact web host are not offered. |
+| `setComputerUseHost` | installed | The workspace's own screen (MCH-7): `screen/computer-use-host.ts`, set by index.ts once the switch `cloud.desktop_screen` gives the workspace one. |
 | `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | installed | Sealed pages on a Chromium of their own (RUN-15): `artifacts.ts` `installRunnerArtifactHosts`, set up by index.ts with the session manager; posters push the same events as on desktop. |
 | `setDevServerHost` | installed | The runner's terminals (RUN-07): `terminal.ts`, set by index.ts; the `dev_server` tool, thread apps and a project's Run start their commands in terminals in the sandbox. |
 | `setOsSecretProtector` | installed | The cloud secret protector (RUN-04), registered before the engine reads the store. |

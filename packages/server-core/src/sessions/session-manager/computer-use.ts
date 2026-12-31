@@ -7,6 +7,7 @@
  * SessionManager methods; the class delegates to them.
  */
 
+import { join } from 'node:path'
 import { getThreadApprovals, mergeSessionScopedToolCallbacks, threadAutoModeRefusal } from '@nexgile/shared/agent'
 import {
   COMPUTER_USE_PERMISSION_ID_PREFIX,
@@ -16,12 +17,15 @@ import {
   ENTIRE_SCREEN_APP,
   addComputerUseAllowedApp,
   allowComputerUseForSession,
+  computerUsePlace,
   forgetComputerUseForSession,
   getComputerUseSettingsForSession,
+  type ComputerUseHost,
   type ComputerUsePermissionAnswer,
   type ComputerUsePermissionPrompt,
 } from '@nexgile/shared/computer-use'
 import { getModeBySlug, isToolOfferedInMode, normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { getSessionPath as getSessionStoragePath } from '@nexgile/shared/sessions'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { sessionLog } from './runtime'
 import { translated } from './project-usage'
@@ -57,7 +61,7 @@ export interface ComputerUseClaim {
 
 function describePrompt(prompt: ComputerUsePermissionPrompt): string {
   if (prompt.app === ENTIRE_SCREEN_APP) {
-    return 'The agent wants to see your entire screen (once for this session).'
+    return `The agent wants to see ${computerUsePlace() === 'workspace' ? 'the whole screen of this workspace' : 'your entire screen'} (once for this session).`
   }
   const window = prompt.windowTitle ? ` (window "${prompt.windowTitle}")` : ''
   return `The agent wants to use ${prompt.app}${window}: ${prompt.action.replace(/_/g, ' ')}.`
@@ -110,8 +114,9 @@ export function requestComputerUsePermission(
         type: COMPUTER_USE_PERMISSION_TYPE,
         appName: prompt.app,
         description,
-        // Seeing the entire screen is only ever allowed for this session.
-        canRemember: prompt.app !== ENTIRE_SCREEN_APP,
+        // Seeing the entire screen is only ever allowed for this session. What a whole workspace always allows is for its
+        // owner to say, in Settings.
+        canRemember: prompt.app !== ENTIRE_SCREEN_APP && computerUsePlace() === 'computer',
       },
     }, workspaceId)
     // A thread shows the prompt as one of its asks (THR-22).
@@ -139,7 +144,8 @@ export function resolveComputerUsePermission(
   const pending = this.pendingComputerUsePrompts.get(requestId)
   if (!pending) return true
   this.pendingComputerUsePrompts.delete(requestId)
-  const answer: ComputerUsePermissionAnswer = !allowed ? 'deny' : alwaysAllow && pending.appName !== ENTIRE_SCREEN_APP ? 'always' : 'once'
+  const canRemember = pending.appName !== ENTIRE_SCREEN_APP && computerUsePlace() === 'computer'
+  const answer: ComputerUsePermissionAnswer = !allowed ? 'deny' : alwaysAllow && canRemember ? 'always' : 'once'
   sessionLog.info(`[computer-use] answer for ${requestId}: ${answer}`)
   pending.resolve(answer)
   promptClosed.call(this, pending.sessionId, pending.workspaceId, requestId)
@@ -184,6 +190,28 @@ export function claimComputer(this: SessionManager, sessionId: string): void {
   this.computerUseClaim = { sessionId, at: now }
 }
 
+/** What a cloud workspace's own screen does in place of the person's computer (MCH-7): it waits its turn, and it is filmed. */
+function workspaceScreenOf(host: ComputerUseHost, managed: ManagedSession, sid: string): Partial<ConstructorParameters<typeof ComputerUseController>[0]> {
+  const { claim, startFilm, finishFilm } = host
+  if (!claim) return {}
+  return {
+    claim: () => {
+      const turn = managed.stopEpoch
+      return claim.call(host, sid, () => managed.isProcessing && managed.stopRequested !== true && managed.stopEpoch === turn)
+    },
+    acted: step => host.acted?.(sid, step),
+    ...(startFilm && finishFilm ? {
+      film: {
+        start: () => startFilm.call(host, sid),
+        finish: () => finishFilm.call(host, sid, join(getSessionStoragePath(managed.workspace.rootPath, sid), SCREEN_FILMS_FOLDER)),
+      },
+    } : {}),
+  }
+}
+
+/** The folder of a chat's films of the screen, in the chat's own: it goes with the chat. */
+const SCREEN_FILMS_FOLDER = 'screen-films'
+
 /**
  * Register the session's `computerUseFns` (when the desktop app provides a host). The controller
  * lives as long as the session, so "Allow" answers last for the session, across agent rebuilds.
@@ -206,6 +234,7 @@ export function registerComputerUseFns(this: SessionManager, managed: ManagedSes
         addComputerUseAllowedApp(app)
       },
       claim: () => claimComputer.call(this, sid),
+      ...workspaceScreenOf(host, managed, sid),
     })
     this.computerUseControllers.set(sid, controller)
   }
@@ -220,6 +249,7 @@ export function disposeComputerUse(this: SessionManager, sessionId: string): voi
   this.cancelPendingMcpElicitations(sessionId)
   this.cancelPendingUserQuestions(sessionId)
   this.computerUseControllers.delete(sessionId)
+  this.computerUseHost?.release?.(sessionId)
   if (this.computerUseClaim?.sessionId === sessionId) this.computerUseClaim = null
   void forgetComputerUseForSession(sessionId)
 }
@@ -258,6 +288,9 @@ export interface ComputerUseCommandRefusal {
  */
 export async function computerUseCommandRefusal(this: SessionManager, managed: ManagedSession): Promise<ComputerUseCommandRefusal | null> {
   const status = await this.getComputerUseStatus()
+  if (computerUsePlace() === 'workspace' && status.reason) {
+    return { title: translated('chat.computerUseCommand.unavailableTitle', 'Computer use is not available'), text: status.reason }
+  }
   if (!status.supported || status.reason) {
     const reason = status.reason ?? 'it needs the Nexgile Code desktop app.'
     return {

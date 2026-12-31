@@ -11,7 +11,7 @@
  *   closed or moved. The programs on it end with it.
  */
 import { setTimeout as pause } from 'node:timers/promises'
-import { BrowserLiveView, checkInput, InputQueue, InputRate, type BrowserHostLog, type LiveViewSource } from '@nexgile/browser-host'
+import { BrowserLiveView, checkInput, InputQueue, InputRate, jpegSize, SILENT_LOG, type BrowserHostLog, type LiveViewSource } from '@nexgile/browser-host'
 import type { BrowserPanelCaller, IScreenHost } from '@nexgile/server-core/handlers'
 import {
   BROWSER_LIVE_VIEW_LIMITS, BROWSER_TAKEOVER_MAX_MINUTES, isScreenSize, SCREEN_LIMITS, SCREEN_MESSAGES,
@@ -19,12 +19,14 @@ import {
   type ScreenSize, type ScreenState, type ScreenTakeoverAction,
 } from '@nexgile/shared/protocol'
 import { logEvent } from '../log.ts'
+import { ScreenFilms, type ScreenFilmsOptions } from './film.ts'
 import { jpegOf } from './picture.ts'
 import { ScreenServer, type RunningScreen, type ScreenEnd, type ScreenServerOptions } from './server.ts'
 import { assertMayDrive, ScreenTakeover } from './takeover.ts'
 
 /** The live view knows its sources by name: there is one screen. */
 const SCREEN = 'screen'
+const FILM_TAP = 'film'
 /** How often the picture is looked at while somebody watches, and right after an input. */
 const LOOK_EVERY_MS = 100
 const LOOK_AFTER_INPUT_MS = 16
@@ -47,6 +49,8 @@ export interface WorkspaceScreenOptions {
   timeScale?: number
   now?: () => number
   log?: BrowserHostLog
+  /** What films need: a folder of the runner's own, and the page of a browser that puts them together. */
+  film?: Pick<ScreenFilmsOptions, 'dir' | 'openPage'>
   server?: Partial<Pick<ScreenServerOptions, 'socketDir' | 'pictureDir' | 'program' | 'windowManager' | 'display'>>
 }
 
@@ -62,6 +66,7 @@ export class WorkspaceScreen implements IScreenHost {
   private readonly live: BrowserLiveView
   private readonly takeovers: ScreenTakeover
   private readonly inputs = new InputQueue()
+  readonly films: ScreenFilms | null
   private readonly rate: InputRate
   private readonly now: () => number
   private readonly scale: number
@@ -77,7 +82,9 @@ export class WorkspaceScreen implements IScreenHost {
   private ended: ScreenState['ended']
   private endReason: 'unused' | null = null
   private agent: { sessionId: string; at: number } | null = null
-  private handedBack = new Set<string>()
+  /** How often a person took the screen or gave it back, and how often they had when each chat's agent used it last. */
+  private hands = 0
+  private readonly handsSeen = new Map<string, number>()
   private usedAt: number
   private eagerUntil = 0
   private look: { stop(): void; soon(): void } | null = null
@@ -109,7 +116,8 @@ export class WorkspaceScreen implements IScreenHost {
       changed: (how) => {
         this.running?.driver.releaseAll()
         this.used()
-        if (how) this.handedBack = new Set(this.agent ? [this.agent.sessionId] : [])
+        this.hands++
+        if (how) this.films?.handedBack()
         logEvent('screen.takeover', { result: how ?? 'taken', holderSub: this.takeovers.holder?.sub ?? null })
         this.changed()
       },
@@ -119,6 +127,21 @@ export class WorkspaceScreen implements IScreenHost {
       push: (clientId, _id, frame) => { for (const listener of this.frameListeners) listener(clientId, frame) },
       ...(options.log ? { log: options.log } : {}),
     })
+    this.films = options.film ? new ScreenFilms({
+      ...options.film,
+      now: this.now,
+      screen: SCREEN,
+      tap: (_screen, onFrame, box) => this.live.tap(SCREEN, FILM_TAP, onFrame, box),
+      untap: () => this.live.untap(SCREEN, FILM_TAP),
+      picture: async (box) => {
+        const pixels = this.running?.picture.take(this.size)
+        if (!pixels) return null
+        const data = (await jpegOf(pixels, { ...box, quality: BROWSER_LIVE_VIEW_LIMITS.quality })).toString('base64')
+        return { data, ...jpegSize(data)!, pageWidth: pixels.width }
+      },
+      isHidden: () => this.running === null || this.takeovers.holder !== null,
+      log: options.log ?? SILENT_LOG,
+    }) : null
     this.sweeper = setInterval(() => this.sweep(), Math.max(200, SWEEP_MS * this.scale))
     this.sweeper.unref()
   }
@@ -147,6 +170,11 @@ export class WorkspaceScreen implements IScreenHost {
     return this.switching
   }
 
+  /** The screen while it runs. */
+  get current(): RunningScreen | null {
+    return this.running
+  }
+
   /** Why no screen can be used now, in words; null when one can. */
   unavailable(): string | null {
     return this.status === 'off' ? SCREEN_MESSAGES.off : this.status === 'too-small' ? SCREEN_MESSAGES.tooSmall : null
@@ -156,19 +184,23 @@ export class WorkspaceScreen implements IScreenHost {
     this.running = running
     this.isStarting = false
     this.used()
-    running.driver.onChange(() => {
+    const look = () => {
       this.used()
       this.settle ??= setTimeout(() => {
         this.settle = null
         void this.readPrograms().catch(() => undefined)
       }, SETTLE_MS)
-    })
+    }
+    running.driver.onChange(look)
+    // The window of the program that started the screen may be there already
+    look()
     this.memory = this.server.memoryBytes()
     this.changed()
   }
 
   private over(end: ScreenEnd): void {
     const wasUp = this.running !== null || this.isStarting
+    this.films?.screenGone()
     this.running = null
     this.isStarting = false
     this.programs = []
@@ -187,7 +219,9 @@ export class WorkspaceScreen implements IScreenHost {
     if (!running) return
     const windows = await running.driver.windows()
     if (this.running !== running) return
+    const before = this.programs
     this.programs = [...new Set(windows.filter(window => !window.popup).map(window => window.app))]
+    for (const program of this.programs) if (!before.includes(program)) this.films?.opened(program)
     this.memory = this.server.memoryBytes()
     this.changed()
     if (windows.some(window => window.minimized)) await running.driver.restoreMinimized()
@@ -195,7 +229,8 @@ export class WorkspaceScreen implements IScreenHost {
 
   private sweep(): void {
     this.takeovers.sweep()
-    if (this.agent && this.now() - this.agent.at >= AGENT_STALE_MS) {
+    // Its message in the chat gives the screen back while a person has it (`messageFrom`)
+    if (this.agent && !this.takeovers.holder && this.now() - this.agent.at >= AGENT_STALE_MS) {
       this.agent = null
       this.changed()
     }
@@ -418,8 +453,8 @@ export class WorkspaceScreen implements IScreenHost {
   private readonly waiting = new Set<string>()
 
   /**
-   * The screen for an action of `sessionId`'s agent: starts it when it does not run, and waits while a person drives.
-   * `goOn` false (the turn was stopped) ends the wait.
+   * The screen for an action of `sessionId`'s agent: starts it when it does not run, and waits while a person or the agent
+   * of another chat has it; who waits longest is next. `goOn` false (the turn was stopped) ends the wait.
    */
   async forAgent(sessionId: string, goOn: () => boolean): Promise<ScreenForAgent> {
     this.refuseUnlessUsable()
@@ -427,13 +462,15 @@ export class WorkspaceScreen implements IScreenHost {
     const until = this.now() + BROWSER_TAKEOVER_MAX_MINUTES * 60_000 * this.scale
     this.waiting.add(sessionId)
     try {
-      while (this.takeovers.holder) {
-        if (!goOn()) throw new Error('The turn was stopped while a person had the screen, so nothing was done.')
+      while (this.takeovers.holder || this.isOthers(sessionId)) {
+        const who = this.takeovers.holder ? 'A person' : 'Another chat'
+        if (!goOn()) throw new Error(`The turn was stopped while ${who.toLowerCase()} had the screen, so nothing was done.`)
         if (this.now() >= until) {
-          throw new Error(`A person has had the screen for ${BROWSER_TAKEOVER_MAX_MINUTES} minutes, so nothing was done. Ask them in the chat to press Give back in the Screen panel, or go on without the screen.`)
+          throw new Error(`${who} has had the screen for ${BROWSER_TAKEOVER_MAX_MINUTES} minutes, so nothing was done. ${this.takeovers.holder ? 'Ask them in the chat to press Give back in the Screen panel, or go' : 'Go'} on without the screen.`)
         }
         await pause(WAIT_STEP_MS)
       }
+      this.agent = { sessionId, at: this.now() }
     } finally {
       this.waiting.delete(sessionId)
     }
@@ -442,7 +479,16 @@ export class WorkspaceScreen implements IScreenHost {
     this.used()
     this.agent = { sessionId, at: this.now() }
     this.changed()
-    return { ...running, size: { ...this.size }, handedBack: this.handedBack.delete(sessionId) }
+    const seen = this.handsSeen.get(sessionId)
+    this.handsSeen.set(sessionId, this.hands)
+    return { ...running, size: { ...this.size }, handedBack: seen !== undefined && seen !== this.hands }
+  }
+
+  /** Whether the agent of another chat has the screen, or waits for it longer. */
+  private isOthers(sessionId: string): boolean {
+    if (this.agent) return this.agent.sessionId !== sessionId
+    const [first] = this.waiting
+    return first !== undefined && first !== sessionId
   }
 
   /** The agent's action is done: what it changed shows soon. */
@@ -452,6 +498,7 @@ export class WorkspaceScreen implements IScreenHost {
 
   /** The chat's turn is over: its agent does not drive any more. */
   agentLeft(sessionId: string): void {
+    this.films?.discard(sessionId)
     if (this.agent?.sessionId !== sessionId) return
     this.agent = null
     this.changed()

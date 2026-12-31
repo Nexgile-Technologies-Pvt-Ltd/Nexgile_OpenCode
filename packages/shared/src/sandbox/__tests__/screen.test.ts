@@ -14,7 +14,7 @@ import { normalizeSandboxSettings, SANDBOX_SCREEN_ENV, screenCommandEnv } from '
 
 describe('screenCommandEnv', () => {
   it('names the display, and a place for the settings of programs with windows', () => {
-    expect(screenCommandEnv('/data/home')).toEqual({ DISPLAY: ':0', ELECTRON_DISABLE_SANDBOX: '1', NO_AT_BRIDGE: '1', XDG_CONFIG_HOME: '/data/home/.local/config' })
+    expect(screenCommandEnv('/data/home')).toEqual({ DISPLAY: ':0', ELECTRON_DISABLE_SANDBOX: '1', NO_AT_BRIDGE: '1', XLOCALEDIR: '/usr/share/X11/locale', XDG_CONFIG_HOME: '/data/home/.local/config' })
     expect(screenCommandEnv(undefined)).not.toHaveProperty('XDG_CONFIG_HOME')
   })
 })

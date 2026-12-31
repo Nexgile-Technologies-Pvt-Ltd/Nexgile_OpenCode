@@ -2,13 +2,16 @@
  * Computer use per-app prompts (issue #73, CW-49): the session layer shows them as permission
  * requests and routes the user's Allow / Always Allow / Deny back to the waiting tool call.
  */
-import { describe, expect, it, setSystemTime } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:test'
 import { tmpdir } from 'os'
 import { setThreadApprovals } from '@nexgile/shared/agent'
-import { isComputerUseAllowedForSession } from '@nexgile/shared/computer-use'
+import { getSessionScopedToolCallbacks, unregisterSessionScopedToolCallbacks } from '@nexgile/shared/agent'
+import { isComputerUseAllowedForSession, setComputerUsePlace, type ComputerUseHost } from '@nexgile/shared/computer-use'
 import {
   claimComputer,
   computerUseCommandRefusal,
+  disposeComputerUse,
+  registerComputerUseFns,
   setComputerUseForChat,
   denyPendingComputerUsePrompts,
   pendingComputerUseAsks,
@@ -215,5 +218,64 @@ describe('/computer-use in a chat', () => {
     expect((await computerUseCommandRefusal.call(noHost, chat('code')))?.text).toBe('Computer use cannot run on this computer: Computer use needs the Nexgile Code desktop app on macOS, Windows or Linux (X11).')
     const noXdotool = manager({ supported: true, reason: 'Computer use on Linux needs xdotool.' }).self
     expect((await computerUseCommandRefusal.call(noXdotool, chat('code')))?.title).toBe('Computer use is not available')
+  })
+})
+
+describe('the screen of a cloud workspace (MCH-7)', () => {
+  beforeEach(() => setComputerUsePlace('workspace'))
+  afterEach(() => setComputerUsePlace('computer'))
+
+  it('asks for the workspace, and only its owner allows a program for good, in Settings', async () => {
+    const { self, events } = fakeManager()
+    const till = requestComputerUsePermission.call(self, managed, { app: 'Till', action: 'click' })
+    const whole = requestComputerUsePermission.call(self, managed, { app: 'Entire screen', action: 'see the entire screen' })
+    expect(events.map(({ event }) => event.request.canRemember)).toEqual([false, false])
+    expect(events[1]!.event.request.description).toBe('The agent wants to see the whole screen of this workspace (once for this session).')
+    // An "Always Allow" that is sent anyway allows it for this chat only
+    for (const { event } of [...events]) resolveComputerUsePermission.call(self, event.request.requestId, true, true)
+    expect(await Promise.all([till, whole])).toEqual(['once', 'once'])
+  })
+
+  it('a chat waits for the screen until its turn is stopped, films into its own folder, and leaves the screen when it goes', async () => {
+    const calls: unknown[] = []
+    let goesOn: () => boolean = () => false
+    const host = {
+      place: 'workspace', unavailableReason: async () => null, listWindows: async () => [],
+      claim: async (sessionId: string, goOn: () => boolean) => { calls.push(['claim', sessionId]); goesOn = goOn; return { changedHands: false } },
+      startFilm: async (sessionId: string) => { calls.push(['start', sessionId]) },
+      finishFilm: async (sessionId: string, folder: string) => { calls.push(['finish', sessionId, folder]); return null },
+      release: (sessionId: string) => { calls.push(['release', sessionId]) },
+    } as unknown as ComputerUseHost
+    const { self } = fakeManager()
+    const chat = { id: 'screen-chat', workspace: { id: 'w1', rootPath: '/w' }, isProcessing: true, stopEpoch: 1 } as unknown as ManagedSession
+    Object.assign(self, {
+      computerUseHost: host, computerUseControllers: new Map(), denyPendingComputerUsePrompts: () => {}, cancelPendingMcpElicitations: () => {}, cancelPendingUserQuestions: () => {},
+    })
+    registerComputerUseFns.call(self, chat)
+    try {
+      const { execute } = getSessionScopedToolCallbacks('screen-chat')!.computerUseFns!
+      await execute({ action: 'start_film' })
+      expect(goesOn()).toBe(true)
+      chat.stopRequested = true
+      expect(goesOn()).toBe(false)
+      chat.stopRequested = false
+      expect(goesOn()).toBe(true)
+      // The next turn's screen is not this turn's
+      chat.stopEpoch = 2
+      expect(goesOn()).toBe(false)
+      await execute({ action: 'stop_film' }).catch(() => undefined)
+      disposeComputerUse.call(self, 'screen-chat')
+      const [finish] = calls.filter(call => (call as string[])[0] === 'finish') as string[][]
+      expect(finish![2]).toMatch(/^\/w\/.*screen-chat\/screen-films$/)
+      expect(calls.at(-1)).toEqual(['release', 'screen-chat'])
+    } finally {
+      unregisterSessionScopedToolCallbacks('screen-chat')
+    }
+  })
+
+  it('/computer-use says why there is no screen, not something about a person’s computer', async () => {
+    const reason = 'The screen is switched off for this workspace right now.'
+    const self = { getComputerUseStatus: async () => ({ supported: true, reason }) } as unknown as SessionManager
+    expect(await computerUseCommandRefusal.call(self, managed)).toEqual({ title: 'Computer use is not available', text: reason })
   })
 })

@@ -196,6 +196,52 @@ export interface ComputerUseHost {
   displayBounds?(): Promise<ComputerUseRect[]>;
   /** Seconds since the user last used the keyboard or mouse. */
   userIdleSeconds(): number;
+
+  // --- A cloud workspace's own screen (MCH-7, `apps/cloud-runner/src/screen/computer-use-host.ts`) ---
+
+  /** Whose screen it is: the person's computer (default), or a cloud workspace's own, with only the programs that run there. */
+  readonly place?: ComputerUsePlace;
+  /**
+   * Gets the screen for the next action of `sessionId`'s agent: waits while a person or another chat has it, until `goOn`
+   * says that the turn was stopped. `changedHands`: a person had it since this agent's last action.
+   */
+  claim?(sessionId: string, goOn: () => boolean): Promise<{ changedHands: boolean }>;
+  /** The chat's turn is over: it needs the screen no more, and its film ends without being kept. */
+  release?(sessionId: string): void;
+  /** The chat got a message (`from`: the member who wrote it): the screen they took from its agent is the agent's again. */
+  messageFrom?(sessionId: string, from: string | undefined): void;
+  /** What the agent did, for the film. */
+  acted?(sessionId: string, step: ComputerUseStep): void;
+  /** Films the screen from now on, for `sessionId`. */
+  startFilm?(sessionId: string): Promise<void>;
+  /** Ends the film and writes it to `folder`; null without a film. */
+  finishFilm?(sessionId: string, folder: string): Promise<ComputerUseFilm | null>;
+}
+
+export type ComputerUsePlace = 'computer' | 'workspace';
+
+/** One thing the agent did on the screen, in words that hold nothing of what was typed. */
+export interface ComputerUseStep {
+  did: ComputerUseDeed;
+  /** What it was done to, as the agent names it ("New sale"), the keys that were pressed, or the program that opened. */
+  what?: string;
+  app?: string;
+  /** When it began (ms). */
+  at: number;
+}
+
+/** `open`: a program opened a window. Looking (a screenshot) is none. */
+export const COMPUTER_USE_DEEDS = ['open', 'click', 'double_click', 'right_click', 'point', 'drag', 'scroll', 'type', 'press'] as const;
+export type ComputerUseDeed = typeof COMPUTER_USE_DEEDS[number];
+
+/** A film of the screen with a picture for each step; `video` and `picture` are files of `folder`. */
+export interface ComputerUseFilm {
+  folder: string;
+  width: number;
+  height: number;
+  /** Absent when no film could be made: the pictures stay. */
+  video?: { file: string; seconds: number; bytes: number };
+  steps: Array<Pick<ComputerUseStep, 'did' | 'what' | 'app'> & { second?: number; picture?: string }>;
 }
 
 // ---------------------------------------------------------------------------
@@ -217,7 +263,10 @@ export const COMPUTER_USE_ACTIONS = [
   'cursor_position',
 ] as const;
 
-export type ComputerUseAction = typeof COMPUTER_USE_ACTIONS[number];
+/** The film's own actions: only a cloud workspace's screen has them (`ComputerUseHost.startFilm`). */
+export const COMPUTER_USE_FILM_ACTIONS = ['start_film', 'stop_film'] as const;
+
+export type ComputerUseAction = typeof COMPUTER_USE_ACTIONS[number] | typeof COMPUTER_USE_FILM_ACTIONS[number];
 
 /** Actions that only look (allowed in Explore mode). */
 export const COMPUTER_USE_READ_ONLY_ACTIONS: ReadonlySet<ComputerUseAction> = new Set([
@@ -240,10 +289,13 @@ export interface ComputerUseRequest {
   amount?: number;
   text?: string;
   keys?: string;
+  /** What the action is done to, in the program's own words: a button's or a field's name. For the film's steps. */
+  target?: string;
 }
 
 export interface ComputerUseResult {
   text: string;
+  film?: ComputerUseFilm;
   image?: { data: string; mimeType: 'image/png'; width: number; height: number };
 }
 
@@ -252,6 +304,9 @@ export interface ComputerUseResult {
  * went away or the prompt timed out), which is not the user saying no, so it is not remembered.
  */
 export type ComputerUsePermissionAnswer = 'once' | 'always' | 'deny' | 'dismissed';
+
+/** The most of `ComputerUseRequest.target` that is kept. */
+export const COMPUTER_USE_TARGET_CHARS = 80;
 
 /** Session-bound entry point the `computer_use` tool calls (registered per session). */
 export interface ComputerUseFns {
@@ -280,6 +335,47 @@ export function extractComputerUseScreenshotPath(resultText: string | undefined)
   try {
     const spec = JSON.parse(match[1]!) as { src?: unknown };
     return typeof spec.src === 'string' ? spec.src : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The film a `computer_use` result ends with (`stop_film`), for its card in the chat. */
+export interface ScreenFilmBlock {
+  /** Absolute paths. */
+  video?: string;
+  seconds?: number;
+  steps: Array<{ did: ComputerUseDeed; what?: string; app?: string; second?: number; picture?: string }>;
+}
+
+const FILM_BLOCK = /```screen-film\s*\n([\s\S]*?)\n```/;
+
+export function screenFilmBlock(film: ComputerUseFilm, join: (folder: string, file: string) => string): string {
+  const block: ScreenFilmBlock = {
+    ...(film.video ? { video: join(film.folder, film.video.file), seconds: Math.round(film.video.seconds) } : {}),
+    steps: film.steps.map(({ picture, ...step }) => ({ ...step, ...(picture ? { picture: join(film.folder, picture) } : {}) })),
+  };
+  // Fewer backticks than a fence: a step's name cannot end the block
+  return ['```screen-film', JSON.stringify(block).replace(/`/g, '\\u0060'), '```'].join('\n');
+}
+
+/** The film of a `computer_use` result, or null. Reads only what {@link screenFilmBlock} writes. */
+export function extractScreenFilm(resultText: string | undefined): ScreenFilmBlock | null {
+  const match = resultText?.match(FILM_BLOCK);
+  if (!match) return null;
+  try {
+    const read = JSON.parse(match[1]!) as Partial<ScreenFilmBlock> | null;
+    if (!read || !Array.isArray(read.steps)) return null;
+    const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
+    const number = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined);
+    const steps = read.steps.flatMap((step) => {
+      if (!step || !(COMPUTER_USE_DEEDS as readonly unknown[]).includes(step.did)) return [];
+      const [what, app, second, picture] = [text(step.what), text(step.app), number(step.second), text(step.picture)];
+      return [{ did: step.did, ...(what ? { what } : {}), ...(app ? { app } : {}), ...(second !== undefined ? { second } : {}), ...(picture ? { picture } : {}) }];
+    });
+    const [video, seconds] = [text(read.video), number(read.seconds)];
+    if (!video && !steps.some(step => step.picture)) return null;
+    return { ...(video ? { video, ...(seconds !== undefined ? { seconds } : {}) } : {}), steps };
   } catch {
     return null;
   }

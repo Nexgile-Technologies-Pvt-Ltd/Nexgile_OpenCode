@@ -21,7 +21,7 @@ import {
 } from '@nexgile/shared/slash-commands/prompt-commands'
 import { parseSlashCommandText } from '@nexgile/shared/slash-commands'
 import { COMPUTER_USE_OFF_MESSAGE, computerUseSetupBlock, parseComputerUseCommandArgs } from '@nexgile/shared/slash-commands/computer-use-command'
-import { getComputerUseSettings } from '@nexgile/shared/computer-use'
+import { computerUsePlace, getComputerUseSettings } from '@nexgile/shared/computer-use'
 import { PLAIN_NAMES } from '../../services/git'
 import { resetSecurityScanCount } from './security-scan-tool'
 import { translated } from './project-usage'
@@ -206,6 +206,7 @@ export async function expandPromptCommand(command: PromptCommandId, args: string
       mode: settings.mode,
       onInSettings: settings.enabled,
       readOnly: ctx.permissionMode === 'safe',
+      ownScreen: computerUsePlace() === 'workspace',
     }))
   }
   if (command === 'security-review' && ctx.sessionId) resetSecurityScanCount(ctx.sessionId)

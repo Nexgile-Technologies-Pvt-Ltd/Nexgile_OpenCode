@@ -20,6 +20,8 @@ const COPY_WAIT_MS = 2_000
 const REMAP_PAUSE_MS = 25
 /** After the keys to paste: a busy program asks for the text a while later, and must not get the next one instead. */
 const PASTE_WAIT_MS = 1_500
+/** Some programs ask for the text a second time. */
+const PASTE_AGAIN_MS = 60
 /** Typed text goes in parts, and the server confirms each: another window may take the keyboard in between. */
 const TYPE_PART = 16
 
@@ -298,7 +300,7 @@ export class ScreenDriver {
     const characters = [...text.replace(/\r\n?/g, '\n')]
     const foreign = characters.filter(character => !this.knows(symbolOfCharacter(character)))
     if (foreign.length > 1 || characters.length > 400) {
-      await this.paste(characters.join(''))
+      await this.typeByClipboard(characters.join(''))
       return characters.length
     }
     for (let at = 0; at < characters.length; at += TYPE_PART) {
@@ -310,15 +312,29 @@ export class ScreenDriver {
 
   // -- Copy and paste ------------------------------------------------------------
 
-  /** Puts `text` on the screen's clipboard and has the program with the keyboard paste it. */
-  async paste(text: string): Promise<void> {
+  /** Pastes a typed text, and puts back what a program had copied: a later paste in the program must not give the typed text. */
+  private async typeByClipboard(text: string): Promise<void> {
+    const clipboard = await this.x.atom('CLIPBOARD')
+    const before = await this.textOf(clipboard)
+    // Not taken in time: the program may still ask for it, and must not get another one
+    if (!(await this.paste(text))) return
+    await pause(PASTE_AGAIN_MS)
+    this.clipboard = before ?? ''
+    this.x.ownSelection(ATOM.PRIMARY, 0)
+    if (before === null) this.x.ownSelection(clipboard, 0)
+    await this.x.sync()
+  }
+
+  /** Puts `text` on the screen's clipboard and has the program with the keyboard paste it; whether it took the text. */
+  private async paste(text: string): Promise<boolean> {
     await this.setClipboard(text)
-    const taken = new Promise<void>((resolve) => { this.taken = resolve })
+    const taken = new Promise<true>((resolve) => { this.taken = () => resolve(true) })
     // Shift+Insert pastes in terminals as well, where Ctrl+V does something else; both clipboards hold the text
     await this.press(XK.Insert, new Set(['shift']))
-    await Promise.race([taken, pause(PASTE_WAIT_MS)])
+    const isTaken = await Promise.race([taken, pause(PASTE_WAIT_MS, false)])
     this.taken = null
     await this.x.sync()
+    return isTaken
   }
 
   async setClipboard(text: string): Promise<void> {
@@ -369,37 +385,38 @@ export class ScreenDriver {
   /** The text a program copied or marked last, or null without one. */
   async copied(): Promise<string | null> {
     const clipboard = await this.x.atom('CLIPBOARD')
+    const first = this.newestSelection === clipboard ? clipboard : ATOM.PRIMARY
+    return await this.textOf(first) ?? this.textOf(first === clipboard ? ATOM.PRIMARY : clipboard)
+  }
+
+  /** The text that `selection` has, or null without one. */
+  private async textOf(selection: number): Promise<string | null> {
     const [utf8, incremental, into] = await Promise.all(['UTF8_STRING', 'INCR', 'NEXGILE_COPIED'].map(name => this.x.atom(name))) as [number, number, number]
-    const newest = this.newestSelection || ATOM.PRIMARY
-    for (const selection of newest === clipboard ? [clipboard, ATOM.PRIMARY] : [ATOM.PRIMARY, clipboard]) {
-      const owner = await this.x.selectionOwner(selection)
-      if (owner === 0) continue
-      if (owner === this.own) return this.clipboard || null
-      const answer = this.answer(event => (event[0]! & 0x7f) === EVENT.SelectionNotify && event.readUInt32LE(12) === selection)
-      this.x.deleteProperty(this.own, into)
-      this.x.convertSelection(selection, utf8, into, this.own)
-      const event = await answer
-      if (!event || event.readUInt32LE(20) === 0) continue
-      const parts: Buffer[] = []
-      let part = this.nextPart(into)
-      const first = await this.x.property(this.own, into, 0, { remove: true, maxBytes: COPY_MAX_BYTES })
-      if (first?.type === incremental) {
-        // The program sends a long text in parts, each when the one before was taken
-        for (let size = 0; size < COPY_MAX_BYTES;) {
-          if (!(await part)) break
-          part = this.nextPart(into)
-          const next = await this.x.property(this.own, into, 0, { remove: true, maxBytes: COPY_MAX_BYTES })
-          if (!next || next.data.length === 0) break
-          parts.push(next.data)
-          size += next.data.length
-        }
-      } else if (first) {
-        parts.push(first.data)
+    const owner = await this.x.selectionOwner(selection)
+    if (owner === 0) return null
+    if (owner === this.own) return this.clipboard || null
+    const answer = this.answer(event => (event[0]! & 0x7f) === EVENT.SelectionNotify && event.readUInt32LE(12) === selection)
+    this.x.deleteProperty(this.own, into)
+    this.x.convertSelection(selection, utf8, into, this.own)
+    const event = await answer
+    if (!event || event.readUInt32LE(20) === 0) return null
+    const parts: Buffer[] = []
+    let part = this.nextPart(into)
+    const first = await this.x.property(this.own, into, 0, { remove: true, maxBytes: COPY_MAX_BYTES })
+    if (first?.type === incremental) {
+      // The program sends a long text in parts, each when the one before was taken
+      for (let size = 0; size < COPY_MAX_BYTES;) {
+        if (!(await part)) break
+        part = this.nextPart(into)
+        const next = await this.x.property(this.own, into, 0, { remove: true, maxBytes: COPY_MAX_BYTES })
+        if (!next || next.data.length === 0) break
+        parts.push(next.data)
+        size += next.data.length
       }
-      const text = Buffer.concat(parts).subarray(0, COPY_MAX_BYTES).toString('utf8').replace(/\uFFFD$/, '')
-      if (text) return text
+    } else if (first) {
+      parts.push(first.data)
     }
-    return null
+    return Buffer.concat(parts).subarray(0, COPY_MAX_BYTES).toString('utf8').replace(/\uFFFD$/, '') || null
   }
 
   private nextPart(property: number): Promise<Buffer | null> {

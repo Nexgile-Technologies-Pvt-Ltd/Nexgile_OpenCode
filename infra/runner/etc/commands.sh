@@ -32,7 +32,7 @@ export GOPROXY="${GOPROXY:-https://proxy.golang.org|direct}"
 # The workspace's screen (docs/cloud/screen.md), while there is one: a program opens its window there. The same as
 # screenCommandEnv in sandbox/settings.ts, which commands without a bash get.
 if [ -S /tmp/.X11-unix/X0 ]; then
-  export DISPLAY="${DISPLAY:-:0}" ELECTRON_DISABLE_SANDBOX=1 NO_AT_BRIDGE=1 XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.local/config}"
+  export DISPLAY="${DISPLAY:-:0}" ELECTRON_DISABLE_SANDBOX=1 NO_AT_BRIDGE=1 XLOCALEDIR=/usr/share/X11/locale XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.local/config}"
 fi
 # Java reads no proxy variable. Most commands come with these options (javaProxyOptions in sandbox/backends.ts); Claude's
 # own sandbox sets the variables only.

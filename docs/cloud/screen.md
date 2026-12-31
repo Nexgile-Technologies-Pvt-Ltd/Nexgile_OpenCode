@@ -28,7 +28,8 @@ the first window, in a fifth of a second, and takes about 60 MB of the workspace
   would hold every program up for seconds.
 - **Terminals that were open** when the switch was turned on do not know the screen; a new one does.
 
-Checked in the image with Java (Swing), GTK 3, Qt 6, Electron and LibreOffice, each as its makers publish it.
+Checked in the image with Java (Swing), GTK 3, Qt 6, Electron and LibreOffice, each as its makers publish it, and with
+Tk in the image's own Python.
 
 ## Who drives it
 
@@ -40,6 +41,26 @@ The rules are the Browser panel's:
 - Only the workspace's owner takes it from another member. Viewers only watch.
 - What was copied or marked on the screen comes to the person's own clipboard with **Copy text**, and what they paste goes
   to the program that has the keyboard. Both only for the person who may drive it.
+
+## What an agent does on it
+
+Agents use the programs on the screen with the desktop's tool `computer_use`: the same actions, rules, blocked programs and
+questions (`packages/shared/src/computer-use/`), on this screen instead of a person's computer
+(`apps/cloud-runner/src/screen/computer-use-host.ts`). An agent never sees the computer of the person who writes to it.
+
+- **On and off.** While the workspace has a screen, every chat and thread in a mode that may run commands has the tool. The
+  owner turns it off for the workspace, and names programs that are always allowed or always blocked, under Settings,
+  Computer use; the others see the settings there and cannot change them.
+- **Questions.** Before an agent uses a program for the first time in a chat, and before it looks at the whole screen, the
+  chat asks. **Allow** is for this chat. A thread that runs without a person is refused instead, unless the program is on
+  the owner's list. Terminals, password managers and password windows are always refused.
+- **One at a time.** A second chat's agent waits until the first one's turn ends or it has done nothing for two minutes, and
+  a person who takes the screen over goes before both. After a person had it, the agent's next click is not done: it looks
+  first, since the windows may have moved.
+- **The film.** `start_film` and `stop_film` keep what the programs show as a WebM film without the time in which nothing
+  moves, and a picture for each step (`film.ts`, with the browser's film recorder of `packages/browser-host`). They are
+  files of the chat, in `screen-films/`, and stand under the answer with the steps in words. What a person does in between
+  is not in the film. A film that still runs when the turn ends is not kept.
 
 ## How the picture comes
 
@@ -65,8 +86,8 @@ several of them is pasted.
 ## Operating it
 
 The runner's log has `screen.started` (`ms`, `width`, `height`), `screen.ended` (`result`: `unused`, `stopped`, `failed`,
-`not_started`, `not_offered`), `screen.window_manager`, `screen.picture` and `screen.takeover` (`result`, `holderSub`); never
-what was typed or copied. A server that fails three times in a row is not started again by programs, only by a person's
+`not_started`, `not_offered`), `screen.window_manager`, `screen.picture`, `screen.film` (`result`, `seconds`, `bytes`) and
+`screen.takeover` (`result`, `holderSub`); never what was typed or copied. A server that fails three times in a row is not started again by programs, only by a person's
 **Start**. How to turn it off: [kill-switches.md](../runbooks/kill-switches.md#clouddesktop_screen).
 
 The container test is `infra/runner/screen-smoke.ts`; its first lines say how to run it.

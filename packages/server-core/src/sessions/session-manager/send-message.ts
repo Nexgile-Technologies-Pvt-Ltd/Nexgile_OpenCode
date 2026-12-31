@@ -311,6 +311,7 @@ export async function sendAdmittedMessage(
     } catch (error) {
       sessionLog.warn(`sendMessage: could not hand the browser back for ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
     }
+    this.computerUseHost?.messageFrom?.(sessionId, options?.sender ? undefined : options?.author?.id)
   }
 
   // Clear any pending plan execution state when a new user message is sent.

@@ -59,6 +59,8 @@ export interface ComputerUseSetup {
   onInSettings: boolean;
   /** The chat's permission mode is Explore, which only lets the agent look */
   readOnly?: boolean;
+  /** The screen is a cloud workspace's own (MCH-7), not the person's computer */
+  ownScreen?: boolean;
 }
 
 /** `<computer_use_setup>`: what the app knows about this computer and this chat's computer use. */
@@ -72,6 +74,7 @@ export function computerUseSetupBlock(setup: ComputerUseSetup): string {
       ? 'Mode: Full control. Screenshots without `app` show the entire screen, and coordinates without `app` are screen coordinates.'
       : "Mode: background windows. Name the app in every action, with coordinates in that app's window screenshot. The user's pointer and focused window are given back after each action. Seeing the entire screen needs the user's OK once per chat.",
     computerUseLaunchHint(setup.platform),
+    ...(setup.ownScreen ? ["The apps are those of this cloud workspace, on its own screen: only what was started in it is there, and the user's own computer is not."] : []),
   ];
   if (setup.readOnly) {
     lines.push('The chat is in Plan, which lets you take screenshots and list apps but blocks clicking and typing. To do the task, the user has to switch the permission level to Manual, Edit automatically, Auto or Bypass permissions: tell them.');

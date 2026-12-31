@@ -22,6 +22,9 @@ const OP = {
   ChangeKeyboardMapping: 100, GetKeyboardMapping: 101, ChangeKeyboardControl: 102,
 } as const
 
+const PROPERTY_REPLACE = 0
+const PROPERTY_APPEND = 2
+const PROPERTY_PART_BYTES = 200_000
 const SUBSTRUCTURE_NOTIFY = 0x80000
 const SUBSTRUCTURE_REDIRECT = 0x100000
 const PROPERTY_CHANGE = 0x400000
@@ -301,7 +304,13 @@ export class XConnection {
   }
 
   setProperty(window: number, name: number, type: number, format: 8 | 32, data: Buffer): void {
-    this.tell(OP.ChangeProperty, 0, Buffer.concat([pack([window, 4], [name, 4], [type, 4], [format, 1], [0, 1], [0, 2], [data.length / (format / 8), 4]), data]))
+    // A request has room for 256 KB: a longer value goes in parts
+    let at = 0
+    do {
+      const part = data.subarray(at, at + PROPERTY_PART_BYTES)
+      this.tell(OP.ChangeProperty, at === 0 ? PROPERTY_REPLACE : PROPERTY_APPEND, Buffer.concat([pack([window, 4], [name, 4], [type, 4], [format, 1], [0, 1], [0, 2], [part.length / (format / 8), 4]), part]))
+      at += PROPERTY_PART_BYTES
+    } while (at < data.length)
   }
 
   deleteProperty(window: number, name: number): void {

@@ -115,7 +115,7 @@ import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
 import * as userQuestions from './session-manager/user-questions'
-import { onComputerUseAllowedAppsRemoved, setComputerUseUnavailableReason, type ComputerUseController, type ComputerUseHost, type ComputerUsePermissionAnswer, type ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
+import { onComputerUseAllowedAppsRemoved, setComputerUsePlace, setComputerUseUnavailableReason, type ComputerUseController, type ComputerUseHost, type ComputerUsePermissionAnswer, type ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
 import { bindDevServerHost, type DevServerHost } from '@nexgile/shared/dev-servers'
 import { mergeSessionScopedToolCallbacks } from '@nexgile/shared/agent'
 import * as specRequest from './session-manager/spec-request'
@@ -448,6 +448,7 @@ export class SessionManager implements ISessionManager {
   /** Provide the desktop computer use host (Electron main). Sessions get `computer_use` while it is on in Settings. */
   setComputerUseHost(host: ComputerUseHost): void {
     this.computerUseHost = host
+    setComputerUsePlace(host.place ?? 'computer')
     // An app taken off "Always allowed" in Settings asks again in open sessions too.
     this.stopRevokingComputerUseGrants ??= onComputerUseAllowedAppsRemoved((apps) => {
       for (const controller of this.computerUseControllers.values()) controller.revokeAppGrants(apps)

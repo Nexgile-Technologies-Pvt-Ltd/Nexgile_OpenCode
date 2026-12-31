@@ -250,6 +250,8 @@ export class ScreenServer {
       const gone = new Promise<void>(resolve => server.once('exit', () => resolve()))
       server.kill('SIGKILL')
       await gone
+      // The next program finds the socket again
+      await this.holding?.catch(() => undefined)
     } finally {
       this.stopping = false
     }

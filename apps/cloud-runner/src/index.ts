@@ -823,6 +823,7 @@ let innerSystems: import('./inner-systems/index.ts').InnerSystems | null = null
 let personOfCommands: (session: string) => string | null = () => null
 // MCH-7: the workspace's screen for programs that are no web page; none in an image without its programs
 let screen: import('./screen/screen.ts').WorkspaceScreen | null = null
+let offerComputerUse: typeof import('./screen/computer-use-host.ts').offerComputerUse
 const refusedDevServers = refusalLog()
 if (sandboxForced) {
   const [
@@ -917,8 +918,13 @@ if (sandboxForced) {
   logEvent('runner.sandbox', { backend: backend.kind ?? null, ...(backend.kind ? {} : { reason: backend.reason, effect: 'every command fails until the host allows user namespaces' }) }, backend.kind ? 'info' : 'error')
   registerReadinessCheck('sandbox', () => backend.kind === 'bwrap')
   if (paths.screenSocketDir && backend.kind === 'bwrap') {
-    const workspaceScreen = new WorkspaceScreen({ launch: launcher.launch, memoryMb: cgroupLimitMb() ?? totalmem() / 1024 / 1024, timeScale: cfg.timeScale })
+    const workspaceScreen = new WorkspaceScreen({
+      launch: launcher.launch, memoryMb: cgroupLimitMb() ?? totalmem() / 1024 / 1024, timeScale: cfg.timeScale,
+      // Its films are put together by a page of the agent's browser, which is made below
+      film: { dir: join(cfg.configDir, 'screen', 'film'), openPage: () => browserHost.manager.openFilmPage() },
+    })
     screen = workspaceScreen
+    ;({ offerComputerUse } = await import('./screen/computer-use-host.ts'))
     // In every command's sandbox from the first on, with a socket in it once the screen is offered
     mkdirSync(paths.screenSocketDir, { recursive: true, mode: 0o755 })
     if (platformApi) keepEnabledFeaturesIn(join(cfg.configDir, 'enabled-features.json'))
@@ -1435,6 +1441,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     sm.setDevServerHost(terminals.devServers)
     // RUN-15: the render check, the drawn exports and the posters of artifacts and pages, on the sealed pages
     const artifactHosts = installRunnerArtifactHosts(sm, sealedPages)
+    if (screen) offerComputerUse(screen, sm)
     metrics?.gauge('runner_artifact_queue_length', () => artifactHosts.queueLengths())
     browserSessions = sm
     return sm

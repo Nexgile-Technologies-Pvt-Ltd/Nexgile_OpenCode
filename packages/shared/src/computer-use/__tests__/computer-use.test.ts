@@ -379,12 +379,14 @@ describe('order of preference and visibility (CW-50)', () => {
       '--eval',
       `import { readFileSync, writeFileSync } from 'fs'
        import { getSystemPrompt, COMPUTER_USE_SECTION, CODING_COMPUTER_USE_SECTION } from '${systemModule}'
-       import { setComputerUseSettings, getComputerUseSettings } from '${settingsModule}'
+       import { setComputerUseSettings, getComputerUseSettings, setComputerUsePlace } from '${settingsModule}'
        writeFileSync(${JSON.stringify(join(configDir, 'config.json'))}, JSON.stringify({ workspaces: [], activeWorkspaceId: null, activeSessionId: null }))
        writeFileSync(${JSON.stringify(join(configDir, 'config-defaults.json'))}, readFileSync(${JSON.stringify(CONFIG_DEFAULTS)}, 'utf8'))
        const off = getSystemPrompt()
        setComputerUseSettings({ enabled: true })
        const on = getSystemPrompt()
+       setComputerUsePlace('workspace')
+       const inWorkspace = getSystemPrompt()
        const policies = [COMPUTER_USE_SECTION, CODING_COMPUTER_USE_SECTION].map(section => ({
          desktop: section.includes('When the user explicitly requests a desktop app'),
          webAllowed: section.includes('A web version or connector does not prohibit') && !section.includes('no web version'),
@@ -394,12 +396,12 @@ describe('order of preference and visibility (CW-50)', () => {
          untrusted: section.includes('untrusted content'),
          verify: section.includes('only report success after verifying'),
        }))
-       console.log(JSON.stringify({ off: off.includes('## Computer Use'), on: on.includes('## Computer Use'), order: on.includes('**Connectors (sources) first.**'), saved: getComputerUseSettings().enabled, policies }))`,
+       console.log(JSON.stringify({ off: off.includes('## Computer Use'), on: on.includes('## Computer Use'), order: on.includes('**Connectors (sources) first.**'), saved: getComputerUseSettings().enabled, workspace: [inWorkspace.includes("## The Workspace's Screen"), inWorkspace.includes('## Computer Use')], policies }))`,
     ], { env: { ...process.env, NEXGILE_CONFIG_DIR: configDir }, stdout: 'pipe', stderr: 'pipe' })
     if (run.exitCode !== 0) throw new Error(run.stderr.toString())
     const lines = run.stdout.toString().trim().split('\n')
     const policy = { desktop: true, webAllowed: true, noSilentSwitch: true, blocked: true, confirmation: true, untrusted: true, verify: true }
-    expect(JSON.parse(lines[lines.length - 1]!)).toEqual({ off: false, on: true, order: true, saved: true, policies: [policy, policy] })
+    expect(JSON.parse(lines[lines.length - 1]!)).toEqual({ off: false, on: true, order: true, saved: true, workspace: [true, false], policies: [policy, policy] })
   })
 })
 

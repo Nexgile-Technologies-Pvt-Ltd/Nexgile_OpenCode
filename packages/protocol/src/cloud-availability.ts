@@ -754,9 +754,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'tools:setBrowserToolEnabled': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member: turns the agent\'s browser tool on or off in every chat of the workspace.' },
   'tools:getCodeGraphSettings': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the agent looks code up in an index of each repository; the runner keeps one per connected repository.' },
   'tools:setCodeGraphEnabled': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member: turns the code graph on or off in every chat of the workspace.' },
-  'tools:getComputerUseSettings': { host: 'none', status: 'available', kind: 'invoke', note: 'Computer use: there is no screen to control.' },
-  'tools:setComputerUseSettings': { host: 'none', status: 'available', kind: 'invoke', note: 'Computer use: there is no screen to control.' },
-  'tools:getComputerUseStatus': { host: 'none', status: 'available', kind: 'invoke', note: 'Computer use: there is no screen to control.' },
+  'tools:getComputerUseSettings': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The agents\' use of programs on the workspace\'s own screen (MCH-7): on or off, and the programs that are always allowed or blocked.' },
+  'tools:setComputerUseSettings': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member: what agents may use without asking on the workspace\'s screen.' },
+  'tools:getComputerUseStatus': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the workspace has a screen that agents can use, and why not.' },
 
   // memory (6): Project memory.
   'memory:getOverview': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },

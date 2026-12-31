@@ -4,7 +4,8 @@ import { Command as CommandPrimitive } from 'cmdk'
 import { ArrowRightLeft, Bot, Brain, CalendarClock, Check, Download, FilePlus2, FileSearch, FileText, Gauge, Layers, MessageCircleQuestion, Minimize2, MousePointerClick, Puzzle, Shapes, ShieldCheck, Sparkles, SquareSlash, Target, WandSparkles, Workflow } from 'lucide-react'
 import { matchModesForSlash } from '@nexgile/shared/modes'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
-import { useHostCapabilities, useRoleAllows } from '@/host'
+import { useRoleAllows } from '@/host'
+import { useComputerUse } from '@/hooks/useComputerUse'
 import { cn } from '@/lib/utils'
 import { fuzzyMatch } from '@/lib/fuzzy-match'
 import {
@@ -1076,7 +1077,7 @@ export function useInlineSlashCommand({
   // A `/name` is being typed that nothing matched yet (skills and steering load asynchronously)
   const unmatchedSlashRef = React.useRef(false)
 
-  const computerUse = useHostCapabilities().isMethodAvailable('getComputerUseSettings')
+  const computerUse = useComputerUse() !== null
   const maySchedule = useRoleAllows('automations:createSchedule')
 
   // Build sections from commands and modes

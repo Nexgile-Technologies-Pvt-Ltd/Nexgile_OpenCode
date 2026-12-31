@@ -157,6 +157,18 @@ describe('session tool filtering helpers', () => {
     expect(blockedPrefixed.has('mcp__session__spawn_session')).toBe(true);
   });
 
+  it('computer_use has the film only on a cloud workspace\'s own screen (MCH-7)', () => {
+    const tool = (includeComputerUse?: boolean | 'workspace') => getSessionToolDefs({ includeComputerUse }).find(def => def.name === 'computer_use');
+    const actions = (def: ReturnType<typeof tool>) => (def!.inputSchema as unknown as { shape: { action: { options: string[] } } }).shape.action.options;
+    expect(tool()).toBeUndefined();
+    expect(tool(false)).toBeUndefined();
+    expect(actions(tool(true))).not.toContain('start_film');
+    expect(tool(true)!.description).not.toContain('workspace');
+    expect(actions(tool('workspace'))).toEqual([...actions(tool(true)), 'start_film', 'stop_film']);
+    expect(tool('workspace')!.safeMode).toBe('block');
+    expect(tool('workspace')!.description).toContain('Screen panel');
+  });
+
   describe('agent profile', () => {
     const names = (options?: Parameters<typeof getSessionToolDefs>[0]) => getSessionToolDefs(options).map(d => d.name);
 

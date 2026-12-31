@@ -43,7 +43,7 @@ import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { openFileFromSettings } from '@/atoms/workbench'
 import { useCustomModes } from '@/hooks/useCustomModes'
 import { routes } from '@/lib/navigate'
-import { useHostCapabilities } from '@/host'
+import { useComputerUse } from '@/hooks/useComputerUse'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 
@@ -180,8 +180,8 @@ function CommandGroup({ icon, title, empty, rows, files, onDelete, testId }: {
 /** The built-in commands: the app's own (never replaced) and the prompt commands a global file may replace */
 function BuiltInCommands({ files }: { files: readonly CommandFileInfo[] }) {
   const { t } = useTranslation()
-  // A cloud workspace has no desktop to use
-  const computerUse = useHostCapabilities().isMethodAvailable('getComputerUseSettings')
+  // A cloud workspace without a screen has no programs to use
+  const computerUse = useComputerUse() !== null
   const replacedBy = (name: string) => files.find(file => file.scope === 'global' && !file.unused && file.name.toLowerCase() === name)
   const rows = [
     ...EDITOR_COMMAND_IDS.map(id => ({ name: id, description: t(`slash.editor.${id}.description`) })),

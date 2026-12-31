@@ -171,6 +171,8 @@ export function screenCommandEnv(home: string | undefined): Record<string, strin
     ELECTRON_DISABLE_SANDBOX: '1',
     // GTK looks for a service of the desktop that is not here, and says so in every program's output
     NO_AT_BRIDGE: '1',
+    // The Python of uv brings an X library that looks for the languages elsewhere, and drops every letter with an accent
+    XLOCALEDIR: '/usr/share/X11/locale',
     // A program with windows keeps its settings, and Electron and LibreOffice end without a place for them. The home
     // folder's own `.config` is not a command's to write
     ...(home ? { XDG_CONFIG_HOME: `${home}/.local/config` } : {}),

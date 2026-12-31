@@ -199,6 +199,10 @@ describe.skipIf(!Bun.which('Xvfb') || !Bun.which('perl'))('a workspace\'s screen
     const inIt = await ScreenDriver.open(program)
     await inIt.setClipboard('2 × Tea, £3 日本')
     expect(await screen.copy(eddie)).toBe('2 × Tea, £3 日本')
+    // More than one request to the X server has room for
+    const long = 'Tee für £3 '.repeat(40_000)
+    await inIt.setClipboard(long)
+    expect(await screen.copy(eddie)).toBe(long)
     // Its owner went away, and the text with it
     program.close()
     await until(async () => (await screen.copy(eddie)) === null, 'no text')
