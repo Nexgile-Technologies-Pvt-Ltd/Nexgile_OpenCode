@@ -8,6 +8,7 @@ import { EmptyState } from '../EmptyState'
 import { Map as MapIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
+import { partOfId } from '@nexgile/agent-spec/tables'
 import type { StudioMapDecide, StudioMapEntry, StudioMapItem, StudioMapKey } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
@@ -91,7 +92,10 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const path = useCallback((to: Partial<MapPlace>) => studioProjectPath(org.slug, project.id, 'map', queryOf({ ...place, entry: null, page: null, work: null, ...to })), [org.slug, project.id, place])
   const hrefOf = useCallback(({ kind, id }: StudioMapKey) => path({ entry: { kind, id } }), [path])
   const { rules } = read.package.model
-  const tableHrefOf = ({ kind, id }: StudioMapKey) => (kind === 'rule' && Object.hasOwn(rules, id) && rules[id]!.table ? studioProjectPath(org.slug, project.id, 'tables', { rule: id }) : undefined)
+  const tableHrefOf = ({ kind, id: name }: StudioMapKey) => {
+    const { rule: id, variant = null } = (kind === 'variant' ? partOfId(name) : null) ?? { rule: name }
+    return (kind === 'rule' || kind === 'variant') && Object.hasOwn(rules, id) && rules[id]!.table ? studioProjectPath(org.slug, project.id, 'tables', { rule: id, variant }) : undefined
+  }
   /** Of a call that came from a service or an MCP server. */
   const textsHrefOf = ({ kind, id, origins }: StudioMapEntry) => {
     const from = kind === 'read' || kind === 'action' ? origins.find((origin) => origin.kind === 'service' || origin.kind === 'tool') : undefined
@@ -139,6 +143,8 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
     moving.current = null
   }, [])
   const isShown = shown.entry !== null && openKey !== null && shown.entry.kind === openKey.kind && shown.entry.id === openKey.id
+  /** Whoever answers for one variant of a table decides about it, and about nothing else in the map (STP-2). */
+  const decidesHere = shown.entry === null ? mayDecide : shown.entry.decides !== 'nothing'
   useNameInTitle(isShown ? entryName(shown.entry!) : openKey === null || shown.error !== null ? null : undefined)
   useEffect(() => {
     if (isShown) arrive(heading.current)
@@ -331,14 +337,14 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
             )}
             {isShown && (
               <EntryView
-                ref={heading} client={client} params={params} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={mayDecide} model={read.package.model} hrefOf={hrefOf}
+                ref={heading} client={client} params={params} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={decidesHere} model={read.package.model} hrefOf={hrefOf}
                 tableHref={tableHrefOf(shown.entry!)} textsHref={textsHrefOf(shown.entry!)} {...(hasQuestions && { asked })}
                 {...(hasQuestions && isAsked(shown.entry!) && { notRight: <AnswersNotRight key={`not right ${openText}`} client={client} params={params} entry={shown.entry!} chatHref={(chat) => studioProjectPath(org.slug, project.id, 'try', triedAt({ chat }))} /> })}
                 {...(mayEdit && hasQuestions && isAsked(shown.entry!) && { checkNow: <CheckNow key={`check ${openText}`} client={client} params={params} entry={shown.entry!} asked={asked} databaseHref={path({ page: 'database' })} onChecked={() => { void one.read(); void list.read(filters); void tables.read() }} /> })}
                 onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
-                {...(mayDecide && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
+                {...(decidesHere && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
               >
-                {mayDecide && <Decisions ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} client={client} orgId={params.orgId} projectId={params.projectId} roles={roles} {...(hasQuestions && { asked, hasApprove: isAsked(shown.entry!) })} onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
+                {decidesHere && <Decisions ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} client={client} orgId={params.orgId} projectId={params.projectId} roles={roles} {...(hasQuestions && { asked, hasApprove: isAsked(shown.entry!) })} onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
               </EntryView>
             )}
           </>
