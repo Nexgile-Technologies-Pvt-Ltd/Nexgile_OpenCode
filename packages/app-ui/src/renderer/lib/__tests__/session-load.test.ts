@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'bun:test'
+import { setupI18n } from '@nexgile/shared/i18n'
 import type { Session, TransportConnectionState } from '../../../shared/types'
 import { deriveSessionMessagesLoadState, formatSessionLoadFailure, shouldTreatSessionLoadFailureAsTransportFallback } from '../session-load'
+
+setupI18n()
 
 function createState(overrides?: Partial<TransportConnectionState>): TransportConnectionState {
   return {

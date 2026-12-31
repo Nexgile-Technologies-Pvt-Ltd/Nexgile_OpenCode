@@ -192,7 +192,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
         file={canTakeIn ? (
           <div className="flex min-w-0 flex-col gap-2">
             <Suspense fallback={<LoadingRows label={t('studio.asFile.opening')} />}><FileBeginning disabled={busy || isKept} onReady={begin} /></Suspense>
-            <p role="status" className="text-label-sm empty:hidden" data-file-kept="">{isKept ? t('studio.asFile.kept') : ''}</p>
+            <p role="status" className="text-label-sm empty:sr-only" data-file-kept="">{isKept ? t('studio.asFile.kept') : ''}</p>
             {fileProblem && <p role="alert" className="text-label-sm text-destructive" data-file-problem="">{fileProblem}</p>}
           </div>
         ) : undefined}

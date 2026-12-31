@@ -75,8 +75,7 @@
 }
 
 [data-agent-drawer] [data-chat-messages]:empty,
-[data-agent-drawer] [data-chat-model-wrap]:empty,
-[data-agent-drawer] [data-chat-notices]:empty {
+[data-agent-drawer] [data-chat-model-wrap]:empty {
   display: none;
 }
 

@@ -30,6 +30,7 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/welcome', 'welcome', {}],
   ['/orgs/new', 'orgNew', {}],
   ['/oauth/done', 'oauthDone', {}],
+  ['/oauth/device', 'oauthDevice', {}],
   ['/invite', 'invite', {}],
   ['/guest-invite', 'guestInvite', {}],
   ['/setup-step', 'setupStep', {}],
