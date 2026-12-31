@@ -3,14 +3,13 @@
  * then: its question, the input of the test, the instructions of the agent and the known answer. How long the answers will be is a guess, so
  * whoever has the costs of the last time takes those: `withLast` of `@nexgile/agent-spec/judges`.
  */
-import { CHARACTERS_OF_TOKEN, type ExpectedJudge, LENGTHS_OF_WORK, type ModelJudge, OF_WORK_SEEN, plannedJudges, seenText, seesWork, TOKENS_SAID, USUAL_LENGTHS } from '@nexgile/agent-spec/judges'
+import { CHARACTERS_OF_TOKEN, type ExpectedJudge, LENGTHS_OF_WORK, type ModelJudge, OF_WORK_SEEN, plannedJudges, seenText, seesWork, TOKENS_SAID, toldTo, USUAL_LENGTHS } from '@nexgile/agent-spec/judges'
 import { agentsAtWork } from '@nexgile/agent-spec/one-agent'
 import { type AgentPackage, type PackageTest, testedBy } from '@nexgile/agent-spec/schema'
 import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
 import type { Json } from '../contracts/index.ts'
 import { costOf, type ModelPrices } from '../models/prices.ts'
 import { holdForJudge } from './by-sentences.ts'
-import { toldTo } from './judges.ts'
 import { INSTRUCTIONS, textFor } from './rate.ts'
 
 /** What the model of a role costs, and whether it thinks before it answers. Null: nobody knows its price. */

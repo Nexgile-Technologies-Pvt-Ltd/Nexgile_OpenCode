@@ -3,13 +3,12 @@
  * and then the test could not run: nobody takes that for a bad answer, or for a good one.
  */
 import {
-  type AnyJudge, type BesideAnswer, type Checked, type CodeJudge, dataFor, factsOf, hasFor, type JudgedRun, type Judgement, judgementsOf, judgeOf, type JudgePoint, type JudgeResult, type JudgedPlace, needsAnswer, placeOf, runCheck, sayCall, sayPlace, searchesIn, severityOf, type SeenCall, type SeenMessage, type SeenWork, textsOfWork,
-  titleOfCall, titleOfCheck,
+  type AnyJudge, type BesideAnswer, type Checked, type CodeJudge, dataFor, factsOf, hasFor, type JudgedPlace, type JudgedRun, type Judgement, judgementsOf, judgeOf, type JudgePoint, type JudgeResult,
+  needsAnswer, placeOf, runCheck, sayCall, sayPlace, searchesIn, type SeenCall, type SeenMessage, type SeenWork, severityOf, textsOfWork, titleOfCall, titleOfCheck, toldTo, toolsOf,
 } from '@nexgile/agent-spec/judges'
 import { evaluate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { checkPlace, judgedPlace } from '@nexgile/agent-spec/places'
-import { isNoText } from '@nexgile/agent-spec/files'
-import { type AgentPackage, isProgram, modelLabelsOf, type PackageTest, rangeOfScale, skillOfFile } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, modelLabelsOf, type PackageTest, rangeOfScale } from '@nexgile/agent-spec/schema'
 import { shorten } from '../agent-step/data-text.ts'
 import { knowledgeOfAgents } from '../agent-step/from-package.ts'
 import type { Json, Problem } from '../contracts/index.ts'
@@ -17,7 +16,6 @@ import { sum } from '../models/decimal.ts'
 import { CannotTest } from './check.ts'
 import { personalIn } from './personal.ts'
 import type { Evidence, Failure, GivenFiles, Judge, Room, RunFacts } from './types.ts'
-import { toolsOf } from './work.ts'
 
 export interface Judged {
   results: JudgeResult[]

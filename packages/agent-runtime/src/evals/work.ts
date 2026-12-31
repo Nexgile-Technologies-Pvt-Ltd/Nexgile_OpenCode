@@ -2,8 +2,7 @@
  * How the work of a run went, read from its record (EVA-1): every call of a tool with its values and what came of it, how long an answer took without the time in which a person was
  * waited for, and what the models cost. The judges look at it, and what they point at is a line of this record.
  */
-import { isSearchRead, type SeenCall, type SeenMessage, type SeenTool } from '@nexgile/agent-spec/judges'
-import { type AgentPackage, nameOfHelper } from '@nexgile/agent-spec/schema'
+import { isSearchRead, type PartsOfPackage, type SeenCall, type SeenMessage } from '@nexgile/agent-spec/judges'
 import { withoutSigns } from '../agent-step/index.ts'
 import { type Json, type KeptEvent, REFUSALS, type RunEvent } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'

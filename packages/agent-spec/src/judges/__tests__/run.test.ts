@@ -18,10 +18,10 @@ describe('what a judge gets of a run', () => {
   test('is the answer, what the test knows, and what the judge asks for', () => {
     expect(looksAtRun(looks('sums'), run(), about, pkg)).toEqual([{ data: { output: ANSWER, known: null } }])
     const [facts] = looksAtRun(looks('sums', null, ['facts']), run(), about, pkg)
-    expect(facts).toEqual({ data: { output: ANSWER, known: null, facts: [{ name: 'Day', text: 'Monday' }, ...factsOf({ bill: 'The bill' }, run().work.calls!)] } })
+    expect(facts).toEqual({ data: { output: ANSWER, known: null, facts: [{ name: 'Day', text: 'Monday' }, ...factsOf({ bill: 'The bill' }, run().work.calls!)] as never } })
     // what it sees as the input stands there once
     const [input] = looksAtRun(looks('sums', null, ['input', 'facts']), run(), about, pkg)
-    expect(input).toEqual({ data: { output: ANSWER, known: null, input: { bill: 'The bill' }, facts: [{ name: 'Day', text: 'Monday' }, ...factsOf(null, run().work.calls!)] } })
+    expect(input).toEqual({ data: { output: ANSWER, known: null, input: { bill: 'The bill' }, facts: [{ name: 'Day', text: 'Monday' }, ...factsOf(null, run().work.calls!)] as never } })
   })
 
   test('is the place that its file names, and says when it is not there', () => {

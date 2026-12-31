@@ -25,6 +25,14 @@ export interface JudgedRun extends BesideAnswer {
   named: Array<{ judge: string; of?: string; known?: string }>
 }
 
+/** What the agent of a step has answered, by the kind of the step. Null: no agent works in it. */
+export function answerIn(kind: string, output: Json): { answer: Json } | null {
+  if (kind === 'agent') return { answer: output }
+  // beside the answer, these say how they came to it
+  const field = kind === 'improve' ? 'best' : kind === 'plan' || kind === 'computer' || kind === 'workbench' ? 'result' : null
+  return field && { answer: typeof output === 'object' && output !== null && !Array.isArray(output) ? (output[field] ?? null) : null }
+}
+
 /** What a judge gets of a run, or what is not there. */
 export type LookedAt = { data: JsonObject } | { missing: string }
 

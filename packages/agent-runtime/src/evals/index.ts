@@ -2,7 +2,7 @@
 export { runnableOf } from './agent-alone.ts'
 export { changesBetween, isTwin, sayChange, type Change } from './changes.ts'
 export { CannotTest } from './check.ts'
-export { answerIn, evidenceOf, filesOpened, type SeenRun, type SeenStep } from './evidence.ts'
+export { evidenceOf, filesOpened, type SeenRun, type SeenStep } from './evidence.ts'
 export { eventsOf, lineOfStep, numberOfMessage, seenTalk } from './work.ts'
 export { givenKept } from './kept.ts'
 export { type AnswersJudged, type AnswerToJudge, judgeAnswers, type JudgeAnswersOptions, type Said } from './judge-answers.ts'

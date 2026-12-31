@@ -1,5 +1,5 @@
 /** What the package says to and about the agents whose work is judged: what they are told, and which tools they have. */
-import { isNoText } from '../files/index.ts'
+import { isNoText } from '../files/bytes.ts'
 import { type AgentPackage, isProgram, nameOfHelper, skillOfFile } from '../schema/index.ts'
 import { isSearchRead } from './fits.ts'
 import type { SeenTool } from './seen.ts'
