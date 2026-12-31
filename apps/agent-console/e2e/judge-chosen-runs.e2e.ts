@@ -244,6 +244,7 @@ test('the money of a day: the page says before when it is not enough, the round 
 })
 
 test('who may do what: a builder starts and reads no words, an auditor only looks, an employee and the area without this part have no such page', async ({ browser, context, bench }) => {
+  await bench.asWritten('dossier', 'partita')
   test.slow()
   const area = 'partita'
   await bench.tell('service', { area })

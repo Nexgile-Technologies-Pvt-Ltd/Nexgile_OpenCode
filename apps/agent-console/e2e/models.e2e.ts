@@ -724,6 +724,7 @@ test('where this Runtime runs no tests for Studio the page says so; and why the 
 })
 
 test('who may see it and who may change it, asked of the page and of the routes', async ({ context, browser, bench }) => {
+  await bench.asWritten('loom')
   const { page, api } = await open(bench, context, 'loom')
   // the area has the part "models" and not the part "settings"
   await expect(main(page)).toContainText('whoever looks after the server switches the part “settings” on for this area')

@@ -2,7 +2,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { INSTALL_LINES, LIBRARY_REGISTRIES, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
 import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
@@ -216,7 +216,8 @@ test('who may do what: an administrator changes, an operator tests and sends aga
     seen[role] = [await buttons(''), await buttons(`/${id}`), await buttons(`/calls?webhook=${id}`)]
   }
   // to copy an example changes nothing, so whoever sees the page may do it
-  expect(seen).toEqual({ operator: [['Copy the example', 'Send a test'], ['Send a test'], ['Find', 'Send again']], auditor: [['Copy the example'], [], ['Find']] })
+  const copies = ['Copy the example', ...(ALL_ON ? ['Copy this example'] : [])]
+  expect(seen).toEqual({ operator: [[...copies, 'Send a test'], ['Send a test'], ['Find', 'Send again']], auditor: [copies, [], ['Find']] })
   await bench.signInAs(context, 'Paul', { foghorn: ['approver'] })
   await open(page, bench, 'foghorn')
   await expect(page.getByRole('navigation', { name: 'Pages' })).not.toContainText('For programs')
@@ -257,7 +258,7 @@ test('while answers take long each page says that it loads, after an error it ca
   const address = `${host('slow')}/hook`
   const { id } = await bench.tell('hook', { area: 'beacon', address: `https://${address}` })
   await bench.tell('hookCalls', { area: 'beacon', webhook: id })
-  const [asked, everything, isAsked] = ['**/api/v1/areas/beacon/webhook*', /\/api\/v1\/areas\/beacon\/(webhook|libraries|grpc)/, { times: 1 }] as const
+  const [asked, everything, isAsked] = ['**/api/v1/areas/beacon/webhook*', /\/api\/v1\/areas\/beacon\//, { times: 1 }] as const
   for (const [rest, shows] of [['', row(page, address)], [`/${id}`, page.getByRole('heading', { level: 1, name: address })], ['/calls', row(page, address).first()]] as const) {
     await page.route(asked, async (route) => {
       await new Promise((done) => setTimeout(done, 1500))
@@ -392,7 +393,7 @@ test('the libraries for programs: a run in each language with the names of this 
     await page.setViewportSize({ width, height: 800 })
     await fits(page)
   }
-  await libraries.getByRole('link', { name: 'People and keys' }).click()
+  await libraries.getByRole('link', { name: 'People and keys' }).first().click()
   await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeFocused()
 
   // whoever may not see the keys reads where they are, and gets no link that leads nowhere
@@ -498,6 +499,7 @@ test('a browser that does not copy: the example is marked, for the keys of the p
 })
 
 test('how a program tells agents what it knows, in each language, where the area remembers something', async ({ page, context, bench }) => {
+  await bench.asWritten('buoy')
   await allowClipboard(context)
   await bench.signInAs(context, 'Adam Admin', { switchboard: ['administrator'], buoy: ['administrator'] })
   await open(page, bench, 'switchboard')

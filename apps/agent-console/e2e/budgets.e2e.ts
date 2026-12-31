@@ -406,6 +406,7 @@ test('where two people have to agree, a budget and its change wait for the secon
 })
 
 test('a budget that the settings file holds is only shown, and without the part “Changes” the others can still get more', async ({ context, browser, bench }) => {
+  await bench.asWritten('safe', 'till')
   for (const area of ['safe', 'till']) await bench.tell('bookings', { area, sponsor: 'Paula Sponsor' })
   const { page } = await open(bench, context, 'safe')
   await bench.tell('book', { area: 'safe' })
@@ -663,6 +664,7 @@ test('the Runtime takes every kind of budget that the form can make, under the n
 })
 
 test('in an area without the part, the page is as it was: no budget is shown and none is asked for', async ({ context, bench }) => {
+  await bench.asWritten('garden')
   const { id } = await bench.signInAs(context, 'Adam Admin', { garden: ['administrator'] })
   expect(id).toBeTruthy()
   const page = await context.newPage()

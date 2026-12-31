@@ -313,6 +313,7 @@ test('with the keyboard alone: from the field to the card, and the focus stays i
 })
 
 test('a conversation is there for its person alone, and in no area that has the part switched off', async ({ bench, context, browser }) => {
+  await bench.asWritten('finance')
   const { page, conversation } = await talking(bench, context, 'Hello')
   await expect(main(page).getByText('We are open until six.')).toBeVisible()
   const others = await browser.newContext({ locale: 'en-GB' })

@@ -207,6 +207,7 @@ test('names of 200 letters, with signs of another direction and of HTML, stand t
 })
 
 test('without a channel the page says what one is for, and where channels are off there is no page', async ({ page, context, bench }) => {
+  await bench.asWritten('finance')
   await bench.signInAs(context, 'Adam Admin', { geyser: ['administrator'], finance: ['administrator'] })
   await page.goto(`${bench.address}/areas/geyser/channels`)
   await expect(region(page, ALL)).toContainText('This area has no channel yet.')

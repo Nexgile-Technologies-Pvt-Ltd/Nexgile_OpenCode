@@ -113,6 +113,7 @@ test('what runs cannot answer is said in words, and a strange text is shown as i
 })
 
 test('everybody has a conversation of their own, about the runs that they see', async ({ bench, context, browser }) => {
+  await bench.asWritten('sibyl')
   const { id: lea } = await bench.signInAs(context, 'Lea', { sibyl: ['finance-lead'] })
   await filled(bench, 'sibyl', 40, { person: lea })
   const page = await context.newPage()

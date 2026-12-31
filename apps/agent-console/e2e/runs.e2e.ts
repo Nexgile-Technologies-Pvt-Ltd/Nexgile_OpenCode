@@ -24,6 +24,7 @@ const noSideways = async (page: Page): Promise<void> => {
 }
 
 test('a run that waits for an action worker names it, in a read and in a step of code, in both languages', async ({ page, context, bench }) => {
+  await bench.asWritten('wharf')
   await bench.tell('withoutWorker', { area: 'wharf' })
   await bench.signInAs(context, 'Olga', { wharf: ['operator'] })
   await page.goto(`${bench.address}/areas/wharf/runs`)
@@ -39,6 +40,7 @@ test('a run that waits for an action worker names it, in a read and in a step of
 })
 
 test('the list: from a search to a run and back, by hand and by keyboard', async ({ page, context, bench }) => {
+  await bench.asWritten('finance')
   await reader(bench, context)
   const key = `CASE-${test.info().workerIndex}-${Date.now()}`
   const { id } = await bench.tell('run', { caseKey: key })
@@ -287,6 +289,7 @@ test('a team of agents is a tree, and what was stopped or hangs says so', async 
 })
 
 test('who asked whom, with what each agent did cost, also in the runs inside', async ({ page, context, bench }) => {
+  await bench.asWritten('finance')
   await reader(bench, context, 'builder')
   const by = (id: string, calledBy?: string) => ({ kind: 'agent', id, ...(calledBy && { calledBy }) })
   const model = (step: string, id: string, costUsd: string | null, calledBy?: string) => [by(id, calledBy), { type: 'model.called', v: 1, step, role: 'main', model: null, usage: { input: 1200, output: 80, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd, failure: null }]
@@ -474,6 +477,7 @@ test('each person reads the times of their own zone, also over the change to win
 })
 
 test('runs that a run has started for each bill are told apart: in the list, by the search, and on the way there and back', async ({ page, context, bench }) => {
+  await bench.asWritten('finance')
   await reader(bench, context)
   const word = `Bill${Date.now()}`
   const { id: round } = await bench.tell('run', { caseKey: `Round of ${word}`, events: [started(), finished] })

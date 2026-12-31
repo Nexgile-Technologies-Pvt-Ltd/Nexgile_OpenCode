@@ -338,6 +338,7 @@ test('each answer five seconds late: the card and the form say that something go
 })
 
 test('where a second person has to agree nothing leaves before, and where pages change nothing the card says so', async ({ context, bench, browser }) => {
+  await bench.asWritten('gatehouse')
   test.setTimeout(120_000)
   const [area, mark] = ['undercroft', unique('mark')]
   await remembered(bench, area, [`Wants mail, ${mark}.`])

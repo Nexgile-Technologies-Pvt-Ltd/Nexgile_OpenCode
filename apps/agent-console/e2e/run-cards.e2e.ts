@@ -285,6 +285,7 @@ test('the overview of the area has them too, and leads into the list', async ({ 
 })
 
 test('who sees only their own runs counts only those, and has no scores to choose', async ({ bench, context }) => {
+  await bench.asWritten('altimeter')
   const { id: lea } = await bench.signInAs(context, 'Lea', { altimeter: ['finance-lead'] })
   await filled(bench, 'altimeter', [{ name: 'lea', count: 11, from: 6, to: 0.01, person: lea, failed: 2, costUsd: '0.01' }])
   const page = await context.newPage()
@@ -297,6 +298,7 @@ test('who sees only their own runs counts only those, and has no scores to choos
 })
 
 test('an area without the part has none of it, on no page', async ({ bench, context }) => {
+  await bench.asWritten('finance')
   await bench.signInAs(context, 'Olga', { finance: ['operator'] })
   const page = await context.newPage()
   for (const path of ['', '/runs', '/agents/refunds/refund-clerk']) {

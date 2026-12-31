@@ -977,6 +977,8 @@ const helpDoors = Object.assign(new HelpDoors({ file: join(installation.folder, 
 const helpLook = helpLooks({ doors: helpDoors, log: null, state: async () => ({}), program: () => program })
 /** In the mode "all on", an area has every part while a test is at work in it. The bench has 340 areas, and all parts looking for work in all of them at once keep a processor core busy. */
 const everyPart = new Set<string>()
+/** Somebody who administers every area is at work in these two: a test opens a page of one of them. */
+const [MANY_AREAS, OPENED]: [number, ReadonlySet<string>] = [20, new Set(['finance', 'echo'])]
 /** Their tests turn parts on and off, and look what is on. */
 const ABOUT_SWITCHES: ReadonlySet<string> = new Set([...TURNED_AREAS, BEGINS_WITH_PARTS])
 /** Areas that this test wants as the settings write them: it is about a part that is off. */
@@ -1016,8 +1018,11 @@ function turnIn({ runtime }: Program, area: string): void {
   file.splice(0, file.length, ...(everyPart.has(area) ? partsHere(area, written) : written))
   // what a test has turned on in the Console stays on
   const turned = AREA_FEATURES.filter((name) => runtime.areaSettings.stored(area).get(`parts.${name}`)?.row.value === true)
+  const before = [...features]
   features.splice(0, features.length, ...new Set([...file, ...turned]))
-  runtime.areaSettings.renew(area, 'parts')
+  // each part hears its name, as after a click on the page "New parts"
+  const others = AREA_FEATURES.filter((name) => before.includes(name) !== features.includes(name))
+  if (others.length > 0) runtime.areaSettings.renew(area, ...others.map((name) => `parts.${name}` as 'parts'))
 }
 
 const hasEnded = (area: string, runId: string) => until('the run is over', async () => (await program!.runtime.store.inArea(area, (tx) => getRun(tx, runId)))!.endedAt !== null)
@@ -3053,7 +3058,8 @@ const control = Bun.serve({
       const deed = DEEDS[new URL(request.url).pathname.slice(1)]
       if (!deed || request.method !== 'POST') return new Response('no such deed', { status: 404 })
       const input = (await request.json()) as { area?: unknown; roles?: Record<string, unknown> }
-      for (const area of [input.area, ...Object.keys(input.roles ?? {})]) if (typeof area === 'string') turn(area, true)
+      const named = Object.keys(input.roles ?? {})
+      for (const area of [input.area, ...(named.length > MANY_AREAS ? named.filter((one) => OPENED.has(one)) : named)]) if (typeof area === 'string') turn(area, true)
       return Response.json((await deed(input)) ?? {})
     } catch (err) {
       return new Response(err instanceof Error ? err.stack : String(err), { status: 500 })
