@@ -145,6 +145,12 @@ describe('the words', () => {
     expect(repositoriesRead(r, [done(1), area(2), area(3, { repository: BANK, state: 'left_out' })])).toEqual([{ id: SHOP.id, name: 'shop', files: 40, read: 20 }])
   })
 
+  test('a run that writes only pages of the design about a repository read all of its code, not 0 files', () => {
+    const page = { kind: 'part' as const, name: 'orders-part', documentId: null, suggested: 0 }
+    const r = run({ repositories: [repository({ files: 16 })] })
+    expect(repositoriesRead(r, [done(1, { files: 0, page }), area(2, { files: 0, page })])).toEqual([{ id: SHOP.id, name: 'shop', files: 16, read: 16 }])
+  })
+
   test('files that were left are told from those that the run still comes to', () => {
     const { read, notRead } = sortedSources([file(1), left(2, 'waiting'), left(3, 'ended'), file(4, { state: 'partly' })])
     expect([read.map((f) => f.name), notRead.map((f) => f.name)]).toEqual([['File 1.pdf', 'File 2.pdf', 'File 4.pdf'], ['File 3.pdf']])
