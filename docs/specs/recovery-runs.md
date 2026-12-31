@@ -287,6 +287,13 @@ than one feature, "All features in one go" is its first answer. The agent names 
 - **Up to five questions** stand above the tree, one at a time: only such whose answer would change the tree. Each has its answers with what
   speaks for and against them, and one that is recommended. The tree is made as if that one was given, so nobody has to answer before the
   approval. Another answer, also in own words, has the agent change the tree as [in words](#the-tree-of-the-product); taking that change back takes the answer back.
+  - **What an answer asks for is no idea any more.** An answer names the features that it asks for. Once a person gives it, these features, the parts under them and
+    the headings above them stop being ideas, for everybody: "Leave out all ideas" passes them over, and each names the answer as who asks for it ("Decided here", with
+    the question and the answer). A feature that was left out comes back. No agent works for the recommended answer, and "Take back the last change" stands beside it.
+  - Taking the answer back, or another answer that does not ask for the feature, makes it an idea again. Something else that asks for it keeps it from that.
+  - The same holds for what somebody asks the agent for in words: what is added or wanted for it rests on those words.
+  - The pages that are written later can name the answer as the source of a criterion, with who gave it and when. A tree that was made before December 31, 2026 has
+    questions that name no feature; they work as before.
 - **What the agent found no answer to** and the pages would need is listed beside the tree, and nobody makes it up. First stands what a source itself leaves
   open ("Open: what happens when a tool is lost?"), then what the agent misses. The tree is made from a line about each thing and not from the whole
   documents, so each page looks into the sources for an answer first; what it does not find is a flag there.

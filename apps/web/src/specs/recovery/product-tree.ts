@@ -180,10 +180,20 @@ export function releasesOf(features: readonly RecoveryFeature[]): { first: numbe
 export const sourceTitle = ({ kind, title }: Pick<RecoveryTreeSource, 'kind' | 'title'>, t: T): string => (kind === 'description' ? t('specs.recovery.tree.read.description') : kind === 'answers' ? t('specs.recovery.tree.read.answers') : title)
 
 /** Who asks for a feature: the first of them, how many more, and all in a sentence; null: no source does by itself. */
-export function askedBy({ sources }: Pick<RecoveryFeature, 'sources'>, t: T, list: (words: string[]) => string): { name: string; more: number; said: string } | null {
-  const names = [...new Set(sources.map((s) => sourceTitle(s, t)))]
-  if (names.length === 0) return null
-  return { name: names[0]!, more: names.length - 1, said: t('specs.recovery.tree.new.from', { sources: list(names) }) }
+export function askedBy({ sources }: Pick<RecoveryFeature, 'sources'>, t: T, list: (words: string[]) => string): { name: string; more: number; said: string; isDecision: boolean } | null {
+  // a decision about the tree has its question and its answer for a name, for which a row has no room
+  const said = sources.map((s) => (s.kind !== 'decision' ? sourceTitle(s, t) : s.at === null ? t('specs.recovery.tree.new.told', { text: s.title }) : t('specs.recovery.tree.new.answer', { answer: s.at, question: s.title })))
+  const names = [...new Set(said)]
+  const [first] = sources
+  if (!first) return null
+  const isDecision = first.kind === 'decision'
+  return { name: isDecision ? t('specs.recovery.tree.new.decided') : names[0]!, more: names.length - 1, said: t('specs.recovery.tree.new.from', { sources: list(names) }), isDecision }
+}
+
+/** The features that were ideas and are asked for now: what an answer changed at once, before any agent did. */
+export function askedForNow(before: readonly RecoveryFeature[], now: readonly RecoveryFeature[]): string[] {
+  const ideas = new Set(before.filter((f) => f.idea !== undefined).map((f) => f.id))
+  return now.filter((f) => ideas.has(f.id) && f.idea === undefined).map((f) => f.name)
 }
 
 /** What a question was answered with, in words; null: nobody answered it. */

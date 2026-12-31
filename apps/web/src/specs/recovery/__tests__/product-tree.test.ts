@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { RECOVERY_UNREAD_KINDS, type RecoveryFeature, type RecoveryTreeFeatureChange, type RecoveryTreeRead } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { again, newOf, answerWords, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, countKnown, differencesOf, doneWords, dropOn, ideasOf, isUnsent, leftName, leftOutOf, localProblem, markOf, newDifferences, planOf, questionShown, readInOrder, readWords, refusedBefore, releasesOf, roughly, tickable, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
+import { again, newOf, answerWords, arrowMove, askedBy, asksForTree, budgetEnough, budgetFirst, changed, costRange, countKnown, differencesOf, doneWords, dropOn, ideasOf, isUnsent, leftName, leftOutOf, localProblem, markOf, newDifferences, planOf, questionShown, readInOrder, readWords, refusedBefore, releasesOf, roughly, tickable, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
 import { bigTree, newTree, refusedWith, tree, treeRun } from './tree-fixtures'
 
 const shop = tree()
@@ -250,6 +250,19 @@ describe('a product without code', () => {
     expect(ideasOf(make(list, { do: 'leave_out', id: of('LOG').id, version: 1 }))).toEqual([])
     expect(ideasOf(tree().features)).toEqual([])
     expect(releasesOf(list)).toEqual({ first: 8, later: 1, ideas: 2 })
+  })
+  test('who asks for a feature: a document by its name, and a decision about the tree in short, with its question for whoever points at it (#2421)', () => {
+    const list = (words: string[]) => words.join(' + ')
+    const said = (...sources: Array<Partial<RecoveryFeature['sources'][number]>>) => askedBy({ sources: sources.map((s) => ({ kind: 'document' as const, fileId: null, title: 'Brief.md', at: null, ...s })) }, en, list)
+    const yes = { kind: 'decision' as const, title: 'Can people undo?', at: 'Yes' }
+    expect(said()).toBeNull()
+    expect(said({}, {})).toEqual({ name: 'Brief.md', more: 0, said: 'Asked for in Brief.md', isDecision: false })
+    expect(said(yes)).toEqual({ name: 'Decided here', more: 0, said: 'Asked for in the answer “Yes” to “Can people undo?”', isDecision: true })
+    // the first is the one that the row names
+    expect(said(yes, {})).toMatchObject({ name: 'Decided here', more: 1, said: 'Asked for in the answer “Yes” to “Can people undo?” + Brief.md' })
+    expect(said({}, yes)).toMatchObject({ name: 'Brief.md', more: 1, isDecision: false })
+    // what somebody told the agent has no question
+    expect(said({ ...yes, title: 'People want to go back a step', at: null })?.said).toBe('Asked for in what the agent was told: “People want to go back a step”')
   })
   test('the question that shows is the chosen one, else the first that is open and was not passed over', () => {
     const questions = newTree().questions!

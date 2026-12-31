@@ -274,7 +274,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
           {!writesNothing && <ToDo isMine={may('approve')} product={newOf(tree)} />}
         </div>
         <div className="flex min-w-0 flex-col gap-3 @container">
-          {tree.questions && <TreeQuestions questions={tree.questions} mayAnswer={tree.allowed.includes('answer') || (may('change') && tree.ask?.state === 'working')} isAsked={tree.ask?.state === 'working'} onAnswer={(answer) => store.answerQuestion(answer)} onRead={readAgain} />}
+          {tree.questions && <TreeQuestions questions={tree.questions} mayAnswer={tree.allowed.includes('answer') || (may('change') && tree.ask?.state === 'working')} isAsked={tree.ask?.state === 'working'} version={tree.version} onAnswer={(answer) => store.answerQuestion(answer)} onUndo={tree.allowed.includes('undo') ? () => store.undo() : null} onRead={readAgain} />}
           <TreeCard
             {...{ org, project, client, params, tree, features, store }}
             changing={isChanging && chosen === null ? `${id}-change` : null}

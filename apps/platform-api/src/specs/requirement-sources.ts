@@ -614,14 +614,16 @@ class QuotedWritten {
 
   async check(key: string, quote: string, section?: string): Promise<CheckedSource> {
     if (!fullDepthOf(this.tx.orgId) || !(await hasProjectRole(this.tx, this.reader, this.projectId))) throw new SourceRefused('not_found')
-    this.texts ??= writtenForProduct(this.tx, { userId: this.reader.userId, projectId: this.projectId }, undefined, { cards: true })
-    const written = (await this.texts).find((w) => w.key === key)
+    this.texts ??= writtenForProduct(this.tx, { userId: this.reader.userId, projectId: this.projectId }, undefined, { cards: true, tree: true })
+    const [written, ...more] = (await this.texts).filter((w) => w.key === key)
     if (!written) throw new SourceRefused('not_found')
-    const passages = written.said ? written.said.map(({ text, question }) => ({ headingPath: question ? [question] : [], text })) : attachmentPassages(written.text)
+    // the answers in Get started, and those about the tree
+    const answers = written.said && [...written.said, ...more.flatMap((w) => w.said ?? [])]
+    const passages = answers ? answers.map(({ text, question }) => ({ headingPath: question ? [question] : [], text })) : attachmentPassages(written.text)
     const found = foundOr(quoteIndex(passages).find(quote, section))
-    const said = written.said?.[found.passage]
+    const said = answers?.[found.passage]
     const name = said ? null : written.source.kind === 'description' ? DESCRIPTION_NAME[(await projectWritingStandard(this.tx, this.projectId)).language] : written.source.title
-    return writtenSource({ name, headings: found.headingPath, quote: found.exact, by: said ? this.reader.userId : null, at: said?.at ?? null })
+    return writtenSource({ name, headings: found.headingPath, quote: found.exact, by: said ? (said.by ?? this.reader.userId) : null, at: said?.at ?? null })
   }
 }
 

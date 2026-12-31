@@ -56,6 +56,7 @@ import { RECOVERY_WORK_JOB } from '../work-store.ts'
 import { startTreeAsks } from '../tree-ask.ts'
 import { registerRecoveryWork, workRun } from '../work.ts'
 import { BRIEF, MINUTES, plannedOf, plans } from './invoices.ts'
+import { treeAnswers } from '../tree-decisions.ts'
 import { answers, askedOf, makesTree, SHOP, topicOf } from './shop.ts'
 
 setDefaultTimeout(180_000)
@@ -2030,8 +2031,115 @@ describe('a product without code', () => {
       expect(ok(await post(s, id, 'answers', { questionId: 'q1', option: 1 }), RecoveryTree, 202).version).toBe(2)
       expect(asks()).toHaveLength(1)
 
+      // the answer before it holds again, with who gave it
       const back = ok(await post(s, id, 'undo', { version: 2 }), RecoveryTree)
-      expect([back.questions![0]!.answer, back.features.some((f) => f.name === 'Scanning invoices on paper')]).toEqual([null, false])
+      expect([back.questions![0]!.answer, back.features.some((f) => f.name === 'Scanning invoices on paper')]).toEqual([same.questions![0]!.answer, false])
+    })
+
+    describe('#2421: an idea that an answer asks for', () => {
+      const WHO = 'Shall people see who did what?'
+      /** The tree with a question about its idea; its options are Yes (as the tree is), Yes but later, and No. */
+      const withQuestion = (reply: string) => reply.replace('"questions":[', `"questions":[${JSON.stringify({ ask: WHO, why: 'It adds a feature.', answers: [{ say: 'Yes', wants: ['LOG'] }, { say: 'Yes, but later', wants: ['LOG'] }, { say: 'No' }], recommended: 1 })},`)
+      const isChange = (r: SpecAgentJobRequest) => r.prompt.startsWith('# Specs agent job: change the tree')
+      const agent = (...changes: object[]) => (script = (r) => (isChange(r) ? change(changes) : withQuestion(plans(r) ?? '') || undefined))
+      const begun = async () => {
+        agent()
+        const s = await written({ papers: BOTH })
+        return { s, id: await readAll(s) }
+      }
+      const log = (t: RecoveryTree) => {
+        const f = byCode(t).get('LOG')!
+        return [f.state, f.later ?? false, f.idea ?? null, f.sources.map((x) => [x.kind, x.title, x.at])]
+      }
+      const IDEA = 'An auditor asks for it from the first day.'
+      const answer = async (s: Scene, id: string, body: object, who = P.editor) => {
+        const now = ok(await post(s, id, 'answers', { questionId: 'q1', ...body }, who), RecoveryTree, 202)
+        if (now.ask?.state !== 'working') return now
+        await settle()
+        return treeIn(s, id)
+      }
+
+      test('is none any more once somebody takes it, for everybody, and taking the answer back makes it one again', async () => {
+        const { s, id } = await begun()
+        const before = await treeIn(s, id)
+        expect(before.questions![0]!.options.map((o) => o.wants)).toEqual([[byCode(before).get('LOG')!.id], [byCode(before).get('LOG')!.id], undefined])
+        const now = await answer(s, id, { option: 0 })
+        expect([now.version, now.ask, now.allowed.includes('undo'), log(now)]).toEqual([2, null, true, ['in', false, null, [['decision', WHO, 'Yes']]]])
+        expect(asks()).toHaveLength(0)
+        // whoever only reads it sees the same, and the same press again is one answer
+        const read = ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/tree`), RecoveryTree)
+        expect([log(read), read.questions![0]!.answer!.person!.name]).toEqual([log(now), 'Eve Editor'])
+        expect((await answer(s, id, { option: 0 }, P.second)).version).toBe(2)
+        // the rest of the tree is as it was
+        expect(now.features.filter((f) => f.code !== 'LOG')).toEqual(before.features.filter((f) => f.code !== 'LOG'))
+        const back = ok(await post(s, id, 'undo', { version: 2 }, P.second), RecoveryTree)
+        expect([log(back), back.questions![0]!.answer, back.allowed.includes('undo')]).toEqual([['in', false, IDEA, []], null, false])
+      })
+
+      test('comes back when all ideas were left out before, and stays where the agent puts it', async () => {
+        const { s, id } = await begun()
+        const idea = byCode(await treeIn(s, id)).get('LOG')!
+        ok(await post(s, id, 'changes', { changes: [{ do: 'leave_out', id: idea.id, version: idea.version }] }), RecoveryTree)
+        expect(log(await answer(s, id, { option: 0 }))).toEqual(['in', false, null, [['decision', WHO, 'Yes']]])
+
+        agent({ do: 'release', feature: 'LOG', later: true })
+        expect(log(await answer(s, id, { option: 1 }))).toEqual(['in', true, null, [['decision', WHO, 'Yes, but later']]])
+        // an agent that changes nothing does not stand between a person and what they asked for
+        agent()
+        const own = await answer(s, id, { text: 'Yes, for the head of the department only' })
+        expect([log(own), own.ask!.state]).toEqual([['in', true, null, [['decision', WHO, 'Yes, for the head of the department only']]], 'done'])
+      })
+
+      test('is one again when nobody wants it, and each step back finds the answer before it', async () => {
+        const { s, id } = await begun()
+        await answer(s, id, { option: 0 })
+        agent({ do: 'leave_out', feature: 'LOG', reason: 'Not wanted' })
+        const no = await answer(s, id, { option: 2 }, P.second)
+        expect([no.version, log(no)]).toEqual([3, ['left_out', false, '', []]])
+        const yes = ok(await post(s, id, 'undo', { version: 3 }), RecoveryTree)
+        expect([log(yes), yes.questions![0]!.answer!.text, yes.questions![0]!.answer!.person!.name]).toEqual([['in', false, null, [['decision', WHO, 'Yes']]], 'Yes', 'Eve Editor'])
+        const none = ok(await post(s, id, 'undo', { version: yes.version }), RecoveryTree)
+        expect([log(none), none.questions![0]!.answer]).toEqual([['in', false, IDEA, []], null])
+      })
+
+      test('in own words the agent says so; what it only moves is still one, and so is one that nobody spoke of', async () => {
+        const { s, id } = await begun()
+        agent({ do: 'release', feature: 'LOG', later: true })
+        expect(log(await answer(s, id, { text: 'Perhaps next year' }))).toEqual(['in', true, IDEA, []])
+        agent({ do: 'want', feature: 'LOG' })
+        expect(log(await answer(s, id, { text: 'We want it, next year' }))).toEqual(['in', true, null, [['decision', WHO, 'We want it, next year']]])
+        expect(asks().at(-1)!.prompt).toContain('{"do": "want", "feature": "<code>"}')
+      })
+
+      test('told to the agent without a question, what the person said asks for it, and for what is added', async () => {
+        const { s, id } = await begun()
+        agent({ do: 'want', feature: 'LOG' }, { do: 'add', name: 'Taking a step back', sentence: 'A clerk takes back a mistake.', under: 'INV' })
+        ok(await post(s, id, 'asks', { text: 'We need the list of steps,\nand a way to undo one' }), RecoveryTree, 202)
+        await settle()
+        const now = await treeIn(s, id)
+        const said = [['decision', 'We need the list of steps, and a way to undo one', null]]
+        expect(log(now)).toEqual(['in', false, null, said])
+        expect(now.features.find((f) => f.name === 'Taking a step back')!.sources.map((x) => [x.kind, x.title, x.at])).toEqual(said)
+        // a page that is written from them can name these words as its source, and those of an ask that no feature rests on are none
+        agent({ do: 'release', feature: 'SUP', later: true })
+        ok(await post(s, id, 'asks', { text: 'The suppliers can wait' }), RecoveryTree, 202)
+        await settle()
+        expect(await inOrg((tx) => treeAnswers(tx, s.projectId))).toEqual([{ text: said[0]![1]!, at: expect.any(Date), by: P.editor.userId }])
+        expect((await treeIn(s, id)).ask!.state).toBe('done')
+      })
+
+      test('a feature that the agent added for an answer is found by the same answer again', async () => {
+        const { s, id } = await begun()
+        agent({ do: 'add', name: 'Scanning invoices on paper', sentence: 'A clerk scans them.', under: 'INV' })
+        const scan = (t: RecoveryTree) => t.features.filter((f) => f.name === 'Scanning invoices on paper').map((f) => [f.state, f.idea ?? null, f.sources.map((x) => x.at)])
+        const paper = (body: object) => answer(s, id, { ...body, questionId: 'q2' })
+        const yes = await paper({ option: 1 })
+        expect(scan(yes)).toEqual([['in', null, ['Yes']]])
+        agent({ do: 'leave_out', feature: yes.features.find((f) => f.name === 'Scanning invoices on paper')!.code })
+        expect(scan(await paper({ option: 0 }))).toEqual([['left_out', '', []]])
+        agent()
+        expect(scan(await paper({ option: 1 }))).toEqual([['in', null, ['Yes']]])
+      })
     })
 
     test('an answer in own words is kept and used; an agent that fails leaves the tree, and the same answer can be given again', async () => {

@@ -938,6 +938,77 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
   }, 60_000)
 
+  test('an answer that asks for an idea: it is none any more, it says who asks for it, and one press takes the answer back (#2421)', async () => {
+    /** The first question asks for the record that somebody takes along, which stands under the record itself. */
+    const about = async (page: Page, isOnlyPart: boolean) => {
+      const now = await page.evaluate(() => (window as unknown as InPage).service.now)
+      const wants = [now.features.find((f) => f.code === 'LOG-E')!.id]
+      await put(page, {
+        questions: now.questions!.map((q) => (q.id === 'q1' ? { ...q, text: 'Shall an auditor take the record along?', options: [{ ...q.options[0]!, label: 'Yes', wants }, q.options[1]!] } : q)),
+        ...(isOnlyPart ? { features: now.features.map(({ idea, ...f }) => (idea === undefined ? f : f.code === 'LOG' ? { ...f, version: f.version + 1 } : { ...f, idea })) } : {}),
+      })
+      await page.getByText('Shall an auditor take the record along?').first().waitFor()
+    }
+    await open('/?new', async (page) => {
+      await about(page, true)
+      const card = page.locator('[data-tree-card="questions"]')
+      const status = card.locator('p[role="status"]')
+      const undo = card.locator('[data-tree-question-undo]')
+      expect([await page.locator('[data-tree-idea]').count(), await undo.count()]).toEqual([1, 0])
+      await card.locator('input[value="0"]').focus()
+      await page.keyboard.press('Enter')
+      await card.locator('[data-tree-question="q2"]').waitFor()
+      expect(await status.innerText()).toBe('Your answer is kept. “Taking the record along” is asked for now, and no idea any more.')
+      // no agent works for it, and nothing offers to leave it out
+      expect(await page.locator('[data-tree-idea], [data-tree-ideas], [data-tree-leave-ideas], [data-tree-answer]').count()).toBe(0)
+      const asked = row(page, 'LOG-E').locator('[data-tree-asked-by]')
+      expect([await asked.innerText(), await asked.getAttribute('title')]).toEqual(['Decided here', 'Asked for in the answer “Yes” to “Shall an auditor take the record along?”'])
+      expect(await row(page, 'LOG-E').locator('[data-tree-code]').count()).toBe(0)
+      // its sheet has the question with the answer
+      await row(page, 'LOG-E').focus()
+      await page.keyboard.press('Enter')
+      const sheet = page.locator('[data-tree-sheet]')
+      await sheet.waitFor()
+      expect(await sheet.innerText()).toMatch(/Shall an auditor take the record along\?\s*Yes/)
+      await page.keyboard.press('Escape')
+      await sheet.waitFor({ state: 'detached' })
+
+      // taken back with the keys: it is an idea as before, the question is open again, and the keyboard is where it goes on
+      await undo.focus()
+      await page.keyboard.press('Enter')
+      await card.locator('[data-tree-question="q1"]').waitFor()
+      expect(await status.innerText()).toBe('The last change is taken back.')
+      await hasFocus(page, '[data-tree-card="questions"] h3')
+      expect([await undo.count(), await page.locator('[data-tree-idea]').count(), await card.locator('[data-tree-question-answer="given"]').count()]).toEqual([0, 1, 1])
+      expect(await asked.count()).toBe(0)
+
+      // given again, and somebody changes the tree after it: this place takes back no change of theirs
+      await card.locator('[data-tree-question-take]').click()
+      await undo.waitFor()
+      await act(page, 'SUP', 'later')
+      await isStored(page)
+      await undo.waitFor({ state: 'detached' })
+      expect(await status.innerText()).toBe('')
+      expect(await page.locator('[data-tree-idea]').count()).toBe(0)
+    })
+    // a part that is asked for has its heading asked for too
+    await open('/?new', async (page) => {
+      await about(page, false)
+      const card = page.locator('[data-tree-card="questions"]')
+      await card.locator('[data-tree-question-take]').click()
+      await card.locator('[data-tree-question="q2"]').waitFor()
+      expect(await card.locator('p[role="status"]').innerText()).toBe('Your answer is kept. 2 features are asked for now, and no ideas any more.')
+      expect(await page.locator('[data-tree-idea]').count()).toBe(0)
+    })
+    // an answer that asks for nothing says what it always said, and has nothing to take back
+    await open('/?new', async (page) => {
+      const card = page.locator('[data-tree-card="questions"]')
+      await card.locator('[data-tree-question-take]').click()
+      await card.locator('[data-tree-question="q2"]').waitFor()
+      expect([await card.locator('p[role="status"]').innerText(), await card.locator('[data-tree-question-undo]').count(), await page.locator('[data-tree-idea]').count()]).toEqual(['Your answer is kept. The tree stays as it is.', 0, 2])
+    })
+  }, 60_000)
+
   test('with questions above the tree, the line that changes it opens where the person looks, with the keyboard in it (WLK-1)', async () => {
     const isSeen = (page: Page) =>
       page.locator('[data-tree-change-line]').evaluate((line) => {

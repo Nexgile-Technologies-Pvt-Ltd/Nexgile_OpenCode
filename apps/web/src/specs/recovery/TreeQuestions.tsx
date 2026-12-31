@@ -5,7 +5,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LoaderCircle, Minus, Plus } from 'lucide-react'
+import { LoaderCircle, Minus, Plus, Undo2 } from 'lucide-react'
 import { RECOVERY_TREE_LIMITS, type AnswerRecoveryTreeBody, type RecoveryTreeQuestion } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
@@ -14,6 +14,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_LINK_ACTION } from '../components/specs-styles'
 import { useSendOf } from '../hooks/use-send'
 import { answerWords, questionShown, treeProblem } from './product-tree'
+import type { TreeAnswered } from './product-tree-store'
 import { TREE_CARD } from './ProductTreeCards'
 
 const MAX = RECOVERY_TREE_LIMITS.answerTextChars
@@ -23,23 +24,33 @@ export interface TreeQuestionsProps {
   mayAnswer: boolean
   /** The agent changes the tree: an answer waits until it is done. */
   isAsked: boolean
-  onAnswer(answer: AnswerRecoveryTreeBody): Promise<void>
+  onAnswer(answer: AnswerRecoveryTreeBody): Promise<TreeAnswered | null>
   onRead(): void
+  /** The version of the tree: an answer that changed it is taken back as long as nothing came after it. */
+  version?: number
+  /** Takes back the last change; null: there is none, or this person may not. */
+  onUndo?: (() => Promise<void>) | null
   /** The tree was approved: the answers are in it, and an answer that is another one now belongs into the pages. */
   isSettled?: boolean
 }
 
-export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead, isSettled = false }: TreeQuestionsProps) {
+export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead, version, onUndo = null, isSettled = false }: TreeQuestionsProps) {
   const { t } = useTranslation()
   const id = useId()
   const [chosen, setChosen] = useState<string | null>(null)
   const [passed, setPassed] = useState<ReadonlySet<string>>(new Set())
   const [said, setSaid] = useState('')
+  /** The version of the tree that an answer changed at once. */
+  const [changed, setChanged] = useState<number | null>(null)
+  const undo = useSendOf(treeProblem, onRead)
   const shown = mayAnswer ? questionShown(questions, chosen, passed) : null
   const others = questions.filter((q) => q.id !== shown?.id)
   const heading = useRef<HTMLHeadingElement>(null)
   // the button that was pressed goes with its question: the person goes on at the next one, or at what is decided
-  const at = shown?.id ?? null
+  // once the tree went on, or somebody took the answer back, what it changed is not said any more
+  const isPast = changed !== null && changed !== version
+  const canUndo = changed !== null && !isPast && onUndo !== null
+  const at = `${shown?.id ?? ''} ${canUndo}`
   const before = useRef(at)
   useEffect(() => {
     if (before.current !== at && isFocusLost()) heading.current?.focus({ preventScroll: true })
@@ -57,7 +68,29 @@ export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead,
         <h3 id={`${id}-title`} ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('specs.recovery.tree.question.title')}</h3>
         {shown && questions.length > 1 && <p className="text-label-sm text-secondary">{t('specs.recovery.tree.question.at', { number: formatNumber(questions.indexOf(shown) + 1), count: questions.length })}</p>}
       </div>
-      <p role="status" className={said ? 'text-label-sm text-secondary' : 'sr-only'}>{said}</p>
+      <div className={canUndo ? 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1' : 'contents'}>
+        <p role="status" className={said && !isPast ? 'min-w-0 text-label-sm text-secondary wrap-anywhere' : 'sr-only'}>{isPast ? '' : said}</p>
+        {canUndo && (
+          <button
+            type="button"
+            className={`inline-flex items-center gap-1.5 text-label-sm ${SPECS_LINK_ACTION} pointer-coarse:min-h-11`}
+            disabled={undo.busy}
+            onClick={() =>
+              void undo.send(async () => {
+                await onUndo?.()
+                setSaid(t('specs.recovery.tree.undone'))
+                setChanged(null)
+                next()
+              })
+            }
+            data-tree-question-undo=""
+          >
+            <Undo2 aria-hidden="true" className="size-4" />
+            {t('specs.recovery.tree.undo')}
+          </button>
+        )}
+      </div>
+      <SpecsProblemNotice problem={undo.problem} />
       {isSettled && <p className="text-label-sm text-secondary" data-tree-questions-settled="">{t('specs.recovery.tree.question.settled')}</p>}
       {shown && (
         <Question
@@ -67,8 +100,10 @@ export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead,
           onRead={onRead}
           onTake={async (answer) => {
             const isAsMade = answer.option === shown.recommended && shown.answer === null
-            await onAnswer(answer)
-            setSaid(t(isAsMade ? 'specs.recovery.tree.question.kept' : 'specs.recovery.tree.question.sent'))
+            const done = await onAnswer(answer)
+            const asked = done?.asked ?? []
+            setSaid(asked.length > 0 ? t('specs.recovery.tree.question.asked', { count: asked.length, number: formatNumber(asked.length), name: asked[0] }) : t(isAsMade ? 'specs.recovery.tree.question.kept' : 'specs.recovery.tree.question.sent'))
+            setChanged(asked.length > 0 ? done!.version : null)
             next()
           }}
           onPass={() => {

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { RecoveryTreeFeatureChange } from '@nexgile/platform-client'
 import { isUnsent } from '../product-tree'
 import { ProductTreeStore } from '../product-tree-store'
-import { refusedWith, tree, TreeService } from './tree-fixtures'
+import { newTree, refusedWith, tree, TreeService } from './tree-fixtures'
 
 async function open(service = new TreeService()) {
   const { client } = service
@@ -195,4 +195,21 @@ test('a question in words goes after the changes, and the answer shows that the 
   await store.ask('Put the returns under orders', 'k1')
   expect(service.calls.map((c) => c.name.split('.').at(-1))).toEqual(['get', 'change', 'ask'])
   expect(store.get().tree!.ask).toMatchObject({ state: 'working', text: 'Put the returns under orders' })
+})
+
+test('an answer tells which ideas it asks for, and nothing where a change could not be stored (#2421)', async () => {
+  const first = newTree()
+  const idOf = (code: string) => first.features.find((f) => f.code === code)!.id
+  const questions = first.questions!.map((q) => (q.id === 'q1' ? { ...q, options: [{ ...q.options[0]!, wants: [idOf('LOG-E'), idOf('SUP')] }, q.options[1]!] } : q))
+  const { service, store, rename } = await open(new TreeService({ ...first, questions }))
+  // "Keeping the suppliers" was asked for before
+  expect(await store.answerQuestion({ questionId: 'q1', option: 0 })).toEqual({ asked: ['Seeing who did what', 'Taking the record along'], version: service.now.version })
+  expect(await store.answerQuestion({ questionId: 'q2', option: 0 })).toEqual({ asked: [], version: service.now.version })
+  service.before = () => 'lost'
+  store.change(rename('SUP', 'Mine'))
+  for (let i = 0; i < 100 && store.get().stuck === null; i++) await tick()
+  expect(store.get().stuck?.is).toBe('unsent')
+  service.before = () => {}
+  expect(await store.answerQuestion({ questionId: 'q2', option: 1 })).toBeNull()
+  expect(service.calls.filter((c) => c.name.endsWith('.answer'))).toHaveLength(2)
 })
