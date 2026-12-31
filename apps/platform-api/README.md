@@ -3206,7 +3206,7 @@ cleanup).
 
 ### Whose access the agent reads with
 
-BRN-4 (`src/modules/git/person-access.ts`, `git-settings.ts`, `identity-handlers.ts`, `github/identity-link.ts`,
+BRN-4 (`src/modules/repository-rights/person-access.ts`, `git-settings.ts`, `identity-handlers.ts`, `github/identity-link.ts`,
 `src/specs/agent-jobs/person-scope.ts`; [docs/cloud/github-app.md](../../docs/cloud/github-app.md#a-persons-github-account),
 [docs/specs/ask-the-agent.md](../../docs/specs/ask-the-agent.md#whose-access-the-agent-reads-with)). Schemas and ids in
 `packages/platform-client/src/schemas/git-identities.ts`:
@@ -3297,7 +3297,7 @@ developers read about it in [docs/cloud/automatic-review.md](../../docs/cloud/au
 | `POST /review/repositories/:repositoryId/rules/lines` | `reviews.rules.add` | `workspace.create` |
 | `PATCH /review/repositories/:repositoryId/kinds` | `reviews.kinds.update` | `workspace.create` |
 | `GET /review/pull-request?repositoryId=\|repository=\|url=&number=` | `reviews.get` | `repo.list` |
-| `POST /review/pull-request/again` | `reviews.again` | `workspace.create` |
+| `POST /review/pull-request/again` | `reviews.again` | `cowork.threads.start` |
 | `PATCH /review/findings/:findingId` | `reviews.findings.update` | `workspace.create` |
 
 Approving small pull requests by a rule (PRQ-9, migration `0726_review_approvals.sql`, switch `cloud.auto_approve`, [docs/cloud/approval-rules.md](../../docs/cloud/approval-rules.md)):

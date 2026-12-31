@@ -7,8 +7,8 @@
  * - Whatever goes wrong here, the question alone is searched, and the answer says why.
  * - The same question gets the same draft for as long as this program runs, so it costs once.
  */
-import { pause } from '../clock/index.ts'
 import type { Clock, Decimal, ModelClient, ModelFailure } from '../contracts/index.ts'
+import { timeLimit } from '../engine/time-limit.ts'
 import { NoMoneyLeft, PriceUnknown, Purse } from '../quality/purse.ts'
 import { holdDraftMoney, settleDraftMoney, type Store } from '../store/index.ts'
 
@@ -82,7 +82,7 @@ export class Drafts {
     if (!known) void made.then((got) => got instanceof NoDraft && this.kept.get(key) === made && this.kept.delete(key))
     if (this.kept.size > KEPT) this.kept.delete(this.kept.keys().next().value!)
     const over = new AbortController()
-    const late = pause(clock, withinMs, over.signal).then(() => new NoDraft('late', `The model gave no draft within ${withinMs / 1000} seconds.`), () => new NoDraft('late', ''))
+    const late = timeLimit(clock, withinMs, over.signal).then(() => new NoDraft('late', `The model gave no draft within ${withinMs / 1000} seconds.`), () => new NoDraft('late', ''))
     const stopped = signal ? new Promise<never>((_, reject) => (signal.aborted ? reject(signal.reason as Error) : signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true }))) : null
     try {
       const got = await Promise.race([made, late, ...(stopped ? [stopped] : [])])

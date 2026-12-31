@@ -55,7 +55,7 @@ describe('what a proposal says', () => {
     expect(proposalLine(document({ evidenceCount: 1 }), en)).toBe('New system design document: Billing service · with 1 piece of evidence from the code')
     // RUL-2: concluded where the code was read, or from files alone
     expect(proposalLine(document({ evidenceCount: 1, concludedCount: 2 }), en)).toEndWith(' · with 1 piece of evidence from the code · 2 rules concluded, not read in the code')
-    expect(proposalLine(document({ sourceCount: 2, concludedCount: 7 }), en)).toEndWith(' · with 2 sources · 7 rules concluded, with no source named')
+    expect(proposalLine(document({ sourceCount: 2, concludedCount: 7 }), en)).toEndWith(' · with 2 sources · 7 rules concluded by the agent')
     expect(proposalLine(document({ sourceCount: 2, evidenceCount: 40 }), en)).toBe('New system design document: Billing service · with 2 sources · with 40 pieces of evidence from the code')
     expect(proposalLine(rename, en)).toBe('Rename the work item AGT-7 Lock after five tries to Lock after 5 tries')
     expect(proposalLine(move, en)).toBe('Move AGT-7 Lock after five tries under AGT-2 Sign-in')

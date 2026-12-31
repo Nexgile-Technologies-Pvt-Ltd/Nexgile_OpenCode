@@ -901,6 +901,11 @@ export const CODES = codes({
     says: 'The texts that an agent always reads have more than 60,000 characters together.',
     why: 'Each call of the model would read all of them again. That costs money every time, and what the agent has to do is lost between them.',
   },
+  NO_TOOL_CALLS: {
+    group: 'rights', severity: 'warning',
+    says: 'An agent has tools or skills, and may call no tool.',
+    why: 'With `max_tool_calls: 0` every call is refused. So the agent never opens its skills and never looks anything up, and answers without them. A skill that it always reads needs a call too when it has files or programs.',
+  },
   ALWAYS_READ_LONG: {
     group: 'always', severity: 'warning',
     says: 'The texts that an agent always reads have more than half of the characters that are possible.',
@@ -969,7 +974,7 @@ export const EXPRESSION_CODES = {
   unknown_reference: 'A reference names a step that is not always finished before, or something that there is not.',
   unknown_field: 'A reference names a field that the schema does not have.',
   bad_reference: 'What stands in `${…}` is no reference.',
-  other_notation: 'A reference is written as in another tool, such as `{{input.letter}}`, and stays in the text. A warning.',
+  other_notation: 'A reference is written as in another tool, such as `{{input.letter}}`, or a whole calculation such as `sum(…)` stands where only values are filled in, and it stays in the text. A warning.',
   may_be_missing: 'A value may be missing, and the run would stop. A warning.',
   may_be_too_long: 'A text or a list can be longer than the one who gets it takes, and a long one stops the run. A warning.',
   odd_blank: 'A text in a comparison has a blank that is not the one of the keyboard, as Word puts it there. It fits only a text that has it too. A warning.',

@@ -226,7 +226,7 @@ export function Ways({ client, orgId, orgSlug }: { client: StudioClient; orgId: 
   }
   const isFull = page !== null && page.ways.length >= L.ways
   return (
-    <main className={STUDIO_PAGE} data-ways-page="" data-ready={page ? '' : undefined}>
+    <div className={STUDIO_PAGE} data-ways-page="" data-ready={page ? '' : undefined}>
       <div className="flex min-w-0 flex-col gap-2">
         <ShellLink href={studioPath(orgSlug)} className={PROJECT_BACK}><ArrowLeft aria-hidden="true" className="size-4 rtl:-scale-x-100" />{t('studio.ways.page.back')}</ShellLink>
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
@@ -252,7 +252,7 @@ export function Ways({ client, orgId, orgSlug }: { client: StudioClient; orgId: 
           }}
         />
       )}
-    </main>
+    </div>
   )
 }
 

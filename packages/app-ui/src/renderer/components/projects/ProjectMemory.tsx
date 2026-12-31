@@ -23,6 +23,10 @@ import { Button, IconButton } from '@/components/ui/button'
 import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { MemoryTidy } from '@/components/memory/MemoryTidy'
+import { rowKeys, useNoteList } from '@/components/memory/note-list'
+import { useUsed } from '@/components/memory/note-words'
+import { useTidyMemory } from '@/components/memory/use-tidy'
 import { confirmDeleteMemory } from '@/lib/confirm-delete'
 
 interface ProjectMemorySectionProps {
@@ -40,6 +44,9 @@ function formatDate(ms: number | undefined): string | undefined {
     return undefined
   }
 }
+
+const NO_ENTRIES: MemoryEntry[] = []
+const textOf = (entry: MemoryEntry): string => `${entry.title}\n${entry.content}\n${entry.source ?? ''}`
 
 export function ProjectMemorySection({ workspaceId, projectId, projectSlug, projectName }: ProjectMemorySectionProps) {
   const { t } = useTranslation()
@@ -64,6 +71,12 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
   React.useEffect(() => {
     void load()
   }, [load])
+
+  // WIS-7: the look through the notes
+  const tidy = useTidyMemory(workspaceId, projectId, load)
+  const used = useUsed()
+  const { shown, search, more } = useNoteList(view?.entries ?? NO_ENTRIES, textOf, tidy.view !== null)
+  const keys = rowKeys(shown)
 
   // The switch lives in the project's config.json: reload when the project changes elsewhere.
   React.useEffect(() => {
@@ -152,7 +165,9 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
   }
 
   const listLabel = t('projectMemory.entriesTitle')
-  const writer = (entry: MemoryEntry): string => {
+  const writer = (entry: MemoryEntry, id: string): string => {
+    const by = tidy.view?.about[id]?.by
+    if (by) return t('projectMemory.writtenByPerson', { name: by.name })
     if (entry.writtenBy === 'user') return t('projectMemory.writtenByUser')
     if (entry.writtenBy === 'session' && entry.source) return t('projectMemory.writtenBySession', { name: entry.source })
     return entry.title && entry.writtenBy === 'unknown' ? entry.title : t('projectMemory.writtenByUnknown')
@@ -179,11 +194,13 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
         </label>
       </Info_Section>
 
+      <MemoryTidy workspaceId={workspaceId} memory={projectId} state={tidy} onChanged={load} />
+
       <Info_Section
         title={listLabel}
         count={view.entries.length}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button size="md" variant="secondary" onClick={() => { void refresh() }} disabled={refreshing}>
               <RefreshCw className={refreshing ? 'size-3.5 animate-spin' : 'size-3.5'} />
               {t('settings.memory.refresh')}
@@ -195,17 +212,18 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
           </div>
         }
       >
+        {search}
         {view.entries.length === 0 ? (
           <div className="pane-empty px-3.5 py-6 text-label text-tertiary">{t('projectMemory.empty')}</div>
         ) : (
           <ul aria-label={listLabel} className="divide-y divide-separator">
-            {view.entries.map((entry) => {
+            {shown.map((entry, index) => {
               const text = entry.content || entry.title
               const short = text.slice(0, 60)
               const editing = editingId === entry.id
               const when = formatDate(entry.createdAt)
               return (
-                <li key={entry.id} className="flex items-start gap-3 px-3.5 py-2.5" data-memory-type={entry.type}>
+                <li key={keys[index]} className="flex items-start gap-3 px-3.5 py-2.5" data-memory-type={entry.type}>
                   <span className="mt-0.5 shrink-0 rounded-sm bg-fill-selected px-1.5 py-0.5 text-[0.6875rem] font-medium text-secondary">
                     {t(`settings.memory.types.${entry.type}`)}
                   </span>
@@ -213,6 +231,7 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
                     {editing ? (
                       <form
                         className="space-y-2"
+                        data-closes-on-escape=""
                         onSubmit={(e) => {
                           e.preventDefault()
                           void saveEdit(entry)
@@ -245,7 +264,7 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
                       <>
                         <div className="whitespace-pre-wrap break-words text-label text-foreground">{text}</div>
                         <div className="mt-0.5 truncate text-label-sm text-tertiary">
-                          {[writer(entry), when].filter(Boolean).join(' · ')}
+                          {[writer(entry, keys[index]!), when, tidy.view && used({ writtenAt: entry.createdAt, usedAt: tidy.view.about[keys[index]!]?.usedAt }, tidy.view.since)].filter(Boolean).join(' · ')}
                         </div>
                       </>
                     )}
@@ -272,6 +291,7 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
             })}
           </ul>
         )}
+        {more}
       </Info_Section>
     </>
   )

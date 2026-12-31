@@ -61,7 +61,9 @@ export function gitlabRequests(fake: FakeGitLab, projectId: number): RequestDriv
       touched(number)
     },
     ask: (number, who) => void of(number).reviewers.set(who, 'unreviewed'),
-    push: (number, files, message) => void fake.commitFiles(projectId, of(number).sourceBranch, files, message),
+    push(number, files, message) {
+      of(number).sha = fake.commitFiles(projectId, of(number).sourceBranch, files, message)
+    },
     needApproval: (number) => fake.setApprovalsRequired(projectId, number, 1),
     merge(number) {
       of(number).state = 'merged'

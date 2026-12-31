@@ -64,6 +64,7 @@ bun run specs:depth night      # the page of numbers
 | An example chosen beside a limit ("from 4,000 to 6,000 euros: two approvers") was wrong after the limit went from 5,000 to 10,000, and nobody heard of it | It is found, and gets an example that fits the new limit | `bc22a6634c` |
 | Choices of a design, questions and "Reason not known" counted as statements that no source supports: 86 of 129 | They are no statements about the sources; and the judge reads the history of the code, which the agent could read too | `11fc57d13c` |
 | A meeting decided that all approvals start again after a change. On the page of the product the sentence after the rule, "Only the next person sees the new amount", stayed | What goes on after the rule itself is read with it, however little it shares with it. Tried with the same model on the same pages: it is named | `4cd45a0946` |
+| A criterion goes one step further than the source that stands beside it, and reads like a fact: 17 of the 37 sentences without a mark | The check holds each such criterion against all sources once more and marks it as concluded, with what the source leaves open. One page of the invoice product, written anew by the same model: 17 criteria were marked, the judge agrees with 16, and 15 % of its sentences read like facts and not 34 %. The mark was also missing in the text beside every criterion with a number of the form `AC-…`; it stands there now | `cc1ce203b8`, `22dfb0125b` |
 
 ## What was helped by hand
 

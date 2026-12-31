@@ -48,8 +48,8 @@ test('the whole way: corrected, taken over, folded away, found at its feature, a
   await expect(page.locator('[data-past-badge]')).toHaveText(en('specs.pastWork.badge'))
   expect(await page.locator('[data-past-phase] h3').allInnerTexts()).toEqual([expect.stringContaining('1 Foundation'), expect.stringContaining('2 Checkout'), expect.stringContaining('3 Search')])
   await expect(phaseOf(page, 'Checkout').locator('[data-past-months]')).toHaveText(/^Jul\s–\sAug 2023$/)
-  // the newest phase is open, the others are one line each
-  expect(await titles(page)).toEqual(['Find products by meaning'])
+  // the newest phase is open, the others are one line each; its items are asked for when it opens, so they come a moment after its heading
+  await expect.poll(() => titles(page)).toEqual(['Find products by meaning'])
   await expect(page.locator('[data-past-show="pull_request"]')).toHaveText(/4$/)
   await expect(page.locator('[data-past-show="commits"]')).toHaveText(/1$/)
   await expect(page.locator('[data-past-show="ticket"]')).toHaveText(/1$/)

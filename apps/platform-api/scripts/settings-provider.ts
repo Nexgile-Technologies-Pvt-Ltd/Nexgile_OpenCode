@@ -295,6 +295,7 @@ const BESIDE = {
   version: 'Any number. Another one writes `{name}_wo` again.',
   details: 'What the platform says besides, and nobody can set.',
   organization: 'The id of the organisation.',
+  person: 'The id of the person, as `id` here, by the name that it has where the files keep the person.',
   all: 'The ids of all of them.',
   ids: 'The id of each, by its `{key}`. A name that several have is left out.',
 } as const
@@ -371,6 +372,7 @@ function sourcePage(k: Kind): string {
   const lines: Line[] = k.fields.filter((f) => !f.writeOnly && f.as !== (k.one ? undefined : k.key?.as)).map((f) => ({ as: f.as, type: typeOf(f), words: f.words, is: 'read', fields: fieldsIn(f) }))
   const [name, how] = [`nexgile_${k.name}`, k.one ? '' : k.key ? `  ${k.key.as} = "…"\n` : '  id = "…"\n']
   if (k.one) lines.push({ as: 'organization_id', type: 'String', words: BESIDE.organization, is: 'read' })
+  if (k.kind === 'members') lines.push({ as: 'user_id', type: 'String', words: BESIDE.person, is: 'read' })
   if (!k.one && k.key) lines.push({ as: k.key.as, type: 'String', words: BESIDE.key, is: 'optional' })
   lines.push({ as: 'details', type: 'Any', words: BESIDE.details, is: 'read' }, { as: 'id', type: 'String', words: !k.one && k.key ? fill(BESIDE.idOrKey, { key: k.key.as }) : BESIDE.id, is: k.one ? 'read' : k.key ? 'optional' : 'required' })
   return page({ title: `${name} Data Source - nexgile`, area: AREAS[settingsKind(k.kind).area], description: `${k.title}, as it is now.` }, [
@@ -393,7 +395,7 @@ function indexPage(kinds: readonly Kind[]): string {
     'The token is an [API token](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/api-tokens.md) of a person or of the organisation. How to take over an organisation that exists, what happens to secrets and what to do when something fails stands in the [guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/settings-as-code.md).', '',
     '## Schema', '', '### Optional', '',
     '- `organization` (String) The organisation: its name in the address of the page, or its id. Or `NEXGILE_ORG` in the environment.',
-    '- `token` (String, sensitive) An API token with the scopes of what the files set. Better `NEXGILE_TOKEN` in the environment than a file.',
+    '- `token` (String, sensitive) An API token with the scopes of what the files set, and `org:read` when `organization` is a name. Better `NEXGILE_TOKEN` in the environment than a file.',
     '- `url` (String) The address of the platform, such as `https://app.example.com`. Or `NEXGILE_URL` in the environment.', '',
     '## Resources', '', ...[...areas].flatMap(([area, some]) => [`### ${area}`, '', ...some.map((k) => `- [\`nexgile_${k.name}\`](resources/${k.name}.md) ${k.kind === 'members' ? 'People, and whoever is invited' : k.title}`), '']),
   ])

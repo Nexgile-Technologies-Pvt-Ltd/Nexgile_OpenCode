@@ -12,17 +12,17 @@ import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectDat
 import { examplesOf } from '@nexgile/agent-spec/trial'
 import { type AskerOfBudget, isOwnOf, OverBudget, toldOf } from '../budgets/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
-import { wordsForHarms } from '../content-checks/harm/held.ts'
+import { onlyInDanger, wordsForHarms } from '../content-checks/harm/held.ts'
 import { saysBroken, saysToWriter } from '../content-checks/judged/words.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import { type Chooser, chooserOf, choicesOfStart, choicesToSee, choose, type Chosen, isSameChoice, keysOf, type NamedChoices, type RunConnections, saysWrong } from '../connection-choices/index.ts'
-import { type AppEntry, CONTENT_MEANINGS, type Json, type JsonObject } from '../contracts/index.ts'
+import { type AppEntry, CONTENT_MEANINGS, type HarmFinding, type Json, type JsonObject } from '../contracts/index.ts'
 import { type BroughtFiles, fieldOf, type FileFieldProblem, fileIdsIn, type FilePlace, filePlaces, fileProblems, isWaiting, sameFile, withFilesBeside } from '../files/index.ts'
 import { CannotRun, nameOfCase, type RunStart, shortened } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
-import { tellOfRefused } from '../people/harm.ts'
+import { tellOfRefused, tellOfRun } from '../people/harm.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
@@ -78,6 +78,8 @@ interface Asked {
   alsoWrite?: StartRequest['alsoWrite']
   /** `StartRequest.tryAgain` */
   tryAgain?: StartRequest['tryAgain']
+  /** `StartRequest.asksForPerson` */
+  asksForPerson?: true
   /** `EventStart` */
   makesInput?: EventStart['makesInput']
   ownCase?: string
@@ -130,21 +132,30 @@ export class Starts {
 
   /** For a person who presses a button and for a program that calls the API. */
   async start(request: StartRequest): Promise<StartResult> {
-    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, throughKey, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false, headers, connections, class: stated, alsoWrite, tryAgain } = request
+    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, throughKey, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false, headers, connections, class: stated, alsoWrite, tryAgain, asksForPerson = false } = request
     // It undoes what protects a company from doing the same thing twice
     if (isTrial && !this.options.isTest) return refused('not_started_this_way', 'A trial is only possible in development, where every run is a test.')
     const asked: Asked = {
       areaId, find: { workflow, ...(name !== undefined && { package: name }), ...(trigger !== undefined && { trigger }) }, by, input, ...NOBODY,
       ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null, accessKey: throughKey ?? null } : { kind: 'api', accessKey: by.id }),
       // Two callers may use the same names, and do not mean the same
-      ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }), ...(takesWordsForFiles && { takesWordsForFiles }), ...(alsoWrite && { alsoWrite }), ...(tryAgain && { tryAgain }),
+      ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }), ...(takesWordsForFiles && { takesWordsForFiles }), ...(alsoWrite && { alsoWrite }), ...(tryAgain && { tryAgain }), ...(asksForPerson && { asksForPerson }),
       ...this.passedOn(areaId, headers), ...(connections && Object.keys(connections).length > 0 && { connections }), ...(stated && { class: stated }),
       name: idempotencyKey === undefined ? null : this.nameOf(`${by.id} ${idempotencyKey}`, idempotencyKey, true),
     }
     const result = await this.untilDone(asked)
+    if (asksForPerson && result.kind === 'started') return this.withHelp(areaId, result, input)
     if (!seesOnlyOwn || result.kind === 'refused' || result.isNew) return result
     const isOwn = await this.options.store.inArea(areaId, async (tx) => (by.kind === 'api' ? (await startOfRun(tx, result.runId))?.accessKey === by.id : (await madeFor(tx, result.runId, by.id)) !== null), 'starts.own')
     return isOwn ? result : refused('case_taken', `This case was started before, and not ${by.kind === 'api' ? 'with this access key' : 'in your name'}. Ask an operator of the area about it.`)
+  }
+
+  /** What the check has seen stands with the start, so whoever sends the same thing once more reads it too. */
+  private async withHelp(areaId: string, started: StartResult & { kind: 'started' }, input: unknown): Promise<StartResult> {
+    const { store, harm = harmDesk() } = this.options
+    const seen = (await store.inArea(areaId, (tx) => startOfRun(tx, started.runId), 'starts.help'))?.content as Pick<ContentNote, 'harms'> | null | undefined
+    const harms = (seen?.harms ?? []).filter((one) => one.harm === 'self_harm')
+    return harms.length > 0 ? { ...started, say: harm.answer(areaId, harms, JSON.stringify(input)) } : started
   }
 
   /** For an event whose sender has shown who it is: `EventDoor` asks for that. */
@@ -422,6 +433,7 @@ export class Starts {
       if (taken.isTaken) {
         if (!checked || taken.caseId !== caseId) throw new Again()
         await this.write(tx, asked, { row, start, run, caseId, at, connections, input: kept!, whole: checked.input, content: checked.content, waits: isInLine || (budgets?.stops(areaId) ?? false) })
+        if (checked.danger) await tellOfRun(tx, { runId, caseId, harms: checked.danger, tells: (this.options.harm ?? harmDesk()).tells(areaId), at })
         await asked.alsoWrite?.(tx, runId)
         // another start was faster with one of them, or its time was over just now
         if (!(await giveFilesToRun(tx, ofRun(files), { runId, caseId }))) throw new Again()
@@ -540,16 +552,18 @@ export class Starts {
 
   // --- Content ----------------------------------------------------------------------------------------------------------------------------
 
-  /** `hides`: the case may have signs now, and what stands behind them. */
+  /** `hides`: the case may have signs now, and what stands behind them. `danger`: whoever writes may hurt themselves, and wants a person. */
   private async checkContent(
     asked: Asked, row: ReadyTrigger, { workflow }: CheckedStart, { caseId, input, files, key }: { caseId: string; input: JsonObject; files: GivenFiles; key: string },
-  ): Promise<{ hides: boolean } & ({ input: JsonObject; content: ContentNote | null } | { refusal: StartRefused })> {
+  ): Promise<{ hides: boolean } & ({ input: JsonObject; content: ContentNote | null; danger: HarmFinding[] | null } | { refusal: StartRefused })> {
     const { content } = this.options
     const { areaId, personalWords } = asked
     const personal = personalWords && { personalWords }
     // the number of a file says nothing about anybody. What stands in the file is checked when an agent reads it
     const looked = withFiles(workflow.input, input, files, () => 'file')
-    const { value: checked, ...note } = await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: looked, about: { workflow: row.workflow }, ...personal })
+    const { value: checked, ...looksAt } = await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: looked, about: { workflow: row.workflow }, ...personal })
+    const danger = asked.asksForPerson ? onlyInDanger(looksAt) : null
+    const note: ContentNote = danger ? { ...looksAt, verdict: 'pass', harms: looksAt.harms!.map((one) => ({ ...one, rule: 'note' as const })) } : looksAt
     const value = withNumbers(workflow.input, checked, files)
     const hides = note.found.length > 0
     if (note.verdict === 'refuse') {
@@ -571,7 +585,8 @@ export class Starts {
     // Lists, logs and searches show the key of a case to people who may not see its values. What the input gives away counts for the key too: "Summer Rain, 4 pieces" alone says nothing
     const beside = note.found.some(({ kind }) => (CONTENT_MEANINGS as readonly string[]).includes(kind)) ? [looked] : []
     const { value: seen } = await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: [key, ...beside], onlyHere: true, ...personal })
-    if ((seen as Json[])[0] !== key) {
+    // what a service of the company found alone is hidden in the input by now, and nobody asks the service about the key: this is looked up
+    if ((seen as Json[])[0] !== key || (hides && (await content.knownIn({ areaId, caseId, value: key })).length > 0)) {
       return { hides: true, refusal: await this.refuse(asked, row.id, 'case_key_hidden', 'The key of the case would show something that the rules of this area hide. Make it of another field, such as the number of an order.') }
     }
     const hidden = asked.passOn ? await hiddenHeader(content, { areaId, caseId, release: row.releaseDigest }, asked.passOn) : null
@@ -579,7 +594,7 @@ export class Starts {
     // Where a number was, there may be a sign now, and a sign is a text
     const problems = checkData(workflow.input, value)
     if (problems.length > 0) return { hides, refusal: await this.refuse(asked, row.id, 'input_wrong', 'The area hides values of this input, and what is left does not fit the workflow any more.', problems.map((one) => ({ ...one, word: 'hidden' }))) }
-    return { hides, input: value, content: saysSomething(note) ? note : null }
+    return { hides, input: value, content: saysSomething(note) ? note : null, danger }
   }
 
   /** The request came before, and its run is the answer. */

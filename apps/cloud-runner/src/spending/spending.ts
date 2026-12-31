@@ -19,7 +19,7 @@ import { SpendGate } from './gate.ts'
 import { costOf, freeModelOf, priceOf, type KnownPrice } from './prices.ts'
 import { askedModel, isLater } from './request.ts'
 import { createVoiceMeter, speakerOf } from './voice.ts'
-import { typistOf } from '@nexgile/server-core/services/code-completion/agent-name'
+import { isTidying, typistOf } from '@nexgile/server-core/services/code-completion/agent-name'
 
 export const SPENDING_FILE = 'cloud-spending.json'
 /** How often what is idle is given back and what no report took is looked for. */
@@ -36,6 +36,8 @@ export interface SpendingEngine {
   /** Whose budget a chat's work counts for, and as what. */
   spendingOf: (sessionId: string) => { payer: string | null; work: Who['work'] }
   isWorking: (sessionId: string) => boolean
+  /** Whether what the chat itself may cost has room for one more request; without, its turn is being stopped. */
+  hasRoom: (sessionId: string) => Promise<boolean>
   /** A budget is at its end: the turn stops, and the chat says why. */
   stopAtBudget: (sessionId: string, end: BudgetEndNotice) => void
   /** Somebody changed a budget: what waits for money asks again. */
@@ -66,6 +68,8 @@ export interface Spending {
   pass: (request: AskedRequest, signal: AbortSignal) => Promise<SpendPass>
   /** Whether uses of models are counted. */
   isOn: () => boolean
+  /** Whether requests of a connection without a key come this way too: they are counted, or one of them has a price, and a task may cost only so much. */
+  isForAll: () => boolean
   /** For the reports of the use. */
   metered: MeteredSpending
   setEngine: (engine: SpendingEngine) => void
@@ -97,7 +101,7 @@ export function createSpending(o: SpendingOptions): Spending {
     const speaker = speakerOf(agent)
     if (speaker !== undefined) return { payer: isPayer(speaker) ? speaker : null, work: 'transcription', sessionId: null }
     const typist = typistOf(agent)
-    if (typist !== undefined) return { payer: isPayer(typist) ? typist : null, work: 'typing', sessionId: null }
+    if (typist !== undefined) return { payer: isPayer(typist) ? typist : null, work: isTidying(agent) ? 'other' : 'typing', sessionId: null }
     const sessionId = sessionOf(agent)
     if (!engine || !sessionId) return { payer: null, work: 'chat', sessionId: null }
     const { payer, work } = engine.spendingOf(sessionId)
@@ -128,7 +132,7 @@ export function createSpending(o: SpendingOptions): Spending {
         ...(speakerOf(left.agent) === undefined
           ? {
               tokens: { input: left.tokens.input, output: left.tokens.output, cacheRead: left.tokens.cacheRead, cacheWrite: left.tokens.cacheWrite },
-              ...(left.work === 'typing' && left.payer ? { userId: left.payer } : {}),
+              ...((left.work === 'typing' || isTidying(left.agent)) && left.payer ? { userId: left.payer } : {}),
             }
           : { tokens: NO_TOKENS, isByTime: true, ...(left.payer ? { userId: left.payer } : {}) }),
         costUsd: left.cost / 1e6,
@@ -151,6 +155,13 @@ export function createSpending(o: SpendingOptions): Spending {
     const freeModel = freeModelOf(o.connections(), engine?.connectionOf(sessionId))
     return { ...end, ...(group ? { group: group.name } : {}), ...(end.scope !== 'organization' && payer && !payer.includes(':') ? { person: payer } : {}), ...(freeModel ? { freeModel } : {}) }
   }
+  /** The engine ends the turn with a message of its own, and with it this request: until then it is not answered. */
+  const untilStopped = (signal: AbortSignal): Promise<void> =>
+    new Promise((resolve) => {
+      if (signal.aborted) return resolve()
+      const late = setTimeout(resolve, o.stopMs ?? STOP_MS)
+      signal.addEventListener('abort', () => (clearTimeout(late), resolve()), { once: true })
+    })
   let version: number | null = null
 
   const metered: MeteredSpending = {
@@ -176,6 +187,8 @@ export function createSpending(o: SpendingOptions): Spending {
 
   return {
     isOn: () => gate.isOn(),
+    isForAll: () =>
+      gate.isOn() || o.connections().some((one) => one.authType === 'none' && (one.models ?? []).some((model) => priceOf(one, typeof model === 'string' ? model : model.id)?.isFree === false)),
     metered,
     voice: createVoiceMeter({
       gate,
@@ -212,6 +225,11 @@ export function createSpending(o: SpendingOptions): Spending {
       return end && noticeOf(sessionId, end)
     },
     async pass({ sessionId: agent, connectionSlug, method, path, body, encoding }, signal) {
+      // the limit of a task holds whether the organisation keeps budgets or not
+      if (engine?.has(agent) && engine.isWorking(agent) && askedModel(method, path, body, encoding) && !(await engine.hasRoom(agent))) {
+        await untilStopped(signal)
+        return { state: 'refused', status: 403, message: 'This work has used what it may cost. Do not try again.' }
+      }
       if (!gate.mayCount()) return null
       if (gate.isOn() && isLater(method, path)) return { state: 'refused', status: 403, message: 'The organisation counts what models cost, and a batch of requests cannot be counted. Ask the model directly.' }
       const asked = askedModel(method, path, body, encoding)
@@ -231,13 +249,8 @@ export function createSpending(o: SpendingOptions): Spending {
       if (answer.state === 'unreachable') return { state: 'refused', status: 503, message: 'The budget of this work could not be asked for ten minutes, so the model was not asked. Try again.' }
       const { end } = answer
       if (engine?.has(agent) && engine.isWorking(agent)) {
-        // The engine ends the turn with a message of its own, and with it this request
         engine.stopAtBudget(agent, noticeOf(agent, end))
-        await new Promise<void>((resolve) => {
-          const late = setTimeout(resolve, o.stopMs ?? STOP_MS)
-          signal.addEventListener('abort', () => (clearTimeout(late), resolve()), { once: true })
-          if (signal.aborted) resolve()
-        })
+        await untilStopped(signal)
       }
       return { state: 'refused', status: 403, message: endedText(end) }
     },

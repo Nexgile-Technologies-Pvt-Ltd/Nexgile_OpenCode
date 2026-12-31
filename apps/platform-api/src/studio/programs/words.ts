@@ -174,7 +174,14 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.contentRules.setsSeen': { says: 'What the records of the connected Runtimes and the tests of the projects show for the ready sets of rules for laws.' },
   'studio.contentRules.timeReport': { says: 'How it stood with the ready sets of rules in a time: on which days each rule held, what proves it, and which days nobody told of. For Owners, Admins and auditors.' },
   'studio.contentRules.timeFile': { says: 'The same as PDF, as a table, as JSON, or as an archive with every day and a list of digests.' },
-  'studio.rulePapers.page': { says: 'The papers for an assessor: how it stands with each control of the standard, and the files that show it. For Owners, Admins and auditors.' },
+  'studio.rulePapers.page': {
+    says: 'The papers for an assessor: how it stands with each control of the standard, and the files that show it. For Owners, Admins and auditors.',
+    answer: {
+      states: [{ point: 'ISM-0393', state: 'effective', evidence: 'good', reason: 'Looked at on 28 December: every database is on the list.', edition: 'December 2026', revision: 2, changedBy: { id: '01a2b3c4-0b20-7d2a-8f31-1c9e4a6b5d80', name: 'Adam Admin' }, changedAt: '2026-12-28T09:30:00.000Z' }],
+      files: [{ id: '01a2b3c4-7a10-7c3e-8a55-3f0c5d2e9b71', name: 'Databases.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: 48213, digest: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08', points: ['ism:ISM-0393'], revision: 1, addedBy: { id: '01a2b3c4-0b20-7d2a-8f31-1c9e4a6b5d80', name: 'Adam Admin' }, addedAt: '2026-12-28T09:20:00.000Z' }],
+      mayChange: false,
+    },
+  },
   'studio.rulePapers.file': { says: 'One of these files, as somebody added it.' },
   'studio.rulePapers.archive': { says: 'All of it as an archive: an overview, the controls and the files as tables, every file, and a list of digests.' },
   'studio.contentRules.setReport': { says: 'The report for an auditor about one of these sets, as JSON or as PDF.' },

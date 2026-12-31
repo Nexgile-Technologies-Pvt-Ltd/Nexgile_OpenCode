@@ -63,6 +63,7 @@ const ONE_LIMIT: Readonly<Record<string, readonly string[]>> = {
   'specs/figma/model.ts': ['figma_files_per_project'],
   'specs/guests/model.ts': ['guests_per_document'],
   'specs/items/context-model.ts': ['context_links_per_item'],
+  'settings/pages/cloud-sign-in/problems.ts': ['cloud_sign_ins'],
   'settings/pages/connection-model.ts': ['knowledge_connections'],
   'specs/knowledge/label-model.ts': ['knowledge_labels'],
   'specs/knowledge/sharing-model.ts': ['knowledge_source_projects'],

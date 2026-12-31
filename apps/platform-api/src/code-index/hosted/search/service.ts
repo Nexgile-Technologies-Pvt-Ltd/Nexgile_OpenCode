@@ -12,7 +12,7 @@ import { type CodebaseSearchHit, type CodebaseSymbolMatch, queryTerms, symbolSco
 import { CODE_READING_LIMITS, CODE_USES_LIMITS, type CodeUseKind, type CodeUsesAnswer } from '@nexgile/shared/protocol'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { usesPage } from '@nexgile/server-core/services/code-graph/uses-page'
-import type { PersonAccessDeps } from '../../../modules/git/person-access.ts'
+import type { PersonAccessDeps } from '../../../modules/repository-rights/person-access.ts'
 import type { Logger } from '../../../observability/logger.ts'
 import { openCode, SHOWN_AGE_MS, type OpenCode } from '../access.ts'
 import { HOSTED_CODE_FLAG } from '../env.ts'

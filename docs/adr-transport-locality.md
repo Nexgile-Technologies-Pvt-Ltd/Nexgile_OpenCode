@@ -82,6 +82,7 @@ The LOCAL_ONLY groups that stay on this computer in a cloud workspace, and why (
 | `chatToCloud` | Sending a chat of this computer to a cloud workspace (CLI-5): it reads the chat, its changes and the sign-in that are here. |
 | `chatToComputer` | Bringing a chat of a cloud workspace to this computer (CLI-6), also from a window of that workspace: it makes the folder and the chat here, with the sign-in that is here. |
 | `allWork` | The list of all work (CLI-8): it joins the chats of this computer with those of the cloud workspaces, with the sign-in that is here. A cloud workspace's runner takes only the answer of a person, from platform-api. |
+| `setupImport` (`collectHome`) | Reads the home folder of this computer for **Bring your setup** in a cloud workspace (CLI-9), and takes the keys out before the page sends it. Its other channels go to the workspace that is open. |
 | `terminalProgram` | The program for the terminal (CLI-1), which works with the engine of its own computer, and the app that takes the place of that engine. |
 | `terminal`, `trust` | Not kept local: they follow the workspace (rule 1). |
 

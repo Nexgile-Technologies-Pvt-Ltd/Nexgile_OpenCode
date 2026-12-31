@@ -161,9 +161,10 @@ export interface CallOptions {
   ifNoneMatch?: '*'
   /**
    * For routes with a raw body (`rawBody`): the text sent, in one of the route's content types (WEB-15 sends PLT-12's
-   * unsubscribe token as `application/json`, so it never travels in a URL).
+   * unsubscribe token as `application/json`, so it never travels in a URL). A `file` is read by the browser itself while
+   * it is sent, so a part of a large one is never in the page's memory (SHW-8).
    */
-  rawBody?: { contentType: string; text: string } | { contentType: string; bytes: Uint8Array }
+  rawBody?: { contentType: string; text: string } | { contentType: string; bytes: Uint8Array } | { contentType: string; file: Blob }
   /**
    * `false`: one attempt, never retried. SPC-14's search box: a search stopped at 3 s answers 503, and retrying it
    * would make the person wait three times as long for "Search took too long"; the next key press searches again.
@@ -512,7 +513,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
 
     const url = `${base}${buildPath(route, given.params)}${queryString(id, given.query)}`
     const hasBody = route.body !== undefined && given.body !== undefined
-    const bodyText: string | Uint8Array<ArrayBuffer> | undefined = opts.rawBody ? ('bytes' in opts.rawBody ? (opts.rawBody.bytes as Uint8Array<ArrayBuffer>) : opts.rawBody.text) : hasBody ? JSON.stringify(given.body) : undefined
+    const bodyText: string | Blob | Uint8Array<ArrayBuffer> | undefined = opts.rawBody ? ('bytes' in opts.rawBody ? (opts.rawBody.bytes as Uint8Array<ArrayBuffer>) : 'file' in opts.rawBody ? opts.rawBody.file : opts.rawBody.text) : hasBody ? JSON.stringify(given.body) : undefined
     // A raw body may take as long as its route allows to send (a 10 MB skill tar: 60 s), and an answer that long to come
     const limitMs = Math.max(timeoutMs, (route.rawBody?.timeoutSeconds ?? 0) * 1000, route.answerSeconds ? (route.answerSeconds + 5) * 1000 : 0)
     const unsafe = UNSAFE_METHODS.includes(route.method)

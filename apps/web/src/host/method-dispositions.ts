@@ -121,6 +121,8 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   signInToCloudWithCode: REPLACED,
   waitForCloudCode: REPLACED,
   addCloudWorkspace: REPLACED,
+  // setupImport (1): the home folder of the own computer (CLI-9); in the web app a person picks the folders
+  collectHomeSetup: DESKTOP_ONLY,
   // chatToCloud (7): a chat of the own computer goes on in the cloud (CLI-5); a chat of the web app is there already
   getChatsToCloud: DESKTOP_ONLY,
   lookAtChatToCloud: DESKTOP_ONLY,

@@ -15,6 +15,18 @@ export interface LimitExemption {
 
 export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
   {
+    route: 'identity.configuration',
+    bound: 'public',
+    reason:
+      'Read by the clouds of customers (MCH-13), each of which comes for all of its customers from few addresses: 600 a minute per address. It is ' +
+      'the same short document for everybody, may be kept for an hour, and reads nothing but whether any organisation uses it.',
+  },
+  {
+    route: 'identity.keys',
+    bound: 'public',
+    reason: 'As `identity.configuration`: the public keys that belong to it.',
+  },
+  {
     route: 'auth.methods',
     bound: 'public',
     reason:

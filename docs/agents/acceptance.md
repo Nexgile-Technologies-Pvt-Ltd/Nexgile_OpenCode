@@ -1,6 +1,6 @@
-# The acceptance: six made-up companies
+# The acceptance: seven made-up companies
 
-Many finished parts are not yet a product. So six made-up companies go the whole way with it, from their documents and tables to decided cases, and each way is a test that stays (SHP-6, [#1442](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1442)).
+Many finished parts are not yet a product. So seven made-up companies go the whole way with it, from their documents and tables to decided cases, and each way is a test that stays (SHP-6, [#1442](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1442)).
 
 | | Who | What they start with | The test |
 | --- | --- | --- | --- |
@@ -10,6 +10,7 @@ Many finished parts are not yet a product. So six made-up companies go the whole
 | [Company D](#company-d) | A goods desk that counts what a supplier has sent | A crooked photo of a delivery note, a list, and an archive with a broken paper | `apps/agent-console/e2e/journey-claims.e2e.ts` |
 | [Company E](#company-e) | An invoice desk that pays only what was ordered and has come | 50 invoices as PDFs, scans and photos, and a finance system | `apps/agent-console/e2e/walk-invoices.e2e.ts` and `apps/web/e2e/studio/walk-invoices.e2e.ts` |
 | [Company F](#company-f) | People who ask their IT service, on a page and in Teams | Guides in SharePoint and on a website, and a service desk | `apps/agent-console/e2e/walk-help-desk.e2e.ts` and `apps/web/e2e/studio/walk-help-desk.e2e.ts` |
+| [Company G](#company-g) | A shop in its first week, its customers, and the people at its desk | Nothing: a new organisation. A shop's program, a workbook, a document, a folder and a website | `apps/web/e2e/studio/walk-first-week.e2e.ts` |
 
 ## Run it
 
@@ -25,7 +26,7 @@ bun run test:e2e walk-invoices --project=chromium           # company E
 bun run test:e2e walk-help-desk --project=chromium          # company F
 ```
 
-**Company A, and the ways of the companies E and F through Studio,** need Studio as well, so they need Docker: [the local stack](../cloud/local-stack.md) with runner containers, because Studio's assistant works in one (the companies E and F do not ask it). Without `TEST_DATABASE_URL` it takes the PostgreSQL of that stack.
+**Company A, company G, and the ways of the companies E and F through Studio,** need Studio as well, so they need Docker: [the local stack](../cloud/local-stack.md) with runner containers, because Studio's assistant works in one (the companies E and F do not ask it). Without `TEST_DATABASE_URL` it takes the PostgreSQL of that stack.
 
 ```sh
 bun run --cwd apps/agent-console build
@@ -34,6 +35,7 @@ bun run cloud:dev --detach
 bun run test:e2e:web -- studio/journey --project=chromium --trace off          # company A
 bun run test:e2e:web -- studio/walk-invoices --project=chromium --trace off    # company E
 bun run test:e2e:web -- studio/walk-help-desk --project=chromium --trace off   # company F
+bun run test:e2e:web -- studio/walk-first-week --project=chromium --trace off  # company G
 bun run cloud:down
 ```
 
@@ -41,7 +43,7 @@ Each test starts a company of its own on free ports (`infra/acceptance/world.ts`
 
 Who did what, and how long it took, is written to `journey-times.md` beside the results of the test.
 
-**What is made up:** the models (a few rules: `infra/dev/made-up-agents.ts`, `infra/acceptance/handbook.ts`, `infra/acceptance/claims.ts` and `infra/acceptance/invoices.ts` for the agents, `apps/web/e2e/studio/support/refund-desk.ts` for Studio's assistant), the finance system, the service desk, Microsoft with its sign-in and its SharePoint, the data of the warehouse and the people. **What is real:** Studio with its assistant, its checks and its signature, the command line, the kit, the Runtime, the gateway, the Console, PostgreSQL, the worker with the company's function, and the client of the open door.
+**What is made up:** the models (a few rules: `infra/dev/made-up-agents.ts`, `infra/acceptance/handbook.ts`, `infra/acceptance/claims.ts`, `infra/acceptance/invoices.ts` and `infra/acceptance/lamp-shop.ts` for the agents, `apps/web/e2e/studio/support/refund-desk.ts` and `apps/web/e2e/studio/support/lamp-desk.ts` for Studio's assistant), the finance system, the service desk, Microsoft with its sign-in and its SharePoint, the data of the warehouse and the people. **What is real:** Studio with its assistant, its checks and its signature, the command line, the kit, the Runtime, the gateway, the Console, PostgreSQL, the worker with the company's function, and the client of the open door.
 
 **In Firefox and in WebKit,** Safari's engine: `--project=firefox` or `--project=webkit`. Where these browsers cannot be installed, they run in Playwright's own container, and the tests on the machine as always. The image has the version of `node_modules/playwright-core`. Whoever knows the address can start programs in the container, so it has a random path and only this machine reaches it.
 
@@ -56,7 +58,7 @@ docker rm -f pw-browsers   # when you are done
 
 **Several companies at the same moment** need room in PostgreSQL: each Runtime opens up to 21 connections, and the tests of a draft as many again. The server of the local stack has 100 in all, and Studio uses 40 of them.
 
-In CI, company A and the ways of the companies E and F through Studio run in the job "Phase 4 acceptance journey" of `web-e2e.yml`, and the companies B, C, D, E and F in `agents-e2e.yml`, in three browsers.
+In CI, company A, company G and the ways of the companies E and F through Studio run in the job "Phase 4 acceptance journey" of `web-e2e.yml`, and the companies B, C, D, E and F in `agents-e2e.yml`, in three browsers. Company G also runs by itself every night, in `agent-first-week.yml`.
 
 ## What was played
 
@@ -76,6 +78,7 @@ On 25 December 2026, and company C on 26 December, on one Linux machine with 4 p
 | Company E, on 29 December from the sources, through Studio | 1 of 1 (3.9 minutes) | | |
 | Company F, on 29 December from the sources, two ways without Studio | 6 of 6, each way three times (2.6 minutes for both) | 2 of 2 (5.1 minutes for both) | 2 of 2 (5.3 minutes for both) |
 | Company F, on 29 December from the sources, through Studio | 3 of 3 (2.5 minutes each) | | |
+| Company G, on 31 December from the sources | 1 of 1 (3.4 minutes) | | |
 
 The image was built from b17e59b7a, and for company C from d86a2bb13. Both also passed from the sources in a fresh clone of 17ad53197 (company B: 07156e68) with an empty home folder; company C had two steps fewer then. Not played: Windows and macOS, a real phone (the finance lead's phone is a window of its size), and a real model.
 
@@ -391,3 +394,50 @@ By hand, in a browser and from an organisation that had nothing, the whole way t
 **In step 19** Mia tries the old conversation, in which the source does not open any more, a new conversation, Teams, the list and the search of the knowledge base, and 18 addresses: the document, its file, each older version, what is different between two of them, the changes and the sources. Not one names it. Olivia, who may still open the guide in SharePoint, is answered from it.
 
 Microsoft, the website, the service desk and the model are made up. The search, the chat, the channel with its cards, the approval, the reading of the sources and the rights are the real ones.
+
+## Company G
+
+A shop sells lamps. Its organisation is new and has no agent. In its first week it makes two: one answers customers on the website, who have no account, and the other one works beside the people of the desk. The way begins in Studio and ends with a line in the minutes of the desk. Everything is done on the pages: no file is written and no command is typed, and every part of Studio and of the area is on. [Your first week](guide/first-week.md) is the same way as a guide, and its pictures come out of this test.
+
+| Who | What | Seconds |
+| --- | --- | --- |
+| Adam, expert | signs in at Studio, where nobody has made anything yet | 1.5 |
+| Adam, expert | says in his own words what customers ask, and takes the draft of the assistant | 15.3 |
+| Adam, expert | takes what reaches Excel and Google Docs out of the ready connections | 3.7 |
+| Adam, expert | takes a ready skill into the project | 1.0 |
+| Adam, expert | asks the assistant for a second agent, for the desk, that uses what he has taken | 3.3 |
+| Adam, expert | takes the second draft too, and nothing is left to repair | 1.0 |
+| Adam, expert | reads what the two agents may do and read, and approves it | 3.7 |
+| Olivia, second person | approves what writes into a document of the company | 1.5 |
+| Olivia and Adam, administrators | start the Runtime, join it with Studio by a code on its page, and trust the key of the company together | 28.8 |
+| Adam, expert | lets the tests of both agents run in the Runtime, and asks for a release | 66.4 |
+| Olivia, second person | reads what the release does and what its tests say, approves it and signs it | 3.8 |
+| Adam, administrator | installs the release that Studio has signed, without a file, and reads what the area still needs | 3.8 |
+| Adam, administrator | connects the system with the orders by its key | 2.5 |
+| Adam, administrator | connects Microsoft 365 with one account for the area, and gives it no right that the release does not need | 3.4 |
+| Adam, administrator | connects Google Docs, where each person works with their own account | 2.5 |
+| Adam, administrator | connects the handbook of the desk in Confluence | 2.1 |
+| Adam, administrator | lets the first knowledge base read the help pages of the website | 3.6 |
+| Adam, administrator | lets the second one read the handbook, for whoever may read it in Confluence | 4.0 |
+| Adam, administrator | drops a file into the third one | 2.2 |
+| Adam, operator | activates the release, now that nothing is missing | 1.2 |
+| Olivia, administrator | answers for both agents, and gives each of them the systems that it needs | 2.1 |
+| Adam, administrator | opens the agent for the website of the shop, and copies the line for it | 1.4 |
+| Nora, a customer | finds the window on the website, in the language of the page, and asks about a bulb | 1.7 |
+| Nora, a customer | asks for their order, and sees nothing of it before the code out of the email | 3.1 |
+| Nora, a customer | wants a person, and hears that somebody answers | 1.1 |
+| Mia, service | signs in for the first time | 0.6 |
+| Mia, service | sees that a customer waits, reads what was said before, and answers | 2.9 |
+| Mia, service | asks the agent of the desk for a chart, and it stands beside the chat | 1.5 |
+| Mia, service | changes the chart in words, and no number of it | 1.5 |
+| Mia, service | gets the result as a page for a browser, as JSON and as a workbook | 2.7 |
+| Mia, service | asks what they may give the customer, which stands in one of three knowledge bases | 1.0 |
+| Mia, service | lets the agent write into the minutes, connects their own account for that, and says yes to exactly these words | 4.6 |
+
+**Nora has no account.** She asks on a page in German and is answered in German. Before the agent says one word about her order, a code goes to the address that stands in the order. Whether an order exists is told to nobody: right or wrong, the words are the same.
+
+**Mia sees what Nora has asked,** so Nora says nothing twice. The chart, the three files and the search in three knowledge bases come from the same agent, which finds for Mia only what Mia may read.
+
+**The minutes are a document in Google Docs.** The agent shows the words before it writes them, writes in the name of Mia after her yes, and writes them once.
+
+The website, the program with the orders, Microsoft, Google, Confluence, the mailbox and the model are made up. Studio with its assistant's workspace, the signature, the line between Studio and the Runtime, the search, the sheet beside the chat, the files, the approval and the window on the website are the real ones.

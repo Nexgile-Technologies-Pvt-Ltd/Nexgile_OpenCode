@@ -6,6 +6,7 @@
  */
 import type { HostReviewDecision } from '@nexgile/shared/threads/host-checks'
 import type { PrCheck } from '@nexgile/shared/threads/pr-watch'
+import { THREAD_TRAILER } from '@nexgile/shared/threads/worktrees'
 import type { ComparedFileStatus } from '../../modules/git/github/client.ts'
 import { followedOf, type FollowedRequest } from './followed-request.ts'
 
@@ -67,6 +68,10 @@ export interface RequestToRead extends Omit<OpenRequest, 'state'> {
   files: number | null
   commits: number | null
   mergedAt: string | null
+  /** When somebody closed it without a merge, as well as the host says it. */
+  closedAt?: string | null
+  /** The commit that the target branch holds it as, or its beginning. */
+  mergeCommit?: string | null
 }
 
 export interface CommitToRead {
@@ -74,6 +79,22 @@ export interface CommitToRead {
   title: string
   author: string | null
   at: string | null
+  /** An agent of ours made it, as the last lines of its message say. */
+  isAgents?: true
+  /** The first eight letters of the thread's id, where a thread made it. */
+  thread?: string
+}
+
+/** `CO_AUTHOR_TRAILER` of `@nexgile/shared/config`, whose module reads files. */
+const CO_AUTHOR_LINE = 'Co-Authored-By: Nexgile Code <noreply@nexgile.com>'
+/** `Nexgile-Thread: <project8>/<thread8>` at the end of a commit's message (`threadTrailer`). */
+const THREAD_LINE = new RegExp(`^${THREAD_TRAILER}: [0-9a-z]{1,8}/([0-9a-z]{1,8})[ \\t]*$`, 'im')
+
+/** Whether an agent of ours made the commit with this message, and in which thread. */
+export function madeBy(message: unknown): Pick<CommitToRead, 'isAgents' | 'thread'> {
+  if (typeof message !== 'string') return {}
+  const thread = THREAD_LINE.exec(message)?.[1]?.toLowerCase()
+  return thread ? { isAgents: true, thread } : message.toLowerCase().includes(CO_AUTHOR_LINE.toLowerCase()) ? { isAgents: true } : {}
 }
 
 /** Why a file has no difference to show. `none`: the host does not say; it may be too large, hold no text, or only have other rights. */
@@ -99,8 +120,8 @@ export interface RequestsToRead {
   openRequests(max: number): Promise<{ items: OpenRequest[]; isMore: boolean }>
   /** Null: there is none with this number. */
   requestToRead(number: number): Promise<RequestToRead | null>
-  /** In the order in which they were made. */
-  commitsToRead(number: number, max: number): Promise<{ commits: CommitToRead[]; isMore: boolean }>
+  /** In the order in which they were made. `whole`: the host is asked for each message that its list cuts, so that `isAgents` and `thread` are right. */
+  commitsToRead(number: number, max: number, whole?: boolean): Promise<{ commits: CommitToRead[]; isMore: boolean }>
   filesToRead(number: number, max: number): Promise<{ files: FileToRead[]; isMore: boolean }>
 }
 

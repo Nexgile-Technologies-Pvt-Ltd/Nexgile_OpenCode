@@ -6,6 +6,7 @@
  *   text, its sources and no suggestion, the history says who wrote it and who took it over, and the next page that waits is open.
  * - **The chat**: Create makes the page with its text, and the card follows what is taken over on the page beside it.
  * - **A design**: it reads as it will in the project, and has its front matter and its references to code when it is there.
+ * - **Concluded**: a criterion that goes further than its source says so on the card, on the page that waits and in the feature.
  * - **From before**: a page whose text waits as suggestions is taken over in the same way, and is letter by letter the one of the new way. With
  *   the switch off everything is as it was.
  * - **Who may**: a Viewer reads and is told who may; nobody opens the pages of somebody else's chat, or of another organisation.
@@ -19,6 +20,7 @@ import { signInEnds, signInPath } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { uploadFile } from './support/meeting.ts'
 import { chatWithPages, openPoint, shopPages, small, writeAfter } from './support/written-pages.ts'
 
 const KEY = 'SHOP'
@@ -120,6 +122,63 @@ test('a page is read whole, changed and taken over with one press: its text, its
   await expect(page.locator(`[data-history-chat="${chat.chatId}"]`)).toBeVisible()
   await page.goto(`${specsPaths.project(team.orgSlug, KEY)}/history`)
   await expect(page.getByText(en('specs.project.activity.projectDocTaken', { actor: 'Olivia Owner', document: en('specs.project.activity.aFeatureDoc') }))).toBeVisible()
+})
+
+// #2287: seen by hand after a run with a real model, which wrote more into its criteria than the document said
+test('a criterion that goes further than its source says so: on the card, on the page that waits, and in the feature until somebody confirms it', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [])
+  await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+  const project = await createProject(team, { name: 'Alpine Outfitters', key: KEY })
+  const params = { orgId: team.orgId, projectId: project.id }
+  const handbook = 'A customer can cancel an order until it is shipped.'
+  const fileId = await uploadFile({ team, params }, 'handbook.md', Buffer.from(`# Orders\n\n${handbook}\n`), 'text/markdown')
+  const [told, further, alone] = ['WHEN a customer cancels before the order is shipped THE SYSTEM SHALL cancel it.', 'WHEN an order is cancelled THE SYSTEM SHALL answer within 2 seconds.', 'IF it fails THEN THE SYSTEM SHALL say why.']
+  const reason = 'The handbook says nothing of 2 seconds.'
+  const markdown = `## Overview\n\nOrders can be cancelled.\n\n## Requirements\n\n### REQ-CAN-001: Cancel an order\n\n#### Acceptance Criteria\n\n1. ${told}\n2. ${further}\n3. ${alone}\n`
+  const said = (n: number, anchorText: string) => ({ anchor: `AC-CAN-001.${n}`, anchorText })
+  const from = { fileId, section: 'Orders', quote: handbook }
+  const chat = await chatWithPages(team, project.id, 'owner@acme.test', [
+    [{ title: 'Cancel an order', markdown, sources: [{ ...said(1, told), ...from }, { ...said(2, further), ...from }, { ...said(2, further), concluded: reason }, { ...said(3, alone), concluded: 'Nobody said what happens then.' }] }],
+  ])
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/ask?chat=${chat.chatId}`, page.getByText(en('specs.agent.chat.proposal.concludedUnnamed_other', { count: 2 })))
+
+  await openShown(page, team, path(team, `chat=${chat.chatId}&page=${chat.messageIds[0]}.p1`), reader(page))
+  const mark = (n: number) => reader(page).locator(`[data-source-mark="AC-CAN-001.${n}"]`)
+  await expect(mark(1)).toHaveText('1')
+  await expect(mark(2)).toHaveText(en('specs.takeOver.concludedBeside', { n: '1' }))
+  await expect(mark(3)).toHaveText(en('specs.takeOver.concluded'))
+  await expect(mark(2)).toHaveAccessibleName(en('specs.takeOver.concludedBesideOf_one', { n: '1', place: en('specs.sources.place.criterion', { id: 'AC-CAN-001.2' }) }))
+  await mark(2).press('Enter')
+  const named = page.locator('[data-page-sources="AC-CAN-001.2"]')
+  await expect(named).toContainText('handbook.md')
+  await expect(named).toContainText(reason)
+  await expectNoSeriousViolations(page)
+  await page.setViewportSize({ width: 320, height: 700 })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  await expect(mark(2)).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await accept(page).click()
+  await page.locator('[data-take-over-said] a').first().click()
+
+  // the feature: a mark beside each criterion that was concluded, none beside the one that the handbook says, nor at the title, which only names them
+  const marks = page.locator('.spec-editor .spec-rule-certainty')
+  await expect(marks).toHaveText(['≈ concluded', '≈ concluded'], { timeout: 20_000 })
+  const lineOf = (text: string) => page.locator('.spec-editor li').filter({ hasText: text })
+  await expect(lineOf(told).locator('.spec-rule-certainty')).toHaveCount(0)
+  await expect(lineOf(told).locator('.spec-source-mark')).toBeVisible()
+  await expect(lineOf(further).locator('.spec-rule-certainty')).toHaveAccessibleName(en('specs.rules.certainty.markLabel', { text: en('specs.rules.certainty.concludedFurtherSentence') }))
+  await lineOf(further).locator('.spec-rule-certainty').press('Enter')
+  const rule = page.locator('[data-rule-ref="AC-CAN-001.2"]')
+  await expect(rule.locator('[data-rule-reason]')).toHaveText(en('specs.rules.certainty.why', { reason }))
+  // the way back leads to the criterion in the text, also where only the mark of its source stands
+  const back = (n: number) => page.locator(`[data-rule-ref="AC-CAN-001.${n}"]`).getByRole('button', { name: new RegExp(`^${en('specs.rules.rule.show')}`) })
+  await back(1).click()
+  await expect(lineOf(told).locator('.spec-source-mark')).toBeFocused()
+  await back(2).click()
+  await expect(lineOf(further).locator('.spec-rule-certainty')).toBeFocused()
+  await rule.locator('[data-rule-confirm]').click()
+  await expect(marks).toHaveText(['✓ confirmed', '≈ concluded'], { timeout: 20_000 })
 })
 
 // #2288: seen by hand after a run with a real model, whose designs name their code behind each statement

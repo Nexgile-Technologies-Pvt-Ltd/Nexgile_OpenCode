@@ -35,7 +35,7 @@ The token is an [API token](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexg
 ### Optional
 
 - `organization` (String) The organisation: its name in the address of the page, or its id. Or `NEXGILE_ORG` in the environment.
-- `token` (String, sensitive) An API token with the scopes of what the files set. Better `NEXGILE_TOKEN` in the environment than a file.
+- `token` (String, sensitive) An API token with the scopes of what the files set, and `org:read` when `organization` is a name. Better `NEXGILE_TOKEN` in the environment than a file.
 - `url` (String) The address of the platform, such as `https://app.example.com`. Or `NEXGILE_URL` in the environment.
 
 ## Resources
@@ -73,6 +73,7 @@ The token is an [API token](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexg
 ### Secrets
 
 - [`nexgile_secret`](resources/secret.md) Variables and secrets of all workspaces. Values can be written and never read
+- [`nexgile_cloud_sign_in`](resources/cloud_sign_in.md) For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key
 
 ### Network
 

@@ -40,6 +40,7 @@ const MATRIX: Record<Action, string> = {
   'workspace.list': '✓ ✓ ✓ ✓',
   'workspace.create': '✓ ✓ ✓ ·',
   'workspace.manage': '✓ ✓ · ·',
+  'workspace.repository.allow': '✓ · · ·',
   'cowork.approve': '✓ ✓ ✓ ·',
   'cowork.browser.sign_ins': '✓ ✓ ✓ ·',
   'cowork.browser.use': '✓ ✓ ✓ ·',

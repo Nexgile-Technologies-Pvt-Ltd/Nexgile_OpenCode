@@ -6,6 +6,9 @@ import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { Dot } from '../../runs/pages/StateMark.tsx'
+import type { Tone } from '../../runs/sentence.ts'
+import { useClock } from '../../tries/pages/Tries.tsx'
+import { type End, endWords } from '../../tries/words.ts'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { type Asked, pathTo } from '../asked.ts'
 import type { Schedule } from '../form.ts'
@@ -129,19 +132,24 @@ export function NextTime({ schedule: { nextAt, timeZone, state }, areaZone }: { 
 
 /** A dash for whoever sees it, and words for whoever hears it. */
 
-/** `Today, 07:00 · 41 sec` for one that is done. Everything else has its word: `21 Dec, 05:00: Failed`. */
+const OF_TRIES: Readonly<Record<End['tone'], Tone>> = { good: 'good', bad: 'bad', info: 'waiting', none: 'plain' }
+/** `Today, 07:00 · 41 sec` for one that is done. Everything else has its word: `21 Dec, 05:00: Failed`, and `Today, 02:00: done at the third try`. */
 export function LastTime({ area, schedule: { last, lastAt, timeZone } }: { area: string; schedule: Schedule }) {
   const texts = useTexts()
   const { t } = texts
   const now = useNow()
+  const clock = useClock(timeZone, last?.plannedAt ?? '')
   // before the area had this part, the Runtime kept only the last time
   if (last === null) return lastAt === null ? <span className="text-secondary">{t('schedules.last.never')}</span> : <time dateTime={lastAt}>{dayTime(texts, lastAt, now, timeZone)}</time>
-  const { run, plannedAt, by } = last
+  const { plannedAt, by, series } = last
+  const isTried = series !== null && (series.tries.length > 1 || series.state === 'waits' || series.state === 'asks')
+  const tries = isTried ? endWords(texts, series, clock) : null
+  const run = last.run && isTried ? { ...last.run, id: series.tries.at(-1)!.runId } : last.run
   const at = <time dateTime={plannedAt}>{dayTime(texts, plannedAt, now, timeZone)}</time>
-  const isDone = run?.state === 'done'
+  const isDone = run?.state === 'done' && !isTried
   const words = (
     <>
-      <Dot tone={toneOf(last)} className="me-1.5" />
+      <Dot tone={tries ? OF_TRIES[tries.tone] : toneOf(last)} className="me-1.5" />
       {at}
       {isDone && run.startedAt && run.endedAt ? (
         <>
@@ -150,7 +158,7 @@ export function LastTime({ area, schedule: { last, lastAt, timeZone } }: { area:
           {took(texts, run.startedAt, run.endedAt)}
         </>
       ) : (
-        `: ${endedWords(texts, last)}`
+        `: ${tries?.text ?? endedWords(texts, last)}`
       )}
     </>
   )

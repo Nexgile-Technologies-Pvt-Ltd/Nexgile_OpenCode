@@ -96,6 +96,8 @@ export type RunnerLogEvent =
   | 'egress.stopping'
   | 'github.token_refresh'
   | 'github.token_refused'
+  | 'cloud_sign_in.socket'
+  | 'cloud_sign_in.tokens'
   | 'git.credential_request'
   | 'git.credential_socket'
   | 'git.host_tokens'
@@ -253,6 +255,10 @@ export type RunnerLogEvent =
   | 'port_router.refused'
   // Preview addresses (previews.ts, SHW-1): preview ids, ports, results, statuses and times, never a path or a header
   | 'preview.call'
+  // What somebody brought along from other tools: counts of each kind, never a name (CLI-9)
+  | 'setup.taken'
+  | 'setup.keys_saved'
+  | 'setup.commands_allowed'
   // The editor in the browser (web-editor/, layers/, SHW-6): persons' ids, results, times and sizes, never a path, a setting or an extension's name
   | 'layer.fetch'
   | 'web_editor.start'

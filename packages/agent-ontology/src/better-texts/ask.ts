@@ -60,7 +60,7 @@ You get JSON with calls of one service. For each call in "calls" give:
 - "n": its number.
 - "title": what it does, two to six words, beginning with a verb: "Read the state of an order".
 - "when": one sentence that says when it is the right one, in the words of the people who ask for it, not of the service.
-- "when_not": one short sentence that says when it is the wrong one, only when another call of the same service could be taken for it. "instead": the number of that call, from "calls" or "neighbours".
+- "when_not": one short sentence that says when it is the wrong one, beginning with "Not" (in German "Nicht"), only when another call of the same service could be taken for it. "instead": the number of that call, from "calls" or "neighbours".
 - "fields": for each field in "write_fields", what it holds in plain words, up to twelve words, without the name of the field. "example": what such a value could look like, made up by you, only when "kind", "form" or the text say how it looks. When the data does not say what a field holds, give "text": null. Do not guess.
 - "words": up to eight words or short phrases that a person might use when they need this call, and that are not in the title.
 - "from": from what you concluded it: "place" (the address), "name", "fields", "answer", "neighbours" or "text" (what the file says).
@@ -234,10 +234,13 @@ export function proposalsIn(answer: string, { calls, neighbours }: TextsPart): M
       ofFields[known.place] = { text, example: fits ? shown : null }
     }
     const other = typeof instead === 'number' ? numbered[instead - 1] : undefined
-    const not = own('whenNot', () => textFor('whenNot', whenNot, LONGEST.whenNot), null)
+    const right = own('when', () => textFor('when', when, LONGEST.when), null)
+    // a call that says only when not would be a call whose one sentence is about others
+    const saysWhen = right !== null || textsOf(call.content).when !== null
+    const not = own('whenNot', () => (saysWhen ? textFor('whenNot', whenNot, LONGEST.whenNot) : null), null)
     found.set(call.key, {
       title: own('title', () => textFor('title', title, LONGEST.title), null),
-      when: own('when', () => textFor('when', when, LONGEST.when), null),
+      when: right,
       whenNot: not, instead: not !== null && other && other.key !== call.key ? other.key : null,
       words: own('words', () => [...new Set((Array.isArray(words) ? words : []).flatMap((word) => textFor('words', typeof word === 'string' ? word.replaceAll(',', ' ') : word, LONGEST.word) ?? []))].slice(0, LONGEST.words), []),
       fields: ofFields,

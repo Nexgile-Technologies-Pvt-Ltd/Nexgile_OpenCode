@@ -29,6 +29,8 @@ export interface SearchProfile {
   harm: Harm
   /** Claims in one question of the second look. */
   claims: number
+  /** How many each part brings, whatever stands in it; left out: as few as for weaknesses. */
+  claimsEach?: number
   /** What the second look costs beside that for weaknesses. */
   disproveTimes: number
   /** A finding says how much it is. */
@@ -140,12 +142,12 @@ const PROFILES: Readonly<Record<CodeSearchKind, SearchProfile>> = {
   },
   missing_tests: {
     search: 'missing_tests', area: CODE_SEARCH_AREAS.missing_tests, texts: SEARCH_TEXTS.missing_tests, steps: QUALITY_STEPS, kinds: kindsOf(TESTS), hintsFor: hintsOf(TEST_HINTS), kindOf: kindIn('tests', 'untested_rule'),
-    harm: { untested_access: 10, untested_failure: 6, untested_rule: 5, untested_limit: 5, test_checks_nothing: 5 }, claims: PLAN.claims, disproveTimes: 1, hasAmounts: false,
+    harm: { untested_access: 10, untested_failure: 6, untested_rule: 5, untested_limit: 5, test_checks_nothing: 5 }, claims: PLAN.claims, claimsEach: 10, disproveTimes: 1, hasAmounts: false,
     amountOf: ({ covered }) => (covered && covered[1] > 0 ? { value: Math.round((covered[0] / covered[1]) * 1_000) / 10, unit: 'percent', of: null } : null),
   },
   barriers: {
     search: 'barriers', area: CODE_SEARCH_AREAS.barriers, texts: SEARCH_TEXTS.barriers, steps: QUALITY_STEPS, kinds: kindsOf(ACCESSIBILITY), hintsFor: hintsOf(PAGE_HINTS), kindOf: kindIn('accessibility', 'wrong_structure'),
-    harm: { no_keyboard: 9, field_without_label: 8, no_name: 8, focus_lost: 7, not_announced: 5, wrong_structure: 3, only_seen: 3, low_contrast: 2 }, claims: PLAN.claims, disproveTimes: 1, hasAmounts: false,
+    harm: { no_keyboard: 9, field_without_label: 8, no_name: 8, focus_lost: 7, not_announced: 5, wrong_structure: 3, only_seen: 3, low_contrast: 2 }, claims: PLAN.claims, claimsEach: 10, disproveTimes: 1, hasAmounts: false,
   },
 }
 

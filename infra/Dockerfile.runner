@@ -32,7 +32,7 @@ COPY package.json bun.lock bunfig.toml ./
 COPY patches/ patches/
 COPY apps/agent-console/package.json apps/agent-console/
 COPY apps/agent-runtime/package.json apps/agent-runtime/
-COPY apps/cli/package.json apps/cli/
+COPY apps/test-client/package.json apps/test-client/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
 COPY apps/own-machine/package.json apps/own-machine/
@@ -137,7 +137,7 @@ RUN set -eu; \
 RUN set -eu; \
     rm -rf node_modules apps/*/node_modules packages/*/node_modules .git; \
     mv apps/electron/dist/resources /tmp/resources; \
-    find apps/electron apps/cli apps/platform-api apps/web packages/app-ui packages/db \
+    find apps/electron apps/test-client apps/platform-api apps/web packages/app-ui packages/db \
       -mindepth 1 -maxdepth 1 ! -name package.json -exec rm -rf {} +; \
     rm -rf packages/agent-resources/resources packages/code-graph/vendor apps/cloud-runner/engine; \
     mkdir -p apps/electron/dist; \
@@ -500,8 +500,9 @@ RUN --mount=type=bind,source=infra/notices/debian-packages.sh,target=/tmp/debian
     sh /tmp/debian-packages.sh /usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt
 # RUN-03: Git's credential helper and the gh wrapper (first on PATH, before /usr/bin/gh), and the system Git
 # rules, which name no host (the runner writes the host's part into $HOME/.gitconfig at start).
+# MCH-13: nexgile, with which commands ask for their sign-in to the organisation's cloud accounts.
 # PRQ-7: git-sign-nexgile, which Git calls in place of ssh-keygen where the organisation signs its commits, and what it calls.
-COPY --chmod=0755 infra/runner/bin/git-credential-nexgile infra/runner/bin/git-sign-nexgile infra/runner/bin/nexgile-sign-commit infra/runner/bin/gh /opt/nexgile/bin/
+COPY --chmod=0755 infra/runner/bin/git-credential-nexgile infra/runner/bin/git-sign-nexgile infra/runner/bin/nexgile-sign-commit infra/runner/bin/nexgile infra/runner/bin/gh /opt/nexgile/bin/
 COPY --chmod=0644 infra/runner/gitconfig /etc/gitconfig
 # What building a project needs besides the compiler above: npm, npx, yarn and pnpm, which Bun fetches at their first use
 # (infra/runner/bin/npm says why the image has none), Python under its usual names, and the PATH of a command's bash.
@@ -570,7 +571,7 @@ RUN set -eu; \
     cd /; \
     test ! -e /app/.git; \
     test ! -e /etc/nexgile/managed-settings.json; \
-    test "$(stat -c '%U %a' /opt/nexgile/bin/git-credential-nexgile /opt/nexgile/bin/git-sign-nexgile /opt/nexgile/bin/nexgile-sign-commit /opt/nexgile/bin/gh /etc/gitconfig /opt/nexgile/git-sandbox/bin/git | tr '\n' ' ')" = "root 755 root 755 root 755 root 755 root 644 root 755 "; \
+    test "$(stat -c '%U %a' /opt/nexgile/bin/git-credential-nexgile /opt/nexgile/bin/git-sign-nexgile /opt/nexgile/bin/nexgile-sign-commit /opt/nexgile/bin/nexgile /opt/nexgile/bin/gh /etc/gitconfig /opt/nexgile/git-sandbox/bin/git | tr '\n' ' ')" = "root 755 root 755 root 755 root 755 root 755 root 644 root 755 "; \
     ! grep -qi 'github\.com' /etc/gitconfig
 
 # BUN_RUNTIME_TRANSPILER_CACHE_PATH (RUN-03): Bun keeps the transpiled copy of every source file over 50 KB in

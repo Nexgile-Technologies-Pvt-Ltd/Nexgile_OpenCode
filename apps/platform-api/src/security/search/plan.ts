@@ -152,18 +152,20 @@ export const costOf = {
   disprove: (price: ModelPrice, inAll: number): number => usd(price, TOKENS.disprove) + around(price, AROUND.disprove, inAll),
 }
 
+/** Claims that a part of usual code brings, whatever stands in it: few weaknesses, but always rules that no test asks for (`claimsEach` of a profile). A part of a few lines brings fewer. */
+const CLAIMS_EACH = 0.5
 /** Claims that a part will bring: few in usual code, many where marked places stand close together, which is code that does little else. */
-const probableClaims = ({ bytes, places }: { bytes: number; places: number }): number => 0.5 + 0.17 * places * Math.min(1, places / (bytes / 1_000) / 3)
+const probableClaims = ({ bytes, places }: { bytes: number; places: number }, each: number): number => each * Math.min(1, bytes / 3_000) + 0.17 * places * Math.min(1, places / (bytes / 1_000) / 3)
 
 /** How many questions the second look will need for what these parts bring. */
-export const looksAt = (parts: ReadonlyArray<{ bytes: number; places: number }>): number => parts.reduce((sum, part) => sum + probableClaims(part), 0) / (PLAN.claims * 0.8)
+export const looksAt = (parts: ReadonlyArray<{ bytes: number; places: number }>, each = CLAIMS_EACH): number => parts.reduce((sum, part) => sum + probableClaims(part, each), 0) / (PLAN.claims * 0.8)
 
 export const bytesOf = (files: ReadonlyArray<{ bytes: number }>): number => files.reduce((sum, file) => sum + file.bytes, 0)
 
 /** What a whole search costs. */
-export function costOfParts(price: ModelPrice, parts: ReadonlyArray<{ bytes: number; places: number }>, inAll: number = bytesOf(parts)): number {
+export function costOfParts(price: ModelPrice, parts: ReadonlyArray<{ bytes: number; places: number }>, inAll: number = bytesOf(parts), each = CLAIMS_EACH): number {
   if (parts.length === 0) return 0
-  return (parts.length > ORDER_FROM ? costOf.targets(price, inAll) : 0) + parts.reduce((sum, part) => sum + costOf.follow(price, part, inAll), 0) + Math.max(1, looksAt(parts)) * costOf.disprove(price, inAll)
+  return (parts.length > ORDER_FROM ? costOf.targets(price, inAll) : 0) + parts.reduce((sum, part) => sum + costOf.follow(price, part, inAll), 0) + Math.max(1, looksAt(parts, each)) * costOf.disprove(price, inAll)
 }
 
 /** One or two parts are read soon whatever comes first: nobody is asked which one matters most. */

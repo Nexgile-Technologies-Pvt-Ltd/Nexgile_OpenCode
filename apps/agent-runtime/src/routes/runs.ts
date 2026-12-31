@@ -211,6 +211,8 @@ export const runRoutes = [
       ...FINDER,
       /** Only the cases in the name of the caller, also for whoever sees every run: no answers in conversations, and no runs that others have started. */
       own: z.literal('cases').optional(),
+      /** `tried_again`: leaves out what nobody has to look at any more, because another run has repeated it, or because it is tried again by itself later. */
+      without: z.literal('tried_again').optional(),
       /** `next` of the page before. */
       before: Cursor.transform(({ at, id }) => ({ createdAt: at, id })).optional(),
       limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -223,13 +225,16 @@ export const runRoutes = [
       /** Of the area, when `with` asks for the facts: the days of the filter begin and end in it. */
       timeZone: z.string().optional(),
     }),
-    async handle({ runtime, area, caller, query: { before, limit, with: more, own, ...query } }) {
+    async handle({ runtime, area, caller, query: { before, limit, with: more, own, without, ...query } }) {
       if ((asksMore(query) || more) && !hasFeature(runtime.settings, area, 'runs')) throw new HttpError('bad_request', 'In this area runs are found by "search", "state", "package", "workflow" and "endedWithinHours" alone. The part "runs" in its settings finds them by everything.', { reason: 'feature_off' })
       const packages = await packagesForTitles(runtime, area)
       const titleOf = titlesIn(packages)
       return runtime.store.inArea(area, async (tx) => {
         const { timeZone } = (await getArea(tx))!
-        const { text, ...filter } = { ...finderOf(query, { caller, area, timeZone, now: runtime.clock.now() }), ...(own && { onlyCases: true, forPerson: caller.kind === 'person' ? caller.id : '' }), before, limit: limit + 1 }
+        const now = runtime.clock.now()
+        const { text, ...filter } = {
+          ...finderOf(query, { caller, area, timeZone, now }), ...(own && { onlyCases: true, forPerson: caller.kind === 'person' ? caller.id : '' }), ...(without && { withoutTriedAgainAt: now }), before, limit: limit + 1,
+        }
         // what could always be asked is found in the runs themselves, also when some of them are not counted yet
         const ids = asksMore(query) ? await findRuns(tx, { ...filter, text }) : text === undefined ? null : await searchRuns(tx, { ...filter, text })
         const { page: runs, last } = pageOf(await listRuns(tx, ids === null ? filter : { ids, limit: limit + 1 }), limit)

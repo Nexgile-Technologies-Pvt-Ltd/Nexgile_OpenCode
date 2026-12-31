@@ -12,9 +12,10 @@ let world: ChecksWorld
 let otto: TestCaller
 let gina: TestCaller
 beforeAll(async () => {
-  world = await ChecksWorld.open(['todoist', 'slack', 'telegram', 'discord'], { more: (line) => ({
+  world = await ChecksWorld.open(['todoist', 'slack', 'telegram', 'discord', 'google-workspace-program'], { more: (line, direct) => ({
     live: line('todoist', { made_up: undefined }, {}), narrow: line('todoist', { actions: ['find-tasks', 'make-task'] }),
     group: line('telegram', { only: onlyIn('telegram') }), server: line('discord', { only: onlyIn('discord') }),
+    sheets: line('google-workspace-program', { ...direct, actions: ['make-folder', 'list-tabs', 'change-cells', 'read-rows', 'add-rows'] }),
   }) })
   otto = await addPerson(world.program, 'Otto', { finance: ['operator', 'builder', 'auditor'] })
   gina = await addPerson(world.program, 'Gina', { sales: ['administrator'] })
@@ -60,7 +61,7 @@ test('when it came to its end, its day stands on the page and in the list, until
   const { triedAt } = await world.look('todoist')
   expect(Date.parse(triedAt)).toBeGreaterThan(Date.now() - 60_000)
   const listed = async () => Object.fromEntries((await call(world.program, otto, 'GET', '/api/v1/areas/finance/connections')).body.connections.map((one: any) => [one.name, one.checkedAt]))
-  expect(await listed()).toEqual({ todoist: triedAt, slack: null, telegram: null, discord: null, live: null, narrow: null, group: null, server: null })
+  expect(await listed()).toEqual({ todoist: triedAt, slack: null, telegram: null, discord: null, live: null, narrow: null, group: null, server: null, 'google-workspace-program': null, sheets: null })
   await world.t.owner`update connection_checks set tried_what = 'of other settings', checked_what = 'of other settings' where connection = 'todoist' and area_id = 'finance'`
   expect(await listed()).toMatchObject({ todoist: null })
   expect(await world.look('todoist')).toMatchObject({ triedAt: null, last: { isOld: true } })
@@ -96,7 +97,8 @@ test('what may not begin is refused, with a word for the page, before anything g
   expect(await begins('live', {})).toEqual([409, 'connection_not_for_tests'])
   expect(await begins('todoist', { given: { somewhere: 'else' } })).toEqual([400, 'given_wrong'])
   expect(await begins('slack', { given: { channel: 'not a channel' } })).toEqual([400, 'given_wrong'])
-  expect(world.apps.log.slice(before)).toEqual([])
+  // who waits for what happens at Todoist asks now and then whose account it is
+  expect(world.apps.log.slice(before).filter(({ what }) => !what.endsWith('/api/v1/user'))).toEqual([])
   const wrong = await world.ask('POST', 'todoist', '', { id: crypto.randomUUID(), what: 'changes', account: 'Somebody else' })
   expect([...refusal(wrong), wrong.body.error.fields]).toEqual([400, 'not_its_name', [expect.objectContaining({ field: 'account' })]])
   expect(await begins('todoist', { account: null })).toEqual([400, 'not_its_name'])
@@ -147,4 +149,10 @@ test('where an administrator has named the chats, the channels and the servers, 
   }
   expect(world.marks('discord')).toEqual([])
   expect((world.apps.state('telegram') as any).invitations.map(({ is_revoked }: any) => is_revoked)).toEqual([true])
+})
+
+test('whoever ticks all that they want tried gets it tried: a spreadsheet that only the check makes stands on no list, and is none of its results', async () => {
+  const last = await world.whole('sheets', { given: { colleague: 'editor@acme.test' } })
+  expect(['make-folder', 'list-tabs', 'change-cells', 'read-rows', 'add-rows'].map((name) => [name, stateOf(last, name)?.state])).toEqual(['make-folder', 'list-tabs', 'change-cells', 'read-rows', 'add-rows'].map((name) => [name, 'works']))
+  expect([stateOf(last, 'make-sheet'), last.left]).toEqual([undefined, []])
 })

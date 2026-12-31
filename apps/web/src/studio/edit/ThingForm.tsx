@@ -30,8 +30,8 @@ import { TextsRow } from './TextsRow'
 import { titleOfThing, valueIn } from './things'
 import type { Editing } from './use-editing'
 
-/** Makes a new thing for a field: `use` puts its name in. `forWhat`: the step or the agent that takes a new template. */
-export type OnNew = (part: PartName, use: (id: string) => void, forWhat?: TemplateFor) => void
+/** Makes a new thing for a field: `use` puts its name in. `forWhat`: the step or the agent that takes a new template. `kind`: the only kind of a connection that fits there. */
+export type OnNew = (part: PartName, use: (id: string) => void, forWhat?: TemplateFor, kind?: string) => void
 
 export interface ThingFormProps extends Pick<FieldFormProps, 'first' | 'last' | 'opened' | 'isHidden' | 'asksWay'> {
   editing: Editing
@@ -222,8 +222,8 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     const said = part === 'agents' ? (lookAt(files, file)?.value as { title?: Json } | null | undefined)?.title : title
     return typeof said === 'string' && said !== '' ? said : title
   }
-  const onNewFor = (made: PartName, use: (id: string) => void, at: StepPath) =>
-    onNew(made, use, made === 'templates' ? { file, path: at.slice(0, -1), title: ownTitle(), set: (name, value) => commandFor([...at.slice(0, -1), name], value) } : undefined)
+  const onNewFor = (made: PartName, use: (id: string) => void, at: StepPath, kindOfNew?: string) =>
+    onNew(made, use, made === 'templates' ? { file, path: at.slice(0, -1), title: ownTitle(), set: (name, value) => commandFor([...at.slice(0, -1), name], value) } : undefined, kindOfNew)
   return (
     <FieldForm
       field={field} title={title} files={files} file={file} part={part} titles={titles} groupsOn={groupsOn} systems={systems} disabled={isLocked} first={first} last={[...last, 'id']} opened={kind === undefined ? opened : [...(opened ?? []), ...fieldOfKind(kind)]} onSet={onSet} onOpen={onOpen} onNew={onNewFor} asksWay={asksWay}

@@ -13,7 +13,7 @@
  * first entry that is left. Shift+F10 on the name of the page (`data-names-page`), which is where a keyboard stands after a
  * page has opened, opens the menu too.
  */
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactNode, type Ref, type RefObject } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
@@ -152,6 +152,25 @@ const watchPhone = (tell: () => void) => {
   return () => query.removeEventListener('change', tell)
 }
 export const useIsPhone = () => useSyncExternalStore(watchPhone, () => window.matchMedia(PHONE).matches, () => false)
+
+/**
+ * For a menu that is a sheet from below in a narrow window. It opens when the mouse is pressed and then lies over its button, so letting go
+ * would choose the entry that came under the mouse. Only a press that began in the sheet chooses there.
+ */
+export function useSheetPress() {
+  const isPhone = useIsPhone()
+  const isOwn = useRef(false)
+  return {
+    trigger: { onPointerDown: () => void (isOwn.current = false) },
+    content: {
+      onPointerDownCapture: () => void (isOwn.current = true),
+      onPointerUpCapture: (event: ReactPointerEvent) => {
+        if (isPhone && !isOwn.current) event.stopPropagation()
+        isOwn.current = false
+      },
+    },
+  }
+}
 
 const isThere = <T,>(value: T | false | '' | null | undefined): value is T => Boolean(value)
 
@@ -349,6 +368,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
   const groups = groupsOf(menu)
   const hasSearch = first.length + groups.reduce((sum, group) => sum + group.entries.length, 0) > PAGE_BAR_SEARCH_FROM
   const isPhone = useIsPhone()
+  const press = useSheetPress()
   // A menu holds nothing but its entries: with a field over them it is a box with a menu in it. So it is on a phone, where it lies over the
   // page as a sheet and nothing behind it can be reached
   const isBox = hasSearch || isPhone
@@ -364,7 +384,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
       if (next) openedFrom.current = null
       setOpen(next)
     }}>
-      <Menu.Trigger ref={button} aria-haspopup={isBox ? 'dialog' : 'menu'} className={className} aria-label={words} title={words} {...data}>
+      <Menu.Trigger ref={button} aria-haspopup={isBox ? 'dialog' : 'menu'} className={className} aria-label={words} title={words} {...data} {...press.trigger}>
         {goesOn ? <RingAround><Ellipsis className="size-4" /></RingAround> : <Ellipsis aria-hidden="true" />}
       </Menu.Trigger>
       <Menu.Portal>
@@ -376,6 +396,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
           loop
           className="page-bar-menu"
           data-page-bar-entries=""
+          {...press.content}
           // While the page loads its name takes the focus as it arrives (`usePageHeadingFocus`). The person is in this menu by then.
           onFocusOutside={event => {
             const to = event.detail.originalEvent.target

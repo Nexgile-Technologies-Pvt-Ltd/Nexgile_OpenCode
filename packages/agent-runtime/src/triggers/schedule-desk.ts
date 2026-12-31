@@ -137,6 +137,11 @@ export class ScheduleDesk {
     return (await this.list(areaId)).find((one) => one.id === id) ?? null
   }
 
+  /** What became of these runs with all of their tries. Those that are not tried again are not in it. */
+  async triesOf(areaId: string, runIds: readonly string[]): Promise<SeriesNow[]> {
+    return [...((await this.options.series?.those(areaId, runIds))?.values() ?? [])]
+  }
+
   /** The newest first. Null: there is no such schedule. */
   async history(areaId: string, id: string, page: { after?: { plannedAt: Date; id: string }; limit?: number }): Promise<ScheduleStartWithTries[] | null> {
     const { store, series } = this.options

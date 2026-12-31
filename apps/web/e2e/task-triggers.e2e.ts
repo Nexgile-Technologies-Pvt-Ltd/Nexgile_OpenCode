@@ -134,6 +134,8 @@ test('the normal way: a task without times gets an alarm of Grafana, is tried, s
 
   // changed: the milder ones too
   const menu = async (words: string) => {
+    // the one before it is gone: a press while it closes would close the next one with it
+    await expect(page.getByRole('menu')).toHaveCount(0)
     await start(page, 'alarm').locator('[data-start-menu]').click()
     await page.getByRole('menuitem', { name: en(words), exact: true }).click()
   }

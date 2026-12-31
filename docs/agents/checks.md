@@ -426,6 +426,22 @@ A read that is used, or the object that it gives, is not approved. The Runtime r
 - **The check says:** The read "search-invoices" is a draft that nobody has approved. It is used in agents/reader.yaml.
 - **Repair:** Let its owner (role:finance-head) approve it in Studio, or name an approved read in agents/reader.yaml instead ("find-invoices", "get-invoice" or "get-letter"). Never write "state: approved" by hand: that is the decision of a person.
 
+### NO_TOOL_CALLS
+
+**A warning.** An agent has tools or skills, and may call no tool. With `max_tool_calls: 0` every call is refused. So the agent never opens its skills and never looks anything up, and answers without them. A skill that it always reads needs a call too when it has files or programs.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ max_model_calls: 8
+-max_tool_calls: 0
++max_tool_calls: 5
+ timeout: 5m
+```
+
+- **The check says:** The agent "letter-reader" may call no tool in a step, and it needs a call for "refund-letters" and "read:get-invoice". So it works without them.
+- **Repair:** Write "max_tool_calls: 5" in line 35 of agents/letter-reader.yaml, or as many calls as its work needs.
+
 <!-- end -->
 
 ## The order of the steps
@@ -2338,7 +2354,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `unknown_reference` | A reference names a step that is not always finished before, or something that there is not. | `status: ${steps.bill.output.status}` | There is no step "bill" in this workflow. At "steps[2].with.status" in workflows/refund.yaml: correct the name inside "${…}", or let the step that it names be finished before. |
 | `unknown_field` | A reference names a field that the schema does not have. | `status: ${steps.invoice.output.state}` | ${steps.invoice.output} has no field "state". It has invoiceId, customerId, amount, status. At "steps[2].with.status" in workflows/refund.yaml: correct the name of the field, or add the field to the schema that it comes from. |
 | `bad_reference` | What stands in `${…}` is no reference. | `decimal(${amount}) > 500` | "amount" is not known. References are ${steps.&lt;id>.output.&lt;field>}, ${input.&lt;field>}, ${output.&lt;field>}, ${item}, ${index}, ${kept.&lt;name>}, ${run.id}, ${run.caseId}, ${run.startedAt} and ${run.person.email}. At "approval.when" in ontology/actions/book-refund.yaml: write the reference as "${input.&lt;field>}" or "${steps.&lt;id>.output.&lt;field>}". |
-| `other_notation` | A reference is written as in another tool, such as `{{input.letter}}`, and stays in the text. A warning. | `letter: "{{input.letter}}"` | Nothing is filled in here, and "{{input.letter}}" stays in the text. Write "${input.letter}". At "steps[0].with.letter" in workflows/refund.yaml: write "${input.letter}". |
+| `other_notation` | A reference is written as in another tool, such as `{{input.letter}}`, or a whole calculation such as `sum(…)` stands where only values are filled in, and it stays in the text. A warning. | `letter: "{{input.letter}}"` | Nothing is filled in here, and "{{input.letter}}" stays in the text. Write "${input.letter}". At "steps[0].with.letter" in workflows/refund.yaml: write "${input.letter}". |
 | `may_be_missing` | A value may be missing, and the run would stop. A warning. | `on_failure: continue` | ${steps.invoice.output.status} may be missing, and "status" is needed here: then this stops the run. Come here only when it is there: "when: not is_missing(${steps.invoice.output})". At "steps[2].with.status" in workflows/refund.yaml: add "when: not is_missing(${steps.invoice.output})" to this step or to the branch around it, or make sure that the step "invoice" always has a result. |
 | `may_be_too_long` | A text or a list can be longer than the one who gets it takes, and a long one stops the run. A warning. | `letter: { type: string, maxLength: 5000 }` | This text can have 20000 characters, and only 5000 are taken here. A longer one stops the run. Write "maxLength: 5000" in the schema where it comes from, or a larger number in the schema that takes it. At "steps[0].with.letter" in workflows/refund.yaml: write "maxLength: 5000" in the schema where it comes from, or a larger number in the schema that takes it. |
 | `odd_blank` | A text in a comparison has a blank that is not the one of the keyboard, as Word puts it there. It fits only a text that has it too. A warning. | `decimal(${input.amount}) > 500 or ${input.invoiceId} == 'INV 7'` | The text "INV 7" has another blank than the one of the keyboard (U+00A0), and fits only a text that has it too. Write it again with the keyboard. At "approval.when" in ontology/actions/book-refund.yaml: write it again with the keyboard. |

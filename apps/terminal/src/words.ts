@@ -5,7 +5,7 @@
 import i18n from 'i18next'
 import { textsOf } from './words.macro' with { type: 'macro' }
 
-const TEXTS = textsOf(['turnCard.', 'chat.permission', 'chat.alwaysAsk', 'chat.computerUse', 'chat.hidden.ask.', 'supervised.', 'mode.', 'thinking.', 'slash.', 'editorCommands.', 'plan.approved', 'chat.authCard.title', 'specs.tasks.', 'specs.prompt.', 'specs.designLevel.', 'specs.createFailed', 'settings.memory.types.'])
+const TEXTS = textsOf(['turnCard.', 'chat.permission', 'chat.alwaysAsk', 'chat.computerUse', 'chat.hidden.ask.', 'supervised.', 'mode.', 'thinking.', 'slash.', 'editorCommands.', 'plan.approved', 'chat.authCard.title', 'specs.tasks.', 'specs.prompt.', 'specs.designLevel.', 'specs.createFailed', 'settings.memory.types.', 'settings.bringSetup.'])
 
 let isReady = false
 

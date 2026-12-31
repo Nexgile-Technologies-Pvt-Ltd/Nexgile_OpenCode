@@ -69,6 +69,21 @@ export async function chatConnection(tx: OrgTx, requested: string | undefined, b
   return selectChatModel(rows, await modelsAllowedFor(tx, policy.allowedModels, by), requested)
 }
 
+/** How much more of a short question is read than written: what one costs with each model is compared with this. */
+const READ_FOR_WRITTEN = 8
+/** The models that the chat offers, the one that asks least for a short question first; those without a known price come last, the usual one before the others. */
+export async function smallestFirst(tx: OrgTx, by: AskedFor): Promise<string[]> {
+  const found = await chatConnection(tx, undefined, by)
+  if (!found) return []
+  const known = chatModelsOf({ presetId: found.row.preset_id, providerType: found.row.provider_type, baseUrl: found.row.base_url })
+  const costs = new Map(found.models.map(name => {
+    const one = pricedModel(known, name, found.row.model_details?.[name])
+    return [name, one?.priced ? one.asked.cost.input * READ_FOR_WRITTEN + one.asked.cost.output : Infinity]
+  }))
+  const costOf = (name: string) => costs.get(name)!
+  return [found.model, ...found.models.filter(name => name !== found.model)].sort((a, b) => (costOf(a) === costOf(b) ? 0 : costOf(a) - costOf(b)))
+}
+
 /** Whether a private workspace of this person gets a connection of the organisation, so that an agent there can answer. */
 async function answersInWorkspace(tx: OrgTx, userId: string): Promise<boolean> {
   const personal = await personalWorkspaceId(tx, userId)

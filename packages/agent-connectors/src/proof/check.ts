@@ -169,7 +169,7 @@ export class Check {
     this.slug = `nexgile-check-${number}`
     this.app = withTidies(app, round)
     this.doors = options.doors({
-      app: this.app, files: this.files, took: (ms) => { this.slowest.ms = Math.max(this.slowest.ms, ms) },
+      app: this.app, own: Object.keys(round.tidies ?? {}), files: this.files, took: (ms) => { this.slowest.ms = Math.max(this.slowest.ms, ms) },
       hears: (heard) => {
         this.heard.push(heard)
         options.hears?.(heard)
@@ -321,7 +321,14 @@ export class Check {
     const began = this.now()
     made.asked = began.toISOString()
     await this.keep()
-    const asks = this.asksFor((action, input, how) => this.step('action', action, [input, how?.has], () => this.reads(action, input, how)))
+    // what is missing says yes to every question. So nothing is found where somebody may not look: else a thing of another person would count as ours
+    let unread: string | null = null
+    const asks = this.asksFor(async (action, input, how) => {
+      const output = await this.step('action', action, [input, how?.has], () => this.reads(action, input, how))
+      if (!lacks(output)) return output
+      unread = action
+      throw new Unseen()
+    })
     let found: any
     try {
       while (this.now().getTime() < began.getTime() + PERSON_MS) {
@@ -329,10 +336,12 @@ export class Check {
         if (found !== undefined) break
         await this.waits(5_000)
       }
+    } catch (error) {
+      if (!(error instanceof Unseen)) throw error
     } finally {
       this.options.tell?.({ kind: 'looked_for', name, isThere: found !== undefined })
     }
-    if (found === undefined) return unseen
+    if (found === undefined) return unread === null ? unseen : missing({ why: 'before', about: unread })
     this.sawBrought(made, found)
     await this.keep()
     return found
@@ -408,7 +417,10 @@ export class Check {
     return missing({ why, about: null })
   }
 
+  private isOwn = (action: string): boolean => Object.hasOwn(this.options.round.tidies ?? {}, action)
   private note(one: Checked): void {
+    // what only the check does stands in no catalogue, and nobody asks whether it works
+    if (one.state === 'works' && one.kind === 'action' && this.isOwn(one.name)) return
     const key = keyOf(one.kind, one.name)
     const before = this.results.get(key)
     // that it was not tried in one way says nothing when it was in another
@@ -910,7 +922,7 @@ export class Check {
       const judged = await this.changes(action, input).catch((error: unknown) => { if (error instanceof TypeError) return null; throw error })
       // some say in their own words that it is not there: whoever deletes it a second time hears so
       const isGone = judged?.end === 'done' || judged?.end === 'not_found' || [404, 410].includes(this.heard.at(-1)?.status ?? 0) || (wasLast && judged?.end === 'bad_input')
-      if (judged?.end === 'done' && !Object.hasOwn(this.options.round.tidies ?? {}, action)) this.note({ kind: 'action', name: action, state: 'works', why: null, about: null, differences: this.compared().filter((one) => !isKnown(this.app.id, action, one)), ms: this.slowest.ms, times: 1 })
+      if (judged?.end === 'done') this.note({ kind: 'action', name: action, state: 'works', why: null, about: null, differences: this.compared().filter((one) => !isKnown(this.app.id, action, one)), ms: this.slowest.ms, times: 1 })
       this.options.ended?.(action, judged?.end ?? 'odd')
       if (!isGone) return 'left'
     }

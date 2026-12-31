@@ -85,7 +85,7 @@ describe('PLATFORM_SERVICES', () => {
       'all-work': { channels: ['allWork:answer'], pushes: [] },
       'shared-chats': { channels: ['sharedChats:follow', 'sharedChats:look', 'sharedChats:say', 'sharedChats:answer'], pushes: [] },
       'chat-moves': { channels: ['chatMoves:prepare', 'chatMoves:take', 'chatMoves:drop', 'chatMoves:look', 'chatMoves:give', 'chatMoves:gone'], pushes: [] },
-      'task-starts': { channels: ['workspaces:get', 'automations:startTasks'], pushes: [] },
+      'task-starts': { channels: ['workspaces:get', 'automations:startTasks', 'automations:checkStarts'], pushes: [] },
       push: { channels: ['workspaces:get', 'threads:getWait', 'threads:answerWait'], pushes: [] },
       'web-editor': { channels: ['webEditor:open', 'webEditor:state', 'webEditor:close'], pushes: [] },
     })

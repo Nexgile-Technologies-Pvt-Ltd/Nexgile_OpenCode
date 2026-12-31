@@ -46,13 +46,19 @@ export async function sendInParts(client: Pick<PlatformClient, 'call'>, params: 
     const others = new AbortController()
     const until = AbortSignal.any([signal, others.signal])
     const one = async (part: number) => {
-      const bytes = await bytesOf(file.slice(from(part), from(part + 1)))
-      const sha256 = hex(await crypto.subtle.digest('SHA-256', bytes))
+      // Read once for its sum. The browser reads it again while it is sent: bytes of the page's own would be copied then, and the page stands still meanwhile
+      const slice = file.slice(from(part), from(part + 1))
+      const sha256 = hex(await crypto.subtle.digest('SHA-256', await bytesOf(slice)))
       let times = 0
-      await ask((soon) => {
+      await ask(async (soon) => {
         until.throwIfAborted()
-        if (times++ > 0) onAgain?.(part)
-        return client.call('objects.part', { params: { ...params, part }, query: { sha256 } }, { rawBody: { contentType: OBJECT_PART_TYPE, bytes }, signal: soon ? AbortSignal.any([until, soon]) : until })
+        if (times++ > 0) {
+          // A file that went away meanwhile looks like a line that is gone
+          await bytesOf(slice.slice(0, 1))
+          until.throwIfAborted()
+          onAgain?.(part)
+        }
+        return client.call('objects.part', { params: { ...params, part }, query: { sha256 } }, { rawBody: { contentType: OBJECT_PART_TYPE, file: slice }, signal: soon ? AbortSignal.any([until, soon]) : until })
       })
       state.sent += from(part + 1) - from(part)
       state.here++

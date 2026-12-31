@@ -6,15 +6,17 @@
  * The page works without JavaScript: it is built with the files of one version as a plain list, linked as
  * `/releases/<version>/<name>`. The script then shows the newest list instead (download-page.ts).
  */
-import { requiredBuildsFor } from '../release/matrix.ts'
+import { archiveName, manifestKey, SYSTEMS, type System } from '../../apps/terminal/scripts/systems.ts'
+import { terminalInstallCommand } from '../../packages/shared/src/nexgile-services.ts'
+import { requiredBuildsFor, requiredTerminalBuildsFor } from '../release/matrix.ts'
 import { RELEASE_KEY_FILE_NAME } from '../release/release-key.ts'
 import {
   SEMVER,
   formatSize,
   installerEntries,
-  osName,
+  groupName,
   releaseFileHref,
-  type DownloadOs,
+  type DownloadGroup,
   type InstallerEntry,
   type ManifestLike,
 } from './download-picker.ts'
@@ -26,11 +28,15 @@ export function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
+const TERMINAL_FILES = new Map(Object.keys(SYSTEMS).map(system => [manifestKey(system as System), archiveName(system as System)]))
+
 /**
  * The installer a manifest key stands for, as electron-builder names it (`artifactName` in
  * apps/electron/electron-builder.yml and scripts/build/linux.ts): `Nexgile-Code-<arch>.<ext>`.
  */
 export function installerFileName(key: string): string {
+  const terminal = TERMINAL_FILES.get(key)
+  if (terminal) return terminal
   const match = /^(darwin|win32|linux)-(x64|arm64)(?:-(deb|rpm|pacman))?$/.exec(key)
   if (!match) throw new Error(`Unknown manifest key: ${key}`)
   const [, platform, arch, format] = match
@@ -41,7 +47,7 @@ export function installerFileName(key: string): string {
 /** The manifest a release of `version` has, without sizes: every key a release must hold (scripts/release/matrix.ts). */
 export function expectedManifest(version: string): ManifestLike {
   const binaries: Record<string, { filename: string }> = {}
-  for (const key of requiredBuildsFor('all')) binaries[key] = { filename: installerFileName(key) }
+  for (const key of [...requiredBuildsFor('all'), ...requiredTerminalBuildsFor('all')]) binaries[key] = { filename: installerFileName(key) }
   return { version, binaries }
 }
 
@@ -68,10 +74,10 @@ export function fileItemHtml(entry: InstallerEntry, folder: string): string {
 }
 
 export function fileListHtml(entries: InstallerEntry[], folder: string): string {
-  const groups = new Map<DownloadOs | undefined, InstallerEntry[]>()
-  for (const entry of entries) groups.set(entry.os, [...(groups.get(entry.os) ?? []), entry])
-  return [...groups].map(([os, group]) =>
-    `<h3>${osName(os)}</h3>\n<ul class="files">\n${group.map(entry => fileItemHtml(entry, folder)).join('\n')}\n</ul>`,
+  const groups = new Map<DownloadGroup | undefined, InstallerEntry[]>()
+  for (const entry of entries) groups.set(entry.group, [...(groups.get(entry.group) ?? []), entry])
+  return [...groups].map(([name, group]) =>
+    `<h3>${groupName(name)}</h3>\n<ul class="files">\n${group.map(entry => fileItemHtml(entry, folder)).join('\n')}\n</ul>`,
   ).join('\n')
 }
 
@@ -124,6 +130,14 @@ sha256sum --check --ignore-missing SHA256SUMS</code></pre>
 <pre><code>curl -fsSL https://code.nexgile.com/install-app.sh | bash</code></pre>
 <p>macOS and Linux (the AppImage).</p>
 <pre><code>irm https://code.nexgile.com/install-app.ps1 | iex</code></pre>
+<p>Windows, in PowerShell.</p>
+</section>
+<section id="terminal-program" aria-labelledby="terminal"${entries.some(entry => entry.group === 'terminal') ? '' : ' hidden'}>
+<h2 id="terminal">The program for the terminal</h2>
+<p><code>nexgile</code> is the agent of the app without its window: a chat in the terminal, also over SSH, and <code>nexgile -p "task"</code> for scripts. On a computer with the app it works with the same chats, keys and settings. The script checks what it fetches, needs no administrator, and <code>nexgile update</code> does the updates.</p>
+<pre><code>${escapeHtml(terminalInstallCommand('linux'))}</code></pre>
+<p>macOS and Linux.</p>
+<pre><code>${escapeHtml(terminalInstallCommand('windows'))}</code></pre>
 <p>Windows, in PowerShell.</p>
 </section>
 <section aria-labelledby="help">

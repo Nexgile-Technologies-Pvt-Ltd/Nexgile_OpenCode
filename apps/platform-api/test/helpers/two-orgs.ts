@@ -57,7 +57,7 @@ import { TestWorkspaces } from './test-workspace-grants.ts'
 export const BASE = 'http://localhost:8080'
 const CLIENT_SECRET = 'orgs-integration-secret'
 /** Off by default until they are finished: a test world has them, because the tests are of what stands behind them. */
-const OPEN = FLAGS.map((flag) => (flag.key.startsWith('studio.') || flag.key === 'cloud.findings' || flag.key === 'cloud.weakness_search' || flag.key === 'cloud.public_code_check' ? { ...flag, defaultOn: true } : flag))
+const OPEN = FLAGS.map((flag) => (flag.key.startsWith('studio.') || flag.key === 'cloud.findings' || flag.key === 'cloud.weakness_search' || flag.key === 'cloud.public_code_check' || flag.key === 'cloud.repository_rights' ? { ...flag, defaultOn: true } : flag))
 
 export interface Answer {
   status: number
@@ -195,7 +195,7 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig>; /**
         db: t.db,
         now: () => clock.now,
         rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => clock.now }),
-        // Every switch as it is without a rule, but Studio open with its new parts and the security findings: their flags are off by default (STU-1, plan #1959, SCN-1)
+        // Every switch as it is without a rule, but Studio open with its new parts and the security findings: their flags are off by default (STU-1, plan #1959, SCN-1); and the rights at the Git hosts (CTL-5), which nobody has until an organisation chooses them
         flags: new FlagService({ env: 'test', source: dbFlagSource(t.db), logger: auditLog.logger, now: () => clock.now, definitions: OPEN.map((flag) => (options.closed?.includes(flag.key) ? { ...flag, defaultOn: false } : flag)) }),
         // CNX-12: no test asks a host of the internet
         serviceFiles: serviceFilesNetwork(),

@@ -9,7 +9,7 @@ import type { CodebaseIndex } from '@nexgile/shared/codebase-index'
 import { CODE_USES_LIMITS } from '@nexgile/shared/protocol'
 import { ownerOf } from '../src/code-index/hosted/search/copies.ts'
 import type { Asker, HostedCodeSearch } from '../src/code-index/hosted/search/index.ts'
-import { clearPersonAccessCache } from '../src/modules/git/person-access.ts'
+import { clearPersonAccessCache } from '../src/modules/repository-rights/person-access.ts'
 import { hasNode } from '../../../packages/code-graph/src/__tests__/helpers.ts'
 import { graphOf, hostedCodeWorld, inWorkspace, type HostedCodeWorld } from './helpers/hosted-code-world.ts'
 
@@ -312,15 +312,18 @@ describe('whoever asks', () => {
   test('the right was taken a minute ago: no name, path or line of it, though the others are found', async () => {
     const [stays, lost] = [await indexed('acct/stays', SHOP), await indexed('acct/lost', MAIL)]
     await linked()
-    const { git, may, asked } = github({ 'acct/stays': true, 'acct/lost': true })
+    await h.repository(A(), { name: 'acct/lost-unbuilt' })
+    const { git, may, asked } = github({ 'acct/stays': true, 'acct/lost': true, 'acct/lost-unbuilt': true })
     const copy = h.copy({ git })
     const query = 'sendMail invoice customer'
+    expect((await copy.words(who(), { query })).notSearched.map((r) => [r.fullName, r.why])).toEqual([['acct/lost-unbuilt', 'building']])
     expect(new Set((await copy.words(who(), { query })).hits.map((hit) => hit.repositoryId))).toEqual(new Set([stays.id, lost.id]))
     asked.length = 0
     // Within the minute nobody is asked again
     await copy.words(who(), { query })
     expect(asked).toEqual([])
     may['acct/lost'] = false
+    may['acct/lost-unbuilt'] = false
     h.w.clock.now += 61_000
     const got = await copy.words(who(), { query, maxHits: 1 })
     expect(got.hits.map((hit) => hit.repositoryId)).toEqual([stays.id])
@@ -340,6 +343,33 @@ describe('whoever asks', () => {
     expect(await copy.words({ orgId: A(), userId: h.ctx.members.A.editor.userId }, { query: 'sendMail' })).toMatchObject({ hits: [], notSearched: [], problem: 'not_linked' })
     // Whoever has asked already is not asked twice
     expect((await copy.words({ orgId: A(), userId: null, mayOpen: true }, { query: 'sendMail' })).hits.length).toBeGreaterThan(0)
+  })
+
+  test('an index of a runner that did not know this kind of password yet: masked before anybody sees it', async () => {
+    const { id } = await indexed('acct/mail', MAIL)
+    const key = 'sk-made-up-0002-abcdefghijklmnop'
+    const copy = search()
+    const ask = copy.copies.ask.bind(copy.copies)
+    copy.copies.ask = (async (question: Parameters<typeof ask>[0]) => {
+      const answers = await ask(question)
+      for (const answer of answers.values()) {
+        if (!('found' in answer) || !answer.found) continue
+        const found = answer.found as { hits?: Array<{ text?: string }>; text?: string }
+        for (const hit of found.hits ?? []) if (hit.text) hit.text += `\nconst key = '${key}'`
+        if (typeof found.text === 'string') found.text += `\nconst key = '${key}'`
+      }
+      return answers
+    }) as typeof ask
+    try {
+      const { hits } = await copy.words(who(), { query: 'sendMail' })
+      const got = await copy.file(who(), { repositoryId: id, path: 'src/mail.ts' })
+      for (const text of [hits[0]!.text, (got as { file: { text: string } }).file.text]) {
+        expect(text).toContain('const key = ')
+        expect(text).not.toContain(key)
+      }
+    } finally {
+      copy.copies.ask = ask
+    }
   })
 
   test('neither the question nor what was found is in a log', async () => {

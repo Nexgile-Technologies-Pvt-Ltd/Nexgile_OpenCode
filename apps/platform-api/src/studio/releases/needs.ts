@@ -117,7 +117,7 @@ function numberNeed({ package: named, numbers, digest, again, canSignAgain }: Re
   const now = counted[0]
   const elsewhere = now && !now.isOurs ? { version: now.version, project: now.project, ...(now.isShut && { shut: true as const }) } : null
   const need = (problem: 'none' | 'taken' | 'draft' | 'missing', message = '', lowerThan: string | null = null): Extract<StudioReleaseNeed, { code: 'number' }> => ({ code: 'number', ok: problem === 'none', message, problem, lowerThan, elsewhere })
-  if (!named) return need('missing', 'The package does not say its name and its version. Write both into "agent-package.yaml", for example version: "1.0.0".')
+  if (!named) return need('missing', 'The name and the version of the package cannot be read yet. Both stand in "agent-package.yaml", for example version: "1.0.0", and it may have no errors.')
   const { name, version } = named
   if (again !== null) return need('none')
   if (!forTests && !NUMBER.test(version)) return need('draft', `"${version}" is the number of a draft. Write three numbers without a word behind them into "agent-package.yaml", for example "${version.replace(/[-+].*$/, '')}".`)

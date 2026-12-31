@@ -132,7 +132,8 @@ describe('a new value', () => {
     expect(await take(id, { by: PIPELINE })).toEqual({ kind: 'renewed', oldUntil: new Date(clock.now().getTime() + 2 * HOUR) })
     // whoever checks a signature takes both, and another program has them at once too
     for (const from of [secrets, make().secrets]) expect(await both(from)).toEqual(['second', 'first'])
-    expect(await one()).toMatchObject({ value: { by: 'key:deploy-1' }, next: null, oldUntil: new Date(clock.now().getTime() + 2 * HOUR) })
+    // whoever says that it holds from now on has not given it: the value stays the one of whoever has typed it
+    expect(await one()).toMatchObject({ value: { by: 'adam' }, next: null, oldUntil: new Date(clock.now().getTime() + 2 * HOUR) })
     await clock.advance(2 * HOUR)
     expect(await both()).toEqual(['second'])
     expect((await one())!.oldUntil).toBeNull()

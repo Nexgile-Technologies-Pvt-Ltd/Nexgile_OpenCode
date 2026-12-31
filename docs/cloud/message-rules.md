@@ -30,7 +30,7 @@ Where several rules find the same words, the strictest counts. A change holds in
 **Try it** first. The box beside the rules shows what a model would get of a text or of a file. Nothing of it is kept, and it does not count in the numbers.
 Names, addresses and user names stand in most code too, and they are found there: try such a rule with a few of your own files before you turn it on.
 
-A rule can hold only together with a **rule set**, where your organisation has some: then it holds for the people, groups and repositories of the set.
+A rule can hold only together with a **rule set**, where your organisation has some: then it holds for the people, groups and repositories of the set. The rules and **Try it** stand on the page **Settings, Rule sets** too, beside the sets. Whoever deletes a set is told which rules go with it.
 
 ## Where it holds
 

@@ -25,7 +25,7 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.auto_review (PRQ-1, off until the test walk of its epic) and cloud.auto_approve (PRQ-9, off until the owner turns it on) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.comment_commands (DOR-9, off until the owner turns it on) and cloud.task_starts (#2299, off until its test walk) and cloud.ticket_agents (DOR-7, off until a real Jira was tried) and cloud.web_editor (SHW-6, off until the release notes say it) and cloud.push (EVR-1, off until it was tried on real phones) and cloud.prompt_hints (EVR-6, off until the owner turns it on) and cloud.thread_machines (MCH-1, off until the owner turns it on) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.private_network (MCH-12, off until the owner opens it) and cloud.personal_sign_ins (CTL-7, turned on for one organisation at a time) and cloud.own_roles (CTL-3, off until #2293 is done) and cloud.person_budgets (CTL-1, off until #2293 is done) and cloud.settings_api (CLI-10, off until #2293 is done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and cloud.dictation_languages (EVR-3, off until the release notes say it) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and specs.outside_actions (NXT-1, off until the owner turns it on) and cloud.findings (SCN-1, off until the owner turns it on) and cloud.weakness_search (SCN-2, off until the owner turns it on) and cloud.incident_agent (AUT-6, off until the owner turns it on) and cloud.containers (MCH-5, off until the owner turns it on) and cloud.previews (SHW-1, off until its domain is there) and cloud.published_creations (SHW-3, off until the test walk of its epic) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic) and cloud.desktop_screen (MCH-7, off until the owner turns it on) and cloud.side_services (MCH-6, off until the owner turns it on) and cloud.own_machines (MCH-9, off until its steps outside are done)', () => {
+  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.auto_review (PRQ-1, off until the test walk of its epic) and cloud.auto_approve (PRQ-9, off until the owner turns it on) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.comment_commands (DOR-9, off until the owner turns it on) and cloud.task_starts (#2299, off until its test walk) and cloud.ticket_agents (DOR-7, off until a real Jira was tried) and cloud.web_editor (SHW-6, off until the release notes say it) and cloud.push (EVR-1, off until it was tried on real phones) and cloud.prompt_hints (EVR-6, off until the owner turns it on) and cloud.thread_machines (MCH-1, off until the owner turns it on) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.private_network (MCH-12, off until the owner opens it) and cloud.personal_sign_ins (CTL-7, turned on for one organisation at a time) and cloud.adoption_numbers (CTL-11, off until the owner turns it on) and cloud.own_roles (CTL-3, off until #2293 is done) and cloud.person_budgets (CTL-1, off until #2293 is done) and cloud.settings_api (CLI-10, off until #2293 is done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and cloud.dictation_languages (EVR-3, off until the release notes say it) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and specs.outside_actions (NXT-1, off until the owner turns it on) and cloud.findings (SCN-1, off until the owner turns it on) and cloud.weakness_search (SCN-2, off until the owner turns it on) and cloud.incident_agent (AUT-6, off until the owner turns it on) and cloud.containers (MCH-5, off until the owner turns it on) and cloud.previews (SHW-1, off until its domain is there) and cloud.published_creations (SHW-3, off until the test walk of its epic) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic) and cloud.desktop_screen (MCH-7, off until the owner turns it on) and cloud.side_services (MCH-6, off until the owner turns it on) and cloud.own_machines (MCH-9, off until its steps outside are done) and cloud.identity_tokens (MCH-13, off until a real account was tried)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       // SCN-1: the list of security findings, off until the owner turns it on
@@ -57,6 +57,8 @@ describe('the registry', () => {
       ['cloud.person_commits', false, '2027-06-20'],
       // PRQ-7: it changes who stands as the committer, so it is turned on for one organisation at a time
       ['cloud.signed_commits', false, '2027-06-28'],
+      // CTL-5: it closes workspaces to people, so it is turned on for one organisation at a time
+      ['cloud.repository_rights', false, '2027-06-28'],
       ['cloud.private_network', false, '2027-06-27'],
       // CTL-4: it can keep a whole organisation out, so it is turned on for one after the other
       ['cloud.ip_list', false, '2027-06-28'],
@@ -74,12 +76,17 @@ describe('the registry', () => {
       ['cloud.dictation_languages', false, '2027-06-28'],
       // CTL-1: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.person_budgets', false, '2027-06-27'],
+      // CTL-11: off until the owner turns it on
+      ['cloud.adoption_numbers', false, '2027-06-28'],
       // CTL-3: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.own_roles', false, '2027-06-28'],
       // AUT-7: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.workstream_goal', false, '2027-06-28'],
+      ['cloud.memory_tidy', false, '2027-06-28'],
       // CTL-6: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.rule_sets', false, '2027-06-28'],
+      // MCH-13: off until the owner has tried it with real accounts of the clouds
+      ['cloud.identity_tokens', false, '2027-06-28'],
       // CTL-13: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.message_rules', false, '2027-06-28'],
       // CLI-10: off until the plan "Cowork without gaps" (#2293) is done
@@ -1004,6 +1011,13 @@ describe('the registry', () => {
       'audit.overview.file',
       'audit.seal',
       'audit.seal.prove',
+      // CTL-11: the numbers that show whether it helps
+      'benefit.count',
+      'benefit.get',
+      'benefit.lines',
+      'benefit.lines.csv',
+      'benefit.peopleShown',
+      'benefit.settings.set',
       // CTL-1: budgets in money (what a runner asks answers "not on" by itself)
       'budgets.answer',
       'budgets.ask',
@@ -1055,6 +1069,12 @@ describe('the registry', () => {
       'chatPrograms.unlink',
       'chatPrograms.update',
       'chatPrograms.updateRoom',
+      // MCH-13: the sign-in to a cloud account
+      'cloudSignIns.check',
+      'cloudSignIns.create',
+      'cloudSignIns.delete',
+      'cloudSignIns.list',
+      'cloudSignIns.update',
       // WIS-1: the code index of the platform
       'codeIndex.build',
       'codeIndex.get',
@@ -1300,7 +1320,10 @@ describe('the registry', () => {
       'skills.library.publishFromWorkspace',
       'skills.library.workspaceInstall',
       // AUT-1: the tasks of a workspace, what starts them from outside and what came in. Not starts.receive: it has no organisation before its address is read
-      'tasks.address.make', 'tasks.address.remove', 'tasks.address.update', 'tasks.list', 'tasks.messages.again', 'tasks.messages.list', 'tasks.messages.read', 'tasks.read',
+      'tasks.address.make', 'tasks.address.remove', 'tasks.address.update',
+      // AUT-4: the check before a run
+      'tasks.check.read', 'tasks.check.remove', 'tasks.check.save', 'tasks.check.try',
+      'tasks.list', 'tasks.messages.again', 'tasks.messages.decide', 'tasks.messages.list', 'tasks.messages.read', 'tasks.read',
       // MCH-1: a machine of its own for a thread; what stops, keeps and deletes one is not behind it
       'threadMachines.start',
       'ticketStarts.list',
@@ -1348,6 +1371,11 @@ describe('the registry', () => {
       'side-services:set': 'cloud.side_services',
       'sessions:create': 'cloud.tasks.start',
       'sessions:sendMessage': 'cloud.tasks.start',
+      'memory:answerTidy': 'cloud.memory_tidy',
+      'memory:getTidy': 'cloud.memory_tidy',
+      'memory:lookTidy': 'cloud.memory_tidy',
+      'memory:setTidy': 'cloud.memory_tidy',
+      'memory:undoTidy': 'cloud.memory_tidy',
       'threads:actOnGoal': 'cloud.workstream_goal',
       'threads:getGoal': 'cloud.workstream_goal',
       'threads:sendMessage': 'cloud.tasks.start',

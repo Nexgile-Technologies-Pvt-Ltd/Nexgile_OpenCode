@@ -37,7 +37,8 @@ const EVERY = { every: 10_000 }
 /** Longer than this a run that failed does not stand here: nobody can say that they have seen it. */
 const FAILED_HOURS = 24
 const MOST_FAILED = 20
-const FAILED = { state: 'failed,overdue', endedWithinHours: FAILED_HOURS, limit: 200 }
+/** One that was tried again went well then, or its last try stands here. */
+const FAILED = { state: 'failed,overdue', endedWithinHours: FAILED_HOURS, without: 'tried_again', limit: 200 } as const
 type Run = Answer<'runs.in_trouble'>['runs'][number]
 type FailedRun = Answer<'runs.list'>['runs'][number]
 

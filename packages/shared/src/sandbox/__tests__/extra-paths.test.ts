@@ -6,13 +6,14 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { spawn } from 'child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'fs'
 import net from 'net'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { detectSandboxBackend } from '../backends.ts'
 import { canHidePath, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SessionSandbox, sandboxExtrasFromEnv, type SessionSandboxOptions } from '../session-sandbox.ts'
 import { SESSION_GIT_ENV, sessionGitName } from '../session-git.ts'
+import { SESSION_IDENTITY_ENV, sessionIdentityFolder } from '../session-identity.ts'
 import { normalizeSandboxSettings, type SandboxSettings } from '../settings.ts'
 
 describe('sandboxExtrasFromEnv', () => {
@@ -189,6 +190,59 @@ linux('the runner\'s files in the sandbox (bubblewrap)', () => {
       await new Promise<void>(resolve => server.close(() => resolve()))
       rmSync(gitDir, { recursive: true })
     }
+  })
+
+  it('MCH-13: a session sees its own sign-in to the cloud accounts alone, a renewed token too, and cannot change it', async () => {
+    settings = normalizeSandboxSettings({ enabled: true, network: 'blocked' })
+    const cloudDir = join(runDir, 'cloud')
+    const [mine, others] = ['mine', 'others'].map(id => sessionIdentityFolder(cloudDir, id)) as [string, string]
+    for (const folder of [mine, others]) {
+      mkdirSync(join(folder, 'tokens'), { recursive: true })
+      writeFileSync(join(folder, 'tokens', 'amazon.jwt'), `token of ${folder === mine ? 'mine' : 'others'}`)
+      writeFileSync(join(folder, 'env.json'), JSON.stringify({ AWS_WEB_IDENTITY_TOKEN_FILE: join(folder, 'tokens', 'amazon.jwt') }))
+      writeFileSync(join(folder, 'identity.sock'), '')
+    }
+    const before = process.env[SESSION_IDENTITY_ENV]
+    process.env[SESSION_IDENTITY_ENV] = cloudDir
+    const sandboxOf = (sessionId: string, more: Partial<SessionSandboxOptions> = {}) => new SessionSandbox({ sessionId, homeDir: join(root, 'data', 'home'), configDir: join(root, 'data', 'config'), loadSettings: () => settings, extraBinds: () => [], extraHiddenPaths: hiddenPaths, ...more })
+    const token = join(mine, 'tokens', 'amazon.jwt')
+    try {
+      const running = sh(sandboxOf('mine'), [
+        `echo "clouds=[$(ls -A ${cloudDir} | tr '\n' ' ')] socket=[$NEXGILE_IDENTITY_SOCKET]"`,
+        'echo "first=$(cat "$AWS_WEB_IDENTITY_TOKEN_FILE")"',
+        `cat ${join(others, 'tokens', 'amazon.jwt')} 2>/dev/null || echo no-others`,
+        '(echo x > "$AWS_WEB_IDENTITY_TOKEN_FILE") 2>/dev/null && echo changed || echo unchanged',
+        'touch "$PWD/looked"; for i in $(seq 200); do [ "$(cat "$AWS_WEB_IDENTITY_TOKEN_FILE")" = renewed ] && break; sleep 0.05; done; echo "then=$(cat "$AWS_WEB_IDENTITY_TOKEN_FILE")"',
+      ].join('; '))
+      await Bun.sleep(700)
+      writeFileSync(`${token}.next`, 'renewed')
+      renameSync(`${token}.next`, token)
+      const { out } = await running
+      expect(out).toContain(`clouds=[${mine.slice(cloudDir.length + 1)} ] socket=[${join(mine, 'identity.sock')}]`)
+      for (const line of ['first=token of mine', 'no-others', 'unchanged', 'then=renewed']) expect(out).toContain(line)
+      // one without a folder, and commands that may sign in nowhere
+      for (const sandbox of [sandboxOf('nobody'), sandboxOf('mine', { identityOf: () => null })]) expect((await sh(sandbox, `echo "clouds=[$(ls -A ${cloudDir} 2>/dev/null)] socket=[$NEXGILE_IDENTITY_SOCKET]"`)).out).toContain('clouds=[] socket=[]')
+      // the sandbox of the agent's own program shows the same
+      expect(sandboxOf('mine').pathPolicy(root).readable).toContain(mine)
+      expect(sandboxOf('nobody').pathPolicy(root).readable.filter(path => path.startsWith(cloudDir))).toEqual([])
+    } finally {
+      if (before === undefined) delete process.env[SESSION_IDENTITY_ENV]
+      else process.env[SESSION_IDENTITY_ENV] = before
+      rmSync(cloudDir, { recursive: true })
+    }
+  })
+
+  it('MCH-13: `aws` finds an empty folder of its own where it keeps the keys of a role, and nothing of it stays', async () => {
+    settings = normalizeSandboxSettings({ enabled: true, network: 'blocked' })
+    const home = join(root, 'data', 'home')
+    const folder = join(home, '.aws')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'credentials'), 'a saved key')
+    const sandbox = new SessionSandbox({ sessionId: 'aws', homeDir: home, configDir: join(root, 'data', 'config'), loadSettings: () => settings, extraBinds: () => [], extraHiddenPaths: hiddenPaths })
+    const write = `echo "found=[$(ls -A ${folder})]"; mkdir -p ${folder}/cli/cache && echo keys > ${folder}/cli/cache/one.json && echo "cached=$(cat ${folder}/cli/cache/one.json)"`
+    for (let i = 0; i < 2; i++) expect((await sh(sandbox, write)).out).toMatch(/found=\[\]\ncached=keys/)
+    expect(readdirSync(folder)).toEqual(['credentials'])
+    rmSync(folder, { recursive: true })
   })
 
   it('hidden without the bind: the socket is gone too (the bind is what lets Git reach it)', async () => {

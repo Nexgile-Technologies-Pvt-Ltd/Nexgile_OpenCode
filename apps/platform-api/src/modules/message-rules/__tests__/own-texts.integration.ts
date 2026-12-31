@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { isKeptFrom, type WikiModel, wikiModels } from '../../../wiki/model.ts'
 import { group, give } from '../../rule-sets/__tests__/rules-world.ts'
-import { A, app, B, change, ctx, EMAIL, HERON, make, makeSet, openMessagesWorld, ownService, provider, service, turnMessages, w } from './messages-world.ts'
+import { A, app, B, change, ctx, EMAIL, HERON, make, makeSet, NAMES, openMessagesWorld, ownService, provider, service, turnMessages, w, withoutNames } from './messages-world.ts'
 
 openMessagesWorld()
 afterEach(() => turnMessages(true))
@@ -51,6 +51,21 @@ describe('a question that the platform asks a model by itself', () => {
     await make({ name: 'Prices', what: { kind: 'subject', about: 'What a customer pays', everywhere: true }, then: 'refuse' })
     expect(await ask(await model(), 'Our prices rise by 4 %')).toBe('Our prices rise by 4 %')
     expect([service.asked, provider.asked.length]).toEqual([[], 1])
+  })
+
+  test('while nobody can look for names, a text with a rule that hides them goes to no model, and later it does', async () => {
+    const { rule } = await make({ name: 'People', what: NAMES })
+    const one = await model()
+    await withoutNames(async () => {
+      const work = await model()
+      const error = await ask(work, 'Mail it to Petra Schneider').then(() => null, (error: unknown) => error)
+      expect(error).toMatchObject({ name: 'ModelRefused', isPassing: true })
+      expect(provider.asked).toEqual([])
+      // a rule that only writes down stops nothing
+      expect((await change(rule, { looks: { what: NAMES, then: 'note' } })).status).toBe(200)
+      expect(await ask(await model(), 'Mail it to Petra Schneider')).toBe('Mail it to Petra Schneider')
+    })
+    expect(await ask(one, 'Mail it to Petra Schneider')).toMatch(/^Mail it to \[person 1 \w{5}\]$/)
   })
 
   test('a file that a rule names is left out, whatever the rule does with it but to write it down', async () => {

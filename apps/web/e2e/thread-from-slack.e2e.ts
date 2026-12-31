@@ -187,7 +187,7 @@ test('a task listens to a channel: the own account comes first, a word and an em
   await setFlag(TASK_STARTS_FLAG, '--enabled', 'true', '--allow-org', org.slug)
   try {
     const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
-    const ws: StartsWorkspace = { org, workspace, route, script: () => {}, requests: () => model.requests }
+    const ws: StartsWorkspace = { org, workspace, route, script: () => {}, requests: () => model.requests, model }
     const T = 'cloud.taskStarts.triggers.'
     const search = page.locator('[data-start-search]')
     const offer = (type: string) => page.locator(`[data-start-offer="${type}"], [data-start-type="${type}"]`)

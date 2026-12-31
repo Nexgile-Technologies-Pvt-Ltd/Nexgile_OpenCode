@@ -48,12 +48,14 @@ import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
 import { registerCommitsSink } from './modules/git/person/commits.ts'
 import { registerPersonGitHooks, registerPersonGitJobs } from './modules/git/person/jobs.ts'
+import { registerRepositoryRightsJobs } from './modules/repository-rights/jobs.ts'
 import { registerCommitSigningJobs } from './modules/git/signing/jobs.ts'
 import { registerPersonSourceHooks } from './modules/person-sources/hooks.ts'
 import { registerSourceSignInsExportPart } from './modules/person-sources/privacy.ts'
 import { registerAddressListJobs } from './modules/address-lists/jobs.ts'
 import { registerAddressListsExportPart } from './modules/address-lists/privacy.ts'
 import { registerMessageRuleHits } from './modules/message-rules/hits.ts'
+import { registerCloudSignInJobs } from './modules/cloud-sign-ins/jobs.ts'
 import { registerMessageRuleJobs } from './modules/message-rules/jobs.ts'
 import { registerMessageRulesExportPart } from './modules/message-rules/privacy.ts'
 import { registerEditorSettingsExportPart } from './modules/web-editor/index.ts'
@@ -194,6 +196,7 @@ import { registerHandoffJobs } from './handoff/dispatcher.ts'
 import { registerFilmJobs } from './handoff/films/keep.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { registerTaskStartSink } from './cowork/task-starts/heard.ts'
+import { registerSeenEventSink } from './cowork/task-checks/own-events.ts'
 import { registerTaskStartJobs } from './cowork/task-starts/jobs.ts'
 import { registerTaskTriggerJobs, startTaskTriggers } from './cowork/task-triggers/index.ts'
 import { registerTicketAgentJobs, ticketAgentsEnvOf } from './automations/ticket-starts/jobs.ts'
@@ -383,6 +386,10 @@ import { PULL_REQUESTS_FLAG } from './pull-requests/env.ts'
 import { registerPullRequestEvents } from './pull-requests/events.ts'
 import { registerAllPullRequestJobs } from './pull-requests/index.ts'
 import { registerPullRequestExportPart } from './pull-requests/privacy.ts'
+import { benefitEnv } from './benefit/env.ts'
+import { registerBenefitJobs } from './benefit/jobs.ts'
+import { registerBenefitExportParts } from './benefit/privacy.ts'
+import { registerRepositoryRightsExportPart } from './modules/repository-rights/privacy.ts'
 import { WIKI_FLAG, wikiEnv } from './wiki/env.ts'
 import { registerWikiJobs } from './wiki/jobs.ts'
 import { registerWikiExportParts } from './wiki/privacy.ts'
@@ -660,6 +667,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // AUT-1: how the runs stand that a message started (`task_start.changed`)
   const removeTaskStartSink = registerTaskStartSink(() => taskStartsEnvOf(deps))
   deps.lifecycle.onShutdown('cowork.task_start_sink', async () => removeTaskStartSink())
+  // AUT-4: what a task saw at GitHub from inside its workspace, for its check (`task_event.seen`)
+  const removeSeenEventSink = registerSeenEventSink(() => taskStartsEnvOf(deps))
+  deps.lifecycle.onShutdown('cowork.task_event_sink', async () => removeSeenEventSink())
   // PRQ-6: the commits that the workspaces tell of, with whose name stands on them (`session.committed`)
   const removeCommitsSink = registerCommitsSink(deps)
   deps.lifecycle.onShutdown('git.commits_sink', async () => removeCommitsSink())
@@ -765,6 +775,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const removePersonGit = once(() => registerPersonGitHooks(deps.personGit))
   deps.lifecycle.onShutdown('git.person_accounts.hooks', async () => {
     removePersonGit()
+    await deps.rights.settled()
     await deps.personGit.settled()
   })
   // CTL-7: and so are the sign-ins that they had at sources with their own account
@@ -1102,6 +1113,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerKeyJobs(registry, deps.keys, metrics)
     registerGitJobs(registry, deps.git)
     registerPersonGitJobs(registry, deps)
+    registerRepositoryRightsJobs(registry, deps.rights)
     registerCommitSigningJobs(registry, deps)
     registerTokenJobs(registry, () => deps.gitTokens)
     registerTokenValidateJobs(registry, () => deps.gitTokens, deps.metrics.registry)
@@ -1445,6 +1457,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // WEB-16: source sign-in rows go a day after they expired
     registerSourceSignInJobs(registry)
     registerAddressListJobs(registry)
+    registerCloudSignInJobs(registry)
     registerMessageRuleJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
     registerSsoJobs(registry, () => ({ sso: deps.sso, keys: deps.keys, auditSink: deps.auditSink, notifier: deps.notifier, logger }))
@@ -1496,6 +1509,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerAllPullRequestJobs(registry, () => deps)
     const removePullRequestEvents = registerPullRequestEvents({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }) })
     deps.lifecycle.onShutdown('pull_requests.events', async () => removePullRequestEvents())
+    // CTL-11: the numbers that show whether it helps, once a day
+    registerBenefitJobs(registry, () => benefitEnv(deps))
     // WIS-3: the wikis of repositories: a run, a few minutes at a time, and every half a minute what is due
     registerWikiJobs(registry, () => ({ ...wikiEnv(deps), audit: deps.auditSink }))
     const removeWikiGit = registerWikiGit({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(WIKI_FLAG, { orgId }) })
@@ -1610,6 +1625,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerEnvironmentsPrivacy(deps.git, () => environments)
     // PRQ-4: the files of pull requests that a person marked as read
     registerPullRequestExportPart()
+    // CTL-11: the numbers that show whether it helps
+    registerBenefitExportParts()
+    registerRepositoryRightsExportPart()
     // WIS-3: the wikis of repositories, and the parts of pages that a person wrote
     registerWikiExportParts(deps.git)
     // WIS-4: the databases that a chat can ask, and what a person asked them

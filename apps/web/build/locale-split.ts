@@ -107,6 +107,7 @@ export const SETTINGS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/settings/pages/automatic-review/ReviewPage.tsx',
   '/apps/web/src/settings/pages/GitPage.tsx',
   '/apps/web/src/settings/pages/SecretsPage.tsx',
+  '/apps/web/src/settings/pages/CloudSignInPage.tsx',
   '/apps/web/src/settings/AiSettingsOrgPage.tsx',
   '/apps/web/src/settings/pages/NetworkAccessPage.tsx',
   '/apps/web/src/settings/pages/ApiTokensPage.tsx',

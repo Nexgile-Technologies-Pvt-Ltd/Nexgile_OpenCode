@@ -220,7 +220,7 @@ describe('limits and rights', () => {
       expect(world.answerTo(gh, n, id)).not.toStartWith(WORKS)
     }
     const id = await world.ask(gh, n, '/nexgile fix the total')
-    expect(world.answerTo(gh, n, id)).toStartWith('You may only read in this organisation of Nexgile')
+    expect(world.answerTo(gh, n, id)).toStartWith('Your role in this organisation of Nexgile may not start work')
     await world.link(gh, olivia)
   })
   test('the person who was named for others lost the right to work here', async () => {

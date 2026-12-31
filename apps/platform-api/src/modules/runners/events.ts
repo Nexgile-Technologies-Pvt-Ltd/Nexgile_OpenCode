@@ -68,6 +68,11 @@ function withoutWords({ type, data }: Pick<RunnerEvent, 'type' | 'data'>): unkno
     const { excerpt: _excerpt, ...kept } = data as { excerpt?: string }
     return kept
   }
+  if (type === 'task_event.seen') {
+    // AUT-4: `cowork_task_messages` has the texts of the pull request, as long as the message keeps its content
+    const { title: _title, fields: _fields, ...kept } = data as { title?: string; fields?: unknown }
+    return kept
+  }
   if (type !== 'outside_thread.changed') return data
   // DOR-1: `cowork_threads` has the report and the question, until the thread ended and its text is taken away
   const { report: _report, question, ...kept } = data as { report?: string; question?: { needs: string } }

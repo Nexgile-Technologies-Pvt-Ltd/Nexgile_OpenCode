@@ -65,6 +65,9 @@ Start [security-incident.md](security-incident.md) (SEV2 at least) at the same t
 - **A signing key:** `bun scripts/keys.ts rotate-signing --immediate`. The new key signs at once and the old ones leave
   the JWKS; runner tokens live at most 60 seconds, so a leaked key is useless a minute after runners fetched the new
   JWKS. Open runner connections are not cut.
+- **The key that customers' clouds check** ([cloud-sign-in.md](../cloud/cloud-sign-in.md)): `bun scripts/keys.ts rotate-signing --identity --immediate`. Whoever
+  has the old key can sign in to every cloud account that trusts us, until that cloud reads the new list, which can take a day. So tell the organisations that
+  have a sign-in (`select distinct org_id from cloud_sign_ins`) at once: they close the role or the provider in their cloud until they saw a check work again.
 - **The key for messages on phones and computers:** `bun scripts/keys.ts rotate-push --leaked`. Whoever has the old key
   and an address of a device could send messages to it, so every device ends; the app subscribes again, without a
   question, when a person opens it.

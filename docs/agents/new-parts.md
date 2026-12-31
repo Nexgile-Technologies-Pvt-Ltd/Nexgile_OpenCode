@@ -80,6 +80,30 @@ In CI the workflow **Every part on** (`every-part-on.yml`, [added by the owner](
 
 **A test that is about how something is without a part** has to say which one it means. Then it means the same in both runs: `createInstallation(change, sound, { off: ['alerts'] })` or `start({}, change, { finance: ['settings'] })` for the Runtime, `setGaps(page.request, org, 'lib', false)` for Studio. `off: 'as-written'` leaves everything as the test writes it, for one that turns parts on and off itself.
 
+### What the parts cost
+
+One Runtime with an area of 1,000 employees and 100 agents, where nobody works, on 31 December 2026 (4 processors, 16 GB, PostgreSQL 16 on the same machine):
+
+| | No part on | Every part on |
+| --- | --- | --- |
+| A start with an empty database | 5.8 s | 5.8 s |
+| A start with the database of the company | 3.5 s | 3.5 s |
+| Memory after ten minutes at rest | 378 MB | 397 MB |
+| Connections to the database | 13 | 19 |
+| Processor in a quiet hour | 66 s | 91 s |
+| Statements in a quiet hour | 132,000, together 2.8 s in the database | 264,000, together 4.1 s in the database |
+
+A start is the middle one of five. A quiet hour is counted from ten minutes. What people, orders and agents do comes on top: [sizing.md](sizing.md) has the numbers of a full day.
+
+After a new part with work in the background, measure again. It needs a PostgreSQL that loads `pg_stat_statements` (`shared_preload_libraries`), and nothing else that works on the machine:
+
+```sh
+cd apps/agent-runtime
+TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres bun run scripts/measure-parts.ts    # about 25 minutes; `1 1` after it is a short try
+```
+
+It is good when a start takes at most 2 seconds longer than with no part, the memory is at most 150 MB more, and the statements are at most three times as many.
+
 ## New parts of an organisation
 
 Studio has 17 groups of new parts, such as **Connect systems**. Nexgile opens a group for an organisation, and its Owners and Admins turn it on and off on the page **New parts of Studio**, under **Settings** of the organisation. Everybody else in the organisation sees the same page without buttons.

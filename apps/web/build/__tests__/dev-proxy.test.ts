@@ -28,7 +28,7 @@ describe('shared Fly RPC proxy', () => {
   })
 })
 
-const PLATFORM = ['/api', '/api/v1/orgs/o/workspaces/w/rpc', '/api?x=1', '/mcp', '/mcp?x=1', '/mcp/', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server']
+const PLATFORM = ['/api', '/api/v1/orgs/o/workspaces/w/rpc', '/api?x=1', '/mcp', '/mcp?x=1', '/mcp/', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server', '/.well-known/openid-configuration', '/.well-known/jwks.json']
 const SHELL = ['/mcpx', '/apix', '/sign-in', '/o/acme-dev/agents', '/', '/__dev/runner', '/.well-known/other', '/o/api']
 
 /** How Vite picks a proxy entry: a key starting with ^ is a regular expression, else a prefix. */

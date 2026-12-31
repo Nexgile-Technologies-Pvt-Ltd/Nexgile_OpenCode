@@ -14,7 +14,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Connections } from '@nexgile/platform-client'
-import { clearPersonAccessCache } from '../../../modules/git/person-access.ts'
+import { clearPersonAccessCache } from '../../../modules/repository-rights/person-access.ts'
 import { connectionsOf } from '../../connections/service.ts'
 import { readExcel } from '../../old-system-files/__tests__/read-excel.ts'
 import { readerOf } from '../../requirement-sources.ts'

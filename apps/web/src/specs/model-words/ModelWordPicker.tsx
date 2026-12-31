@@ -13,7 +13,7 @@ import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { MODEL_WORDS, type ModelWord, type ModelWork } from '@nexgile/platform-client'
-import { useIsPhone } from '../components/PageBar'
+import { useIsPhone, useSheetPress } from '../components/PageBar'
 import { aboutWords, MODEL_WORD_NAMES, modelWordHint, modelWordUse, namesBehind, pricesOfWork, type PriceByWord } from './model-words'
 import { ModelWordSelect } from './ModelWordSelect'
 import type { ModelWordsHere } from './use-model-words'
@@ -84,6 +84,7 @@ export interface ModelWordButtonProps extends Omit<ModelWordPickerProps, 'labelC
 export function ModelWordButton({ id, value, words, work, prices, onChange, disabled, unset, named, labelledBy, describedBy, isInvalid, buttonClass = 'model-word-quiet' }: ModelWordButtonProps) {
   const { t } = useTranslation()
   const isPhone = useIsPhone()
+  const press = useSheetPress()
   const uid = useId()
   const [isOpen, setOpen] = useState(false)
   const [hasDetails, setDetails] = useState(false)
@@ -123,6 +124,7 @@ export function ModelWordButton({ id, value, words, work, prices, onChange, disa
         aria-describedby={describedBy}
         data-invalid={isInvalid || undefined}
         data-model-word-choice={isNamed ? 'named' : value ?? ''}
+        {...press.trigger}
       >
         {!labelledBy && <span id={`${uid}-label`} className="sr-only">{t('specs.modelWord.label')}</span>}
         <span id={`${uid}-now`} className="model-word-now" dir="auto">{shown}</span>
@@ -138,6 +140,7 @@ export function ModelWordButton({ id, value, words, work, prices, onChange, disa
           aria-label={t('specs.modelWord.question')}
           aria-labelledby={undefined}
           data-model-word-menu=""
+          {...press.content}
           onCloseAutoFocus={(event) => {
             // the choice can have put the focus elsewhere already
             if (!isFocusLost() && event.currentTarget instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) event.preventDefault()

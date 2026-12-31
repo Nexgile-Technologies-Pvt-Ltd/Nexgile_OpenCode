@@ -229,6 +229,8 @@ export interface FakeGitLabMergeRequest {
   squash: boolean | null
   createdAt: string
   updatedAt: string
+  /** Closed by a GitLab of long ago, which did not write down when. */
+  isClosedLongAgo?: boolean
 }
 
 /** SYNC-6: one commit status (`POST /projects/:id/statuses/:sha`), as GitLab's external job keeps it. */
@@ -1184,6 +1186,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       created_at: mr.createdAt,
       updated_at: mr.updatedAt,
       merged_at: mr.state === 'merged' ? mr.updatedAt : null,
+      closed_at: mr.state === 'closed' && !mr.isClosedLongAgo ? mr.updatedAt : null,
     }
   }
   /** The merge request's head and base, read once per answer: each read of a seeded project is a `git` process. */
@@ -1408,7 +1411,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     if ((rest === 'commits' || rest === 'reviewers') && req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
     // https://docs.gitlab.com/api/merge_requests/: its commits, the newest first, and what each reviewer did
     if (rest === 'commits') {
-      const base = branchHead(p, mr.targetBranch)
+      // those of a merged one stay in its list
+      const base = mr.mergeCommitSha && seeded.has(p.id) ? revParse(repoDir(p), `${mr.mergeCommitSha}^1`) : branchHead(p, mr.targetBranch)
       const shas = seeded.has(p.id) && base ? git(['rev-list', headOf(mr), `^${base}`], { cwd: repoDir(p) }).stdout.split('\n').filter(Boolean) : []
       return page(commitsJson(p, shas), url)
     }

@@ -133,7 +133,7 @@ async function prepare(env: DepthCheckEnv, job: CheckJob): Promise<Round | null>
       }
       const requirements = pages.flatMap((p) => depthPageParts(p.markdown, p.kind).requirements)
       const run = check.runId === null ? null : await readRun(tx, check.runId)
-      const written = run?.isNew ? await writtenForProduct(tx, { userId, projectId: project.id }) : []
+      const written = run?.isNew ? await writtenForProduct(tx, { userId, projectId: project.id }, undefined, { tree: true }) : []
       const sources = await sourcesToRead(tx, env.retriever, { userId, projectId: project.id, messageId: check.messageId, cited: await citedOf(tx, check), words: [...pages.map((p) => p.title), ...requirements.map((r) => r.title)], decisions: await decisionsText(tx, project.id, userId), answered: await decidedOn(tx, check.pages.flatMap((p) => p.documentId ?? [])), written })
       const own = await requirementsOf(tx, check.id)
       // whoever asks for a look wants what stands in the sources now

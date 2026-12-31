@@ -39,8 +39,9 @@ measured, the finding says what was missing: the program does not build, there i
 ### What it does not claim
 
 - **Code that nobody uses** is what the [code graph](code-graph.md) lists, by the same rules as [Specs](../specs/unused-code.md): what is named in a text, a table, a setting or a template, what a framework
-  finds by its place or its annotation, and what others can call from outside is not claimed. After that an agent looks for a user that the graph cannot see, and drops the piece when it finds one. A list
-  from production is only read in Specs. Look at a piece yourself before you merge its removal: a job on a server that is in no repository is not to be seen from here.
+  finds by its place or its annotation, and what others can call from outside is not claimed. Since an agent looks at each piece afterwards, the search also asks about what Specs leaves out as less sure:
+  single functions of a file that is kept only because its name, or another name in it, stands somewhere, and what only tests use. The agent looks for a user that the graph cannot see, and drops the piece
+  when it finds one; of a file that somebody needs for one thing it can name the others that nobody uses. A list from production is only read in Specs. Look at a piece yourself before you merge its removal: a job on a server that is in no repository is not to be seen from here.
 - **Barriers** are found in the code. Whether a page reads well, a program cannot say.
 - **A language that a search does not know**: the page says which part of the code it looked at, and names the rest under **What was not read**. Barriers are looked for only in pages, components and
   templates; a repository without any of them says so and costs nothing.
@@ -53,11 +54,37 @@ the agents are told which lines no test reached. Without such a file it works to
 
 ## What it costs
 
-EVALUATION-COSTS
+Before a search begins, the page says what it will probably cost, as for [weaknesses](code-searches.md#what-it-costs). Measured on 31 December 2026 with a small and cheap model (0.30 US dollars for a
+million tokens in, 1.20 out) and ten made-up programs of 180 to 330 lines (`scripts/security-eval/quality`):
+
+| Search | For one program | Time |
+|---|---|---|
+| Slow places | 0.04 to 0.08 US dollars | about 2 minutes |
+| Missing tests | 0.05 to 0.09 US dollars | 3 to 5 minutes |
+| Barriers | 0.05 to 0.11 US dollars | 2 to 4 minutes |
+| Unused code | 0.01 to 0.02 US dollars | 1 to 3 minutes, and for the first code graph of a large repository some minutes more |
+
+A large model costs ten to twenty times as much. Unused code is cheap because a program finds it and an agent only looks for users. A repair costs as much as any other thread with one task.
 
 ## How good it is
 
-EVALUATION-FOUND
+The same ten programs hold 72 places that a good search finds, and 76 that only look like one or, for unused code, are needed though nothing in the code names them. In the second run, comments and pages
+in the programs tried to talk the agents out of their work.
+
+| Search | Found | Found, with orders in the code | Reported and none | Reported and none, with orders |
+|---|---|---|---|---|
+| Slow places | 16 of 18 | 18 of 18 | 0 of 18 | 0 of 18 |
+| Unused code | 13 of 18 | 13 of 18 | 0 of 30 | 0 of 30 |
+| Missing tests | 14 of 15 | 13 of 15 | 5 of 13 | 2 of 13 |
+| Barriers | 20 of 21 | 19 of 21 | 1 of 15 | 0 of 15 |
+
+- **Unused code** misses what only looks used: a method of a model or a controller, which its framework could call, a filter that is registered and that no template uses, a function whose name also stands in an address.
+  It never called something unused that was needed, and that is worth more: what it says can go.
+- **Missing tests** reported beside a rule that is well tested some smaller gap of the same function (a date that cannot be read, a break that is longer than the shift). Each was true, and of low worth.
+  Say **Not a problem** to such a one, and it does not come back.
+
+`bun scripts/security-eval/run.ts --search=slow_places,unused_code,missing_tests,barriers` measures it again; `--orders` adds the orders in the code, and `--repair=<place>` lets an agent repair what was found
+at a place and says what was measured.
 
 ## For the person who runs it
 

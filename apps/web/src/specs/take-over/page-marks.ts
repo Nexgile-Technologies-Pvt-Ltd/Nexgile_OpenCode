@@ -12,7 +12,7 @@ import type { FindingKind, PageFlag, PageToTakeSource } from '@nexgile/platform-
 import { KIND_LOOK } from '../components/KindChip'
 import { editMapping, followWords, markBehind } from '../editor/edit-mapping'
 import { topBlocks } from '../editor/top-blocks'
-import { markElement, type PlacedAnchor } from '../sources/source-marks'
+import { markElement, type PlacedAnchor, type SourceMark } from '../sources/source-marks'
 
 export const pageMarksKey = new PluginKey<DecorationSet>('writtenPageMarks')
 
@@ -47,6 +47,9 @@ export interface MarkWords {
   /** A place that rests on nothing that anybody wrote: the word, and "Criterion 1.2 was only concluded". */
   concluded: string
   concludedOf(place: PlacedAnchor['anchor']): string
+  /** A place that goes further than what it names: "1 · concluded", and whose it is. */
+  beside(count: number): string
+  besideOf(count: number, place: PlacedAnchor['anchor']): string
   /** What a source is, before its name. */
   sourceKind(source: PageToTakeSource): string
 }
@@ -146,6 +149,16 @@ export function blocksOf(doc: ProseMirrorNode, pos: number): Array<{ from: numbe
   return out
 }
 
+/**
+ * What the mark of a place says: how many sources it has, and that the agent concluded it, also beside a source that says less than the place does.
+ * Why it concluded something is told with the sources, and is none.
+ */
+export function sourceMarkOf(own: readonly Pick<PageToTakeSource, 'kind'>[], anchor: PlacedAnchor['anchor'], words: Pick<MarkWords, 'sources' | 'concluded' | 'concludedOf' | 'beside' | 'besideOf'>): Pick<SourceMark, 'count' | 'label' | 'text' | 'doubtful'> {
+  const count = own.filter((s) => s.kind !== 'conclusion').length
+  if (count === own.length) return { count, label: words.sources(count, anchor) }
+  return { count, doubtful: true, ...(count > 0 ? { text: words.beside(count), label: words.besideOf(count, anchor) } : { text: words.concluded, label: words.concludedOf(anchor) }) }
+}
+
 /** All marks of the page, for the places of the text as it is now. */
 export function drawPageMarks(doc: ProseMirrorNode, placed: readonly PlacedAnchor[], marks: PageMarks): DecorationSet {
   const out: Decoration[] = []
@@ -179,17 +192,15 @@ export function drawPageMarks(doc: ProseMirrorNode, placed: readonly PlacedAncho
     }
     if (own.length > 0) {
       const isOpen = marks.open.has(anchor.id)
-      // why the agent concluded something is told with the sources, and is none
-      const count = own.filter((s) => s.kind !== 'conclusion').length
-      const label = count > 0 ? words.sources(count, anchor) : words.concludedOf(anchor)
+      const said = sourceMarkOf(own, anchor, words)
       out.push(
-        widget(place.to, `sources:${anchor.id}:${own.length}:${isOpen}`, () => {
-          const mark = markElement({ anchor: anchor.id, pos: place.to, count, toCheck: 0, label, ...(count > 0 ? {} : { text: words.concluded, doubtful: true }) }, marks.onSources)
+        widget(place.to, `sources:${anchor.id}:${own.length}${said.doubtful ? ':concluded' : ''}:${isOpen}`, () => {
+          const mark = markElement({ anchor: anchor.id, pos: place.to, toCheck: 0, ...said }, marks.onSources)
           mark.setAttribute('aria-expanded', String(isOpen))
           return mark
         }, 1),
       )
-      if (isOpen) out.push(widget(below(place), `source-list:${anchor.id}`, () => sourceList(own, label, words), 2))
+      if (isOpen) out.push(widget(below(place), `source-list:${anchor.id}`, () => sourceList(own, said.label, words), 2))
     }
     for (const [i, flag] of (flags.get(anchor.id) ?? []).entries()) out.push(widget(below(place), `flag:${anchor.id}:${i}:${flag.kind}`, () => flagLine(flag, words), 1))
   }

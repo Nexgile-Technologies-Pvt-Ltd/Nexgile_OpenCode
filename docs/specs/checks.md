@@ -11,7 +11,8 @@ credential check. The same text gives the same findings in both.
 - The open document is serialized with SPC-15's serializer 400 ms after the last change (anyone's) and checked, with
   the spec's other documents as stored, in a Web Worker (`apps/web/src/specs/checks/`). Typing never waits for it.
 - The checks start once the document has loaded (its collaborative content has arrived), so the first run is never of
-  an empty document.
+  an empty document. A document that is there is checked at once, without that wait: the number of what was found stands
+  with the rest of the page. One of more than 1,000 blocks is drawn first.
 - Each finding of the open document is underlined on its text: an error wavy, a warning dashed, an info dotted, in the
   severity's colour. The findings on the same text are one underline, in the most severe one's style, naming every
   code (`data-check-code`) and giving every finding's words; a finding on part of an underlined text (a placeholder
@@ -360,8 +361,9 @@ criterion that this check wrote because it follows from another one of the page 
 **How long and how much.** It is one agent job on the project's quick model. It has the limits of all agent jobs, and one of its own: 60 % of what the
 writing cost, or US$0.10 for each requirement where that is not known, but at least US$0.30. In a long run it is paid from the budget of the run, and may take what its
 requirements usually cost with the model of the run, also when that is more than one agent job may cost. The answer says what it
-did and what it cost, and has a **Stop**. What was filled until then stays; the pages are always whole. A check that ended early, for example because the day's
-limit was reached, says why, and what it did not look at can be looked at later. Until then each page that it did not reach has a flag for it in the list of the pages, also
+did and what it cost, and has a **Stop**. What was filled until then stays; the pages are always whole. It has ten minutes. The time in
+which it waits for a free place on the machine of the workspace, because the agents of a long run write there, does not count, up to 20 minutes. A check that ended early,
+for example because the day's limit was reached or its time was over, says why, and what it did not look at, and the gaps that it did not come to, can be looked at later. Until then each page that it did not reach has a flag for it in the list of the pages, also
 when the check never began because the budget of a run was used up, and [the report](recovery-runs.md#the-report) names these pages under **What is missing**.
 
 When the server that works on a check is killed, another one goes on with it after about two minutes, from the last step that was kept: nothing is written twice,

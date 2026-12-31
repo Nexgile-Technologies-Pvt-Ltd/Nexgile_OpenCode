@@ -1507,8 +1507,8 @@ actions:
     title: { en: 'Release a version', de: 'Eine Version veröffentlichen' }
     about: { en: 'Whoever says yes sees which issues are still open in it. "openTo" moves them into another version, and without it they stay. Without "day" it is out today.', de: 'Wer zustimmt, sieht, welche Vorgänge darin noch offen sind. „openTo“ verschiebt sie in eine andere Version, und ohne Angabe bleiben sie. Ohne „day“ gilt sie ab heute als veröffentlicht.' }
     words:
-      en: [ship a release, version is out, mark as released, go live with a version, mark the version as shipped, the version is out, release the version]
-      de: [Release ausliefern, Version ist draußen, als veröffentlicht markieren, mit einer Version live gehen, die Version als veröffentlicht kennzeichnen, die Version ist draußen, die Version freigeben]
+      en: [make a version public, ship a release, version is out, mark as released, go live with a version, mark the version as shipped, the version is out, release the version]
+      de: [Version freigeben, Release ausliefern, Version ist draußen, als veröffentlicht markieren, mit einer Version live gehen, die Version als veröffentlicht kennzeichnen, die Version ist draußen, die Version freigeben]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-project-versions/#api-rest-api-3-version-id-put
     changes: true
     undo: reopen-version

@@ -3,6 +3,8 @@
  * word of its own for each repository (`choice`), and no more than the plan has room for. `settleIndexes` puts every row where that says, under one lock for the
  * organisation: the sweep calls it each minute for what changed by itself (a repository was connected or removed, the plan was changed), and each change by a person at once.
  *
+ * A repository that a rule of the organisation keeps out of our cloud (MCH-10) has none, whatever was picked: its row says `kept_out`, and takes no room of the plan.
+ *
  * What has no place any more loses its files in the same transaction: its rows, the bytes in the storage, the clone in the machine, and the machine with the last one.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -35,15 +37,18 @@ export async function settleIndexes(env: Pick<HostedCodeEnv, 'now' | 'limit' | '
     if (upload) settled.uploads.push(upload)
   }
   if (onlyEnds) return settled
+  const connected = await connectedRepositories(tx)
+  const keptOut = await env.machines?.keptOut(tx, connected.map((r) => r.id))
   let held = 0
-  for (const { id, choice, state } of await connectedRepositories(tx)) {
-    const target = !isWanted(scope, choice) ? 'off' : max !== null && held >= max ? 'over_limit' : 'waiting'
+  for (const { id, choice, state, isKeptOut } of connected) {
+    const target = !isWanted(scope, choice) ? 'off' : keptOut?.has(id) ? 'kept_out' : max !== null && held >= max ? 'over_limit' : 'waiting'
+    const hasNone = HAS_NONE.has(state) || isKeptOut
     if (target === 'waiting') {
       held++
-      if (!HAS_NONE.has(state)) continue
+      if (!hasNone) continue
       settled.begun++
-    } else if (target === state) continue
-    else if (!HAS_NONE.has(state)) await end(id)
+    } else if (target === (isKeptOut ? 'kept_out' : state)) continue
+    else if (!hasNone) await end(id)
     await putState(tx, id, target, at)
   }
   return settled

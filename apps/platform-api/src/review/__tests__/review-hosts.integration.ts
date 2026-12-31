@@ -689,7 +689,7 @@ describe('`/nexgile fix` under a finding, told by the webhook', () => {
     expect(talk().at(-1)).toContain('Nexgile does not know who you are there')
     await linked(viewer)
     await say('/nexgile fix')
-    expect(talk().at(-1)).toContain('You may only read in this organisation of Nexgile')
+    expect(talk().at(-1)).toContain('Your role in this organisation of Nexgile may not start work')
     const before = talk().length
     expect((await shownAt(h.page(n), n)).findings[0]!.fix).toBeNull()
 

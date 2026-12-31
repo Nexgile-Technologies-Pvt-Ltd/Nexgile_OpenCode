@@ -66,8 +66,8 @@ test('the slider moves the newest list to the first place while somebody looks a
   await expect(slider(page)).toHaveAttribute('aria-valuetext', 'After 400 days half as much, never below 0.3.')
   await expect(parts(page).first()).toContainText('Prices of October')
   await expect.poll(() => titles(page)).toEqual(MONTHS.toReversed().slice(0, before.length).map((month) => `Prices of ${month}`))
-  // half of it after 400 days: 30 days are 0.95
-  await expect(parts(page).first().locator('[data-weight]')).toHaveText(/× 0\.95/)
+  // half of it after 400 days: 30 days are 0.949, cut like the score that it stands beside
+  await expect(parts(page).first().locator('[data-weight]')).toHaveText(/× 0\.94/)
   await expect(parts(page).first().locator('[data-weight]')).toContainText(new RegExp(String(new Date(daysAgo(30)).getUTCFullYear())))
   // nobody who moves it over all places asks for each of them
   asked.length = 0

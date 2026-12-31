@@ -16,7 +16,7 @@ export interface RunnerCodePacksOptions {
   reading: Pick<ReadingRepositories, 'repositoryOf' | 'openAndWait' | 'notFetched'>
   /** Reads the connected list again: a repository connected since the last heartbeat. */
   refresh: () => Promise<void>
-  indexes: Pick<RepoCodeIndexes, 'commitOf' | 'open' | 'refresh' | 'still'>
+  indexes: Pick<RepoCodeIndexes, 'commitOf' | 'hasNoCommit' | 'open' | 'refresh' | 'still'>
   graph: GraphPacker | null
   folder: string
   overrides?: Partial<CodePacksOptions>

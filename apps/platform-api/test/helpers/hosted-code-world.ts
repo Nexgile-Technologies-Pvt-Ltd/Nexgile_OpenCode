@@ -206,7 +206,7 @@ export async function hostedCodeWorld(tag: string, o: { runners?: Partial<Platfo
   const fake = new FakeRunnerProvider()
   const auditSink = createAuditSink({ db: w.t.db, env: 'test' })
   const metrics = createHttpMetrics()
-  const runners = createRunnerServices({ config, db: w.t.db, logger: logs.logger, metrics, auditSink, keys: w.deps.keys, now: () => w.clock.now, provider: fake, inProcess: false, quota: w.deps.usage.runnerQuota })
+  const runners = createRunnerServices({ config, db: w.t.db, logger: logs.logger, metrics, auditSink, keys: w.deps.keys, now: () => w.clock.now, provider: fake, machines: w.deps.ownMachines.runners, inProcess: false, quota: w.deps.usage.runnerQuota })
   const code = new CodeMachines(async (id) => {
     const [ws] = (await w.t.admin`select state, desired_state from workspaces where id = ${id}`) as Array<{ state: string; desired_state: string }>
     return ws?.state === 'running' && ws.desired_state === 'running' ? null : 'not_running'
@@ -221,7 +221,7 @@ export async function hostedCodeWorld(tag: string, o: { runners?: Partial<Platfo
   const deps = { ...w.deps, runners, runnerCalls, flags, objects, objectStore: store, auditSink, logger: logs.logger, metrics } as unknown as AppDeps
   const worker: HostedCodeWorld['worker'] = (changes = {}) => {
     const env = hostedCodeEnvOf({ ...deps, quotas: deps.usage.quotas })
-    return { ...env, flagOn: (orgId) => env.flagOn(orgId) && (isOn.orgs === null || isOn.orgs.has(orgId)), ...changes }
+    return { ...env, flagOn: (orgId) => env.flagOn(orgId) && (isOn.orgs === null || isOn.orgs.has(orgId)), momentMs: 0, ...changes }
   }
   const env = worker()
   let n = 0

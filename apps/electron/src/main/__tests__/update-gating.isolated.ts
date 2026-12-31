@@ -64,7 +64,7 @@ mock.module('@nexgile/shared/version', () => ({
 type Verify = { ok: true; keyId: string; sha256: string } | { ok: false; reason: string; detail: string }
 const verifyCalls: Array<Record<string, unknown>> = []
 let nextVerify: () => Promise<Verify> = async () => ({ ok: true, keyId: '0123456789abcdef', sha256: 'a'.repeat(64) })
-mock.module('../update-verify', () => ({
+mock.module('@nexgile/shared/version/update-verify', () => ({
   verifyDownloadedUpdate: (options: Record<string, unknown>) => { verifyCalls.push(options); return nextVerify() },
 }))
 

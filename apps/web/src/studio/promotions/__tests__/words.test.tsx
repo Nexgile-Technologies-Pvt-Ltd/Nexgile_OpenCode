@@ -9,7 +9,7 @@ import { stepTitles } from '../../changes/comparison'
 import { OnePlace } from '../GoThrough'
 import { branchWords, needsWords, wayProblem } from '../Way'
 import { heldWords, What } from '../What'
-import { bringPath, conditionsOf, isHeld, promotionProblem, refusalOf, REQUEST_PROBLEMS, someOf, standingOf, STANDINGS, whyYes, yesWords } from '../words'
+import { bringPath, conditionsOf, endedAtHost, isHeld, promotionProblem, refusalOf, REQUEST_PROBLEMS, someOf, standingOf, STANDINGS, whyYes, yesWords } from '../words'
 import { bytesOf, conflictsOf, FILES, modelOf, SAMPLES, withSample } from './conflicts'
 
 setupI18n()
@@ -80,6 +80,17 @@ describe('names', () => {
     expect(standingOf({ state: 'open', undone: null, request })).toBe('merged')
     expect(standingOf({ state: 'open', undone: null, request: { ...request, at: 'open' } })).toBe('open')
     expect(standingOf({ state: 'done', undone: { by: OLIVIA, at: '2026-12-30T10:00:00.000Z', version: 4 }, request: null })).toBe('undone')
+  })
+
+  test('a pull request that nobody here ended was merged or closed at its host, and nobody is called gone for it', () => {
+    const at = '2026-12-31T20:04:00.000Z'
+    expect(endedAtHost({ way: 'pull_request', state: 'done', ended: { by: null, at } })).toBe(true)
+    expect(endedAtHost({ way: 'pull_request', state: 'closed', ended: { by: null, at } })).toBe(true)
+    // the last yes brought it in, somebody took it back, it still waits, or it never was a pull request
+    expect(endedAtHost({ way: 'pull_request', state: 'done', ended: { by: ADAM, at } })).toBe(false)
+    expect(endedAtHost({ way: 'pull_request', state: 'withdrawn', ended: { by: null, at } })).toBe(false)
+    expect(endedAtHost({ way: 'pull_request', state: 'open', ended: null })).toBe(false)
+    expect(endedAtHost({ way: 'direct', state: 'done', ended: { by: null, at } })).toBe(false)
   })
 })
 

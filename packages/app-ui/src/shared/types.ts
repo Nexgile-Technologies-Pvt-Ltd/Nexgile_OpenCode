@@ -1187,6 +1187,15 @@ export interface ElectronAPI {
   getProjectMemory(workspaceId: string, projectId: string): Promise<import('@nexgile/shared/memory').ProjectMemoryView | null>
   updateMemoryEntry(workspaceId: string, entry: { projectId: string; id: string; content: string }): Promise<import('@nexgile/shared/memory').MemoryEntry | null>
   clearProjectMemory(workspaceId: string, projectId: string): Promise<number>
+  /** WIS-7: what the look through the notes of a memory found and changed; null where notes are not looked through. */
+  getMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope): Promise<import('@nexgile/shared/memory/tidy/types').TidyView | null>
+  lookMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  /** `text`: the words of the person for a joined or corrected note; absent: the proposal as it is. */
+  answerMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope, findingId: string, answer: import('@nexgile/shared/memory/tidy/types').TidyAnswer, text?: string): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  undoMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope, changeId: string): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  setMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope, settings: import('@nexgile/shared/memory/tidy/types').TidyChoices): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  /** `memory`: the id of the project, or `account`. */
+  onMemoryTidyChanged(callback: (workspaceId: string, memory: string) => void): () => void
 
   // Appearance settings
   getRichToolDescriptions(): Promise<boolean>
@@ -1257,6 +1266,13 @@ export interface ElectronAPI {
   /** Adds a cloud workspace to this computer's list (HND-05) */
   addCloudWorkspace(choice: import('@nexgile/shared/cloud/types').CloudWorkspaceChoice): Promise<Workspace>
   /** CLI-5: a chat of this computer goes on in the cloud. The desktop app only: on its own server these are not there */
+  // Bring your setup (CLI-9): `home` is a home folder that was sent, for a workspace in the cloud
+  lookAtSetup(workspaceId: string, workingDirectory?: string, home?: import('@nexgile/shared/setup-import/types').SetupHome, keys?: import('@nexgile/shared/setup-import/types').SetupKeys): Promise<import('@nexgile/shared/setup-import/types').SetupLook>
+  takeSetup(workspaceId: string, workingDirectory: string | undefined, choices: import('@nexgile/shared/setup-import/types').SetupChoice[], home?: import('@nexgile/shared/setup-import/types').SetupHome, keys?: import('@nexgile/shared/setup-import/types').SetupKeys): Promise<import('@nexgile/shared/setup-import/types').SetupTakeResult>
+  setSetupKeys(workspaceId: string, workingDirectory: string | undefined, id: string, values: Array<{ place: string; name: string; value: string }>): Promise<import('@nexgile/shared/setup-import/types').SetupWaitingSource[]>
+  letSetupRun(workspaceId: string, workingDirectory: string | undefined, id: string, print: string): Promise<import('@nexgile/shared/setup-import/types').SetupSwitchedOff[]>
+  /** The home folder of this computer without its keys, for a workspace elsewhere; `repository` is its name */
+  collectHomeSetup(repository?: string): Promise<import('@nexgile/shared/setup-import/types').SetupHome>
   getChatsToCloud(): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveOverview>
   lookAtChatToCloud(workspaceId: string, sessionId: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').ChatToCloudLook>
   getChatToCloudTargets(workspaceId: string, sessionId: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveTargets>

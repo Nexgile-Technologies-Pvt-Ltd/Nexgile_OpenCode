@@ -23,10 +23,13 @@ const all = (text: string, pattern: RegExp): string[] => (text.match(pattern) ??
 const VARIABLES = /\{\{[^{}]*\}\}/g
 const BRACES = /(?<!\{)\{[^{}]*\}(?!\})/g
 const TAGS = /<\/?[A-Za-z0-9][^<>]*>/g
-const ADDRESSES = /\b[a-z][a-z0-9+.-]*:\/\/(?=[a-z0-9.[{*])[^\s<>“”"«»„」』)，。、]*[^\s<>“”"«»„」』)，。、.,;:!?…]|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w./-])(?:[a-z0-9-]+\.)+(?:com|org|net|dev|io|ai|app|test|internal|local)\b/gi
+const ADDRESSES = /\b[a-z][a-z0-9+.-]*:\/\/(?=[a-z0-9.[{*])[^\s<>")\u0080-\uffff]*[^\s<>")\u0080-\uffff.,;:!?]|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w./-])(?:[a-z0-9-]+\.)+(?:com|org|net|dev|io|ai|app|test|internal|local)\b/gi
 const CODE = /`[^`]+`/g
 /** `/memory`, `--force`: what somebody types. */
 const COMMANDS = /(?<![\w./<>-])(?:\/[a-z][a-z-]{2,}|--[a-z][a-z-]+)(?![\w/-]|\.\w)/g
+const ROLE = /^(?:Owner|Admin|Editor|Viewer)s?$/
+/** "Skill (der)", "mesmo(a)": how the list of terms says the gender of a word. */
+const NOTE_ON_A_WORD = /\((?:der|die|das|le|la|el|il|lo|as?|os?|e|m|f)\)/
 /** Digits of one number, with what separates its thousands and its decimals. */
 const NUMBERS = /\d+(?:[.,\u00a0\u202f’' ]\d{3})*(?:[.,]\d+)?/g
 const INVISIBLE = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/
@@ -86,6 +89,9 @@ export function problemsOf({ key, english, text, language, forms = [] }: Transla
   const shortened = endOf(english) === '' && /(?:^|[\s\u00a0(/])[^\s.]{1,5}\.$/.test(text.trim())
   if (endOf(english) !== endOf(text) && !shortened) problems.push(`It must end as the English text does (${endOf(english) || 'without a mark'}).`)
   for (const term of terms.stay) if (isIn(english, term) && !isIn(text, term)) problems.push(`"${term}" stays English.`)
+  // the page must not say another role than the one that somebody has
+  if (/role/i.test(key) && ROLE.test(english) && text !== english) problems.push(`The name of a role stays as it is: ${english}.`)
+  if (NOTE_ON_A_WORD.test(text) && !/\([a-z]+\)/i.test(english)) problems.push('It has a note for translators in brackets, such as "(der)".')
   if (english.trim() === text.trim() && ONLY_ENGLISH.test(english.replace(VARIABLES, ' ').replace(ADDRESSES, ' '))) problems.push('It is still English.')
   if (['ja', 'ko', 'zh-Hans'].includes(language) && words(english) >= 4 && !/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(text)) problems.push('It is not written in this language.')
   return problems

@@ -69,6 +69,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   'rule-sets': { title: 'Sets of rules that differ from those of the organisation' },
   'message-rules': { title: 'What is looked for in messages, files and results before they go to a model', why: 'the secret of a service of your own is shown once, to the person who makes a new one on the page' },
   'message-rules-for-all': { title: 'What holds for all rules for messages: whom to ask, and what everybody may read' },
+  'cloud-sign-ins': { title: 'For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key', why: 'the page also shows what to enter in the cloud, and tries it' },
   'rule-places': { title: 'Where such a set holds: a repository, a group, a workspace and others', why: 'a place does not change: take the set away there and give it to another place' },
   'personal-data': { title: 'What happens to personal data in files that are read' },
   'secret-files': { title: 'Whether a file that holds a secret is refused' },
@@ -152,6 +153,12 @@ export const NOT: readonly NotByCode[] = [
     routes: ['specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.recount', 'specs.knowledgeConnections.discard', 'specs.knowledgeConnections.start'],
   },
   { name: 'Lists of demands and regulations that all projects are compared with', page: 'controls', why: 'they are read out of files, and a person goes through what was found in them', routes: ['specs.controlLists.create', 'specs.controlLists.delete'] },
+  {
+    name: 'What the page Benefit takes for the hours of one pull request, and whether it lists single people',
+    page: null,
+    why: 'every member is told which person switched on the list of single people, and the hours are an estimate that a person answers for',
+    routes: ['benefit.settings.set'],
+  },
   { name: 'Handing a step of the setup to a colleague', page: 'setup', why: 'it is a message from one person to another', routes: ['orgs.setup.handovers.create', 'orgs.setup.handovers.extend', 'orgs.setup.handovers.revoke'] },
   { name: 'Exporting all data of the organisation', page: 'data', why: 'there is nothing to set, and an owner or admin who has just signed in asks for it', routes: ['orgs.exports.create'] },
 ]

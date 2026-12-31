@@ -36,8 +36,11 @@ A build server or a script can do the same with a token: [Studio for programs](s
 | are asked by an agent before it does something | Approver | [Decide about a request](guide/approver.md) |
 | install agents, watch them and stop them | Operator | [Run agents](guide/operator.md) |
 | check afterwards what happened | Auditor | [Read the record](guide/auditor.md) |
+| are new here, and want to go the whole way once | Everybody | [Your first week](guide/first-week.md) |
 
 One person can have several roles. Two things always need two people: a release is approved by somebody who wrote nothing in it, and money that is gone for good is agreed to by somebody who did not start the case.
+
+An agent did well for months and makes a mistake now? Operator, builder and head of the unit repair it together: [When an agent gets worse](guide/when-an-agent-gets-worse.md).
 
 ## How a case goes
 

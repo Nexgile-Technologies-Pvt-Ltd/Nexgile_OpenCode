@@ -172,12 +172,20 @@ const seen = async (who: Who) => Object.fromEntries(await Promise.all((['table',
   return [name, [about.body.isShut ?? about.status, content.status, content.body?.error?.reason ?? null]]
 })))
 const SHUT = [true, 403, 'opened_file'], OPEN = [false, 200, null]
+/** The same three on the page of all files: whether this person is offered to open them there. */
+const offered = async (who: Who) => {
+  const { files: all } = (await api('GET', '/files', undefined, who)).body as { files: Array<{ id: string; mayOpen: boolean }> }
+  return Object.fromEntries(Object.entries(files).map(([name, id]) => [name, all.find((file) => file.id === id)?.mayOpen]))
+}
 
 test('at first nobody reads it, neither who is asked nor who sees every case', async () => {
   const { body } = await api('GET', `/questions/${question}`, undefined, 'paula')
   expect(body.text).toMatch(/^Does \[opened \d+ [a-z]{5}\] get \[opened \d+ [a-z]{5}\]\? See file-/)
   expect(body.trueValues).toEqual([])
-  for (const who of ['olga', 'rita'] as const) expect([who, await seen(who)]).toEqual([who, { table: SHUT, letter: SHUT, locked: OPEN }])
+  for (const who of ['olga', 'rita'] as const) {
+    expect([who, await seen(who)]).toEqual([who, { table: SHUT, letter: SHUT, locked: OPEN }])
+    expect([who, await offered(who)]).toEqual([who, { table: false, letter: false, locked: true }])
+  }
   // whoever is asked opens what the question names, and it names the two that are closed
   expect(await seen('paula')).toMatchObject({ table: SHUT, letter: SHUT })
   // nor its rows, its pages, its text and its versions
@@ -202,7 +210,10 @@ test('who is asked reads it once the settings file says so, and nobody else does
   expect((await api('GET', `/files/${files.letter}/content`, undefined, 'paula')).body).toBe(`Dear ${NAME}, you get ${PAY}.\n`)
   expect(JSON.stringify((await api('GET', `/files/${files.table}/table`, undefined, 'paula')).body)).toContain(PAY)
   // an operator and an auditor see every case, and are not asked
-  for (const who of ['olga', 'rita'] as const) expect([who, await seen(who)]).toEqual([who, { table: SHUT, letter: SHUT, locked: OPEN }])
+  for (const who of ['olga', 'rita'] as const) {
+    expect([who, await seen(who)]).toEqual([who, { table: SHUT, letter: SHUT, locked: OPEN }])
+    expect([who, await offered(who)]).toEqual([who, { table: false, letter: false, locked: true }])
+  }
   expect((await api('GET', `/questions/${question}`, undefined, 'olga')).body.text).not.toContain(NAME)
   for (const role of ['operator', 'auditor'] as const) {
     const key = await addKey(program, 'finance', role)

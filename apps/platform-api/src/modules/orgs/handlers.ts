@@ -355,7 +355,7 @@ export function orgHandlers(
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
-        return { language: await store.setLanguage(orgScope(ctx).tx, actorOf(ctx), body.language) }
+        return { language: await store.setLanguage(orgScope(ctx).tx, actorOf(ctx), body.language, body.was) }
       },
     },
 
@@ -562,7 +562,12 @@ export function orgHandlers(
       audit: null,
       async handle(ctx, { params }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return store.listMemberCreatedAccess(orgScope(ctx).tx, params.userId)
+        const { tx } = orgScope(ctx)
+        const left = await store.listMemberCreatedAccess(tx, params.userId)
+        // Somebody who has gone is known here by what they left. Of an id of another organisation, or one that nobody has, there is nothing to say (#2422)
+        const isNothing = left.taskStarts.length + left.invitations.length + left.alarms.length === 0
+        if (isNothing && (await store.member(tx, params.userId)) === null) throw new ApiError('not_found')
+        return left
       },
     },
 

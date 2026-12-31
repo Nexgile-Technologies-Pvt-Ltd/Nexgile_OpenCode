@@ -16,6 +16,7 @@ import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { cut } from '../../identity/store.ts'
+import { repositoryRightsOn } from '../../repository-rights/rule.ts'
 import { linkEndLocation } from './places.ts'
 import { PERSON_COMMITS_FLAG, type Meta, type PersonGit, type Who } from './service.ts'
 import { removeSignIn, saveSignIn, signInsShown } from './sign-ins.ts'
@@ -42,7 +43,8 @@ export function gitSignInHandlers(deps: AppDeps): {
   'git.peopleCallback': HandlerDef<Routes['git.peopleCallback']>
 } {
   const people = deps.personGit
-  const manager = (ctx: RequestContext, orgId: string): Who => managerHere(people, ctx, orgId)
+  // people sign in for their name on commits, or for what they may read (CTL-5)
+  const manager = (ctx: RequestContext, orgId: string): Who => managerHere(repositoryRightsOn(orgId) ? null : people, ctx, orgId)
   return {
     'git.signIns.list': {
       authz: { action: 'git.installation.manage', orgFrom: 'params.orgId' },

@@ -27,6 +27,8 @@ export interface ValueChoiceProps {
 }
 
 export function typeWord(t: TFunction, type: Reference['type']): string {
+  // for the Runtime a file is its number, a text. Whoever looks for the file they handed in looks for a file
+  if (type.kind === 'text' && type.isFile) return t('studio.form.type.file')
   return type.kind === 'money' && type.currency !== null ? t('studio.form.type.moneyIn', { currency: type.currency }) : t(`studio.form.type.${type.kind}`)
 }
 

@@ -37,6 +37,12 @@ export interface ShallowText {
   open: Array<{ title: string; cases: string[] }>
   /** Requirements with fewer criteria than {@link FEW_CRITERIA} and more reasons than {@link FEW_REASONS}, with the cases left out for a reason. */
   excused: Array<{ title: string; criteria: number; cases: string[] }>
+  /** Requirements that change something, with the cases of a second press and of two people that the agent left out for a reason. */
+  doubted: Array<{ title: string; cases: string[] }>
+  /** Requirements with the cases for which the agent named a criterion that says nothing of what the case asks. */
+  beside: Array<{ title: string; cases: Array<{ name: string; named: string; question?: string }> }>
+  /** Requirements with the cases that a question is said to ask, where none stands. */
+  unasked: Array<{ title: string; cases: string[] }>
   /** Requirements with enough criteria, of whose cases the agent said nothing. */
   unsaid: string[]
   /** Rules of one line beside requirements that have criteria: each says one case of one of them. */
@@ -49,6 +55,8 @@ export interface ShallowText {
 export interface SaidOfCases {
   said: SaidCases | undefined
   cases: readonly AskedCase[]
+  /** The places of the page's questions; left out where the agent asks them in another way. */
+  asked?: readonly string[]
 }
 
 /** What `markdown` says too little of. `before`: the page as it was, whose requirements were named already. `language`: of the project's documents. `named`: more
@@ -60,12 +68,15 @@ export function shallowOf(markdown: string, kind: string, before: string | null 
   const isLine = (r: { criteria: readonly unknown[]; story: string }) => r.criteria.length === 0 && r.story === ''
   // a page whose rules are all of one line has the older form, which only a person changes
   const hasForm = all.some((r) => !isLine(r))
-  const of = (r: CasedRequirement) => (about ? unansweredCases(r, about.said, about.cases) : null)
+  const of = (r: CasedRequirement) => (about ? unansweredCases(r, about.said, about.cases, { requirements: all, asked: about.asked }) : null)
   const whole = fresh.filter((r) => !isLine(r)).map((r) => ({ title: r.title, criteria: r.criteria.length, cases: of(r) }))
   return {
     few: whole.filter((r) => r.cases === null && r.criteria < FEW_CRITERIA).map(({ title, criteria }) => ({ title, criteria })),
     open: whole.flatMap(({ title, cases }) => (cases && cases.unsaid.length > 0 ? [{ title, cases: cases.unsaid }] : [])),
     excused: whole.flatMap(({ title, criteria, cases }) => (cases && criteria < FEW_CRITERIA && cases.excused.length > FEW_REASONS ? [{ title, criteria, cases: cases.excused }] : [])),
+    doubted: whole.flatMap(({ title, cases }) => (cases && cases.doubted.length > 0 ? [{ title, cases: cases.doubted }] : [])),
+    beside: whole.flatMap(({ title, cases }) => (cases && cases.beside.length > 0 ? [{ title, cases: cases.beside }] : [])),
+    unasked: whole.flatMap(({ title, cases }) => (cases && cases.unasked.length > 0 ? [{ title, cases: cases.unasked }] : [])),
     unsaid: about ? whole.filter((r) => r.cases === null && r.criteria >= FEW_CRITERIA).map((r) => r.title) : [],
     vague: fresh.flatMap(({ title, criteria }) => {
       const words = [...new Set(criteria.flatMap((c) => vagueWords(c.text, language).flatMap((v) => (UNTESTABLE.has(v.kind) ? [v.word] : []))))]
@@ -83,8 +94,8 @@ const quoted = (words: string) => `"${words.length > 90 ? `${fitText(words, 89)}
  * The note in words; empty when nothing is shallow or the project asks for no case. `where`: how the agent adds what is missing: on the card of a new
  * page, piece by piece or (`whole`) with all of its text, or in the place of the suggestion that it just made.
  */
-export function shallowNote({ few, open, excused, unsaid, lines, vague }: ShallowText, cases: readonly string[], where: 'pieces' | 'whole' | 'page'): string {
-  const isThin = few.length > 0 || open.length > 0 || excused.length > 0 || unsaid.length > 0
+export function shallowNote({ few, open, excused, doubted, beside, unasked, unsaid, lines, vague }: ShallowText, cases: readonly string[], where: 'pieces' | 'whole' | 'page'): string {
+  const isThin = [few, open, excused, doubted, beside, unasked, unsaid].some((found) => found.length > 0)
   if (cases.length === 0 || (!isThin && lines.length === 0 && vague.length === 0)) return ''
   const isAsked = few.length > 0 || unsaid.length > 0
   const mayBeOne = where === 'pieces' && few.length + excused.length >= MANY_SHORT
@@ -97,6 +108,19 @@ export function shallowNote({ few, open, excused, unsaid, lines, vague }: Shallo
           `You left out as not needed: ${named(excused.map((r) => `of ${quoted(r.title)}, which has ${counted(r.criteria)}, ${r.cases.map(quoted).join(', ')}`))}. Look at each of them once more: does it happen to somebody who uses this, or to the product itself, now and then? Then it applies, also when no source speaks of it. ${FEW_CRITERIA} to 15 criteria are usual.`,
         ]
       : []),
+    ...(doubted.length > 0
+      ? [
+          `You left out as not needed: ${named(doubted.map((r) => `of ${quoted(r.title)} ${r.cases.map(quoted).join(' and ')}`))}. Something is changed there, so it happens, also where one person alone may do it: a request is sent twice, somebody has two windows open, a colleague does it beside them. Say in a criterion what the product does then.`,
+        ]
+      : []),
+    ...(beside.length > 0
+      ? [
+          `The criteria that you named do not say what these cases ask: ${named(beside.map((r) => `of ${quoted(r.title)} ${r.cases.map((c) => `${quoted(c.name)} (${c.named})`).join(' and ')}`))}.`,
+          ...[...new Map(beside.flatMap((r) => r.cases).flatMap((c) => (c.question ? [[c.name, c.question] as const] : [])))].map(([name, question]) => `${quoted(name)} asks: ${question}`),
+          'Where one answer holds for the whole page, write it once, in the requirement where it is seen first and never as a requirement of its own, and name that criterion by its id in the other requirements.',
+        ]
+      : []),
+    ...(unasked.length > 0 ? [`You say that a question asks these cases, and none stands there: ${named(unasked.map((r) => `of ${quoted(r.title)} ${r.cases.map(quoted).join(' and ')}`))}. Give each question in flags.`] : []),
     ...(unsaid.length > 0 ? [`You did not say in cases what answers the cases of ${named(unsaid.map(quoted))}.`] : []),
     ...(isThin
       ? [
@@ -118,10 +142,10 @@ export function shallowNote({ few, open, excused, unsaid, lines, vague }: Shallo
 }
 
 /** {@link shallowNote} for the page on a card, `before` as it was, with what the agent said of its cases. */
-export async function depthOfCard(tx: OrgTx, projectId: string, page: { markdown: string; kind: string; cases?: SaidCases | undefined }, before: string | null): Promise<string> {
+export async function depthOfCard(tx: OrgTx, projectId: string, page: { markdown: string; kind: string; cases?: SaidCases | undefined; asked: readonly string[] }, before: string | null): Promise<string> {
   if (!hasCases(page.kind)) return ''
   const { cases, language } = await casesFor(tx, projectId)
-  const found = shallowOf(page.markdown, page.kind, before, { said: page.cases, cases }, language)
+  const found = shallowOf(page.markdown, page.kind, before, { said: page.cases, cases, asked: page.asked }, language)
   // the lines go away only with the whole page, which has to fit into one call
   const lines = page.markdown.length <= SPECS_MCP_LIMITS.proposalMarkdownChars * ROOM_TO_GROW ? found.lines : []
   return shallowNote({ ...found, lines }, namesOf(cases), lines.length > 0 ? 'whole' : 'pieces')

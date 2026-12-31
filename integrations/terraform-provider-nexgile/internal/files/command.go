@@ -30,7 +30,8 @@ for each setting, and an import block that takes it over.
   --json       say what was done as JSON
 
 The token comes from NEXGILE_TOKEN. Reading is enough:
-the scopes settings_<area>:read.
+the scopes settings_<area>:read, and org:read when ORG
+is a name.
 
 Exit code: 0 done, 1 not done, 2 wrong options.
 `
@@ -146,7 +147,12 @@ func Run(ctx context.Context, args []string, env Env) int {
 				return 1
 			}
 		}
-		fmt.Fprint(env.Out, "\n"+Wrap(fmt.Sprintf("%d settings in %s. Look at them, then: terraform init, terraform plan. A plan with nothing but imports says that the files are right.", count, *dir), 60))
+		// the path is on a line of its own, whole, so that it can be copied
+		where := *dir
+		if whole, err := filepath.Abs(where); err == nil {
+			where = whole
+		}
+		fmt.Fprintf(env.Out, "\n%d settings are in\n%s\n\n%s", count, where, Wrap("Look at them, then: terraform init, terraform plan. A plan with nothing but imports says that the files are right.", 60))
 		for _, kind := range notRead {
 			fmt.Fprint(env.Err, "\n"+Wrap("Not read: "+kind.Kind+". "+kind.Why, 60))
 		}

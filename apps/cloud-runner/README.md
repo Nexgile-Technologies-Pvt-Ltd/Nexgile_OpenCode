@@ -59,8 +59,8 @@ health on `127.0.0.1:9101`. Clients connect with the dev token:
 
 ```bash
 curl -s localhost:9101/ready      # {"status":"not_ready",...} for a moment, then {"status":"ok"}
-bun run apps/cli/src/index.ts --validate-server --url ws://127.0.0.1:9100 --token "$(cat /tmp/runner-dev-token)"
-bun run apps/cli/src/index.ts run --url ws://127.0.0.1:9100 --token "$(cat /tmp/runner-dev-token)" \
+bun run apps/test-client/src/index.ts --validate-server --url ws://127.0.0.1:9100 --token "$(cat /tmp/runner-dev-token)"
+bun run apps/test-client/src/index.ts run --url ws://127.0.0.1:9100 --token "$(cat /tmp/runner-dev-token)" \
   --provider deepseek --api-key "$DEEPSEEK_API_KEY" --model deepseek-chat "hello"
 ```
 
@@ -88,7 +88,7 @@ set -a; . /tmp/fake-platform/runner.env; set +a
 NEXGILE_RUNNER_MODE=platform NEXGILE_ENV=development NEXGILE_RUNNER_DATA_DIR=/tmp/runner-data \
   NEXGILE_CONFIG_DIR=/tmp/runner-data/config HOME=/tmp/runner-data/home \
   NEXGILE_WORKSPACE_ROOT=/tmp/runner-data/workspace bun run --cwd apps/cloud-runner start
-bun run apps/cli/src/index.ts ping --url ws://127.0.0.1:9100 \
+bun run apps/test-client/src/index.ts ping --url ws://127.0.0.1:9100 \
   --token "$(bun run apps/cloud-runner/scripts/dev-platform.ts mint --dir /tmp/fake-platform --role editor)"
 ```
 
@@ -107,7 +107,7 @@ NEXGILE_RUNNER_MODE=platform NEXGILE_ENV=development NEXGILE_RUNNER_DATA_DIR=/tm
   NEXGILE_CONFIG_DIR=/tmp/runner-data/config HOME=/tmp/runner-data/home NEXGILE_WORKSPACE_ROOT=/tmp/runner-data/workspace \
   NEXGILE_DEV_GH_HOST=localhost:4112 NEXGILE_DEV_GH_CA_FILE="$PWD/infra/.data/fake-github/tls/cert.pem" \
   NEXGILE_GIT_CREDENTIAL_SOCKET=/tmp/runner-data/git.sock bun run --cwd apps/cloud-runner start
-bun run apps/cli/src/index.ts invoke cloud-workspace:get-status --url ws://127.0.0.1:9100 \
+bun run apps/test-client/src/index.ts invoke cloud-workspace:get-status --url ws://127.0.0.1:9100 \
   --token "$(bun run apps/cloud-runner/scripts/dev-platform.ts mint --dir /tmp/fake-platform --role viewer)"
 ```
 
@@ -703,6 +703,14 @@ again for a minute, and then Git makes no commit. Only checkouts of the workspac
 of the branches that a thread waited for, **Update from base**) gets the same settings from a folder without a person (`ownEnv`). `git.sign` lines have the
 result, the repository's id and the time, never the text.
 
+### The sign-in to the organisation's cloud accounts (MCH-13)
+
+While `cloud.identity_tokens` is on and a sign-in can count in the workspace (`cloudSignInsVersion` of the heartbeat), each chat and thread, and the shells of each,
+has a folder under `/tmp/.nexgile-cloud/` (`src/cloud-sign-in/`; `/run/nexgile` is too small for many chats): a token for each sign-in, which `POST identity-tokens` gives and which is renewed in its place at half of its
+time, `env.json` with the variables that the clouds' tools read, and `identity.sock` for `nexgile identity` (`infra/runner/bin/nexgile`). A command sees its own folder alone
+and cannot write into it. Language servers, scripts that run in every permission mode, the engines and the runner's own Git get none. The folder goes an hour after
+the last command of its work. The guide is [cloud-sign-in.md](../../docs/cloud/cloud-sign-in.md).
+
 ### GitLab and other Git hosts (RUN-19)
 
 A workspace's repositories can also come from a GitLab connection or a generic Git server (PLT-06,
@@ -1290,6 +1298,8 @@ scheduled tasks the workspace has (`POST /internal/v1/runner/tasks`): when it st
 them: name, project, on or off, what a run is, and the names of the fields that the instructions ask for, never the instructions. What came in is handed over with
 `automations:startTasks` (the platform service `task-starts` only), which answers for each id with its run; the same id starts one run. The answer to the tasks names
 runs that the platform has heard nothing of for a while, and each is told again. Nothing of it happens while `cloud.task_starts` is off.
+The answer names the tasks with a check before a run begins too (AUT-4, [only when](../../docs/cloud/start-a-task.md#only-when)): an event of GitHub that such a task looks for itself starts nothing here, but goes up as
+`task_event.seen` and comes back as a message when the check says yes. The platform asks for the script of a check with `automations:checkStarts` (the same service), which runs it in the sandbox.
 
 **The trash** (`src/platform.ts`). The runner's `PlatformServices` add `trashItem`: a deleted custom mode's file
 (`modes:delete`) moves to `${NEXGILE_CONFIG_DIR}/.trash/<yyyy-mm-dd>/` (UTC day), never overwriting (`name (2).ext`),
@@ -1312,6 +1322,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `workItemThreadStepsChanged` | installed | Runner-only: the steps of a work item thread's run as the runner event `work_item_thread.steps` (CWK-2). The desktop installs none. |
 | `workItemThreadTried` | installed | Runner-only: how a work item thread's change was tried out in the running application, as the runner event `work_item_thread.tried` (CWK-4), and the film of it in parts (CWK-5, `run-films.ts`). The desktop installs none. |
 | `taskRunChanged` | installed | Runner-only: how the run stands that a message to a task's address started, as the runner event `task_start.changed` (AUT-1, `task-starts.ts`). The desktop installs none. |
+| `taskEventSeen` | installed | Runner-only: an event of GitHub that a task with a check looks for itself, as the runner event `task_event.seen` (AUT-4, `task-starts.ts`): the platform asks the check before a run begins. The desktop installs none, and starts the task at once. |
 | `taskLimitReached`, `taskLimitsSet`, `taskFullChanged` | installed | Runner-only: the limits of the tasks (AUT-5, `task-starts.ts`): a message for the owners of the workspace (`task_limits.reached`), what a person changed for the audit log (`task_limits.changed`), and which tasks are full now, for the platform (`POST /internal/v1/runner/tasks`). The desktop shows the first one as a notification of the system and installs neither of the others. |
 | `workstreamGoals` | installed | Runner-only: goals of workstreams that are a number (AUT-7, `workstream-goals.ts`): whether they are on (`cloud.workstream_goal`), whether whoever set one may still start work here, and what people do with one, as the runner event `workstream_goal.changed`. The desktop installs none. |
 | `outsideThreadChanged` | installed | Runner-only: the changes of a thread that somebody started from outside the app, as the runner event `outside_thread.changed` (DOR-1). The desktop installs none. |
@@ -1583,7 +1594,7 @@ network namespace). The runner refuses first, in every mode: other schemes, port
 `localhost`, and loopback, private, link-local or metadata addresses typed in, except that `localhost`, `127.0.0.1`
 and `[::1]` on any port reach the workspace's dev servers in their sandboxes ("Dev servers and the browser"), and that
 with `NEXGILE_ENV=development` `host.docker.internal` on the stack's own ports (`DEV_HOST_PORTS`: 4100, 4101, 4110, 4111,
-4112, 4120, 4130) goes on to the gateway, which lets it out only when its development list names that `host:port`
+4112, 4120, 4130, 4146) goes on to the gateway, which lets it out only when its development list names that `host:port`
 (TST-4.3: the fake model front serves a test's fixture web app there,
 [local-stack.md](../../docs/cloud/local-stack.md#a-test-site-the-runners-browser-reaches)). Then:
 

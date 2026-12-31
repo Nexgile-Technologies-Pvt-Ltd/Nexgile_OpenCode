@@ -19,7 +19,7 @@ const HOUR = 3_600_000
 const severityOf = (harms: readonly HarmFinding[]): Severity | undefined => severestOf(harms.map(({ level }) => severityOfHarm(level))) ?? undefined
 
 /** In a run: whoever is told finds the text on its page. */
-async function tellOfRun(tx: AreaTx, { runId, caseId, harms, tells, at }: { runId: string; caseId: string; harms: readonly HarmFinding[] | undefined; tells: readonly string[]; at: Date }): Promise<void> {
+export async function tellOfRun(tx: AreaTx, { runId, caseId, harms, tells, at }: { runId: string; caseId: string; harms: readonly HarmFinding[] | undefined; tells: readonly string[]; at: Date }): Promise<void> {
   const held = heldHarms({ harms: harms ?? [] })
   if (held.length === 0 || (await isTryCase(tx, caseId))) return
   await addTrouble(tx, { code: HARM_TROUBLE, about: { run: runId }, severity: severityOf(held), message: `A text in this run has ${wordsForHarms(held)}. Look at it now, and help if somebody needs it.`, at })

@@ -73,6 +73,8 @@ export const RunnerTasksResponse = z.object({
   limits: z.boolean().optional(),
   /** The tasks that have an address. */
   addresses: z.array(z.string().min(1).max(100)).max(TASK_START_LIMITS.tasks).optional(),
+  /** The tasks that look at what comes in before it starts a run (AUT-4): an event that the workspace sees by itself goes to the platform as `task_event.seen`. */
+  checked: z.array(z.string().min(1).max(100)).max(TASK_START_LIMITS.tasks).optional(),
   /** Messages that the platform skipped by itself since the task began, and the limit of the last one. */
   skipped: z.array(z.object({ taskId: z.string().min(1).max(100), total: z.number().int().min(1), by: z.string().max(32).optional() })).max(TASK_START_LIMITS.tasks).optional(),
 })

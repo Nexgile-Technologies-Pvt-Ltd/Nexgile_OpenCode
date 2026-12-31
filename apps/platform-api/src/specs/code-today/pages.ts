@@ -7,7 +7,7 @@ import type { OrgTx } from '@nexgile/db'
 import { CODE_TODAY_LIMITS as L, isOtherToday, type CodeToday, type OldSpecDifference, type OpenPoint } from '@nexgile/platform-client'
 import { readersOfLess } from '../../drift/differences/repositories.ts'
 import { actionsOf } from '../../drift/differences/rights.ts'
-import { orgGitSettings } from '../../modules/git/git-settings.ts'
+import { isReadByPerson } from '../../modules/git/git-settings.ts'
 import { cutText } from '../cut-text.ts'
 import { rulesOfNow } from '../rule-certainty.ts'
 import { codeToday, placeKey, type CodeTodayReader } from './read.ts'
@@ -16,7 +16,7 @@ const cut = (text: string | null): string | null => (text === null ? null : cutT
 const answered = (c: CodeToday): CodeToday => ({ ...c, does: cut(c.does), right: cut(c.right), differences: c.differences.slice(0, L.differences), work: c.work.slice(0, L.work) })
 
 /** Where the organisation shows code only to who may open its repository, only the page of a difference says what it comes to: that one asks the Git host. */
-const readableIn = async (tx: OrgTx): Promise<ReadonlySet<string> | null> => ((await orgGitSettings(tx)).agentReadsPersonAccess ? new Set() : null)
+const readableIn = async (tx: OrgTx): Promise<ReadonlySet<string> | null> => ((await isReadByPerson(tx)) ? new Set() : null)
 
 /**
  * By `placeKey`, for one reader. What the code comes to is not for somebody with a role on a part of the project only, nor for its guest: a

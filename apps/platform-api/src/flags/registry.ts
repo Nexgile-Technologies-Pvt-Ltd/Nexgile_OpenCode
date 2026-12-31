@@ -14,7 +14,8 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { AUDIT_OVERVIEW_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, HOSTED_CODE_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, PUBLIC_CODE_ROUTES, ROUTES, type RouteTable, RULE_SET_ROUTES, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_PROMOTION_ROUTES, STUDIO_PROTECT_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_PAPERS_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup, SETTINGS_API_ROUTES, STUDIO_WAY_ROUTES } from '@nexgile/platform-client'
+import { AUDIT_OVERVIEW_ROUTES, BENEFIT_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, HOSTED_CODE_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, PUBLIC_CODE_ROUTES, ROUTES, type RouteTable, CLOUD_SIGN_IN_ROUTES,
+  RULE_SET_ROUTES, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_PROMOTION_ROUTES, STUDIO_PROTECT_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_PAPERS_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup, SETTINGS_API_ROUTES, STUDIO_WAY_ROUTES } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -323,16 +324,16 @@ export const FLAGS = [
   {
     key: 'cloud.task_starts',
     description:
-      'What starts a scheduled task of a Cowork workspace from outside (#2299): its address, that any tool can send a message to, what came in for it, and starting it again. Off: the page of a task, its schedule and its runs are as before; an address answers 403 and nothing starts; addresses and messages stay.',
+      'What starts a scheduled task of a Cowork workspace from outside (#2299): its address, that any tool can send a message to, what came in for it, and starting it again; and the check that says whether something that came in starts a run (AUT-4). Off: the page of a task, its schedule and its runs are as before; an address answers 403 and nothing starts; addresses and messages stay.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     needsAi: true,
     created: '2026-12-30',
     expires: '2027-06-20',
-    gates: { routes: ['tasks.list', 'tasks.read', 'tasks.address.make', 'tasks.address.update', 'tasks.address.remove', 'tasks.messages.list', 'tasks.messages.read', 'tasks.messages.again'] },
+    gates: { routes: ['tasks.list', 'tasks.read', 'tasks.address.make', 'tasks.address.update', 'tasks.address.remove', 'tasks.messages.list', 'tasks.messages.read', 'tasks.messages.again', 'tasks.messages.decide', 'tasks.check.read', 'tasks.check.save', 'tasks.check.remove', 'tasks.check.try'] },
     enforcedIn:
-      'the route gates above, `isOn` of cowork/task-starts (receive.ts: a message is refused, once its address proved to be one; start.ts: messages that came before wait; runner.ts: no tasks are kept), and apps/cloud-runner/src/task-starts.ts from the heartbeat (the tasks and the runs are not told). `cloud.tasks.start` stops the starts too',
+      'the route gates above, `isOn` of cowork/task-starts (receive.ts: a message is refused, once its address proved to be one; start.ts: messages that came before wait; runner.ts: no tasks are kept; task-checks/job.ts: no check is asked), and apps/cloud-runner/src/task-starts.ts from the heartbeat (the tasks and the runs are not told). `cloud.tasks.start` stops the starts too',
   },
   {
     key: 'cloud.ticket_agents',
@@ -598,6 +599,19 @@ export const FLAGS = [
     enforcedIn: 'modules/usage/budgets.ts (createBudgetService: every question about a budget, the heartbeat answer and runner.spend), per organisation; the web app through useFlag',
   },
   {
+    key: 'cloud.adoption_numbers',
+    description:
+      "Numbers that show whether the work of agents helps (CTL-11): while on for an organisation, its Owners and Admins see under Settings, Benefit how many people use agents, and what became of the pull requests of agents beside those of people in the same repositories. Once a day the platform reads the pull requests of the repositories in which agents work from their Git hosts and works out the sums. Off by default: nothing is read, counted or shown.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: Object.keys(BENEFIT_ROUTES) },
+    enforcedIn: 'benefit/jobs.ts (the daily look and count), per organisation; the web app through useFlag',
+  },
+  {
     key: 'cloud.own_roles',
     description:
       'Roles that an organisation puts together itself (CTL-3): while on for an organisation, whoever may manage its roles makes own ones from a list of rights and gives them to people, groups and service tokens, on top of the built-in roles. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, and nobody has a right through an own role, from the next request on; the roles and who has them stay stored.',
@@ -623,6 +637,19 @@ export const FLAGS = [
     enforcedIn: 'the channel gates above, and the runner (apps/cloud-runner/src/workstream-goals.ts, through `enabledFeatures` of its heartbeat): no round begins, and nothing is started for a goal; the web app through useFlag',
   },
   {
+    key: 'cloud.memory_tidy',
+    description:
+      'A look through the notes of a memory (WIS-7): while on for an organisation, the page of a workstream\'s memory and of the account memory names notes that contradict each other, stand there twice, name what the repository does not have any more, are over, or were not used for 90 days, by hand or once a week. The small model of the workspace may name more, and its use counts in the budgets of whoever looks. Nothing changes without a yes, and each change can be taken back for 30 days. A note that looks like an order to an agent does not go to its chats until a person says that it is fine. Off: the memory as before, and every note goes to the agent.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { rpcChannels: [RPC_CHANNELS.memory.GET_TIDY, RPC_CHANNELS.memory.LOOK_TIDY, RPC_CHANNELS.memory.ANSWER_TIDY, RPC_CHANNELS.memory.UNDO_TIDY, RPC_CHANNELS.memory.SET_TIDY] },
+    enforcedIn: 'the channel gates above, and the runner (`memoryTidy` in apps/cloud-runner/src/index.ts, through `enabledFeatures` of its heartbeat): no weekly look, and no note is left out; the web app through useFlag',
+  },
+  {
     key: 'cloud.rule_sets',
     description:
       'Named sets of rules (CTL-6): while on for an organisation, whoever may manage them says in a set what differs from the organisation (models, permission mode, approvals, network, sources, skills, secrets, threads, merging, sharing, size) and gives it to repositories, groups, workspaces, scheduled tasks, automations and the doors for threads from outside. Where several meet, the strictest counts for each rule. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, no set holds for anybody, and a runner lets go of what it held with its next heartbeat; the sets and where they were given stay stored.',
@@ -633,6 +660,18 @@ export const FLAGS = [
     expires: '2027-06-28',
     gates: { routes: Object.keys(RULE_SET_ROUTES) },
     enforcedIn: 'modules/rule-sets/switch.ts (ruleSetsOn: the heartbeat and the start of a runner, the signed answer for it, and each rule that the platform holds itself), per organisation; the web app through useFlag',
+  },
+  {
+    key: 'cloud.identity_tokens',
+    description:
+      'Short-lived sign-in to a cloud account (MCH-13): while on for an organisation, whoever may manage its secrets says for which repositories or sets of rules commands may sign in to Amazon, Google, Azure, Vault or another place, and a command in a workspace gets a token for it that lasts minutes, so that no key is saved. The two public documents with which a cloud checks a token are there while it is on for anybody. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, no new token, and a running workspace takes its tokens away with its next heartbeat; what was allowed stays stored, and a token that was given stays good until its end (an hour at most).',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: Object.keys(CLOUD_SIGN_IN_ROUTES) },
+    enforcedIn: 'modules/cloud-sign-ins/switch.ts (identityOn: the heartbeat and the start of a runner, and each token for it) and modules/cloud-sign-ins/handlers.ts (the two public documents), per organisation; the web app through useFlag',
   },
   {
     key: 'cloud.message_rules',
@@ -695,6 +734,18 @@ export const FLAGS = [
     expires: '2027-06-28',
     gates: { routes: ['sharedChats.ofChat', 'sharedChats.look', 'sharedChats.whom', 'sharedChats.give', 'sharedChats.hide', 'sharedChats.open', 'sharedChats.entries', 'sharedChats.file', 'sharedChats.say', 'sharedChats.answer'] },
     enforcedIn: 'cowork/shares/runner.ts, for what the runners send and get (runner.sharedChats.*); sharedChats.list, take, end and the rules work whatever this says; the web app through useFlag',
+  },
+  {
+    key: 'cloud.repository_rights',
+    description:
+      'Which repositories a person sees (CTL-5): an owner or admin chooses between the list that the organisation connected, the same for everybody, and what each person may read at GitHub, GitLab, Azure DevOps or Bitbucket with their own account, asked again at each opening and every hour. With the second one a workspace is closed for whoever may not read one of its repositories, unless an owner allows it by name. Off by default, until the release notes say it. Off: the list holds for everybody, as before, so workspaces that were closed for somebody open again; what was chosen stays stored.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['repositoryRights.mine', 'repositoryRights.look', 'repositoryRights.closed', 'workspaces.access.allow'] },
+    enforcedIn: 'modules/repository-rights/rule.ts (repositoriesBy, which every list, door and job asks) and git.settings.update; the web app through useFlag',
   },
   {
     key: 'cloud.web_editor',

@@ -16,23 +16,31 @@ import { isJobEventOf } from '../agent/useJobEvents'
 import { pageSlot } from '../agent/chat/page-slot'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { showDepth } from '../depth/depth-view'
-import { usePageCases, type OpenPageCases } from '../depth/use-page-cases'
+import { useMayHaveCases, usePageCases, type OpenPageCases } from '../depth/use-page-cases'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { useAskAgain } from './follow'
 import { LookLine } from './LookLine'
 import { isAtWork, linesAtFirst, lookAtPage } from './words'
 
 type Client = Pick<PlatformClient, 'call'>
+type DocumentLook = ReturnType<typeof useDocumentLook>
 export type LookedDocument = Pick<SpecDocumentContext, 'orgId' | 'projectId' | 'documentId' | 'shared' | 'projectEvents'>
 
 export function CompleteCard({ ctx, client }: { ctx: SpecDocumentContext; client: Client }) {
   const slot = useSyncExternalStore(pageSlot.subscribe, pageSlot.snapshot, () => null)
+  const mayHaveCases = useMayHaveCases(ctx)
+  return slot && mayHaveCases && !ctx.guest && !ctx.shared && createPortal(<CardOfPage key={ctx.documentId} ctx={ctx} client={client} />, slot)
+}
+
+/** The check is asked for with the cases and not after them: the card comes whole. */
+function CardOfPage({ ctx, client }: { ctx: SpecDocumentContext; client: Client }) {
   const cases = usePageCases()
-  return slot && cases && cases.requirements.length > 0 && !ctx.guest && !ctx.shared && createPortal(<Card key={ctx.documentId} ctx={ctx} client={client} cases={cases} />, slot)
+  const look = useDocumentLook(client, ctx)
+  return cases && cases.requirements.length > 0 && <Card ctx={ctx} client={client} cases={cases} look={look} />
 }
 
 /** What the platform says of the page's newest check, kept fresh while one is at work. */
-function useDocumentLook(client: Client, ctx: LookedDocument) {
+export function useDocumentLook(client: Client, ctx: LookedDocument) {
   const { orgId, documentId } = ctx
   const [said, setSaid] = useState<DocumentDepthCheck | null>(null)
   const read = useCallback(async () => {
@@ -48,10 +56,9 @@ function useDocumentLook(client: Client, ctx: LookedDocument) {
   return { said, read, put }
 }
 
-export function Card({ ctx, client, cases }: { ctx: LookedDocument; client: Client; cases: Pick<OpenPageCases, 'requirements'> }) {
+export function Card({ ctx, client, cases, look: { said, read, put } }: { ctx: LookedDocument; client: Client; cases: Pick<OpenPageCases, 'requirements'>; look: DocumentLook }) {
   const { t, i18n } = useTranslation()
   const id = useId()
-  const { said, read, put } = useDocumentLook(client, ctx)
   const [isWhole, setIsWhole] = useState(false)
   const [isStarting, setIsStarting] = useState(false)
   const [problem, setProblem] = useState<AgentProblem | null>(null)

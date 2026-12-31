@@ -17,6 +17,7 @@ const STAYS: Readonly<Record<string, readonly string[]>> = {
   instagram: ['answer-message', 'write-post'],
   // a mail that went out is there for whoever got it, and a credit that was used does not come back
   instantly: ['answer-mail', 'check-address'],
+  'instantly-at-night': ['answer-mail', 'check-address'],
   // nobody takes back what a workflow does
   n8n: ['start-workflow'],
   // a message is there for whoever got it
@@ -34,12 +35,12 @@ const ONLY_ASKED: Readonly<Record<string, readonly string[]>> = {
 const ONLY_A_PERSON = /^(find-in-site|list-recent-files)$|cell|sheet|table|chart|row|column|calculate|named-ranges|notes-in-workbook|to-do|channel|chat|team|message|member|meeting|answers$|thread|reaction/
 /** SharePoint's own interface takes a program only with a certificate, so the one with a secret tries none of these: https://learn.microsoft.com/en-us/sharepoint/dev/solution-guidance/security-apponly-azuread */
 const ONLY_WITH_CERTIFICATE = /thrown-away|bring-back-file|who-may-open|inherit|give-right|right-away|rights-back|below$|unpublish|in-list$|item-file|^(make|change|delete)-list$|put-list-back|list-column$|list-column-back|list-columns|list-item-came/
-/** The bot of Slack may not search, and a personal token of Notion never sees who the people are. */
-const NOT_FOR: Readonly<Record<string, (name: string) => boolean>> = { slack: (name) => name === 'find-messages', notion: (name) => name === 'list-people', 'microsoft-365-program': (name) => ONLY_A_PERSON.test(name) || ONLY_WITH_CERTIFICATE.test(name), 'microsoft-365-certificate': (name) => ONLY_A_PERSON.test(name) }
+/** The bot of Slack may not search, a personal token of Notion never sees who the people are, and Adam has no goal in Asana. */
+const NOT_FOR: Readonly<Record<string, (name: string) => boolean>> = { slack: (name) => name === 'find-messages', 'asana-in-one-team': (name) => name === 'change-goal', 'asana-without-teams': (name) => name === 'list-people-of-team', notion: (name) => name === 'list-people', 'microsoft-365-program': (name) => ONLY_A_PERSON.test(name) || ONLY_WITH_CERTIFICATE.test(name), 'microsoft-365-certificate': (name) => ONLY_A_PERSON.test(name) }
 
 /** What a check that only reads finds nothing for in the made-up account. */
 const NOT_THERE: Readonly<Record<string, readonly string[]>> = {
-  ...Object.fromEntries(['asana', 'clickup', 'confluence', 'confluence-data-center', 'dropbox', 'dynamics', 'jira', 'jira-data-center', 'linear', 'notion', 'notion-connection', 'salesforce'].map((name) => [name, ['read-file']])),
+  ...Object.fromEntries(['asana', 'asana-in-one-team', 'asana-without-teams', 'clickup', 'confluence', 'confluence-data-center', 'dropbox', 'dynamics', 'jira', 'jira-data-center', 'linear', 'notion', 'notion-connection', 'salesforce'].map((name) => [name, ['read-file']])),
   apollo: ['read-mobile-phone'], 'box-program': ['read-file-facts', 'read-file'], github: ['read-release-file', 'read-artifact'], 'github-server': ['read-release-file', 'read-artifact'],
   'microsoft-365': ['find-row', 'read-chart-as-picture', 'row-added'], successfactors: ['read-request'], workday: ['read-request'],
   // Telegram keeps an answer for a day, and nobody has asked anything here

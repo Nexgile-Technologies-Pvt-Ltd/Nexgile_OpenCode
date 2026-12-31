@@ -2,14 +2,20 @@
  * What the program for the terminal asks of the engine of this computer (CLI-1, docs/terminal/README.md). Everything else it does with the
  * channels that the desktop app has. Local only: a cloud workspace has no shell of a person.
  */
+import { existsSync } from 'node:fs'
+import { isAbsolute } from 'node:path'
 import { z } from 'zod'
-import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { areHooksEnabled, areProjectHooksAllowedByPolicy } from '@nexgile/shared/hooks'
+import { RPC_CHANNELS, type FolderParts } from '@nexgile/shared/protocol'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { buildHookTrust, resolveHooksContext } from './hooks'
+import { toProjectMcpReview } from './mcp-config'
 
-export const HANDLED_CHANNELS = [RPC_CHANNELS.terminalProgram.SHELL, RPC_CHANNELS.terminalProgram.HAND_OVER] as const
+export const HANDLED_CHANNELS = [RPC_CHANNELS.terminalProgram.SHELL, RPC_CHANNELS.terminalProgram.HAND_OVER, RPC_CHANNELS.terminalProgram.FOLDER_PARTS] as const
 
 const SessionId = z.string().min(1).max(200)
+const Folder = z.string().min(1).max(32_767).refine(isAbsolute)
 /** Linux gives a program 2 MB for its arguments and its environment together. */
 const ShellEnv = z.record(z.string().max(1_000), z.string().max(262_144)).refine((env) => Object.keys(env).length <= 10_000)
 
@@ -50,5 +56,18 @@ export function registerTerminalProgramHandlers(server: RpcServer, deps: Handler
   server.handle(RPC_CHANNELS.terminalProgram.HAND_OVER, async (_ctx, isStopping: unknown): Promise<HandOverAnswer> => {
     if (!deps.handOver) throw new Error('This engine makes no room for another one.')
     return deps.handOver(isStopping === true)
+  })
+
+  server.handle(RPC_CHANNELS.terminalProgram.FOLDER_PARTS, async (_ctx, workspaceId: unknown, folder: unknown): Promise<FolderParts> => {
+    const place = Folder.parse(folder)
+    if (!existsSync(place)) throw new Error(`There is no folder ${place}.`)
+    const { workspace, projectRoot } = resolveHooksContext(SessionId.parse(workspaceId), place)
+    // As when a chat begins there: from now on the folder is watched, and a person can decide about it
+    const servers = deps.sessionManager.watchProjectMcp(workspace.id, workspace.rootPath, projectRoot)
+    return {
+      areHooksOn: areHooksEnabled() && areProjectHooksAllowedByPolicy(),
+      hooks: buildHookTrust(projectRoot),
+      servers: servers.servers.length ? toProjectMcpReview(servers, workspace.rootPath) : null,
+    }
   })
 }

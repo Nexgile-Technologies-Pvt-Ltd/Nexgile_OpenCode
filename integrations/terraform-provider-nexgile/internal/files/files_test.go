@@ -125,7 +125,7 @@ func TestTheFilesOfAnOrganisation(t *testing.T) {
 		"environment.tf":     {"repository_id = data.nexgile_repository.acme_shop_demo.id", `repository_id  = "r2"`},
 		"repository.tf":      {"data \"nexgile_repository\" \"acme_shop_demo\" {\n  full_name = \"acme/shop-demo\"\n}"},
 		"secret.tf":          {"# value: the platform gives it to nobody. Write it here, or as value_wo, to set it anew."},
-		"comment_command.tf": {"resource \"nexgile_comment_command\" \"acme_shop_demo\" {\n  repository = \"acme/shop-demo\"\n  is_on      = true\n  budget_usd = 2.5\n}\n", `id    = "r2"`, `id    = "r3"`},
+		"comment_command.tf": {"resource \"nexgile_comment_command\" \"acme_shop_demo\" {\n  repository = \"acme/shop-demo\"\n  is_on      = true\n  budget_usd = 2.5\n  # Not set: acts_for.\n}\n", `id    = "r2"`, `id    = "r3"`},
 		"guests.tf":          {`to = nexgile_guests.this`, `id = "org"`},
 	} {
 		text := textOf(written, name)

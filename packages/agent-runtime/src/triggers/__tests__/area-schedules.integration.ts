@@ -550,6 +550,7 @@ describe('a look before somebody saves', () => {
     await area.activate({
       ...nightly(), ...workflow({ id: 'letters', triggers: '- { id: shop, kind: event, proof: signature }' }),
       ...workflow({ id: 'files', more: '    paper: { type: string, format: file }\n', triggers: '- { id: by-hand, kind: manual }' }),
+      ...workflow({ id: 'papers', needs: 'order, papers', more: '    papers: { type: array, maxItems: 9, items: { type: string, format: file } }\n', triggers: '- { id: by-hand, kind: manual }' }),
       ...readsAsPerson('looks'),
     })
     const places = async (name: string, value: AreaSchedule) => (await look(name, value)).problems.map(({ path }) => path.join('.'))
@@ -560,6 +561,9 @@ describe('a look before somebody saves', () => {
     expect(await places(OWN, own({ at: ['0 7 25 12 *'], leaveOut: { holidays: 'at' } }))).toEqual(['at'])
     expect(await look('orders_letters__abcdefgh', own())).toMatchObject({ problems: [{ path: [], message: expect.stringContaining('begins only when another system tells something') }] })
     expect(await look('orders_looks__abcdefgh', own())).toMatchObject({ problems: [{ path: [], message: expect.stringContaining('with the rights of a person, and nobody is there when the clock starts it') }] })
+    // one that can begin without its file is fine, and one that has to have it is not
+    expect(await look('orders_papers__abcdefgh', own())).toMatchObject({ problems: [{ path: [], message: 'This workflow has to begin with a file, and the clock has none to give.' }] })
+    expect(await look('orders_files__abcdefgh', own())).toMatchObject({ problems: [] })
     expect(await places('orders_files__abcdefgh', own({ input: { order: { time: 'day' }, paper: { value: 'file-1' } } }))).toEqual(['input.paper'])
     expect(await look('orders_nothing__abcdefgh', own())).toMatchObject({ problems: [{ message: 'No active release of this area has this workflow.' }] })
     expect(await look('orders_returns_weekly', NOON)).toMatchObject({ problems: [{ message: 'No active release of this area has this schedule.' }] })

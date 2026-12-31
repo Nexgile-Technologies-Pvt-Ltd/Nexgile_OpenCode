@@ -75,6 +75,7 @@ import { releaseSelectionGuardUnless } from '../../artifacts/selection-guards'
 import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart-note'
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 import { personReactionsTurnNote, wantsAgentReactionTo } from './reactions'
+import { beginTurnCloud, turnCloudNote } from './cloud-sign-in'
 import { beginTurnGit, turnGitNote } from './person-git'
 import { beginTurnShell } from './shell-env'
 import { sourceTurnOf, turnSignInsNote } from './own-sign-ins'
@@ -451,6 +452,7 @@ export async function sendAdmittedMessage(
       (managed.turnSteers ??= []).push(message)
       noteSteerAuthor(managed, options)
       this.personGitHost?.turnChanged(sessionId)
+      this.cloudSignInHost?.turnChanged(sessionId)
       // Part of the running turn, not a prompt: the turn's Undo stays with the prompt that started it
       userMessage.steered = true
       noteJoined(managed, userMessage.id)
@@ -1030,6 +1032,8 @@ export async function sendAdmittedMessage(
     if (specsNote) turnContext.push(specsNote)
     const gitNote = isCompactCommand ? null : turnGitNote(managed)
     if (gitNote) turnContext.push(gitNote)
+    const cloudNote = isCompactCommand ? null : turnCloudNote(managed)
+    if (cloudNote) turnContext.push(cloudNote)
     const signInsNote = isCompactCommand ? null : turnSignInsNote(managed)
     if (signInsNote) turnContext.push(signInsNote)
     // The first page of the repository's wiki, once in a chat (WIS-3)
@@ -1379,6 +1383,7 @@ async function agentOfTurn(this: SessionManager, managed: ManagedSession, sendSp
   }
 
   await beginTurnGit.call(this, managed)
+  await beginTurnCloud.call(this, managed)
   await beginTurnShell.call(this, managed)
 
   // Get or create the agent (lazy loading). Its internal cold-session build

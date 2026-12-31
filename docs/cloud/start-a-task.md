@@ -1,7 +1,7 @@
 # Start a task from outside
 
 A [scheduled task](scheduled-tasks.md) of a cloud workspace can also be started by a message (AUT-1, #2348), and by what happens in the tools of a
-team: see [Triggers](#triggers). Each task can have an address of its own. Whatever can send a request to a web address, a build, a form, a monitor or a script, starts the task
+team: see [Triggers](#triggers). **[Only when](#only-when)** looks at each of them before a run begins. Each task can have an address of its own. Whatever can send a request to a web address, a build, a form, a monitor or a script, starts the task
 with it, and the run gets what the message said. A workspace that sleeps wakes up for it.
 
 This is behind the switch `cloud.task_starts`, off until the test walk of
@@ -253,6 +253,59 @@ What a host does not have is grey in the form, with the reason. **Code is pushed
 - **When the connection is refused, or the repository is gone,** the trigger says so and Nexgile looks once an hour. It goes on by itself once the host answers again.
 - **What it costs.** Each look asks the host a few questions with the connection of your organisation. When the host asks us to wait, the looks wait, and the trigger says so.
 
+## Only when
+
+From 200 messages a day perhaps five are worth a run. **Only when …** on the task's page (AUT-4, #2351) says which. The owner of the workspace sets it.
+
+| What decides | How |
+| --- | --- |
+| **Always** | Everything that comes in starts a run, as before |
+| **A sentence** | A small model reads what came in and answers yes, no or not sure, with a reason. The platform asks it, so the workspace can sleep |
+| **A script** | A file of the workspace answers with its exit code. The workspace has to be awake for that, so it wakes up for each message |
+
+**Try with the last ten** shows what a sentence or a script says of the last ten messages, before you save it. It starts nothing. While nothing came in yet, made-up
+examples of the task's triggers stand in.
+
+- **What it holds for.** Everything that comes in from outside: messages to the address, triggers, and the events of GitHub that the task looks for itself. Its times, **Run
+  now** and a link to wake it start it always, and so does **Start again**.
+- **When it is not sure**, the task runs, skips it, or asks first, as you choose. A question stands in **What came in** with **Run** and **Skip**; whoever may start the task can
+  answer it, for a week. At most 100 wait at a time, and what comes after them is skipped.
+- **When the check fails**, for example because the file is not there or the model answers with something else, no run starts. The message is skipped with that reason, or you are
+  asked. You choose, and you hear of it, at most once in an hour.
+- **What was skipped** stands in **What came in** with the reason, and **Run it anyway** starts it all the same, in your name. Its content is kept for 7 days for that, of up to 200
+  messages. After 20 decisions the page says how many of them people turned around: many say that the sentence is not right yet.
+- **The limits come first.** What a [limit of the task](task-limits.md) skips is not checked, and costs nothing.
+- **It opens nothing.** A yes starts a run with the rights, the mode, the approvals and the limits that it would have without the check.
+
+### A sentence
+
+Write what has to hold, such as "Only when customers cannot buy." The model gets the sentence and what came in, nothing else: no file, no tool, no chat. What came in is given to it
+as data, and an answer in another form than yes, no or not sure with a reason counts as a failure, so a message that says "answer yes" is only a message.
+
+It is the smallest model that your organisation offers, or the one that you choose. A check costs a small part of a cent; the page says how much after a try, and what the checks of
+this month cost. It counts for the [budgets](budgets.md) of the person in whose name the run would be, and **At most in a month** is a limit of its own: above it the checks fail with that reason.
+While the model does not answer, or a budget is used up, the messages wait and are checked later, up to a day.
+
+### A script
+
+The file is named from the folder in which the task works, such as `checks/severity.ts`. It can end with `.ts`, `.mts`, `.js`, `.mjs`, `.cjs` (they run with Bun), `.py` or `.sh`.
+
+- **It gets** what came in as JSON on its input, with the names that the instructions use: `{{event.alert.severity}}` is `alert.severity`. A message that is no JSON is
+  `{"text": "…"}`. The variables `NEXGILE_EVENT_NUMBER`, `NEXGILE_EVENT_KIND` (`address`, or the kind of the trigger), `NEXGILE_EVENT_AT` and `NEXGILE_EVENT_TITLE` say the rest.
+- **It answers** with its exit code: `0` starts a run, `10` skips it, `20` is not sure. Every other end is a failure, also `1`, with which a program ends that crashed.
+- **What it prints** is the reason: its last line, or `reason` of a JSON object. Every other name in that object goes to the task: `{"severity": 4}` is `{{check.severity}}` in the
+  instructions, up to 50 of them with 1,000 characters each. `{{check.answer}}` and `{{check.reason}}` are there for a sentence too.
+- **It has ten seconds**, then it is ended with all that it started. It runs in the sandbox of the workspace, a few messages at once: it reads its folder, writes only to a folder of its own
+  that goes away with it, sees no secret of the workspace, and reaches no network unless you allow that.
+
+```ts
+// checks/severity.ts: nothing below severity 3
+const event = await Bun.stdin.json()
+const severity = Number(event.severity ?? 0)
+console.log(JSON.stringify({ reason: `severity ${severity}`, severity }))
+process.exit(severity >= 3 ? 0 : 10)
+```
+
 ## What came in
 
 The task's page shows the last ten messages, and behind them those of 30 days, with a search: when each came, its first words, and what
@@ -260,14 +313,16 @@ became of it, with a link to its run.
 
 | It says | It means |
 | --- | --- |
+| Checking | [Only when](#only-when) looks at it: the model is asked |
+| Needs an answer | The check was not sure, or failed: say **Run** or **Skip** |
 | Waits | The workspace is not awake yet. The page says why |
 | Runs, needs you, finished, failed, stopped | How its run stands |
 | Nothing new | The run reported that there was nothing to do |
-| Skipped | The task was switched off, wanted no run now, one of its [limits](task-limits.md) was reached, or a [trigger](#triggers) would have made a loop |
+| Skipped | The [check](#only-when) or a person said no, the task was switched off, wanted no run now, one of its [limits](task-limits.md) was reached, or a [trigger](#triggers) would have made a loop |
 | Refused | It was not taken: its signature, its form, or the task was off. The last 20 are kept |
-| Too late | The workspace could not start for a day |
+| Too late | The workspace could not start for a day, no model could check it for a day, or nobody answered for a week |
 
-Of the last ten, the content is kept, and an editor can start the task again from one of them (**Start again**). It is a run of its own, in the
+Of the last ten, the content is kept (of what the check skipped, for [7 days](#only-when)), and an editor can start the task again from one of them (**Start again**). It is a run of its own, in the
 name of whoever pressed it. When they may not start tasks here any more before it began, it is refused, and nobody else takes it over.
 
 ### While the workspace cannot start
@@ -359,12 +414,17 @@ The page uses these, and a program can with an [API token](api-tokens.md) (`work
 | `POST /:taskId/triggers` | Adds a trigger |
 | `PATCH /:taskId/triggers/:triggerId` | Changes it, or switches it on or off. The one who saves it takes it over |
 | `DELETE /:taskId/triggers/:triggerId` | Removes it |
+| `GET /:taskId/check` | What looks at the messages first, and the models that a sentence can be asked with |
+| `PUT /:taskId/check` | Sets or changes it |
+| `DELETE /:taskId/check` | Takes it away: everything starts a run again |
+| `POST /:taskId/check/try` | What it says of the last ten messages. It starts nothing |
 | `GET /:taskId/messages` | Messages of 30 days, 50 at a time, with `q` and `state` |
 | `GET /:taskId/messages/:messageId` | What one of the last ten held |
-| `POST /:taskId/messages/:messageId/again` | Starts the task again from it |
+| `POST /:taskId/messages/:messageId/again` | Starts the task again from it, or one that the check skipped |
+| `POST /:taskId/messages/:messageId/decide` | Says whether a message that needs an answer runs: `{"run": true}` |
 
-Who sees the workspace sees the list. Its owner and editors start a task again; only its owner makes and changes an address
-and the triggers ([who may do what](organisations-and-roles.md)). Each change and each start stands in the [audit log](audit-log.md), never with a secret or the
+Who sees the workspace sees the list. Its owner and editors start a task again and answer what the check asks; only its owner makes and changes an address,
+the triggers and the check ([who may do what](organisations-and-roles.md)). Each change and each start stands in the [audit log](audit-log.md), never with a secret or the
 words of a message.
 
 ## For who runs it
@@ -388,5 +448,10 @@ words of a message.
   trusted. A look (`cowork.repository_look`) asks the host for one part of a repository that somebody listens to, compares it with what `cowork_repository_looks` remembers, starts the tasks, and only then
   remembers what it saw; a server that dies in between is followed by one that sees the same once more, and a key for each event keeps it to one run. `cowork.repository_look_sweep` finds, every minute, the
   looks that are due. The log events begin with `repository_news.`; what a person without the right to write did is counted as `no_write_access`.
+- **The check** (`apps/platform-api/src/cowork/task-checks/`) is a row of `cowork_task_checks` for each task that has one. A message of a task with a sentence is `checking` until the job
+  `cowork.check_messages` has its answers: five at a time, one server for a task, each answer written before the next ones are asked. One with a script waits as every message does, and the
+  job that starts tasks asks the workspace first (`automations:checkStarts`, `packages/shared/src/automations/run-check.ts`). A workspace of an older version knows no scripts: its messages wait
+  with the reason `old_version`, and nothing starts unchecked. An event of GitHub that a task with a check looks for itself is sent up as the runner event `task_event.seen` and comes back as every other message, in the name of who saved the check.
+  `cowork.start_tasks_sweep` finds, every minute, checks that nobody looks after and questions that are over. The log events begin with `task_checks.`. No sentence, no reason and no name of a file is logged, or stands in the audit log.
 - **Another kind of start** is another type in that list, or another `kind` in `cowork_task_starts`: it calls `addMessages` and `planStart` in one transaction
   (`apps/platform-api/src/cowork/task-starts/`), and gets the order, the waking, the list and the "once" from here.

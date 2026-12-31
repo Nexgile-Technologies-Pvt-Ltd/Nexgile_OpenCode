@@ -62,6 +62,8 @@ Run it on the code **as it is**, before you change anything. Do you not see it g
 - The smallest change that does, in the way in which this repository does it elsewhere.
 - The result stays the same: the same entries in the same order, with nothing for an entry that has none, the same
   answer for an empty list, and the same error when one fails.
+- **Whoever calls it goes on as before**: the same address, parameters and shape of the answer. Pages by a cursor in place of
+  a number are faster, but a caller that asks for `page=3` still has to get it: add the new way beside the old one.
 - **Who may see what stays the same.** A question for one entry often holds a condition about its owner. The question
   for all of them needs it too.
 - Mind the longest list: a database takes only so many values at once. Ask in parts where the list has no limit.

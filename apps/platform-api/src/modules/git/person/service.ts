@@ -6,6 +6,8 @@
  * - `bot`: nothing. No row of anybody is made, and those that there were go with the choice.
  * - `bot_with_person`: name and address, for the `Co-authored-by` line. The access that proved them is given back at once.
  * - `person`: also their access, encrypted with the organisation's key.
+ * An organisation that lets each person see what they may read at the host (CTL-5, `org_git_settings.repositories_by`) keeps their access too, to ask with it,
+ * whatever stands on commits.
  *
  * **Linking.** The state in the address is `<organisation>.<random>`, so that the way back finds its row without looking in other
  * organisations. Its SHA-256 is kept for 15 minutes with the person, who is the only one it works for, once.
@@ -29,6 +31,7 @@ import type { Notifier } from '../../../notifications/notify.ts'
 import type { Logger } from '../../../observability/logger.ts'
 import { isTurnedOff, rulesOf, type GitTokenDeps } from '../connections.ts'
 import type { GitServices } from '../index.ts'
+import { isByPerson } from '../../repository-rights/rule.ts'
 import { azurePeople } from './azure-devops.ts'
 import { bitbucketPeople } from './bitbucket.ts'
 import { gitHubPeople, noReplyAddress } from './github.ts'
@@ -122,6 +125,10 @@ export interface PersonAccount extends HostPerson {
 /** Why there is no access: nothing is linked; the server took it back; or its organisation wants its own sign-in first. */
 export type NoAccess = 'not_linked' | 'ended' | 'sso'
 export type PersonAccess = { token: string; account: PersonAccount } | { needs: NoAccess }
+/** What an access is used for: commits and pull requests in the person's name (PRQ-6), or the question what they may read and push to (CTL-5). */
+export type AccessUse = 'work' | 'rights'
+/** Hears that a person's account at a server (`baseUrl` null: at any; `userId` null: everybody's) does not count any more, in the transaction that ends it. */
+export type AccountGone = (tx: OrgTx, userId: string | null, baseUrl: string | null, why: NoAccess) => Promise<void>
 
 interface AccountRow {
   id: string
@@ -168,6 +175,16 @@ export class PersonGit {
   async choiceOf(tx: OrgTx, userId?: string): Promise<CommitChoice> {
     return this.isOn({ orgId: tx.orgId, ...(userId ? { userId } : {}) }) ? commitChoice(tx) : { identity: 'bot', required: false }
   }
+
+  /** What is kept of somebody who links an account here. */
+  async keeps(tx: OrgTx, userId?: string): Promise<'access' | 'name' | 'nothing'> {
+    if (await isByPerson(tx)) return 'access'
+    const { identity } = await this.choiceOf(tx, userId)
+    return identity === 'person' ? 'access' : identity === 'bot' ? 'nothing' : 'name'
+  }
+
+  /** CTL-5 forgets what a host said to an account that is gone. */
+  accountGone: AccountGone = async () => {}
 
   gitHubUrl(): string {
     return this.deps.git.github.webUrl.replace(/\/+$/, '')
@@ -223,7 +240,7 @@ export class PersonGit {
     return db.withOrg(
       who.orgId,
       async (tx) => {
-        if ((await this.choiceOf(tx, who.userId)).identity === 'bot') return null
+        if ((await this.keeps(tx, who.userId)) === 'nothing') return null
         // a server that only a relay reaches since its application was entered is none where a person's access would be used
         const host = (await serversOf(tx, this.gitHubUrl())).some((server) => server.baseUrl === baseUrl) ? await this.hostOf(tx, baseUrl) : null
         if (!host) return null
@@ -255,8 +272,8 @@ export class PersonGit {
     const who = { orgId, userId }
     if (query.error) return query.error === 'access_denied' ? { error: 'cancelled', reason: 'denied' } : { error: 'state_invalid', reason: 'refused_there' }
     if (!query.code) return { error: 'state_invalid', reason: 'no_code' }
-    const { host, choice } = await db.withOrg(orgId, async (tx) => ({ host: await this.hostOf(tx, begun.baseUrl), choice: await this.choiceOf(tx, userId) }), { userId, name: 'git.person.sign_in_place' })
-    if (!host || choice.identity === 'bot') return { error: 'turned_off', reason: host ? 'nothing_is_kept' : 'no_sign_in' }
+    const { host, keeps } = await db.withOrg(orgId, async (tx) => ({ host: await this.hostOf(tx, begun.baseUrl), keeps: await this.keeps(tx, userId) }), { userId, name: 'git.person.sign_in_place' })
+    if (!host || keeps === 'nothing') return { error: 'turned_off', reason: host ? 'nothing_is_kept' : 'no_sign_in' }
     let access: HostAccess
     let person: HostPerson
     try {
@@ -299,12 +316,13 @@ export class PersonGit {
       async (tx) => {
         // the choice is locked, so that a change of it either sees this account and empties it, or is seen here
         await tx.named('git.person.choice_lock')`select 1 from org_git_settings where org_id = ${tx.orgId} for share`
-        const { identity } = await this.choiceOf(tx, who.userId)
+        const kept = await this.keeps(tx, who.userId)
         // an access is of use only with the application that asked for it
-        if (identity === 'bot' || (await this.hostOf(tx, host.baseUrl, { locked: true }))?.clientId !== host.clientId) return 'nothing'
-        const keeps = identity === 'person'
-        const [before] = await tx.named('git.person.account_before')<{ id: string }>`
-          select id from person_git_accounts where org_id = ${tx.orgId} and user_id = ${who.userId} and base_url = ${host.baseUrl} for update`
+        if (kept === 'nothing' || (await this.hostOf(tx, host.baseUrl, { locked: true }))?.clientId !== host.clientId) return 'nothing'
+        const keeps = kept === 'access'
+        const [before] = await tx.named('git.person.account_before')<{ id: string; hostUserId: string }>`
+          select id, host_user_id as "hostUserId" from person_git_accounts where org_id = ${tx.orgId} and user_id = ${who.userId} and base_url = ${host.baseUrl} for update`
+        if (before && before.hostUserId !== person.id) await this.accountGone(tx, who.userId, host.baseUrl, 'not_linked')
         const id = before?.id ?? Bun.randomUUIDv7()
         const sealed = keeps ? packEncrypted(await encryptForOrg(tx, { label: PERSON_GIT_LABEL, id }, JSON.stringify(access))) : null
         await tx.named('git.person.account_keep')`
@@ -329,7 +347,7 @@ export class PersonGit {
           },
           tx,
         )
-        return keeps ? 'access' : 'name'
+        return kept
       },
       { userId: who.userId, name: 'git.person.keep' },
     )
@@ -362,14 +380,14 @@ export class PersonGit {
   // ── using it ───────────────────────────────────────────────────────────────
 
   /**
-   * The person's access at the server as it is good now, only while the organisation has chosen `person`. `refused`: the one that the
+   * The person's access at the server as it is good now, only while the organisation has chosen what it is used for. `refused`: the one that the
    * server did not take, which is renewed once. Throws `HostAway` when the server does not answer and there is none that is good.
    */
-  async accessOf(who: Who, baseUrl: string, signal: AbortSignal, refused: string | null = null): Promise<PersonAccess> {
+  async accessOf(who: Who, baseUrl: string, signal: AbortSignal, refused: string | null = null, use: AccessUse = 'work'): Promise<PersonAccess> {
     for (;;) {
-      const found = await this.deps.db.withOrg(who.orgId, (tx) => this.look(tx, who.userId, baseUrl, refused), { userId: who.userId, name: 'git.person.access' })
+      const found = await this.deps.db.withOrg(who.orgId, (tx) => this.look(tx, who.userId, baseUrl, refused, use), { userId: who.userId, name: 'git.person.access' })
       if ('token' in found || 'needs' in found) return found
-      if ('renew' in found) return this.renew(who, found.account, found.renew, found.host)
+      if ('renew' in found) return this.renew(who, found.account, found.renew, found.host, use)
       await Bun.sleep(WAIT_MS)
       if (signal.aborted) throw new HostAway('The access was not renewed in time.')
     }
@@ -377,8 +395,9 @@ export class PersonGit {
 
   /** For the daily job: renews an access that is still good. */
   async renewNow(who: Who, baseUrl: string, signal: AbortSignal): Promise<PersonAccess> {
-    const now = await this.accessOf(who, baseUrl, signal)
-    return 'token' in now ? this.accessOf(who, baseUrl, signal, now.token) : now
+    const use = (await this.deps.db.withOrg(who.orgId, (tx) => isByPerson(tx), { userId: who.userId, name: 'git.person.use' })) ? 'rights' : 'work'
+    const now = await this.accessOf(who, baseUrl, signal, null, use)
+    return 'token' in now ? this.accessOf(who, baseUrl, signal, now.token, use) : now
   }
 
   private async rowOf(tx: OrgTx, userId: string, baseUrl: string): Promise<AccountRow | null> {
@@ -393,8 +412,8 @@ export class PersonGit {
     return JSON.parse(new TextDecoder().decode(await this.deps.decryptForOrg(tx, { label: PERSON_GIT_LABEL, id }, unpackEncrypted(new Uint8Array(sealed))))) as HostAccess
   }
 
-  private async look(tx: OrgTx, userId: string, baseUrl: string, refused: string | null): Promise<PersonAccess | { waits: true } | { renew: HostAccess; host: PersonHost; account: PersonAccount }> {
-    if ((await this.choiceOf(tx, userId)).identity !== 'person') return { needs: 'not_linked' }
+  private async look(tx: OrgTx, userId: string, baseUrl: string, refused: string | null, use: AccessUse): Promise<PersonAccess | { waits: true } | { renew: HostAccess; host: PersonHost; account: PersonAccount }> {
+    if (use === 'work' ? (await this.choiceOf(tx, userId)).identity !== 'person' : !(await isByPerson(tx))) return { needs: 'not_linked' }
     const row = await this.rowOf(tx, userId, baseUrl)
     if (!row || row.state === 'identity') return { needs: 'not_linked' }
     // it stays as it is until the server's kind is switched on again
@@ -418,7 +437,7 @@ export class PersonGit {
    * The row is ours for `RENEW_MS`. What the server gave is stored before anybody uses it: the token before it works no more. An
    * account that was unlinked, or linked anew, while the server answered is looked at once more.
    */
-  private async renew(who: Who, account: PersonAccount, old: HostAccess, host: PersonHost): Promise<PersonAccess> {
+  private async renew(who: Who, account: PersonAccount, old: HostAccess, host: PersonHost, use: AccessUse): Promise<PersonAccess> {
     const { db, encryptForOrg, now, logger } = this.deps
     const isMine = async (tx: OrgTx) => {
       const row = await this.rowOf(tx, who.userId, account.baseUrl)
@@ -440,7 +459,7 @@ export class PersonGit {
         },
         { userId: who.userId, name: 'git.person.not_renewed' },
       )
-      if (!wasMine) return this.accessOf(who, account.baseUrl, AbortSignal.timeout(RENEW_MS))
+      if (!wasMine) return this.accessOf(who, account.baseUrl, AbortSignal.timeout(RENEW_MS), null, use)
       logger.warn('Access of a person at a Git server not renewed', { event: 'git.person_access_not_renewed', org_id: who.orgId, user_id: who.userId, provider: account.provider, reason: isOver ? 'ended' : 'no_answer' })
       if (isOver) return { needs: 'ended' }
       throw err instanceof HostAway ? err : new HostAway(err.message)
@@ -463,7 +482,7 @@ export class PersonGit {
     )
     if (!stored) {
       this.giveBack(host, next)
-      return this.accessOf(who, account.baseUrl, AbortSignal.timeout(RENEW_MS))
+      return this.accessOf(who, account.baseUrl, AbortSignal.timeout(RENEW_MS), null, use)
     }
     return { token: next.token, account: isSame ? { ...account, ...person } : account }
   }
@@ -489,9 +508,10 @@ export class PersonGit {
       update person_git_accounts set state = ${state}, tokens_encrypted = case when ${state === 'sso'} then tokens_encrypted end, renews_until = case when ${state === 'sso'} then renews_until end,
         renewing_until = null, updated_at = ${new Date(this.deps.now())}
       where org_id = ${tx.orgId} and id = ${id}`
+    await this.accountGone(tx, userId, baseUrl, state)
     await this.deps.auditSink.record({ action: 'user.git_account_ended', orgId: tx.orgId, actor: { type: 'system', id: null }, target: { type: 'user', id: userId }, outcome: 'success', details: { provider, reason: state } }, tx)
     await this.deps.notifier.notify(tx, {
-      type: 'git.account_needed', orgId: tx.orgId, recipients: [userId], payload: { why: state, host: serverName(baseUrl) }, dedupeKey: `git.account_needed:${id}:${linkedAt.getTime()}:${state}`,
+      type: 'git.account_needed', orgId: tx.orgId, recipients: [userId], payload: { why: state, host: serverName(baseUrl), ...((await isByPerson(tx)) ? { rights: true as const } : {}) }, dedupeKey: `git.account_needed:${id}:${linkedAt.getTime()}:${state}`,
     })
   }
 
@@ -529,6 +549,9 @@ export class PersonGit {
     await tx.named('git.person.take_sign_ins')`
       delete from person_git_sign_ins where org_id = ${tx.orgId} and (${userId}::uuid is null or user_id = ${userId}::uuid) and (${which.baseUrl ?? null}::text is null or base_url = ${which.baseUrl ?? null}::text)`
     for (const row of rows) await this.recordGone(this.deps.auditSink, tx, row.userId, row.provider, reason, actor, meta)
+    // also without a row: a GitHub account that is linked for what agents read counts for the rights of the person too
+    if (which.rowId === undefined) await this.accountGone(tx, userId, which.baseUrl ?? null, 'not_linked')
+    else for (const row of rows) await this.accountGone(tx, row.userId, row.baseUrl, 'not_linked')
     return this.opened(tx, rows)
   }
 

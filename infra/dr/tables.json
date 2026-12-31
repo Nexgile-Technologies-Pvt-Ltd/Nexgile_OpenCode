@@ -823,6 +823,21 @@
   "org_message_rules_for_all": {
     "optional": true
   },
+  "cloud_sign_in_places": {
+    "optional": true
+  },
+  "cloud_sign_in_uses": {
+    "optional": true
+  },
+  "cloud_sign_ins": {
+    "optional": true
+  },
+  "identity_keys": {
+    "optional": true
+  },
+  "identity_names": {
+    "optional": true
+  },
   "org_rule_set_places": {
     "optional": true
   },
@@ -2294,6 +2309,18 @@
   "workspace_access": {
     "optional": true
   },
+  "workspace_access_held": {
+    "optional": true
+  },
+  "workspace_repository_allowances": {
+    "optional": true
+  },
+  "repository_rights": {
+    "optional": true
+  },
+  "repository_rights_looks": {
+    "optional": true
+  },
   "thread_machines": {
     "optional": true
   },
@@ -2615,6 +2642,9 @@
   "cowork_repository_looks": {
     "optional": true
   },
+  "cowork_task_checks": {
+    "optional": true
+  },
   "cowork_task_messages": {
     "optional": true
   },
@@ -2679,6 +2709,27 @@
     "optional": true
   },
   "ticket_agent_settings": {
+    "optional": true
+  },
+  "benefit_days": {
+    "optional": true
+  },
+  "benefit_orgs": {
+    "optional": true
+  },
+  "benefit_people": {
+    "optional": true
+  },
+  "benefit_repositories": {
+    "optional": true
+  },
+  "benefit_requests": {
+    "optional": true
+  },
+  "benefit_sums": {
+    "optional": true
+  },
+  "benefit_threads": {
     "optional": true
   }
 }

@@ -217,6 +217,10 @@ changes or a new document speaks of it: *Take back in* asks for it again. In dou
 - a document speaks of it that came after the last run, or one of the repository that changed since asks for something that is not built;
 - one of its parts stays, or its repository cannot be compared, for example because its history was rewritten.
 
+**A page keeps the name that a person gave it.** Something new can stand below a feature that is written already under another name, because somebody renamed its page. Then
+the feature is that page: the new thing stands below it, and nothing is written a second time under the old name. That holds when one page speaks most of all that was found
+of the feature, and the agent did not put the page into the tree itself.
+
 **What differed already is not asked again.** An agent finds each time where documents and code say different things, and in other words each time, so nobody could tell by the words that you
 decided it. Where the feature has its page and both sides are as the last run read them, the tree marks it: it has no badge in the row, *Where the sources differ* counts it in one line below what is
 new, the sheet of the feature shows it last, and the report of the run leaves it out, because the report of the earlier run says what differed then. Where only one side is named ("nothing in the code does it"),
@@ -283,12 +287,20 @@ than one feature, "All features in one go" is its first answer. The agent names 
 - **Up to five questions** stand above the tree, one at a time: only such whose answer would change the tree. Each has its answers with what
   speaks for and against them, and one that is recommended. The tree is made as if that one was given, so nobody has to answer before the
   approval. Another answer, also in own words, has the agent change the tree as [in words](#the-tree-of-the-product); taking that change back takes the answer back.
+  - **What an answer asks for is no idea any more.** An answer names the features that it asks for. Once a person gives it, these features, the parts under them and
+    the headings above them stop being ideas, for everybody: "Leave out all ideas" passes them over, and each names the answer as who asks for it ("Decided here", with
+    the question and the answer). A feature that was left out comes back. No agent works for the recommended answer, and "Take back the last change" stands beside it.
+  - Taking the answer back, or another answer that does not ask for the feature, makes it an idea again. Something else that asks for it keeps it from that.
+  - The same holds for what somebody asks the agent for in words: what is added or wanted for it rests on those words.
+  - The pages that are written later can name the answer as the source of a criterion, with who gave it and when. A tree that was made before December 31, 2026 has
+    questions that name no feature; they work as before.
 - **What the agent found no answer to** and the pages would need is listed beside the tree, and nobody makes it up. First stands what a source itself leaves
   open ("Open: what happens when a tool is lost?"), then what the agent misses. The tree is made from a line about each thing and not from the whole
   documents, so each page looks into the sources for an answer first; what it does not find is a flag there.
 - **Each criterion says who asks for it.** Where a page of a program that runs names lines of code, a page of a new product names the sentence that asks for
   the criterion: of a file in Knowledge, of a ticket, of the project's description, of a product page, or of what was answered in Get started
-  ([sources](sources.md#what-a-source-is)). One that nobody asks for and the page still needs is marked as **concluded**, with the reason. A page
+  ([sources](sources.md#what-a-source-is)). One that nobody asks for and the page still needs is marked as **concluded**, with the reason. One that names a source and says more than it
+  does is marked too: **1 · concluded** stands beside it on the page that waits. A page
   with a criterion that has neither is refused, and the agent writes it again.
 
 ### When the code comes later

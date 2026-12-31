@@ -281,7 +281,7 @@ function madeUp(n: number): TaskMessage {
   const state = STATES[n % STATES.length]!
   return {
     id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, number: n, receivedAt: new Date(Date.UTC(2026, 11, 30, 12) - (1_000 - n) * 600_000).toISOString(), times: n % 7 === 0 ? 3 : 1, lastCameAt: null, trigger: null,
-    title: title.slice(0, 200), state, reason: state === 'expired' ? 'waited_too_long' : null, detail: state === 'skipped' ? 'One run a day is the limit of this workstream.' : null, nothingNew: n % 9 === 0, run: null, spentUsd: 0.12, againOf: null, againBy: null, hasContent: false,
+    title: title.slice(0, 200), state, reason: state === 'expired' ? 'waited_too_long' : null, detail: state === 'skipped' ? 'One run a day is the limit of this workstream.' : null, nothingNew: n % 9 === 0, run: null, spentUsd: 0.12, check: null, againOf: null, againBy: null, hasContent: false,
   }
 }
 

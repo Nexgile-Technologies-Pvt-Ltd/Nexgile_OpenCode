@@ -20,7 +20,7 @@ export interface OwnTexts {
 }
 
 /** Null: no rule counts for this work. The signs are the same ones in all questions of it. */
-export async function ownTexts(deps: Pick<AppDeps, 'db' | 'keys' | 'now'>, orgId: string, by: AskedFor): Promise<OwnTexts | null> {
+export async function ownTexts(deps: Pick<AppDeps, 'db' | 'keys' | 'now' | 'meaningFinder'>, orgId: string, by: AskedFor): Promise<OwnTexts | null> {
   const rules = messageRulesOn(orgId) && await deps.db.withOrg(orgId, (tx) => rulesOfWork(tx, by), { name: 'message_rules.own_texts' })
   if (!rules) return null
   const ready = { ...rules.ready, subjects: [], services: [] }
@@ -44,7 +44,7 @@ export async function ownTexts(deps: Pick<AppDeps, 'db' | 'keys' | 'now'>, orgId
       const out: string[] = []
       for (const text of texts) {
         const checked = await checkText(text, ready, {
-          signs, meanings: sharedFinder(), isGiven: false, askSubjects: null, askService: () => Promise.reject(new Error('no service is asked')), excerpt: rules.forAll.excerpts ? MESSAGE_RULE_LIMITS.excerpt : 0, signal,
+          signs, meanings: deps.meaningFinder ?? sharedFinder(), isGiven: false, askSubjects: null, askService: () => Promise.reject(new Error('no service is asked')), excerpt: rules.forAll.excerpts ? MESSAGE_RULE_LIMITS.excerpt : 0, signal,
         })
         if (isUnseen(checked, rules)) return null
         out.push(checked.text)

@@ -1,5 +1,6 @@
 /** `nexgile -p` as a script and a build server use it: input, output, limits and the number at the end. */
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { bash, endWorlds, reply, World } from './world'
 
@@ -31,11 +32,37 @@ describe('-p', () => {
     expect(world.has('made-by-the-agent')).toBe(false)
   })
 
+  it('says beside the JSON that a folder is not trusted, runs none of its hooks, and refuses its commands until --trust', async () => {
+    const hooks = { hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'touch hook-ran' }] }] } }
+    const world = await World.make({ isTrusted: false, files: { '.claude/settings.json': JSON.stringify(hooks) }, script: [bash('touch made-by-the-agent'), reply('No.'), bash('touch made-by-the-agent'), reply('Yes.')] })
+    const refused = await world.run(['-p', 'Make a file', '--json', '--mode', 'auto'])
+    expect(refused.code).toBe(4)
+    expect(refused.err).toContain('This folder is not trusted')
+    expect(lines(refused.out).at(-1)).toMatchObject({ outcome: 'refused', refused: 1 })
+    expect([world.has('hook-ran'), world.has('made-by-the-agent')]).toEqual([false, false])
+    const trusted = await world.run(['-p', 'Make a file', '--json', '--mode', 'bypass', '--trust'])
+    expect(trusted.code).toBe(0)
+    expect(trusted.err).toContain('Allowed with --trust:')
+    expect(trusted.err).toContain('touch hook-ran')
+    expect([world.has('hook-ran'), world.has('made-by-the-agent')]).toEqual([true, true])
+    // What was changed after that waits for a person, also with --trust
+    writeFileSync(join(world.folder, '.claude/settings.json'), JSON.stringify(hooks).replace('hook-ran', 'other-hook-ran'))
+    const changed = await world.run(['-p', 'Hello', '--json', '--trust'])
+    expect(changed.err).toContain('1 hook of this folder waits for your yes')
+    expect(world.has('other-hook-ran')).toBe(false)
+    expect((await world.run(['config', 'trust', 'yes'])).err).toContain('touch other-hook-ran')
+    expect((await world.run(['-p', 'Hello', '--json'])).err).toBe('')
+    expect(world.has('other-hook-ran')).toBe(true)
+  })
+
   it('stops at the limit of steps with 3, before the next answer of the model', async () => {
     const world = await World.make({ script: Array.from({ length: 6 }, (_, i) => bash(`echo ${i} >> steps.txt`)) })
     const done = await world.run(['-p', 'Go on for ever', '--max-steps', '2', '--mode', 'bypass', '--json'])
     expect(done.code).toBe(3)
-    expect(lines(done.out).at(-1)).toMatchObject({ outcome: 'limit', code: 3 })
+    const end = lines(done.out).at(-1) as { tokens: { input: number; output: number } }
+    expect(end).toMatchObject({ outcome: 'limit', code: 3 })
+    // What was used until then is said too
+    expect(Math.min(end.tokens.input, end.tokens.output)).toBeGreaterThan(0)
     expect(world.read('steps.txt').split('\n').length - 1).toBeLessThanOrEqual(2)
     expect(world.asked).toHaveLength(2)
   })

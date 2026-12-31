@@ -15,7 +15,7 @@ A machine made all of these languages. The page **Settings, Languages** says for
 
 ## For an owner or an admin
 
-**Settings, Languages** sets the language in which the app starts for people of the organisation who chose none. Each change is in the audit log (`org.language_changed`). In an organisation without a standard, the browser decides.
+**Settings, Languages** sets the language in which the app starts for people of the organisation who chose none. Each change is in the audit log (`org.language_changed`). In an organisation without a standard, the browser decides. When somebody else changed it after you opened the page, the page says so and saves nothing until you press again.
 
 Nobody's own choice is changed by it, and it says nothing about the language in which agents write.
 
@@ -51,7 +51,7 @@ bun run i18n:translate all             # translates them, reads them a second ti
 bun run lint:i18n:translations         # what is missing, changed or wrong, for each language
 ```
 
-A text goes to the model with its key, the file that shows it, the texts beside it, and the terms of its language. What comes back is checked by a program: the variables, tags, addresses and code are the same, no HTML came in, the plural has the forms that the language needs, the end mark is the same, and it is not much longer. What is wrong goes back with the reason, three times, and is then left out: the page shows English there. The build checks once more, so that a file somebody edited by hand cannot bring a broken text to a page.
+A text goes to the model with its key, the file that shows it, the texts beside it, and the terms of its language. What comes back is checked by a program: the variables, tags, addresses and code are the same, no HTML came in, a role keeps its name (a Viewer is a Viewer in every language), no note such as "(der)" is left, the plural has the forms that the language needs, the end mark is the same, and it is not much longer. What is wrong goes back with the reason, three times, and is then left out: the page shows English there. The build checks once more, so that a file somebody edited by hand cannot bring a broken text to a page.
 
 Only the texts of the app go to the model: no customer's data, no code of a customer, no name of a person.
 

@@ -7,6 +7,7 @@ import { RULE_KINDS, RULE_SET_LIMITS as L, type ReadySet, type RuleKind, type Ru
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { deleteRulesOfSet } from '../message-rules/service.ts'
 import type { Actor } from '../orgs/store.ts'
 import { beyond, countSets, deleteSetRow, getSet, holdSet, insertPlace, insertSet, placesThere, refKey, removePlace, saveSet, type SetRow } from './store.ts'
 
@@ -103,6 +104,7 @@ export async function deleteSet(env: RuleSetsEnv, tx: OrgTx, actor: RuleActor, i
   const set = await held(tx, id, expectedVersion, 'change')
   const places = countOf(await answer(tx, id))
   if (places > 0 && !evenInUse) throw new ApiError('conflict', 'This set holds somewhere. Say that it may be deleted anyway.', { details: { reason: 'rule_set_in_use', places } })
+  await deleteRulesOfSet(env, tx, actor, id)
   await deleteSetRow(tx, id)
   await record(env, tx, actor, 'rule_set.deleted', id, { set: set.name, places })
 }

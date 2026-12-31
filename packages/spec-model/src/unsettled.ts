@@ -158,7 +158,7 @@ export function unsettledIn(markdown: string): UnsettledParagraph[] {
   const out: UnsettledParagraph[] = [];
   let isHere = false;
   for (const line of markdown.split('\n')) {
-    const heading = /^ {0,3}#{1,6}\s+(.*?)\s*#*$/.exec(line)?.[1];
+    const heading = /^ {0,3}#{1,6}\s+(?!\s)(|.*?(?!##|\s).)\s*#*$/.exec(line)?.[1];
     if (heading !== undefined) isHere = isUnsettledHeading(heading);
     const question = isHere ? /^\s*\*\*((?:\\.|[^\\*])+)\*\*(.*)$/.exec(line) : null;
     const w = question && ALL.find((x) => question[2]!.includes(x.today) || question[2]!.includes(x.goesOn));
@@ -208,7 +208,7 @@ export function withUnsettled(markdown: string, flags: readonly Unsettled[], lan
   for (const [i, line] of lines.entries()) {
     const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
     if (mark && (fence === null || (mark[0] === fence[0] && mark.length >= fence.length))) fence = fence === null ? mark : null;
-    const heading = fence === null ? /^ {0,3}(#{1,6})\s+(.*?)\s*#*$/.exec(line) : null;
+    const heading = fence === null ? /^ {0,3}(#{1,6})\s+(?!\s)(|.*?(?!##|\s).)\s*#*$/.exec(line) : null;
     if (heading) heads.push({ line: i, level: heading[1]!.length, isIt: isUnsettledHeading(heading[2]!) });
   }
   const own = heads.findIndex((h) => h.isIt);

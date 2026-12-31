@@ -8,6 +8,7 @@
  */
 import { RECOVERY_TREE_LIMITS, type RecoverySourceKind, type RecoveryTreeLeftOut, type RecoveryTreePlace, type RecoveryTreeRead, type RecoveryTreeShared } from '@nexgile/platform-client'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
+import type { TreeQuestion } from '@nexgile/spec-model/product-reading'
 import { treeOfDraft, type DraftFeature, type ProductDifference, type ProductFeature, type ProductSource } from '@nexgile/spec-model/product-tree'
 import type { WrittenTree } from './reading-tree.ts'
 import type { TreeQuestionRow } from './tree-store.ts'
@@ -84,13 +85,19 @@ export function storedTree(tree: WrittenTree & { pageOf: ReadonlyMap<string, str
     ...(ctx.dropped?.has(f.code) ? { state: 'left_out' as const, reason: ctx.dropped.get(f.code)!, isLeftByPerson: true as const } : {}),
     parts: (below.get(f.code) ?? []).map(draftOf),
   })
+  const features = treeOfDraft((below.get(null) ?? []).map(draftOf), { newId: ctx.newId, limits: { ...L }, ...(ctx.language ? { language: ctx.language } : {}) })
+  const idOf = new Map(features.map((f) => [f.code, f.id]))
+  const optionOf = (a: TreeQuestion['answers'][number]): TreeQuestionRow['options'][number] => {
+    const wants = (a.wants ?? []).flatMap((code) => idOf.get(code) ?? []).slice(0, L.answerWants)
+    return { label: cut(a.say, L.answerSayChars), pro: cut(a.pro, L.sentenceChars), con: cut(a.con, L.sentenceChars), ...(wants.length > 0 ? { wants } : {}) }
+  }
   return {
-    features: treeOfDraft((below.get(null) ?? []).map(draftOf), { newId: ctx.newId, limits: { ...L }, ...(ctx.language ? { language: ctx.language } : {}) }),
+    features,
     read: tree.read.slice(0, L.read),
     leftOut: storedLeftOut(tree.leftOut, ctx.names),
     shared: tree.shared.slice(0, L.shared).map((s) => ({ name: s.name, sentence: s.sentence, files: s.files, places: placesOf(s.places) })),
     ...(tree.questions?.length
-      ? { questions: tree.questions.slice(0, L.questions).map((q, i): TreeQuestionRow => ({ id: `q${i + 1}`, text: cut(q.ask, L.questionChars), why: cut(q.why, L.sentenceChars), options: q.answers.slice(0, L.answers).map((a) => ({ label: cut(a.say, L.answerSayChars), pro: cut(a.pro, L.sentenceChars), con: cut(a.con, L.sentenceChars) })), recommended: q.recommended, answer: null })) }
+      ? { questions: tree.questions.slice(0, L.questions).map((q, i): TreeQuestionRow => ({ id: `q${i + 1}`, text: cut(q.ask, L.questionChars), why: cut(q.why, L.sentenceChars), options: q.answers.slice(0, L.answers).map(optionOf), recommended: q.recommended, answer: null })) }
       : {}),
     ...(tree.needs?.length ? { needs: tree.needs.slice(0, L.needs).map((n) => cut(n, L.questionChars)) } : {}),
   }

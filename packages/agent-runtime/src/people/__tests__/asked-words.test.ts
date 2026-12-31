@@ -6,6 +6,7 @@ import type { CheckedTemplate } from '@nexgile/agent-spec/expr'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { checkPlace, placesOfAction, placesOfWorkflow } from '@nexgile/agent-spec/places'
 import type { AskMail, NeededApproval, Outside } from '@nexgile/agent-spec/schema'
+import type { OutsidePerson } from '../../contracts/index.ts'
 import { askedWords } from '../asked-words.ts'
 
 const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/offer')
@@ -14,7 +15,7 @@ const read = readPackage(new Map(files.map((path) => [relative(FOLDER, path).rep
 if (!read.ok) throw new Error('The example cannot be read')
 const pkg = read.package.model
 
-type Asks = { mail?: AskMail; outside?: Outside }
+type Asks = { deadline: string; mail?: AskMail; outside?: Outside }
 const ask = structuredClone(pkg.workflows.offer!.steps.find(({ id }) => id === 'ask-customer')) as unknown as Asks & { question: string }
 const publish = pkg.actions['publish-report']!
 /** The checked words of the question, as the workflow has them. */
@@ -68,8 +69,28 @@ describe('the words of a question', () => {
     expect([...subject].length).toBeLessThanOrEqual(200)
   })
 
+  test('whose link ends before the deadline of the question reads the day of their own end, and the people here that of the question', () => {
+    const asks = structuredClone(ask)
+    Object.assign(asks, { deadline: '5d' })
+    Object.assign(asks.mail!.texts.de!, { page: 'Bis ${deadline.day}', facts: [{ label: 'Bis', value: 'b' }] })
+    const daysOf = (end: string | undefined) => {
+      const filled = askedWords({
+        asks: { ...asks, outside: { ...asks.outside!, ...(end !== undefined && { end }) } }, at: (path) => atQuestion(/facts|page$/.test(path) ? 'mail.texts.de.subject' : path),
+        values: { input: { number: '4711' }, steps: { offer: { output: offer } } as never, run }, deadline: new Date('2026-12-30T16:00:00Z'), timeZone: 'Europe/Berlin', page: null, from: 'Offers',
+      })
+      if (!filled.ok) throw new Error(filled.problem.message)
+      const [{ subject, page, facts }] = filled.words.outside!.people as [OutsidePerson]
+      return [filled.words.mail!.subject, subject, page, facts![0]!.value].map((text) => /\d+(?=\.? (?:December|Dezember))/.exec(text)?.[0])
+    }
+    expect(daysOf(undefined)).toEqual(['30', '30', '30', '30'])
+    expect(daysOf('4d')).toEqual(['30', '29', '29', '29'])
+    expect(daysOf('36h')).toEqual(['30', '27', '27', '27'])
+    // a link that is good for longer does not make the deadline later
+    expect(daysOf('9d')).toEqual(['30', '30', '30', '30'])
+  })
+
   test('nothing of the package, nothing asked; a value that is not there is named with its place', () => {
-    expect(words({}, {})).toEqual({})
+    expect(words({}, { deadline: '3d' })).toEqual({})
     expect(() => words({ first_count: undefined })).toThrow(/^mail\.texts\.en\.text: /)
   })
 })

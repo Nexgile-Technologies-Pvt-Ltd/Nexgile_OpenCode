@@ -327,8 +327,8 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
 function Title({ document: { name, title, source, cameFrom }, to }: { document: Pick<List['documents'][number], 'name' | 'title' | 'source' | 'cameFrom'>; to: string }) {
   const { t } = useTexts()
   const system = systemOfDocument(name)
-  // the number that a file has in SharePoint says nothing to anybody, and where it is there does: its folder, or the chosen place itself
-  const place = system === null ? name : [systemCalled(system).short, source?.folder || source?.title].filter(Boolean).join(' · ')
+  // the number that a file has in SharePoint says nothing to anybody, and where it is there does: the chosen place, and its folder below it
+  const place = system === null ? name : [systemCalled(system).short, [source?.title, source?.folder].filter(Boolean).join(' / ')].filter(Boolean).join(' · ')
   return (
     <>
       <Link to={to} className="font-medium underline-offset-2 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">

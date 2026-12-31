@@ -9,7 +9,7 @@
  * - A job that ends without an answer says so beside the tree, and the tree is as it was.
  */
 import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
-import type { ProductFeature } from '@nexgile/spec-model/product-tree'
+import { decideTree, type ProductFeature, type ProductTreeContext } from '@nexgile/spec-model/product-tree'
 import { buildTreeAskPrompt, makeAskedChanges, parseTreeAskAnswer, type AskedTreeChange } from '@nexgile/spec-model/product-tree-asks'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { RECOVERY_TREE_LIMITS, type AgentJobErrorCode, type AnswerRecoveryTreeBody } from '@nexgile/platform-client'
@@ -28,9 +28,10 @@ import { projectWritingStandard } from '../templates.ts'
 import { filesLeftOut } from './left-out.ts'
 import { RECOVERY_FLAG, said } from './service.ts'
 import { modelByStep } from './step-models.ts'
+import { decisionOf, toldAgent } from './tree-decisions.ts'
 import { readRun, type RunRow } from './store.ts'
 import { contextOf, isOpen, openTree, refused, storeTree, type OpenTree } from './tree-service.ts'
-import { endAsk, insertAsk, readAsk, readAskOfJob, readBeside, readFeatures, setAskJob, writeQuestions } from './tree-store.ts'
+import { endAsk, insertAsk, insertChange, readAsk, readAskOfJob, readBeside, readFeatures, setAskJob, writeQuestions, type TreeQuestionRow } from './tree-store.ts'
 
 export const TREE_ASK_KIND = 'change_feature_tree'
 const L = RECOVERY_TREE_LIMITS
@@ -74,8 +75,11 @@ async function askAgent(env: TreeAskEnv, tx: OrgTx, ctx: SpecsContext, actor: Sp
 
 /**
  * WHL-7: an answer to one of the questions beside the tree of a product without code. The tree was made as if the recommended answer was
- * given, so that one changes nothing; any other has the agent change the tree, as if the person had said it in words. An answer can be another
+ * given, so that one needs no agent; any other has the agent change the tree, as if the person had said it in words. An answer can be another
  * one later, also when a part of the tree is approved already: what is approved stays, and the pages to come are written with the answer.
+ *
+ * #2421: a feature that the answer asks for is no idea of the agent any more, and it is in the tree again when somebody had left it out. That is a
+ * change that can be taken back, and the answer goes back with it.
  */
 export async function answerTree(env: TreeAskEnv, tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string, body: AnswerRecoveryTreeBody): Promise<RunRow> {
   const tree = await openTree(tx, projectId, runId)
@@ -93,15 +97,47 @@ export async function answerTree(env: TreeAskEnv, tx: OrgTx, ctx: SpecsContext, 
   const mayChange = features.length === 0 || features.some((f) => f.approvedAt === null)
   const askId = isSo || !mayChange ? null : await askAgent(env, tx, ctx, actor, tree, `${question.text}\n→ ${text}`)
   const at = new Date(ctx.now())
-  await writeQuestions(tx, run.id, questions.map((q) => (q === question ? { ...q, answer: { option, text, userId: actor.userId, at: at.toISOString(), askId } } : q)), at)
-  if (askId === null) await said(tx, ctx, actor, run, 'tree_question_answered')
-  return run
+  const answered: TreeQuestionRow = { ...question, answer: { option, text, userId: actor.userId, at: at.toISOString(), askId } }
+  const decision = decisionOf(answered)
+  // what the agent changes for it comes with the answer of the agent, as one step
+  const stored = askId !== null || decision === null ? null : await storeTree(tx, run, features, decideTree(features, decision, await contextOf(tx, projectId, 'person')), at)
+  const stepId = stored ? await insertChange(tx, run, { userId: actor.userId, ...stored }, at) : null
+  if (stepId !== null) answered.answer!.stepId = stepId
+  if (before && (askId ?? stepId) !== null) answered.answer!.was = before
+  await writeQuestions(tx, run.id, questions.map((q) => (q === question ? answered : q)), at)
+  if (askId === null) await said(tx, ctx, actor, run, 'tree_question_answered', stored ? { features: stored.featureIds.length } : {})
+  return stored ? { ...run, treeVersion: stored.treeVersion } : run
+}
+
+/**
+ * What the changes of the agent make of the tree. In a product without code they are made because a person decided something: that is what asks for the
+ * features that they add or want. An answer to a question of the tree then does what it does by itself, and the features that the agent added
+ * for it are named with it, so that the same answer finds them once it was another one meanwhile.
+ */
+async function madeFor(tx: OrgTx, run: RunRow, asked: AskedTree, features: readonly ProductFeature[], changes: readonly AskedTreeChange[], at: Date): Promise<ReturnType<typeof makeAskedChanges<ProductFeature>>> {
+  const ctx: ProductTreeContext = await contextOf(tx, run.projectId, 'agent')
+  if (!run.isNew) return makeAskedChanges(features, asked.then, changes, ctx)
+  const { questions = [] } = await readBeside(tx, run.id)
+  const question = questions.find((q) => q.answer?.askId === asked.askId)
+  const decision = question ? decisionOf(question) : null
+  const made = makeAskedChanges(features, asked.then, changes, { ...ctx, decision: decision?.source ?? toldAgent(asked.text) })
+  if (!question || !decision) return made
+  const option = question.answer!.option
+  if (option !== null) {
+    const there = new Set(features.map((f) => f.id))
+    const added = made.features.flatMap((f) => (there.has(f.id) ? [] : [f.id]))
+    const wants = [...(question.options[option]!.wants ?? []), ...added].slice(-L.answerWants)
+    if (added.length > 0) await writeQuestions(tx, run.id, questions.map((q) => (q === question ? { ...q, options: q.options.map((o, i) => (i === option ? { ...o, wants } : o)) } : q)), at)
+  }
+  return { ...made, features: decideTree(made.features, decision, ctx) }
 }
 
 /** What `onResult` needs from the time the prompt was made. */
 interface AskedTree {
   runId: string
   askId: string
+  /** What the person asked. */
+  text: string
   /** The tree that the agent was shown. */
   then: ProductFeature[]
 }
@@ -160,7 +196,7 @@ export function treeAskKind(envOf: () => TreeAskEnv): AgentJobKind {
       if (!run || !isOpen(run)) throw new AgentJobTargetGone('run_ended')
       const features = await readFeatures(tx, run.id)
       const { language } = await projectWritingStandard(tx, job.projectId)
-      return { prompt: buildTreeAskPrompt({ text: ask.ask, features, language: EARS_LANGUAGES[language].englishName, isNew: run.isNew }), context: { runId: run.id, askId: ask.id, then: features } satisfies AskedTree, noFiles: true }
+      return { prompt: buildTreeAskPrompt({ text: ask.ask, features, language: EARS_LANGUAGES[language].englishName, isNew: run.isNew }), context: { runId: run.id, askId: ask.id, text: ask.ask, then: features } satisfies AskedTree, noFiles: true }
     },
 
     async onResult(jobs, job, result, raw) {
@@ -184,8 +220,8 @@ export function treeAskKind(envOf: () => TreeAskEnv): AgentJobKind {
           const said = await clean(tx, read.answer, read.changes)
           if (!said) return { error: 'no_verdict', detail: 'personal_data' }
           const features = await readFeatures(tx, runId)
-          const { features: after, skipped } = makeAskedChanges(features, then, said.changes, await contextOf(tx, projectId, 'agent'))
           const at = new Date(jobs.now())
+          const { features: after, skipped } = await madeFor(tx, run, raw as AskedTree, features, said.changes, at)
           const left = read.unusable + skipped.filter((s) => s.why !== 'no_change').length
           const stored = await storeTree(tx, run, features, after, at)
           const ends = stored ? ({ state: 'made', ...stored } as const) : ({ state: 'nothing' } as const)

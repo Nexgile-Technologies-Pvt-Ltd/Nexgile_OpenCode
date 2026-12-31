@@ -180,10 +180,20 @@ export function releasesOf(features: readonly RecoveryFeature[]): { first: numbe
 export const sourceTitle = ({ kind, title }: Pick<RecoveryTreeSource, 'kind' | 'title'>, t: T): string => (kind === 'description' ? t('specs.recovery.tree.read.description') : kind === 'answers' ? t('specs.recovery.tree.read.answers') : title)
 
 /** Who asks for a feature: the first of them, how many more, and all in a sentence; null: no source does by itself. */
-export function askedBy({ sources }: Pick<RecoveryFeature, 'sources'>, t: T, list: (words: string[]) => string): { name: string; more: number; said: string } | null {
-  const names = [...new Set(sources.map((s) => sourceTitle(s, t)))]
-  if (names.length === 0) return null
-  return { name: names[0]!, more: names.length - 1, said: t('specs.recovery.tree.new.from', { sources: list(names) }) }
+export function askedBy({ sources }: Pick<RecoveryFeature, 'sources'>, t: T, list: (words: string[]) => string): { name: string; more: number; said: string; isDecision: boolean } | null {
+  // a decision about the tree has its question and its answer for a name, for which a row has no room
+  const said = sources.map((s) => (s.kind !== 'decision' ? sourceTitle(s, t) : s.at === null ? t('specs.recovery.tree.new.told', { text: s.title }) : t('specs.recovery.tree.new.answer', { answer: s.at, question: s.title })))
+  const names = [...new Set(said)]
+  const [first] = sources
+  if (!first) return null
+  const isDecision = first.kind === 'decision'
+  return { name: isDecision ? t('specs.recovery.tree.new.decided') : names[0]!, more: names.length - 1, said: t('specs.recovery.tree.new.from', { sources: list(names) }), isDecision }
+}
+
+/** The features that were ideas and are asked for now: what an answer changed at once, before any agent did. */
+export function askedForNow(before: readonly RecoveryFeature[], now: readonly RecoveryFeature[]): string[] {
+  const ideas = new Set(before.filter((f) => f.idea !== undefined).map((f) => f.id))
+  return now.filter((f) => ideas.has(f.id) && f.idea === undefined).map((f) => f.name)
 }
 
 /** What a question was answered with, in words; null: nobody answered it. */
@@ -318,6 +328,14 @@ export function treeKey(rows: readonly TreeRow[], id: string, { key, altKey, ctr
 /** What can still be written: in the tree, and approved by nobody. */
 export const isWaiting = (f: Pick<RecoveryFeature, 'state' | 'approvedAt'>): boolean => f.state === 'in' && f.approvedAt === null
 
+/** What can be ticked: where something can still be written, there or in a part. A family whose own page came first, with some of its parts, is still chosen for the others. */
+export function tickable(features: readonly RecoveryFeature[]): ReadonlySet<string> {
+  const byId = new Map(features.map((f) => [f.id, f]))
+  const out = new Set<string>()
+  for (const f of features) if (isWaiting(f)) for (let at: RecoveryFeature | undefined = f; at && !out.has(at.id); at = at.parentId === null ? undefined : byId.get(at.parentId)) out.add(at.id)
+  return out
+}
+
 /** Of the features that somebody ticked: each stands for everything under it. */
 export type Chosen = ReadonlySet<string>
 export type Tick = 'yes' | 'some' | 'no'
@@ -326,8 +344,10 @@ export type Tick = 'yes' | 'some' | 'no'
 export function ticks(features: readonly RecoveryFeature[], chosen: Chosen): Map<string, Tick> {
   const out = new Map<string, Tick>()
   const parts = partsOf(features)
+  const open = tickable(features)
   const visit = (f: RecoveryFeature, isUnder: boolean): boolean => {
-    const own = isUnder || chosen.has(f.id)
+    // what is written is not written again, whatever is ticked above it
+    const own = open.has(f.id) && (isUnder || chosen.has(f.id))
     // each of them, since every one has to be there
     const below = (parts.get(f.id) ?? []).map((p) => visit(p, own)).includes(true)
     out.set(f.id, own ? 'yes' : below ? 'some' : 'no')
@@ -339,7 +359,8 @@ export function ticks(features: readonly RecoveryFeature[], chosen: Chosen): Map
 
 /** After a tick. A feature whose parts are all ticked is ticked itself, and one of them taken away leaves the others. */
 export function ticked(features: readonly RecoveryFeature[], chosen: Chosen, id: string): Chosen {
-  const parts = partsOf(features.filter(isWaiting))
+  const open = tickable(features)
+  const parts = partsOf(features.filter((f) => open.has(f.id)))
   const byId = new Map(features.map((f) => [f.id, f]))
   const next = new Set(chosen)
   const path: string[] = []

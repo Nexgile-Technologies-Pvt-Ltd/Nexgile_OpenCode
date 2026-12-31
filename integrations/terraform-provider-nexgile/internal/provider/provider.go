@@ -42,7 +42,7 @@ func (p *nexgile) Schema(_ context.Context, _ provider.SchemaRequest, resp *prov
 		Attributes: map[string]schema.Attribute{
 			"url":          schema.StringAttribute{Optional: true, MarkdownDescription: "The address of the platform, such as `https://app.example.com`. Or `" + EnvURL + "` in the environment."},
 			"organization": schema.StringAttribute{Optional: true, MarkdownDescription: "The organisation: its name in the address of the page, or its id. Or `" + EnvOrg + "` in the environment."},
-			"token":        schema.StringAttribute{Optional: true, Sensitive: true, MarkdownDescription: "An API token (Settings, API tokens) with the scopes of what the files set. Better `" + EnvToken + "` in the environment than a file."},
+			"token":        schema.StringAttribute{Optional: true, Sensitive: true, MarkdownDescription: "An API token (Settings, API tokens) with the scopes of what the files set, and `org:read` when `organization` is a name. Better `" + EnvToken + "` in the environment than a file."},
 		},
 	}
 }

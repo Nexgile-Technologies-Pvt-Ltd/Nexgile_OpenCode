@@ -167,9 +167,10 @@ export const PLATFORM_SERVICES = {
    * Starts of tasks from outside (AUT-1): platform-api reads the runner's one local workspace id (`workspaces:get`) and hands over what
    * came in for its tasks, such as a message to a task's address, acting for the owner of the workspace who allowed it. Each start has an
    * id, and the runner runs it once. It can start nothing but a task that the workspace has, with the permission mode that the task
-   * has. How a run stands comes back as the runner event `task_start.changed`, not as a push.
+   * has. How a run stands comes back as the runner event `task_start.changed`, not as a push. Before that it may ask a script of the workspace whether a message
+   * starts a run at all (AUT-4), which runs in the sandbox and changes nothing.
    */
-  'task-starts': { channels: ['workspaces:get', 'automations:startTasks'], pushes: [] },
+  'task-starts': { channels: ['workspaces:get', 'automations:startTasks', 'automations:checkStarts'], pushes: [] },
   /**
    * Messages on phones and computers (EVR-1): platform-api asks what a thread waits for when it sends the message about it, and
    * hands on which of the two suggested answers the person pressed there. Neither channel allows a command, a file or a secret:

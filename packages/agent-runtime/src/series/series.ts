@@ -57,6 +57,18 @@ export type SeriesChange = { kind: 'done'; runId: string | null } | { kind: 'no_
 
 /** Of an entry on the page Problems. A schedule that calls a web address every few minutes has one for all of its calls, and the next one that goes well takes it away. */
 const aboutOf = ({ id, triggerId }: SeriesRow): Record<string, string> => (isCallId(triggerId) ? { trigger: triggerId } : { run: id, trigger: triggerId })
+/**
+ * An operator lets a run that failed go on at the step that failed, in the transaction that does it. The try that waits does not begin, nobody has to look at it
+ * any more, and what becomes of the run now is what became of the series. Tries that somebody has stopped stay stopped.
+ */
+export async function seriesGoesOn(tx: AreaTx, runId: string, at: Date): Promise<void> {
+  const id = await findSeriesOf(tx, runId)
+  const series = id === null ? null : await holdSeries(tx, id)
+  if (!series || series.runId !== runId || series.state === 'runs' || series.state === 'stopped') return
+  await moveSeries(tx, series.id, { state: 'runs', at })
+  for (const code of [TRIES_ASK, TRIES_OVER]) await deleteTrouble(tx, { code, about: aboutOf(series) })
+}
+
 const ACTIVE_KEY = ({ revokedAt, endsAt }: { revokedAt: Date | null; endsAt: Date }, now: Date): boolean => revokedAt === null && endsAt > now
 
 export class RunSeries {

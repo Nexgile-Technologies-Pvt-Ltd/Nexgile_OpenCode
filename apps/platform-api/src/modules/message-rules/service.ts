@@ -14,7 +14,7 @@ import { ApiError } from '../../http/errors.ts'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 import type { RuleActor } from '../rule-sets/service.ts'
 import { serviceAddress } from './service-call.ts'
-import { bytesOfRules, countRules, deleteRuleRow, getRule, holdRule, insertRule, readForAll, renewSecret, type RuleRow, saveForAll, saveRule, type SealedSecret, type ServiceRow, setIsThere, whatIn } from './store.ts'
+import { bytesOfRules, countRules, deleteRuleRow, deleteRuleRowsOfSet, getRule, holdRule, insertRule, readForAll, renewSecret, type RuleRow, saveForAll, saveRule, type SealedSecret, type ServiceRow, setIsThere, whatIn } from './store.ts'
 
 export const SECRET_LABEL = 'message-rule-secret'
 export const OLD_SECRET_LABEL = 'message-rule-old-secret'
@@ -32,7 +32,7 @@ const isOther = (currentVersion: number): ApiError => new ApiError('conflict', u
 const invalid = (path: string, message: string): ApiError => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
 
 type RuleAction = 'message_rule.created' | 'message_rule.changed' | 'message_rule.deleted' | 'message_rule.secret_renewed' | 'message_rules.changed_for_all'
-const record = <A extends RuleAction>(env: MessageRulesEnv, tx: OrgTx, actor: RuleActor, action: A, id: string, details: AuditDetailsOf<A>): Promise<void> =>
+const record = <A extends RuleAction>(env: Pick<MessageRulesEnv, 'audit'>, tx: OrgTx, actor: RuleActor, action: A, id: string, details: AuditDetailsOf<A>): Promise<void> =>
   env.audit.record(
     {
       action,
@@ -156,6 +156,11 @@ export async function deleteRule(env: MessageRulesEnv, tx: OrgTx, actor: RuleAct
   if (row.version !== expectedVersion) throw isOther(row.version)
   await deleteRuleRow(tx, id)
   await record(env, tx, actor, 'message_rule.deleted', id, { rule: row.name })
+}
+
+/** A set of rules is deleted (CTL-6), and the rules that hold only with it go too: each is told like one that somebody deletes by itself. */
+export async function deleteRulesOfSet(env: Pick<MessageRulesEnv, 'audit'>, tx: OrgTx, actor: RuleActor, setId: string): Promise<void> {
+  for (const { id, name } of await deleteRuleRowsOfSet(tx, setId)) await record(env, tx, actor, 'message_rule.deleted', id, { rule: name })
 }
 
 /** The one of before signs too for a day, so that the service has time to take the new one. */

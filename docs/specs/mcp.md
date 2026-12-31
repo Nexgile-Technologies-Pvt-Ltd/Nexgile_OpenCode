@@ -3166,6 +3166,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   and a requirement whose cases all have an answer is left alone, however short it is. One with fewer than eight criteria and more than three reasons is
   named once with the cases that it leaves out. Without `cases` it asks for them. A page is never refused over
   how the cases are written down, and nothing of it is kept (`specs/agent-chat/said-cases.ts`). Some descriptions are shorter; they say the same.
+  Since 31 December the answer also names the cases for which the named criterion cannot be the answer (one that only holds a day, for the form and the
+  language of dates; one without a field or a button, for these), and those that a question is said to ask while the page has none at the requirement.
   `suggest_spec_change` takes the same field and answers the same way for requirements that it brings into a page that exists; the descriptions of its
   `insteadOf` and `answersThread` say what they said in fewer words.
 - **2026-12 (#2261):** a long page can be handed in piece by piece: `propose_document` takes `outline` (the titles of all requirements or

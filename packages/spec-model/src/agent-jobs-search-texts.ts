@@ -59,8 +59,9 @@ const targetsShape = (words: { program: string; callers: string; protection: str
 const followShape = (words: { title: string; why: string; cwe: boolean; amount?: string }): string =>
   `{"suspicions": [{"kind": "<a kind of the list>", ${words.cwe ? '"cwe": [<number>], ' : ''}"severity": "critical|high|medium|low", "certainty": "sure|likely|unsure", "title": "<${words.title}>", "why": "<${words.why}>", "steps": ${STEPS_SHAPE}, ${words.amount ? `${words.amount}, ` : ''}"proposal": "<what to change, one or two sentences>"}], "notRead": [{"file": "<path>", "why": "<why>"}]}`;
 
-const disproveShape = (amount?: string): string =>
-  `{"claims": [{"id": "C1", "why": "<what you read in the code that proves or disproves it, one or two sentences>", "holds": true, "severity": "critical|high|medium|low", "certainty": "sure|likely|unsure", "steps": ${STEPS_SHAPE}${amount ? `, ${amount}` : ''}}], "known": [{"id": "K1", "why": "<what you read>", "state": "open|gone|unsure", "at": {"file": "<path>", "line": <number>, "code": "<that line, copied exactly>"}}]}`;
+/** `more`: what else a claim is answered with. */
+const disproveShape = (more?: string): string =>
+  `{"claims": [{"id": "C1", "why": "<what you read in the code that proves or disproves it, one or two sentences>", "holds": true, "severity": "critical|high|medium|low", "certainty": "sure|likely|unsure", "steps": ${STEPS_SHAPE}${more ? `, ${more}` : ''}}], "known": [{"id": "K1", "why": "<what you read>", "state": "open|gone|unsure", "at": {"file": "<path>", "line": <number>, "code": "<that line, copied exactly>"}}]}`;
 
 const LEFT_OUT = 'Leave out each claim and each known finding that you did not look at yet: it is not said to hold and not said to be wrong.';
 
@@ -369,12 +370,13 @@ const UNUSED_CODE: Pick<SearchTexts, 'notes' | 'protection' | 'disprove'> = {
       '- Look for frameworks that call code without naming it: an annotation, a decorator, a base class or an interface, a folder or a file name that is read at the start, a hook with a fixed name, a test helper, reflection, an injected service, a serializer that reads fields, a command that is registered.',
       '- Look for users outside this repository: it is exported from a package that others install, part of a published interface, a web hook, a command line, a plug-in, a stored procedure. When it is offered to others, it is used, also when nobody here does.',
       '- `holds` is true only when you looked at all of this yourself, found no user, and nothing says that there could be one. Code whose only users are its own tests, or other code that is unused too, holds. When you found one possible user, or cannot tell, it does not hold: say where.',
+      '- A claim about a whole file lists `Its pieces`. When somebody uses some of them, the claim does not hold, and `unused` names the others, written as they stand there: those of which you found no user by the same rules. In all other cases leave `unused` empty.',
       '- `steps`: one step, the line where the code begins, copied exactly from its file. `severity`: leave the one of the claim.',
       '- `why`: where you looked, and for what is taken out with it.',
     ],
     known: KNOWN('the code is not there any more, or that somebody uses it now'),
     lastWords: LEFT_OUT,
-    shape: disproveShape(),
+    shape: disproveShape('"unused": ["<a piece that nobody uses, of a file that is used otherwise>"]'),
   },
 };
 

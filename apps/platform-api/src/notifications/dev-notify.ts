@@ -56,8 +56,14 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', by: 'hour', count: 12, until: at(60 * 60_000) }
     case 'workspace.task_off':
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', why: 'failed', count: 20 }
+    case 'workspace.task_asks':
+      return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', count: 2, problem: null }
+    case 'workspace.task_check_failed':
+      return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', count: 3, problem: 'no_script' }
     case 'workspace.asked_for':
       return { name: 'A development project', work: 'run', byName: 'A development colleague' }
+    case 'benefit.people_shown':
+      return { byName: 'A development administrator' }
     case 'chat.shared':
       return { sharedChatId: crypto.randomUUID(), title: 'A development chat', can: 'read', actorName: 'A development member' }
     case 'member.joined':

@@ -16,7 +16,7 @@ echo "==> Installing dependencies..."
 bun install
 
 echo "==> Running validate-daily-note locally..."
-ANTHROPIC_API_KEY="$API_KEY" bun run apps/cli/src/index.ts run \
+ANTHROPIC_API_KEY="$API_KEY" bun run apps/test-client/src/index.ts run \
   --workspace-dir .github/agents \
   --source craft-public \
   --output-format stream-json \

@@ -105,6 +105,7 @@ import { windowsVisibleTo } from './browser-window-scope'
 import { sourceIsOn, toolsAvailable } from './source-activation'
 import { worksForOf } from './turn-persons'
 import { moveNoteOf, moveNoteTold } from './moves'
+import { agentCloudEnv } from './cloud-sign-in'
 import { agentGitEnv } from './person-git'
 import { agentShellEnv } from './shell-env'
 
@@ -272,7 +273,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // use the correct model for summarization (instead of hardcoded Haiku)
       ...(miniModel ? { ANTHROPIC_DEFAULT_HAIKU_MODEL: miniModel } : {}),
     }
-    Object.assign(envOverrides, agentGitEnv.call(this, managed, envOverrides))
+    Object.assign(envOverrides, agentGitEnv.call(this, managed, envOverrides), agentCloudEnv.call(this, managed))
     managed.envOverrides = envOverrides
 
     // ============================================================
@@ -955,7 +956,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       commandHash?: string;
       approvalTtlSeconds?: number;
       canRemember?: boolean;
-      alwaysAsk?: 'deletion' | 'protected_path' | 'rules';
+      alwaysAsk?: 'deletion' | 'protected_path' | 'own_rights' | 'rules';
       denyRule?: import('@nexgile/shared/agent/modes').PermissionRule;
       allowRule?: import('@nexgile/shared/agent/modes').PermissionRule;
       offerAcceptEdits?: boolean;

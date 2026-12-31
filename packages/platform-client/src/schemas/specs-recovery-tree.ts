@@ -41,6 +41,8 @@ export const RECOVERY_TREE_LIMITS = {
   questionChars: 200,
   answers: 4,
   answerSayChars: 240,
+  /** The features that one answer asks for. */
+  answerWants: 20,
   answerTextChars: 1_000,
   needs: 16,
   /** Folders and files, sources and differences of one feature. */
@@ -100,8 +102,11 @@ export const RecoveryTreePlace = z.strictObject({
 })
 export type RecoveryTreePlace = z.infer<typeof RecoveryTreePlace>
 
-/** `page`, `description` and `answers`: of a product without code, a page of the project, its description, and what somebody answered in Get started (WHL-7). */
-export const RECOVERY_SOURCE_KINDS = ['repository', 'document', 'recording', 'tickets', 'message', 'page', 'description', 'answers', 'other'] as const
+/**
+ * `page`, `description` and `answers`: of a product without code, a page of the project, its description, and what somebody answered in Get started (WHL-7).
+ * `decision`: what a person said about this tree: `title` is one of its questions and `at` the answer, or `title` is what they told the agent.
+ */
+export const RECOVERY_SOURCE_KINDS = ['repository', 'document', 'recording', 'tickets', 'message', 'page', 'description', 'answers', 'decision', 'other'] as const
 export type RecoverySourceKind = (typeof RECOVERY_SOURCE_KINDS)[number]
 /** A document, a recording or a ticket that speaks of a feature. */
 export const RecoveryTreeSource = z.strictObject({
@@ -287,7 +292,18 @@ export const RecoveryTreeQuestion = z.strictObject({
   text: z.string().min(1).max(L.questionChars),
   /** What the answer changes. */
   why: z.string().max(L.sentenceChars),
-  options: z.array(z.strictObject({ label: z.string().min(1).max(L.answerSayChars), pro: z.string().max(L.sentenceChars), con: z.string().max(L.sentenceChars) })).min(2).max(L.answers),
+  options: z
+    .array(
+      z.strictObject({
+        label: z.string().min(1).max(L.answerSayChars),
+        pro: z.string().max(L.sentenceChars),
+        con: z.string().max(L.sentenceChars),
+        /** The features of the tree that it asks for: once somebody takes it, none of them is an idea any more. Absent: it asks for none that is there, or the agent did not say so. */
+        wants: z.array(Id).max(L.answerWants).optional(),
+      }),
+    )
+    .min(2)
+    .max(L.answers),
   /** The place of the answer that the agent would take, from 0. */
   recommended: Count,
   /** Null: nobody answered. `option` null: in own words. */

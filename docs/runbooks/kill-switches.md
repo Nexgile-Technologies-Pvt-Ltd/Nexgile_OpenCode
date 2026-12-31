@@ -356,6 +356,22 @@ organisation, its Owners and Admins make a signing key under Settings, Git, or b
 - **If a private key may have leaked**: it is encrypted in our database only and is in no workspace, log or answer. The organisation presses **Change the key**, with
   the new one from now on, and takes the old public half away at the Git server; at GitLab it presses **Revoke**, which makes what the old key signed unverified.
 
+### cloud.repository_rights
+
+Not a kill switch: the rollout of "Which repositories does a person see?" (CTL-5, [repository-rights.md](../cloud/repository-rights.md)), off by default. While it is
+on for an organisation, its Owners and Admins choose under Settings, Git whether everybody sees the repositories of the list, or each person what they may read at
+the Git host.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.repository_rights --allow-org <slug> …`.
+- **When to take it away**: people who may read a repository at its host do not see it here, or the questions slow the pages down. `bun run admin flags kill
+  cloud.repository_rights …`, or `--remove-allow-org <slug>` for one organisation. It counts at the next flag read (10 seconds).
+- **Turning it off opens what was closed.** The list holds for everybody again, as before: an organisation that chose the rights at the host shows its members every
+  connected repository, and within a minute each closed workspace is open again for the people of its access list. So tell its Owners before, and prefer the setting:
+  an Owner can choose the list under Settings, Git, for their own organisation.
+- **What people see**: the card is not there, no repository and no workspace is left out, and nobody is asked for an account.
+- **What keeps working**: everything else. What the organisation chose is kept, and counts again when it is back on: then each person is asked for anew.
+- **Where to look**: `repository_rights.swept` and `repository_rights.sweep_failed` in the log, and `workspace.access_held` in the organisation's audit log.
+
 ### cloud.person_commits
 
 Not a kill switch: the rollout of commits and pull requests in the person's name (PRQ-6, [person-git-tokens.md](../security/person-git-tokens.md)), off by
@@ -479,6 +495,19 @@ organisation, a workstream has the page **Goal**, and its workspace works for th
 - **How to see that it works**: `round <n> of its goal` in the runner's log for each round, and `workspace.workstream_goal_changed` in the audit log for
   what people did.
 
+### cloud.memory_tidy
+
+Not a kill switch: the rollout of the look through the notes of a memory (WIS-7, [the guide](../cloud/tidy-memory.md)), off by default. While it is on for an
+organisation, the page of a memory has **Tidy the memory**, and a note that looks like an order does not go to the chats of its workspaces.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.memory_tidy --enabled true --allow-org <slug> …`. Its workspaces need the runner image of
+  this version.
+- **Turn it off when** it names good notes as gone or as an order, costs more than it helps, or a look keeps a workspace busy.
+  `bun run admin flags kill cloud.memory_tidy …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: the part of the page is gone, its calls answer `FEATURE_DISABLED`, no weekly look begins, and every note goes to the chats again: from the next
+  heartbeat on (30 seconds). Notes that were changed stay as they are; what could be taken back can be again when it is on, within its 30 days.
+- **How to see that it works**: `memory tidy` in the runner's log for each look, with the number of notes and findings. What people changed stands on the page itself.
+
 ### cloud.rule_sets
 
 Not a kill switch: the rollout of named sets of rules (CTL-6, [the guide](../cloud/rule-sets.md)), off by default. While it is on for an organisation,
@@ -503,6 +532,22 @@ organisation, a token with the scopes of the settings reads and writes what Owne
 - **What stops**: 403 `feature_disabled` for every route below `/config`, at once, and the pages say nothing about code any more. What was set stays as it
   is, and people change it on the pages as before.
 - **How to see that it works**: the rows of the audit log whose actor is an API token, and `settings.marked` for a setting that is kept in code.
+
+### cloud.identity_tokens
+
+Not a kill switch: the rollout of the sign-in to a cloud account without a saved key (MCH-13, [the guide](../cloud/cloud-sign-in.md)), off by default.
+While it is on for an organisation, whoever may manage its secrets says for which repositories and sets of rules commands may sign in to Amazon, Google,
+Azure or Vault with a token that lasts minutes.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.identity_tokens --enabled true --allow-org <slug> …`. The platform's address must be
+  one that a cloud can read (`PLATFORM_PUBLIC_URL`, or `PLATFORM_IDENTITY_ISSUER`): it reads the keys at `/.well-known/openid-configuration`.
+- **Turn it off when** a token says something wrong, or goes to a workspace that must not have it. Commands that need a cloud then fail, and nothing else.
+  `bun run admin flags kill cloud.identity_tokens …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for the routes of the page, no new token, and a running workspace takes its tokens away with its next heartbeat
+  (30 seconds). A token that was given stays good until its end, an hour at most. Off for everybody, the two public documents answer 404: clouds that keep
+  the keys for a while still take an old token until then. What was allowed stays stored.
+- **After a leak of the platform's key**: `bun scripts/keys.ts rotate-signing --identity --immediate` in the platform's machine. Every token that was given
+  is then refused as soon as a cloud reads the keys again.
 
 ### cloud.languages
 
@@ -3757,6 +3802,19 @@ where `cloud.ai` is.
   begins without the first page, and the tools that read it are not offered.
 - **What keeps working**: everything else. A question that is with a model at that moment is still answered and saved; the run then stands still and goes on
   when the switch is on again. Pushes meanwhile are not noted: the next one brings the pages up to date, or **Write it again**. The pages stay.
+
+### cloud.adoption_numbers
+
+Off by default until the owner turns it on (`set cloud.adoption_numbers --enabled true`, or `--allow-org <slug>` for some organisations).
+
+- **When**: the [page Benefit](../cloud/benefit.md) shows numbers that are wrong or that nobody may see, its look at the pull requests asks a Git host too
+  often, or its jobs (`benefit.run`, `benefit.due`) make the database slow.
+- **Command and back on**: `set cloud.adoption_numbers --enabled false`, or `set cloud.adoption_numbers --deny-org <slug>` for one organisation, then
+  `set cloud.adoption_numbers --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: Benefit is not in Settings, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`. The line on Usage
+  and plan that single people are listed is gone too, because nobody can see that list.
+- **What keeps working**: everything else. A look at a repository that is under way ends with the pull request it is at. Nothing is counted while it is off;
+  when it is on again, the next run makes up for the days between, with the same numbers. What was counted stays, for 25 months.
 
 ### cloud.data_agent
 

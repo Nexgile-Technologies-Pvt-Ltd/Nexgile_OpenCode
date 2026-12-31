@@ -63,8 +63,11 @@ export const FLAG_KEYS = [
   'cloud.prompt_hints',
   // CTL-1: budgets in money for a person and for the organisation
   'cloud.person_budgets',
+  'cloud.adoption_numbers',
   // CTL-3: roles that an organisation puts together itself
   'cloud.own_roles',
+  // MCH-13: short-lived sign-in to a cloud account
+  'cloud.identity_tokens',
   // CTL-6: named sets of rules for repositories, groups, workspaces, automations and doors
   'cloud.rule_sets',
   // CTL-13: what people write, files and results are checked before they go to a model
@@ -78,6 +81,8 @@ export const FLAG_KEYS = [
   'cloud.previews',
   // SHW-4: one chat shared with people of the organisation, to read or to work in
   'cloud.shared_chats',
+  // CTL-5: each person sees the repositories that they may read at the Git host
+  'cloud.repository_rights',
   // SHW-6: an open build of VS Code in the browser, for each person of a workspace
   'cloud.web_editor',
   // SHW-5: a page in the Browser panel changed by hand, for the agent to write into the code
@@ -97,6 +102,8 @@ export const FLAG_KEYS = [
   'cloud.thread_machines',
   // AUT-7: a workstream with a goal that is a number, and regular work on it
   'cloud.workstream_goal',
+  // WIS-7: a look through the notes of a memory: doubles, contradictions, what is gone
+  'cloud.memory_tidy',
   // CTL-4: the addresses from which an organisation is reached
   'cloud.ip_list',
   'specs.enabled',

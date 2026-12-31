@@ -6,6 +6,8 @@ import type { McpPrincipal } from '../actor.ts'
 import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 
 export const THREADS_OFF = 'Starting work in Cowork from other tools is turned off for now. Threads that work go on, and are in Cowork.'
+/** Somebody who left the only organisation of the sign-in: nothing is turned off, and nobody can turn it on for them. */
+export const NO_ORGANISATION = 'The person is a member of no organisation in which this sign-in may start work in Cowork. Tell them, and do not try again.'
 
 /** What a client asks for that wants to start threads: it reads them too. */
 export const SCOPES_TO_WRITE = ['cowork:read', 'cowork:write'] as const satisfies readonly CoworkOAuthScope[]

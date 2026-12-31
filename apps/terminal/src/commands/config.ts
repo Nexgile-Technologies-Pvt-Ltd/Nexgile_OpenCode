@@ -7,7 +7,7 @@ import { EXIT, type ExitCode } from '../exit-codes'
 import type { Here } from '../here'
 import type { Output } from '../output'
 import { pad, wrap, type Line } from '../screen/text'
-import { trustFolder } from '../talk/talk'
+import { count, partsText, trustAsItIs } from '../talk/folder-parts'
 import { t } from '../words'
 
 /** How the command names a mode: the first of its names. */
@@ -30,8 +30,9 @@ export async function config(here: Here, [name, ...rest]: string[], isJson: bool
   const workspace = await here.workspaceId()
   await engine.useWorkspace(workspace)
   if (name && value) {
-    await change(here, workspace, name as (typeof SETTINGS)[number], value)
+    const more = await change(here, workspace, name as (typeof SETTINGS)[number], value)
     output.note(`${name}: ${value}`)
+    if (more) output.note(more)
     return EXIT.done
   }
   const [connections, settings, level, isTrusted, sandbox] = await Promise.all([api.listLlmConnectionsWithStatus(), api.getWorkspaceSettings(workspace), api.getDefaultThinkingLevel(), api.isFolderTrusted(folder), api.getSandboxStatus().catch(() => null)])
@@ -69,7 +70,9 @@ export async function config(here: Here, [name, ...rest]: string[], isJson: bool
   return EXIT.done
 }
 
-async function change({ engine: { api }, folder }: Here, workspace: string, name: (typeof SETTINGS)[number], value: string): Promise<void> {
+/** Changes it. Answers what else the person should know. */
+async function change({ engine, folder }: Here, workspace: string, name: (typeof SETTINGS)[number], value: string): Promise<string | void> {
+  const { api } = engine
   switch (name) {
     case 'model': {
       const { found, near } = findModel(choicesOf(await api.listLlmConnectionsWithStatus()), value)
@@ -89,7 +92,10 @@ async function change({ engine: { api }, folder }: Here, workspace: string, name
       return api.updateWorkspaceSetting(workspace, 'thinkingLevel', level)
     }
     case 'trust': {
-      if (yes('trust', value)) return trustFolder(api, folder)
+      if (yes('trust', value)) {
+        const allowed = await trustAsItIs(engine, workspace, folder)
+        return count(allowed) ? `These run now:\n${partsText(allowed)}` : undefined
+      }
       const answer = await api.removeTrustedFolder(folder)
       if (!answer.success) throw new Error(answer.error ?? 'The trust could not be taken away.')
       if (await api.isFolderTrusted(folder)) throw new Error('This folder is still trusted, because a folder above it is.')

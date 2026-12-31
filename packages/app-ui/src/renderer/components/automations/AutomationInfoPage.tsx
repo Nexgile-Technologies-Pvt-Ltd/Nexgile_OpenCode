@@ -251,6 +251,7 @@ export function AutomationInfoPage({
               <div className="min-w-0 space-y-6">
                 {workspace && <TaskStartsWhen starts={starts} automation={automation} project={project} workspaceId={workspace.id} />}
                 <starts.Address taskId={automation.id} />
+                <starts.Check taskId={automation.id} />
                 {conditions}
               </div>
               <div className="min-w-0 space-y-6">

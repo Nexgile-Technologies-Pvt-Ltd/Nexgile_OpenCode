@@ -72,12 +72,19 @@ export interface SessionRuntimeHooks {
    * a limit and waits for the answer, which comes when the platform keeps to it.
    */
   taskFullChanged?: (workspaceId: string, now?: boolean) => void | Promise<void>
+  /**
+   * AUT-4: a task that looks at GitHub by itself saw something. True: something looks at it first (`cowork/task-checks` of platform-api), and it comes back as a start
+   * from outside when it shall run. Only the cloud runner sets it: elsewhere a task has no check.
+   */
+  taskEventSeen?: (seen: { workspaceId: string; taskId: string; event: import('@nexgile/shared/threads/github-events').GitHubEvent }) => Promise<boolean>
   /** DOR-1: a thread that somebody started from outside the app changed (`threads/outside-events.ts`). Only the cloud runner sets it. */
   outsideThreadChanged?: (changed: import('../../threads/outside-events').OutsideThreadChanged) => void
   /** DOR-1: whether the platform switched work from outside the app off. */
   outsideThreadsOff?: () => boolean
   /** AUT-7: whether workstreams have goals that are a number, who may work for them, and what a person did with one, for the audit log. Only the cloud runner sets it, before anything uses threads. */
   workstreamGoals?: Pick<NonNullable<import('../../threads/service').ThreadsServiceHost['goals']>, 'isOn' | 'may' | 'acted'>
+  /** WIS-7: whether the notes of a memory are looked through here, and for whom that may still be done. The cloud runner sets it; without it they are, as in the desktop app. */
+  memoryTidy?: { isOn(): boolean; may(personId: string): boolean }
   /** DOR-3: the public address of the platform this runner belongs to, whose own MCP server hears which thread calls. Only the cloud runner sets it. */
   platformAddress?: () => string | null
   /**

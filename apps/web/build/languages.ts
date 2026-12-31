@@ -81,7 +81,9 @@ export function languagesState(english: Readonly<Messages>, keys: ReadonlySet<st
         const names = formsOf(item, language).map((form) => keyOf(item, form))
         if (names.every((name) => name in good)) {
           state.translated++
-          if (madeFrom.get(language, item.key) !== hashOf(item)) state.changed++
+          // none: a person wrote it, because no translation was good enough
+          const from = madeFrom.get(language, item.key)
+          if (from !== null && from !== hashOf(item)) state.changed++
         } else if (names.some((name) => name in messages)) state.refused++
       }
       return [language, state]

@@ -114,6 +114,30 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, id, set_id, repository_id, group_id, directory_group_id, workspace_id, task, automation_id, door, given_by, given_at
       from org_rule_set_places where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // MCH-13: the sign-ins to cloud accounts, for what each one is, and for which threads there was a token; the keys that sign are the platform's
+  identity_names: {
+    columns: ['org_id', 'name', 'taken_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_identity_names')<Row>`
+      select org_id, name, taken_at from identity_names where org_id = ${tx.orgId} and ${id(after, 'org_id')}::uuid is null limit ${limit}`,
+  },
+  cloud_sign_ins: {
+    columns: ['org_id', 'id', 'name', 'settings', 'audience', 'minutes', 'outside', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cloud_sign_ins')<Row>`
+      select org_id, id, name, settings, audience, minutes, outside, version, created_by, created_at, updated_by, updated_at
+      from cloud_sign_ins where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  cloud_sign_in_places: {
+    columns: ['org_id', 'id', 'sign_in_id', 'repository_id', 'rule_set_id'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cloud_sign_in_places')<Row>`
+      select org_id, id, sign_in_id, repository_id, rule_set_id
+      from cloud_sign_in_places where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  cloud_sign_in_uses: {
+    columns: ['org_id', 'sign_in_id', 'workspace_id', 'thread', 'subject', 'first_at', 'last_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cloud_sign_in_uses')<Row>`
+      select org_id, sign_in_id, workspace_id, thread, subject, first_at, last_at from cloud_sign_in_uses
+      where org_id = ${tx.orgId} and (${id(after, 'sign_in_id')}::uuid is null or (sign_in_id, workspace_id, thread) > (${id(after, 'sign_in_id')}::uuid, ${id(after, 'workspace_id')}::uuid, ${id(after, 'thread')}::text)) order by sign_in_id, workspace_id, thread limit ${limit}`,
+  },
   // CTL-13: the rules for messages, and the record of what they found. The secret of a service and the words of an excerpt stay out
   org_message_rules: {
     columns: ['org_id', 'id', 'name', 'what', 'action', 'is_on', 'set_id', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],

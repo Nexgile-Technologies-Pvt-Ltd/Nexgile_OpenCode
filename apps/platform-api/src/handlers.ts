@@ -19,6 +19,7 @@ import { gitHandlers } from './modules/git/handlers.ts'
 import { gitIdentityHandlers } from './modules/git/identity-handlers.ts'
 import { gitCommitHandlers } from './modules/git/person/commits.ts'
 import { gitSignInHandlers } from './modules/git/person/sign-in-handlers.ts'
+import { repositoryRightsHandlers } from './modules/repository-rights/handlers.ts'
 import { gitSigningHandlers } from './modules/git/signing/handlers.ts'
 import { commitSigningRunnerHandlers } from './modules/git/signing/runner-routes.ts'
 import { reviewHandlers } from './review/handlers.ts'
@@ -71,6 +72,7 @@ import { ownRoleHandlers } from './modules/own-roles/handlers.ts'
 import { messageRuleHandlers } from './modules/message-rules/handlers.ts'
 import { messageRuleRunnerHandlers } from './modules/message-rules/runner-routes.ts'
 import { settingsApiHandlers } from './modules/settings-api/handlers.ts'
+import { cloudSignInHandlers } from './modules/cloud-sign-ins/handlers.ts'
 import { ruleSetHandlers } from './modules/rule-sets/handlers.ts'
 import { relayHandlers } from './relay/routes.ts'
 import { networkHandlers } from './relay/systems/routes.ts'
@@ -101,6 +103,7 @@ import { personSourceHandlers } from './modules/person-sources/handlers.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { receiveHandler } from './cowork/task-starts/receive.ts'
 import { taskStartHandlers } from './cowork/task-starts/routes.ts'
+import { taskCheckHandlers } from './cowork/task-checks/routes.ts'
 import { taskTriggerHandlers } from './cowork/task-triggers/routes.ts'
 import { chatEnvOf } from './cowork/chat/jobs.ts'
 import { chatProgramHandlers } from './cowork/chat/routes.ts'
@@ -197,6 +200,7 @@ import { dataHandlers } from './data-connections/handlers.ts'
 import { allPullRequestHandlers } from './pull-requests/index.ts'
 import { hostedCodeHandlers } from './code-index/hosted/handlers.ts'
 import { wikiHandlers } from './wiki/handlers.ts'
+import { benefitHandlers } from './benefit/handlers.ts'
 import { wikiRunnerHandlers } from './wiki/runner-routes.ts'
 import { dataRunnerHandlers } from './data-connections/runner-routes.ts'
 
@@ -219,6 +223,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...gitIdentityHandlers(deps),
     ...gitCommitHandlers(deps),
     ...gitSignInHandlers(deps),
+    ...repositoryRightsHandlers(deps),
     ...gitSigningHandlers(deps),
     ...gitConnectionHandlers(deps),
     ...reviewHandlers(deps),
@@ -237,6 +242,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...relayHandlers(deps),
     ...ownMachineHandlers(deps),
     ...ownRoleHandlers(deps),
+    ...cloudSignInHandlers(deps),
     ...ruleSetHandlers(deps),
     ...messageRuleHandlers(deps),
     ...messageRuleRunnerHandlers(deps),
@@ -279,6 +285,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...addressListHandlers(deps),
     ...taskStartHandlers(deps),
     ...taskTriggerHandlers(deps),
+    ...taskCheckHandlers(deps),
     ...ticketStartHandlers(deps),
     ...chatProgramHandlers(deps, chatEnvOf(deps)),
     ...receiveHandler(deps, taskStartsEnvOf(deps)),
@@ -331,6 +338,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...dictationHandlers(deps),
     ...agentLimitsHandlers(deps),
     ...wikiHandlers(deps),
+    ...benefitHandlers(deps),
     ...hostedCodeHandlers(deps),
     ...dataHandlers(deps),
     ...allPullRequestHandlers(deps),

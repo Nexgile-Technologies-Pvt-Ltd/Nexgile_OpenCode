@@ -14,7 +14,8 @@ import { ApiError } from '../../../http/errors.ts'
 import { packEncrypted } from '../../../notifications/email-data.ts'
 import { productOf } from '../bitbucket/place.ts'
 import { HostAway, HostSaidNo, serverName } from './hosts.ts'
-import { askTheOthers, serversOf } from './places.ts'
+import { accountsFor, askTheOthers, serversOf } from './places.ts'
+import { isByPerson } from '../../repository-rights/rule.ts'
 import { PERSON_APP_LABEL, type Meta, type PersonGit, type Taken, type Who } from './service.ts'
 
 /** At `https://bitbucket.org/<workspace>` or `https://dev.azure.com/<organisation>` the host alone names nobody. */
@@ -113,9 +114,9 @@ export async function saveSignIn(deps: Deps, who: Who, body: SaveGitSignInBody, 
 
 /** People can link one more account now: those who have none there are asked, where names are kept at all. */
 async function askForOneMore(deps: Deps, who: Who, baseUrl: string): Promise<void> {
-  const { identity } = await deps.db.withOrg(who.orgId, (tx) => deps.personGit.choiceOf(tx, who.userId), { userId: who.userId, name: 'git.sign_in.choice' })
-  if (identity === 'bot') return
-  await askTheOthers(deps, deps.personGit, who, identity, baseUrl).catch((err: unknown) =>
+  const needs = await deps.db.withOrg(who.orgId, async (tx) => accountsFor(await deps.personGit.choiceOf(tx, who.userId), await isByPerson(tx)), { userId: who.userId, name: 'git.sign_in.choice' })
+  if (needs === 'bot') return
+  await askTheOthers(deps, deps.personGit, who, needs, baseUrl).catch((err: unknown) =>
     deps.logger.warn('People were not asked to link an account', { event: 'git.person_accounts_not_asked', org_id: who.orgId, detail: err instanceof Error ? err.name : 'error' }),
   )
 }

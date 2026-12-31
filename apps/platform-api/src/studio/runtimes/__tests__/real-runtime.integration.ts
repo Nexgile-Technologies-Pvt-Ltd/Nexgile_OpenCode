@@ -12,405 +12,34 @@
  */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { copyFileSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
 import { ProcessBoxes } from '@nexgile/agent-runtime/box/testing'
-import { openStore, type Store } from '@nexgile/agent-runtime/store'
 import { brokenRulesFor, COMPANY_SECRET, companyServer } from '@nexgile/agent-runtime/testing'
 import { compareChange } from '@nexgile/agent-spec/improve'
-import { StudioAllRuntimes, StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioJudgeRuns, StudioJudgeTry, StudioModelChoice, StudioRelease, StudioRuleMeasured, StudioRuleMeasures, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers, StudioUseReport } from '@nexgile/platform-client'
-import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
-import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
+import { StudioAllRuntimes, StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioJudgeRuns, StudioJudgeTry, StudioModelChoice, StudioRelease, StudioRuleMeasured, StudioRuleMeasures, StudioRuleTried, StudioRuntimeNumbers, StudioUseReport } from '@nexgile/platform-client'
+import { hasOpenssl } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
 import { helpdeskFiles, HELPS, withAgent } from '../../../../../agent-runtime/src/package-tests/__tests__/round-world.ts'
 import { type Asked, type ScriptAnswer, startScriptedModel } from '../../../../../agent-runtime/src/package-tests/__tests__/scripted-model.ts'
-import { movesDatabaseClock } from '../../../../../agent-runtime/src/__tests__/moved-database-clock.ts'
-import { createInstallation, type TestInstallation } from '../../../../../agent-runtime/src/__tests__/test-program.ts'
 import { until } from '../../../../../agent-runtime/src/__tests__/test-runs.ts'
 import { answeringBoxes } from '../../../../../agent-runtime/src/__tests__/made-up-boxes.ts'
-import { objectsOf } from '../../../../../agent-runtime/src/objects-part.ts'
-import type { Program } from '../../../../../agent-runtime/src/program.ts'
-import type { OrgsWorld, Person, TwoOrgContext, WorldApp } from '../../../../test/helpers/two-orgs.ts'
-import { createCapturingLogger } from '../../../observability/logger.ts'
-import { contentRulesForRuntimes } from '../../content-rules/for-runtimes.ts'
-import { orgRulesHold, studioEnv } from '../../env.ts'
-import { releasesWorld, textOf, type ReleasesWorld } from '../../releases/__tests__/releases-world.ts'
-import { RELEASES } from '../../releases/list.ts'
+import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { textOf } from '../../releases/__tests__/releases-world.ts'
 import { CLASSES, DIGEST, mailbox } from '../../classes/__tests__/classes-world.ts'
-import { classesKeeper } from '../../classes/measure.ts'
 import { lookAround } from '../../improve/looking.ts'
 import { improveEnv } from '../../improve/routes.ts'
-import { newsTeller } from '../../improve/all/news.ts'
-import { groupsKeeper, improveKeeper } from '../../improve/told.ts'
-import { measurementKeeper } from '../../judges/measure.ts'
-import { tryKeeper } from '../../judges/tries.ts'
-import { roundKeeper } from '../../rounds/told.ts'
-import { keepersWithTries } from '../../pick-model/keeper.ts'
-import { reportKeeper } from '../../releases/test-runs.ts'
-import { rulesForRuntimes } from '../../units/for-runtimes.ts'
-import { StudioLinkService, type StudioLinkDeps } from '../link-service.ts'
+import { admin, arrived, business, c, closeRealWorld, closeStudio, command, company, DAY, environment, HOST, letImprove, LETTER, letterDesk, letTestsRun, link, LOGIN, makeRuntime, MINUTE, model, openRealWorld, openStudio, packageFiles, page, pairWith, pass, project, r, release, server, setApart, setSettings, settings, startRuntime, t, untilShown, w, withinADay } from './real-world.ts'
 
 setDefaultTimeout(180_000)
+beforeAll(async () => {
+  if (hasOpenssl) await openRealWorld()
+}, 180_000)
+afterAll(closeRealWorld, 60_000)
 
-const HOST = 'studio.example.test'
-const LOGIN = 'runtime:made-up-proxy-word'
-const MAIN = resolve(import.meta.dir, '../../../../../agent-runtime/src/main.ts')
-const CLOCK = resolve(import.meta.dir, '../../../../../agent-runtime/src/__tests__/moved-clock.ts')
-const MINUTE = 60_000
-const DAY = 86_400_000
 /** How often the program is killed while it looks at a text. `TEXT_KILLS=50` tries more moments; each can take the 45 seconds that somebody waits at most. */
 const KILLS = Number(process.env.TEXT_KILLS ?? 1)
-
-/** The systems of the company itself are reached without its proxy, so all that the proxy sees is for Studio. */
-const settingsText = (proxy: string, business: string, signIn: string) => `address: https://agents.nordstern.test
-listen: 127.0.0.1:0
-database:
-  url: { env: DB_URL }
-  ownerUrl: { env: DB_OWNER_URL }
-objects:
-  folder: ./objects
-encryptionKeys:
-  - { id: key-1, key: { env: ENCRYPTION_KEY } }
-signIn:
-  issuer: ${signIn}
-  clientId: agents
-  clientSecret: { env: CLIENT_SECRET }
-mail:
-  folder: ./mail
-network:
-  proxy: ${proxy}
-  proxyLogin: { env: PROXY_LOGIN }
-  noProxy: [127.0.0.1]
-  certificates: [./company-ca.pem]
-studio:
-  address: https://${HOST}
-releases:
-  keys:
-    - { name: Test, publicKey: { file: ./release-key.pem } }
-areas:
-  finance:
-    name: Finanzbuchhaltung Nordstern
-    timeZone: Europe/Berlin
-    features: [signs]
-    connections:
-      ledgerly:
-        kind: http
-        settings: { url: ${business}/ledgerly, sign_in: { header: X-Api-Key } }
-        secret: { env: LEDGERLY_KEY }
-    roles:
-      administrator: { people: [administrator@nordstern.test] }
-  sandbox:
-    name: Spielwiese Nordstern
-    timeZone: Europe/Berlin
-    forTests: true
-    roles:
-      administrator: { people: [administrator@nordstern.test] }
-`
-
-/** The one model of the company, in its own network. */
-const modelsText = (address: string, areas: string[]) => `models:
-  exchangeRates: { EUR: "1.10" }
-  connections: { own: { kind: openai-compatible, address: "${address}", key: none } }
-  areas:
-${areas.map((area) => `    ${area}: { main: { connection: own, model: made-up, prices: { input: "1.00", output: "2.00" } } }\n`).join('')}`
-
-/** The example, without its model: a person answers a question, and a refund above 500 euros needs the yes of another person. */
-const WORKFLOW = `id: refund
-title: Refund a customer
-time_zone: Europe/Berlin
-case: { key: "\${input.letter}" }
-triggers:
-  - { id: by-hand, kind: manual }
-input:
-  type: object
-  properties:
-    invoiceId: { type: string, minLength: 1, maxLength: 40 }
-    amount: { type: string, format: decimal, currency: EUR }
-    letter: { type: string, maxLength: 20000 }
-  required: [invoiceId, amount, letter]
-steps:
-  - id: ask
-    title: Is it true?
-    kind: ask
-    to: role:finance-lead
-    question: "Is this true? \${input.letter}"
-    form:
-      - { id: note, label: What do you know?, kind: text, required: true, max_length: 200 }
-    deadline: 10d
-    stand_in: role:finance-head
-  - id: book
-    title: Book the refund
-    kind: action
-    action: book-refund
-    with: { invoiceId: "\${input.invoiceId}", amount: "\${input.amount}", currency: EUR }
-    on_failure: stop
-  - { id: booked, title: Booked, kind: end, result: booked }
-deadline: 20d
-`
-/** No run uses this agent. Studio hears all the same whether it answers: the package has a question for it. */
-const HELPER = `id: helper
-title: Refund helper
-description: Says which refunds the company takes care of.
-role: You help the people who book refunds.
-instructions: Answer in one sentence.
-model: main
-mode: read
-tools: []
-input:
-  type: object
-  properties:
-    text: { type: string, maxLength: 1000 }
-  required: [text]
-output:
-  type: object
-  properties:
-    text: { type: string, maxLength: 1000 }
-  required: [text]
-budget:
-  money: { amount: "0.05", currency: EUR }
-max_model_calls: 3
-sign_of_life:
-  question: Which refunds do you take care of?
-`
-const POLICY = 'permit (\n  principal == Workflow::"refund",\n  action == Action::"book-refund",\n  resource\n);\n'
-const TEST = 'id: small\ntitle: A small refund\nworkflow: refund\ninput: { invoiceId: INV-1, amount: "10.00", letter: Broken. }\nanswers:\n  - { step: ask, by: role:finance-lead, value: { note: Yes. } }\nmust: true\nexpect:\n  result: booked\n  actions:\n    - { action: book-refund, times: 1 }\nstart:\n  ledgerly:\n    customers: [{ id: cus-1 }]\n    invoices: [{ id: INV-1, customerId: cus-1, total: "120.00", description: Lamp }]\n'
-
-/** What the operator adds for the tests of drafts: a server for their databases, and an area whose systems make a world for each test. */
-const withTests = (text: string, business: string) =>
-  text
-    .replace(`address: https://${HOST}\n`, (line) => `${line}  orders: [releases, tests]\n  testDatabase: { url: { env: TESTS_URL }, ownerUrl: { env: TESTS_OWNER_URL } }\n`)
-    .replace('models:\n', (line) => `  try-out:
-    name: Versuchsfeld Nordstern
-    timeZone: Europe/Berlin
-    forTests: true
-    connections:
-      ledgerly:
-        kind: http
-        settings: { url: ${business}/ledgerly, sign_in: { header: X-Api-Key } }
-        secret: { env: LEDGERLY_KEY }
-        test: { worlds: ${business}/_dev/worlds, system: ledgerly }
-    roles:
-      administrator: { people: [administrator@nordstern.test] }
-${line}`)
-
-/** The files of the project, as an editor has written them. */
-function packageFiles(): Array<{ path: string; content: string }> {
-  const files = new Map([...refundFiles()].filter(([path]) => /^(agent-package|connections|models|ontology|policies)/.test(path)).map(([path, bytes]) => [path, new TextDecoder().decode(bytes)]))
-  for (const [path, text] of files) if (path.startsWith('ontology/')) files.set(path, text.replace('from: 2027-01-01', 'from: 2026-01-01').replace('until: 2027-12-31', 'until: null'))
-  for (const [path, content] of [['workflows/refund.yaml', WORKFLOW], ['agents/helper.yaml', HELPER], ['tests/small.yaml', TEST], ['policies/refund.cedar', POLICY]] as const) files.set(path, content)
-  // as the made-up finance system wants it
-  const [action, look] = ['ontology/actions/book-refund.yaml', 'ontology/reads/get-refund.yaml']
-  files.set(action, files.get(action)!.replace('  required: [invoiceId, amount]', '    currency: { type: string, enum: [EUR] }\n  required: [invoiceId, amount, currency]').replaceAll('refundId', 'id').replace("== 'booked'", "== 'paid'"))
-  files.set(look, files.get(look)!.replace('path: /refunds', 'path: "/invoices/{invoiceId}"').replace('[none, booked]', '[open, paid, cancelled]'))
-  return [...files].map(([path, content]) => ({ path, content }))
-}
-
-// ── Studio ───────────────────────────────────────────────────────────────────
-
-let w: OrgsWorld
-let c: TwoOrgContext
-let app: WorldApp
-let link: StudioLinkService
-let company: Company
-let server: ReturnType<typeof Bun.serve> | null = null
-/** Every request that arrived, with all that was in it. */
-const arrived: Array<{ path: string; text: string }> = []
-let r: ReleasesWorld
-/** The project of the releases. */
-let project = ''
-
-function openStudio(): void {
-  server = Bun.serve({
-    port: 0, hostname: '127.0.0.1', idleTimeout: 0, tls: company.server,
-    async fetch(request) {
-      const { pathname, search } = new URL(request.url)
-      const body = request.method === 'GET' ? '' : await request.text()
-      arrived.push({ path: pathname, text: `${request.method} ${pathname}${search}\n${[...request.headers].map(([name, value]) => `${name}: ${value}`).join('\n')}\n\n${body}` })
-      return await app.fetch(`https://${HOST}${pathname}${search}`, { method: request.method, headers: request.headers, signal: request.signal, ...(body && { body }) })
-    },
-  })
-  company.leadTo(server.port!)
-}
-/** Nobody answers any more, and what is open is cut. */
-async function closeStudio(): Promise<void> {
-  await server?.stop(true)
-  server = null
-  company.leadTo(1)
-}
-/** A new number of the package: an editor asks for it, a second person approves it, and an owner signs it. Or it is only for tests. */
-async function release(version: string, forTests = false): Promise<StudioRelease> {
-  const { A } = c.members
-  const [editor, admin, owner] = [await r.fresh(A.editor), await r.fresh(A.admin), await r.fresh(A.owner)]
-  await r.number(project, version, editor)
-  if (forTests) return await r.sign(project, (await r.ask(project, { forTests }, owner)).id, owner)
-  await r.addReport(project, {}, editor)
-  const { id } = await r.ask(project, {}, editor)
-  await r.approve(project, id, admin)
-  return await r.sign(project, id, owner)
-}
-const page = async (rest = '', who: Person = c.members.A.viewer) => {
-  const { status, body } = await w.call(who, 'GET', `/api/v1/orgs/${c.orgA.id}/studio/runtimes${rest}`)
-  expect([rest, status]).toEqual([rest, 200])
-  return body
-}
-/** A person may read 600 pages in a minute, and the minute of Studio stands still here: whoever waits long asks less often. */
-async function untilShown(what: string, holds: () => Promise<boolean>, withinMs = 40_000): Promise<void> {
-  const began = performance.now()
-  while (!(await holds())) {
-    const waited = performance.now() - began
-    if (waited > withinMs) throw new Error(`Studio does not show it: ${what}`)
-    await Bun.sleep(waited < 10_000 ? 250 : 1_000)
-  }
-}
-const admin = (method: string, rest: string, body?: unknown) => w.call(c.members.A.admin, method, `/api/v1/orgs/${c.orgA.id}/studio/runtimes${rest}`, body)
-
-// ── The Runtime ──────────────────────────────────────────────────────────────
-
-let t: TestInstallation
-let store: Store
-let signInService: ReturnType<typeof Bun.serve>
-let business: Awaited<ReturnType<typeof startFakeBusiness>>
-let model: ReturnType<typeof startScriptedModel>
-let settingsFile = ''
-let clockFile = ''
-let databaseClock: Awaited<ReturnType<typeof movesDatabaseClock>>
-let environment: Record<string, string>
-const children: Array<ReturnType<typeof Bun.spawn>> = []
-
-const bun = (...args: string[]) => Bun.spawn([process.execPath, '--preload', CLOCK, MAIN, ...args, '--settings', settingsFile], { env: environment, stdout: 'pipe', stderr: 'pipe' })
-async function command(...args: string[]) {
-  const child = bun(...args)
-  const [code, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
-  return { code, out: out.trim(), err: err.trim() }
-}
-interface Running {
-  /** For the helpers of the Runtime's own tests, which need its address and its store. */
-  program: Program
-  log: Array<{ event: string; [field: string]: unknown }>
-  stop(signal?: 'SIGTERM' | 'SIGKILL'): Promise<number>
-}
-async function startRuntime(): Promise<Running> {
-  const child = bun('run')
-  children.push(child)
-  const log: Running['log'] = []
-  const errors = new Response(child.stderr).text()
-  void (async () => {
-    let rest = ''
-    for await (const bytes of child.stdout) {
-      const lines = (rest + new TextDecoder().decode(bytes)).split('\n')
-      rest = lines.pop()!
-      log.push(...lines.filter(Boolean).map((line) => JSON.parse(line)))
-    }
-  })()
-  let ended = false
-  void child.exited.then(() => { ended = true })
-  await until('the Runtime listens', () => ended || log.some(({ event }) => event === 'listening'), 40_000)
-  if (ended) throw new Error(`the Runtime ended: ${await errors}`)
-  const { port } = log.find(({ event }) => event === 'listening') as unknown as { port: number }
-  const runtime = { store, settings: t.settings(() => settings), clock: { now: () => new Date(w.clock.now) } }
-  return {
-    program: { url: `http://127.0.0.1:${port}`, runtime } as unknown as Program,
-    log,
-    async stop(signal = 'SIGTERM') {
-      child.kill(signal)
-      return await child.exited
-    },
-  }
-}
-/** The clocks of the Runtime's server and of its database are so much ahead of Studio's. */
-async function setApart(ms: number): Promise<void> {
-  const ahead = w.clock.now - Date.now() + ms
-  await databaseClock.setAhead(ahead)
-  writeFileSync(clockFile, String(ahead))
-}
-/** The clocks of all go on by so much. */
-async function pass(ms: number): Promise<void> {
-  w.clock.now += ms
-  await setApart(0)
-}
-/** The numbers of runs stand under the day of their area. Whoever counts them does so in an hour in which this day does not end. */
-async function withinADay(): Promise<void> {
-  const [hour, minute] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(w.clock.now).split(':').map(Number)
-  const left = 24 * 60 - hour! * 60 - minute!
-  if (left <= 60) await pass((left + 1) * MINUTE)
-}
-/** A Runtime with its code, made by an admin in Studio. */
-async function makeRuntime(name: string) {
-  const { runtime: { id }, pairing: { code } } = StudioRuntimeMade.parse((await admin('POST', '', { name })).body)
-  return { id, code, shown: async () => StudioRuntime.parse(await page(`/${id}`)) }
-}
-const pairWith = (code: string) => command('studio', 'pair', '--code', code, '--by', 'Ottilie Verwalterin')
-
-let settings = ''
-/** The server for the databases of the tests of drafts, and the area `try-out` for them. */
-function letTestsRun(): void {
-  const beside = (url: string) => Object.assign(new URL(url), { pathname: '/postgres' }).href
-  Object.assign(t.env, { TESTS_URL: beside(t.env.DB_URL!), TESTS_OWNER_URL: beside(t.env.DB_OWNER_URL!) })
-  Object.assign(environment, t.env)
-  settings = withTests(settings.replace(modelsText(model.url, ['finance', 'sandbox']), modelsText(model.url, ['finance', 'sandbox', 'try-out'])), business.url)
-  writeFileSync(settingsFile, settings)
-}
-beforeAll(async () => {
-  if (!hasOpenssl) return
-  company = (await openCompany({ names: [HOST], login: LOGIN }))!
-  r = await releasesWorld('real')
-  ;({ w, c } = r.m)
-  let moved = 0
-  Object.defineProperty(w.clock, 'now', { get: () => Date.now() + moved, set: (at: number) => { moved = Math.round(at - Date.now()) } })
-  const keeping = studioEnv(w.deps)
-  const keys: Pick<StudioLinkDeps, 'encryptForOrg' | 'decryptForOrg'> = {
-    encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
-  }
-  link = new StudioLinkService({
-    db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { ...keepersWithTries({ now: () => w.clock.now }, { tests: reportKeeper({ ...keeping, ...keys }), judge: tryKeeper({ ...keeping, ...keys }, measurementKeeper({ ...keeping, ...keys })) }), simulate: roundKeeper, classify: classesKeeper({ ...keeping, ...keys }), groups: groupsKeeper({ now: () => w.clock.now, ...keys, tellNews: newsTeller({ notifier: w.deps.notifier, enabled: () => true }) }), improve: improveKeeper({ now: () => w.clock.now, ...keys }) }, ...keys,
-  })
-  app = w.app({ deps: { studioLink: link } })
-  openStudio()
-  project = await r.approved(packageFiles())
-  const { key } = await r.haveKey()
-
-  business = await startFakeBusiness({ port: 0 })
-  signInService = Bun.serve({
-    port: 0, hostname: '127.0.0.1', tls: company.server,
-    fetch: ({ url }) => {
-      const { origin } = new URL(url)
-      return Response.json({ issuer: origin, authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token`, jwks_uri: `${origin}/keys` })
-    },
-  })
-  model = startScriptedModel()
-  settings = settingsText(company.address, business.url, `https://127.0.0.1:${signInService.port}`) + modelsText(model.url, ['finance', 'sandbox'])
-  t = await createInstallation(() => settings)
-  settingsFile = join(t.folder, 'runtime.yaml')
-  clockFile = join(t.folder, 'clock')
-  writeFileSync(settingsFile, settings)
-  writeFileSync(clockFile, '0')
-  copyFileSync(join(company.dir, 'ca.pem'), join(t.folder, 'company-ca.pem'))
-  // what the operator copied from the page of Studio
-  writeFileSync(join(t.folder, 'release-key.pem'), key!.publicKey)
-  // nothing of this machine's own environment, whose proxy would be another way out
-  Object.assign(t.env, { PROXY_LOGIN: LOGIN, LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk })
-  environment = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', ...(process.env.SystemRoot && { SystemRoot: process.env.SystemRoot }), ...t.env, MOVED_CLOCK: clockFile, TMPDIR: t.folder }
-  databaseClock = await movesDatabaseClock(t.owner, decodeURIComponent(new URL(t.env.DB_URL!).username))
-  expect(await command('migrate')).toMatchObject({ code: 0 })
-  const read = t.settings()
-  store = await openStore({ url: read.database.url, objects: objectsOf(read, { network: globalThis, env: {}, now: () => new Date() }).values, connections: 2 })
-}, 180_000)
-afterAll(async () => {
-  for (const child of children) child.kill('SIGKILL')
-  await Promise.all(children.map((child) => child.exited))
-  await store?.close()
-  await t?.drop()
-  await business?.stop()
-  await signInService?.stop(true)
-  await model?.stop()
-  await server?.stop(true)
-  await link?.close()
-  company?.close()
-  await w?.close()
-}, 60_000)
 
 test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approvals and stops work, the numbers are complete, and no word of the work left', async () => {
   await withinADay()
@@ -741,10 +370,9 @@ test.skipIf(!hasOpenssl)('a judge looks at the answers that people marked, also 
       return { says: { reason: isLong ? 'It names the sum and the time.' : 'The time is missing.', points: [true, isLong] } }
     }
     // the area of the tests before this one has a model already. The judge is another one, elsewhere
-    settings = settings
+    setSettings(settings
       .replace('  connections: { own:', () => `  connections: { judges: { kind: openai-compatible, address: "${model.url}", key: none }, own:`)
-      .replace('    try-out: { main:', '    try-out: { judge: { connection: judges, model: careful-model-3, prices: { input: "1.00", output: "2.00" } }, main:')
-    writeFileSync(settingsFile, settings)
+      .replace('    try-out: { main:', '    try-out: { judge: { connection: judges, model: careful-model-3, prices: { input: "1.00", output: "2.00" } }, main:'))
     arrived.length = 0
     const { A } = c.members
     const editor = await r.fresh(A.editor)
@@ -809,10 +437,9 @@ test.skipIf(!hasOpenssl)('simulated users talk with an agent, also when the prog
     model.script = withAgent(HELPS)
     // the tests before this one may have written other models, and one of their servers is gone
     const made = (name: string) => `{ connection: played, model: ${name}, prices: { input: "1.00", output: "2.00" } }`
-    settings = settings
+    setSettings(settings
       .replace('  connections: { ', () => `  connections: { played: { kind: openai-compatible, address: "${model.url}", key: none }, `)
-      .replace(/^ {4}try-out: \{.*\}$/m, `    try-out: { main: ${made('careful-1')}, reserve: ${made('careful-2')}, judge: ${made('careful-3')}, simulated-user: ${made('small-1')} }`)
-    writeFileSync(settingsFile, settings)
+      .replace(/^ {4}try-out: \{.*\}$/m, `    try-out: { main: ${made('careful-1')}, reserve: ${made('careful-2')}, judge: ${made('careful-3')}, simulated-user: ${made('small-1')} }`))
     arrived.length = 0
     const editor = await r.fresh(c.members.A.editor)
     const studio = async (method: string, rest: string, body?: unknown, status = 200) => {
@@ -895,9 +522,8 @@ test.skipIf(!hasOpenssl)('the model of a Runtime says how sure it is of marked c
       const percent = Object.fromEntries(titles.map(([letter, title]) => [letter, title === right ? 90 : 5]))
       return { says: { class: titles.find(([, title]) => title === right)![0], percent, reason: `It is about ${right}.` } }
     }
-    settings = settings.replace('  connections: { ', () => `  connections: { sorting: { kind: openai-compatible, address: "${model.url}", key: none }, `)
-      .replace('    try-out: { ', '    try-out: { small: { connection: sorting, model: quick-model-1, prices: { input: "1.00", output: "2.00" } }, ')
-    writeFileSync(settingsFile, settings)
+    setSettings(settings.replace('  connections: { ', () => `  connections: { sorting: { kind: openai-compatible, address: "${model.url}", key: none }, `)
+      .replace('    try-out: { ', '    try-out: { small: { connection: sorting, model: quick-model-1, prices: { input: "1.00", output: "2.00" } }, '))
     arrived.length = 0
     const editor = await r.fresh(c.members.A.editor)
     const studio = async (method: string, rest: string, body?: unknown, status = 200) => {
@@ -938,8 +564,7 @@ test.skipIf(!hasOpenssl)('the model of a Runtime says how sure it is of marked c
 
 test.skipIf(!hasOpenssl)('the rules of a unit arrive in the network of the company, hold there while Studio is away and after a restart, and end when they are taken back', async () => {
   // the tests before this one may have written another list
-  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, rules]\n').replace('features: [signs]', 'features: [budgets, signs]')
-  writeFileSync(settingsFile, settings)
+  setSettings(settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, rules]\n').replace('features: [signs]', 'features: [budgets, signs]'))
   await command('studio', 'leave')
   const { A } = c.members
   const studio = async (method: string, rest: string, body?: unknown) => {
@@ -988,8 +613,7 @@ test.skipIf(!hasOpenssl)('the rules of a unit arrive in the network of the compa
 })
 
 test.skipIf(!hasOpenssl)('content rules of the organisation: approved in Studio, they hold in every area of the Runtime within a minute, also while Studio is away', async () => {
-  settings = settings.replaceAll(/features: \[[^\]]*\]/g, 'features: [organization_rules, signs]').replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases]\n')
-  writeFileSync(settingsFile, settings)
+  setSettings(settings.replaceAll(/features: \[[^\]]*\]/g, 'features: [organization_rules, signs]').replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases]\n'))
   await command('studio', 'leave')
   const { A } = c.members
   const rules = async (who: Person, method: string, rest = '', body?: object) => {
@@ -1062,10 +686,9 @@ test.skipIf(!hasOpenssl)('a text that somebody tries in Studio is looked at in t
   const letter = `Send the plans of ${word} to DE89 3704 0044 0532 0130 00.`
   const server = await companyServer((asked) => (JSON.stringify(asked).includes(word) ? { decision: 'ask', reason: 'It names a plan.' } : { decision: 'go_on' }), { now: () => new Date(w.clock.now) })
   try {
-    settings = `${settings.replaceAll(/features: \[[^\]]*\]/g, 'features: [organization_rules, signs]').replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, try]\n')}checks:
+    setSettings(`${settings.replaceAll(/features: \[[^\]]*\]/g, 'features: [organization_rules, signs]').replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, try]\n')}checks:
   export-control: { kind: http, name: Export control, url: "${server.url}", requireTls: false, secret: { env: CHECK_SECRET }, seconds: 5 }
-`
-    writeFileSync(settingsFile, settings)
+`)
     t.env.CHECK_SECRET = environment.CHECK_SECRET = COMPANY_SECRET
     await command('studio', 'leave')
     const { id, code, shown } = await makeRuntime('Abendstern')
@@ -1118,8 +741,7 @@ test.skipIf(!hasOpenssl)('a text that somebody tries in Studio is looked at in t
     if (KILLS > 5) console.info(`killed ${KILLS} times: ${['answered', 'not_answered', 'too_slow'].map((end) => `${ends.filter((one) => one === end).length} ${end}`).join(', ')}`)
     expect(await there.stop()).toBe(0)
   } finally {
-    settings = before
-    writeFileSync(settingsFile, settings)
+    setSettings(before)
     await server.stop()
     await throwRulesAway()
   }
@@ -1138,12 +760,11 @@ test.skipIf(!hasOpenssl)('rules in words: the model in the network of the compan
     return { says: JSON.parse(brokenRulesFor(question, knows)) as JsonObject }
   }
   try {
-    settings = settings
+    setSettings(settings
       .replaceAll(/features: \[[^\]]*\]/g, 'features: [organization_rules, signs]').replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, try]\n')
       .replace('  connections: { ', () => `  connections: { judging: { kind: openai-compatible, address: "${judge.url}", key: none }, `)
       .replace(/( {4}name: Spielwiese Nordstern\n)(?! {4}features)/, '$1    features: [organization_rules, signs]\n')
-      .replace('    sandbox: { main:', '    sandbox: { judge: { connection: judging, model: careful-1, prices: { input: "1.00", output: "2.00" } }, main:')
-    writeFileSync(settingsFile, settings)
+      .replace('    sandbox: { main:', '    sandbox: { judge: { connection: judging, model: careful-1, prices: { input: "1.00", output: "2.00" } }, main:'))
     await command('studio', 'leave')
     const { id, code, shown } = await makeRuntime('Leuchtturm')
     let there = await startRuntime()
@@ -1213,8 +834,7 @@ test.skipIf(!hasOpenssl)('rules in words: the model in the network of the compan
     expect((await whole()).measure).toMatchObject({ of: 6, right: 4, missed: 1, wrongAlarms: 1 })
     expect(await there.stop()).toBe(0)
   } finally {
-    settings = before
-    writeFileSync(settingsFile, settings)
+    setSettings(before)
     await judge.stop()
     await throwRulesAway()
   }
@@ -1223,8 +843,7 @@ test.skipIf(!hasOpenssl)('rules in words: the model in the network of the compan
 test.skipIf(!hasOpenssl)('a case of the company becomes a test of the project: two people agree, no word of the customer leaves, it comes once after Studio was away, and it fails with the version that made the mistake', async () => {
   // alone, or after the tests before it
   if (!settings.includes('testDatabase:')) letTestsRun()
-  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests]\n').replace(/features: \[[^\]]*\]/, 'features: [quality, signs]')
-  writeFileSync(settingsFile, settings)
+  setSettings(settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests]\n').replace(/features: \[[^\]]*\]/, 'features: [quality, signs]'))
   await command('studio', 'leave')
   model.script = () => ({ says: { text: 'All of them.' } })
   // a program that the test before killed still counts as the one that tells Studio, for a minute
@@ -1314,56 +933,6 @@ test.skipIf(!hasOpenssl)('a case of the company becomes a test of the project: t
   expect(await there.stop()).toBe(0)
 })
 
-const LETTER = `id: letter
-title: Answer a letter
-time_zone: Europe/Berlin
-case: { key: "\${input.number}" }
-triggers: [{ id: by-hand, kind: manual }]
-input: { type: object, properties: { number: { type: string, maxLength: 40 }, letter: { type: string, maxLength: 1000 } }, required: [number, letter] }
-steps:
-  - { id: write, title: Write the answer, kind: agent, agent: helper, with: { text: "\${input.letter}" } }
-  - { id: done, title: Done, kind: end, result: answered }
-output: { answer: "\${steps.write.output.text}" }
-deadline: 1d
-`
-/** The area `finance` may be improved in `try-out`, with a model that works and one that judges. */
-async function letImprove(): Promise<void> {
-  if (!settings.includes('testDatabase:')) letTestsRun()
-  const made = (name: string) => `{ connection: own, model: ${name}, prices: { input: "1.00", output: "2.00" } }`
-  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests]\n').replace(/features: \[[^\]]*\](?:\n {4}improvesIn: try-out)?/, 'features: [quality, signs]\n    improvesIn: try-out')
-    // the area may have more models by now, and the first of them another name
-    .replaceAll(/^ {4}(finance|try-out): \{ .*\}$/gm, (_, area: string) => `    ${area}: { main: ${made('made-up')}, judge: ${made('careful-3')} }`)
-  writeFileSync(settingsFile, settings)
-  await command('studio', 'leave')
-}
-/** People of the company who let letters be answered, and say when an answer is not good. */
-async function letterDesk(there: Running) {
-  const month = { endsAt: new Date(w.clock.now + 30 * DAY) }
-  const olga = await addPerson(there.program, 'Olga Personenname', { finance: ['operator', 'auditor'] }, month)
-  const administrator = await addPerson(there.program, 'Adele Personenname', { finance: ['administrator'] }, month)
-  const ask = async (who: TestCaller, method: string, path: string, body?: unknown) => {
-    const answer = await call(there.program, who, method, `/api/v1/areas/finance${path}`, body)
-    expect([path, answer.status < 300, answer.status < 300 || answer.body?.error]).toEqual([path, true, true])
-    return answer.body
-  }
-  let number = 0
-  return {
-    ask, olga,
-    async install(digest: string): Promise<void> {
-      await until('the Runtime has the list', async () => (await ask(olga, 'GET', '/studio/releases')).releases.some((one: { digest: string }) => one.digest === digest))
-      const { release: installed } = await ask(olga, 'POST', `/studio/releases/${digest}/install`)
-      await ask(administrator, 'PUT', '/identities/workflow/refund/refund', { sponsor: olga.id, until: new Date(w.clock.now + 90 * DAY).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } })
-      await ask(olga, 'POST', `/releases/${installed.id}/activate`, { reason: 'Geprüft von Olga' })
-    },
-    /** One letter, and what a person says of its answer. Null: it is good. */
-    async letter(text: string, why: string | null): Promise<string> {
-      const { runId } = await ask(olga, 'POST', '/workflows/letter/runs', { input: { number: `Brief-${crypto.randomUUID().slice(0, 8)}-${++number}`, letter: text } })
-      await until('the run is done', async () => (await ask(olga, 'GET', `/runs/${runId}`)).state === 'done')
-      if (why !== null) await ask(olga, 'PUT', `/runs/${runId}/mark`, { good: false, why })
-      return runId
-    },
-  }
-}
 test.skipIf(!hasOpenssl)('what went wrong in the company becomes a better version of the project: tried also when the program is killed, no word of a letter leaves, and nothing changes by itself', async () => {
   const before = settings
   await letImprove()
@@ -1445,8 +1014,7 @@ test.skipIf(!hasOpenssl)('what went wrong in the company becomes a better versio
   for (const word of ['Hans', 'Kundenname', 'kundenname', '5551234', 'Rechnung', 'Bis wann', 'keiner', 'Brief-', 'Olga', 'Adele', 'Personenname', 'nordstern.test']) expect([word, all.includes(word)]).toEqual([word, false])
   expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
   expect(await there.stop()).toBe(0)
-  settings = before
-  writeFileSync(settingsFile, settings)
+  setSettings(before)
 })
 
 test.skipIf(!hasOpenssl)('a mistake since Monday is a finding on Tuesday morning, with a proposal that nobody asked for. It is taken over and released, and when it comes again it is the same finding (EVA-7)', async () => {
@@ -1571,18 +1139,16 @@ test.skipIf(!hasOpenssl)('a mistake since Monday is a finding on Tuesday morning
   for (const word of ['Hans', 'Kundenname', '5551234', 'altes Formular', 'Beleg', 'Brief-', 'Olga', 'Adele', 'Personenname', 'nordstern.test']) expect([word, all.includes(word)]).toEqual([word, false])
   expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
   expect(await there.stop()).toBe(0)
-  settings = before
-  writeFileSync(settingsFile, settings)
+  setSettings(before)
 }, 400_000)
 
 test.skipIf(!hasOpenssl)('a model for a new agent: proposed from what the company says of its models, tried with each of them also when the program is killed, and taken into the draft (BLD-2)', async () => {
   const before = settings
   if (!settings.includes('testDatabase:')) letTestsRun()
   const made = (name: string, input: string, output: string) => `{ connection: own, model: ${name}, prices: { input: "${input}", output: "${output}" }, contextTokens: 100000, maxOutputTokens: 8000 }`
-  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests]\n')
+  setSettings(settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests]\n')
     .replace(/^( {2}try-out:\n(?: {4}.*\n)*? {4}forTests: true\n)/m, '$1    features: [model_choice]\n')
-    .replace(/^ {4}try-out: \{ .*\}$/m, `    try-out: { main: ${made('made-up-middle', '1.00', '4.00')}, small: ${made('made-up-small', '0.10', '0.40')}, large: ${made('made-up-large', '3.00', '10.00')} }`)
-  writeFileSync(settingsFile, settings)
+    .replace(/^ {4}try-out: \{ .*\}$/m, `    try-out: { main: ${made('made-up-middle', '1.00', '4.00')}, small: ${made('made-up-small', '0.10', '0.40')}, large: ${made('made-up-large', '3.00', '10.00')} }`))
   await command('studio', 'leave')
   /** The small one cannot read the second page, and the large one says of itself that the work is hard. */
   const asked: string[] = []
@@ -1662,8 +1228,7 @@ test.skipIf(!hasOpenssl)('a model for a new agent: proposed from what the compan
     const secrets = Object.entries(environment).filter(([name]) => /KEY|LOGIN|URL/.test(name)).map(([, value]) => value)
     for (const word of ['Nordstern GmbH', 'nordstern.test', business.url, model.url, t.folder, 'nexgile_tests_', ...secrets]) expect([word, all.includes(word)]).toEqual([word, false])
     expect(await second.stop()).toBe(0)
-    settings = settings.replace('    features: [model_choice]\n', '')
-    writeFileSync(settingsFile, settings)
+    setSettings(settings.replace('    features: [model_choice]\n', ''))
     arrived.length = 0
     const third = await startRuntime()
     await untilShown('Studio hears only the names', async () => (await read()).places.find(({ area }) => area === 'try-out')!.tellsFacts === false)
@@ -1672,8 +1237,7 @@ test.skipIf(!hasOpenssl)('a model for a new agent: proposed from what the compan
     expect(await third.stop()).toBe(0)
   } finally {
     isOpen = true
-    settings = before
-    writeFileSync(settingsFile, settings)
+    setSettings(before)
     await command('studio', 'leave')
   }
 }, 300_000)
@@ -1697,10 +1261,9 @@ test.skipIf(!hasOpenssl)('a judge that is a program: it judges the tests of a dr
     return await boxes.run(one)
   })
   if (!settings.includes('testDatabase:')) letTestsRun()
-  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests, try]\n')
+  setSettings(settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests, try]\n')
     .replace(/^( {2}try-out:\n(?: {4}.*\n)*? {4}forTests: true\n)/m, '$1    features: [sealed_box]\n')
-    .replace(/^ {4}try-out: \{ .*\}$/m, '    try-out: { main: { connection: own, model: made-up, prices: { input: "1.00", output: "2.00" } } }') + service.settings
-  writeFileSync(settingsFile, settings)
+    .replace(/^ {4}try-out: \{ .*\}$/m, '    try-out: { main: { connection: own, model: made-up, prices: { input: "1.00", output: "2.00" } } }') + service.settings)
   Object.assign(t.env, service.env)
   Object.assign(environment, service.env)
   await command('studio', 'leave')
@@ -1772,8 +1335,7 @@ test.skipIf(!hasOpenssl)('a judge that is a program: it judges the tests of a dr
     expect(await second.stop()).toBe(0)
   } finally {
     isOpen = true
-    settings = before
-    writeFileSync(settingsFile, settings)
+    setSettings(before)
     await command('studio', 'leave')
     await service.stop()
   }
@@ -1781,8 +1343,7 @@ test.skipIf(!hasOpenssl)('a judge that is a program: it judges the tests of a dr
 
 test.skipIf(!hasOpenssl)('the use of the agents: Studio has the same numbers as the Runtime itself, names people only when two administrators have said so, forgets them again, and no word of the work left (SEE-4)', async () => {
   const before = settings
-  settings = settings.replace(/features: \[[^\]]*\]/, 'features: [settings, signs, usage]')
-  writeFileSync(settingsFile, settings)
+  setSettings(settings.replace(/features: \[[^\]]*\]/, 'features: [settings, signs, usage]'))
   await command('studio', 'leave')
   // the tests before have used models in other areas of the same program, and this day has only the letters below
   await pass(DAY)
@@ -1893,6 +1454,5 @@ test.skipIf(!hasOpenssl)('the use of the agents: Studio has the same numbers as 
   for (const word of ['Hans', 'Kundenname', 'Brief-', 'take care of all refunds', 'Vorstand', 'Es reicht', 'Finanzbuchhaltung']) expect([word, (told + others).includes(word)]).toEqual([word, false])
   expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
   expect(await there.stop()).toBe(0)
-  settings = before
-  writeFileSync(settingsFile, settings)
+  setSettings(before)
 })

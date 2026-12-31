@@ -498,6 +498,9 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
 
+  // setupImport — the home folder of this computer, for a workspace that has none (CLI-9)
+  RPC_CHANNELS.setupImport.COLLECT_HOME,
+
   // chatToCloud — a chat of this computer, its folder and this computer's Nexgile Cloud account (CLI-5)
   RPC_CHANNELS.chatToCloud.GET_OVERVIEW,
   RPC_CHANNELS.chatToCloud.LOOK,
@@ -517,6 +520,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // terminalProgram — the program for the terminal at the engine of this computer (CLI-1)
   RPC_CHANNELS.terminalProgram.SHELL,
   RPC_CHANNELS.terminalProgram.HAND_OVER,
+  RPC_CHANNELS.terminalProgram.FOLDER_PARTS,
 
   // chatToComputer — a chat of a cloud workspace comes into a folder of this computer, with this computer's Nexgile Cloud account (CLI-6)
   RPC_CHANNELS.chatToComputer.GET_OVERVIEW,
@@ -874,6 +878,11 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.specs.CLOSE_TEST_RUN,
   RPC_CHANNELS.specs.AGENT_WEB_OPEN,
   RPC_CHANNELS.specs.TEST_ACCOUNTS_FILE,
+  // setupImport — reads the workspace's folder and writes its settings, where the workspace is (CLI-9)
+  RPC_CHANNELS.setupImport.LOOK,
+  RPC_CHANNELS.setupImport.TAKE,
+  RPC_CHANNELS.setupImport.SET_KEYS,
+  RPC_CHANNELS.setupImport.LET_RUN,
   // steering — files live in the project folder / config folder of the workspace's server
   RPC_CHANNELS.steering.LIST,
   RPC_CHANNELS.steering.GET,
@@ -976,6 +985,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.automations.UPDATE_SCHEDULE,
   RPC_CHANNELS.automations.RUN_SCHEDULE_NOW,
   RPC_CHANNELS.automations.START_TASKS,
+  RPC_CHANNELS.automations.CHECK_STARTS,
   RPC_CHANNELS.automations.CHANGED,
   RPC_CHANNELS.automations.GET_LIMITS,
   RPC_CHANNELS.automations.SET_LIMITS,
@@ -989,6 +999,12 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.memory.GET_PROJECT,
   RPC_CHANNELS.memory.UPDATE_ENTRY,
   RPC_CHANNELS.memory.CLEAR_PROJECT,
+  RPC_CHANNELS.memory.GET_TIDY,
+  RPC_CHANNELS.memory.LOOK_TIDY,
+  RPC_CHANNELS.memory.ANSWER_TIDY,
+  RPC_CHANNELS.memory.UNDO_TIDY,
+  RPC_CHANNELS.memory.SET_TIDY,
+  RPC_CHANNELS.memory.TIDY_CHANGED,
   // hooks — hook files (.nexgile/hooks, global hooks) resolved on the workspace's server
   RPC_CHANNELS.hooks.LIST,
   RPC_CHANNELS.hooks.GET,

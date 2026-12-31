@@ -331,10 +331,17 @@ func (e *entry) text(all []*entry, refs Refs) (string, error) {
 		if !e.kind.CanMake() && !e.kind.One {
 			attributes = append(which(e, all), slices.DeleteFunc(attributes, func(a Attribute) bool { return a.As == e.kind.Key.As })...)
 		}
+		unset := []string{}
 		for _, f := range e.kind.Fields {
+			if is, found := e.item.Value[f.Name]; !e.kind.CanMake() && f.Nullable && found && is == nil {
+				unset = append(unset, f.As)
+			}
 			if f.Secret {
 				comments = append(comments, fmt.Sprintf("%s: the platform gives it to nobody. Write it here, or as %s_wo, to set it anew.", f.As, f.As))
 			}
+		}
+		if len(unset) > 0 {
+			comments = append(comments, "Not set: "+strings.Join(unset, ", ")+".")
 		}
 	}
 	resource := "nexgile_" + nameOf(e.kind)

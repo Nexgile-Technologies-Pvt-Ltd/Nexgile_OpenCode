@@ -190,6 +190,8 @@ test('the history shows the tries of each night, a night that waits for a person
   await expect(well.locator('[data-try]')).toHaveText([/^02:00 done$/])
   await expect(asks).toContainText('No new run: 1 action was done outside already.')
   await expect(asks.getByRole('link', { name: /^Go on from the step, run of / })).toBeVisible()
+  // the list alone says how the last night stands, and leads to its last run
+  await expect(row(page).getByRole('link', { name: /02:00: tried again at .*\d\d:\d\d/ })).toBeVisible()
   await expect(openTries(page)).toHaveCount(1)
   await expect(openTries(page)).toContainText('Tries are open now')
   await expect(openTries(page)).toContainText(/Next at .*\d\d:\d\d/)
@@ -245,11 +247,38 @@ test('the history shows the tries of each night, a night that waits for a person
   await hears(page, 'The tries are stopped.')
   await expect(openTries(page)).toHaveCount(0)
   await expect(waits).toContainText('Adam Admin stopped the tries')
+  await expect(row(page).getByRole('link', { name: /02:00: Adam Admin stopped the tries/ })).toBeVisible()
   await expectAccessible(page)
   const { series } = (await api('GET', `runs/${(await api('GET', `schedules/${NIGHTLY}/starts`)).body.starts[0].run.id}/tries`)).body
   expect(series).toMatchObject({ state: 'stopped', why: 'by_person', next: null })
   expect(series.tries).toHaveLength(2)
   expect((await api('POST', `runs/${series.id}/tries/now`)).body.error).toMatchObject({ code: 'conflict' })
+})
+
+test('Problems leaves out what is tried again, and what went well in the end; when the last try has failed, one run stands there and one entry', async ({ context, bench }) => {
+  const area = 'gloaming'
+  await bench.tell('nights', { area, tryAgain: '{ times: 1, pause: 10h }' })
+  const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString()
+  await bench.tell('night', { area, books: ['away', 'there'], at: inHours(-3) })
+  const { page } = await open(bench, context, area, { path: 'problems' })
+  const failed = page.getByRole('region', { name: 'Runs that failed in the last 24 hours' })
+  const entry = page.getByRole('region', { name: 'What the Runtime has noticed' }).getByRole('listitem').filter({ hasText: 'A run failed, and it is not tried again any more' })
+  // its agents have nobody who answers for them: that stands there as soon as the Runtime has answered
+  const nothingOfTheRuns = async (): Promise<void> => {
+    await expect(page.getByRole('region', { name: 'Agents' }).getByRole('listitem').first()).toBeVisible()
+    await expect(page.getByText('Loading…')).toHaveCount(0)
+    await expect(failed).toHaveCount(0)
+    await expect(entry).toHaveCount(0)
+  }
+  await nothingOfTheRuns()
+  await bench.tell('night', { area, books: ['away'], at: inHours(-2), nextAt: inHours(1) })
+  await page.reload()
+  await nothingOfTheRuns()
+  await bench.tell('night', { area, books: ['away', 'away'], at: inHours(-1) })
+  await page.reload()
+  await expect(failed.getByRole('listitem')).toHaveCount(1)
+  await expect(entry).toHaveCount(1)
+  await expectAccessible(page)
 })
 
 test('on the page of a run its tries stand too, and a try begins from there', async ({ context, bench }) => {
@@ -295,6 +324,38 @@ test('on the page of a run its tries stand too, and a try begins from there', as
   expect((await Promise.all([said(page), said(other)])).sort()).toEqual(['begun', 'too late'])
   await page.reload()
   await expect(times(page).first().locator('[data-try]')).toHaveCount(2)
+})
+
+test('the list says how the last night ended with all of its tries, and a run that an operator lets go on after the last one ends the night well', async ({ context, bench }) => {
+  test.slow()
+  const area = 'smallhours'
+  await bench.tell('nights', { area, tryAgain: '{ times: 1, pause: 30m, errors: [any] }' })
+  await bench.tell('night', { area, books: ['away', 'there'], at: night(2) })
+  const { page, api } = await open(bench, context, area, { path: 'starts/clock' })
+  const line = main(page).getByRole('row').filter({ hasText: 'Close of the day' })
+  await expect(line).toContainText(/02:00: done at the second try/)
+  const { schedules } = (await api('GET', 'schedules')).body
+  expect(schedules[0].last).toMatchObject({ run: { state: 'failed' }, series: { state: 'done', tries: [{ state: 'failed' }, { state: 'done' }] } })
+  // it leads to the run that did the work
+  await line.getByRole('link', { name: /02:00/ }).click()
+  await expect(page).toHaveURL(new RegExp(`/runs/${schedules[0].last.series.tries[1].runId}`))
+
+  await bench.tell('night', { area, books: ['away', 'away'], at: night(1) })
+  await page.goto(`${bench.address}/areas/${area}/starts/clock`)
+  await expect(line).toContainText(/02:00: .*last try/)
+  await expectAccessible(page)
+  const troubles = async () => (await api('GET', 'troubles')).body.troubles.filter(({ code }: any) => code === 'tries.over').length
+  expect(await troubles()).toBe(1)
+  await bench.tell('booksAre', { area, books: 'there' })
+  await line.getByRole('link', { name: /02:00/ }).click()
+  await main(page).getByRole('button', { name: 'Try the step again' }).click()
+  await dialog(page).getByLabel('Why?').fill('It answers again')
+  await settled(page)
+  await dialog(page).getByRole('button', { name: 'Try again now' }).click()
+  await expect(card(page)).toContainText('done at the second try')
+  await expect.poll(troubles).toBe(0)
+  await page.goto(`${bench.address}/areas/${area}/starts/clock`)
+  await expect(line).toContainText(/02:00: done at the second try/)
 })
 
 test('the answer of “Try now” gets lost, and the person presses again: one try has begun, and the page says so', async ({ context, bench }) => {

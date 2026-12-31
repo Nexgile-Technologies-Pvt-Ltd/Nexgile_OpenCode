@@ -156,9 +156,9 @@ export type WorkspaceAccess = 'owner' | 'editor' | 'viewer'
 /**
  * The switches that the shared screens follow. OPS-16's kill switches (WEB-08): the workspace's terminal and its browser,
  * on until somebody turns them off. `cloud.prompt_hints` (EVR-6), `cloud.page_edits`
- * (SHW-5), `cloud.code_completion` (SHW-7) and `cloud.workstream_goal` (AUT-7) are off until somebody turns them on.
+ * (SHW-5), `cloud.code_completion` (SHW-7), `cloud.workstream_goal` (AUT-7) and `cloud.memory_tidy` (WIS-7) are off until somebody turns them on.
  */
-export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints' | 'cloud.page_edits' | 'cloud.code_completion' | 'cloud.workstream_goal'
+export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints' | 'cloud.page_edits' | 'cloud.code_completion' | 'cloud.workstream_goal' | 'cloud.memory_tidy'
 
 /**
  * Which of OPS-16's switches are on for the person (WEB-08). The platform's refusal (`FEATURE_DISABLED`) and the
@@ -245,6 +245,8 @@ export interface HostTaskStarts {
   When: ComponentType<{ taskId: string; own: readonly HostOwnStart[]; onOwn: ((type: HostOwnStart['type']) => void) | null; hasGitHub: boolean }>
   /** Below **When**: the address that starts the task. */
   Address: ComponentType<{ taskId: string }>
+  /** Below that: what looks at everything that comes in before it starts a run (AUT-4). */
+  Check: ComponentType<{ taskId: string }>
   /** Beside it: what came in, and what became of it. */
   CameIn: ComponentType<{ taskId: string; onOpenRun(run: HostTaskRun): void }>
 }

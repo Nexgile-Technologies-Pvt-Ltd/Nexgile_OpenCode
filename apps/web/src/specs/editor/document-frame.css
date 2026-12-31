@@ -396,7 +396,8 @@
 .frame-agent { display: flex; flex-direction: column; }
 .frame-agent[hidden] { display: none; }
 .frame-agent-seat { min-height: 0; flex: 1; }
-.frame-agent > [data-frame-slot] { max-height: 50%; flex: none; overflow: auto; scrollbar-width: thin; }
+/* `position`: words for a screen reader lie outside of the flow, and would make the page behind the panel longer */
+.frame-agent > [data-frame-slot] { position: relative; max-height: 50%; flex: none; overflow: auto; scrollbar-width: thin; }
 .frame-agent > [data-frame-slot]:empty { display: none; }
 /* Whoever fills in what the agent has to do sees the whole form with its button */
 .frame-agent > [data-frame-slot]:has(> .frame-agent-job form) { max-height: none; flex: 1; }
@@ -404,16 +405,16 @@
 /* What a meeting decided is what the person came for (KNW-4); the box for a question stays whole under it (`agent-seat` in agent-drawer.css: 17rem and the edge) */
 .frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: max(50%, min(68%, 100% - 18.5rem)); }
 
-/* A small phone, a phone that was turned and a low window have no room for both: the whole panel scrolls, and the chat comes behind what was
-   decided. In half of the panel nobody saw the button that takes it over (#2231) */
-@media (height < 720px) {
-  .frame-agent > [data-frame-slot]:has(> .meeting-panel) {
+/* A small phone and a phone that was turned have no room for both: while something of the meeting waits to be taken over, the panel is its own, with the
+   button in sight (#2231). The chat comes back under it when that is done. It has to go, not to scroll: it lies over its seat (AgentDrawer.tsx).
+   A phone needs more: its buttons stand in two lines, and at 320 x 640 px three lines of the points were left above them */
+@media (height < 600px), (width < 640px) and (height < 720px) {
+  .frame-agent > [data-frame-slot]:has(> .meeting-panel .meeting-buttons) {
     max-height: none;
-    overflow: visible;
+    flex: 1;
 
-    & ~ .frame-agent-seat { min-height: 18.5rem; flex: 0 0 100%; }
+    & ~ .frame-agent-seat { display: none; }
   }
-  .frame-agent:has(.meeting-panel) { overflow: auto; scrollbar-width: thin; }
 }
 
 .frame-agent-job {

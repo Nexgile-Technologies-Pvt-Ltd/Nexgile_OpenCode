@@ -104,9 +104,11 @@ export function isConnectionError(err: unknown): boolean {
   const code = (err as { code?: unknown }).code
   if (typeof code === 'string' && CONNECTION_CODES.has(code)) return true
   const state = sqlState(err)
-  // 08xxx connection exceptions, 57P01-57P03 admin shutdown, crash shutdown, cannot connect now, 53300 too many clients, and
+  // 08xxx connection exceptions, 57P01-57P03 admin shutdown, crash shutdown, cannot connect now, 57P05 idle for too long, 53300 too many clients, and
   // 25P03: this process stood still in a transaction until the server took its locks from it (let-go.ts)
-  return !!state && (state.startsWith('08') || state === '57P01' || state === '57P02' || state === '57P03' || state === '53300' || state === '25P03')
+  if (state && (state.startsWith('08') || state === '57P01' || state === '57P02' || state === '57P03' || state === '57P05' || state === '53300' || state === '25P03')) return true
+  // An administrator lets nobody into this database for a while (`allow_connections false`). As the answer to a question, 55000 means something else
+  return state === '55000' && (err as { severity?: unknown }).severity === 'FATAL'
 }
 
 /**

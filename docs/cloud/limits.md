@@ -58,6 +58,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `auth.methods` (GET /api/v1/auth/methods) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signIn` (GET /api/v1/auth/sign-in) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signOut` (POST /api/v1/auth/sign-out) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `benefit.count` (POST /api/v1/orgs/:orgId/benefit/count) | person | 6 | 1 hour | 429 `rate_limited` with `Retry-After` | CTL-11 |
+| `benefit.get` (GET /api/v1/orgs/:orgId/benefit) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-11 |
+| `benefit.lines` (GET /api/v1/orgs/:orgId/benefit/lines) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-11 |
+| `benefit.lines.csv` (GET /api/v1/orgs/:orgId/benefit/lines.csv) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-11 |
+| `benefit.peopleShown` (GET /api/v1/orgs/:orgId/benefit/people-shown) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-11 |
+| `benefit.settings.set` (PUT /api/v1/orgs/:orgId/benefit/settings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-11 |
 | `billing.checkout` (POST /api/v1/orgs/:orgId/billing/checkout) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.email.update` (PUT /api/v1/orgs/:orgId/billing/email) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.get` (GET /api/v1/orgs/:orgId/billing) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
@@ -122,6 +128,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `chatPrograms.unlink` (DELETE /api/v1/orgs/:orgId/chat-accounts/:accountId/link) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.update` (PATCH /api/v1/orgs/:orgId/chat-programs/:programId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.updateRoom` (PATCH /api/v1/orgs/:orgId/chat-rooms/:roomId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `cloudSignIns.check` (POST /api/v1/orgs/:orgId/cloud-sign-ins/:signInId/check) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
+| `cloudSignIns.create` (POST /api/v1/orgs/:orgId/cloud-sign-ins) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
+| `cloudSignIns.delete` (DELETE /api/v1/orgs/:orgId/cloud-sign-ins/:signInId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
+| `cloudSignIns.list` (GET /api/v1/orgs/:orgId/cloud-sign-ins) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
+| `cloudSignIns.update` (PUT /api/v1/orgs/:orgId/cloud-sign-ins/:signInId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
 | `codeIndex.build` (POST /api/v1/orgs/:orgId/code-index/repositories/:repositoryId/build) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
 | `codeIndex.get` (GET /api/v1/orgs/:orgId/code-index/repositories/:repositoryId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
 | `codeIndex.list` (GET /api/v1/orgs/:orgId/code-index) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
@@ -249,6 +260,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `handover.requests.list` (GET /api/v1/orgs/:orgId/handover-requests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-9 |
 | `health.live` (GET /healthz) | — | none | — | exempt: load balancers probe it several times a second | PLT-01 |
 | `health.ready` (GET /readyz) | — | none | — | exempt: load balancers probe it several times a second | PLT-01 |
+| `identity.configuration` (GET /.well-known/openid-configuration) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
+| `identity.keys` (GET /.well-known/jwks.json) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
 | `incidents.agents.add` (POST /api/v1/orgs/:orgId/incident-agents) | person | 30 | 10 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
 | `incidents.agents.change` (PUT /api/v1/orgs/:orgId/incident-agents/:agentId) | person | 30 | 10 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
 | `incidents.agents.choices` (GET /api/v1/orgs/:orgId/incident-agents/choices) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
@@ -613,6 +626,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.fileTransfers.upload` (PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `runner.gitCredentials` (POST /internal/v1/runner/git-credentials) | runner instance | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.heartbeat` (POST /internal/v1/runner/heartbeat) | runner instance | 6 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `runner.identityTokens` (POST /internal/v1/runner/identity-tokens) | runner instance | 3,600 | 1 hour | 429 `rate_limited` with `Retry-After` | MCH-13 |
 | `runner.librarySkills.bundle` (GET /internal/v1/runner/library-skills/:name/versions/:version/bundle) | runner instance | 200 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
 | `runner.librarySkills.list` (GET /internal/v1/runner/library-skills) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
 | `runner.messageService` (POST /internal/v1/runner/message-rules/service) | runner instance | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
@@ -2786,8 +2800,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `tasks.address.make` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/address) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `tasks.address.remove` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/address) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `tasks.address.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/address) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.check.read` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/check) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.check.remove` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/check) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.check.save` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/check) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.check.try` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/check/try) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `tasks.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `tasks.messages.again` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/messages/:messageId/again) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.messages.decide` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/messages/:messageId/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `tasks.messages.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/messages) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `tasks.messages.read` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/messages/:messageId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `tasks.read` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
@@ -3032,6 +3051,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.fileTransfers.upload` | request | 5 MiB | — | 413 `payload_too_large` | WEB-14 |
 | A request body of `runner.gitCredentials` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.heartbeat` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
+| A request body of `runner.identityTokens` | request | 1 MiB | — | 413 `payload_too_large` | MCH-13 |
 | A request body of `runner.messageService` | request | 6,208 KiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.messageSubjects` | request | 6,208 KiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.personGit` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
@@ -3260,6 +3280,9 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | Own roles ([roles.md](roles.md)) | organisation | 200 | at once | 422 `limit_reached` (`details.limit`: `own_roles`) | CTL-3 |
 | People, groups and tokens that get a role together | request | 100 | — | 400 `validation_failed` | CTL-3 |
 | Sets of rules ([rule-sets.md](rule-sets.md)) | organisation | 200 | at once | 422 `limit_reached` (`details.limit`: `rule_sets`) | CTL-6 |
+| Sign-ins to cloud accounts ([cloud-sign-in.md](cloud-sign-in.md)) | organisation | 1,000 | at once | 422 `limit_reached` (`details.limit`: `cloud_sign_ins`) | MCH-13 |
+| Repositories, or sets of rules, of one sign-in to a cloud account | sign-in | 200 | at once | 400 `validation_failed` | MCH-13 |
+| Tokens for cloud accounts that one piece of work gets together | request | 50 | — | The first ones by the names of the sign-ins; a command gets any other by its audience | MCH-13 |
 | Rules for messages ([message-rules.md](message-rules.md)) | organisation | 200 | at once | 422 `limit_reached` (`details.limit`: `message_rules`) | CTL-13 |
 | What all rules for messages look for, together | organisation | 2.1 MB | at once | 422 `limit_reached` (`details.limit`: `message_rules_bytes`) | CTL-13 |
 | Places that get a set of rules together | request | 100 | — | 400 `validation_failed` | CTL-6 |
@@ -3318,6 +3341,9 @@ What one environment runs at once and how long a runner or a turn runs; [capacit
 | What the list of a task keeps | task | messages of 30 days, the contents of the last 10, and the last 20 that were refused | — | the older ones are deleted | AUT-1 |
 | Fields of a message that somebody chooses for a task | task | 100, a name at most 200 characters | — | 400 `validation_failed` | AUT-1 |
 | Triggers of a task ([start a task from outside](start-a-task.md#triggers)) | task | 10; 10 filters for an event of a repository; 20 values in one filter | at once | 400 `validation_failed`, 422 `limit_reached` | AUT-2, AUT-3 |
+| The check of a task before a run begins ([only when](start-a-task.md#only-when)) | task | a sentence of 1,000 characters, or a script with 10 seconds, 50 values of 1,000 characters for the run | — | 400 `validation_failed`; a script is ended, and the check failed | AUT-4 |
+| Questions of a check that wait for a person | task | 100, each for 7 days | at once | what comes after them is skipped, and the list says so | AUT-4 |
+| Contents of messages that a check skipped, for Run it anyway | task | the last 200 | 7 days | the older ones are deleted; the line stays | AUT-4 |
 | Runs that the same ticket, document, pull request or work item starts of a task | task and thing | 10 | 1 hour | the list of the task says that it may be a loop | AUT-2 |
 | Looks at a repository whose events start a task ([events of a Git host](start-a-task.md#events-of-a-git-host)) | repository | 1, that reaches back 1 day at most and brings 100 entries of a list at most | 15 minutes; 60 where the host's messages arrive | what was left out is one line in the list of the task | AUT-3 |
 | Tasks of a workspace that the platform knows of | workspace | 2,000 | at once | the others get no address | AUT-1 |

@@ -59,7 +59,7 @@ import {
   signInClient,
   telemetryPorts,
 } from '../agents-dev.ts'
-import { clusterOwner, clusterUrl, lockOf, lockPid, type LockProbe, otherOwner, ownerFromPasswd, postgresEnv, releaseStaleLock, ROOT_WITHOUT_POSTGRES } from '../agents-dev/cluster.ts'
+import { clusterOwner, clusterUrl, lockOf, lockPid, type LockProbe, otherOwner, ownerFromPasswd, PG_CTL_LOG, postgresEnv, releaseStaleLock, ROOT_WITHOUT_POSTGRES, startCluster } from '../agents-dev/cluster.ts'
 import { alive, type Probe, processMark, readStat, stillOurs } from '../agents-dev/processes.ts'
 import { locatePostgres, postgresBinCandidates } from '../cloud-dev/local-postgres.ts'
 import { STACK_PORTS } from '../cloud-dev/ports.ts'
@@ -653,7 +653,7 @@ describe('reset', () => {
     // The key and the record of local:dev are not ours
     writeFileSync(join(dataDir, 'local-dev.json'), 'x')
     mkdirSync(join(dataDir, 'logs'), { recursive: true })
-    for (const name of ['agents-business.log', 'agents-postgres.log', 'local-api.log', 'agents-notes.txt', 'agents-.log']) writeFileSync(join(dataDir, 'logs', name), 'x')
+    for (const name of ['agents-business.log', 'agents-postgres.log', PG_CTL_LOG, 'local-api.log', 'agents-notes.txt', 'agents-.log']) writeFileSync(join(dataDir, 'logs', name), 'x')
     // What local:dev keeps beside it
     mkdirSync(join(dataDir, 'local-pg'), { recursive: true })
     writeFileSync(join(dataDir, 'local-pg', 'PG_VERSION'), '16\n')
@@ -665,6 +665,7 @@ describe('reset', () => {
     expect(existsSync(join(dataDir, 'local-dev.json'))).toBe(true)
     expect(existsSync(join(dataDir, 'logs', 'agents-business.log'))).toBe(false)
     expect(existsSync(join(dataDir, 'logs', 'agents-postgres.log'))).toBe(false)
+    expect(existsSync(join(dataDir, 'logs', PG_CTL_LOG))).toBe(false)
     for (const kept of ['local-api.log', 'agents-notes.txt', 'agents-.log']) expect(existsSync(join(dataDir, 'logs', kept))).toBe(true)
     expect(existsSync(join(dataDir, 'local-pg', 'PG_VERSION'))).toBe(true)
   })
@@ -691,6 +692,36 @@ describe('reset', () => {
     expect(seen.code).toBe(1)
     expect(seen.err.join('\n')).toContain(`${precious} is not empty and is not a cluster of PostgreSQL: name another folder with ${PG_DIR_VARIABLE}, or empty this one`)
     expect(readFileSync(join(precious, 'thesis.txt'), 'utf8')).toBe('years of work')
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('a server that does not start', () => {
+  /** A cluster whose `pg_ctl` is these lines of a shell script. */
+  const withPgCtl = (...lines: string[]) => {
+    const dir = temp()
+    const binDir = join(dir, 'bin')
+    mkdirSync(binDir)
+    mkdirSync(join(dir, 'logs'))
+    writeFileSync(join(binDir, 'pg_ctl'), ['#!/bin/sh', ...lines, ''].join('\n'), { mode: 0o755 })
+    return { binDir, dir: join(dir, 'pg'), port: 5443, logFile: join(dir, 'logs', 'agents-postgres.log'), owner: null }
+  }
+
+  test('its log is not held open meanwhile: Windows gives cmd.exe, which opens it for pg_ctl, no file that another program is writing', () => {
+    const cluster = withPgCtl('ls -l "/proc/$PPID/fd" | grep agents-postgres.log && exit 1', 'exit 0')
+    writeFileSync(cluster.logFile, 'a line of yesterday\n')
+    expect(() => startCluster(cluster)).not.toThrow()
+  })
+
+  test('the sentence says what the server wrote now, and not what it wrote yesterday', () => {
+    const cluster = withPgCtl('echo "FATAL:  the port is taken" >> "$4"', 'echo "pg_ctl: could not start server"', 'exit 1')
+    writeFileSync(cluster.logFile, 'FATAL:  a löng gone trouble\n')
+    expect(() => startCluster(cluster)).toThrow(`PostgreSQL did not start (pg_ctl exit 1): FATAL:  the port is taken. Its log is ${cluster.logFile}.`)
+  })
+
+  test('a server that wrote nothing: the sentence says what pg_ctl said', () => {
+    const cluster = withPgCtl('echo "The process cannot access the file" >&2', 'echo "pg_ctl: could not start server"', 'exit 1')
+    expect(() => startCluster(cluster)).toThrow('PostgreSQL did not start (pg_ctl exit 1): The process cannot access the file pg_ctl: could not start server. Its log is ')
+    expect(readFileSync(join(cluster.logFile, '..', PG_CTL_LOG), 'utf8')).toContain('could not start server')
   })
 })
 

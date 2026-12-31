@@ -17,14 +17,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1070 channels.
+1083 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 837 | 0 |
+| Served by runner | 848 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 168 | |
+| Not offered | 170 | |
 
 ### Planned, by issue
 
@@ -209,8 +209,8 @@ Works in the cloud:
 | `file:storeAttachment` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | Stores an attachment in the session's folder. |
 | `file:generateThumbnail` | Served by runner | viewer and up | Draws a thumbnail of bytes the tab sends. |
 | `file:officePreview` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
-| `file:uploadToWorkspace` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/, or to a folder of the workspace that the person chose (SHW-8), and answers its path (WEB-02 step 4); at most 70% of the message limit (larger files: file:importTransfer). |
-| `file:importTransfer` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | A file larger than one message: the tab put it in object storage, the runner fetches it over the internal API in 5 MiB pieces, writes it to <workspace root>/.nexgile/uploads/<transfer id>/ or, without overwriting, to a folder of the workspace that the person chose (SHW-8), checks its SHA-256 and claims the transfer (WEB-14). Asked again, it answers the same. Two transfers at a time, eight waiting. |
+| `file:uploadToWorkspace` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/, or to a folder of the workspace that the person chose (SHW-8), which has to be inside the workspace's folders (runner override), and answers its path (WEB-02 step 4); at most 70% of the message limit (larger files: file:importTransfer). |
+| `file:importTransfer` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | A file larger than one message: the tab put it in object storage, the runner fetches it over the internal API in 5 MiB pieces, writes it to <workspace root>/.nexgile/uploads/<transfer id>/ or, without overwriting, to a folder of the workspace that the person chose (SHW-8), which has to be inside the workspace's folders (runner override), checks its SHA-256 and claims the transfer (WEB-14). Asked again, it answers the same. Two transfers at a time, eight waiting. |
 | `file:exportTransfer` | Served by runner | viewer and up | A workspace file of up to 2 GiB sent to object storage in 5 MiB parts for the tab to download (WEB-14). Only regular files inside the workspace's folders (runner override). |
 | `file:transferRoom` | Served by runner | viewer and up | How much the workspace's disk still takes, and the largest file, which the page says before it sends one (SHW-8). |
 
@@ -1196,7 +1196,7 @@ Works in the cloud:
 
 ### memory
 
-6 channels: 6 work.
+12 channels: 12 work.
 
 Works in the cloud:
 
@@ -1208,6 +1208,12 @@ Works in the cloud:
 | `memory:getProject` | Served by runner | viewer and up | As on the desktop. |
 | `memory:updateEntry` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. |
 | `memory:clearProject` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. |
+| `memory:getTidy` | Served by runner | viewer and up | Behind `cloud.memory_tidy`; the desktop app has it without a switch. |
+| `memory:lookTidy` | Served by runner | editor and up, with `cowork.settings` | As above. It may ask the small model, for the person who looks. |
+| `memory:answerTidy` | Served by runner | editor and up, with `cowork.settings` | As above: joins, deletes or corrects notes, or keeps them as they are. |
+| `memory:undoTidy` | Served by runner | editor and up, with `cowork.settings` | As above. |
+| `memory:setTidy` | Served by runner | editor and up, with `cowork.settings` | As above: the weekly look, the model, and lines of an index that lead to nothing. |
+| `memory:tidyChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### caching
 
@@ -1778,7 +1784,7 @@ Works in the cloud:
 
 ### automations
 
-17 channels: 17 work.
+18 channels: 18 work.
 
 Works in the cloud:
 
@@ -1796,6 +1802,7 @@ Works in the cloud:
 | `automations:updateSchedule` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
 | `automations:runScheduleNow` | Served by runner | editor and up, with `cowork.threads.start` | Runs a scheduled task now; its schedule stays put. |
 | `automations:startTasks` | Served by runner | platform services only | AUT-1: runs of tasks that something from outside started (a message to a task's address), each once, from platform-api's task-starts service acting for the owner of the workspace who allowed it. |
+| `automations:checkStarts` | Served by runner | platform services only | AUT-4: a script of the workspace says whether something that came in starts a run of a task, in the sandbox, ten seconds, without the network unless whoever manages the workspace allowed it. From platform-api's task-starts service. |
 | `automations:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `automations:getLimits` | Served by runner | viewer and up | AUT-5: what a task may use at most, and what it used in this hour, today and in this month. |
 | `automations:setLimits` | Served by runner | owner and up, with `cowork.settings` | AUT-5: the limits of a task. An editor starts a task by hand, within them. |
@@ -2190,6 +2197,25 @@ Not offered:
 | `cloudAccount:addWorkspace` | Adds a cloud workspace to the desktop app's own workspace list (HND-05); the web app lists the organisation's workspaces itself. |
 | `cloudAccount:getGatewayToken` | The desktop app's token for its connection to a cloud workspace (HND-05); the web app connects with its session. |
 
+### setupImport
+
+5 channels: 4 work, 1 not offered.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `setupImport:look` | Served by runner | viewer and up | What the repository, or a home folder that the caller sends without its keys, has of other tools; it writes, runs and opens nothing. Paths only inside the workspace's folders (runner override). |
+| `setupImport:take` | Served by runner | owner and up, with `cowork.settings` | Settings for every member; the kinds of what is taken add their rights (`cloud-rights.ts`), and hooks, sources and commands arrive switched off. Paths only inside the workspace's folders (runner override). |
+| `setupImport:setKeys` | Served by runner | owner and up, with `cowork.settings` | The keys of a source that was taken over go into the credential store; no answer holds one. Paths only inside the workspace's folders (runner override). |
+| `setupImport:letRun` | Served by runner | owner and up, with `cowork.settings` and `cowork.terminal` | The commands inside a command or a skill that was taken over may run, as the owner read them; each still asks as before. Paths only inside the workspace's folders (runner override). |
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `setupImport:collectHome` | The desktop app picks up the setup of its computer for a cloud workspace that is open in it; in the web app a person picks the folders. |
+
 ### chatToCloud
 
 7 channels: 0 work, 7 not offered.
@@ -2241,7 +2267,7 @@ Works in the cloud:
 
 ### terminalProgram
 
-2 channels: 0 work, 2 not offered.
+3 channels: 0 work, 3 not offered.
 
 Not offered:
 
@@ -2249,6 +2275,7 @@ Not offered:
 | --- | --- |
 | `terminalProgram:shell` | The program for the terminal gives the engine of its computer the environment of the shell it runs in (CLI-1). A cloud workspace has no shell of a person: its commands have the environment of the workspace. |
 | `terminalProgram:handOver` | The desktop app takes the place of the engine that the program for the terminal started on the same computer (CLI-1). |
+| `terminalProgram:folderParts` | The program for the terminal asks which hooks and MCP servers a folder of its computer brings, and which of them the person allowed (CLI-1). |
 
 ### chatToComputer
 

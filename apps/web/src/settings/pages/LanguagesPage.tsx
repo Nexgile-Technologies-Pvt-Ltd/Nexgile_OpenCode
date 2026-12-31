@@ -11,8 +11,9 @@ import state from 'virtual:nexgile-locales-state'
 import { activeLanguage } from '../../format'
 import { LanguageOptions, nativeName } from '../../languages/LanguageOptions'
 import { shareTranslated } from '../../languages/share-translated'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { codeOf } from '../../shell/errors'
 import { platform } from '../../shell/platform'
 import { sessionStore } from '../../shell/session'
 import { copyText } from '../../specs/components/copy-text'
@@ -53,22 +54,30 @@ function Standard({ orgId, name, canEdit }: { orgId: string; name: string; canEd
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
+  /** What somebody else chose while this person did. */
+  const [other, setOther] = useState<AppLanguageCode | null | undefined>(undefined)
   const there = loaded.status === 'ready' ? loaded.data.language : undefined
   const value = chosen !== undefined ? chosen : there
   const isChanged = value !== there
 
   const save = async () => {
-    if (busy || value === undefined || !isChanged) return
+    if (busy || value === undefined || there === undefined || !isChanged) return
     setBusy(true)
     setProblem(null)
+    setOther(undefined)
     try {
-      set(await platform.call('orgs.language.set', { params: { orgId }, body: { language: value } }))
+      set(await platform.call('orgs.language.set', { params: { orgId }, body: { language: value, was: there } }))
       setChosen(undefined)
       setDone(true)
       // the page of whoever has chosen nothing changes at once
       await sessionStore.refreshEverywhere().catch(() => {})
     } catch (error) {
-      setProblem(settingsProblem(error))
+      // somebody else was faster: theirs is shown, and the choice of this person waits for another press
+      const now = codeOf(error) === 'conflict' ? await platform.call('orgs.language.get', { params: { orgId } }).catch(() => null) : null
+      if (now) {
+        set(now)
+        setOther(now.language)
+      } else setProblem(settingsProblem(error))
     } finally {
       setBusy(false)
     }
@@ -102,6 +111,7 @@ function Standard({ orgId, name, canEdit }: { orgId: string; name: string; canEd
                   setChosen(isAppLanguage(event.target.value) ? event.target.value : null)
                   setDone(false)
                   setProblem(null)
+                  setOther(undefined)
                 }}
                 className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
@@ -115,6 +125,9 @@ function Standard({ orgId, name, canEdit }: { orgId: string; name: string; canEd
             {done && !isChanged && <><CheckCircle2 aria-hidden="true" className="size-4 text-success" />{t('web.languages.saved')}</>}
           </p>
           {problem && <ProblemNotice problem={problem} />}
+          {other !== undefined && isChanged && (
+            <Notice tone="info">{other ? t('web.languages.standard.changedMeanwhile', { language: nativeName(other) }) : t('web.languages.standard.changedMeanwhileNone')}</Notice>
+          )}
           <p id={`${id}-help`} className="text-label-sm text-tertiary">{t('web.languages.standard.help', { organisation: name })}</p>
         </form>
       )}

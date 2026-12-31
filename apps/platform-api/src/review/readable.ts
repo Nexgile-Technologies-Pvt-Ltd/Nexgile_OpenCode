@@ -7,8 +7,8 @@ import { actingPerson, actsAsPerson } from '../http/acting.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
-import { orgGitSettings } from '../modules/git/git-settings.ts'
-import { personRepositoryAccess } from '../modules/git/person-access.ts'
+import { isReadByPerson } from '../modules/git/git-settings.ts'
+import { personRepositoryAccess } from '../modules/repository-rights/person-access.ts'
 import { cut } from '../modules/identity/store.ts'
 import { openOf, type OpenRepositories } from '../security/findings/access.ts'
 import { canBeReviewed } from './hosts.ts'
@@ -33,7 +33,7 @@ export async function readableRepository(deps: AppDeps, ctx: RequestContext, org
     orgId,
     async (tx) => {
       const id = 'repositoryId' in which ? which.repositoryId : 'url' in which ? await idByUrl(tx, which.url) : await idByName(tx, which.fullName)
-      return { repository: id === null ? null : await reviewRepository(tx, id), isLimited: (await orgGitSettings(tx)).agentReadsPersonAccess }
+      return { repository: id === null ? null : await reviewRepository(tx, id), isLimited: await isReadByPerson(tx) }
     },
     { ...(person ? { userId: person } : {}), name: 'review.readable' },
   )
@@ -81,7 +81,7 @@ export async function numberedRepositories(deps: AppDeps, ctx: RequestContext, o
     orgId,
     async (tx) => {
       if (person === null) {
-        if (!(await orgGitSettings(tx)).agentReadsPersonAccess) return null
+        if (!(await isReadByPerson(tx))) return null
         return (await tx.named('review.public_repositories')<{ id: string }>`select id from repositories where org_id = ${tx.orgId} and removed_at is null and not private`).map((r) => r.id)
       }
       const rows = await tx.named('review.workspace_repositories')<{ id: string }>`

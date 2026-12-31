@@ -136,11 +136,18 @@ export class Chat {
       if (effect.type === 'restore_input') this.events.giveBack?.(effect.text)
       else if (effect.type === 'refresh_session') void this.load()
       else if (effect.type === 'toast_error') this.problem = effect.message
+      // The app keeps these beside its chats. Here the chat says them, also when another window or the engine changed them
+      else if (effect.type === 'permission_mode_changed') this.know({ permissionMode: effect.permissionMode })
+      else if (effect.type === 'thinking_level_changed') this.know({ thinkingLevel: effect.thinkingLevel })
     }
     if (wasWorking !== this.isWorking || CARD_EVENTS.has(event.type)) this.lookForCards()
     this.events.event?.(event)
     if (wasWorking && !this.isWorking) this.events.end?.()
     this.events.change()
+  }
+
+  private know(what: Partial<Session>): void {
+    this.state = { ...this.state, session: { ...this.state.session, ...what } }
   }
 
   /** With the end of a turn nothing of it waits any more. */

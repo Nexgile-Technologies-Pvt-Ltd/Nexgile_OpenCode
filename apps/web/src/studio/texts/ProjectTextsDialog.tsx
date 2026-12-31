@@ -6,7 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { written } from '@nexgile/agent-spec/signs'
+import { CALLS_FOR_SKILLS } from '@nexgile/agent-spec/skills'
 import { STUDIO_PROJECT_LIMITS, type StudioProject, type StudioProjectText, type StudioTextTake } from '@nexgile/platform-client'
+import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { reasonOf } from '../../shell/errors'
@@ -24,7 +26,7 @@ import { FIELD, useStep } from '../release/parts'
 import { useLibraryWords } from './library-words'
 import { Refused, VersionMark } from './parts'
 import { useGap } from '../gaps'
-import { newReaders, readersOf, startOf, whatNext, type Reader, type Reading } from './taking'
+import { firstCalls, newReaders, readersOf, startOf, whatNext, type Reader, type Reading } from './taking'
 import { textProblem } from './text-words'
 
 export interface ProjectTextsProps {
@@ -58,8 +60,9 @@ function Row({ of: { text, has, isNameTaken }, orgSlug, onChoose }: { of: Studio
 }
 
 /** With the library, each agent reads it always, when it needs it, or not at all. */
-export function Readers({ readers, reading, onChange, busy, hasAlways }: { readers: readonly Reader[]; reading: Reading; onChange(next: Reading): void; busy: boolean; hasAlways: boolean }) {
+export function Readers({ readers, reading, onChange, busy, hasAlways, hasFiles = false }: { readers: readonly Reader[]; reading: Reading; onChange(next: Reading): void; busy: boolean; hasAlways: boolean; /** The text has files beside it. */ hasFiles?: boolean }) {
   const { t } = useTranslation()
+  const first = firstCalls(readers, reading, hasFiles)
   const library = useLibraryWords(useCurrentOrg().orgId)
   if (readers.length === 0) return <p className="text-label-sm">{t(library.noAgents)}</p>
   return (
@@ -89,6 +92,7 @@ export function Readers({ readers, reading, onChange, busy, hasAlways }: { reade
         </label>
       )))}
       {readers.length > 0 && !readers.some(({ id, reads }) => reads || reading.has(id)) && <p className="text-label-sm text-secondary" data-text-unread="">{t(library.nobody)}</p>}
+      {first.length > 0 && <p className="text-label-sm text-secondary wrap-anywhere" data-text-first-calls={first.length}>{t('studio.texts.choose.firstCalls', { names: formatList(first.map(({ title }) => written(title))), number: formatNumber(CALLS_FOR_SKILLS) })}</p>}
     </fieldset>
   )
 }

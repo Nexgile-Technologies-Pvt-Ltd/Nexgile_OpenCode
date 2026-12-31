@@ -381,6 +381,15 @@ function formatOutcome(result: SkillShellRunResult, budget: number): { text: str
 // ---------------------------------------------------------------------------
 
 /**
+ * Front matter with `run-commands: false`: its commands stay as written and nothing runs. A skill or command with commands that was taken
+ * over from another tool has it until somebody has read them (CLI-9, `setup-import/`).
+ */
+export const SHELL_SWITCH = 'run-commands';
+export const isShellSwitchedOff = (frontmatter: Record<string, unknown>): boolean => frontmatter[SHELL_SWITCH] === false || frontmatter[SHELL_SWITCH] === 'false';
+/** The same for the text of a whole file. */
+export const isShellSwitchedOffIn = (text: string): boolean => new RegExp(`^${SHELL_SWITCH}:\\s*["']?false["']?\\s*$`, 'm').test(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '');
+
+/**
  * A text's `!` commands taken out for the arguments to go in: each is a placeholder no
  * substitution reads (no `$`), put back once the arguments are in.
  */

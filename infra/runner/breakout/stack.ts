@@ -248,7 +248,7 @@ async function prepare(args: string[]): Promise<void> {
   if (!left.includes(network)) {
     const how = ON_OWN_MACHINES
       ? `run.sh makes the network of a machine, so it must not be there before: BREAKOUT_STACK_NETWORK=nexgile-machine`
-      : `start the stack with RUNNER_DOCKER_NETWORK=${network} (NEXGILE_DEV_RUNNERS=provider RUNNER_DOCKER_NETWORK=${network} bun run cloud:dev)`
+      : `write RUNNER_DOCKER_NETWORK=${network} into infra/.env.local, which cloud:dev reads, and start the stack again (NEXGILE_DEV_RUNNERS=provider bun run cloud:dev)`
     fail(`the target's egress gateway joined ${left.join(', ') || 'no network'}, not ${network}: ${how}`)
   }
   try {

@@ -1,7 +1,7 @@
 /**
  * The repositories of an organisation's Git installations (PLT-05 step 8), as last synced from GitHub.
  *
- * GET  /api/v1/orgs/:orgId/repositories                                 repositories.list           repo.list
+ * GET  /api/v1/orgs/:orgId/repositories                                 repositories.list           repo.list (CTL-5: only those that the person may read, where the organisation says so)
  * GET  /api/v1/orgs/:orgId/repositories/:repositoryId/branches          repositories.branches.list  repo.list
  * POST /api/v1/orgs/:orgId/repositories/sync                            repositories.sync           git.installation.manage
  *
@@ -43,6 +43,8 @@ export const RepositoriesQuery = z.strictObject({
   /** Part of `owner/name`, without case. */
   query: z.string().min(1).max(100).optional(),
   installationId: Id.optional(),
+  /** CTL-5: also those that the person may not read at the Git host, for the pages where the organisation chooses them; needs `git.installation.manage`. */
+  whole: z.literal('true').optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
   cursor: z.string().min(1).max(512).optional(),
 })

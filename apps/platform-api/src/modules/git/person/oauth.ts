@@ -118,12 +118,14 @@ export interface PersonRequest {
   signal?: AbortSignal
   /** Of the answer; 1 MiB when nothing is said. */
   maxBytes?: number
+  /** For a long list, which takes a server a while. */
+  timeoutMs?: number
 }
 
 /** A request to the server's API as a person. Any status below 500 is the caller's to read. */
-export const askAs = (rules: FetchRules, address: string, { name, token, method = 'GET', json, signal, maxBytes }: PersonRequest): Promise<SafeResponse> =>
+export const askAs = (rules: FetchRules, address: string, { name, token, method = 'GET', json, signal, maxBytes, timeoutMs }: PersonRequest): Promise<SafeResponse> =>
   send(name, address, {
-    ...rules, method, ...(signal ? { signal } : {}), ...(maxBytes ? { maxBytes } : {}),
+    ...rules, method, ...(signal ? { signal } : {}), ...(maxBytes ? { maxBytes } : {}), ...(timeoutMs ? { timeoutMs } : {}),
     headers: { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': 'nexgile-platform', 'x-tfs-fedauthredirect': 'Suppress', ...(json === undefined ? {} : { 'content-type': 'application/json' }) },
     ...(json === undefined ? {} : { body: JSON.stringify(json) }),
   })

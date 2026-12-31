@@ -148,13 +148,14 @@ import { chatRules, refusedAddress, setChatRules, withoutTakenAway } from './cha
 import { createProfileBashToolDefinition } from './profile-shell.ts';
 import { withHookCommandEnv } from './hook-env-bash.ts';
 import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
-import { answersWithFileText, createSecretMask, maskTexts, namedSecrets, SECRET_ENV_NAMES_ENV } from '../../shared/src/agent/secret-output.ts';
+import { answersWithFileText, maskTexts, SECRET_ENV_NAMES_ENV, sessionSecretMask } from '../../shared/src/agent/secret-output.ts';
 import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
 import type { ProcessRules } from '../../shared/src/rule-sets/in-force.ts';
 import { regionalProviderBaseUrl, toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
 import { providerEndpointEnv, providerEndpointOverrides } from './provider-endpoint-env.ts';
 import { createMistakeLimitGate } from './mistake-limit-gate.ts';
+import { createStepLimitGate } from './step-limit-gate.ts';
 import { customEndpointApiKey, customEndpointProviderConfig } from './provider-runtime.ts';
 
 // ============================================================
@@ -228,7 +229,8 @@ type ProxyToolExecResult = {
 
 type InboundMessage =
   | InitMessage
-  | { type: 'prompt'; id: string; message: string; systemPrompt: string; images?: Array<{ type: 'image'; data: string; mimeType: string }> }
+  /** `steps`: how often the model may be asked in this run at most. */
+  | { type: 'prompt'; id: string; message: string; systemPrompt: string; images?: Array<{ type: 'image'; data: string; mimeType: string }>; steps?: number }
   /** The whole proxy tool set: it replaces the previous one. */
   | { type: 'register_tools'; tools: ProxyToolDef[]; disabledTools?: string[] }
   | { type: 'tool_execute_response'; requestId: string; result: ProxyToolExecResult }
@@ -951,7 +953,7 @@ async function createMainSession(): Promise<AgentSession> {
     systemPromptOverride,
     // LM Studio speculative decoding and other per-connection body fields (PRV-01)
     extraExtensions: [
-      createRequestBodyExtension(mainRequestBodyContext, chatRateLimiter, () => chatMistakeGate.wait()),
+      createRequestBodyExtension(mainRequestBodyContext, chatRateLimiter, () => chatMistakeGate.wait().then(() => chatStepGate.wait())),
       createProviderWaitExtension((event) => send({ type: 'event', event }), NEXGILE_PI_RETRY_SETTINGS.provider),
       ...(toolAllowlist.includes(TOOL_SEARCH_TOOL_NAME) ? [createSizedToolSearchExtension()] : []),
     ],
@@ -1091,7 +1093,7 @@ async function toolHookText(
 }
 
 /** Keeps the values of the workspace's and the project's secrets out of the tools' answers; null when there are none. */
-const secretMask = createSecretMask(namedSecrets(process.env));
+const secretMask = sessionSecretMask(process.env);
 delete process.env[SECRET_ENV_NAMES_ENV];
 
 function wrapToolsWithHooks(tools: ToolDefinition<any, any>[]): ToolDefinition<any, any>[] {
@@ -1717,6 +1719,7 @@ function handleSessionEvent(event: AgentSessionEvent): void {
     }
   }
 
+  if (event.type === 'turn_start') chatStepGate.note();
   if (event.type === 'tool_execution_end') {
     chatMistakeGate.note(!!event.isError);
     const pending = pendingSessionToolCalls.get(event.toolCallId);
@@ -1804,6 +1807,8 @@ function mainRequestBodyContext(): RequestBodyContext {
 const chatRateLimiter = createRequestRateLimiter(() => initConfig?.modelSettings?.rateLimitSeconds);
 /** The profile's error limit (PRV-04): the next request waits for the host's stop at the limit. */
 const chatMistakeGate = createMistakeLimitGate(() => initConfig?.modelSettings?.consecutiveMistakeLimit);
+/** The run's limit of steps: the request past it waits for the host's stop and is not sent. */
+const chatStepGate = createStepLimitGate();
 
 /** The model with the profile's custom model info (context window, max tokens, images; PRV-04). */
 function withProfileModelInfo<T extends { contextWindow: number; maxTokens: number; input?: string[] }>(model: T): T;
@@ -1890,6 +1895,7 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
     }
   }
   chatMistakeGate.reset();
+  chatStepGate.begin(msg.steps);
   currentUserMessage = msg.message;
 
   try {
@@ -2069,6 +2075,7 @@ async function endAbortedRun(): Promise<void> {
   pendingLooks.clear();
   for (const [, pending] of pendingToolExecutions) pending.resolve({ content: 'Aborted', isError: true });
   pendingToolExecutions.clear();
+  chatStepGate.letGo();
 
   // Clear speculative prefetch cache — in-flight prefetches will resolve but never be consumed
   prefetchCache.clear();

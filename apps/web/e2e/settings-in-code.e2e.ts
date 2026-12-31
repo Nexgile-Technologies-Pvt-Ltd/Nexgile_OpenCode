@@ -203,7 +203,7 @@ test('every page of the settings says what is kept in code, below its heading', 
   const code = await program(org, org.owner.email)
   await turn(org, code, true)
   const { body } = await code.ask<SettingsCatalogue>('GET', '')
-  const inOrg = new Set(['general', 'members', 'guests', 'roles', 'workspaces', 'environments', 'machines', 'databases', 'git', 'automatic-review', 'rule-sets', 'secrets', 'ai', 'network', 'message-rules', 'sign-in-data', 'previews', 'usage', 'knowledge', 'connections', 'automations', 'chat-programs'])
+  const inOrg = new Set(['general', 'members', 'guests', 'roles', 'workspaces', 'environments', 'machines', 'databases', 'git', 'automatic-review', 'rule-sets', 'secrets', 'cloud-sign-in', 'ai', 'network', 'message-rules', 'sign-in-data', 'previews', 'usage', 'knowledge', 'connections', 'automations', 'chat-programs'])
   // what an organisation has once is there from the start: nothing about it changes, only that it is kept in code
   // (the people of a domain join by themselves only in a plan that this organisation does not have)
   const once = body.kinds.filter((k) => k.one && k.isOn && k.may.includes('change') && inOrg.has(k.page) && k.kind !== 'company-domain')

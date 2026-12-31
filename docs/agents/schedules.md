@@ -14,7 +14,7 @@ The package keeps its say about everything else: a schedule gives no right. Whic
 
 ## The page
 
-**Starts**, and there **By the clock**, lists each schedule: when it starts, when it comes next, what became of the last time, and its state.
+**Starts**, and there **By the clock**, lists each schedule: when it starts, when it comes next, what became of the last time, and its state. A run that [is tried again](tries.md) says how all of its tries ended, and leads to the last one.
 
 | State | Means |
 | --- | --- |
@@ -45,7 +45,7 @@ With more than ten schedules there is a search by title, workflow and package, a
 
 Below the title of a schedule stands its form, and **New schedule** opens an empty one. Nobody has to write cron text.
 
-1. **What starts**: a workflow of an active release. One that begins only with events of other systems cannot be chosen, and neither can one that works with [the rights of a person](person-access.md), because nobody is there when the clock starts it. The list says which of the two it is.
+1. **What starts**: a workflow of an active release. One that begins only with events of other systems cannot be chosen, and neither can one that works with [the rights of a person](person-access.md), because nobody is there when the clock starts it, or one that has to begin with a file. The list says which of them it is.
 2. **When**: every hour, day, working day (Monday to Friday), week, month, or on the last day of the month, at up to 24 times, in a time zone. **As text, for experts** has the same as [lines of five fields](starts.md#the-clock), and both follow each other. Several lines are one schedule, and a time that two of them name counts once. `L` in the third field is the last day of the month.
 3. **What is left out**: the [public holidays](#public-holidays) of a country or a region, and up to 400 days of its own.
 4. **What it begins with**: each field of the input is as the package says, always the same value, or a value that goes with the planned time, such as the day before or the first day of last month. A run that is late has the values of the time for which it was planned.

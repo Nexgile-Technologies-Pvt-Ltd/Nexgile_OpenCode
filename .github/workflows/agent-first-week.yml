@@ -1,0 +1,145 @@
+name: First week of agents
+
+# END-1 (#2211): a new organisation makes two agents in Studio, connects them in the Console, a customer without an account asks one of them on a website,
+# and an employee works on with the other one. Studio with the workspace of its assistant, the Runtime and the Console, with every part on
+# (docs/agents/acceptance.md, "Company G"). It also runs with every push to main (web-e2e.yml, @company); here it runs each night, by itself.
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/agent-first-week.yml"
+      - "apps/web/e2e/studio/walk-first-week.e2e.ts"
+      - "apps/agent-console/e2e/support/first-week.ts"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/agent-first-week.yml"
+      - "apps/web/e2e/studio/walk-first-week.e2e.ts"
+      - "apps/agent-console/e2e/support/first-week.ts"
+  schedule:
+    # Every night, away from the full hour
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # the one of the night waits and works by itself: no push ends it
+  group: agent-first-week-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+
+jobs:
+  # The assistant of Studio works in a runner container, so the stack runs as in the job "phase4" of web-e2e.yml
+  week:
+    name: First week
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RUNNER_IMAGE: nexgile/cloud-runner:dev
+      # cloud:dev and the suite (apps/web/e2e/support/runners.ts) both read it
+      NEXGILE_DEV_RUNNERS: provider
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Make room for the image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      # The Playwright test runner runs on Node (its request API does not work under Bun).
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Playwright's Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build the Pi agent server
+        run: bun run server:build:subprocess
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Version
+        id: version
+        run: |
+          echo "version=$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' apps/electron/package.json | head -n 1)" >> "$GITHUB_OUTPUT"
+
+      # cloud-runner.yml's image job writes this cache; read only here
+      - name: Build the runner image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: infra/Dockerfile.runner
+          platforms: linux/amd64
+          tags: ${{ env.RUNNER_IMAGE }}
+          load: true
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            VERSION=${{ steps.version.outputs.version }}
+          cache-from: type=gha,scope=cloud-runner-amd64
+          provenance: false
+
+      # Every workspace container runs with RUN-09's profile; cloud:dev's doctor checks it is loaded.
+      - name: Load the AppArmor profile
+        run: sudo infra/runner/security/load-apparmor.sh --require
+
+      - name: Start the local stack (runner containers)
+        run: bun run cloud:dev --detach
+
+      - name: Build the Console
+        run: bun run --cwd apps/agent-console build
+
+      - name: Walk the first week
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+          NEXGILE_E2E_STEP: first-week
+        run: bun run test:e2e:web -- studio/walk-first-week --project=chromium
+
+      # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
+      - name: Stop the local stack
+        if: always()
+        run: bun run cloud:down || true
+
+      - name: Stack status
+        if: failure()
+        run: bun run cloud:status || true
+
+      # The token and the stack's generated secrets must not reach an artifact (as in the stack jobs).
+      - name: Scan the logs, traces and reports for secrets
+        id: secret-scan
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          bun apps/web/e2e/scripts/scan-logs-for-secrets.ts
+          --env GITHUB_TOKEN
+          --env-file infra/.env.local --public-from infra/.env.example
+          apps/web/e2e/playwright-report apps/web/e2e/test-results apps/web/e2e/reports infra/.data/logs
+
+      - name: Upload the step log, report, traces and stack logs
+        if: always() && steps.secret-scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-first-week-${{ github.run_attempt }}
+          path: |
+            apps/web/e2e/reports/
+            apps/web/e2e/playwright-report/
+            apps/web/e2e/test-results/
+            infra/.data/logs/
+          if-no-files-found: warn
+          retention-days: 14

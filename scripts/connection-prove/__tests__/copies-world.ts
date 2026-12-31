@@ -78,7 +78,8 @@ export async function copyWorld() {
       return (await (await world.check(one, { may: { changes: false, lasts: false }, ...more })).run()).report
     },
     async check(one: string, { recorder = new Recorder(), alters = (_, answer) => answer, around = (go) => go(), without = [], takesMs = 250, ...more }: MoreOfCheck = {}) {
-      const { system = one, fields = {}, sign_in = 'key', given = {}, only, person, before, finds, token, others } = COPIES[one]!
+      const { system = one, fields = {}, sign_in = 'key', given = {}, only, person, before, finds, token, others, at } = COPIES[one]!
+      if (at !== undefined && time < new Date(at)) time = new Date(at)
       await before?.(apps)
       const secret = (await token?.(apps)) ?? COPIES[one]!.secret
       const isProgram = typeof sign_in === 'object' && ['program', 'certificate', 'service_account'].some((way) => Object.hasOwn(sign_in, way))

@@ -12,6 +12,7 @@ import type { CoworkThreadPullRequest, CoworkThreadQuestion } from '@nexgile/pla
 import type { OutsideAsk } from '@nexgile/shared/threads/outside-asks'
 import type { ThreadRow } from '../threads/store.ts'
 import { whyFailed } from '../threads/words.ts'
+import { BUDGET_IS_USED } from '../../modules/usage/budget-gate.ts'
 import type { RoomRow } from './store.ts'
 
 /** Who speaks, below what an agent wrote. */
@@ -356,6 +357,7 @@ export const WORDS = {
   failed: 'I could not do this. Try it again, or start the work in the app.',
   paused: 'I take no work now: somebody has paused this in the settings.',
   limits: 'I cannot start now: a limit of the organisation is reached. Ask me again later.',
+  budget: `I cannot start now: ${BUDGET_IS_USED}`,
   too_many_waiting: 'Too many messages wait for this thread already. Write this one again when it has answered.',
   too_long: 'This is too long for me. Write it shorter, or start the work in the app.',
   help: (room: boolean, onlyNamed = false) =>

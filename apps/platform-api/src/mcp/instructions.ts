@@ -3,7 +3,6 @@
  * `initialize`, in Nexgile's own words. At most 1,500 characters (instructions.test.ts). A caller with the tools for threads of Cowork
  * (DOR-3) reads theirs after them, at most 1,100 characters, or alone when its sign-in has nothing to do with Specs.
  */
-import { THREADS_OFF } from './cowork/scopes.ts'
 
 export const SPECS_MCP_INSTRUCTIONS_MAX_CHARS = 1500
 
@@ -39,8 +38,8 @@ export const COWORK_MCP_INSTRUCTIONS = [
   '- Reuse the requestId of a write on a retry.',
 ].join('\n')
 
-/** `none`: the sign-in has no scope of Cowork. `off`: it has one, and there is no organisation in which it counts now. */
-export function instructionsFor({ hasSpecs, codeThreads }: { hasSpecs: boolean; codeThreads: 'none' | 'off' | 'on' }): string {
-  const cowork = codeThreads === 'on' ? COWORK_MCP_INSTRUCTIONS : codeThreads === 'off' && !hasSpecs ? THREADS_OFF : null
+/** `none`: the sign-in has no scope of Cowork. `off`: it has one, and there is no organisation in which it counts now; why, in words. */
+export function instructionsFor({ hasSpecs, codeThreads }: { hasSpecs: boolean; codeThreads: 'none' | 'on' | { off: string } }): string {
+  const cowork = codeThreads === 'on' ? COWORK_MCP_INSTRUCTIONS : typeof codeThreads === 'object' && !hasSpecs ? codeThreads.off : null
   return [...(hasSpecs ? [SPECS_MCP_INSTRUCTIONS] : []), ...(cowork ? [cowork] : [])].join('\n\n')
 }

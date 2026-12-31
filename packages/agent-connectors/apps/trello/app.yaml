@@ -309,8 +309,8 @@ actions:
       en: '"text" replaces the whole text, and "addText" only adds something at the end. "labels" and "people" replace all, the others add and take away. "isArchived: false" brings it back.'
       de: "„text“ ersetzt den ganzen Text, „addText“ fügt nur am Ende etwas an. „labels“ und „people“ ersetzen alle, die anderen geben dazu und nehmen weg. „isArchived: false“ holt sie zurück."
     words:
-      en: [edit a card, finish a card, mark as done, archive a card, assign a card, add a label, change the due date, update the description]
-      de: [Karte bearbeiten, Karte abschließen, als erledigt markieren, Karte archivieren, Karte zuweisen, Label hinzufügen, Fälligkeit ändern, Beschreibung ändern]
+      en: [set a due date, edit a card, finish a card, mark as done, archive a card, assign a card, add a label, change the due date, update the description]
+      de: [Fälligkeitsdatum setzen, Karte bearbeiten, Karte abschließen, als erledigt markieren, Karte archivieren, Karte zuweisen, Label hinzufügen, Fälligkeit ändern, Beschreibung ändern]
     docs: &put https://developer.atlassian.com/cloud/trello/rest/api-group-cards/#api-cards-id-put
     changes: true
     undo: null

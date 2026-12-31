@@ -85,6 +85,12 @@ On Linux and macOS this checks all of it:
 sha256sum -c SHA256SUMS
 ```
 
+In the PowerShell of Windows this shows the digest of every file, to compare them:
+
+```powershell
+Get-ChildItem -Recurse -File | Get-FileHash -Algorithm SHA256 | Format-List Hash, Path
+```
+
 While the archive is made, every file is read and its digest compared once more. When stored bytes have changed, the archive breaks off in the middle, so that nobody hands on a wrong file: an archive
 that opens as a whole is right.
 

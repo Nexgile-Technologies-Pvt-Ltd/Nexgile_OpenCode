@@ -94,6 +94,54 @@ func TestAccUnknownKind(t *testing.T) {
 	}
 }
 
+// TestAccForeseen: a plan says already what the platform will refuse, or that somebody made one of this name by hand.
+func TestAccForeseen(t *testing.T) {
+	theWorld(t)
+	p := newPlace(t, "foreseen")
+	group := func(name string) string {
+		return needs + "resource \"nexgile_group\" \"x\" {\n  name = \"" + name + "\"\n}\n"
+	}
+	// the tool warns of the provider that is taken from a folder
+	warnings := func(out string) int {
+		return strings.Count(out, "Warning:") - strings.Count(out, "Warning: Provider development overrides")
+	}
+	plan := func(want ...string) {
+		t.Helper()
+		out := strings.Join(strings.Fields(strings.ReplaceAll(p.good(0, "plan", "-no-color"), "│", " ")), " ")
+		if !strings.Contains(out, "Plan: 1 to add") || (warnings(out) > 0) != (len(want) > 0) {
+			t.Errorf("%d warnings:\n%s", warnings(out), out)
+		}
+		for _, words := range want {
+			if !strings.Contains(out, words) {
+				t.Errorf("%q is not said:\n%s", words, out)
+			}
+		}
+	}
+	p.write("main.tf", group("Foreseen"))
+	plan()
+
+	made := fmt.Sprint(byHand(t, "make", map[string]any{"kind": "groups", "value": map[string]any{"name": "FORESEEN"}})["id"])
+	plan("There is one by this name", "somebody made Foreseen by hand", "import nexgile_group.<name> "+made)
+
+	t.Cleanup(func() { byHand(t, "turn", map[string]any{"key": "studio.enabled", "on": true}) })
+	byHand(t, "turn", map[string]any{"key": "studio.enabled", "on": false})
+	plan("This part of the platform is off", "nexgile_group: the organisation has it not switched on")
+	if out := p.good(1, "apply", "-no-color", "-auto-approve"); !strings.Contains(out, "This feature is turned off for now.") {
+		t.Error(out)
+	}
+	byHand(t, "turn", map[string]any{"key": "studio.enabled", "on": true})
+
+	// what the files have already is no second one, also while it is made anew
+	if err := asked(t).Delete(context.Background(), "groups", made); err != nil {
+		t.Fatal(err)
+	}
+	p.good(0, "apply", "-no-color", "-auto-approve")
+	if out := p.good(2, "plan", "-no-color", "-detailed-exitcode", "-replace=nexgile_group.x"); warnings(out) > 0 {
+		t.Errorf("no warning is expected:\n%s", out)
+	}
+	p.good(0, "destroy", "-no-color", "-auto-approve")
+}
+
 // TestAccReading: every data source answers, with what the resources of the same names say.
 func TestAccReading(t *testing.T) {
 	w := theWorld(t)
@@ -127,7 +175,7 @@ func TestAccReading(t *testing.T) {
 		checks = append(checks, resource.TestCheckResourceAttr("data.nexgile_"+k.Name+".one", "id", items[0].ID))
 	}
 	config += fmt.Sprintf("data \"nexgile_member\" \"editor\" {\n  email = %q\n}\n", w.Editor.Email)
-	checks = append(checks, resource.TestCheckResourceAttr("data.nexgile_member.editor", "id", w.Editor.UserID), resource.TestCheckResourceAttr("data.nexgile_organization.one", "slug", w.Slug))
+	checks = append(checks, resource.TestCheckResourceAttr("data.nexgile_member.editor", "id", w.Editor.UserID), resource.TestCheckResourceAttr("data.nexgile_member.editor", "user_id", w.Editor.UserID), resource.TestCheckResourceAttr("data.nexgile_organization.one", "slug", w.Slug))
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: factories,
 		Steps: []resource.TestStep{

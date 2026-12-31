@@ -1250,6 +1250,7 @@ export interface ApiRoutes {
         package: string
         packageTitle: string | null
         connection: string
+        isWaiting: boolean
         setting: {
           name: string
           value: unknown
@@ -1313,6 +1314,7 @@ export interface ApiRoutes {
         package: string
         packageTitle: string
         connection: string
+        isWaiting: boolean
         kind: string
       }>
       connections: Array<{
@@ -7311,6 +7313,7 @@ export interface ApiRoutes {
         caseKey: string
         subject: string | null
       }>
+      more: boolean
     }
   }
   /** Agrees to a lower class, or does not. Nobody decides about what they have asked for themselves, but they can take it back. */
@@ -11884,7 +11887,7 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
-  /** What somebody chooses from when they make a knowledge base or say who may do what with it: the roles of the area, with the number of people who have each, and the packages. For an administrator, a builder, and the owner of a base. */
+  /** What somebody chooses from when they make a knowledge base or say who may do what with it: the roles of the area, with the number of people who have each, and the packages, also those that nobody has activated yet. For an administrator, a builder, and the owner of a base. */
   'knowledge_bases.choices': {
     params: {
       area: string
@@ -22632,6 +22635,48 @@ export interface ApiRoutes {
             error: string | null
             made: number
           } | null
+          series: {
+            id: string
+            plannedAt: string
+            state: "runs" | "waits" | "done" | "over" | "asks" | "stopped"
+            why: "last" | "too_late" | "refused" | "other_failure" | "release_gone" | "starter_gone" | "input_gone" | "budget_over" | "changed" | "unknown" | "canceled" | "by_person" | "by_hand" | null
+            times: number
+            begins: "unchanged" | "from_start" | "from_failed_step"
+            notAfter: string | null
+            tries: Array<{
+              number: number
+              runId: string
+              plannedAt: string
+              startedAt: string | null
+              endedAt: string | null
+              state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+              how: "clock" | "now" | "by_hand"
+              by: {
+                id: string
+                name: string | null
+              } | null
+              failed: {
+                as: "away" | "time_up" | "refused" | "unknown" | "other" | "canceled"
+                code: string | null
+                step: string | null
+                stepTitle: string | null
+                system: string | null
+              } | null
+            }>
+            next: {
+              number: number
+              at: string
+            } | null
+            then: Array<string>
+            outside: {
+              done: number
+              unknown: number
+            } | null
+            by: {
+              id: string
+              name: string | null
+            } | null
+          } | null
         } | null
         lastAt: string | null
       }>
@@ -22684,7 +22729,7 @@ export interface ApiRoutes {
           }>
         }>
         safeAgain: "from_start" | "from_failed_step" | null
-        whyNot: "only_by_events" | "needs_person" | null
+        whyNot: "only_by_events" | "needs_person" | "needs_file" | null
       }>
       calendars: Array<{
         id: string
@@ -22841,6 +22886,48 @@ export interface ApiRoutes {
             endedAt: string | null
             error: string | null
             made: number
+          } | null
+          series: {
+            id: string
+            plannedAt: string
+            state: "runs" | "waits" | "done" | "over" | "asks" | "stopped"
+            why: "last" | "too_late" | "refused" | "other_failure" | "release_gone" | "starter_gone" | "input_gone" | "budget_over" | "changed" | "unknown" | "canceled" | "by_person" | "by_hand" | null
+            times: number
+            begins: "unchanged" | "from_start" | "from_failed_step"
+            notAfter: string | null
+            tries: Array<{
+              number: number
+              runId: string
+              plannedAt: string
+              startedAt: string | null
+              endedAt: string | null
+              state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+              how: "clock" | "now" | "by_hand"
+              by: {
+                id: string
+                name: string | null
+              } | null
+              failed: {
+                as: "away" | "time_up" | "refused" | "unknown" | "other" | "canceled"
+                code: string | null
+                step: string | null
+                stepTitle: string | null
+                system: string | null
+              } | null
+            }>
+            next: {
+              number: number
+              at: string
+            } | null
+            then: Array<string>
+            outside: {
+              done: number
+              unknown: number
+            } | null
+            by: {
+              id: string
+              name: string | null
+            } | null
           } | null
         } | null
         lastAt: string | null
@@ -23141,6 +23228,48 @@ export interface ApiRoutes {
             error: string | null
             made: number
           } | null
+          series: {
+            id: string
+            plannedAt: string
+            state: "runs" | "waits" | "done" | "over" | "asks" | "stopped"
+            why: "last" | "too_late" | "refused" | "other_failure" | "release_gone" | "starter_gone" | "input_gone" | "budget_over" | "changed" | "unknown" | "canceled" | "by_person" | "by_hand" | null
+            times: number
+            begins: "unchanged" | "from_start" | "from_failed_step"
+            notAfter: string | null
+            tries: Array<{
+              number: number
+              runId: string
+              plannedAt: string
+              startedAt: string | null
+              endedAt: string | null
+              state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+              how: "clock" | "now" | "by_hand"
+              by: {
+                id: string
+                name: string | null
+              } | null
+              failed: {
+                as: "away" | "time_up" | "refused" | "unknown" | "other" | "canceled"
+                code: string | null
+                step: string | null
+                stepTitle: string | null
+                system: string | null
+              } | null
+            }>
+            next: {
+              number: number
+              at: string
+            } | null
+            then: Array<string>
+            outside: {
+              done: number
+              unknown: number
+            } | null
+            by: {
+              id: string
+              name: string | null
+            } | null
+          } | null
         } | null
         lastAt: string | null
       }
@@ -23246,6 +23375,48 @@ export interface ApiRoutes {
             endedAt: string | null
             error: string | null
             made: number
+          } | null
+          series: {
+            id: string
+            plannedAt: string
+            state: "runs" | "waits" | "done" | "over" | "asks" | "stopped"
+            why: "last" | "too_late" | "refused" | "other_failure" | "release_gone" | "starter_gone" | "input_gone" | "budget_over" | "changed" | "unknown" | "canceled" | "by_person" | "by_hand" | null
+            times: number
+            begins: "unchanged" | "from_start" | "from_failed_step"
+            notAfter: string | null
+            tries: Array<{
+              number: number
+              runId: string
+              plannedAt: string
+              startedAt: string | null
+              endedAt: string | null
+              state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+              how: "clock" | "now" | "by_hand"
+              by: {
+                id: string
+                name: string | null
+              } | null
+              failed: {
+                as: "away" | "time_up" | "refused" | "unknown" | "other" | "canceled"
+                code: string | null
+                step: string | null
+                stepTitle: string | null
+                system: string | null
+              } | null
+            }>
+            next: {
+              number: number
+              at: string
+            } | null
+            then: Array<string>
+            outside: {
+              done: number
+              unknown: number
+            } | null
+            by: {
+              id: string
+              name: string | null
+            } | null
           } | null
         } | null
         lastAt: string | null
@@ -27652,6 +27823,7 @@ export interface ApiRoutes {
       rule?: string
       not?: string
       own?: "cases"
+      without?: "tried_again"
       before?: string
       limit?: number
       with?: "facts"
@@ -34919,6 +35091,7 @@ export interface OtherRoutes {
         mostLetters: number
       }
       talk: string | null
+      handedOver: boolean
     }
   }
   /** Sends a message. Without "talk" a new one begins. The same "key" once more is the same message, so nothing is said twice. */
@@ -35124,6 +35297,7 @@ export interface OtherRoutes {
     }
     answer: {
       kind: "handed_over"
+      say?: string
     } | {
       kind: "riddle"
       riddle: {

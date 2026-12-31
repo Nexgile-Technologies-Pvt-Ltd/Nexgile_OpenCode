@@ -164,6 +164,10 @@ export const NOT_READ_WHY: Record<RepositoryNotRead['reason'], string> = {
   no_access: 'GitHub says your account cannot open it',
   not_github: 'only GitHub repositories are read for a person',
   github_unavailable: 'GitHub did not answer; try again later',
+  account_needed: 'link your account at its Git host under Account, Git accounts',
+  account_no_access: 'its Git host says your account cannot open it',
+  host_unavailable: 'its Git host did not answer; try again later',
+  no_sign_in: 'nobody can sign in at its Git host from here, so nobody can say whether you may open it',
 }
 
 /** What the repository's `.nexgileignore` keeps from the agent; throws what the agent is told when nobody can say. */

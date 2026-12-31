@@ -8,6 +8,7 @@
  * - `/mcp` and everything under it: HND-01's MCP endpoint;
  * - `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`, with
  *   any suffix (`/.well-known/oauth-protected-resource/mcp`): HND-06's metadata documents.
+ * - `/.well-known/openid-configuration` and `/.well-known/jwks.json`: what a customer's cloud reads to check our tokens (MCH-13).
  *
  * Until HND-01 lands, platform-api answers `/mcp` with its 404; the shell router never sees it.
  */
@@ -71,6 +72,8 @@ const PLATFORM_WORD_PATHS = /^\/(?:api|mcp)(?:[/?#]|$)/
 export const PLATFORM_PATH_PREFIXES = [
   '/.well-known/oauth-protected-resource',
   '/.well-known/oauth-authorization-server',
+  '/.well-known/openid-configuration',
+  '/.well-known/jwks.json',
 ] as const
 
 /** True for a path the platform answers, false for one the web app's shell owns. */

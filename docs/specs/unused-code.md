@@ -43,7 +43,11 @@ it declares counts as well, and so does a value of an enum in C; the place then 
 in it, stands in …"), since it is not the file's own. Comments and texts for people do not count. A name that is put
 together while the code runs, or that is only in the data of the real database, cannot be found: import a list from production.
 In C and C++ the code itself counts as well, because a macro or a table of functions can use a name (`ON_MESSAGE(paging, answer_paging)`)
-and the file that does need not include the one that declares it. A line that only declares the name does not count.
+and the file that does need not include the one that declares it. A line that only declares the name does not count. In a Blade template of
+PHP the code counts as well (`{{ short_day($at) }}`), since the graph reads a template as text.
+
+The search for unused code in the list of findings ([quality-searches.md](../cloud/quality-searches.md)) begins with the same list. It also
+asks about what is less sure, because an agent looks at each piece there; what it asks about does not appear here.
 
 A method of a Go type that begins with a capital is listed with **Other code may use it, but nothing here does**: a library can call
 it through an interface of its own.

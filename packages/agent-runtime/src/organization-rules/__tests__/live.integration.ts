@@ -72,6 +72,31 @@ describe('a version', () => {
     expect((await events('sales')).map(([type, details, actor]) => [type, (details as { number: number }).number, actor])).toEqual([['organization_rules.taken', 3, { kind: 'person', id: 'ada' }], ['organization_rules.taken', 4, { kind: 'system' }]])
   })
 
+  test('with hundreds of areas, whoever brings it does not wait for one area after the other, and it stands once in each record', async () => {
+    await sql`insert into areas (id, name, time_zone, created_at) select 'many-' || n, 'Many ' || n, 'Europe/Berlin', now() from generate_series(1, 300) n`
+    try {
+      const copies = await Promise.all([copy(), copy()])
+      let [open, most] = [0, 0]
+      const inArea = t.store.inArea.bind(t.store)
+      const counted = Object.assign(Object.create(t.store) as typeof t.store, {
+        inArea: async (...given: Parameters<typeof inArea>) => {
+          most = Math.max(most, ++open)
+          return inArea(...given).finally(() => open--)
+        },
+      })
+      const { rules } = await copy({ store: counted })
+      await Promise.all([rules.take(await fileOf(5), ADA), ...copies.map(({ rules: other }) => other.look())])
+      await Promise.all(copies.map(({ rules: other }) => other.look()))
+      // the others who ask the database meanwhile have connections left
+      expect(most).toBe(4)
+      const written = await sql`select area_id as area, count(*)::int as lines from area_events where type = 'organization_rules.taken' group by area_id`
+      expect([written.length, written.every(({ lines }: { lines: number }) => lines === 1)]).toEqual([302, true])
+    } finally {
+      await sql`delete from area_events where area_id like 'many-%'`
+      await sql`delete from areas where id like 'many-%'`
+    }
+  })
+
   test('a copy that was killed before it wrote the record: the next one writes it', async () => {
     const { rules } = await copy()
     await rules.take(await fileOf(3), STUDIO)

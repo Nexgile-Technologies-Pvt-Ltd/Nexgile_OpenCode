@@ -10,12 +10,36 @@ export interface Entry {
   note?: string
 }
 
-/** `chosen`: null means all of them. */
-export function TickList({ label, hint, all, chosen, set }: { label: string; hint?: string; all: readonly Entry[]; chosen: ReadonlySet<string> | null; set(chosen: ReadonlySet<string>): void }) {
+/**
+ * `chosen`: null means all of them. `needed`: these stand there at once, and the rest is folded away: a system has up to two hundred actions, and whoever comes with a release that
+ * needs three of them neither reads the others nor walks over each one with the keyboard.
+ */
+export function TickList({ label, hint, all, chosen, needed = null, set }: { label: string; hint?: string; all: readonly Entry[]; chosen: ReadonlySet<string> | null; needed?: ReadonlySet<string> | null; set(chosen: ReadonlySet<string>): void }) {
   const { t } = useTexts()
   const id = useId()
   const on = chosen ?? new Set(all.map((one) => one.id))
   const isEach = all.every((one) => on.has(one.id))
+  const [atOnce, rest] = needed ? [all.filter((one) => needed.has(one.id)), all.filter((one) => !needed.has(one.id))] : [all, []]
+  const list = (entries: readonly Entry[]) => (
+    <ul className="grid gap-x-4 @md:grid-cols-[repeat(2,minmax(0,1fr))]">
+      {entries.map((one) => (
+        <li key={one.id}>
+          <label className="flex min-h-8 items-start gap-2 py-1 text-label pointer-coarse:min-h-11">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 shrink-0"
+              checked={on.has(one.id)}
+              onChange={({ target: { checked } }) => set(new Set(checked ? [...on, one.id] : [...on].filter((other) => other !== one.id)))}
+            />
+            <span className="min-w-0 break-words">
+              {one.title}
+              {one.note && <span className="block text-secondary">{one.note}</span>}
+            </span>
+          </label>
+        </li>
+      ))}
+    </ul>
+  )
   return (
     <div role="group" aria-labelledby={id} aria-describedby={hint ? `${id}-hint` : undefined} className="@container">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
@@ -31,24 +55,13 @@ export function TickList({ label, hint, all, chosen, set }: { label: string; hin
           {hint}
         </p>
       )}
-      <ul className="grid gap-x-4 @md:grid-cols-[repeat(2,minmax(0,1fr))]">
-        {all.map((one) => (
-          <li key={one.id}>
-            <label className="flex min-h-8 items-start gap-2 py-1 text-label pointer-coarse:min-h-11">
-              <input
-                type="checkbox"
-                className="mt-0.5 size-4 shrink-0"
-                checked={on.has(one.id)}
-                onChange={({ target: { checked } }) => set(new Set(checked ? [...on, one.id] : [...on].filter((other) => other !== one.id)))}
-              />
-              <span className="min-w-0 break-words">
-                {one.title}
-                {one.note && <span className="block text-secondary">{one.note}</span>}
-              </span>
-            </label>
-          </li>
-        ))}
-      </ul>
+      {atOnce.length > 0 && list(atOnce)}
+      {rest.length > 0 && (
+        <details>
+          <summary className="flex min-h-9 items-center text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11">{t('connect.app.others', { count: rest.length })}</summary>
+          {list(rest)}
+        </details>
+      )}
     </div>
   )
 }

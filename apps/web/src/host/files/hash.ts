@@ -78,7 +78,9 @@ export function browserHashWorker(): HashWorker | null {
 
 /**
  * The file's SHA-256, worked out in a worker (one per file, ended when done or aborted). Without a
- * worker (or when it cannot start) the page hashes the file itself, slice by slice.
+ * worker (or when it cannot start) the page hashes the file itself, slice by slice. A worker also
+ * cannot start when the network goes for the moment in which its script is loaded: nothing is wrong
+ * with the file then, and nobody is told that it cannot be read.
  */
 export function hashInWorker(file: HashSource, options: HashOptions & { worker?: () => HashWorker | null } = {}): Promise<string> {
   const { signal, onProgress } = options
@@ -114,7 +116,8 @@ export function hashInWorker(file: HashSource, options: HashOptions & { worker?:
       if (reply.type === 'done') finish(() => resolve(reply.sha256))
       else finish(() => reject(reply.gone ? new FileGone() : new Error(reply.message || 'The file could not be read')))
     }
-    running.onerror = () => finish(() => reject(new Error('The file could not be read')))
+    // What is wrong with the file comes as a message (above); this is the worker itself
+    running.onerror = () => finish(() => void hashBlob(file, options).then(resolve, reject))
     // A `File` is sent as a handle; the worker reads it
     running.postMessage({ file: file as Blob })
   })

@@ -23,6 +23,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { ALLOWED_REPOSITORIES_MAX, ClosedPlace, RepositoryInTheWay } from './repository-rights.ts'
 import { COWORK_RIGHTS } from './rights.ts'
 
 export const WORKSPACE_STATES = ['pending', 'provisioning', 'starting', 'running', 'stopping', 'stopped', 'failed', 'deleting', 'deleted'] as const
@@ -295,6 +296,11 @@ export const WorkspaceAccessEntry = z.strictObject({
   /** Who added them (the owner, or the creator for the owner's own row); null when unknown. */
   addedBy: Id.nullable(),
   createdAt: Timestamp,
+  /** CTL-5: the workspace is closed for this person, because of repositories that they may not read at the Git host. */
+  closed: ClosedPlace.optional(),
+  repositories: z.array(RepositoryInTheWay).max(ALLOWED_REPOSITORIES_MAX).optional(),
+  /** The repositories that an owner of the organisation allowed them here by name. */
+  allowed: z.array(RepositoryInTheWay).max(ALLOWED_REPOSITORIES_MAX).optional(),
 })
 
 export const WorkspaceAccessList = z.strictObject({ items: z.array(WorkspaceAccessEntry).max(WORKSPACE_ACCESS_MAX) })

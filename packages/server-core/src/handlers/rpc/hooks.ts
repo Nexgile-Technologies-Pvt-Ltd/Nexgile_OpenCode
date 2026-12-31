@@ -125,7 +125,7 @@ function starterHooksJsonEntries(): Record<string, Record<string, unknown>> {
 }
 
 /** The folder's project hooks and their approval, for "Review hooks" (MSH-15). */
-function buildHookTrust(projectRoot: string): HookTrustResult {
+export function buildHookTrust(projectRoot: string): HookTrustResult {
   const folderTrusted = isFolderTrusted(projectRoot)
   return {
     projectRoot,
@@ -146,7 +146,7 @@ function buildHookTrust(projectRoot: string): HookTrustResult {
 /** How long hooks:run waits for the run before answering `pending` (the RPC times out at 30s). */
 const RUN_RPC_WAIT_MS = 20_000
 
-function resolveHooksContext(workspaceId: string, workingDirectory?: string) {
+export function resolveHooksContext(workspaceId: string, workingDirectory?: string) {
   const workspace = getWorkspaceByNameOrId(workspaceId)
   if (!workspace) throw new Error('Workspace not found')
   // A thin client may pass a local path that does not exist on this server.

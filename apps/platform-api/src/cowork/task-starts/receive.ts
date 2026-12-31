@@ -35,7 +35,7 @@ import { REFUSED_NOTED, START_FLOOD, START_MESSAGES, WRONG_ADDRESSES } from './l
 import { hidden, idOf, readContent, readForm, titleOf } from './message.ts'
 import { signatureProblem, type SignatureProblem } from './signature.ts'
 import { planLimitNotice } from './limit-notices.ts'
-import { planStart } from './start.ts'
+import { planAfter } from './start.ts'
 import { addMessages, addRefused, dropOldContents, fullNow, openAddress, readTask, type AddressRow, type NewMessage, type Taken } from './store.ts'
 
 /** Messages that one transaction takes at most. */
@@ -87,11 +87,11 @@ export function receiveHandler(deps: AppDeps, env: TaskStartsEnv): Pick<Handlers
         if (!address) return messages.map(() => ({ result: 'gone' as const }))
         if (!task.enabled) return messages.map(() => ({ result: 'off' as const }))
         const now = new Date(env.now())
-        const { taken, isNew, skipped } = await addMessages(tx, address, messages.map((m) => ({ ...m, inNameOf: address.madeBy })), now, fullNow(task.full, now.getTime()))
+        const { taken, skipped, ...next } = await addMessages(tx, address, messages.map((m) => ({ ...m, inNameOf: address.madeBy })), now, fullNow(task.full, now.getTime()))
         await planLimitNotice(tx, env, address, task.toldAt, skipped, now)
         await tx.named('cowork.task_address_used')`update cowork_task_starts set last_used_at = ${now} where org_id = ${tx.orgId} and id = ${address.id}`
         await dropOldContents(tx, address.workspaceId, [address.taskId])
-        if (isNew) await planStart(tx, env, address.workspaceId, now)
+        await planAfter(tx, env, address, next, now)
         return taken
       },
       { name: 'cowork.task_messages' },

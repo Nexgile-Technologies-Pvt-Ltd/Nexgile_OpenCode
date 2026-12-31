@@ -1,5 +1,5 @@
 /** What lies beside the program in its package: that the agent and the engine find it, on a computer that has none of it. */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -13,12 +13,14 @@ const HEIC = /HEIC_FIXTURE_BASE64 =\s*'([^']+)'/.exec(readFileSync(resolve(impor
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
 describe.skipIf(!process.env.NEXGILE_TERMINAL)('the installed program', () => {
-  it('gives the agent the commands for documents, uv and a runtime, before those of the computer', async () => {
+  // On Windows a shell writes these paths in ways of its own
+  it.skipIf(process.platform === 'win32')('gives the agent the commands for documents, uv and a runtime, before those of the computer', async () => {
     const world = await World.make({ script: [bash('command -v docx-tool; command -v uv; uv --version; "$NEXGILE_BUN" --version; ls "$NEXGILE_SCRIPTS/docx_tool.py"'), reply('There.')] })
     const done = await world.run(['-p', 'What is there?', '--mode', 'bypass'])
     expect(done.code).toBe(0)
     const seen = world.asked.at(-1)!
-    const lib = resolve(process.env.NEXGILE_TERMINAL!, '..', '..', 'lib')
+    // What is typed is a link to the version that is used
+    const lib = resolve(realpathSync.native(process.env.NEXGILE_TERMINAL!), '..', '..', 'lib')
     expect(seen).toContain(join(lib, 'resources', 'bin', 'docx-tool'))
     expect(seen).toContain(join(lib, 'resources', 'bin', `${process.platform}-${process.arch}`, 'uv'))
     expect(seen).toMatch(/uv \d+\.\d+\.\d+/)

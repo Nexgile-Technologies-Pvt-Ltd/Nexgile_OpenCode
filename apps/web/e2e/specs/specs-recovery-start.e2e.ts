@@ -13,6 +13,7 @@ import type { Browser, Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
+import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { signInPath } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { shareConnection } from './support/chat-turns.ts'
@@ -85,9 +86,9 @@ test('WHL-6: every place that speaks of the whole product leads to one page, in 
       await route.continue().catch(() => undefined)
     })
     const steps = page.waitForResponse((r) => /\/workflows\/get_started$/.test(new URL(r.url()).pathname))
-    await page.goto(home)
+    // (loaded again when the network of the machine changed meanwhile: a container of the test beside this one had just started)
+    await openShown(page, team, home, page.locator('main h1').first())
     await steps
-    await expect(page.locator('main h1').first()).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('[data-get-started-block], [data-whole-product-block]')).toHaveCount(0)
     answer()
     await expect(page.locator('[data-whole-product-block]')).toBeVisible({ timeout: 30_000 })
@@ -157,7 +158,8 @@ test('WHL-6: the form says what is there, leaves out what somebody unticks, and 
     await owner.getByRole('checkbox', { name: /Old plan\.md/ }).click()
     // the page of the editor does not hear of it before they press
     // what their page was still loading is cut, and whoever presses before it has heard of the run gets the answer that there is one
-    team.people[EDDIE]!.consoleGuard.allow(/ERR_INTERNET_DISCONNECTED|Failed to fetch dynamically imported module|status of 409 \(Conflict\)/)
+    team.people[EDDIE]!.consoleGuard.allow(/Failed to fetch dynamically imported module|status of 409 \(Conflict\)/)
+    team.people[EDDIE]!.consoleGuard.allow(OFFLINE_ERRORS)
     await eddie.context().setOffline(true)
     await owner.locator('[data-start-go]').click()
     await expect(form(owner)).toHaveCount(0, { timeout: 30_000 })

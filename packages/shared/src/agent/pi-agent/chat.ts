@@ -16,6 +16,7 @@ import type { ThinkingLevel } from '../thinking-levels.ts'
 import { getSystemPrompt, PI_PROMPT_BACKEND_NAME } from '../../prompts/system.ts'
 import { formatPreferencesForPrompt, getCoAuthorPreference } from '../../config/preferences.ts'
 import { mergeSessionScopedToolCallbacks } from '../session-scoped-tools.ts'
+import { delegatedTurnsLeft } from '../session-scoped-tool-callback-registry.ts'
 import { getPermissionModeDiagnostics } from '../mode-manager.ts'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { messageRulesOf } from '../../message-rules/index.ts'
@@ -275,6 +276,7 @@ export async function* chatImpl(
       message: userMessage,
       systemPrompt: fullSystemPrompt,
       images: images.length > 0 ? images : undefined,
+      steps: delegatedTurnsLeft(this.config.session?.id),
     });
 
     // Yield events as they arrive. The source-activation drain controller

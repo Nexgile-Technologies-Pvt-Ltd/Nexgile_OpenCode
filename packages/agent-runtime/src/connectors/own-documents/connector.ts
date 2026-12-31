@@ -4,7 +4,7 @@
  * it passes the checks of the content like every other answer, and gives no right. (docs/agents/knowledge.md)
  */
 import { createHash } from 'node:crypto'
-import { classInDocument, highestClass, type InformationClass } from '@nexgile/agent-spec/classes'
+import { classOfDocument, highestClass, type InformationClass } from '@nexgile/agent-spec/classes'
 import { fitting, partsOfDocument, searchWords, tellingWords } from '@nexgile/agent-spec/documents'
 import type { PackageDocument } from '@nexgile/agent-spec/schema'
 import type { ClassDesk } from '../../classes/index.ts'
@@ -98,15 +98,12 @@ export function createOwnDocuments(source: FactSource, { now = () => new Date(),
   }
 }
 
-/** What its head says, or a marking in it, whichever is higher. */
-const classOf = ({ class: said, title, source, body }: PackageDocument): InformationClass | null => highestClass([said, classInDocument([title, source ?? null], [body])])
-
 /**
  * The same for work that may not have every document because of its class (GRD-3): what is not for it is not there, neither its text nor a fact out of it. The case gets the class of
  * what was found before anybody hands it on.
  */
 export function ownDocumentsFor(source: FactSource, classes: Pick<ClassDesk, 'forWork' | 'tookClasses'>, options: Parameters<typeof createOwnDocuments>[1] = {}): ToolConnector {
-  const classesOf = new Map(Object.values(source.documents).map((one) => [one.id, classOf(one)] as const))
+  const classesOf = new Map(Object.values(source.documents).map((one) => [one.id, classOfDocument(one)] as const))
   const whole = createOwnDocuments(source, options)
   if (![...classesOf.values()].some((one) => one !== null)) return whole
   const seen = new Map<string, ToolConnector>()

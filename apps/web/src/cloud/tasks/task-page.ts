@@ -4,7 +4,7 @@
  * change made here.
  */
 import { useEffect, useSyncExternalStore } from 'react'
-import type { PlatformClient, TaskAddress, TaskOverview } from '@nexgile/platform-client'
+import type { PlatformClient, TaskAddress, TaskCheck, TaskOverview } from '@nexgile/platform-client'
 import { statusOf } from '../../shell/errors'
 
 /** While something waits or runs, its state changes from one moment to the next. */
@@ -31,7 +31,7 @@ export interface TaskPlace {
 
 export type TasksClient = Pick<PlatformClient, 'call'>
 
-const OPEN = new Set(['waiting', 'queued', 'working'])
+const OPEN = new Set(['checking', 'waiting', 'queued', 'working'])
 const isBusy = ({ address, triggers, waiting, messages }: TaskOverview): boolean =>
   waiting !== null || messages.some((m) => OPEN.has(m.state)) || Math.max(...[address?.madeAt, ...triggers.map((one) => one.madeAt), messages[0]?.receivedAt].map((at) => (at ? Date.parse(at) : 0))) > Date.now() - TRIED_MS
 
@@ -94,6 +94,12 @@ export class TaskPageStore {
   /** What a change of the address was answered with, shown at once; the next answer brings the rest. */
   setAddress(address: TaskAddress | null): void {
     if (this.now.overview) this.set({ ...this.now, overview: { ...this.now.overview, address, task: { ...this.now.overview.task, hasAddress: address !== null } } })
+    void this.refresh()
+  }
+
+  /** The same for its check (AUT-4). */
+  setCheck(check: TaskCheck | null): void {
+    if (this.now.overview) this.set({ ...this.now, overview: { ...this.now.overview, check } })
     void this.refresh()
   }
 }

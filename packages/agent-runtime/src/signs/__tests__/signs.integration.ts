@@ -90,7 +90,7 @@ describe('what is asked', () => {
   test('the question goes to the model of the agent with its title and description, without a tool, without thinking, and with few words to say', async () => {
     expect(await signs.round('finance')).toEqual({ asked: 1 })
     expect(model.requests).toEqual([{
-      areaId: 'finance', releaseDigest: digest, role: 'main', thinks: false, maxOutputTokens: 32, tools: [], messages: [{ role: 'user', text: 'What does a reader do?' }],
+      areaId: 'finance', releaseDigest: digest, role: 'main', thinks: false, maxOutputTokens: 32, tools: [], messages: [{ role: 'user', text: 'What does a reader do?' }], textsOf: [],
       instructions: 'You are "The reader".\nDoes what a reader does.\nThis is a check whether you can answer. Nobody waits for it and nothing comes of it. Answer the question in one short sentence.',
     }])
     expect(await row()).toEqual({ package: 'refunds', agent: 'reader', lastUsedAt: null, askedAt: clock.now(), answers: true, since: clock.now(), tookMs: expect.any(Number), problem: null, nextAt: new Date(clock.now().getTime() + HOUR) })

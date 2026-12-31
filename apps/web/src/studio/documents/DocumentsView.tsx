@@ -5,6 +5,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookOpen } from 'lucide-react'
+import { classOfDocument } from '@nexgile/agent-spec/classes'
 import { PACKAGE_LIMITS, type PackageDocument } from '@nexgile/agent-spec/schema'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { formatNumber } from '../../format'
@@ -14,6 +15,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, SCROLLS } from '../changes/parts'
 import type { DraftKeeper } from '../code/kept-drafts'
+import { ClassMark } from '../content-rules/ClassMark'
 import { EditNotes, EditTools } from '../edit/EditNotes'
 import { useEditing, type Editing } from '../edit/use-editing'
 import { EmptyState } from '../EmptyState'
@@ -48,6 +50,7 @@ function Shown({ projectId, files, model, editing, client }: { projectId: string
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const hasMeaning = useGap('kbs', org.orgId)
+  const hasClasses = useGap('saf', org.orgId)
   const query = new URLSearchParams(useShellSearch())
   const open = query.get('document')
   const facts = query.get('facts')
@@ -66,7 +69,7 @@ function Shown({ projectId, files, model, editing, client }: { projectId: string
       />
     )
   }
-  if (shown) return <DocumentPage key={shown.id} document={shown} editing={editing} notes={notes} factsHref={factsHref({}, shown.id)} factsCount={model.facts[shown.id]?.facts.length ?? 0} listHref={hrefOf(null)} codeHref={(file) => studioProjectPath(org.slug, projectId, 'code', { file })} onGone={() => navigateShell(hrefOf(null))} />
+  if (shown) return <DocumentPage key={shown.id} document={shown} hasClasses={hasClasses} editing={editing} notes={notes} factsHref={factsHref({}, shown.id)} factsCount={model.facts[shown.id]?.facts.length ?? 0} listHref={hrefOf(null)} codeHref={(file) => studioProjectPath(org.slug, projectId, 'code', { file })} onGone={() => navigateShell(hrefOf(null))} />
   return (
     <div className={SCROLLS} data-keeps-place="page" data-documents={documents.length} data-ready="">
       <div className={PAGE_STACK}>
@@ -87,7 +90,7 @@ function Shown({ projectId, files, model, editing, client }: { projectId: string
             <FactsCard model={model} href={factsHref({})} mayEdit={editing !== null} />
             <WhoAsks asking="search" projectId={projectId} files={files} model={model} editing={editing} />
             {hasMeaning && <HowCompared model={model} editing={editing} />}
-            <DocumentList documents={documents} hrefOf={hrefOf} />
+            <DocumentList documents={documents} hasClasses={hasClasses} hrefOf={hrefOf} />
           </>
         )}
       </div>
@@ -95,8 +98,9 @@ function Shown({ projectId, files, model, editing, client }: { projectId: string
   )
 }
 
-function DocumentList({ documents, hrefOf }: { documents: readonly PackageDocument[]; hrefOf(id: string): string }) {
+function DocumentList({ documents, hasClasses, hrefOf }: { documents: readonly PackageDocument[]; hasClasses: boolean; hrefOf(id: string): string }) {
   const { t } = useTranslation()
+  const classes = useMemo(() => new Map(documents.map((one) => [one.id, hasClasses || one.class !== undefined ? classOfDocument(one) : null])), [documents, hasClasses])
   return (
     <section aria-labelledby="studio-documents-list" className="flex min-w-0 flex-col gap-2">
       <h3 id="studio-documents-list" className={SECTION_TITLE}>{t('studio.documents.list', { count: documents.length, number: formatNumber(documents.length) })}</h3>
@@ -104,6 +108,7 @@ function DocumentList({ documents, hrefOf }: { documents: readonly PackageDocume
         {documents.map((document) => (
           <li key={document.id} className="relative flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-raised p-4 shadow-lift-1 hover:border-accent focus-within:border-accent" data-document={document.id}>
             <h4 className="font-semibold"><ShellLink href={hrefOf(document.id)} className="text-label text-accent after:absolute after:inset-0 after:rounded-xl"><span dir="auto" className="wrap-anywhere">{document.title}</span></ShellLink></h4>
+            {classes.get(document.id) && <p><ClassMark of={classes.get(document.id)!} /></p>}
             <p className="text-label-sm text-secondary wrap-anywhere"><Facts document={document} /></p>
           </li>
         ))}

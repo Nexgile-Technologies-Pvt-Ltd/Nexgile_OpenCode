@@ -10,6 +10,7 @@ import { openFindings, SOURCE, stepText } from './known.ts'
 import { titleOf } from './plan.ts'
 import { profileOf, readsParts, type SearchProfile } from './profiles.ts'
 import { enqueueRun, partsOfStep, type PartRow, type SearchRow } from './store.ts'
+import { pieceClaim } from './unused.ts'
 
 export const SEARCH_ACTOR = { type: 'system' as const, id: 'code-search' }
 
@@ -99,7 +100,7 @@ export interface Outcome {
   unchecked: number
 }
 
-/** What the second look left over: what nobody checked is counted, and shown nowhere. */
+/** What the second look left over: what nobody checked is counted, and shown nowhere. A file of which only pieces are unused is one claim that holds, with a finding for each piece. */
 export function outcome(searchId: string, parts: ReadonlyArray<Pick<PartRow, 'claims' | 'answer' | 'status'>>, profile: SearchProfile): Outcome {
   const out: Outcome = { findings: [], known: [], lookedFor: [], holds: 0, disproved: 0, unchecked: 0 }
   for (const { claims, answer, status } of parts) {
@@ -108,7 +109,19 @@ export function outcome(searchId: string, parts: ReadonlyArray<Pick<PartRow, 'cl
     for (const claim of claims.claims) {
       const about = said.claims.find((one) => one.id === claim.id)
       if (!about) out.unchecked++
-      else if (!about.holds) out.disproved++
+      else if (about.pieces?.length) {
+        out.holds++
+        for (const { name, code } of about.pieces) {
+          const piece = claim.pieces?.find((one) => one.name === name)
+          if (!piece) continue
+          const one = pieceClaim(claim.steps.at(-1)!.file, piece)
+          const kind = profile.kindOf(one.kind)
+          out.findings.push({
+            area: profile.area, ...(kind ? { kind } : {}), cwe: [], key: `${searchId}:${claim.id}:${piece.line}`, severity: one.severity, confidence: about.certainty ?? one.certainty, title: one.title, amount: one.amount ?? null,
+            description: about.why ? `${one.why}\n\n${about.why}` : one.why, steps: [], proposal: null, path: one.steps[0]!.file, startLine: piece.line, code,
+          })
+        }
+      } else if (!about.holds) out.disproved++
       else {
         out.holds++
         const steps = about.steps.length > 0 ? about.steps : claim.steps

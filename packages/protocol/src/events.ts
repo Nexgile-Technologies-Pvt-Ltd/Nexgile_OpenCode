@@ -108,6 +108,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.browserSettings.CHANGED]: [state: BrowserSettingsState]
   [RPC_CHANNELS.claudeCodeSync.CHANGED]: [workspaceId: string, status: ClaudeCodeSyncStatus]
   [RPC_CHANNELS.projects.CHANGED]: [workspaceId: string, projects: LoadedProject[]]
+  /** WIS-7: `memory`: the id of the project, or `account`. */
+  [RPC_CHANNELS.memory.TIDY_CHANGED]: [workspaceId: string, memory: string]
   // Threads in projects (THR-01)
   [RPC_CHANNELS.threads.SETTINGS_CHANGED]: [settings: ThreadsSettings]
   [RPC_CHANNELS.threads.CHANGED]: [event: ProjectThreadsChangedEvent]

@@ -195,7 +195,7 @@ export const visitorRoutes = [
     summary: 'What an opened agent says before the first word, and with which talk the visitor goes on. "used_up": nobody begins a talk before tomorrow.',
     params: z.object(Place),
     query: FromHere,
-    answer: z.object({ face: Face, talk: Id.nullable() }),
+    answer: z.object({ face: Face, talk: Id.nullable(), /** This visitor gave a message to a person of the company today. */ handedOver: z.boolean() }),
     errors: [...ERRORS],
     async handle(ctx) {
       const { visits } = ctx.runtime.publicAgents
@@ -205,7 +205,8 @@ export const visitorRoutes = [
         if (visit.door === 'window' && visit.site !== null) await visits.noteSite(visit.areaId, visit.name, visit.site)
         throw nothingOpen()
       }
-      return { face: found.face, talk: visit.secret === null ? null : ((await visits.last(visit))?.conversation ?? null) }
+      const last = visit.secret === null ? null : await visits.last(visit)
+      return { face: found.face, talk: last?.conversation ?? null, handedOver: last?.handedOver ?? false }
     },
   }),
   route({
@@ -354,7 +355,7 @@ export const visitorRoutes = [
     query: FromHere,
     body: z.strictObject({ contact: z.string().max(MOST_CONTACT * 4), message: Letters, key: Key, talk: Id.nullable().default(null), riddle: Solved.optional() }),
     maxBody: 65_536,
-    answer: z.discriminatedUnion('kind', [z.object({ kind: z.literal('handed_over') }), z.object({ kind: z.literal('riddle'), riddle: Riddle })]),
+    answer: z.discriminatedUnion('kind', [z.object({ kind: z.literal('handed_over'), /** For whoever may hurt themselves: where help is, also before a person answers. */ say: z.string().optional() }), z.object({ kind: z.literal('riddle'), riddle: Riddle })]),
     errors: [...ERRORS, 'conflict', 'unavailable'],
     async handle(ctx) {
       assertHere(ctx)

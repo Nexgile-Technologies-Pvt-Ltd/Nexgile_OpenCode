@@ -18,6 +18,7 @@ import type { GitHubAppConfig, GitHubConfig, PlatformConfig } from '../../config
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
+import type { RepositoryRights } from '../repository-rights/service.ts'
 import { gitEventBus, type GitEventBus } from './event-bus.ts'
 import { AppJwtSigner } from './github/app-jwt.ts'
 import { createBotIdentity, type BotIdentity } from './github/bot.ts'
@@ -69,6 +70,8 @@ export interface GitServices {
   now(): number
   /** The App, its JWT signer and the token service, or 503 `github_app_not_configured`. */
   requireApp(): ConfiguredGitHub
+  /** CTL-5: what each person may read at the Git hosts; set once the services around it are there (http/deps.ts). */
+  rights?: RepositoryRights
   /** Branch lists read from GitHub, by repository id, kept 60 s. */
   branchCache: Map<string, { at: number; branches: Array<{ name: string; sha: string; protected: boolean }> }>
 }

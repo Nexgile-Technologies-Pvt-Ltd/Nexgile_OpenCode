@@ -75,12 +75,15 @@ export function importKeybindings(
   actions: Array<{ command: string; key: string }>,
   editorEntries: KeybindingEntry[],
   path: string = getKeybindingsPath(),
+  /** Actions that lose their key, because one of `actions` gets it */
+  freed: Array<{ command: string; key: string }> = [],
 ): KeybindingsState {
   const { raw } = readKeybindingsText(readText(path))
   if (raw === null) {
     throw new Error('keybindings.json has errors. Fix or delete the file, then try again.')
   }
   let next = raw
+  for (const { command, key } of freed) next = applyKeybindingChange(next, command, { kind: 'unbind', defaultKey: key })
   for (const { command, key } of actions) next = applyKeybindingChange(next, command, { kind: 'set', key })
   next = mergeKeybindingEntries(next, editorEntries)
   writeRaw(path, next)

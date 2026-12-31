@@ -41,7 +41,7 @@ import { MODEL_AWAY, MODEL_GONE, modelSaid, modelsOfRun, withEnded, withStarted,
 import { readRepositories, readRun, writeRun, type RunRow } from './store.ts'
 import { placedLeftOut, storedTree } from './stored-tree.ts'
 import { readBeside, writeTree } from './tree-store.ts'
-import { comparedWithBefore, droppedBefore, knownDifferences, toldFindings, toldProduct, treeAfterBefore, writtenBefore } from './written-before.ts'
+import { comparedWithBefore, droppedBefore, knownDifferences, toldFindings, toldPages, toldProduct, treeAfterBefore, writtenBefore } from './written-before.ts'
 import { enqueueWork, lockOrgRecovery } from './work-store.ts'
 
 export type ReadingEnv = Pick<RuleVerdictsEnv, 'db' | 'logger' | 'now' | 'jobs' | 'evidence' | 'hidden' | 'personScope' | 'hostedModel' | 'switchOn'> & Pick<AppDeps, 'auditSink'>
@@ -242,7 +242,7 @@ async function finish(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonl
   const beside = await readBeside(tx, run.id)
   const compared = await comparedWithBefore(tx, run, readings, product.repositories)
   const findings = compared ? toldFindings(product.findings, product.found, compared.now, compared.told, before) : []
-  const written = writtenTree(compared ? treeAfterBefore(tree, findings, compared.told) : tree, product, { read: beside.read, leftOut: placedLeftOut(beside.leftOut) }, keyedPages(await pagesOfProject(tx, run.projectId), before))
+  const written = writtenTree(compared ? treeAfterBefore(tree, findings, compared.told) : tree, product, { read: beside.read, leftOut: placedLeftOut(beside.leftOut) }, keyedPages(await pagesOfProject(tx, run.projectId), before), toldPages(findings))
   const { language } = await projectWritingStandard(tx, run.projectId)
   const dropped = compared ? droppedBefore(written.features, compared.now, compared.told) : new Map<string, string | null>()
   const already = compared ? writtenBefore(written.features, compared.now, compared.told, dropped) : new Map<string, string[]>()

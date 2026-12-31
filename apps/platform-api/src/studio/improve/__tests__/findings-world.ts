@@ -27,7 +27,7 @@ export type Order = Groups | Improve
 
 const NONE = { low_score: 0, mark: 0, repair: 0, said_no: 0, test: 0, error: 0, asked_again: 0, handed_over: 0 }
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
-const run = (isGood: boolean, usd = '0.01'): TriedRun => ({ result: isGood ? 'good' : 'not_good', usd, ms: 900 })
+export const run = (isGood: boolean, usd = '0.01'): TriedRun => ({ result: isGood ? 'good' : 'not_good', usd, ms: 900 })
 const way = (over: Partial<Way> = {}): Way => ({ edits: [{ do: 'say', agent: 'refunds', text: 'The amount stands under "Total" since the form of January.' }], missing: null, why: 'All cases are of the new form.', left: null, runs: [run(true), run(true)], ...over })
 
 /** The next Tuesday, ten in the morning, in the first half of a month: no test ends a day, a week or a month that it does not mean to end, whenever it runs. */

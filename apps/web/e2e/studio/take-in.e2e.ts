@@ -90,6 +90,41 @@ test('a colleague gets a project as a file, begins with it, and every file is th
   })
 })
 
+test('a press while the file is still read is kept: the project is made when that is over, once and with the name of the file, and a file that is none makes nothing', async ({ page, org }) => {
+  let go = () => {}
+  await page.route(/reading-worker/, async (route) => {
+    await new Promise<void>((resolve) => { go = resolve })
+    await route.continue()
+  })
+  let made = 0
+  page.on('request', (request) => { if (request.method() === 'POST' && /\/studio\/projects$/.test(request.url())) made += 1 })
+  const box = dialog(page, 'studio-new-project')
+  const make = box.getByRole('button', { name: en('studio.projects.make') })
+  await newProject(page, org)
+  // Refused: the words for it stand there, and the button can be pressed again
+  await give(page, 'letter.docx', rawZip([{ name: '[Content_Types].xml', content: '<Types/>' }, { name: 'word/document.xml', content: '<w/>' }]))
+  await make.click()
+  await expect(box.locator('[data-file-kept]')).toHaveText(en('studio.asFile.kept'))
+  await expect(make).toBeDisabled()
+  await expect(box.locator('[data-file-problem]')).toHaveCount(0)
+  go()
+  await expect(box.locator('[data-take-in-refused]')).toContainText(en('studio.asFile.other.office'))
+  await expect(box.locator('[data-file-kept]')).toHaveText('')
+  await expect(make).toBeEnabled()
+  expect(made).toBe(0)
+  // The dialog anew has a worker of its own. No name is typed: it comes with the file
+  await newProject(page, org)
+  await give(page, 'refund.zip', archive(REFUND))
+  await make.click()
+  await expect(box.locator('[data-file-kept]')).toHaveText(en('studio.asFile.kept'))
+  await shot(page, 'new-from-a-file-that-is-read')
+  go()
+  await expect(page).toHaveURL(/\/studio\/projects\/[0-9a-f-]{36}/)
+  const id = /projects\/([0-9a-f-]{36})/.exec(page.url())![1]!
+  expect(new Map((await filesOf(page, org, { id })).files)).toEqual(textsOf(REFUND))
+  expect(made).toBe(1)
+})
+
 test('a file goes into a project that is there: first what becomes different, then a new version', async ({ page, org }) => {
   const project = await makeProject(page.request, org, 'Refund a customer', REFUND)
   await page.goto(projectPath(org, project))

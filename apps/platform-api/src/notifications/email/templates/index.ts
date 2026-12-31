@@ -606,10 +606,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
-  // PRQ-6: for the person whose name stands on commits
+  // PRQ-6: for the person whose name stands on commits; CTL-5: or who sees what they may read at the Git server
   'git.account_needed': (data, ctx) => {
     const params = { orgName: ctx.orgName, host: data.host }
-    const what = data.why === 'asked' && data.several ? 'several' : data.why
+    const what = `${data.rights ? 'rights.' : ''}${data.why === 'asked' && data.several ? 'several' : data.why}`
     const subject: Msg = { key: `${P}.git.account_needed.${what}.subject`, params }
     return {
       subject,
@@ -806,6 +806,30 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'workspace.task_asks': (data, ctx) => {
+    const key = `${P}.workspace.task_asks`
+    const params = { workspaceName: data.workspaceName, count: data.count }
+    const subject: Msg = ctx.detail === 'full' && data.title ? { key: `${key}.subject`, params: { title: data.title } } : { key: `${key}.subject_untitled`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [data.problem ? { key: `${P}.workspace.task_check.problems.${data.problem}` } : { key: `${key}.unsure`, params }, { key: `${key}.waits`, params }],
+      action: { label: { key: `${P}.workspace.task_action` }, href: taskPath(ctx, data) },
+      reason: reason(ctx),
+    }
+  },
+  'workspace.task_check_failed': (data, ctx) => {
+    const key = `${P}.workspace.task_check`
+    const params = { workspaceName: data.workspaceName, count: data.count }
+    const subject: Msg = ctx.detail === 'full' && data.title ? { key: `${key}.subject`, params: { title: data.title } } : { key: `${key}.subject_untitled`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${key}.problems.${data.problem}` }, { key: `${key}.skipped`, params }, { key: `${key}.page` }],
+      action: { label: { key: `${P}.workspace.task_action` }, href: taskPath(ctx, data) },
+      reason: reason(ctx),
+    }
+  },
   'workspace.asked_for': (data, ctx) => {
     const who = data.byName ? { key: `${P}.workspace.asked_for.subject`, params: { name: data.byName } } : { key: `${P}.workspace.asked_for.subjectNoName` }
     const where = data.name ? { key: `${P}.workspace.asked_for.body`, params: { place: data.name } } : { key: `${P}.workspace.asked_for.bodyNoPlace` }
@@ -814,6 +838,17 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       heading: who,
       paragraphs: [where, { key: `${P}.workspace.asked_for.stop` }],
       action: { label: { key: `${P}.workspace.asked_for.action` }, href: `${orgPath(ctx)}/agents?busy` },
+      reason: reason(ctx),
+    }
+  },
+  'benefit.people_shown': (data, ctx) => {
+    const key = `${P}.benefit.people_shown`
+    const who: Msg = data.byName ? { key: `${key}.subject`, params: { name: data.byName, orgName: ctx.orgName } } : { key: `${key}.subjectNoName`, params: { orgName: ctx.orgName } }
+    return {
+      subject: who,
+      heading: who,
+      paragraphs: [{ key: `${key}.body` }],
+      action: { label: { key: `${key}.action` }, href: `${orgPath(ctx)}/settings/usage` },
       reason: reason(ctx),
     }
   },

@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { SEVERAL_ANSWERS_MODELS, type AgentChatModelChoice, type PlatformClient, type SeveralAnswersModel, type SeveralAnswersOffer, type SeveralAnswersOfferBody } from '@nexgile/platform-client'
 import { navigateShell } from '../../../shell/router'
-import { useIsPhone } from '../../components/PageBar'
+import { useIsPhone, useSheetPress } from '../../components/PageBar'
 import { aboutWords } from '../../model-words/model-words'
 import { chatProblem } from '../chat/model'
 import { costWords, type AgentProblem } from '../model'
@@ -43,6 +43,7 @@ const keyOf = ({ connection, model }: AgentChatModelChoice): string => `${connec
 export function AskSeveral({ client, orgId, projectId, question, notNow, leavesOut, settingsHref, locale, disabled, onAsk }: AskSeveralProps) {
   const { t } = useTranslation()
   const isPhone = useIsPhone()
+  const press = useSheetPress()
   const id = useId()
   const [isOpen, setOpen] = useState(false)
   const [offer, setOffer] = useState<SeveralAnswersOffer | null>(null)
@@ -110,7 +111,7 @@ export function AskSeveral({ client, orgId, projectId, question, notNow, leavesO
         void read(chosen, models)
       }}
     >
-      <Menu.Trigger ref={trigger} className="model-word-quiet" disabled={disabled} data-ask-several="">
+      <Menu.Trigger ref={trigger} className="model-word-quiet" disabled={disabled} data-ask-several="" {...press.trigger}>
         <Users aria-hidden="true" />
         <span className="model-word-now">{t('specs.severalAnswers.ask.button')}</span>
         <ChevronDown aria-hidden="true" />
@@ -128,6 +129,7 @@ export function AskSeveral({ client, orgId, projectId, question, notNow, leavesO
           aria-labelledby={undefined}
           aria-describedby={`${id}-how`}
           data-ask-several-menu={problem ? 'failed' : !offer ? 'reading' : (offer.hindrance ?? 'ready')}
+          {...press.content}
           onCloseAutoFocus={(event) => {
             // the question that was sent can have put the focus elsewhere already
             if (!isFocusLost() && event.currentTarget instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) event.preventDefault()

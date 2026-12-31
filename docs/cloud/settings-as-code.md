@@ -3,7 +3,7 @@
 What people set on the pages of **Settings** can stand in files (CLI-11): who belongs to the organisation, roles, repositories, secrets, the
 network, models, budgets, rules, environments, automations. A colleague reads a change before it is made, `plan` shows what it does, and going
 back is one more change. The files are those of [Terraform](https://developer.hashicorp.com/terraform) and [OpenTofu](https://opentofu.org).
-The provider that knows Nexgile is [`integrations/terraform-provider-nexgile`](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/integrations/terraform-provider-nexgile).
+The provider that knows Nexgile is [integrations/terraform-provider-nexgile](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/integrations/terraform-provider-nexgile).
 
 ```terraform
 resource "nexgile_member" "tom" {
@@ -65,7 +65,7 @@ for [secrets that stand nowhere](#secrets) 1.11 of either. Tried with OpenTofu 1
 ## The token
 
 Make an API token (Account settings, **API tokens**) with the scopes of what the files set: `settings_budgets:write` for budgets, `settings_people:write` for people, and so on.
-Each page of the documents names its scope. Where the page asks for a fresh sign-in, the token also needs `settings_protected:write`, which lasts a day at most:
+With `org:read` besides, the provider finds the organisation by its name; without it, give the id. Each page of the documents names its scope. Where the page asks for a fresh sign-in, the token also needs `settings_protected:write`, which lasts a day at most:
 make such a token for one run.
 
 ```sh
@@ -90,7 +90,7 @@ tofu apply
 
 It writes a file for each sort of setting, such as `budget.tf`, with a block for each setting and an `import` block above it, which you can delete after the first `apply`
 (import blocks need Terraform 1.5 or OpenTofu 1.6). Where a setting points at another one, the files do too. Secrets are only named in a comment, because nobody can read
-them: [say what you want to do with them](#secrets). The command changes nothing on the platform, so reading scopes (`settings_AREA:read`) are enough. What the token or
+them: [say what you want to do with them](#secrets). The command changes nothing on the platform, so reading scopes (`settings_AREA:read`, and `org:read` for the name of the organisation) are enough. What the token or
 the plan of the organisation does not allow to read is named, and the rest is written.
 
 | Option | What it does |
@@ -168,6 +168,8 @@ After an import that sign comes with the first change. Whoever changes it all th
 | --- | --- |
 | `The platform would refuse it`, before anything is changed | A value that the platform does not take, at the line where it stands |
 | Words of the platform, at a line | It has refused the change, as the page would. What does not depend on it goes on |
+| `There is one by this name`, in a plan | Somebody made it by hand. Import it with the command that stands there, or the platform refuses yours or makes a second one |
+| `This part of the platform is off`, in a plan | The run will be refused until somebody switches it on for the organisation |
 | `There is one already`, with a command | Somebody made it by hand. Import it with that command, or give yours another name |
 | `It is kept in code already` | Another block, other files or another token have set it. Two that set one thing write over each other: take one away |
 | `somebody changed … since the plan` | It is not written over. Plan again and look |

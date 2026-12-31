@@ -187,7 +187,10 @@ function drawChoices(): void {
 
 // --- What does not go on --------------------------------------------------------------------------------------------------------------
 
+/** What stands there are words of the company itself, and not that something did not work. */
+let isOfCompany = false
 function say(...inside: Inside[]): void {
+  isOfCompany = false
   keepAtEnd(() => notice.replaceChildren(...inside.filter((one) => one !== null && one !== false)), true)
 }
 const hush = (): void => notice.replaceChildren()
@@ -204,6 +207,7 @@ function sayWhy(error: unknown, again?: () => void): void {
     reason === 'over' && make('button', { type: 'button', className: 'plain', onclick: () => begin() }, words('newTalk')),
     (reason === 'line' || reason === 'too_fast') && again !== undefined && make('button', { type: 'button', className: 'plain', onclick: again }, words('again')),
   )
+  isOfCompany = ofCompany !== null
 }
 
 // --- Writing --------------------------------------------------------------------------------------------------------------------------
@@ -258,6 +262,8 @@ async function send(text: string): Promise<void> {
     all.get(0)?.part.remove()
     all.delete(0)
     if (field.value === '') setField(text)
+    // nothing is written, and whoever walks through the page with a screen reader would read there that it is
+    heard.textContent = ''
     sayWhy(error, () => void send(text))
     field.focus()
   }
@@ -499,7 +505,8 @@ function proofPart({ id, kind, label, nextAt }: Proof): HTMLElement {
 
 let personForm: HTMLFormElement | null = null
 function openPerson(): void {
-  hush()
+  // what the company says to somebody in need, with the number of a helpline, stays while they write
+  if (!isOfCompany) hush()
   const contact = make('input', { id: 'contact', type: 'text', autocomplete: 'email', maxLength: 200, dir: 'auto', enterKeyHint: 'next' })
   contact.setAttribute('aria-describedby', 'contact-how')
   const message = make('textarea', { id: 'message', rows: 3, dir: 'auto', value: field.value, enterKeyHint: 'enter' })
@@ -533,10 +540,10 @@ function openPerson(): void {
     const of = `${how}\n${what}`
     key = key?.of === of ? key : { of, key: newKey() }
     try {
-      await patiently(() => api.toPerson(how, what, key!.key, talk))
+      const help = await patiently(() => api.toPerson(how, what, key!.key, talk))
       if (field.value.trim() === what) setField('')
       closePerson()
-      say(make('p', { dir: 'auto' }, typed(words('person.done', { contact: how }))))
+      say(help !== null && make('p', { dir: 'auto' }, typed(help)), make('p', { dir: 'auto' }, typed(words('person.done', { contact: how }))))
     } catch (error) {
       const { reason, say: ofCompany } = error instanceof Refusal ? error : new Refusal('line')
       hush()
@@ -683,6 +690,7 @@ async function goOn(): Promise<void> {
     }
     await read()
     settle()
+    if (now.handedOver && !notice.hasChildNodes()) say(make('p', { dir: 'auto' }, words('person.there')))
     talkPart.scrollTop = talkPart.scrollHeight
   } catch (error) {
     sayWhy(error, () => void goOn())

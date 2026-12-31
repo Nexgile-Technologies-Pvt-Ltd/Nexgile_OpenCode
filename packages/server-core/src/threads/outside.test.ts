@@ -683,6 +683,12 @@ describe('what the platform hears', () => {
       await measure!({ finding: 1, moment: 'before', way: 'command', missing: 'The program does not build.' } as never)
       await until(() => told.at(-1)?.change.measured !== undefined)
       expect(told.at(-1)!.change.measured).toMatchObject([{ finding: 1, moment: 'before', value: null, missing: 'The program does not build.' }])
+      // what a program says in its chat is heard, and nothing else is a number
+      const said = sessions.activity.get(thread.sessionId!)!
+      said({ type: 'tool_start', toolUseId: 'count', toolName: 'Bash', input: { command: 'node tools/count.js' } } as SessionActivityEvent)
+      said({ type: 'tool_result', toolUseId: 'count', toolName: 'Bash', result: 'MEASURED 51 questions' } as SessionActivityEvent)
+      await measure!({ finding: 1, moment: 'before', way: 'command' } as never)
+      await until(() => told.at(-1)?.change.measured?.at(-1)?.value === 51)
     })
     it('any other thread has none of it', async () => {
       const thread = await working()

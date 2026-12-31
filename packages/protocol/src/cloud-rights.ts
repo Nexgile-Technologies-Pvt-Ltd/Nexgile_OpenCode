@@ -108,11 +108,28 @@ const goalNeeds = ([, , goal]: readonly unknown[]): readonly CloudNeed[] => {
 }
 
 /** The channels whose arguments ask for more than the channel does: what it usually needs is needed by every call. */
+/** What a kind of setup is made with by hand (CLI-9): `<scope>:<tool>:<kind>:<name>` is what names an item, and the runner takes over nothing under another kind. */
+const SETUP_KIND_NEEDS: Readonly<Record<string, readonly CloudNeed[]>> = {
+  instructions: [FILES], command: [FILES], agent: [], skill: [], source: [], memory: [FILES], hook: [TERMINAL], permission: [APPROVE], key: [],
+}
+function setupNeeds(choices: unknown): readonly CloudNeed[] {
+  if (!Array.isArray(choices)) return []
+  const needs = new Set<CloudNeed>()
+  for (const choice of choices) {
+    const id = fieldOf(choice, 'id')
+    const [scope, , kind = ''] = typeof id === 'string' ? id.split(':', 3) : []
+    // A kind that is not known here needs all of them
+    for (const need of Object.hasOwn(SETUP_KIND_NEEDS, kind) ? SETUP_KIND_NEEDS[kind]! : [FILES, TERMINAL, APPROVE] as const) needs.add(need)
+    if (scope !== 'person') needs.add(FILES)
+  }
+  return [...needs]
+}
 const MORE_BY_ARGUMENTS: Readonly<Record<string, (args: readonly unknown[]) => readonly CloudNeed[]>> = {
   'sessions:create': ([, options]) => [...permissionModeNeeds(fieldOf(options, 'permissionMode')), ...(isEmpty(fieldOf(options, 'enabledSourceSlugs')) ? [] : [SOURCES] as const)],
   // the mode that every new chat begins in
   'projects:create': ([, input]) => permissionModeNeeds(fieldOf(fieldOf(input, 'sessionDefaults'), 'permissionMode')),
   'projects:update': ([, , patch]) => permissionModeNeeds(fieldOf(fieldOf(patch, 'sessionDefaults'), 'permissionMode')),
+  'setupImport:take': ([, , choices]) => setupNeeds(choices),
   'threads:setGoal': goalNeeds,
   'threads:tryGoal': goalNeeds,
   'workspaceSettings:update': ([, key, value]) => (key === 'permissionMode' ? permissionModeNeeds(value) : []),

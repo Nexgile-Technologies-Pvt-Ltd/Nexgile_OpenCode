@@ -16,7 +16,7 @@ interface Piece {
 }
 
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
-const HEADING = /^\s{0,3}(#{1,6})[ \t]+(\S.*?)(?:\s+#+)?\s*$/;
+const HEADING = /^\s{0,3}(#{1,6})[ \t]+(\S|\S.*?\S)(?:\s+#+)?\s*$/;
 
 /** The text cut at its ATX headings, each piece with its heading's line first. */
 function piecesOf(markdown: string): Piece[] {

@@ -76,12 +76,15 @@ import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait
 import { actsForOf, alsoFrom, comesFrom, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
+import type { CloudSignInHost } from '@nexgile/shared/sandbox'
+import * as cloudSignIn from './session-manager/cloud-sign-in'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as shellEnv from './session-manager/shell-env'
 import * as automations from './session-manager/automations'
 import * as taskLimits from './session-manager/task-limits'
 import * as chatCostLimit from './session-manager/chat-cost-limit'
+import { checkStarts } from './session-manager/task-checks'
 import * as taskStarts from './session-manager/task-starts'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
@@ -229,7 +232,7 @@ export class SessionManager implements ISessionManager {
     description?: string
     arguments?: import('@nexgile/core/types').PermissionArgument[]
     change?: import('@nexgile/core/types').PermissionFileChange
-    alwaysAsk?: 'deletion' | 'protected_path' | 'rules'
+    alwaysAsk?: 'deletion' | 'protected_path' | 'own_rights' | 'rules'
     at?: string
   }> = new Map()
   // Privileged approval binding + audit logger
@@ -299,6 +302,8 @@ export class SessionManager implements ISessionManager {
   /** Whose name stands on commits and pull requests here (PRQ-6): the cloud runner sets it. */
   personGitHost: PersonGitHost | null = null
   private stopPersonGit: (() => void) | null = null
+  /** Which cloud accounts of the organisation the commands are signed in to (MCH-13): the cloud runner sets it. */
+  cloudSignInHost: CloudSignInHost | null = null
   /** The sources that each person signs in to with their own account (CTL-7): the cloud runner sets it. */
   ownSignInsHost: OwnSignInsHost | null = null
   private stopOwnSignIns: (() => void) | null = null
@@ -524,6 +529,15 @@ export class SessionManager implements ISessionManager {
     this.personGitHost = host
     this.stopPersonGit?.()
     this.stopPersonGit = host?.onAsk((ask, state) => personGit.onGitAccount.call(this, ask, state)) ?? null
+  }
+
+  setCloudSignInHost(host: CloudSignInHost | null): void {
+    this.cloudSignInHost = host
+  }
+
+  /** What a session works at now, for `CloudSignInHost`; null for one that is not here. */
+  signInWork(sessionId: string): { chat: string; folder: string | undefined; from: string[] } | null {
+    return cloudSignIn.signInWorkOf.call(this, sessionId)
   }
 
   setOwnSignInsHost(host: OwnSignInsHost | null): void {
@@ -1923,6 +1937,11 @@ export class SessionManager implements ISessionManager {
   /** AUT-1: what the platform received for tasks of the workspace starts their runs, each start once. */
   startTasks(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartsAnswer> {
     return taskStarts.startTasks.call(this, workspaceId, starts)
+  }
+
+  /** AUT-4: scripts of the workspace say whether what came in starts a run. */
+  checkStarts(workspaceId: string, runs: unknown): Promise<{ results: import('@nexgile/shared/threads/task-starts').TaskCheckSaid[] }> {
+    return checkStarts(workspaceId, runs)
   }
 
   /** AUT-5: automations.json changed, or the workspace was opened. */

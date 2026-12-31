@@ -11,13 +11,13 @@ import { afterAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { SETTINGS_KIND_NAMES, type SettingsKind } from '@nexgile/platform-client'
+import { SETTINGS_KIND_NAMES, type FlagKey, type SettingsKind } from '@nexgile/platform-client'
 import { createAuditSink } from '../../../audit/sink.ts'
 import { assignPlan } from '../../usage/plans.ts'
 import { guardedValue } from '../../../../test/helpers/secret-guard.ts'
 import { closeOutside, KEYS, OUTSIDE, outsideDeps } from './outside.ts'
 import { project, repository, SAMPLES } from './samples.ts'
-import { A, app, ctx, everything, openSettingsWorld, read, token, w } from './settings-world.ts'
+import { A, app, create, ctx, everything, openSettingsWorld, read, token, turn, w } from './settings-world.ts'
 
 // the first run after a new migration makes the database anew
 setDefaultTimeout(120_000)
@@ -47,6 +47,12 @@ const BY_HAND: Record<string, (body: any) => Promise<unknown>> = {
   },
   async trouble(next: Partial<typeof trouble>) {
     Object.assign(trouble, next)
+  },
+  async make({ kind, value }: { kind: SettingsKind; value: Record<string, unknown> }) {
+    return { id: (await create(await everything(), kind, value)).id }
+  },
+  async turn({ key, on }: { key: FlagKey; on: boolean }) {
+    await turn(key, on)
   },
   async token({ scopes }: { scopes: string[] }) {
     return { token: (await token(ctx.members.A.owner, scopes)).token }

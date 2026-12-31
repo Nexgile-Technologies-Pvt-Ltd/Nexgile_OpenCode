@@ -321,6 +321,16 @@ describe('people and problems', () => {
     expect(got.courses().every((c) => c.step === 'done' && Object.values(c.cases).every((x) => x.is === 'not_looked'))).toBe(true)
   })
 
+  test('WLK-1: without time for its gaps the check says that it took too long, and leaves them open for the next one instead of asking a person', async () => {
+    const got = await run({ pages: { Vouchers: open }, sources, ask: (p) => { if (depthPromptKind(p) === 'fill') throw new TurnNotAnswered('timeout'); return undefined } })
+    expect(got.end).toEqual({ reason: 'timeout' })
+    expect(got.count('fill')).toBe(1)
+    expect(says(got.courses()[0]!)).toEqual({ normal_way: 'answered', limits: 'gap', done_twice: 'gap' })
+    const again = await run({ pages: { Vouchers: open }, sources, known: new Map(got.kept('Vouchers').map((r) => [r.textSha, r])) })
+    expect(again.end).toEqual({ reason: null })
+    expect(says(again.courses()[0]!)).toEqual({ normal_way: 'answered', limits: 'answered', done_twice: 'answered' })
+  })
+
   test('an answer that says nothing usable is asked for once more, and then left', async () => {
     const got = await run({ pages: { Vouchers: open }, play: { reply: (kind) => (kind === 'look' ? 'Everything is fine.' : undefined) } })
     expect(got.count('look')).toBe(2)
@@ -497,19 +507,20 @@ describe('what stands beside a source and goes further than it (#2287)', () => {
     expect(again.concluded.map((c) => c.anchor)).toEqual(['2.2'])
   })
 
-  test('without an answer nothing is marked and the check is done all the same; without money it is not asked', async () => {
+  test('without an answer nothing is marked, and the page is done all the same; without money it is not asked', async () => {
     const pages = { Vouchers: page(requirement(1, title, FULL)) }
     const silent = await run({ pages, sources, rests, play: { further }, ask: (p) => (depthPromptKind(p) === 'rests' ? 'I cannot say.' : undefined) })
     expect([silent.end, silent.concluded, silent.count('rests')]).toEqual([{ reason: null }, [], 1])
     const late = await run({ pages, sources, rests, play: { further }, ask: (p) => { if (depthPromptKind(p) === 'rests') throw new TurnNotAnswered('timeout'); return undefined } })
-    expect([late.end, late.concluded]).toEqual([{ reason: null }, []])
+    // it waited for all the time that the check had left, so the check says that; what it found on the page before stays
+    expect([late.end, late.concluded, late.kept('Vouchers').map((r) => r.isDone)]).toEqual([{ reason: 'timeout' }, [], [true]])
     const poor = await run({ pages, sources, rests, play: { further }, ask: (p) => { if (depthPromptKind(p) === 'look') throw new TurnNotAnswered('cost_limit'); return undefined } })
     expect([poor.end, poor.count('rests')]).toEqual([{ reason: 'cost_limit' }, 0])
   })
 
-  test('forty at a time; a criterion that follows from the page says from which words', async () => {
+  test('ten at a time; a criterion that follows from the page says from which words', async () => {
     const pages = { Vouchers: page(...Array.from({ length: 21 }, (_, i) => requirement(i + 1, `Pay ${i + 1}`, FULL))) }
-    expect((await run({ pages, sources, rests })).asked.flatMap((p) => (depthPromptKind(p) === 'rests' ? [p.match(/^- R\S+ names/gm)!.length] : []))).toEqual([40, 2])
+    expect((await run({ pages, sources, rests })).asked.flatMap((p) => (depthPromptKind(p) === 'rests' ? [p.match(/^- R\S+ names/gm)!.length] : []))).toEqual([10, 10, 10, 10, 2])
     const got = await run({ pages: { Vouchers: page(requirement(1, title, [FULL[0]!, FULL[1]!])) }, play: { fill: () => ({ do: 'criteria', criteria: [{ text: 'IF it is done again THEN THE SYSTEM SHALL refuse it (case done_twice).', from: 'R1.1', words: 'do its part number 10' }] }) } })
     expect(got.edits.flat()[0]!.add).toEqual([{ text: expect.stringContaining('(case done_twice)'), source: null, follows: 'do its part number 10', cases: ['done_twice'] }])
   })

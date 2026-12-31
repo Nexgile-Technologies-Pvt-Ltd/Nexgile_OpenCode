@@ -30,13 +30,15 @@ import { shellArgv, type CommandLauncher, type LaunchPlan, type LaunchPurpose, t
 import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { HeldRules } from '@nexgile/shared/rule-sets'
 import { rulesOfSession, underRules } from '@nexgile/shared/rule-sets/in-force'
-import { CREDENTIAL_SOCKET_ENV, OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, SESSION_GIT_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SANDBOX_SYSTEMS_ENV, SANDBOX_TRUSTED_ENV, trustedFiles, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
+import { CREDENTIAL_SOCKET_ENV, OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, sessionIdentityEnv, sessionIdentityPlace, SESSION_GIT_ENV, SESSION_IDENTITY_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SANDBOX_SYSTEMS_ENV, SANDBOX_TRUSTED_ENV, trustedFiles, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
 import { dockerDiskFolder, RUNNER_DOCKER_FOLDER } from './containers/folder.ts'
 import { editorFolder } from './web-editor/folder.ts'
 import { RUNNER_SERVICES_FOLDER, servicesDataFolder } from './side-services/folder.ts'
 
 /** Not below `/run/nexgile`, which is small and lets nothing be started. */
 export const RUNNER_SYSTEMS_FOLDER = '/tmp/.nexgile-systems'
+/** MCH-13: the tokens of each chat and thread. Not below `/run/nexgile` either: its 1 MB would be full with 35 chats, or with five that have 50 sign-ins. */
+export const RUNNER_CLOUD_FOLDER = '/tmp/.nexgile-cloud'
 
 export interface RunnerSandboxPaths {
   dataDir: string
@@ -49,6 +51,8 @@ export interface RunnerSandboxPaths {
   ownGitSocket?: string
   /** Where the sessions have a Git access of their own (PRQ-6): beside that socket, so in a folder that no command sees. */
   sessionGitDir?: string
+  /** Where the sessions have their sign-in to the organisation's cloud accounts (MCH-13), beside that one. */
+  sessionIdentityDir?: string
   /** The runner's own token files, wherever they are (RUN-01). */
   tokenFiles?: string[]
   /** The folders of the home folder a command may write (tool-folders.ts); none for the runner's own Git. */
@@ -74,6 +78,10 @@ export interface RunnerSandboxPaths {
 export const ownGitSocketOf = (gitCredentialSocket: string): string => `${gitCredentialSocket}.own`
 
 export const sessionGitDirOf = (gitCredentialSocket: string): string => posix.join(posix.dirname(gitCredentialSocket), 'git')
+export const sessionIdentityDirOf = (gitCredentialSocket: string): string => {
+  const beside = posix.dirname(gitCredentialSocket)
+  return beside === '/run/nexgile' ? RUNNER_CLOUD_FOLDER : posix.join(beside, 'cloud')
+}
 
 /**
  * The runner's files no command may see. A token file inside one of the hidden folders is left out: the folder
@@ -89,6 +97,8 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
     '/tmp/nexgile-screen',
     // MCH-12: the way into the company's network; what commands may see of it is bound back in
     RUNNER_SYSTEMS_FOLDER,
+    // MCH-13: a command sees the tokens of its own chat alone, which are bound back in
+    RUNNER_CLOUD_FOLDER,
     // MCH-5: the engine's own sockets; what commands may see of it is bound back in
     RUNNER_DOCKER_FOLDER,
     // MCH-6: the passwords of the databases' own roles; what commands may see is bound back in
@@ -122,6 +132,7 @@ export function sandboxEnv(paths: RunnerSandboxPaths, trusted: readonly string[]
     [SANDBOX_EXTRA_HIDDEN_ENV]: hidden.join(':'),
     [SANDBOX_EXTRA_BINDS_ENV]: [paths.gitCredentialSocket, ...(paths.toolFolders ?? [])].filter(Boolean).join(':'),
     ...(paths.sessionGitDir && paths.gitCredentialSocket ? { [SESSION_GIT_ENV]: `${paths.sessionGitDir}:${paths.gitCredentialSocket}` } : {}),
+    ...(paths.sessionIdentityDir ? { [SESSION_IDENTITY_ENV]: paths.sessionIdentityDir } : {}),
     ...(paths.bashEnvFile ? { [SANDBOX_BASH_ENV_ENV]: paths.bashEnvFile } : {}),
     ...(paths.screenSocketDir ? { [SANDBOX_SCREEN_ENV]: paths.screenSocketDir } : {}),
     ...(paths.systemsFolder ? { [SANDBOX_SYSTEMS_ENV]: paths.systemsFolder } : {}),
@@ -191,6 +202,8 @@ export interface SandboxLauncherOptions {
   systems?: false
   /** CTL-6: the rules of the terminals of a chat; without it those of the chat alone. */
   terminalRules?: (sessionId: string) => HeldRules
+  /** MCH-13: a command of a session, or of a shell of it, is about to start: its sign-in to the cloud accounts is made ready. Never throws. */
+  signsIn?: (sessionId: string, isShell: boolean) => Promise<void>
   /** For tests: the sandbox of a launch (default: one `SessionSandbox` per purpose and session). */
   createSandbox?: (key: { purpose: LaunchPurpose; sessionId?: string; interactive: boolean }) => Pick<SessionSandbox, 'wrapSpawn' | 'dispose'>
   /** Counts and logs each launch (`runner_sandbox_launch_total`, `sandbox.launch_refused`). */
@@ -230,7 +243,10 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
   type SandboxKey = Pick<LaunchRequest, 'purpose' | 'sessionId' | 'interactive' | 'devServers'>
   const ownSocket = opts.runnersOwn ? opts.paths.ownGitSocket : undefined
   /** PRQ-6: whose way to the Git servers a command has; null: the runner's own. */
-  const gitOf = (req: SandboxKey): string | null => (opts.runnersOwn || req.purpose === 'script' || req.purpose === 'engine' ? null : !req.sessionId ? OTHER_COMMANDS : req.purpose === 'terminal' && req.interactive ? shellOf(req.sessionId) : req.sessionId)
+  const gitOf = (req: SandboxKey): string | null => (opts.runnersOwn || req.purpose === 'script' || req.purpose === 'engine' ? null : !req.sessionId ? OTHER_COMMANDS : isShell(req) ? shellOf(req.sessionId) : req.sessionId)
+  const isShell = (req: SandboxKey) => req.purpose === 'terminal' && req.interactive === true
+  /** MCH-13: whose sign-in to the cloud accounts a command has; null: none. What gets no secret of the workspace gets none of these either. */
+  const identityOf = (req: SandboxKey): string | null => (opts.runnersOwn || WITHOUT_SECRETS.has(req.purpose) || !req.sessionId ? null : isShell(req) ? shellOf(req.sessionId) : req.sessionId)
   /** CTL-6: a command of a chat goes by the rules of its chat, what the runner starts for the workspace by those of the workspace. A terminal has people at it, too. */
   const rulesFor = ({ purpose, sessionId }: SandboxKey): HeldRules => (purpose === 'terminal' && sessionId ? opts.terminalRules?.(sessionId) : undefined) ?? rulesOfSession(sessionId ?? null)
   const reachesDevServers = (req: SandboxKey) => req.devServers === true && opts.devServerRoute !== undefined
@@ -258,6 +274,7 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
         // Nor are Docker, the databases and the graphics card, and the runner's own Git needs none. Neither of them runs what a command may have installed
         ...(WITHOUT_SECRETS.has(req.purpose) || opts.runnersOwn ? { docker: () => null, services: () => null, system: () => null, card: () => [] } : {}),
         gitOf: () => gitOf(req),
+        identityOf: () => identityOf(req),
         // The runner finds the person by this name (inner-systems/): a terminal's is whoever opened it, every other command's its session's
         // Containers belong to no session, so theirs is nobody's. They have names and certificates of their own: the engine's sandbox gets the way alone
         systems: opts.systems === false || req.purpose === 'script' ? null : SandboxSystems.fromEnv(req.purpose === 'engine' ? '' : `${req.purpose === 'terminal' ? 'terminal:' : ''}${req.sessionId ?? ''}`, process.env, req.purpose !== 'engine'),
@@ -276,6 +293,11 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
     const git = of === null ? null : sessionGitPlace(of)
     return git ? { ...env, ...sessionGitEnv(git.folder, env) } : env
   }
+  const withIdentity = (req: SandboxKey, env: Record<string, string>): Record<string, string> => {
+    const of = identityOf(req)
+    const folder = of === null ? null : sessionIdentityPlace(of)
+    return folder ? { ...env, ...sessionIdentityEnv(folder) } : env
+  }
 
   const release: NonNullable<CommandLauncher['release']> = (of) => {
     const key = keyOf(of)
@@ -289,6 +311,7 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
     const inner = shellArgv(req)
     const devServers = reachesDevServers(req)
     const inbound = req.inbound ?? (devServers ? { id: randomBytes(6).toString('hex') } : undefined)
+    if (req.sessionId && identityOf(req) !== null) await opts.signsIn?.(req.sessionId, isShell(req))
     let wrapped: Awaited<ReturnType<SessionSandbox['wrapSpawn']>>
     try {
       wrapped = await sandboxFor(req).wrapSpawn(inner.file, inner.args, req.cwd, {
@@ -321,7 +344,7 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
     return {
       file: argv[0]!,
       args: argv.slice(1),
-      env: withOwnGit(req, { ...underRules(rulesFor(req), () => commandEnv(req.env, req.purpose, opts.env)), ...wrapped.env }),
+      env: withIdentity(req, withOwnGit(req, { ...underRules(rulesFor(req), () => commandEnv(req.env, req.purpose, opts.env)), ...wrapped.env })),
       ...(wrapped.inboundSocket ? { inboundSocket: wrapped.inboundSocket } : {}),
       ...(devServers ? { devServers: true as const } : {}),
     }

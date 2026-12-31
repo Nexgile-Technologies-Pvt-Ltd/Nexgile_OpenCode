@@ -116,7 +116,7 @@ function readme({ organization, madeAt, madeBy, version, papers: { files } }: Pa
   return [
     w('title', { name: organization }), w('made', { time: madeAt, name: madeBy ?? '' }), '', w('none'), '', w('overview'), w('points'), w('controls'), w('fileList'), w('files', { count: files.length, number: files.length }),
     ...reports.map(({ set }) => w('report', { file: `product/${set.id}.pdf`, set: set.title })), ...(reports.length === 0 ? [w('noReport')] : []), version === null ? w('noVersion') : w('version', { number: version }), '',
-    w('check'), '', '    sha256sum -c SHA256SUMS', '', w('checkWindows'), '', '    Get-FileHash -Algorithm SHA256 *', '',
+    w('check'), '', '    sha256sum -c SHA256SUMS', '', w('checkWindows'), '', '    Get-ChildItem -Recurse -File | Get-FileHash -Algorithm SHA256 | Format-List Hash, Path', '',
   ].join('\r\n')
 }
 

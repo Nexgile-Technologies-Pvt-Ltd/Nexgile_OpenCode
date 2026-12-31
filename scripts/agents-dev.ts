@@ -192,7 +192,7 @@ export function agentsPorts(env: Env, envLocal: string | null = null): AgentsPor
   const names = Object.keys(ports) as PortName[]
   for (const a of names) {
     const b = names.find(other => other !== a && portsOf(other, ports).includes(ports[a]))
-    if (b) throw new Error(ports[a] === ports[b] ? `${AGENTS_PORTS[a]} and ${AGENTS_PORTS[b]} are both ${ports[a]}: each part needs a port of its own` : `${AGENTS_PORTS[a]} is ${ports[a]}, and ${AGENTS_PORTS[b]} takes the ports ${portsOf(b, ports).join(', ')}: each part needs ports of its own`)
+    if (b) throw new Error(`${ports[a] === ports[b] ? `${AGENTS_PORTS[a]} and ${AGENTS_PORTS[b]} are both ${ports[a]}: each part needs a port of its own` : `${AGENTS_PORTS[a]} is ${ports[a]}, and ${AGENTS_PORTS[b]} takes the ports ${portsOf(b, ports).join(', ')}: each part needs ports of its own`}. They stand in infra/.env.local, and infra/.env.example has the usual ones`)
   }
   return ports
 }

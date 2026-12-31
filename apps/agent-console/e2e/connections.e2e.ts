@@ -338,7 +338,18 @@ test('an area without a connection to the system gets the lines for its settings
   await (await inSight(main(page).getByRole('link', { name: 'Set up a connection' }))).click()
   const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
   await expect(setUp).toContainText(`${bench.address}/connect/callback`)
+  // before somebody registers the program, they read which rights it needs, and what each is for
+  await expect(setUp).toContainText('When somebody agrees, Todoist is asked for these rights.')
+  await expect(setUp.getByRole('group', { name: /^When somebody agrees, Todoist is asked/ })).toHaveText('data:delete\ndata:read_write')
+  await expect(setUp.getByText('Make and change tasks')).toBeHidden()
+  await setUp.getByText('What each one is for').press('Enter')
+  await expect(setUp.getByRole('listitem').filter({ hasText: /^data:delete/ })).toBeVisible()
+  await setUp.getByRole('button', { name: 'Copy the rights' }).click()
+  await expect(voice(page)).toContainText('The rights are copied.')
+  expect(await pasted(page)).toBe('data:delete\ndata:read_write')
+  await looksRight(page)
   await setUp.getByRole('radio', { name: /With a key or a token/ }).check()
+  await expect(setUp).not.toContainText('these rights')
   await expect(setUp).toContainText('It is called “Personal API token” there.')
   await setUp.getByRole('button', { name: 'Copy the lines' }).click()
   await expect(voice(page)).toContainText('The lines are copied.')
@@ -367,7 +378,7 @@ test('an area without a connection to the system gets the lines for its settings
 test('Google Workspace: each person signs in with their own account, and a service account reaches only the people on the list', async ({ page, context, bench }) => {
   await asAdministrator(bench, context, 'chandlery')
   await open(page, bench, 'chandlery', '?system=google-workspace')
-  await expect(card(page, 'Google Workspace')).toContainText('Gmail, Calendar, Drive, Docs, Sheets')
+  await expect(card(page, 'Google Workspace')).toContainText('Gmail, Calendar, Drive, Docs, Sheets and Tasks')
   await expect(row(page, 'office-of-each')).toContainText('Each person signs in')
   await expect(row(page, /^office(?!-)/)).toContainText('A service account, for 2 addresses')
   await looksRight(page)
@@ -563,6 +574,26 @@ test('the page warns that the key of a service account reaches everybody, and ha
   await looksRight(page)
 })
 
+test('whoever sets Microsoft 365 up reads which rights are needed and how many of them need an administrator there, on a phone in German too', async ({ page, context, bench }) => {
+  await bench.asWritten('hatchery')
+  await asAdministrator(bench, context, 'hatchery')
+  await page.goto(`${bench.address}/areas/hatchery/connections/ready/microsoft-365/accounts`)
+  const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
+  await expect(setUp).toContainText(/An administrator of Microsoft 365 has to agree to \d+ of them\./)
+  await setUp.getByText('What each one is for').click()
+  const each = setUp.getByRole('listitem').filter({ has: page.locator('code') })
+  await expect(each.filter({ hasText: /^ChannelMessage\.Read\.All / })).toHaveText(/· an administrator agrees over there$/)
+  await expect(each.filter({ hasText: /^Mail\.Send / })).toHaveText('Mail.Send Send mails in the own name')
+  // a program without a person gets a list of its own, and that one alone
+  await setUp.getByRole('radio', { name: /as a program, without a person/ }).check()
+  await expect(setUp.getByRole('button', { name: 'Copy the rights' })).toHaveCount(1)
+  await setUp.getByRole('radio', { name: /Each person uses their own account/ }).check()
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('de')
+  await expect(main(page)).toContainText(/\d+ davon muss die Verwaltung von Microsoft 365 zustimmen\./)
+  await main(page).getByText('Wofür jedes davon ist').click()
+  await looksRight(page)
+})
+
 test('rights that are missing are named, with the link for whoever gives them, also when the browser does not let the page copy it', async ({ page, context, bench }) => {
   await asAdministrator(bench, context, 'glassworks')
   await page.route('**/api/v1/areas/glassworks/connections', async (route) => {
@@ -613,7 +644,9 @@ test('the page is only where the part is on, and only for whoever may see it', a
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('There is no such system in the catalogue.')
   }
   await page.getByRole('link', { name: 'Ready connections' }).click()
-  await expect(cards(page)).toHaveCount(LISTED)
+  await expect(main(page)).toContainText(`${LISTED} systems`)
+  // the search of the web is no system with a card to open: where none is connected, it leads to the page that adds one
+  await expect(cards(page)).toHaveCount(SUMMARIES.length)
   await open(page, bench, 'brewery', '?group=nothing&system=nothing&find=%F0%9F%A6%8A')
   await expect(main(page)).toContainText('Nothing in the catalogue does that.')
 })

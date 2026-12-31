@@ -30,6 +30,7 @@ import { readSkillMcpServers } from './skill-mcp-claims.ts';
 import { builtinSkillsDir, isBuiltinSkillUsable } from './builtin-skills.ts';
 import { listOrgSkillFolders } from './org-skills.ts';
 import { isFolderName } from '../utils/folder-name.ts';
+import { isShellSwitchedOff } from './skill-shell.ts';
 import { findNestedSkillFolders, listNestedSkillDirectories, nestedSkillName, type NestedSearchProblem } from './nested-skills.ts';
 import {
   validateIconValue,
@@ -208,7 +209,8 @@ function parseSkillFile(content: string): { metadata: SkillMetadata; body: strin
         ...(parsed.data['disable-model-invocation'] === true || parsed.data['disable-model-invocation'] === 'true'
           ? { disableModelInvocation: true }
           : {}),
-        ...(parsed.data.hooks && typeof parsed.data.hooks === 'object' && !Array.isArray(parsed.data.hooks)
+        // `run-commands: false` (CLI-9): neither its commands nor its hooks run
+        ...(parsed.data.hooks && typeof parsed.data.hooks === 'object' && !Array.isArray(parsed.data.hooks) && !isShellSwitchedOff(parsed.data)
           ? { hooks: parsed.data.hooks as Record<string, unknown> }
           : {}),
         ...modeSlugsField(parsed.data),

@@ -16,9 +16,12 @@
  * The same holds for what else a command's output reaches: a hook's answer, a skill's `!` command, a thread's setup, and
  * the output of a project's Run and Run setup on its page (`commandSecrets`). A person's own terminal shows everything.
  *
+ * A sign-in to a cloud account (MCH-13) is no variable and is renewed all the time, so it is known by what stands in it (`maskCloudSignIns`).
+ *
  * The names of the variables that are secret travel in `SECRET_ENV_NAMES_ENV` with the variables themselves.
  */
 import { SECRET_ENV_NAMES_ENV } from '../sandbox/command-env.ts'
+import { SESSION_IDENTITY_ENV } from '../sandbox/session-identity.ts'
 import { getSecretCommandEnv } from './extra-env.ts'
 
 export { SECRET_ENV_NAMES_ENV }
@@ -93,9 +96,23 @@ export function namedSecrets(env: Readonly<Record<string, string | undefined>> |
   return secrets
 }
 
-/** The mask of a session: the workspace's secrets (the cloud's; none on the desktop) and the project's, from its `envOverrides`. */
+const isCloudSignIn = (claims: string): boolean => {
+  try {
+    const { sub, organization_id: organization, started_by: by } = JSON.parse(Buffer.from(claims, 'base64url').toString()) as Record<string, unknown>
+    return typeof sub === 'string' && /^(?:outside:)?org:/.test(sub) && typeof organization === 'string' && typeof by === 'string'
+  } catch {
+    return false
+  }
+}
+/** The tokens of this workspace's sign-ins to cloud accounts, whichever work they are for. Another token that a command prints stays: it may be what somebody works at. */
+export const maskCloudSignIns: SecretMask = (text) =>
+  text.includes('eyJ') ? text.replace(/\beyJ[\w-]+\.(eyJ[\w-]+)\.[\w-]+/g, (token, claims: string) => (isCloudSignIn(claims) ? '[secret cloud sign-in]' : token)) : text
+
+/** The mask of a session: the workspace's secrets (the cloud's; none on the desktop), the project's, from its `envOverrides`, and the sign-ins to cloud accounts. */
 export function sessionSecretMask(envOverrides: Readonly<Record<string, string | undefined>> | undefined): SecretMask | null {
-  return createSecretMask({ ...getSecretCommandEnv(), ...namedSecrets(envOverrides) })
+  const mask = createSecretMask({ ...getSecretCommandEnv(), ...namedSecrets(envOverrides) })
+  if (!process.env[SESSION_IDENTITY_ENV]) return mask
+  return mask ? (text) => mask(maskCloudSignIns(text)) : maskCloudSignIns
 }
 
 /** The environment a command gets, without the list of its secrets, and the mask of what it prints. */

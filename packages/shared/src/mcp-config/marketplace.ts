@@ -24,6 +24,7 @@ import type { CredentialId, StoredCredential } from '../credentials/types.ts'
 import type { McpCatalogEntry, McpEntryInput, McpInstallScope } from '../catalog/types.ts'
 import type { PluginMcpServerEntry } from '../plugins/types.ts'
 import { headerValueProblem } from '../sources/header-value.ts'
+import { readSetupRecord } from '../setup-import/record.ts'
 import type { FolderSourceConfig } from '../sources/types.ts'
 import { addServerToMcpConfig, getUserMcpConfigPath, readMcpConfig, readRawServerEntry, removeServerFromMcpConfig } from './index.ts'
 import { carryProjectMcpApproval, getProjectMcpConfigPath, mainCheckoutFolder, readProjectMcpState } from './project-files.ts'
@@ -114,6 +115,8 @@ export interface McpSourceOrigin {
 export interface McpServerSecrets {
   env: Record<string, string>
   headers: Record<string, string>
+  /** `{{NAME}}` in the address, the command and its arguments (a setup that was taken over, CLI-9) */
+  fill?: Record<string, string>
 }
 
 export async function readMcpServerSecrets(store: McpSecretStore, installId: string): Promise<McpServerSecrets> {
@@ -125,15 +128,15 @@ export async function readMcpServerSecrets(store: McpSecretStore, installId: str
     const strings = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string'))
       : {}
-    return { env: strings(raw.env), headers: strings(raw.headers) }
+    return { env: strings(raw.env), headers: strings(raw.headers), ...(raw.fill ? { fill: strings(raw.fill) } : {}) }
   } catch {
     return empty
   }
 }
 
-async function writeMcpServerSecrets(store: McpSecretStore, installId: string, secrets: McpServerSecrets): Promise<void> {
+export async function writeMcpServerSecrets(store: McpSecretStore, installId: string, secrets: McpServerSecrets): Promise<void> {
   const id = mcpServerSecretsCredentialId(installId)
-  if (Object.keys(secrets.env).length + Object.keys(secrets.headers).length === 0) await store.delete(id)
+  if (Object.keys(secrets.env).length + Object.keys(secrets.headers).length + Object.keys(secrets.fill ?? {}).length === 0) await store.delete(id)
   else await store.set(id, { value: JSON.stringify(secrets) })
 }
 
@@ -163,8 +166,20 @@ export async function marketplaceSecretsFor(
     const main = mainCheckoutFolder(config.projectMcp.projectRoot)
     if (main) install = at(join(main, ...config.projectMcp.file.split('/')))
   }
-  if (!install || install.secretNames.length === 0) return null
+  if (!install) return setupSecretsFor(store, file, config, configDir)
+  if (install.secretNames.length === 0) return null
   return readMcpServerSecrets(store, install.id)
+}
+
+/** The same for a source that was taken over from another tool (`setup-import/`, CLI-9), whose keys a person typed */
+async function setupSecretsFor(store: McpSecretStore, file: { path: string; name: string }, config: McpSourceOrigin, configDir?: string): Promise<McpServerSecrets | null> {
+  const taken = Object.entries(readSetupRecord(configDir ?? resolveConfigDir()).sources).filter(([, source]) => source.name === file.name)
+  let id = taken.find(([, source]) => samePath(source.file, file.path))?.[0]
+  if (!id && taken.length > 0 && config.projectMcp) {
+    const main = mainCheckoutFolder(config.projectMcp.projectRoot)
+    if (main) id = taken.find(([, source]) => samePath(source.file, join(main, ...config.projectMcp!.file.split('/'))))?.[0]
+  }
+  return id ? readMcpServerSecrets(store, id) : null
 }
 
 function samePath(a: string, b: string): boolean {
@@ -420,7 +435,7 @@ export function isNewerVersion(candidate: string | undefined, current: string | 
  * environment, remote: headers). Used in memory only, where a server is started or tested;
  * the config is returned as it is when the source has none.
  */
-export async function withMarketplaceSecrets<T extends { env?: Record<string, string>; headers?: Record<string, string>; transport?: string }>(
+export async function withMarketplaceSecrets<T extends { env?: Record<string, string>; headers?: Record<string, string>; transport?: string; command?: string; args?: string[]; url?: string }>(
   store: McpSecretStore,
   source: McpSourceOrigin,
   mcp: T,
@@ -435,8 +450,15 @@ export async function withMarketplaceSecrets<T extends { env?: Record<string, st
   if (!secrets) return mcp
   const hasEnv = Object.keys(secrets.env).length > 0
   const hasHeaders = Object.keys(secrets.headers).length > 0
+  const fill = secrets.fill ?? {}
+  const filled = (text: string) => text.replace(/\{\{(\w+)\}\}/g, (whole, name: string) => fill[name] ?? whole)
   return {
     ...mcp,
+    ...(Object.keys(fill).length > 0 ? {
+      ...(mcp.command ? { command: filled(mcp.command) } : {}),
+      ...(mcp.args ? { args: mcp.args.map(filled) } : {}),
+      ...(mcp.url ? { url: filled(mcp.url) } : {}),
+    } : {}),
     ...(hasEnv ? { env: { ...(mcp.env ?? {}), ...secrets.env } } : {}),
     ...(hasHeaders ? { headers: { ...(mcp.headers ?? {}), ...secrets.headers } } : {}),
   }

@@ -249,6 +249,8 @@ export class ScheduledTaskRefusal extends Error {
  * The run goes in the task's history, with what started it.
  */
 export async function runScheduledTask(this: SessionManager, input: RunScheduledTaskInput): Promise<RunScheduledTaskResult> {
+  // AUT-4: a task with a check starts only from what that lets through
+  if (input.trigger === 'github' && input.event && await sessionRuntimeHooks.taskEventSeen?.({ workspaceId: input.workspaceId, taskId: input.taskId, event: input.event })) return { skipped: 'The check of the task looks at it first' }
   // AUT-3: an event of GitHub that comes on two ways has one run
   return onceForEvent.call(this, input, () => runTask.call(this, input))
 }

@@ -7,7 +7,8 @@ import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { basePath } from '../address.ts'
-import { msText, scoreText } from '../testing.ts'
+import { scoreText } from '../score.ts'
+import { msText } from '../testing.ts'
 import { askedText, type BaseAsked, type BaseInGroups, saidOf, type SearchedAsOne, toneOf, whyThese } from '../together.ts'
 
 /** So many bases that were not asked are named before somebody wants to see them all. */

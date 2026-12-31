@@ -291,6 +291,10 @@ export interface PlatformConfig {
   sourcesFakeUrl: string | null
   /** CHAT_PROGRAMS_FAKE_URL (DOR-5): where the made-up chat programs of a developer's machine answer (`infra/dev/fake-apps.ts`). */
   chatProgramsFakeUrl: string | null
+  /** CLOUDS_FAKE_URL (MCH-13): where the made-up clouds of a developer's machine answer (`infra/dev/fake-clouds.ts`). */
+  cloudsFakeUrl: string | null
+  /** PLATFORM_IDENTITY_ISSUER (MCH-13): the address that customers' clouds trust, where it is another one than PLATFORM_PUBLIC_URL. */
+  identityIssuer: string | null
   /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
   runners: RunnersConfig
   ownMachines: OwnMachinesConfig
@@ -1362,6 +1366,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_METRICS_TOKEN',
   'PLATFORM_OPERATOR_TOKEN',
   'PLATFORM_PUBLIC_URL',
+  'PLATFORM_IDENTITY_ISSUER',
   'PLATFORM_ALLOWED_ORIGINS',
   'PLATFORM_TRUST_PROXY_HOPS',
   'PLATFORM_EDGE_SECRET',
@@ -1443,6 +1448,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'OPEN_GIT_FAKE_URL',
   'SOURCES_FAKE_URL',
   'CHAT_PROGRAMS_FAKE_URL',
+  'CLOUDS_FAKE_URL',
   'PLATFORM_SSO_DNS_RESOLVER',
   'PLATFORM_SSO_DNS_SERVERS',
   'PLATFORM_SSO_ENFORCEMENT_OFF',
@@ -1786,6 +1792,8 @@ const EnvSchema = z.object({
   BITBUCKET_FAKE_URL: z.string().max(200).optional(),
   SOURCES_FAKE_URL: z.string().max(200).optional(),
   CHAT_PROGRAMS_FAKE_URL: z.string().max(200).optional(),
+  CLOUDS_FAKE_URL: z.string().max(200).optional(),
+  PLATFORM_IDENTITY_ISSUER: z.string().max(200).optional(),
   OPEN_GIT_FAKE_URL: z.string().max(200).optional(),
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
@@ -2570,11 +2578,20 @@ function parseInboundMail(e: z.infer<typeof EnvSchema>, problems: string[]): Inb
 }
 
 /** The address of a made-up service, for development and tests only; null: the real ones are called. */
-function fakeUrlOf(e: z.infer<typeof EnvSchema>, name: 'AZURE_DEVOPS_FAKE_URL' | 'BITBUCKET_FAKE_URL' | 'OPEN_GIT_FAKE_URL' | 'SOURCES_FAKE_URL' | 'CHAT_PROGRAMS_FAKE_URL', what: string, port: number, problems: string[]): string | null {
+function fakeUrlOf(e: z.infer<typeof EnvSchema>, name: 'AZURE_DEVOPS_FAKE_URL' | 'BITBUCKET_FAKE_URL' | 'OPEN_GIT_FAKE_URL' | 'SOURCES_FAKE_URL' | 'CHAT_PROGRAMS_FAKE_URL' | 'CLOUDS_FAKE_URL', what: string, port: number, problems: string[]): string | null {
   const fake = e[name]?.trim() || null
   if (fake !== null && e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') problems.push(`${name}: refused in ${e.NEXGILE_ENV} (it is for development and tests: the made-up ${what})`)
   else if (fake !== null && !/^http:\/\/[^\s/@]+\/?$/.test(fake)) problems.push(`${name}: must be an http address without a path, such as http://127.0.0.1:${port}`)
   return fake
+}
+
+/** PLATFORM_IDENTITY_ISSUER (MCH-13). Clouds compare it letter for letter with what a token says, so it is written as they read it. */
+function parseIdentityIssuer(e: z.infer<typeof EnvSchema>, problems: string[]): string | null {
+  const issuer = e.PLATFORM_IDENTITY_ISSUER?.trim() || null
+  if (issuer === null) return null
+  const isDevelopment = e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test'
+  if (!(isDevelopment ? /^https?:\/\/[a-z0-9.:-]+(?:\/[\w.-]+)*$/ : /^https:\/\/[a-z0-9.-]+(?:\/[\w.-]+)*$/).test(issuer)) problems.push('PLATFORM_IDENTITY_ISSUER: must be an https address in small letters, without a port and without a slash at its end, such as https://id.example.com')
+  return issuer
 }
 
 /** A comma list of CIDRs, each checked: PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06), PLATFORM_ALLOW_PRIVATE_DATA_HOSTS (WIS-4). */
@@ -3353,6 +3370,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   // before the problems are told: one that is found while the answer is put together would be told to nobody
   const sourcesFakeUrl = fakeUrlOf(e, 'SOURCES_FAKE_URL', 'sources', 4130, problems)
   const chatProgramsFakeUrl = fakeUrlOf(e, 'CHAT_PROGRAMS_FAKE_URL', 'chat programs', 4145, problems)
+  const cloudsFakeUrl = fakeUrlOf(e, 'CLOUDS_FAKE_URL', 'clouds', 4146, problems)
+  const identityIssuer = parseIdentityIssuer(e, problems)
   const dataHosts: DataHostsConfig = { allowPrivateAddresses: rangesOf(e, 'PLATFORM_ALLOW_PRIVATE_DATA_HOSTS', problems) }
   const ownMachines = parseOwnMachines(e, problems, process.cwd())
   const directModelFakeUrl = fakeModelUrl(e, 'PLATFORM_DIRECT_MODEL_FAKE_URL', problems)
@@ -3422,6 +3441,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     platformSecrets: Object.freeze(Object.fromEntries(PLATFORM_SECRET_NAMES.map((name) => [name, e[name] ?? null])) as Record<PlatformSecretName, string | null>),
     sourcesFakeUrl,
     chatProgramsFakeUrl,
+    cloudsFakeUrl,
+    identityIssuer,
     runners,
     abuse,
     backups: { volumeSnapshots: e.BACKUP_VOLUME_SNAPSHOTS ?? false, region: e.BACKUP_REGION ?? null },

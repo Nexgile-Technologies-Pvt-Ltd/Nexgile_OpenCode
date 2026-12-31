@@ -720,6 +720,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   this.sessions.delete(sessionId)
   forgetTurnPersons(sessionId)
   this.personGitHost?.forget(sessionId)
+  this.cloudSignInHost?.forget(sessionId)
   this.ownSignInsHost?.stopWaiting(sessionId)
 
   // Clean up session metadata in AutomationSystem (prevents memory leak)

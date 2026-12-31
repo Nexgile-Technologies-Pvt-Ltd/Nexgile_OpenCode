@@ -89,6 +89,18 @@ test('an administrator sees who reads the pages, tries the reader with one made-
   await expectAccessible(page)
 })
 
+test('a reader that is chosen and can not read does not say that it reads now', async ({ context, bench }) => {
+  await context.route('**/api/v1/areas/copier/page-reading', async (route) => {
+    const answer = await route.fetch()
+    const now = await answer.json()
+    await route.fulfill({ response: answer, json: { ...now, choices: now.choices.map((one: { by: string }) => (one.by === now.setting.by ? { ...one, why: 'no_folder' } : one)) } })
+  })
+  const page = await open(bench, context, 'copier')
+  await expect(reader(page, OWN)).toContainText('the models for it are not installed on this machine')
+  await expect(readers(page)).not.toContainText('Reads now')
+  await expect(reader(page, OWN).getByRole('button')).toHaveCount(0)
+})
+
 test('another administrator sees a measurement go on and ends it, and only one goes on at a time', async ({ context, browser, bench }) => {
   await says(bench, 'plotter', null)
   const page = await open(bench, context, 'plotter')

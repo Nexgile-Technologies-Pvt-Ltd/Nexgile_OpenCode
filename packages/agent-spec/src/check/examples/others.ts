@@ -1016,6 +1016,11 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     repair: [swap(READER, 'skills:\n  - refund-letters\nalways_read', 'always_read')],
   },
   {
+    code: 'NO_TOOL_CALLS', name: 'a-skill-that-nobody-opens', base: 'refund', at: { file: READER, path: 'max_tool_calls' },
+    changes: [swap(READER, 'max_tool_calls: 5\n', 'max_tool_calls: 0\n')],
+    repair: [swap(READER, 'max_tool_calls: 0\n', 'max_tool_calls: 5\n')],
+  },
+  {
     code: 'ALWAYS_READ_TOO_LONG', name: 'a-handbook-at-every-call', base: 'refund', at: { file: READER, path: 'always_read' },
     changes: [swap(READER, 'skills:\n', 'always_read: [our-handbook]\nskills:\n'), handbook(61_000)],
     repair: [swap(READER, 'always_read: [our-handbook]\nskills:\n', 'skills:\n  - our-handbook\n')],

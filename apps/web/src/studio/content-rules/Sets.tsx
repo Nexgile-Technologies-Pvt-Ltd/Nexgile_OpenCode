@@ -38,7 +38,7 @@ export function Sets({ rules, edit, page, slug, sets }: SetsProps) {
   const { t } = useTranslation()
   const [turned, setTurned] = useState<LawSetId | null>(null)
   return (
-    <Card title={t('studio.contentRules.sets.title')} name="sets" aside={<ShellLink href={studioContentRulesPath(slug, { view: 'sets' })} className={`${LINK} text-label-sm`} {...{ 'data-rules-to-laws': '' }}>{t('studio.contentRules.sets.laws.open')}</ShellLink>}>
+    <Card title={t('studio.contentRules.sets.title')} name="sets" aside={<ShellLink href={studioContentRulesPath(slug, { view: 'sets' })} className={`${LINK} inline-flex min-h-6 items-center text-label-sm`} {...{ 'data-rules-to-laws': '' }}>{t('studio.contentRules.sets.laws.open')}</ShellLink>}>
       <ul role="list" className="flex min-w-0 flex-col gap-1">
         {LAW_SET_IDS.map((id) => <SetRow key={id} id={id} rules={rules} mayTurn={edit !== null} slug={slug} open={openQuestions(id, rules, sets.outside)} onTurn={() => setTurned(id)} />)}
       </ul>
@@ -109,7 +109,7 @@ export function SetsAdd({ rules }: { rules: Rules }) {
   return (
     <p className="rounded-xl border border-border bg-raised px-4 py-3 text-label-sm shadow-lift-1 sm:px-5" data-rules-sets-add={on.join(' ')}>
       {t('studio.contentRules.sets.add', { count: on.length, names })}{' '}
-      <button type="button" className={LINK} onClick={() => setOpen(true)} data-rules-all-that-holds="">{t('studio.contentRules.sets.all')}</button>
+      <button type="button" className={`${LINK} inline-flex min-h-6 items-center`} onClick={() => setOpen(true)} data-rules-all-that-holds="">{t('studio.contentRules.sets.all')}</button>
       {isOpen && (
         <SettingsDialog
           name="rules-all" title={t('studio.contentRules.sets.allTitle')} wide="xl" description={<p>{t('studio.contentRules.sets.allAbout', { names })}</p>} onClose={() => setOpen(false)}

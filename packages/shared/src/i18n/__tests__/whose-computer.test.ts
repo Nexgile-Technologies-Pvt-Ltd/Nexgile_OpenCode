@@ -35,6 +35,7 @@ const MAY_SAY_IT: Readonly<Record<string, string>> = {
   "onboarding.providerForm.groupLocal": "models that run on the person's computer",
   "projectSettings.keepAwake.unavailable": "a setting of the desktop app",
   "settings.ai.decisions.": "a local model",
+  "settings.bringSetup.cloudHint": "the page in a folder of the desktop app",
   "settings.about.updatesOffDesc": "the updates of the desktop app",
   "settings.background.": "a settings page of the desktop app",
   "settings.browser.": "the browsers installed beside the desktop app",
@@ -48,6 +49,8 @@ const MAY_SAY_IT: Readonly<Record<string, string>> = {
   "browser.pageCard.pickingDialog_cloudWorkspace": "the browser's own file chooser",
   // True in both: the microphone and the model that turns speech into text are at the computer in front of the reader
   "dictation.": "the reader's own computer, which the sound does not leave",
+  "settings.bringSetup.home.": "the reader's own computer, whose home folder a cloud workspace cannot read",
+  "settings.bringSetup.lead.sent": "the reader's own computer, which the keys do not leave",
   // Picked by the host (ProjectSchedules and ScheduleTaskDialog)
   "projectSchedules.dialogDescription": "the web app shows cloud.schedules.dialogDescription",
   "scheduleCommand.workspaceDescription": "the web app shows cloud.schedules.workspaceDescription",

@@ -191,9 +191,9 @@ describe('the command line (bun run licenses:check)', () => {
     expect(readFileSync(join(root, 'out', 'licenses', 'NOTICE'), 'utf8')).toBe('Fixture NOTICE\n')
     expect(() => parseCliArgs(['--entry', 'apps/web', '--entry', 'apps/platform-api', '--out', 'x'])).toThrow('--out takes one --entry')
     expect(() => parseCliArgs([])).toThrow('Name the app with --entry (apps/electron, apps/platform-api, apps/cloud-runner, apps/relay, apps/own-machine, apps/terminal, apps/agent-runtime, apps/agent-console, apps/web, sdks/python)')
-    const unknown = run(['--entry', 'apps/cli'])
+    const unknown = run(['--entry', 'apps/test-client'])
     expect(unknown.code).toBe(1)
-    expect(unknown.out).toContain('--entry apps/cli: not an app this script lists')
+    expect(unknown.out).toContain('--entry apps/test-client: not an app this script lists')
   })
 })
 

@@ -315,6 +315,13 @@ async function takers(tx: OrgTx, userId: string, projectId: string): Promise<Pic
   return { mayTake: false, whoMay: people.sort((a, b) => rank[a.role] - rank[b.role] || a.name!.localeCompare(b.name!)).slice(0, L.names).map((p) => p.name!) }
 }
 
+/** A page of a run waits for the person whose answer it stands in, and for whoever it was sent to: beside such pages nobody else is named. */
+function whoTakes(items: readonly PageToTake[], who: Pick<PagesToTake, 'mayTake' | 'whoMay'>): Pick<PagesToTake, 'mayTake' | 'whoMay'> {
+  if (who.whoMay.length === 0 || items.some((p) => p.state === 'text_waits')) return who
+  const holders = [...new Set(items.flatMap((p) => (p.state === 'not_yours' && p.chatId !== null ? [p.of?.name, p.sent?.to.name] : [])).filter((name) => !!name))] as string[]
+  return holders.length > 0 ? { ...who, whoMay: holders.slice(0, L.names) } : who
+}
+
 /** The changes of pages that exist, which an answer proposed (BIG-3). */
 const changesIn = (row: AnswerRow): ProposedChange[] =>
   (row.proposals ?? []).filter(isChange).map((proposal) => ({ chatId: row.isDeleted ? null : row.chatId, messageId: row.messageId, isWriting: row.status === 'streaming', userId: row.userId, proposal }))
@@ -331,7 +338,7 @@ async function listed(env: PagesEnv, tx: OrgTx, userId: string, projectId: strin
   const kind = (p: PageToTake) => (p.flag ? FINDING_KINDS.indexOf(p.flag.kind) : FINDING_KINDS.length)
   const sorted = items.map((page, i) => ({ page, i })).sort((a, b) => placeOf(a.page) - placeOf(b.page) || (placeOf(a.page) === 0 ? kind(a.page) - kind(b.page) || b.page.flags - a.page.flags : 0) || a.i - b.i)
   const take = await lastTake(tx, userId, of, now)
-  return { projectId, title, items: sorted.map((s) => s.page), more: inOrder.length + changed.length - items.length, ...(await takers(tx, userId, projectId)), take: take && (await takeJson(tx, take, now)) }
+  return { projectId, title, items: sorted.map((s) => s.page), more: inOrder.length + changed.length - items.length, ...whoTakes(items, await takers(tx, userId, projectId)), take: take && (await takeJson(tx, take, now)) }
 }
 
 /** The pages that the agent wrote in a chat, or in one answer of it. */

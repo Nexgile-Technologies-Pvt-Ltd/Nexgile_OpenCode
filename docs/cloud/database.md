@@ -2668,6 +2668,23 @@ The base tables:
   how it stands with a control of a security standard, one row for each, with the reason sealed with the organisation's key; `revision` counts the changes, so that nobody overwrites
   what another person has just written. `studio_paper_files`: a file for an assessor (an object of class `studio_rule_paper`) and which points it shows; it goes when its object goes.
   Expand only: new tables.
+- `0761_cloud_sign_ins.sql` (MCH-13, [sign-in to a cloud account](cloud-sign-in.md)) adds, on the tenant convention with `guest_limit`: `identity_names`, how tokens
+  name an organisation, which stays after its deletion so that nobody gets the name again (so its `org_id` has no foreign key); `cloud_sign_ins`, what an administrator
+  allows, with the names that the cloud gave; `cloud_sign_in_places`, for which repositories and sets of rules; and `cloud_sign_in_uses`, for which thread there was a token
+  in the last 30 days. And the global table `identity_keys`, the keys that sign these tokens, apart from `signing_keys`. Expand only: new tables.
+- `0762_benefit_numbers.sql` (CTL-11, [numbers that show whether it helps](benefit.md)) adds, on the tenant convention with `guest_limit`, what the page Benefit is made of. The
+  facts: `benefit_repositories` (when a repository was read last), `benefit_requests` (one row for a pull request, without its words), `benefit_days` (who used an agent on
+  which day, in which thread) and `benefit_threads` (threads that finished). The sums, without a person: `benefit_sums` and `benefit_people`. And `benefit_orgs`: what the
+  organisation entered, and how far the count is. The facts stay when a thread or a workspace goes; a person who is deleted is taken out of them. Expand only: new tables.
+- `0763_cowork_task_checks.sql` (AUT-4, [only when](start-a-task.md#only-when)) adds `cowork_task_checks` on the tenant convention with `guest_limit`: what looks at the messages of a task
+  before a run begins, a sentence for a model or a file of the workspace, how many it decided and how many of these people turned around, what its answers cost in a month, and which server
+  asks now. It goes with its task. `cowork_task_messages` gets what the check said of a message, what it cost, who decided in its place, and the hash of the mark by which an event of GitHub
+  is known that came in twice. `0764_cowork_task_checks_index.sql` indexes the messages that wait for a check or a person, and the marks, without a lock. Expand only: a new table, and
+  columns that may be empty.
+- `0765_repository_rights.sql` (CTL-5, [who sees which repository](repository-rights.md)) adds, on the tenant convention with `guest_limit`, four tables. `repository_rights`: whether a Git
+  server said that a person may read a repository. `repository_rights_looks`: when it was asked for that person, and why it gave no answer. `workspace_access_held`: the places of people in
+  workspaces that hold a repository which they may not read; such a row is taken out of `workspace_access` and goes back there. `workspace_repository_allowances`: whom an owner let in by
+  name. All of them go with the membership, the repository and the workspace. `org_git_settings` gets `repositories_by`. Expand only: new tables, and a column with its default.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

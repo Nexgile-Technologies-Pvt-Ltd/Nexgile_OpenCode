@@ -70,10 +70,6 @@ export function whyText({ t, language }: T, { by, words }: Pick<Found, 'by' | 'w
   return [by !== 'words' && t('bases.test.why.meaning'), by !== 'meaning' && (words.length === 0 ? t('bases.test.why.words') : t('bases.test.why.theseWords', { words: list }))].filter(Boolean).join(', ')
 }
 
-const score = (language: string): Intl.NumberFormat => new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-/** It never says more than it is: 0.996 is not the 1.00 that a perfect part would have. */
-export const scoreText = ({ language }: Pick<T, 'language'>, value: number): string => score(language).format(Math.floor(value * 100 + 1e-9) / 100)
-
 /** `96 %`. Of nothing there is no share. */
 export function shareText({ language }: Pick<T, 'language'>, count: number, of: number): string {
   if (of === 0) return '–'

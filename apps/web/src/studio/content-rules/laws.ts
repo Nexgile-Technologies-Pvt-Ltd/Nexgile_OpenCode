@@ -4,7 +4,7 @@ import {
   type AreaFactId, AREA_FACTS, asksPerson, bringsOf, findLawSet, howPointStands, isWithin, type LawRule, type LawSetId, numberIn, type PointList, type PointStands, pointsOfSet, type ProofId, proofIn, type RuleStands, type SetAnswer, type SetRuleState, wantedOf, wordsOfPoint,
   wordsOfRule, wordsOfValue, type WrittenRules,
 } from '@nexgile/agent-spec/content-rules'
-import type { StudioRuleFact, StudioRuleSetArea, StudioRuleSetsSeen } from '@nexgile/platform-client'
+import { RULE_PAPERS_SETS, type StudioRuleFact, type StudioRuleSetArea, type StudioRuleSetsSeen } from '@nexgile/platform-client'
 import { formatDate, formatList, formatNumber, lowerCase } from '../../format'
 import type { Rules } from './rules'
 import type { RuleNow } from './use-sets'
@@ -138,6 +138,19 @@ export function pointsNow(t: TFunction, id: LawSetId, rules: Rules, lines: reado
     return { id: point, list, title: t(wordsOfPoint(id, point)), rules: held, answer, state: howPointStands({ list }, held.map(({ state }) => state), answer) }
   })
 }
+
+/** A point that is not about this organisation, or has nothing to do with agents, counts nowhere. */
+export function pointsKept(points: readonly Pick<PointNow, 'state'>[]): Kept {
+  const ours = points.filter(({ state }) => state !== 'not_ours' && state !== null)
+  return { kept: ours.filter(({ state }) => state === 'kept').length, all: ours.length }
+}
+/**
+ * How much of a set is kept, for its card. A set that an assessor brings as a list of points (IRAP) is counted by them, as on the page of its papers: that
+ * every rule of it is kept says nothing about the papers that nobody has written yet.
+ */
+export const setKept = (id: LawSetId, lines: readonly RuleNow[], points: readonly PointNow[]): Kept => (Object.hasOwn(RULE_PAPERS_SETS, id) ? pointsKept(points) : keptOf(lines))
+/** No rule of the program meets it, and nobody has said yet that it is done. */
+export const isLeftToYou = ({ rules, state }: Pick<PointNow, 'rules' | 'state'>): boolean => rules.length === 0 && (state === 'outside' || state === 'not_kept')
 
 // ── finding a line ───────────────────────────────────────────────────────────
 

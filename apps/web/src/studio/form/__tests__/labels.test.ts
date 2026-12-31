@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { choicesOf, waysOf } from '../../../../../../packages/agent-spec/src/forms/ways'
 import { jsonSchemaOf, type JsonSchema } from '../../../../../../packages/agent-spec/src/hints/json-schema'
-import { PACKAGE_PARTS, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
+import { PACKAGE_PARTS, type PartName, STEP_KINDS, type StepPath } from '@nexgile/agent-spec/schema'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { choiceWord, fieldWord, wayWord } from '../labels'
 
@@ -67,6 +67,11 @@ describe('words for people', () => {
       words.set(word, name)
     }
     expect(twice).toEqual([])
+  })
+  test('what every step has is called the same in each kind of step, whatever else has the name of the kind', () => {
+    for (const name of ['id', 'title', 'description', 'after', 'when', 'on_failure']) {
+      expect([name, ...new Set(STEP_KINDS.map((kind) => fieldWord(t, 'workflows', ['steps', 0, name], kind)))]).toEqual([name, fieldWord(t, 'workflows', ['steps', 0, name])])
+    }
   })
   test('every choice has one, except for words that are the same in every language', () => {
     const raw = new Set<string>()

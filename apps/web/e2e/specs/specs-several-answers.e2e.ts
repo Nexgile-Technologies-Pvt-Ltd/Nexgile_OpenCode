@@ -223,8 +223,10 @@ test('one of three does not answer, a page of somebody else is not there, and wi
   await page.setViewportSize({ width: 390, height: 800 })
   await openShown(page, team, address, box(page))
   await box(page).fill('One database for all customers, or one for each?')
-  await button(page).click()
+  // as long as a hand presses: the sheet has come under the mouse by then, and letting go there chooses and sends nothing
+  await button(page).click({ delay: 120 })
   await expect(send(page)).not.toHaveAttribute('aria-disabled', 'true')
+  await expect(card(page)).toHaveCount(0)
   const around = (await menu(page).boundingBox())!
   expect(Math.round(around.y + around.height)).toBeGreaterThanOrEqual(799)
   expect(around.width).toBeGreaterThanOrEqual(389)

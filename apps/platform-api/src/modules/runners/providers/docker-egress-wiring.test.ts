@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { DEFAULT_RUNNER_DOCKER_SECURITY_DIR, loadConfig, TEST_MASTER_KEY, type PlatformConfig } from '../../../config.ts'
 import type { Logger } from '../../../observability/logger.ts'
 import { runnerLabels, volumeSpec, type RunnerSpec } from '../provider.ts'
-import { DEV_OAUTH_MCP_HOST, developmentModelHosts, developmentSourceHosts, DOCKER_EGRESS_FILE, DockerEgressWiringError, gatewayAllowList, usesDockerEgress, wireDockerEgress, type DockerEgressModule } from './docker-egress-wiring.ts'
+import { DEV_SERVICE_HOSTS, developmentModelHosts, developmentSourceHosts, DOCKER_EGRESS_FILE, DockerEgressWiringError, gatewayAllowList, usesDockerEgress, wireDockerEgress, type DockerEgressModule } from './docker-egress-wiring.ts'
 import { containerName, DockerRunnerProvider, type DockerExec, type DockerExecResult } from './docker.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'run09-wiring-'))
@@ -185,15 +185,15 @@ describe('wireDockerEgress', () => {
     expect(create.join(' ')).not.toContain('4120')
   })
 
-  test("an organisation that allowed host.docker.internal reaches WEB-16's fake OAuth MCP server through the gateway; the runner's own list is unchanged", async () => {
+  test("an organisation that allowed host.docker.internal reaches WEB-16's fake OAuth MCP server and MCH-13's made-up clouds through the gateway; the runner's own list is unchanged", async () => {
     const { module, calls } = fakeModule()
     const { logger } = memoryLogger()
     unregister = await wireDockerEgress(config(), logger, { load: async () => module, exec: recordingExec().exec })
     const { p, calls: dockerCalls } = provider()
     await p.create({ ...spec(), env: { ...spec().env, NEXGILE_EGRESS_ALLOWED_DOMAINS: 'github.com,host.docker.internal,mcp.deepwiki.com' } })
-    expect((calls[0]![1] as { env: Record<string, string> }).env.NEXGILE_EGRESS_ALLOWED_DOMAINS).toBe('github.com,host.docker.internal,mcp.deepwiki.com,host.docker.internal:4120,host.docker.internal:4130')
+    expect((calls[0]![1] as { env: Record<string, string> }).env.NEXGILE_EGRESS_ALLOWED_DOMAINS).toBe('github.com,host.docker.internal,mcp.deepwiki.com,host.docker.internal:4120,host.docker.internal:4130,host.docker.internal:4146')
     const create = dockerCalls.filter(c => c[0] === 'container' && c[1] === 'create').at(-1)!
-    expect(create.join(' ')).not.toContain('4130')
+    expect(create.join(' ')).not.toMatch(/4130|4146/)
     // Without the bare host: not reachable
     unregister?.()
     unregister = await wireDockerEgress(config(), logger, { load: async () => module, exec: recordingExec().exec })
@@ -201,10 +201,10 @@ describe('wireDockerEgress', () => {
     expect((calls[1]![1] as { env: Record<string, string> }).env.NEXGILE_EGRESS_ALLOWED_DOMAINS).toBe('github.com,*.docker.internal,host.docker.internal:4120')
   })
 
-  test('the fake OAuth MCP server only for the bare development host', () => {
-    expect(DEV_OAUTH_MCP_HOST).toBe('host.docker.internal:4130')
+  test('the fake OAuth MCP server and the made-up clouds only for the bare development host', () => {
+    expect(DEV_SERVICE_HOSTS).toEqual(['host.docker.internal:4130', 'host.docker.internal:4146'])
     expect(developmentSourceHosts(undefined)).toEqual([])
-    expect(developmentSourceHosts('github.com, Host.Docker.Internal ')).toEqual([DEV_OAUTH_MCP_HOST])
+    expect(developmentSourceHosts('github.com, Host.Docker.Internal ')).toEqual([...DEV_SERVICE_HOSTS])
     expect(developmentSourceHosts('host.docker.internal:4110,*.docker.internal,docker.internal')).toEqual([])
   })
 

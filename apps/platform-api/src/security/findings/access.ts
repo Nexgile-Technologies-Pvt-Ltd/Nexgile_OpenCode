@@ -1,12 +1,12 @@
 /**
  * Whose findings somebody sees (SCN-1): those of the repositories that they may open, by the same rule as everywhere else. Every member may open
- * the repositories of their organisation, unless it says that the Git host decides (`agentReadsPersonAccess`, modules/git/person-access.ts).
+ * the repositories of their organisation, unless it says that the Git host decides (`agentReadsPersonAccess`, modules/repository-rights/person-access.ts).
  *
  * This is the one place of the findings that asks: the list, the numbers, the messages, the files and the export all use it. A finding of a
  * repository that is not open is answered as one that is not there.
  */
-import { agentReadsPersonAccess } from '../../modules/git/git-settings.ts'
-import { type PersonAccessDeps, personRepositoryAccess } from '../../modules/git/person-access.ts'
+import { codeIsReadByPerson } from '../../modules/git/git-settings.ts'
+import { type PersonAccessDeps, personRepositoryAccess } from '../../modules/repository-rights/person-access.ts'
 
 /** Repositories that one question to the Git host is about, and questions at the same time: a page does not wait for one after the other. */
 const PER_QUESTION = 10
@@ -23,7 +23,7 @@ export const EVERY_REPOSITORY: OpenRepositories = { ids: null, problem: null }
 
 /** The repositories with findings that `userId` may open. Null for `userId`: a service token, which is the organisation's own. */
 export async function openRepositories(deps: PersonAccessDeps, who: { orgId: string; userId: string | null }): Promise<OpenRepositories> {
-  if (who.userId === null || !(await agentReadsPersonAccess(deps.db, who.orgId))) return EVERY_REPOSITORY
+  if (who.userId === null || !(await codeIsReadByPerson(deps.db, who.orgId))) return EVERY_REPOSITORY
   const repositories = await deps.db.withOrg(
     who.orgId,
     (tx) => tx.named('security.access.repositories')<{ id: string }>`
@@ -46,7 +46,7 @@ export async function mayOpenRepositories(deps: PersonAccessDeps, who: { orgId: 
 
 /** Which of these they may open. */
 export async function openOf(deps: PersonAccessDeps, who: { orgId: string; userId: string | null }, repositoryIds: readonly string[]): Promise<OpenRepositories> {
-  if (who.userId === null || !(await agentReadsPersonAccess(deps.db, who.orgId))) return EVERY_REPOSITORY
+  if (who.userId === null || !(await codeIsReadByPerson(deps.db, who.orgId))) return EVERY_REPOSITORY
   return openAmong(deps, { orgId: who.orgId, userId: who.userId }, repositoryIds)
 }
 
@@ -63,5 +63,5 @@ async function openAmong(deps: PersonAccessDeps, who: { orgId: string; userId: s
     }
   }
   await Promise.all(Array.from({ length: AT_ONCE }, next))
-  return { ids: open.sort(), problem: reasons.has('not_linked') ? 'not_linked' : reasons.has('github_unavailable') ? 'host_unavailable' : null }
+  return { ids: open.sort(), problem: reasons.has('not_linked') || reasons.has('account_needed') ? 'not_linked' : reasons.has('github_unavailable') || reasons.has('host_unavailable') ? 'host_unavailable' : null }
 }

@@ -20,6 +20,7 @@ import (
 const (
 	attrDetails = "details"
 	attrOrg     = "organization_id"
+	attrPerson  = "user_id"
 	attrIDs     = "ids"
 	attrAll     = "all"
 )
@@ -45,6 +46,9 @@ var (
 // PluralOf is how the data source of all of a kind is called.
 func pluralOf(k *kinds.Kind) string { return strings.ReplaceAll(k.Kind, "-", "_") }
 
+// isPerson: the resource of the same name has the id of the person as `user_id`, and its `id` is the address.
+func (d *one) isPerson() bool { return d.kind.Kind == "members" }
+
 func (d *one) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "nexgile_" + d.kind.Name
 }
@@ -63,6 +67,9 @@ func (d *one) Schema(_ context.Context, _ datasource.SchemaRequest, resp *dataso
 	}
 	out[attrID] = id
 	out[attrDetails] = schema.DynamicAttribute{Computed: true, MarkdownDescription: kinds.Beside("details")}
+	if d.isPerson() {
+		out[attrPerson] = schema.StringAttribute{Computed: true, MarkdownDescription: kinds.Beside("person")}
+	}
 	if d.kind.One {
 		out[attrOrg] = schema.StringAttribute{Computed: true, MarkdownDescription: kinds.Beside("organization")}
 	}
@@ -110,6 +117,9 @@ func (d *one) Read(ctx context.Context, req datasource.ReadRequest, resp *dataso
 		if name != "" {
 			out[key.As] = text(name)
 		}
+	}
+	if d.isPerson() {
+		out[attrPerson] = text(item.ID)
 	}
 	if d.kind.One {
 		org, err := d.client.Org(ctx)

@@ -723,7 +723,8 @@ describe('no way around a rule', () => {
     // A new one has to ask the rules of the pools (own-machines/placement.ts), or `mayLieInCloud`, and gets a test in this block
     expect(holding(/insert into workspaces\b/)).toEqual(['modules/runners/store.ts'])
     expect(holding(/insert into workspace_repositories\b/)).toEqual(['modules/runners/agent-workspace.ts', 'modules/runners/store.ts'])
-    expect(holding(/\binsertWorkspace\(/)).toEqual(['modules/runners/agent-workspace.ts', 'modules/runners/build-machine.ts', 'modules/runners/create.ts', 'modules/runners/store.ts', 'modules/runners/threads/machines.ts'])
+    // The machine of the code index has its test in test/hosted-code-builds.integration.ts ("a rule of the organisation keeps it out of our cloud")
+    expect(holding(/\binsertWorkspace\(/)).toEqual(['modules/runners/agent-workspace.ts', 'modules/runners/build-machine.ts', 'modules/runners/code-index-machine.ts', 'modules/runners/create.ts', 'modules/runners/store.ts', 'modules/runners/threads/machines.ts'])
     expect(holding(/setDesiredState\([^)]*'running'/)).toEqual(['modules/runners/index.ts'])
     expect(holding(/desired_state = 'running'\s*,|set desired_state = 'running'/)).toEqual([])
   })

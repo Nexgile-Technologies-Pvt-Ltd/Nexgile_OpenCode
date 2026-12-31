@@ -9,6 +9,8 @@ export interface Reader {
   title: string
   /** It reads the text already, or the skill of the project that has its name: at every call (LIB-3), or when it needs it. */
   reads: 'always' | 'when_needed' | null
+  /** It may call tools. One that may not gets some calls together with a text that it has to open. */
+  callsTools: boolean
 }
 /** What a person chooses for an agent. Nothing for one means that it stays as it is. */
 export type Reading = ReadonlyMap<string, 'always' | 'when_needed'>
@@ -16,7 +18,7 @@ export type Reading = ReadonlyMap<string, 'always' | 'when_needed'>
 /** The agents of the project by title. One whose file cannot be read is not there: Studio writes nothing into such a file. */
 export const readersOf = (files: PackageFiles, name: string): Reader[] =>
   Object.values(readFiles(files).package.model.agents)
-    .map(({ id, title, skills, always_read: always }): Reader => ({ id, title, reads: always?.includes(name) ? 'always' : skills?.includes(name) ? 'when_needed' : null }))
+    .map(({ id, title, skills, always_read: always, max_tool_calls: calls }): Reader => ({ id, title, reads: always?.includes(name) ? 'always' : skills?.includes(name) ? 'when_needed' : null, callsTools: calls !== 0 }))
     .sort((one, other) => one.title.localeCompare(other.title) || (one.id < other.id ? -1 : 1))
 
 /** Which agents are chosen at first: the only one there is, when the project gets the text for the first time. `proposed`: how the organisation wants it to be read. */
@@ -27,6 +29,12 @@ export const startOf = (readers: readonly Reader[], isThere: boolean, proposed: 
 export function newReaders(readers: readonly Reader[], reading: Reading): { agents: string[]; always: string[] } {
   const chosen = (way: 'always' | 'when_needed') => readers.filter(({ id, reads }) => reading.get(id) === way && reads !== way && reads !== 'always').map(({ id }) => id)
   return { agents: chosen('when_needed'), always: chosen('always') }
+}
+
+/** The agents that can open nothing yet and get their first calls of tools with these choices. `hasFiles`: the text has files, which one that always reads it opens too. */
+export const firstCalls = (readers: readonly Reader[], reading: Reading, hasFiles: boolean): Reader[] => {
+  const { agents, always } = newReaders(readers, reading)
+  return readers.filter(({ id, callsTools }) => !callsTools && (agents.includes(id) || (hasFiles && always.includes(id))))
 }
 
 /** Whether a project in this unit can take the text: one of the whole organisation, of its unit, or of one above it. */

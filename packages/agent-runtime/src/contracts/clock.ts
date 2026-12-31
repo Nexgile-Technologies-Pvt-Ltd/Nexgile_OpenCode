@@ -22,6 +22,7 @@ export interface Clock {
   /**
    * Resolves once `now()` is `time` or later, at once when it is already. It is for a time that means something, such as a deadline. Whoever
    * does something every few minutes takes `pause(clock, ms)` of `../clock`: when the clock was a day ahead and is put right, this waits a day.
+   * A limit for work that goes on at the same time takes `timeLimit` of `../engine`: the clock of a package test goes forward while a step only waits.
    *
    * - Repeat: each call waits for itself.
    * - Restart: a wait is lost with the process. Inside of a run, take `DurableContext.sleepUntil`.

@@ -126,4 +126,15 @@ describe('in a real build', () => {
     expect(state.languages.de).toEqual({ texts: 6, translated: 0, changed: 0, refused: 0 })
     expect(state.stay).toContain('pull request')
   })
+  test('a text that somebody wrote by hand is translated, and is not named as one whose English changed', () => {
+    const own = mkdtempSync(join(tmpdir(), 'by-hand-'))
+    try {
+      mkdirSync(join(own, 'locales'))
+      writeFileSync(join(own, 'locales/de.json'), JSON.stringify({ 'web.title': 'Die Hülle' }))
+      writeFileSync(join(own, 'made-from.json'), '{}')
+      expect(languagesState({ 'web.title': 'The shell' }, new Set(['web.title']), join(own, 'locales')).languages.de).toEqual({ texts: 1, translated: 1, changed: 0, refused: 0 })
+    } finally {
+      rmSync(own, { recursive: true, force: true })
+    }
+  })
 })

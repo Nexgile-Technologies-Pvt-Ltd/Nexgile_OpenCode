@@ -22,6 +22,7 @@ import { FLAG_KEY_PATTERN } from '@nexgile/platform-client/schemas/flags'
 import { KNOWLEDGE_RECORDING_CONTENT_TYPES, KNOWLEDGE_RECORDING_REASONS } from '@nexgile/platform-client/schemas/knowledge-recordings'
 import { PUSH_BROWSERS, PUSH_DEVICE_KINDS, PUSH_SHOWS, PUSH_SYSTEMS } from '@nexgile/platform-client/schemas/push'
 import { KNOWLEDGE_FILE_CONTENT_TYPES } from '@nexgile/platform-client/schemas/specs-knowledge'
+import { TASK_CHECK_ANSWERS, TASK_CHECK_FAILED, TASK_CHECK_KINDS, TASK_CHECK_UNSURE } from '@nexgile/platform-client/schemas/task-checks'
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import { REFUSALS } from '../modules/own-machines/wire/messages.ts'
 import {
@@ -50,6 +51,7 @@ import {
   AGENT_LIMIT_NAMES,
   BUDGET_PERIODS,
   BUDGET_ASK_SCOPES,
+  BENEFIT_BY,
   BUDGET_REPORT_BY,
   BUDGET_SCOPES,
   BUDGET_SHARES,
@@ -104,6 +106,8 @@ import {
   FEEDBACK_SOURCES,
   FEEDBACK_STATUSES,
   COMMIT_IDENTITIES,
+  REPOSITORIES_BY,
+  REPOSITORY_RIGHTS_PROBLEMS,
   GIT_SIGN_IN_PROVIDERS,
   GIT_INSTALL_ERRORS,
   PULL_REQUEST_DECISIONS,
@@ -165,7 +169,7 @@ import {
   NETWORK_LIMITS,
   OWN_ROLE_LIMITS,
   ROLE_HOLDER_KINDS,
-  RULE_PLACES,
+  CLOUD_CHECKS, CLOUDS, STARTED_BY, RULE_PLACES,
   MESSAGE_RULE_ACTIONS,
   MESSAGE_RULE_KINDS,
   MESSAGE_RULE_LIMITS,
@@ -711,6 +715,8 @@ const SigningOwner = z.enum(['organisation', 'person'])
 const CoworkTaskId = z.string().min(1).max(100)
 /** One of the types of `trigger-catalogue.ts` (AUT-2). */
 const TaskTriggerName = z.string().max(64).regex(/^[a-z][a-z_]{0,63}$/)
+/** AUT-4: what looks at the messages of a task. */
+const TaskCheckDetails = { task_id: CoworkTaskId, kind: z.enum(TASK_CHECK_KINDS), not_sure: z.enum(TASK_CHECK_UNSURE), failed: z.enum(TASK_CHECK_FAILED), network: z.boolean().optional() }
 const GitDeliveryId = z.string().max(100).regex(/^[0-9A-Za-z_.:-]{1,100}$/)
 /** WEB-17: an organisation AI connection by its slug (never its key, name or address). */
 const AiSlug = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
@@ -723,6 +729,8 @@ const DataName = z.string().min(1).max(DATA_LIMITS.nameChars)
 const DataPlace = z.enum(['me', 'chat', 'channel'])
 const DATA_FIELDS = ['name', 'about', 'place', 'secret', 'seen', 'hidden', 'views', 'limits', 'price', 'people', 'paused'] as const
 const RoleName = z.string().min(1).max(OWN_ROLE_LIMITS.name)
+const SignInName = z.string().max(60)
+const SignInDetails = { sign_in: SignInName, cloud: z.enum(CLOUDS), minutes: z.number().int(), outside: z.boolean(), repositories: z.number().int(), rule_sets: z.number().int() }
 const RuleSetName = z.string().min(1).max(RULE_SET_LIMITS.name)
 const MessageRuleName = z.string().min(1).max(MESSAGE_RULE_LIMITS.name)
 const MessageRuleSays = { kind: z.enum(MESSAGE_RULE_KINDS), then: z.enum(MESSAGE_RULE_ACTIONS).nullable(), on: z.boolean(), set: Uuid.nullable() }
@@ -731,6 +739,7 @@ const RoleRights = z.array(z.string().max(100)).max(500)
 const GROUP_BUDGET = { group_id: z.uuid(), share: z.enum(BUDGET_SHARES), work: z.enum(BUDGET_WORKS) }
 const GROUP_BUDGET_NUMBERS = { period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0), warn_percent: z.number().int(), owner_id: z.uuid().nullable() }
 const RAISE = { request_id: z.uuid(), scope: z.enum(BUDGET_ASK_SCOPES), group_id: z.uuid().optional(), work: z.enum(BUDGET_WORKS), period: z.enum(BUDGET_PERIODS), until: z.iso.datetime() }
+const BENEFIT_ENTERED = z.strictObject({ request_minutes: Count.nullable(), look_minutes: Count.nullable(), people_shown: z.boolean() })
 const RAISE_RULE = z.strictObject({ on: z.boolean(), amount_usd: z.number().min(0) })
 const BUDGET_NUMBERS = z.strictObject({ period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0).nullable(), warn_percent: z.number().int() })
 const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 'models', 'default_model', 'model_details', 'workspace_scope', 'workspaces'] as const
@@ -1348,8 +1357,8 @@ export const AUDIT_ACTIONS = {
   },
   'keys.signing_rotated': {
     targetType: 'signing_key',
-    details: z.strictObject({ immediate: z.boolean(), active_from: IsoTime, retiring: Count }),
-    description: 'A new signing key was published (it signs from active_from; immediate for a suspected leak).',
+    details: z.strictObject({ sort: z.literal('identity').optional(), immediate: z.boolean(), active_from: IsoTime, retiring: Count }),
+    description: 'A new signing key was published (it signs from active_from; immediate for a suspected leak). `sort`: `identity` for the keys of the tokens that a customer\'s cloud checks, else those for runners.',
     sample: { immediate: false, active_from: '2026-11-30T12:00:00.000Z', retiring: 1 },
   },
   'keys.push_rotated': {
@@ -1383,8 +1392,8 @@ export const AUDIT_ACTIONS = {
   // BRN-4: the organisation's Git settings
   'git.settings_changed': {
     targetType: ORG,
-    details: z.strictObject({ agent_reads_person_access: z.boolean(), commit_identity: z.enum(COMMIT_IDENTITIES).optional(), commit_identity_required: z.boolean().optional(), approve_own: z.boolean().optional() }),
-    description: 'An owner or admin turned "Agents read only repositories the person can open on the Git host" on or off (BRN-4), or chose whose name stands on commits and pull requests (PRQ-6; then the event names the choice), or whether people may approve pull requests of their own (PRQ-5).',
+    details: z.strictObject({ agent_reads_person_access: z.boolean(), commit_identity: z.enum(COMMIT_IDENTITIES).optional(), commit_identity_required: z.boolean().optional(), approve_own: z.boolean().optional(), repositories_by: z.enum(REPOSITORIES_BY).optional() }),
+    description: 'An owner or admin turned "Agents read only repositories the person can open on the Git host" on or off (BRN-4), or chose whose name stands on commits and pull requests (PRQ-6; then the event names the choice), or whether people may approve pull requests of their own (PRQ-5), or which repositories a person sees: those of the list, or what the person may read at the Git host (CTL-5).',
     sample: { agent_reads_person_access: true },
   },
   // PRQ-6: how people sign in at a Git server that is not GitHub (never the application's id or secret)
@@ -2164,6 +2173,24 @@ export const AUDIT_ACTIONS = {
     description: "A member's workspace access was removed, by the owner or because they left the organisation.",
     sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81', role: 'viewer', reason: 'removed_by_owner' },
   },
+  'workspace.access_held': {
+    targetType: 'workspace',
+    details: z.strictObject({ user_id: Uuid, role: z.enum(['owner', 'editor', 'viewer']), reason: z.enum(REPOSITORY_RIGHTS_PROBLEMS) }),
+    description: 'A workspace was closed for one of its people, because they may not read one of its repositories at the Git host (`no_access`), or because nobody can say so: they linked no account there (`not_linked`), it works no more (`ended`, `sso`), nobody can sign in there from here (`no_sign_in`), or the host did not answer for an hour (`away`). It stays open for the others (CTL-5).',
+    sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81', role: 'editor', reason: 'no_access' },
+  },
+  'workspace.access_given_back': {
+    targetType: 'workspace',
+    details: z.strictObject({ user_id: Uuid, role: z.enum(['owner', 'editor', 'viewer']) }),
+    description: 'A workspace that was closed for one of its people is open for them again: they may read all of its repositories, an owner allowed them the others, or the organisation goes by its list (CTL-5).',
+    sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81', role: 'editor' },
+  },
+  'workspace.repositories_allowed': {
+    targetType: 'workspace',
+    details: z.strictObject({ user_id: Uuid, added: z.array(Uuid).max(200), removed: z.array(Uuid).max(200) }),
+    description: 'An owner of the organisation allowed a person repositories of a workspace that they may not read at the Git host (`added`), or took that back (`removed`) (CTL-5).',
+    sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81', added: ['01a2273d-97a2-7000-9e62-918f72541c84'], removed: [] },
+  },
   'workspace.transferred': {
     targetType: 'workspace',
     details: z.strictObject({ from_user_id: Uuid, to_user_id: Uuid }),
@@ -2229,6 +2256,31 @@ export const AUDIT_ACTIONS = {
     description: 'A trigger of a scheduled task was removed: it starts nothing any more.',
     sample: { task_id: 'k3xw9a', trigger_id: '01a2273d-97a2-7000-9e62-918f72541c85', type: 'ticket_labeled' },
   },
+  // AUT-4: never the sentence, the name of the script or a word of a message
+  'workspace.task_check_added': {
+    targetType: 'workspace',
+    details: z.strictObject(TaskCheckDetails),
+    description: 'A scheduled task looks from now on at what comes in before it starts a run: a small model answers a sentence, or a script of the workspace says so. `not_sure`, `failed`: what becomes of a message then; `network`: the script may reach the network.',
+    sample: { task_id: 'k3xw9a', kind: 'sentence', not_sure: 'ask', failed: 'ask' },
+  },
+  'workspace.task_check_changed': {
+    targetType: 'workspace',
+    details: z.strictObject({ ...TaskCheckDetails, changed: z.array(z.enum(['kind', 'sentence', 'model', 'month_usd', 'script', 'network', 'not_sure', 'failed'])).min(1).max(8) }),
+    description: 'What a scheduled task asks before it starts a run was changed.',
+    sample: { task_id: 'k3xw9a', kind: 'sentence', not_sure: 'run', failed: 'ask', changed: ['not_sure'] },
+  },
+  'workspace.task_check_removed': {
+    targetType: 'workspace',
+    details: z.strictObject({ task_id: CoworkTaskId, kind: z.enum(TASK_CHECK_KINDS) }),
+    description: 'A scheduled task asks nothing any more before it starts a run: everything that comes in starts one.',
+    sample: { task_id: 'k3xw9a', kind: 'sentence' },
+  },
+  'workspace.task_question_answered': {
+    targetType: 'workspace',
+    details: z.strictObject({ task_id: CoworkTaskId, message_id: Uuid, number: z.int().min(1).optional(), run: z.boolean() }),
+    description: 'A person said whether a message starts a run of a scheduled task (`run`), because its check was not sure or failed. The run has their rights.',
+    sample: { task_id: 'k3xw9a', message_id: '01a2273d-97a2-7000-9e62-918f72541c85', number: 41, run: true },
+  },
   'workspace.task_started': {
     targetType: 'workspace',
     details: z.strictObject({
@@ -2239,10 +2291,11 @@ export const AUDIT_ACTIONS = {
       again_of: z.int().min(1).optional(),
       trigger_id: Uuid.optional(),
       trigger: TaskTriggerName.optional(),
+      check: z.enum(TASK_CHECK_ANSWERS).optional(),
       thread_id: z.string().max(200).optional(),
       session_id: z.string().max(200).optional(),
     }),
-    description: 'A message to the address of a scheduled task, or one of its triggers (`trigger`), started it. `for_user_id`: the person whose rights the run has; `number`: the message at this task.',
+    description: 'A message to the address of a scheduled task, or one of its triggers (`trigger`), started it. `for_user_id`: the person whose rights the run has; `number`: the message at this task; `check`: what the check of the task said of it.',
     sample: { task_id: 'k3xw9a', message_id: '01a2273d-97a2-7000-9e62-918f72541c85', number: 41, for_user_id: '01a2273d-97a2-7000-9e62-918f72541c84', thread_id: 'th_4mz2' },
   },
   'workspace.task_started_again': {
@@ -2696,6 +2749,25 @@ export const AUDIT_ACTIONS = {
     details: RunnerEventDetails.extend({ repository: z.string().max(200).optional(), path: z.string().max(200).optional(), content_hash: z.string().max(64).optional() }),
     description: "The workspace owner took back the approval of a project's .nexgile/browser.json (RUN-18).",
     sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c84', runner_instance_id: 'ri_1', repository: 'acme/app', path: '.nexgile/browser.json', content_hash: 'a'.repeat(64) },
+  },
+  // CLI-9: "Bring your setup" in a cloud workspace (PLT-15 runner events). How many of each kind, never a name, a path or a key.
+  'setup.taken': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ kinds: z.string().max(200).optional() }),
+    description: 'The owner of a cloud workspace took over what they had set up in other tools: how many instructions, commands, agents, skills, sources, hooks and rules for permission. Hooks, sources and commands arrive switched off (CLI-9).',
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c85', runner_instance_id: 'ri_1', kinds: 'command 4, hook 1' },
+  },
+  'setup.keys_saved': {
+    targetType: 'workspace',
+    details: RunnerEventDetails,
+    description: 'The owner of a cloud workspace entered the keys of a source that was taken over. Neither the source nor a key is named (CLI-9).',
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c86', runner_instance_id: 'ri_1' },
+  },
+  'setup.commands_allowed': {
+    targetType: 'workspace',
+    details: RunnerEventDetails,
+    description: 'The owner of a cloud workspace read the commands inside a command or a skill that was taken over, and lets them run (CLI-9).',
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c87', runner_instance_id: 'ri_1' },
   },
 
   // SPC-01: spec projects, members, connected repositories and specs (apps/platform-api/src/specs). The same event is
@@ -8170,6 +8242,25 @@ export const AUDIT_ACTIONS = {
     description: 'A member downloaded what the organisation spent in a month and in the one before it, by group, person, repository, model or kind of work.',
     sample: { by: 'group', month: '2026-12', lines: 4 },
   },
+  // CTL-11: the numbers that show whether it helps (docs/cloud/benefit.md)
+  'benefit.settings_changed': {
+    targetType: ORG,
+    details: z.strictObject({ from: BENEFIT_ENTERED, to: BENEFIT_ENTERED }),
+    description: 'An admin changed what the page Benefit takes for the hours of one pull request and of looking at one, or whether it lists single people. When the list goes on, every member is told.',
+    sample: { from: { request_minutes: null, look_minutes: null, people_shown: false }, to: { request_minutes: 120, look_minutes: 10, people_shown: false } },
+  },
+  'benefit.count_asked': {
+    targetType: ORG,
+    details: z.strictObject({ from: z.string().max(7) }),
+    description: 'An admin asked for the numbers of the page Benefit to be worked out again, from a month on.',
+    sample: { from: '2026-10' },
+  },
+  'benefit.exported': {
+    targetType: ORG,
+    details: z.strictObject({ by: z.enum(BENEFIT_BY), from: z.string().max(7), to: z.string().max(7), lines: Count }),
+    description: 'A member downloaded the numbers of the page Benefit: what agents did beside the work of people, by group, month, repository, kind of work or person.',
+    sample: { by: 'group', from: '2026-10', to: '2026-12', lines: 4 },
+  },
   // CTL-3: the organisation's own roles (docs/cloud/roles.md): the name that the role had then, and names of rights
   'role.created': {
     targetType: 'role',
@@ -8238,6 +8329,37 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ set: RuleSetName, kind: z.enum(RULE_PLACES), from: z.string().max(200) }),
     description: 'Somebody took a set of rules away from one of these places (`from`).',
     sample: { set: 'Strict', kind: 'group', from: '01a2273d-97a2-7000-9e62-918f72541c95' },
+  },
+  // MCH-13: the sign-in to a cloud account (docs/cloud/cloud-sign-in.md): names, for which cloud and whom, never a token, and nothing that the cloud answered
+  'cloud_sign_in.created': {
+    targetType: 'cloud_sign_in',
+    details: z.strictObject(SignInDetails),
+    description: 'Somebody allowed a [sign-in to a cloud account](cloud-sign-in.md): its name, for which cloud, for how many repositories and sets of rules, for how many minutes a token is good, and whether also for work that something outside started (`outside`).',
+    sample: { sign_in: 'aws-readonly', cloud: 'aws', minutes: 15, outside: false, repositories: 1, rule_sets: 0 },
+  },
+  'cloud_sign_in.changed': {
+    targetType: 'cloud_sign_in',
+    details: z.strictObject({ ...SignInDetails, sign_in_before: SignInName.optional(), changed: z.array(z.enum(['name', 'settings', 'audience', 'minutes', 'outside', 'places'])).min(1) }),
+    description: 'Somebody changed a sign-in to a cloud account (`changed`: what). It holds from the next token on; one that was given stays good until its end, an hour at most.',
+    sample: { sign_in: 'aws-readonly', cloud: 'aws', minutes: 60, outside: false, repositories: 2, rule_sets: 0, changed: ['minutes', 'places'] },
+  },
+  'cloud_sign_in.deleted': {
+    targetType: 'cloud_sign_in',
+    details: z.strictObject({ sign_in: SignInName, cloud: z.enum(CLOUDS) }),
+    description: 'Somebody removed a sign-in to a cloud account. No thread gets a token of it any more.',
+    sample: { sign_in: 'aws-readonly', cloud: 'aws' },
+  },
+  'cloud_sign_in.checked': {
+    targetType: 'cloud_sign_in',
+    details: z.strictObject({ sign_in: SignInName, cloud: z.enum(CLOUDS), result: z.enum(CLOUD_CHECKS), subject: z.string().max(127), audience: z.string().max(200) }),
+    description: 'Somebody pressed **Check**: a token was made for them, the cloud was asked where that is possible, and what it gave was thrown away. `result`: `works`, `made` (nobody asked the cloud), `refused` or `away`.',
+    sample: { sign_in: 'aws-readonly', cloud: 'aws', result: 'works', subject: 'org:acme-dev:repo:acme/shop-demo:branch:main', audience: 'sts.amazonaws.com' },
+  },
+  'cloud_sign_in.used': {
+    targetType: 'cloud_sign_in',
+    details: z.strictObject({ sign_in: SignInName, cloud: z.enum(CLOUDS), workspace_id: z.uuid(), thread: z.string().max(200).optional(), subject: z.string().max(127), audience: z.string().max(200), started_by: z.enum(STARTED_BY), people: z.array(z.uuid()).max(200), minutes: z.number().int() }),
+    description: 'A chat or thread got its first token of a sign-in to a cloud account, or one with another subject; not each time that it is renewed. Which one, as whom the cloud knows it (`subject`), who or what asked for the work (`started_by`, `people`). The token is nowhere.',
+    sample: { sign_in: 'aws-readonly', cloud: 'aws', workspace_id: '01a2273d-97a2-7000-9e62-918f72541c92', thread: 'th_1', subject: 'org:acme-dev:repo:acme/shop-demo:branch:main', audience: 'sts.amazonaws.com', started_by: 'person', people: ['01a2273d-97a2-7000-9e62-918f72541c95'], minutes: 15 },
   },
   // CTL-13: the rules for messages (docs/cloud/message-rules.md): the name and the kind of a rule, never a word, a pattern, a subject, a file or an address that it says
   'message_rule.created': {
