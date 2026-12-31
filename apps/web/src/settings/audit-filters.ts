@@ -73,6 +73,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'object',
   'storage',
   'source',
+  'person_source',
   'llm_connection',
   'browser_secret',
   'browser_project_file',
