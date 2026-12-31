@@ -35125,6 +35125,7 @@ export interface OtherRoutes {
     }
     answer: {
       kind: "handed_over"
+      say?: string
     } | {
       kind: "riddle"
       riddle: {

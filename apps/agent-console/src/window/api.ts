@@ -86,9 +86,10 @@ export class VisitorApi {
     return this.solved<Extract<Said, { kind: 'taken' }>>('/messages', { text, key, talk })
   }
 
-  async toPerson(contact: string, message: string, key: string, talk: string | null): Promise<void> {
+  /** Answers what the company says at once to somebody who may hurt themselves, or null. */
+  async toPerson(contact: string, message: string, key: string, talk: string | null): Promise<string | null> {
     this.secret.make()
-    await this.solved('/person', { contact, message, key, talk })
+    return (await this.solved<{ kind: string; say?: string }>('/person', { contact, message, key, talk })).say ?? null
   }
 
   private async solved<Answer extends { kind: string }>(path: string, body: object): Promise<Answer> {

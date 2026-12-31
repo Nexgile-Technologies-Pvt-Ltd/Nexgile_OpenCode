@@ -79,6 +79,8 @@ The check asks for a proof when the [business map](business-map.md) marks a fiel
 
 `hand_over` names a workflow of the package. Somebody who wants a person writes a message and says how to reach them, and one case of this workflow begins. What the case does is up to the workflow: ask somebody of the help desk, write into a channel of the company, or book something after an approval. `contact`, `message` and `talk` are fields of its input, all of them free texts. With `talk` the case also gets what was said before, "Nothing." when `required` names the field and nobody has said a word yet. Whoever answers a step of the kind `ask` reads only its `question`, so write `${input.talk}` into it, or they begin with a customer who has to tell everything once more.
 
+**Somebody who may hurt themselves is never sent away here.** In the talk itself such a message goes to no model: the visitor reads at once [where help is](harmful-content.md), and may ask for a person. When they do, the case begins, although the message has these signs. They read again where help is, and the people whom the area names under `tell` hear of the case and find in it how to reach the visitor. A threat or an insult in the same message is refused as always.
+
 ## Opening one
 
 Switch the part `public_agents` on for the area ([settings](runtime.md)), beside `chat`. Then the Console has the page [Public agents](console.md#public-agents). An administrator presses **Open an agent …**, says where people find it, how much it may cost in a day, and why. It answers in the very second. The page of the agent then has the line of script for the website and the address of its page.

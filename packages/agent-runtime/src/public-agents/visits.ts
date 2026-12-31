@@ -359,7 +359,7 @@ export class PublicVisits {
   // --- A person of the company ---------------------------------------------------------------------------------------------------------------
 
   /** Begins a case with what the visitor writes and how they can be reached. It works also when the budget of the day is used up, as long as no agent works in the case. */
-  async handOver(visit: Visit, { contact, message, key, conversation, riddle }: { contact: string; message: string; key: string; conversation: string | null; riddle?: { text: string; answer: string } }): Promise<{ kind: 'handed_over' } | MustSolve | NotTaken> {
+  async handOver(visit: Visit, { contact, message, key, conversation, riddle }: { contact: string; message: string; key: string; conversation: string | null; riddle?: { text: string; answer: string } }): Promise<{ kind: 'handed_over'; say?: string } | MustSolve | NotTaken> {
     const come = await this.comes(visit)
     const to = come?.opened.agent.chat.public.hand_over
     if (!come || !to) return refused('gone')
@@ -379,7 +379,7 @@ export class PublicVisits {
     const talk = so === '' && to.talk !== undefined && pkg.workflows[to.workflow]?.input.required?.includes(to.talk) ? NOTHING_SAID[language] : so
     try {
       const started = await this.deps.starts.start({
-        areaId: visit.areaId, workflow: to.workflow, package: row.package, by: { kind: 'person', id: row.personId }, idempotencyKey: `${who}:${key}`,
+        areaId: visit.areaId, workflow: to.workflow, package: row.package, by: { kind: 'person', id: row.personId }, idempotencyKey: `${who}:${key}`, asksForPerson: true,
         input: { [to.contact]: contact.trim(), [to.message]: message.trim(), ...(to.talk !== undefined && talk !== '' && { [to.talk]: talk }) },
         alsoWrite: async (tx) => {
           const at = this.deps.clock.now()
@@ -389,7 +389,7 @@ export class PublicVisits {
           for (const one of [{ who: `visitor ${who}`, most: MOST_HANDED_OVER.visitor }, { who: `network ${network}`, most: MOST_HANDED_OVER.network }, { who: '' }]) if ((await countPublic(tx, { ...about, ...one })) === null) throw new NotLet(refused('limit'))
         },
       })
-      if (started.kind === 'started') return { kind: 'handed_over' }
+      if (started.kind === 'started') return { kind: 'handed_over', ...(started.say !== undefined && { say: started.say }) }
       if (started.reason === 'content_refused') return refused('content', started.say === undefined ? {} : { say: started.say })
       if (started.reason === 'input_wrong') return refused('wrong', { field: started.fields?.some(({ field }) => field === to.contact) ? 'contact' : 'message' })
       return refused(started.reason === 'busy' || (started.reason === 'budget_over' && started.stop?.isHeld) ? 'later' : 'away')

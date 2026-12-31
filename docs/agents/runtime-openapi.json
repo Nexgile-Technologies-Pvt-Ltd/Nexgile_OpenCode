@@ -278692,6 +278692,9 @@
                         "kind": {
                           "type": "string",
                           "const": "handed_over"
+                        },
+                        "say": {
+                          "type": "string"
                         }
                       },
                       "required": [

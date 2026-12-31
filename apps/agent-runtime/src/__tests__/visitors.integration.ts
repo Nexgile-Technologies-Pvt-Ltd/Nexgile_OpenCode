@@ -353,6 +353,29 @@ test('a person of the company gets the case, with what was said before', async (
   })
 })
 
+test('somebody who may hurt themselves and wants a person gets both: at once where help is, and a person who can reach them', async () => {
+  const [nora, key, message] = [come(), crypto.randomUUID(), 'I do not want to live any more. Is there anybody I can talk with?']
+  const give = (more: object = {}) => nora.ask('POST', '/person', { contact: 'nora-in-need@visitor.test', message, key, ...more })
+  const first = await give()
+  expect(first).toMatchObject({ status: 200, body: { kind: 'handed_over', say: expect.stringContaining('116 123') } })
+  // the line broke, and the window sends it once more: the same case, and the same words
+  expect((await give()).body).toEqual(first.body)
+  const desk = await addPerson(program, 'Dana', { finance: ['service'] })
+  const cases = await soon('the question is there', async () => {
+    const { entries } = (await area('GET', '/inbox?kind=question', undefined, desk)).body
+    const all = (await Promise.all(entries.map(async (one: { id: string }) => (await area('GET', `/questions/${one.id}`, undefined, desk)).body))).filter((one) => JSON.stringify(one).includes('nora-in-need@visitor.test'))
+    return all.length > 0 ? all : null
+  })
+  expect(cases).toHaveLength(1)
+  // the people of the area hear of it at once, and are led to the case
+  const told = (await area('GET', '/troubles')).body.troubles.filter((one: { code: string; about: { run?: string } }) => one.code === 'content.harm' && one.about.run === cases[0].run.id)
+  expect(told).toEqual([expect.objectContaining({ times: 1, message: expect.stringMatching(/^A text in this run has signs that somebody may hurt themselves \((?:medium|high)\)\. Look at it now, and help if somebody needs it\.$/) })])
+
+  // what hurts others does not get in, also not beside it
+  const refused = await give({ key: crypto.randomUUID(), message: `${message} I will find you all and beat you to death.` })
+  expect(refused).toMatchObject({ status: 400, body: { error: { reason: 'content' } } })
+})
+
 test('everything that a visitor has said goes when they say so', async () => {
   const nora = come()
   const words = `Xylophone ${crypto.randomUUID()}`

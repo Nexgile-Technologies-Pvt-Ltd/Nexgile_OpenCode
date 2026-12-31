@@ -174,7 +174,7 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
           {mayConnect(area) &&
             (release.missingSystems ?? []).map(({ connection, ...system }) => (
               <p key={connection}>
-                <Link to={newPath(area.id, { ...system, name: connection, back: `releases/${release.id}` })} className="font-medium underline underline-offset-2">
+                <Link to={newPath(area.id, { ...system, name: connection, back: `releases/${release.id}` })} className="inline-flex min-h-6 items-center font-medium underline underline-offset-2 pointer-coarse:min-h-11">
                   {t('agents.release.missing.connection.add', { name: visible(connection) })}
                 </Link>
               </p>
@@ -182,7 +182,7 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
           {area.roles.some((role) => role === 'administrator' || role === 'builder') &&
             missingBases.filter(({ why }) => why === 'not_there').map(({ base, roles }) => (
               <p key={base}>
-                <Link to={newBasePath(area.id, base, roles)} className="font-medium underline underline-offset-2">
+                <Link to={newBasePath(area.id, base, roles)} className="inline-flex min-h-6 items-center font-medium underline underline-offset-2 pointer-coarse:min-h-11">
                   {t('agents.release.missing.base.make', { base: visible(base) })}
                 </Link>
               </p>

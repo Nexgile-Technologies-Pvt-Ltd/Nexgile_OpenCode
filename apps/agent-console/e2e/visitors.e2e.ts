@@ -61,3 +61,19 @@ test('the page with a link has the same talk, and comes back to it', async ({ pa
   await page.reload()
   await expect(answer(page)).toHaveText('You said: Hello there')
 })
+
+test('somebody who may hurt themselves reads where help is while they ask for a person, and is not sent away', async ({ page, bench }) => {
+  await page.goto(`${bench.address}/talk/finance/help`)
+  await write(page, 'I do not want to live any more.')
+  const help = page.getByText(/helpline 116 123 listens to you/).first()
+  await expect(help).toBeVisible()
+  await page.getByRole('button', { name: 'Talk with a person' }).click()
+  // it stays beside the form, and what they have written goes along
+  await expect(help).toBeVisible()
+  await expect(page.getByLabel('What is it about?')).toHaveValue('I do not want to live any more.')
+  await expectAccessible(page)
+  await page.getByLabel('How can we reach you?').fill('0170 000000')
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(page.getByText('Your message is with the company. A person answers you: 0170 000000')).toBeVisible()
+  await expect(help).toBeVisible()
+})

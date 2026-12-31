@@ -354,7 +354,7 @@ export const visitorRoutes = [
     query: FromHere,
     body: z.strictObject({ contact: z.string().max(MOST_CONTACT * 4), message: Letters, key: Key, talk: Id.nullable().default(null), riddle: Solved.optional() }),
     maxBody: 65_536,
-    answer: z.discriminatedUnion('kind', [z.object({ kind: z.literal('handed_over') }), z.object({ kind: z.literal('riddle'), riddle: Riddle })]),
+    answer: z.discriminatedUnion('kind', [z.object({ kind: z.literal('handed_over'), /** For whoever may hurt themselves: where help is, also before a person answers. */ say: z.string().optional() }), z.object({ kind: z.literal('riddle'), riddle: Riddle })]),
     errors: [...ERRORS, 'conflict', 'unavailable'],
     async handle(ctx) {
       assertHere(ctx)
