@@ -40,7 +40,8 @@ export const isAsItCame = (came: EndOfRun, right: EndOfRun): boolean => (right.t
 export function withRight(test: PackageTest, right: EndOfRun): PackageTest {
   const came = endOfRun(test)
   if (isAsItCame(came, right)) return test
-  const { judge: _, judges: __, result: ___, state: ____, actions: _____, ...rest } = test.expect
+  // where the judges of every test look stays: the same agents work on the same case, whatever comes of it
+  const { judge: _, result: __, state: ___, actions: ____, ...rest } = test.expect
   const words = right.text ?? ''
   const named = new Set(right.actions?.map(({ action }) => action))
   const actions = [

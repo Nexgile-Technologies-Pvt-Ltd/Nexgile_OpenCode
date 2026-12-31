@@ -22,7 +22,7 @@ export function Refused({ error, isSecond = false }: { error: unknown; isSecond?
 
 const LOOKS: Readonly<Record<Came, { icon: typeof Check; look: string }>> = {
   working: { icon: Hourglass, look: 'bg-info-tint text-info' }, proposed: { icon: Lightbulb, look: 'bg-accent-tint text-accent' }, worse: { icon: TriangleAlert, look: 'bg-destructive-tint text-destructive' },
-  missing: { icon: FilePlus2, look: 'bg-info-tint text-info' }, nothing: { icon: CircleHelp, look: 'bg-sunken text-secondary' }, unfinished: { icon: CircleDashed, look: 'bg-sunken text-secondary' }, taken: { icon: Check, look: 'bg-success-tint text-success' }, refused: { icon: X, look: 'bg-sunken text-secondary' },
+  same: { icon: CircleHelp, look: 'bg-sunken text-secondary' }, missing: { icon: FilePlus2, look: 'bg-info-tint text-info' }, nothing: { icon: CircleHelp, look: 'bg-sunken text-secondary' }, unfinished: { icon: CircleDashed, look: 'bg-sunken text-secondary' }, taken: { icon: Check, look: 'bg-success-tint text-success' }, refused: { icon: X, look: 'bg-sunken text-secondary' },
 }
 /** What came of a change: a sign and a word, never the colour alone. */
 export function CameMark({ came }: { came: Came }) {

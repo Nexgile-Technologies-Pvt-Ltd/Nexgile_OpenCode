@@ -11,6 +11,7 @@ import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id, reason, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
+import { problemOfImproving } from '../settings.ts'
 import { DAYS, given, SettingName, spanOfDays, WHICH } from './change-fields.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
 
@@ -54,6 +55,8 @@ export const Setting = z.object({
   change: Change.nullable(),
   /** Why the newest change does not hold. Null: it does, or there is none. */
   problem: z.object({ code: z.enum(['off', 'locked', 'not_usable']), fields: z.array(z.object({ field: z.string(), message: z.string() })) }).nullable(),
+  /** Of a setting that names another area: the areas that it can name, so that nobody has to know their ids. `false` turns it off. Not there: any value of its form. */
+  areas: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
 })
 
 const Proposal = z.object({
@@ -105,6 +108,7 @@ const settingsIn = (runtime: Runtime, area: string): Promise<Array<z.input<typeo
 
 export async function settingsToSee(runtime: Runtime, area: string, all: ReturnType<Runtime['settingsDesk']['list']>): Promise<Array<z.input<typeof Setting>>> {
   const names = await namesIn(runtime, area, peopleIn(all.flatMap(({ change }) => (change ? [change.row] : []))))
+  const { areas } = runtime.settings
   return all.map(({ name, how, isLocked, second, forRuns, value, file, change }) => {
     const isSet = change !== null && change.not === null && change.row.value !== null
     return {
@@ -113,6 +117,7 @@ export async function settingsToSee(runtime: Runtime, area: string, all: ReturnT
       may: isLocked ? 'locked' : how ?? 'unknown',
       change: change && shown(names, change.row),
       problem: change?.not ? { code: change.not.why, fields: change.not.why === 'not_usable' ? change.not.problems.map(({ path, message }) => ({ field: path.join('.'), message })) : [] } : null,
+      ...(name === 'improvesIn' && { areas: areas.filter((one) => problemOfImproving(areas, area, one.id) === null).map(({ id, name: title }) => ({ id, name: title })) }),
     }
   })
 }

@@ -5769,6 +5769,7 @@ export interface ApiRoutes {
             values: Record<string, string | number | boolean | Array<string>>
           } | null
           hasNoBox: boolean
+          whyNoBox: "not_here" | "not_allowed" | null
           costUsd: number | null
           costOf: {
             talk: number | null
@@ -20086,6 +20087,10 @@ export interface ApiRoutes {
             message: string
           }>
         } | null
+        areas?: Array<{
+          id: string
+          name: string
+        }>
       }>
       proposals: Array<{
         id: string
@@ -22893,6 +22898,10 @@ export interface ApiRoutes {
             message: string
           }>
         } | null
+        areas?: Array<{
+          id: string
+          name: string
+        }>
       } | null
       waits: {
         by: {
@@ -23855,6 +23864,10 @@ export interface ApiRoutes {
             message: string
           }>
         } | null
+        areas?: Array<{
+          id: string
+          name: string
+        }>
       } | null
       waits: {
         by: {

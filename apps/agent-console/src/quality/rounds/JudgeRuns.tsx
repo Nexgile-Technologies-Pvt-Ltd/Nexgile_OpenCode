@@ -52,9 +52,9 @@ export function JudgeRuns({ area, me }: ConsolePageProps) {
       </Page>
     )
   }
-  // other runs are another form
-  const { runs, filter } = askedOf(new URLSearchParams(query))
-  return <Choosing key={JSON.stringify([runs, filter])} area={area} me={me} query={query} />
+  // other runs, or judges that are chosen at first, are another form
+  const { runs, filter, judges } = askedOf(new URLSearchParams(query))
+  return <Choosing key={JSON.stringify([runs, filter, judges])} area={area} me={me} query={query} />
 }
 
 type Which = { runs: string[] } | { filter: Record<string, string> }
@@ -98,7 +98,7 @@ function Choosing({ area, me, query }: Pick<ConsolePageProps, 'area' | 'me'> & {
         ) : (
           look && (
             <div aria-busy={isOld || undefined} className="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-              <Judges area={area.id} look={look} isOld={isOld} asked={{ which: look.filter ? { filter: look.filter } : which, agents, most }} usualName={t('rounds.name.usual', { at: momentIn(language, Date.now(), zone) })} />
+              <Judges area={area.id} look={look} isOld={isOld} asked={{ which: look.filter ? { filter: look.filter } : which, agents, judges: asked.judges, most }} usualName={t('rounds.name.usual', { at: momentIn(language, Date.now(), zone) })} />
               <div className="min-w-0 space-y-6">
                 <WhichRuns look={look} all={whole?.agents ?? look.agents} agents={agents} most={most} go={go} />
                 <MoneyOfRounds area={area} me={me} money={look.money} refresh={known.refresh} />
@@ -216,11 +216,11 @@ interface JudgesProps {
   look: Look
   /** What stands there is about other runs than those that are asked for now. */
   isOld: boolean
-  asked: { which: Which; agents: readonly AgentAsked[] | null; most: number }
+  asked: { which: Which; agents: readonly AgentAsked[] | null; judges: readonly string[] | null; most: number }
   usualName: string
 }
 
-function Judges({ area, look, isOld, asked: { which, agents, most }, usualName }: JudgesProps) {
+function Judges({ area, look, isOld, asked: { which, agents, judges: wanted, most }, usualName }: JudgesProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { client, address, voice } = useConsole()
@@ -234,7 +234,7 @@ function Judges({ area, look, isOld, asked: { which, agents, most }, usualName }
   const [failure, setFailure] = useState<ApiError | Lost | null>(null)
   /** The Runtime makes one round of it, however often it hears of it. */
   const [round, setRound] = useState(newUuid)
-  const isOn = (judge: JudgeToChoose): boolean => judge.problem === null && (turned[judge.id] ?? isOnAtFirst(judge))
+  const isOn = (judge: JudgeToChoose): boolean => judge.problem === null && (turned[judge.id] ?? isOnAtFirst(judge, wanted))
   const chosen = look.judges.filter(isOn)
   const expected = expectedOf(chosen)
   const enough = enoughFor(expected, look.money.left, look.runs)
@@ -289,7 +289,8 @@ function Judges({ area, look, isOld, asked: { which, agents, most }, usualName }
           )
           // a long list of what hardly fits stays folded in, unless it is all there is
           return group === 'others' && groups.length > 1 ? (
-            <details key={group} className="text-label">
+            // one that is chosen at first is not hidden
+            <details key={group} open={judges.some((judge) => isOnAtFirst(judge, wanted)) || undefined} className="text-label">
               <summary className="inline-flex min-h-8 cursor-pointer items-center underline underline-offset-2 pointer-coarse:min-h-11">{t('rounds.judges.others', { count: judges.length })}</summary>
               <div className="mt-1">{list}</div>
             </details>

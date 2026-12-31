@@ -424,6 +424,12 @@ describe('each setting of a page', () => {
     const events = await w.t.owner`select details->>'reason' as reason from area_events where type = 'setting.changed' and details->>'name' = ${name} order by number`
     expect(events.map(({ reason }: { reason: string }) => reason)).toEqual([`Set ${name}`, `Not ${name}`])
   })
+
+  test('one that names another area says which ones it can name: those for tests, and none for real work', async () => {
+    const all = await list(w.program, w.ada)
+    expect(all.improvesIn.areas).toEqual([{ id: 'trials', name: 'Trials' }])
+    expect(Object.values<{ name: string; areas?: unknown }>(all).filter(({ areas }) => areas !== undefined).map(({ name }) => name)).toEqual(['improvesIn'])
+  })
 })
 
 describe('what a page says about a value', () => {

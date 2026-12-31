@@ -6,9 +6,10 @@
 import { evaluate } from '@nexgile/agent-spec/expr'
 import { inTestOrder, lateFor, SaidByOthers, type WaitInTime } from '@nexgile/agent-spec/make-tests'
 import { askedAgentOf, type CalledKind } from '@nexgile/agent-spec/others'
-import { type AgentPackage, agentOfStep, DOCUMENT_KINDS, type EventInTest, HELD_KINDS, inputWithoutPerson, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, TestPageSchema, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, DOCUMENT_KINDS, type EventInTest, HELD_KINDS, inputWithoutPerson, type Judged, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, TestPageSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, RunEvent } from '../contracts/index.ts'
 import { withoutAttempt } from '../evals/evidence.ts'
+import { type JudgedAgent, placesOfJudges } from '../evals/judged-in-test.ts'
 import { checkedWorkflow } from '../interpreter/checked.ts'
 import { nameOfCase } from '../interpreter/case-name.ts'
 import { canonicalJson } from '../ledger/key.ts'
@@ -33,7 +34,12 @@ export interface CaseShape {
   memory: Array<{ agent: string }>
   kept: Array<{ name: string; workflow?: string }>
   start: Array<{ connection: string; documents: Array<{ version?: string; owner?: string }> }>
-  expect: Pick<Expect, 'result' | 'state'> & { actions: Array<{ action: string; times: number }>; kept: Array<{ name: string; workflow?: string }> }
+  expect: Pick<Expect, 'result' | 'state'> & {
+    actions: Array<{ action: string; times: number }>
+    kept: Array<{ name: string; workflow?: string }>
+    /** Where the judges of every test look. Missing: at the end of the workflow. */
+    judges?: Judged[]
+  }
 }
 
 /** Everything that can be of a person. Its lists stand beside those of `CaseShape`. A type and not an interface: it is JSON, and is looked through as that. */
@@ -47,7 +53,7 @@ export type CaseData = {
   kept: KeptData[]
   start: Array<Array<{ address?: string; key?: string; title: string; text: string; changed_at?: string; until?: string; for?: Json }>>
   expect: { actions: Array<{ with?: JsonObject }>; kept: Array<KeptData & { has_not?: Named<Json[]> }> }
-  /** What people have written beside the case, in a set of tests (EVA-6). It goes along as a note. */
+  /** What people have written beside the case, and judges who did not find it good, in a set of tests (EVA-6). It goes along as a note. */
   said?: string[]
 }
 
@@ -91,6 +97,8 @@ export const canBeTest = ({ state, workflow }: Pick<SeenRun, 'state' | 'workflow
 export interface BuildOptions {
   /** The roles of the one who started the run. */
   rolesOfStarter: readonly string[]
+  /** Which judges of the package have judged the work of its agents. Without them, the judges of every test look at the end of the workflow. */
+  judged?: readonly JudgedAgent[]
 }
 
 export function buildCase(pkg: AgentPackage, seen: SeenCase, options: BuildOptions): BuiltCase | { problem: NoTestOf } {
@@ -210,10 +218,11 @@ class Builder {
     const kept = this.kept()
     const start = this.documents(calls)
     const done = this.done(calls)
+    const judges = placesOfJudges(this.pkg, { ran: this.pkg, workflow: first.workflow, steps: first.steps }, this.options.judged ?? [])
     if (recorded.length > PACKAGE_LIMITS.recorded || others.length > PACKAGE_LIMITS.expectations || answers.length > PACKAGE_LIMITS.expectations || events.length > PACKAGE_LIMITS.expectations || memory.length > PACKAGE_LIMITS.expectations) return { problem: 'too_much' }
     return {
       shape: {
-        workflow: first.workflow, at: first.startedAt.toISOString(), person: this.person(calls), expect: { ...this.end(), actions: done.map(({ shape }) => shape), kept: kept.after.map(({ shape }) => shape) },
+        workflow: first.workflow, at: first.startedAt.toISOString(), person: this.person(calls), expect: { ...this.end(), actions: done.map(({ shape }) => shape), kept: kept.after.map(({ shape }) => shape), ...(judges.length > 0 && { judges }) },
         recorded: recorded.map(({ shape }) => shape), others: others.map(({ shape }) => shape), answers: answers.map(({ shape }) => shape), events: events.map(({ shape }) => shape), memory: memory.map(({ shape }) => shape), kept: kept.before.map(({ shape }) => shape), start: start.map(({ shape }) => shape),
       },
       data: {
