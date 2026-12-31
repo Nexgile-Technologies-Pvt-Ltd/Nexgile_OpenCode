@@ -1240,6 +1240,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'inbox.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/inbox?for=role&kind=approval&limit=10') },
   'inbox.count': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/inbox/count') },
   'approvals.get': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}` }) },
+  // this one asks for a refund, so it has no lines of a repository: what they look like with some is in repairs.integration.ts
+  'approvals.change': { who: 'any_role', keys: false, status: 404, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/change` }) },
+  'approvals.change_picture': { who: 'any_role', keys: false, status: 404, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/change/picture?name=${'a'.repeat(40)}` }) },
   'approvals.now': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/now` }) },
   'approvals.decide': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/decide`, body: { answer: 'yes' } }) },
   'approvals.ask_back': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/ask-back`, body: { question: 'Was it paid before?' } }) },
