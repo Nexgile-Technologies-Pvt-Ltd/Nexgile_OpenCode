@@ -68,10 +68,10 @@ ${body}
 `
 }
 
-const asText = (file: ArtifactExportFile) => decoder.decode(file.bytes)
-const asImage = (file: ArtifactExportFile, alt: string) => `<img src="data:${file.mime};base64,${Buffer.from(file.bytes).toString('base64')}" alt="${escapeHtml(alt)}">`
+export const asText = (file: ArtifactExportFile) => decoder.decode(file.bytes)
+export const asImage = (file: ArtifactExportFile, alt: string) => `<img src="data:${file.mime};base64,${Buffer.from(file.bytes).toString('base64')}" alt="${escapeHtml(alt)}">`
 
-function tableHtml(table: { columns: string[]; rows: (string | number)[][] }, caption?: string): string {
+export function tableHtml(table: { columns: string[]; rows: (string | number)[][] }, caption?: string): string {
   const head = `<tr>${table.columns.map((c) => `<th scope="col">${escapeHtml(String(c))}</th>`).join('')}</tr>`
   const rows = table.rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(String(cell))}</td>`).join('')}</tr>`).join('')
   return `<div class="table-wrap"><table>${caption ? `<caption>${escapeHtml(caption)}</caption>` : ''}<thead>${head}</thead><tbody>${rows}</tbody></table></div>`

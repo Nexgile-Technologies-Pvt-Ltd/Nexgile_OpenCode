@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { AUDIT_OVERVIEW_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, PUBLIC_CODE_ROUTES, ROUTES, type RouteTable, RULE_SET_ROUTES, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_PROMOTION_ROUTES, STUDIO_PROTECT_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup, SETTINGS_API_ROUTES } from '@nexgile/platform-client'
+import { AUDIT_OVERVIEW_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, HOSTED_CODE_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, PUBLIC_CODE_ROUTES, ROUTES, type RouteTable, RULE_SET_ROUTES, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_PROMOTION_ROUTES, STUDIO_PROTECT_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup, SETTINGS_API_ROUTES, STUDIO_WAY_ROUTES } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -122,7 +122,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   },
   flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, notes on the picture, flows that call another project, decision tables that several projects use, and the design of emails to people outside. While it is off, no Runtime hears of a new design.', routes: ['studio.versions.download', ...Object.keys(STUDIO_NOTE_ROUTES), ...Object.keys(STUDIO_TRY_PIN_ROUTES), ...Object.keys(STUDIO_CLASS_ROUTES), ...Object.keys(STUDIO_PACKAGES_ROUTES), ...Object.keys(STUDIO_DECISION_TABLE_ROUTES), ...Object.keys(STUDIO_MAIL_DESIGN_ROUTES), ...Object.keys(STUDIO_PROTECT_ROUTES)], enforcedIn: 'studio/tries/routes.ts (the pinned answers of a try)' },
   sbx: { about: 'Sealed box: code and a computer in a closed place. While it is off, nobody proposes a judge that is a program, approves one or tries one.', routes: [], enforcedIn: 'studio/judges/routes.ts (a judge that is a program)' },
-  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms. The library of skills holds folders with files and small programs, taken in from a zip, from Git or from the address of a public repository, whose versions a second person approves. 25 ready skills come with the service. Short tours show the first project and the larger new parts. The app store has ready projects for six industries, one list of all projects and a search in the words of people. A project has branches, on which people work side by side, each with the one of its name in the repository; one is brought into another when somebody has seen what changes and who has to say yes; and a new repository can be made for it.', routes: [...Object.keys(STUDIO_REGISTRY_ROUTES), ...Object.keys(STUDIO_SKILL_ROUTES), ...Object.keys(STUDIO_SKILL_SOURCE_ROUTES), ...Object.keys(STUDIO_READY_SKILL_ROUTES), ...Object.keys(STUDIO_TOUR_ROUTES), ...Object.keys(STUDIO_GIVEN_ROUTES), ...Object.keys(STUDIO_BRANCH_ROUTES), ...Object.keys(STUDIO_PROMOTION_ROUTES), 'studio.git.owners', 'studio.git.make'], enforcedIn: 'studio/git (the branches of the repository, and a first commit for an empty one), studio/texts (a new version of a shared text waits for its approval only while it is on), studio/store/routes.ts (the ready projects for one industry, and those that other organisations gave)' },
+  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms. The library of skills holds folders with files and small programs, taken in from a zip, from Git or from the address of a public repository, whose versions a second person approves. 25 ready skills come with the service. Short tours show the first project and the larger new parts. The app store has ready projects for six industries, one list of all projects and a search in the words of people. A project has branches, on which people work side by side, each with the one of its name in the repository; one is brought into another when somebody has seen what changes and who has to say yes; an organisation says what its way from development to live asks for; and a new repository can be made for it.', routes: [...Object.keys(STUDIO_REGISTRY_ROUTES), ...Object.keys(STUDIO_SKILL_ROUTES), ...Object.keys(STUDIO_SKILL_SOURCE_ROUTES), ...Object.keys(STUDIO_READY_SKILL_ROUTES), ...Object.keys(STUDIO_TOUR_ROUTES), ...Object.keys(STUDIO_GIVEN_ROUTES), ...Object.keys(STUDIO_BRANCH_ROUTES), ...Object.keys(STUDIO_PROMOTION_ROUTES), ...Object.keys(STUDIO_WAY_ROUTES), 'studio.git.owners', 'studio.git.make'], enforcedIn: 'studio/git (the branches of the repository, and a first commit for an empty one), studio/texts (a new version of a shared text waits for its approval only while it is on), studio/store/routes.ts (the ready projects for one industry, and those that other organisations gave)' },
   mem: { about: 'Memory: what agents remember, and the pages that show it.', routes: [] },
   hst: {
     about: 'Hosted Runtime: a first try on a Runtime that nobody has to install, and one for real work that Nexgile runs. Each also needs a place to run, which the settings of the installation name (STUDIO_TRIALS_PROVIDER, STUDIO_HOSTED_REAL). While it is off, nobody asks for a trial or opens one, and one that is there sleeps until its last day, when it is deleted; and nobody orders or changes a Runtime for real work, while one that is there goes on.',
@@ -379,6 +379,18 @@ export const FLAGS = [
       rpcChannels: [C.onboarding.START_CLAUDE_OAUTH, C.onboarding.EXCHANGE_CLAUDE_CODE, C.chatgpt.START_OAUTH, C.chatgpt.COMPLETE_OAUTH, C.chatgpt.COMPLETE_OAUTH_FROM_URL, C.copilot.START_OAUTH],
     },
     enforcedIn: 'also the runner, through the heartbeat (RUN-11)',
+  },
+  {
+    key: 'cloud.platform_code_index',
+    description:
+      'The code index of the connected repositories on the platform (WIS-1): a machine without people reads each repository after a push, and questions about the code are answered without a workspace. Off: nothing is built or searched there, its machines are deleted, and questions go to the workspaces as before; the files that were made stay until their repository goes.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: Object.keys(HOSTED_CODE_ROUTES) },
+    enforcedIn: 'code-index/hosted (build.ts and sweep.ts: what is built; search.ts: what is asked)',
   },
   {
     key: 'cloud.code_graph',
@@ -660,6 +672,19 @@ export const FLAGS = [
     enforcedIn: 'the channel gates above, and the runner, through the heartbeat (apps/cloud-runner/src/handlers.ts and browser.ts: a pick answers without what can be changed, and the browser tool has no check-edits)',
   },
   {
+    key: 'cloud.code_completion',
+    description:
+      "Suggestions while somebody types in the app's code editor (SHW-7): grey text after the cursor that a small model of the workspace's AI connection writes, taken with Tab. What it costs is the person's use and counts in the budgets. Off: the editor asks no model and shows nothing of it, and Settings, AI has no section for it.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { rpcChannels: [C.workbench.COMPLETE_CODE, C.settings.GET_CODE_COMPLETION, C.settings.SET_CODE_COMPLETION] },
+    enforcedIn: 'the channel gates above, and the runner, through the heartbeat (apps/cloud-runner/src/code-completion.ts)',
+  },
+  {
     key: 'cloud.handoff',
     description:
       'A chat goes from the desktop app into a workspace and on there, with its folder, its commits and its changes (CLI-5), and back (CLI-6); and one list shows the chats and threads of the computer and of every cloud workspace (CLI-8). Off by default; it is turned on for one organisation at a time. While it is off the desktop app does not offer it, nothing can be sent, and what is on its way is not made into a chat (it is deleted after a day); no page names the list, and the runners tell nothing for it. Chats that moved before stay as they are.',
@@ -671,6 +696,18 @@ export const FLAGS = [
     expires: '2027-06-25',
     gates: { routes: ['chatMoves.targets', 'chatMoves.ask', 'chatMoves.begin', 'chatMoves.part', 'chatMoves.finish', 'chatMoves.get', 'chatMoves.look', 'chatMoves.out', 'chatMoves.content', 'allWork.list', 'allWork.waiting', 'allWork.answer'] },
     enforcedIn: 'modules/chat-moves/service.ts (the job chat_moves.take), out.ts (the file that a runner stores), and cowork/all-work/service.ts (what a runner tells), and the runner, through the heartbeat (apps/cloud-runner/src/chat-moves.ts and all-work.ts)',
+  },
+  {
+    key: 'cloud.published_creations',
+    description:
+      'Creations with an address (SHW-3): whoever may change files in a workspace publishes a creation, for the people of the organisation, for named people, or for everybody with the link when an administrator allows it. It is shown from a copy that the platform keeps, so no workspace has to run; the next version goes to the same address, and visitors can keep notes with it. Off by default until the owner turns it on; off, no address opens and nothing is deleted.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['publications.look', 'publications.publish', 'publications.ofCreation', 'publications.list', 'publications.get', 'publications.update', 'publications.rules', 'publications.saveRules'] },
+    enforcedIn: 'modules/publications/visits.ts (every route of a visitor, by the organisation of the page), and the runner, through the heartbeat (apps/cloud-runner/src/publications.ts); publications.end works whatever this says',
   },
   {
     key: 'cloud.push',

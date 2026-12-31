@@ -26,8 +26,8 @@ sign_in:
     # it may do what its person may
     rights: not_told
 rights:
-  read: { title: { en: "Read pages, comments and files", de: "Seiten, Kommentare und Dateien lesen" } }
-  write: { title: { en: "Make, change and delete pages, comments and files", de: "Seiten, Kommentare und Dateien anlegen, ändern und löschen" } }
+  read: { title: { en: "Read pages, blog posts, spaces, comments and files", de: "Seiten, Blogbeiträge, Bereiche, Kommentare und Dateien lesen" } }
+  write: { title: { en: "Make, change and delete pages, blog posts, spaces, comments and files, and say who may open a page", de: "Seiten, Blogbeiträge, Bereiche, Kommentare und Dateien anlegen, ändern und löschen und festlegen, wer eine Seite öffnen darf" } }
   people: { title: { en: Read who works in Confluence, de: "Lesen, wer in Confluence arbeitet" } }
 rights_page: "https://${settings.host}/spacedirectory/view.action"
 account:
@@ -44,9 +44,26 @@ refusals:
 choices:
   space: { title: { en: Space, de: Bereich }, docs: "https://docs.atlassian.com/ConfluenceServer/rest/9.2.1/#api/space-spaces", right: read }
 
+# The headings under which people find the actions.
+parts:
+  pages: { en: Pages, de: Seiten }
+  spaces: { en: Spaces and posts, de: Bereiche und Beiträge }
+  versions: { en: Versions, de: Versionen }
+  who: { en: Who may open a page, de: Wer eine Seite öffnen darf }
+  beside: { en: Beside the text, de: Neben dem Text }
+
+# What the cloud does for a program and a data center does not.
+not_here:
+  settle-note: { en: 'A note in the text is settled in the browser.', de: 'Eine Anmerkung im Text wird im Browser erledigt.' }
+  open-note-again: { en: 'A settled note is opened again in the browser.', de: 'Eine erledigte Anmerkung wird im Browser wieder geöffnet.' }
+  copy-page: { en: 'Pages are copied in the browser. "read-page" and "make-page" make a new page with the same text.', de: 'Seiten werden im Browser kopiert. „read-page“ und „make-page“ legen eine neue Seite mit demselben Text an.' }
+  find-templates: { en: 'The templates are seen in the browser only.', de: 'Die Vorlagen sieht man nur im Browser.' }
+  make-page-from-template: { en: 'A page from a template is made in the browser. "make-page" makes a page from a text.', de: 'Eine Seite aus einer Vorlage wird im Browser angelegt. „make-page“ legt eine Seite aus einem Text an.' }
+
 actions:
   find-pages:
     version: "1"
+    part: pages
     title: { en: Find pages, de: Seiten finden }
     about:
       en: 'The one that was changed last comes first. "cql" takes a question in the search language of Confluence, beside the other fields.'
@@ -94,10 +111,11 @@ actions:
 
   read-page:
     version: "1"
+    part: pages
     title: { en: Read a page, de: Eine Seite lesen }
     about:
-      en: "Its text is Markdown. What Markdown cannot say, such as a picture or a table of contents, stands there as a sign in double braces and keeps its place."
-      de: "Der Text ist Markdown. Was Markdown nicht sagen kann, etwa ein Bild oder ein Inhaltsverzeichnis, steht als Zeichen in doppelten Klammern da und behält seinen Platz."
+      en: "Its text is Markdown, with boxes as \"> [!NOTE]\". What Markdown cannot say, such as a file or a table of contents, stands there as a sign in double brackets and keeps its place."
+      de: "Der Text ist Markdown, Kästen als „> [!NOTE]“. Was Markdown nicht sagen kann, etwa eine Datei oder ein Inhaltsverzeichnis, steht als Zeichen in doppelten Klammern da und behält seinen Platz."
     words:
       en: [open a page, get the text of an article, read the handbook, read the guideline]
       de: [Seite öffnen, Text eines Artikels holen, Handbuch lesen, Richtlinie lesen]
@@ -124,6 +142,7 @@ actions:
 
   read-below:
     version: "1"
+    part: pages
     title: { en: Read what is below a page, de: "Lesen, was unter einer Seite steht" }
     about: { en: "The pages right below it, in their order. With the first page of a space, that is the space from the top.", de: "Die Seiten direkt darunter, in ihrer Reihenfolge. Mit der ersten Seite eines Bereichs ist das der Bereich von oben." }
     words:
@@ -139,6 +158,7 @@ actions:
 
   read-comments:
     version: "1"
+    part: beside
     title: { en: Read the comments of a page, de: Die Kommentare einer Seite lesen }
     about: { en: "Those below the page and those at some words of it. Each one is followed by its answers.", de: "Die unter der Seite und die an einzelnen Wörtern. Auf jeden folgen seine Antworten." }
     words:
@@ -168,6 +188,7 @@ actions:
 
   read-files:
     version: "1"
+    part: beside
     title: { en: List the files of a page, de: Die Dateien einer Seite auflisten }
     words:
       en: [attachments, documents of a page, which files are there]
@@ -195,8 +216,9 @@ actions:
 
   read-file:
     version: "1"
+    part: beside
     title: { en: Get a file, de: Eine Datei holen }
-    about: { en: "Up to 50 MB.", de: "Bis 50 MB." }
+    about: { en: "Up to 100 MB.", de: "Bis 100 MB." }
     words:
       en: [download an attachment, open a document of a page]
       de: [Anhang herunterladen, Dokument einer Seite öffnen]
@@ -209,6 +231,7 @@ actions:
 
   find-spaces:
     version: "1"
+    part: spaces
     title: { en: Find spaces, de: Bereiche finden }
     about: { en: "Without words, all that the account sees. The spaces of single people come only when you ask for them.", de: "Ohne Wörter alle, die das Konto sieht. Die Bereiche einzelner Personen kommen nur auf Wunsch." }
     words:
@@ -234,6 +257,7 @@ actions:
 
   find-people:
     version: "1"
+    part: pages
     title: { en: Find people, de: Personen finden }
     about: { en: "By their name, from Confluence 9.0 on. Confluence tells no mail addresses here.", de: "Nach dem Namen, ab Confluence 9.0. E-Mail-Adressen nennt Confluence hier nicht." }
     words:
@@ -254,6 +278,7 @@ actions:
 
   make-page:
     version: "1"
+    part: pages
     title: { en: Make a page, de: Eine Seite anlegen }
     about:
       en: 'The text is Markdown. "[@Name](mention:<number of the person>)" names somebody. A title is there once in a space: when it is taken, nothing is made.'
@@ -283,11 +308,12 @@ actions:
     look: { code: made-page, answer: { list: found, fields: { link: { text: "https://${settings.host}/pages/viewpage.action?pageId={page}" } } } }
 
   change-page:
-    version: "1"
+    version: "2"
+    part: pages
     title: { en: Change a page, de: Eine Seite ändern }
     about:
-      en: 'Only while the page has the version that was read. "text" replaces the whole text: when it would lose something that Markdown cannot say, nothing is changed. "addText" adds to its end.'
-      de: 'Nur solange die Seite noch die gelesene Version hat. „text“ ersetzt den ganzen Text: Ginge dabei etwas verloren, das Markdown nicht sagen kann, wird nichts geändert. „addText“ fügt am Ende an.'
+      en: 'Only while it has the version that was read. What reads the same stays exactly as it is. "text" is the whole text, "addText" adds to its end, and "oldText" with "newText" changes one piece.'
+      de: 'Nur solange sie die gelesene Version hat. Was gleich bleibt, wird nicht angerührt. „text“ ist der ganze Text, „addText“ fügt am Ende an, „oldText“ mit „newText“ ändert ein Stück.'
     words:
       en: [edit a page, update the documentation, add a line to a page, rename a page, move a page, keep a list up to date]
       de: [Seite bearbeiten, Dokumentation aktualisieren, Zeile zu einer Seite hinzufügen, Seite umbenennen, Seite verschieben, Liste pflegen]
@@ -303,13 +329,15 @@ actions:
         title: *title
         text: { type: string, title: "Text, as Markdown", maxLength: 500000 }
         addText: { type: string, title: "Text to add at the end, as Markdown", minLength: 1, maxLength: 500000 }
+        oldText: { type: string, title: "A piece of the text, letter by letter as it was read", minLength: 1, maxLength: 100000 }
+        newText: { type: string, title: "What comes in its place, as Markdown", maxLength: 100000 }
         mayLose: { type: boolean, title: What Markdown cannot say may be lost }
         below: { type: string, title: "Number of the page above it from now on, in the same space", maxLength: 20 }
         note: { type: string, title: "What was changed, for the history of the page", maxLength: 200 }
       required: [page]
     output: { type: object, properties: { version: { type: string, title: Number of its version now } } }
     record: page/{page}
-    prepare: changed-page
+    prepare: change-of-page
     holds_version: true
     request: { method: PUT, path: "/rest/api/content/{page}", body: "${made.page}" }
     answer: { fields: { version: { text: "{version.number}" } } }
@@ -317,6 +345,7 @@ actions:
 
   delete-page:
     version: "1"
+    part: pages
     title: { en: Move a page to the trash, de: Eine Seite in den Papierkorb legen }
     about: { en: "An administrator of the space can bring it back until the trash is emptied.", de: "Wer den Bereich verwaltet, kann sie zurückholen, bis der Papierkorb geleert wird." }
     words:
@@ -337,6 +366,7 @@ actions:
 
   restore-page:
     version: "1"
+    part: pages
     title: { en: Bring a page back from the trash, de: Eine Seite aus dem Papierkorb holen }
     words:
       en: [restore a page, undelete a page]
@@ -355,6 +385,7 @@ actions:
 
   add-labels:
     version: "1"
+    part: pages
     title: { en: Add labels to a page, de: Einer Seite Labels geben }
     about: { en: "Those that are there stay. Confluence writes labels in small letters.", de: "Die vorhandenen bleiben. Confluence schreibt Labels klein." }
     words:
@@ -375,6 +406,7 @@ actions:
 
   remove-label:
     version: "1"
+    part: pages
     title: { en: Take a label from a page, de: Einer Seite ein Label nehmen }
     words:
       en: [untag a page, delete a label]
@@ -394,6 +426,7 @@ actions:
 
   write-comment:
     version: "1"
+    part: beside
     title: { en: Write a comment, de: Einen Kommentar schreiben }
     about: { en: 'Below the page, or as an answer to a comment. Everybody who sees the page reads it.', de: "Unter die Seite oder als Antwort auf einen Kommentar. Wer die Seite sieht, liest ihn." }
     words:
@@ -418,6 +451,7 @@ actions:
 
   delete-comment:
     version: "1"
+    part: beside
     title: { en: Delete a comment, de: Einen Kommentar löschen }
     about: { en: "Nobody can bring it back.", de: "Niemand kann ihn zurückholen." }
     words:
@@ -435,6 +469,7 @@ actions:
 
   add-file:
     version: "1"
+    part: beside
     title: { en: Add a file to a page, de: Einer Seite eine Datei geben }
     about: { en: 'When the page has a file with this name, nothing is added. "Replace a file" gives it a new version.', de: "Hat die Seite schon eine Datei mit diesem Namen, wird nichts hinzugefügt. „Eine Datei ersetzen“ gibt ihr eine neue Version." }
     words:
@@ -455,6 +490,7 @@ actions:
 
   replace-file:
     version: "1"
+    part: beside
     title: { en: Replace a file, de: Eine Datei ersetzen }
     about: { en: "It keeps its number and gets a new version. The page keeps the older ones.", de: "Sie behält ihre Nummer und bekommt eine neue Version. Die älteren bleiben an der Seite." }
     words:
@@ -473,6 +509,7 @@ actions:
 
   remove-file:
     version: "1"
+    part: beside
     title: { en: Delete a file of a page, de: Eine Datei einer Seite löschen }
     about: { en: "With all its versions, into the trash of the space.", de: "Mit allen Versionen, in den Papierkorb des Bereichs." }
     words:
@@ -488,6 +525,743 @@ actions:
     record: files/{page}
     request: { method: DELETE, path: "/rest/api/content/{page}/child/attachment/{file}" }
     look: { code: gone-file, answer: { list: found } }
+
+  read-space:
+    version: "1"
+    part: spaces
+    added: 2026-12-31
+    title: { en: 'Read a space', de: 'Einen Bereich lesen' }
+    about:
+      en: 'Its name, what it is for and its first page.'
+      de: 'Name, Zweck und erste Seite.'
+    words:
+      en: [what a space is for, description of a space, home page of a space, first page of a space]
+      de: [wozu ist ein Bereich da, Beschreibung eines Bereichs, Startseite eines Bereichs, erste Seite eines Bereichs]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-space/#api-rest-api-space-spacekey-get
+    changes: false
+    right: [read]
+    choices: { space: space }
+    input: &its_space { type: object, properties: { space: &space_in { type: string, title: Key of the space, minLength: 1, maxLength: 255 } }, required: [space] }
+    output: { type: object, properties: { space: *space_there, name: { type: string, title: Name }, about: { type: string, title: What it is for, nullable: true }, isPersonal: { type: boolean, title: Does it belong to one person }, isArchived: { type: boolean, title: Is it in the archive }, home: { type: string, title: Number of its first page, nullable: true }, link: *link }, required: [space, name, about, isPersonal, isArchived, home] }
+    code: read-space
+    answer: &space_at { fields: { link: { text: "https://${settings.host}/display/{space}" } } }
+
+  make-space:
+    version: "1"
+    part: spaces
+    added: 2026-12-31
+    title: { en: 'Make a space', de: 'Einen Bereich anlegen' }
+    about:
+      en: 'Open to everybody whom Confluence lets into a new one, or private to the account of the connection. "template" is the key of a kind of space, and only a site with roles in the cloud takes it.'
+      de: 'Offen für alle, die Confluence in einen neuen lässt, oder privat für das Konto der Verbindung. „template“ ist der Schlüssel einer Bereichsart. Nur eine Cloud-Site mit Rollen nimmt ihn an.'
+    words:
+      en: [new space, open a wiki for a project, space for a team, private space]
+      de: [neuer Bereich, Wiki für ein Projekt anlegen, Bereich für ein Team, privater Bereich]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-space/#api-rest-api-space-post
+    changes: true
+    undo: null
+    repeat: look
+    asks_first: [{ because: team }]
+    shows: new-space
+    right: [write, read, people]
+    input:
+      type: object
+      properties:
+        space: { type: string, title: "Key of the new space: letters and digits, such as MOVE27", minLength: 1, maxLength: 255 }
+        name: { type: string, title: Name, minLength: 1, maxLength: 200 }
+        about: { type: string, title: What it is for, maxLength: 5000 }
+        isPrivate: { type: boolean, title: Only the account of the connection sees it at first }
+        template: { type: string, title: Key of the kind of space in your site, maxLength: 255 }
+      required: [space, name]
+    output: { type: object, properties: { space: *space_there, name: { type: string, title: Name }, about: { type: string, title: What it is for, nullable: true }, isPersonal: { type: boolean, title: Does it belong to one person }, isArchived: { type: boolean, title: Is it in the archive }, home: { type: string, title: Number of its first page, nullable: true }, link: *link }, required: [space, name, about, isPersonal, isArchived, home] }
+    bounds: { space: { of: values } }
+    code: make-space
+    answer: *space_at
+    look: { code: made-space, answer: { list: found, fields: { link: { text: "https://${settings.host}/display/{space}" } } } }
+
+  change-space:
+    version: "1"
+    part: spaces
+    added: 2026-12-31
+    title: { en: 'Change a space', de: 'Einen Bereich ändern' }
+    about:
+      en: 'Its name, what it is for and which page comes first. The key stays.'
+      de: 'Name, Zweck und welche Seite zuerst kommt. Der Schlüssel bleibt.'
+    words:
+      en: [rename a space, another first page for a space, describe a space]
+      de: [Bereich umbenennen, andere Startseite für einen Bereich, Bereich beschreiben]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-space/#api-rest-api-space-spacekey-put
+    changes: true
+    undo: null
+    repeat: key
+    right: [write, read]
+    choices: { space: space }
+    input:
+      type: object
+      properties:
+        space: *space_in
+        name: { type: string, title: Name, minLength: 1, maxLength: 200 }
+        about: { type: string, title: "What it is for. An empty text takes it away", maxLength: 5000 }
+        home: { type: string, title: Number of the page that comes first, maxLength: 20 }
+      required: [space]
+    output: { type: object, properties: { space: *space_there, name: { type: string, title: Name }, about: { type: string, title: What it is for, nullable: true }, isPersonal: { type: boolean, title: Does it belong to one person }, isArchived: { type: boolean, title: Is it in the archive }, home: { type: string, title: Number of its first page, nullable: true }, link: *link, before: { type: object, title: What stood there before, properties: { name: { type: string, title: Name }, about: { type: string, title: What it is for, nullable: true }, home: { type: string, title: Number of its first page, nullable: true } }, required: [name, about, home] } }, required: [space, name, about, isPersonal, isArchived, home, before] }
+    record: space/{space}
+    code: change-space
+    answer: *space_at
+
+  list-pages-of-space:
+    version: "1"
+    part: spaces
+    added: 2026-12-31
+    title: { en: 'List the pages of a space', de: 'Die Seiten eines Bereichs auflisten' }
+    about:
+      en: 'As a tree: each page is followed by those below it, and "level" says how deep it stands. A folder is in it too.'
+      de: 'Als Baum: Auf jede Seite folgen die darunter, und „level“ sagt, wie tief sie steht. Auch ein Ordner steht darin.'
+    words:
+      en: [page tree, table of contents of a space, all pages of a space, structure of the wiki]
+      de: [Seitenbaum, Inhaltsverzeichnis eines Bereichs, alle Seiten eines Bereichs, Aufbau des Wikis]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-space/#api-rest-api-space-spacekey-content-type-get
+    changes: false
+    right: [read]
+    choices: { space: space }
+    input:
+      type: object
+      properties:
+        space: *space_in
+        below: { type: string, title: "Number of a page: only those below it", maxLength: 20 }
+        levels: { type: integer, title: "How many levels deep. Without it, all", minimum: 1, maximum: 50 }
+      required: [space]
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          page: *page_there
+          title: *title_there
+          kind: { type: string, title: What it is, enum: [page, folder] }
+          level: { type: integer, title: "How deep it stands. 1 is the top" }
+          parent: { type: string, title: "Number of what it stands below, when that is in the list", nullable: true }
+          link: *link
+        required: [page, title, kind, level, parent]
+    code: list-pages-of-space
+    answer: { list: pages, fields: { link: { text: "https://${settings.host}/pages/viewpage.action?pageId={page}" } } }
+
+  list-labels-of-space:
+    version: "1"
+    part: spaces
+    added: 2026-12-31
+    title: { en: 'List the labels of a space', de: 'Die Labels eines Bereichs auflisten' }
+    about:
+      en: 'In the order of their names.'
+      de: 'In der Reihenfolge ihrer Namen.'
+    words:
+      en: [which labels are there, tags of a space, keywords in the wiki]
+      de: [welche Labels gibt es, Schlagwörter eines Bereichs, Tags im Wiki]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-space/#api-rest-api-space-spacekey-labels-get
+    changes: false
+    right: [read]
+    choices: { space: space }
+    input: { type: object, properties: { space: *space_in, words: { type: string, title: "Letters in the label, all of these words", maxLength: 255 } }, required: [space] }
+    output: { type: array, items: { type: object, properties: { label: { type: string, title: Label } }, required: [label] } }
+    code: list-labels-of-space
+    answer: { list: labels }
+
+  find-by-label:
+    version: "1"
+    part: pages
+    added: 2026-12-31
+    title: { en: 'Find pages and posts by label', de: 'Seiten und Beiträge nach Label finden' }
+    about:
+      en: 'Those that have all the labels, or with "anyOfThem" one of them. The one that was changed last comes first.'
+      de: 'Die alle Labels haben, oder mit „anyOfThem“ eines davon. Das zuletzt Geänderte zuerst.'
+    words:
+      en: [pages with a label, everything tagged with a word, posts with a label]
+      de: [Seiten mit einem Label, alles mit einem Schlagwort, Beiträge mit einem Label]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-search-get
+    changes: false
+    right: [read]
+    choices: { space: space }
+    input:
+      type: object
+      properties:
+        labels: { type: array, title: Labels, items: { type: string, maxLength: 255 }, minItems: 1, maxItems: 20 }
+        anyOfThem: { type: boolean, title: One of them is enough }
+        space: { type: array, title: "Keys of the spaces, one of these", items: { type: string, maxLength: 255 }, maxItems: 50 }
+      required: [labels]
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          kind: { type: string, title: What it is, enum: [page, post] }
+          number: { type: string, title: Number of the page or the post }
+          title: *title_there
+          space: *space_there
+          labels: *labels_there
+          <<: *history
+          link: *link
+        required: [kind, number, title, space, labels, madeAt, changedAt]
+    code: find-by-label
+    answer: { list: found, fields: { link: { text: "https://${settings.host}/pages/viewpage.action?pageId={number}" }, madeAt: { time: madeAt }, changedAt: { time: changedAt } } }
+
+  find-posts:
+    version: "1"
+    part: spaces
+    added: 2026-12-31
+    title: { en: 'Find blog posts', de: 'Blogbeiträge finden' }
+    about:
+      en: 'The one that was changed last comes first.'
+      de: 'Der zuletzt geänderte zuerst.'
+    words:
+      en: [news in the wiki, search the blog, announcements, posts of a colleague]
+      de: [Neuigkeiten im Wiki, im Blog suchen, Ankündigungen, Beiträge eines Kollegen]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-search-get
+    changes: false
+    right: [read]
+    choices: { space: space }
+    input:
+      type: object
+      properties:
+        words: { type: string, title: "Words in the post or its title, all of them", maxLength: 500 }
+        title: { type: string, title: "Words in the title, all of them", maxLength: 255 }
+        space: { type: array, title: "Keys of the spaces, one of these", items: { type: string, maxLength: 255 }, maxItems: 50 }
+        labels: { type: array, title: "Labels, all of them", items: { type: string, maxLength: 255 }, maxItems: 20 }
+        by: { type: string, title: Number of a person who wrote or changed it, maxLength: 200 }
+        changedSince: { type: string, title: Changed since, format: date-time }
+        madeSince: { type: string, title: Made since, format: date-time }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          post: &post_there { type: string, title: Number of the blog post }
+          title: *title_there
+          space: *space_there
+          labels: *labels_there
+          version: *version
+          <<: *history
+          link: *link
+        required: [post, title, space, labels, version, madeAt, changedAt]
+    code: find-posts
+    answer: { list: posts, fields: &post_at { link: { text: "https://${settings.host}/pages/viewpage.action?pageId={post}" }, madeAt: { time: madeAt }, changedAt: { time: changedAt } } }
+
+  read-post:
+    version: "1"
+    part: spaces
+    added: 2026-12-31
+    title: { en: 'Read a blog post', de: 'Einen Blogbeitrag lesen' }
+    about:
+      en: 'Its text is Markdown, as that of a page.'
+      de: 'Der Text ist Markdown, wie der einer Seite.'
+    words:
+      en: [open a post, read an announcement]
+      de: [Beitrag öffnen, Ankündigung lesen]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-id-get
+    changes: false
+    right: [read, people]
+    input: &its_post { type: object, properties: { post: &post { type: string, title: Number of the blog post, maxLength: 20 } }, required: [post] }
+    output:
+      type: object
+      properties:
+        post: *post_there
+        title: *title_there
+        space: *space_there
+        text: { type: string, title: "Text, as Markdown" }
+        labels: *labels_there
+        version: *version
+        note: { type: string, title: What was written about its last change }
+        <<: *history
+        link: *link
+      required: [post, title, space, text, labels, version, madeAt, changedAt]
+    code: read-post
+    answer: { version: version, fields: *post_at }
+
+  make-post:
+    version: "1"
+    part: spaces
+    added: 2026-12-31
+    title: { en: 'Make a blog post', de: 'Einen Blogbeitrag anlegen' }
+    about:
+      en: 'The text is Markdown, as that of a page. Everybody who may open the space sees it at once.'
+      de: 'Der Text ist Markdown, wie der einer Seite. Alle, die den Bereich öffnen dürfen, sehen ihn sofort.'
+    words:
+      en: [write news, announce something in the wiki, publish a post, weekly news]
+      de: [Neuigkeit schreiben, etwas im Wiki ankündigen, Beitrag veröffentlichen, Wochennachrichten]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-post
+    changes: true
+    undo: delete-post
+    repeat: look
+    right: [write, read, people]
+    choices: { space: space }
+    input: { type: object, properties: { space: *space_in, title: *title, text: { type: string, title: "Text, as Markdown", maxLength: 500000 } }, required: [space, title] }
+    output: { type: object, properties: { post: *post_there, version: *version, link: *link }, required: [post] }
+    bounds: { space: { of: values } }
+    prepare: new-post
+    request: { method: POST, path: /rest/api/content, body: "${made.page}" }
+    answer: { fields: { post: id, version: { text: "{version.number}" }, link: { text: "https://${settings.host}/pages/viewpage.action?pageId={id}" } } }
+    look: { code: made-post, answer: { list: found, fields: { link: { text: "https://${settings.host}/pages/viewpage.action?pageId={post}" } } } }
+
+  change-post:
+    version: "1"
+    part: spaces
+    added: 2026-12-31
+    title: { en: 'Change a blog post', de: 'Einen Blogbeitrag ändern' }
+    about:
+      en: 'Only while the post has the version that was read. "text" replaces the whole text, "addText" adds to its end, and "oldText" with "newText" changes one piece of it.'
+      de: 'Nur solange der Beitrag noch die gelesene Version hat. „text“ ersetzt den ganzen Text, „addText“ fügt am Ende an, und „oldText“ mit „newText“ ändert ein Stück davon.'
+    words:
+      en: [edit a post, correct an announcement, add a line to a post]
+      de: [Beitrag bearbeiten, Ankündigung berichtigen, Zeile zu einem Beitrag hinzufügen]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-contentid-put
+    changes: true
+    undo: null
+    repeat: look
+    right: [write, read]
+    input:
+      type: object
+      properties:
+        post: *post
+        title: *title
+        text: { type: string, title: "Text, as Markdown", maxLength: 500000 }
+        addText: { type: string, title: "Text to add at the end, as Markdown", minLength: 1, maxLength: 500000 }
+        oldText: { type: string, title: "A piece of the text, letter by letter as it was read", minLength: 1, maxLength: 100000 }
+        newText: { type: string, title: "What comes in its place, as Markdown", maxLength: 100000 }
+        mayLose: { type: boolean, title: What Markdown cannot say may be lost }
+        note: { type: string, title: "What was changed, for the history of the post", maxLength: 200 }
+      required: [post]
+    output: { type: object, properties: { version: { type: string, title: Number of its version now } } }
+    record: page/{post}
+    prepare: changed-post
+    holds_version: true
+    request: { method: PUT, path: "/rest/api/content/{post}", body: "${made.page}" }
+    answer: { fields: { version: { text: "{version.number}" } } }
+    look: { code: changed-post, answer: { list: found } }
+
+  delete-post:
+    version: "1"
+    part: spaces
+    added: 2026-12-31
+    title: { en: 'Move a blog post to the trash', de: 'Einen Blogbeitrag in den Papierkorb legen' }
+    about:
+      en: 'Whoever administers the space can bring it back until the trash is emptied.'
+      de: 'Wer den Bereich verwaltet, kann ihn zurückholen, bis der Papierkorb geleert wird.'
+    words:
+      en: [delete a post, remove an announcement]
+      de: [Beitrag löschen, Ankündigung entfernen]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-id-delete
+    changes: true
+    undo: restore-post
+    repeat: look
+    right: [write, read]
+    input: *its_post
+    output: *nothing
+    record: page/{post}
+    prepare: post-to-delete
+    holds_version: true
+    request: { method: DELETE, path: "/rest/api/content/{post}", query: { status: "${made.state}" } }
+    look: { code: gone-post, answer: { list: found } }
+
+  restore-post:
+    version: "1"
+    part: spaces
+    added: 2026-12-31
+    title: { en: 'Bring a blog post back from the trash', de: 'Einen Blogbeitrag aus dem Papierkorb holen' }
+    words:
+      en: [restore a post, undelete a post]
+      de: [Beitrag wiederherstellen, gelöschten Beitrag zurückholen]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-contentid-put
+    changes: true
+    undo: delete-post
+    repeat: look
+    right: [write, read]
+    input: *its_post
+    output: *nothing
+    record: page/{post}
+    prepare: post-to-restore
+    request: { method: PUT, path: "/rest/api/content/{post}", body: "${made.page}" }
+    look: { code: restored-post, answer: { list: found } }
+
+  list-versions:
+    version: "1"
+    part: versions
+    added: 2026-12-31
+    title: { en: 'List the versions of a page', de: 'Die Versionen einer Seite auflisten' }
+    about:
+      en: 'The newest first: who changed it, when, and what they wrote about it.'
+      de: 'Die neueste zuerst: wer sie geändert hat, wann, und was dazu geschrieben wurde.'
+    words:
+      en: [history of a page, who changed a page, older versions, changes of a guideline]
+      de: [Verlauf einer Seite, wer hat eine Seite geändert, ältere Versionen, Änderungen einer Richtlinie]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-id-get
+    changes: false
+    right: [read, people]
+    input: *one
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          version: *version
+          at: { type: string, title: Made at, format: date-time }
+          by: { type: string, title: Number of the person who made it, nullable: true }
+          byName: { type: string, title: Who made it, nullable: true }
+          note: { type: string, title: What was written about it }
+          isNow: { type: boolean, title: It is the one of now }
+        required: [version, at, note, isNow]
+    code: list-versions
+    answer: { list: versions, fields: *at }
+
+  read-version:
+    version: "1"
+    part: versions
+    added: 2026-12-31
+    title: { en: 'Read a version of a page', de: 'Eine Version einer Seite lesen' }
+    about:
+      en: 'The page as it was then: its title and its text as Markdown.'
+      de: 'Die Seite, wie sie damals war: Titel und Text als Markdown.'
+    words:
+      en: [what did the page say before, old text of a guideline, page as it was]
+      de: [was stand vorher auf der Seite, alter Text einer Richtlinie, Seite von früher]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-id-get
+    changes: false
+    right: [read, people]
+    input: { type: object, properties: { page: *page, version: &version_in { type: string, title: "Number of a version, from \"list-versions\"", minLength: 1, maxLength: 9 } }, required: [page, version] }
+    output:
+      type: object
+      properties:
+        page: *page_there
+        version: *version
+        title: *title_there
+        text: { type: string, title: "Text, as Markdown" }
+        note: { type: string, title: What was written about it }
+        changedAt: { type: string, title: Made at, format: date-time }
+        changedBy: { type: string, title: Number of the person who made it, nullable: true }
+        changedByName: { type: string, title: Who made it, nullable: true }
+        isNow: { type: boolean, title: It is the one of now }
+      required: [page, version, title, text, note, changedAt, isNow]
+    code: read-version
+    answer: { fields: { changedAt: { time: changedAt } } }
+
+  compare-versions:
+    version: "1"
+    part: versions
+    added: 2026-12-31
+    title: { en: 'Compare two versions of a page', de: 'Zwei Versionen einer Seite vergleichen' }
+    about:
+      en: 'Line by line: "-" stands before a line that is gone, and "+" before one that is new. Without "with", the version is held against the one of now.'
+      de: 'Zeile für Zeile: „-“ steht vor einer Zeile, die weg ist, und „+“ vor einer neuen. Ohne „with“ wird mit der Version von jetzt verglichen.'
+    words:
+      en: [what is different, what changed on a page, difference between versions, diff]
+      de: [was ist anders, was hat sich auf einer Seite geändert, Unterschied zwischen Versionen, Diff]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-id-get
+    changes: false
+    right: [read, people]
+    input: { type: object, properties: { page: *page, version: *version_in, with: { type: string, title: "Number of the other version. Without it, the one of now", minLength: 1, maxLength: 9 } }, required: [page, version] }
+    output:
+      type: object
+      properties:
+        page: *page_there
+        one: { type: object, title: The version, properties: { version: *version, title: *title_there, at: { type: string, title: Made at, format: date-time }, byName: { type: string, title: Who made it, nullable: true }, note: { type: string, title: What was written about it } }, required: [version, title, at, note] }
+        other: { type: object, title: The one that it is held against, properties: { version: *version, title: *title_there, at: { type: string, title: Made at, format: date-time }, byName: { type: string, title: Who made it, nullable: true }, note: { type: string, title: What was written about it } }, required: [version, title, at, note] }
+        changes: { type: string, title: "What is different, line by line" }
+        linesNew: { type: integer, title: New lines }
+        linesGone: { type: integer, title: Lines that are gone }
+        isSame: { type: boolean, title: Both say the same }
+      required: [page, one, other, changes, linesNew, linesGone, isSame]
+    code: compare-versions
+
+  go-back-to-version:
+    version: "1"
+    part: versions
+    added: 2026-12-31
+    title: { en: 'Go back to a version', de: 'Zu einer Version zurückgehen' }
+    about:
+      en: 'Makes a new version with the title and the text of the old one, and a note that says which. Every version stays, so the way back is the same action with the version of before.'
+      de: 'Macht eine neue Version mit Titel und Text der alten und einem Vermerk, welche das ist. Jede Version bleibt, also führt dieselbe Aktion mit der Version von vorher wieder zurück.'
+    words:
+      en: [restore an old version, undo the changes of a page, bring back the old text]
+      de: [alte Version wiederherstellen, Änderungen einer Seite zurücknehmen, alten Text zurückholen]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-contentid-put
+    changes: true
+    undo: null
+    repeat: look
+    asks_first: [{ because: team }]
+    shows: versions-of-page
+    right: [write, read, people]
+    input: { type: object, properties: { page: *page, version: *version_in }, required: [page, version] }
+    output: { type: object, properties: { version: { type: string, title: Number of its version now } } }
+    record: page/{page}
+    prepare: version-back
+    holds_version: true
+    request: { method: PUT, path: "/rest/api/content/{page}", body: "${made.page}" }
+    answer: { fields: { version: { text: "{version.number}" } } }
+    look: { code: changed-page, answer: { list: found } }
+
+  read-who-may-open:
+    version: "1"
+    part: who
+    added: 2026-12-31
+    title: { en: 'Read who may open a page', de: 'Lesen, wer eine Seite öffnen darf' }
+    about:
+      en: 'Who is named at the page itself, and which pages above it are closed: whoever is not named there does not get in either.'
+      de: 'Wer an der Seite selbst genannt ist und welche Seiten darüber geschlossen sind: Wer dort nicht genannt ist, kommt auch hier nicht hinein.'
+    words:
+      en: [restrictions of a page, who can see a page, is this page public, who can edit a page]
+      de: [Einschränkungen einer Seite, wer kann eine Seite sehen, ist diese Seite offen, wer kann eine Seite bearbeiten]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-restrictions/#api-rest-api-content-id-restriction-byoperation-get
+    changes: false
+    right: [read, people]
+    input: *one
+    output: { type: object, properties: { page: *page_there, title: *title_there, everybody: { type: string, title: What everybody may do who may open the space, enum: [change, read, nothing] }, named: { type: array, title: Who is named at the page, items: { type: object, properties: { who: { type: string, title: "Number of the person, or \"group:\" and the name of the group" }, name: { type: string, title: Name }, isGroup: { type: boolean, title: Is it a group }, may: { type: string, title: What they may do, enum: [change, read, nothing] } }, required: [who, name, isGroup, may] } }, closedAbove: { type: array, title: Closed pages above it, items: { type: object, properties: { page: *page_there, title: *title_there }, required: [page, title] } } }, required: [page, title, everybody, named, closedAbove] }
+    code: read-who
+
+  restrict-page:
+    version: "1"
+    part: who
+    added: 2026-12-31
+    title: { en: 'Restrict a page', de: 'Eine Seite einschränken' }
+    about:
+      en: 'Those in "mayOpen" read it, and those in "mayChange" change it too. Without "mayOpen", everybody goes on reading it. The account of the connection keeps both, so that this can be taken back.'
+      de: 'Wer in „mayOpen“ steht, liest sie, wer in „mayChange“ steht, ändert sie auch. Ohne „mayOpen“ lesen sie weiter alle. Das Konto der Verbindung behält beides, damit sich das zurücknehmen lässt.'
+    words:
+      en: [close a page, make a page confidential, only the board may read it, lock a page, limit who can edit]
+      de: [Seite sperren, Seite vertraulich machen, nur die Leitung darf sie lesen, Seite schließen, Bearbeiten einschränken]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-restrictions/#api-rest-api-content-id-restriction-put
+    changes: true
+    undo: open-page-again
+    repeat: look
+    asks_first: [{ because: rights }]
+    shows: who-may-open
+    right: [write, read, people]
+    input:
+      type: object
+      properties:
+        page: *page
+        mayOpen: { type: array, title: "Who may open it: numbers of people, or groups as \"group:Finance\"", items: { type: string, minLength: 1, maxLength: 255 }, minItems: 1, maxItems: 200 }
+        mayChange: { type: array, title: "Who may change it too: numbers of people, or groups as \"group:Finance\"", items: { type: string, minLength: 1, maxLength: 255 }, minItems: 1, maxItems: 200 }
+        before: &who_before { type: object, title: "Exactly this again, from the answer of a change, in place of the two lists", properties: { mayOpen: { type: array, title: "Who could open it. Nothing: everybody", items: { type: string, maxLength: 255 }, maxItems: 500, nullable: true }, mayChange: { type: array, title: "Who could change it. Nothing: everybody who could open it", items: { type: string, maxLength: 255 }, maxItems: 500, nullable: true } } }
+      required: [page]
+    output: &who_after { type: object, properties: { page: *page_there, title: *title_there, everybody: { type: string, title: What everybody may do who may open the space, enum: [change, read, nothing] }, named: { type: array, title: Who is named at the page, items: { type: object, properties: { who: { type: string, title: "Number of the person, or \"group:\" and the name of the group" }, name: { type: string, title: Name }, isGroup: { type: boolean, title: Is it a group }, may: { type: string, title: What they may do, enum: [change, read, nothing] } }, required: [who, name, isGroup, may] } }, before: *who_before }, required: [page, title, everybody, named, before] }
+    record: who/{page}
+    code: restrict
+    look: { code: restricted, answer: { list: found } }
+
+  open-page-again:
+    version: "1"
+    part: who
+    added: 2026-12-31
+    title: { en: 'Open a page again', de: 'Eine Seite wieder öffnen' }
+    about:
+      en: 'Everybody who may open the space opens the page. When a page above it is closed, it stays closed for whoever is not named there.'
+      de: 'Alle, die den Bereich öffnen dürfen, öffnen die Seite. Ist eine Seite darüber geschlossen, bleibt sie für alle zu, die dort nicht genannt sind.'
+    words:
+      en: [remove the restrictions, unlock a page, everybody may read it again]
+      de: [Einschränkungen aufheben, Seite entsperren, alle dürfen sie wieder lesen]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-restrictions/#api-rest-api-content-id-restriction-put
+    changes: true
+    undo: restrict-page
+    repeat: look
+    asks_first: [{ because: rights }]
+    shows: who-may-open-again
+    right: [write, read, people]
+    input: { type: object, properties: { page: *page, before: *who_before }, required: [page] }
+    output: *who_after
+    record: who/{page}
+    code: open-again
+    look: { code: opened-again, answer: { list: found } }
+
+  read-notes-in-text:
+    version: "1"
+    part: beside
+    added: 2026-12-31
+    title: { en: 'Read the notes in the text of a page', de: 'Die Anmerkungen im Text einer Seite lesen' }
+    about:
+      en: 'Those at some words of the page that nobody has settled yet, each followed by its answers. "about" has the words.'
+      de: 'Die an einzelnen Wörtern der Seite, die noch niemand erledigt hat, jeweils mit ihren Antworten. In „about“ stehen die Wörter.'
+    words:
+      en: [inline comments, open remarks in a document, review notes, what is still to be settled]
+      de: [Inline-Kommentare, offene Anmerkungen im Dokument, Anmerkungen aus der Prüfung, was ist noch zu klären]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-child-content/#api-rest-api-content-id-child-comment-get
+    changes: false
+    right: [read, people]
+    input: { type: object, properties: { page: *page, alsoSettled: { type: boolean, title: Also those that are settled }, newestFirst: { type: boolean, title: The newest first } }, required: [page] }
+    output:
+      type: array
+      items:
+        type: object
+        properties: { <<: *comment, isResolved: { type: boolean, title: Is it settled } }
+        required: [comment, answers, text, about, isResolved, at]
+    code: read-notes
+    answer: { list: comments, fields: *at }
+
+  answer-note:
+    version: "1"
+    part: beside
+    added: 2026-12-31
+    title: { en: 'Answer a note in the text', de: 'Eine Anmerkung im Text beantworten' }
+    about:
+      en: 'At its place in the text. Everybody who sees the page reads it.'
+      de: 'An ihrer Stelle im Text. Wer die Seite sieht, liest die Antwort.'
+    words:
+      en: [reply to an inline comment, answer a remark, respond to a review]
+      de: [auf einen Inline-Kommentar antworten, Anmerkung beantworten, auf eine Prüfung antworten]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-post
+    changes: true
+    undo: delete-comment
+    repeat: look
+    right: [write, read, people]
+    input: { type: object, properties: { page: *page, note: &note { type: string, title: Number of the note, maxLength: 20 }, text: { type: string, title: "Text, as Markdown", minLength: 1, maxLength: 30000 } }, required: [page, note, text] }
+    output: { type: object, properties: { comment: { type: string, title: Number of the answer } }, required: [comment] }
+    record: comments/{page}
+    code: answer-note
+    look: { code: answered-note, answer: { list: found } }
+
+  read-properties:
+    version: "1"
+    part: beside
+    added: 2026-12-31
+    title: { en: 'Read the properties of a page', de: 'Die Eigenschaften einer Seite lesen' }
+    about:
+      en: 'Values that programs keep at a page and that nobody sees in the browser, such as the state of a review.'
+      de: 'Werte, die Programme an einer Seite ablegen und die im Browser niemand sieht, etwa der Stand einer Prüfung.'
+    words:
+      en: [metadata of a page, content properties, what a program has stored at a page]
+      de: [Metadaten einer Seite, Content Properties, was ein Programm an der Seite abgelegt hat]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-property/#api-rest-api-content-id-property-get
+    changes: false
+    right: [read]
+    input: { type: object, properties: { page: *page, key: { type: string, title: Only the one with this key, maxLength: 255 } }, required: [page] }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          key: { type: string, title: Key }
+          value: { type: string, title: Its value }
+          isJson: { type: boolean, title: "The value is JSON, and no plain text" }
+        required: [key, value, isJson]
+    code: read-properties
+    answer: { list: properties }
+
+  write-property:
+    version: "1"
+    part: beside
+    added: 2026-12-31
+    title: { en: 'Write a property of a page', de: 'Eine Eigenschaft einer Seite schreiben' }
+    about:
+      en: 'Makes it or changes it. Without "value" it goes away. At most 32 KB. The answer has the value of before.'
+      de: 'Legt sie an oder ändert sie. Ohne „value“ verschwindet sie. Höchstens 32 KB. Die Antwort hat den Wert von vorher.'
+    words:
+      en: [store a value at a page, set metadata, mark a page for a program]
+      de: [Wert an einer Seite ablegen, Metadaten setzen, Seite für ein Programm markieren]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-property/#api-rest-api-content-id-property-key-put
+    changes: true
+    undo: put-property-back
+    repeat: look
+    right: [write, read]
+    input:
+      type: object
+      properties:
+        page: *page
+        key: { type: string, title: "Key: letters, digits and . _ : -", minLength: 1, maxLength: 255 }
+        value: { type: string, title: "Its value. Without it, the property goes away", maxLength: 32768, nullable: true }
+        isJson: { type: boolean, title: "The value is JSON, and no plain text", nullable: true }
+      required: [page, key]
+    output: { type: object, properties: { page: *page_there, key: { type: string, title: Key }, before: { type: string, title: "What it said before. Nothing: it was not there", nullable: true }, beforeIsJson: { type: boolean, title: "The value of before is JSON, and no plain text", nullable: true } }, required: [page, key, before] }
+    record: property/{page}/{key}
+    code: write-property
+    look: { code: wrote-property, answer: { list: found } }
+
+  put-property-back:
+    version: "1"
+    part: beside
+    added: 2026-12-31
+    title: { en: 'Put a property of a page back', de: 'Eine Eigenschaft einer Seite zurücksetzen' }
+    about:
+      en: 'To what it said before it was written, with the answer of "write-property".'
+      de: 'Auf das, was sie vor dem Schreiben sagte, mit der Antwort von „write-property“.'
+    words:
+      en: [take a property back, old value of a page]
+      de: [Eigenschaft zurücknehmen, alter Wert einer Seite]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-property/#api-rest-api-content-id-property-key-put
+    changes: true
+    undo: write-property
+    repeat: look
+    right: [write, read]
+    input:
+      type: object
+      properties:
+        page: *page
+        key: { type: string, title: Key, minLength: 1, maxLength: 255 }
+        before: { type: string, title: "What it said before. Nothing: it goes away", maxLength: 32768, nullable: true }
+        beforeIsJson: { type: boolean, title: "The value of before is JSON, and no plain text", nullable: true }
+      required: [page, key, before]
+    output: { type: object, properties: { page: *page_there, key: { type: string, title: Key }, value: { type: string, title: What it said until now, nullable: true }, isJson: { type: boolean, title: "That is JSON, and no plain text", nullable: true } }, required: [page, key, value] }
+    record: property/{page}/{key}
+    code: put-property-back
+    look: { code: property-is-back, answer: { list: found } }
+
+  move-page:
+    version: "1"
+    part: beside
+    added: 2026-12-31
+    title: { en: 'Move a page', de: 'Eine Seite verschieben' }
+    about:
+      en: 'With everything below it. Into another space only with "toSpace", and then a person says yes first. A page that is closed because of a page above it does not leave that page.'
+      de: 'Mit allem darunter. In einen anderen Bereich nur mit „toSpace“, und dann stimmt zuerst eine Person zu. Eine Seite, die wegen einer Seite darüber geschlossen ist, verlässt diese nicht.'
+    words:
+      en: [put a page somewhere else, reorder pages, another parent page, sort the page tree]
+      de: [Seite woanders einordnen, Seiten umsortieren, andere übergeordnete Seite, Seitenbaum ordnen]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-contentid-put
+    changes: true
+    undo: move-page-back
+    repeat: look
+    asks_first: [{ because: rights, when: { field: toSpace, given: true } }]
+    right: [write, read]
+    input:
+      type: object
+      properties:
+        page: *page
+        target: { type: string, title: Number of the other page, maxLength: 20 }
+        place: { type: string, title: "Where it goes. Without it, below the other page", enum: [below, before, after] }
+        toSpace: &to_space { type: string, title: "Key of the other space, when it may go there", minLength: 1, maxLength: 255 }
+      required: [page, target]
+    output: { type: object, properties: { page: *page_there, title: *title_there, parent: { type: string, title: Number of the page above it now }, wasAt: { type: string, title: Number of the page beside or below which it stood, nullable: true }, wasPlace: { type: string, title: Where it stood there, enum: [below, before, after], nullable: true }, fromSpace: { type: string, title: "Key of the space from which it came, when that is another one", nullable: true }, link: *link }, required: [page, title, parent, wasAt, wasPlace, fromSpace] }
+    record: place/{page}
+    code: move-page
+    answer: &moved { fields: { link: { text: "https://${settings.host}/pages/viewpage.action?pageId={page}" } } }
+    look: { code: moved-page, answer: { list: found, fields: { link: { text: "https://${settings.host}/pages/viewpage.action?pageId={page}" } } } }
+
+  move-page-back:
+    version: "1"
+    part: beside
+    added: 2026-12-31
+    title: { en: 'Put a page back', de: 'Eine Seite zurückstellen' }
+    about:
+      en: 'To where it stood before it was moved, with the answer of "move-page".'
+      de: 'Dorthin, wo sie vor dem Verschieben stand, mit der Antwort von „move-page“.'
+    words:
+      en: [take a move back, old place of a page]
+      de: [Verschieben zurücknehmen, alter Platz einer Seite]
+    docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-contentid-put
+    changes: true
+    undo: move-page
+    repeat: look
+    asks_first: [{ because: rights, when: { field: fromSpace, given: true } }]
+    right: [write, read]
+    input:
+      type: object
+      properties:
+        page: *page
+        wasAt: { type: string, title: Number of the page beside or below which it stood, maxLength: 20 }
+        wasPlace: { type: string, title: Where it stood there, enum: [below, before, after] }
+        fromSpace: { type: string, title: "Key of the space from which it came, when that is another one", minLength: 1, maxLength: 255 }
+      required: [page, wasAt, wasPlace]
+    output: { type: object, properties: { page: *page_there, title: *title_there, parent: { type: string, title: Number of the page above it now }, target: { type: string, title: Number of the page beside or below which it stood, nullable: true }, place: { type: string, title: Where it stood there, enum: [below, before, after], nullable: true }, toSpace: { type: string, title: "Key of the space from which it came, when that is another one", nullable: true }, link: *link }, required: [page, title, parent, target, place, toSpace] }
+    record: place/{page}
+    code: move-page-back
+    answer: *moved
+    look: { code: moved-page-back, answer: { list: found, fields: { link: { text: "https://${settings.host}/pages/viewpage.action?pageId={page}" } } } }
 
 starts:
   page-made:
@@ -576,3 +1350,89 @@ starts:
     only: *only
     event: { <<: *event, is: { at: event, one_of: [comment_created] } }
     ask: { every: 5m, behind: 1m, id: "{comment}", time: at, code: new-comments, answer: { list: comments } }
+
+  post-made:
+    version: "1"
+    title: { en: A blog post is new, de: Ein Blogbeitrag ist neu }
+    words:
+      en: [when somebody publishes a post, new announcement, news in the wiki]
+      de: [wenn jemand einen Beitrag veröffentlicht, neue Ankündigung, Neuigkeiten im Wiki]
+    docs: https://confluence.atlassian.com/doc/managing-webhooks-1021225606.html
+    right: [read, people]
+    choices: { space: space }
+    input: *which
+    output:
+      type: object
+      properties:
+        post: *post_there
+        title: *title_there
+        space: *space_there
+        version: *version
+        <<: *by
+        link: *link
+      required: [post, title, space, version, at]
+    fields: { at: { time: at }, link: { text: "https://${settings.host}/pages/viewpage.action?pageId={post}" } }
+    only: *only
+    event: { <<: *event, is: { at: event, one_of: [blog_created] } }
+    ask: { every: 5m, behind: 1m, id: "{post}", time: at, code: new-posts, answer: { list: posts } }
+
+  note-waits:
+    version: "1"
+    title: { en: A note waits in the text, de: Eine Anmerkung wartet im Text }
+    about: { en: "Somebody has marked words of a page and asks or says something about them.", de: "Jemand hat Wörter einer Seite markiert und fragt oder sagt etwas dazu." }
+    words:
+      en: [new inline comment, somebody asks about a sentence, remark on a page]
+      de: [neuer Inline-Kommentar, jemand fragt zu einem Satz, Anmerkung zu einer Seite]
+    docs: https://confluence.atlassian.com/doc/managing-webhooks-1021225606.html
+    right: [read, people]
+    choices: { space: space }
+    input: *which
+    output:
+      type: object
+      properties:
+        page: *page_there
+        title: *title_there
+        space: *space_there
+        <<: *comment
+        link: *link
+      required: [page, title, space, comment, answers, text, about, at]
+    fields: { at: { time: at }, link: { text: "https://${settings.host}/pages/viewpage.action?pageId={page}&focusedCommentId={comment}" } }
+    only: *only
+    event: { <<: *event, is: { at: event, one_of: [comment_created] } }
+    ask: { every: 5m, behind: 1m, id: "{comment}", time: at, code: waiting-notes, answer: { list: comments } }
+
+older:
+  # it knew no change of one piece, and moved a page away from a closed page above it
+  change-page:
+    - version: "1"
+      part: pages
+      title: { en: Change a page, de: Eine Seite ändern }
+      about:
+        en: 'Only while the page has the version that was read. "text" replaces the whole text: when it would lose something that Markdown cannot say, nothing is changed. "addText" adds to its end.'
+        de: 'Nur solange die Seite noch die gelesene Version hat. „text“ ersetzt den ganzen Text: Ginge dabei etwas verloren, das Markdown nicht sagen kann, wird nichts geändert. „addText“ fügt am Ende an.'
+      words:
+        en: [edit a page, update the documentation, add a line to a page, rename a page, move a page, keep a list up to date]
+        de: [Seite bearbeiten, Dokumentation aktualisieren, Zeile zu einer Seite hinzufügen, Seite umbenennen, Seite verschieben, Liste pflegen]
+      docs: https://developer.atlassian.com/server/confluence/rest/v1110/api-group-content-resource/#api-rest-api-content-contentid-put
+      changes: true
+      undo: null
+      repeat: look
+      right: [write, read]
+      input:
+        type: object
+        properties:
+          page: *page
+          title: *title
+          text: { type: string, title: "Text, as Markdown", maxLength: 500000 }
+          addText: { type: string, title: "Text to add at the end, as Markdown", minLength: 1, maxLength: 500000 }
+          mayLose: { type: boolean, title: What Markdown cannot say may be lost }
+          below: { type: string, title: "Number of the page above it from now on, in the same space", maxLength: 20 }
+          note: { type: string, title: "What was changed, for the history of the page", maxLength: 200 }
+        required: [page]
+      output: { type: object, properties: { version: { type: string, title: Number of its version now } } }
+      record: page/{page}
+      prepare: changed-page
+      holds_version: true
+      request: { method: PUT, path: "/rest/api/content/{page}", body: "${made.page}" }
+      answer: { fields: { version: { text: "{version.number}" } } }
+      look: { code: changed-page, answer: { list: found } }

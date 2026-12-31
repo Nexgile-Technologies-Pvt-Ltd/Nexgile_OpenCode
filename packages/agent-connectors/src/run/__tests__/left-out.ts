@@ -188,7 +188,7 @@ function partsFor(app: AppDescription, examples: Examples, there: There, came: C
     file: (id): AppFile => {
       const { type, text } = files[String(id)]!
       const bytes = fileOf(text)
-      return { name: String(id), type, size: bytes.length, digest: new Bun.CryptoHasher('sha256').update(bytes).digest('hex'), link: `https://files.fabrikam.test/${String(id)}`, read: async function* () { yield bytes } }
+      return { name: String(id), type, size: bytes.length, digest: new Bun.CryptoHasher('sha256').update(bytes).digest('hex'), link: `https://files.fabrikam.test/${String(id)}`, read: async function* () { yield bytes }, sha1: async () => new Uint8Array(new Bun.CryptoHasher('sha1').update(bytes).digest()) }
     },
     keep: ({ name }) => (came.said.push(['the name of a file', name]), String(name)),
     writeDown: async (value) => void came.said.push(['what it writes down', structuredClone(value)]),

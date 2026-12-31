@@ -29,7 +29,8 @@ export function Repositories({ repositories, isGoing }: { repositories: readonly
         <tbody className="divide-y divide-subtle">
           {repositories.map((one) => {
             const { connection, repository, branch, state, pullRequest, address } = one
-            const says = <Pill tone={toneOf(one)}>{t(`workbenches.repositories.is.${state}`, { number: visible(pullRequest ?? '') })}</Pill>
+            // files can be different already, and the Runtime looks at them only before the box goes
+            const says = <Pill tone={toneOf(one)}>{t(`workbenches.repositories.is.${isGoing && state === 'unchanged' ? 'noCommit' : state}`, { number: visible(pullRequest ?? '') })}</Pill>
             return (
               <tr key={`${connection} ${repository}`} className="align-top" data-repository={repository}>
                 <th scope="row" className="py-2 pr-3 font-medium break-words"><Breaks text={visible(repository)} /></th>

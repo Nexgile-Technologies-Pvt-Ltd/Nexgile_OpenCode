@@ -753,6 +753,15 @@
   "org_git_settings": {
     "optional": true
   },
+  "hosted_code_indexes": {
+    "optional": true
+  },
+  "hosted_code_files": {
+    "optional": true
+  },
+  "code_index_copies": {
+    "optional": true
+  },
   "person_git_accounts": {
     "optional": true
   },
@@ -1003,6 +1012,24 @@
     "optional": true
   },
   "previews": {
+    "optional": true
+  },
+  "publication_people": {
+    "optional": true
+  },
+  "publication_rows": {
+    "optional": true
+  },
+  "publication_rules": {
+    "optional": true
+  },
+  "publication_versions": {
+    "optional": true
+  },
+  "publication_visitors": {
+    "optional": true
+  },
+  "publications": {
     "optional": true
   },
   "product_merge_features": {
@@ -1837,6 +1864,15 @@
     "optional": true
   },
   "studio_promotion_answers": {
+    "optional": true
+  },
+  "studio_ways": {
+    "optional": true
+  },
+  "studio_project_ways": {
+    "optional": true
+  },
+  "studio_step_values": {
     "optional": true
   },
   "studio_project_origins": {

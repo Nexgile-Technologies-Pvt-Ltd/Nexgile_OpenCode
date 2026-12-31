@@ -48,7 +48,7 @@ bun run specs:depth night      # the page of numbers
 | --- | --- |
 | Start with the one command of the guide, and read the page without help | It says on top what is worse and with which commits, then every number with its target. The product was written without a hand on it; the shop was not (below) |
 | Open three mistakes that were not found | Each names the file, the line and its words where it was planted, the feature on which the sheet expects it, and the pages of this run that are nearest to it: 107 "Finding an invoice", 111 "Approval reminders", 113 "Handling supplier invoices" and "Rejecting an invoice" |
-| Make the agent worse, and see it | Two runs of 30 December, an hour apart, differ in it: without the list of cases (the switch off) and with it. Without it the page says: criteria for each requirement 1.4 instead of 2.6, **worse**; criteria for errors 14 % instead of 22 %, planted mistakes 30 % instead of 47.5 %, neither beyond chance. The run of the walk was then counted again without its criteria for errors and limits: criteria for each requirement 10.6 to 7.3, **worse, and below the target that it met**, the release waits, and `compare` names 73 pages, the worst first ("Approving on a phone", 50 criteria to 25) |
+| Make the agent worse, and see it | Two runs of 30 December, an hour apart, differ in it: without the list of cases (the switch off) and with it. Without it the page says: criteria for each requirement 1.4 instead of 2.6, **worse**; criteria for errors 14 % instead of 22 %, planted mistakes 30 % instead of 47.5 %, neither beyond chance. The run of the walk was then counted again without its criteria for errors and limits: criteria for each requirement 10.6 to 7.3, **worse, and below the target that it met**, the release waits, and `compare` names 73 pages, the worst first ("Approving on a phone", 50 criteria to 25). A third try, by dev12, says how far this goes: the deep page alone, on the commit of the walk, with the list taken out of the writing rules only. It came out no worse: 68 criteria for 7 requirements, where the walk had 66 for 9. The agent looks through its page with the list once more after it wrote it, and that was still there |
 | The numbers beside those of 30 December | The table above: every one that was counted by hand is better but the requests without a result |
 
 ## What was found, and what was done
@@ -63,7 +63,7 @@ bun run specs:depth night      # the page of numbers
 | Three requests of the long run ended with nothing | Repaired in the run | `ea9c20c08f` |
 | An example chosen beside a limit ("from 4,000 to 6,000 euros: two approvers") was wrong after the limit went from 5,000 to 10,000, and nobody heard of it | It is found, and gets an example that fits the new limit | `bc22a6634c` |
 | Choices of a design, questions and "Reason not known" counted as statements that no source supports: 86 of 129 | They are no statements about the sources; and the judge reads the history of the code, which the agent could read too | `11fc57d13c` |
-| A meeting decided that all approvals start again after a change. On the page of the product the sentence after the rule, "Only the next person sees the new amount", stayed | What goes on after the rule itself is read with it, however little it shares with it. Tried with the same model on the same pages: it is named | with this record |
+| A meeting decided that all approvals start again after a change. On the page of the product the sentence after the rule, "Only the next person sees the new amount", stayed | What goes on after the rule itself is read with it, however little it shares with it. Tried with the same model on the same pages: it is named | `4cd45a0946` |
 
 ## What was helped by hand
 
@@ -78,7 +78,7 @@ So that nobody takes these numbers for more than they are:
 
 ## What is not known
 
-- **A second run of the same commit without the list of cases** was not made: it needs $5 that nobody had left. The step above says what
-  stands in its place.
+- **A second run of both products without the list of cases** was not made: it needs $5 that nobody had left. The deep page alone was written without it
+  ($0.32, run `20261231-163048-f404`), and one page on each side shows no difference; the step above says what stands in place of the rest.
 - **The nightly run itself.** The workflow is not on `main` ([nights.md](../nights.md#the-nightly-workflow)), so what was walked is the command that it starts.
 - **A whole night with every design of the shop** costs about $13, and $2.50 more for the judge: more than the $15 of the plan when both count.

@@ -86,7 +86,7 @@ describe('what it cannot begin with ends with 2 and a sentence', () => {
     expect((await call(['--package', 'gone.tar.gz', '--round', 'round.json'])).errors).toEqual(['gone.tar.gz: cannot be read (ENOENT)'])
   })
   test('the command', () => {
-    for (const args of [[], ['--package', 'x'], ['--round', 'x'], ['--package', 'x', '--round', ''], ['--package', 'x', '--round', 'y', '--minutes', '0'], ['--package', 'x', '--round', 'y', '--models-on-input'], ['--package', 'x', '--round', 'y', 'z']]) expect(readSimulateCommand(args)).toBeNull()
-    expect(readSimulateCommand(['--package', 'x', '--round', 'y', '--area', 'finance', '--models-on-input', '--minutes', '5'])).toEqual({ package: 'x', round: 'y', area: 'finance', modelsOnInput: true, longestMs: 300_000 })
+    for (const args of [[], ['--package', 'x'], ['--round', 'x'], ['--package', 'x', '--round', ''], ['--package', 'x', '--round', 'y', '--minutes', '0'], ['--package', 'x', '--round', 'y', '--pages-on-input'], ['--package', 'x', '--round', 'y', 'z']]) expect(readSimulateCommand(args)).toBeNull()
+    expect(readSimulateCommand(['--package', 'x', '--round', 'y', '--area', 'finance', '--pages-on-input', '--minutes', '5'])).toEqual({ package: 'x', round: 'y', area: 'finance', pagesOnInput: true, longestMs: 300_000 })
   })
 })

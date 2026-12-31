@@ -1360,6 +1360,8 @@ export interface ElectronAPI {
   onWorkbenchFoldersChanged(callback: (folders: string[]) => void): () => void
   /** Search view: find text in a folder's files; a newer call from this window cancels the running one */
   workbenchSearchText(query: import('@nexgile/shared/protocol').WorkbenchSearchQuery): Promise<import('@nexgile/shared/protocol').WorkbenchSearchResult>
+  /** What could come next at the cursor (SHW-7); a newer question of this window ends the one before */
+  workbenchCompleteCode(request: import('@nexgile/shared/protocol').CodeCompletionRequest): Promise<import('@nexgile/shared/protocol').CodeCompletionAnswer>
   /** Search view: replace matches (or preview with `dryRun`); files with unsaved edits go in `skipPaths` */
   workbenchReplaceText(request: import('@nexgile/shared/protocol').WorkbenchReplaceRequest): Promise<import('@nexgile/shared/protocol').WorkbenchReplaceResult>
 
@@ -1570,7 +1572,7 @@ export interface ElectronAPI {
     /** THR-02: New project's "Before you start": is `gh` installed and signed in (run in `folder` when it can be read). */
     checkGitHubCli(workspaceId: string, folder?: string): Promise<import('@nexgile/shared/threads/types').GitHubCliCheck>
     /** THR-03: the person's message in the project chat; the coordinator answers it. `files`: the absolute paths **Attach files** picked. */
-    sendMessage(workspaceId: string, projectIdOrSlug: string, text: string, files?: string[], replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry>
+    sendMessage(workspaceId: string, projectIdOrSlug: string, text: string, files?: string[], replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef, said?: import('@nexgile/shared/protocol').AboutRules): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry>
     /** THR-03: the project page opened; a new project's first open may take a first look. */
     openProject(workspaceId: string, projectIdOrSlug: string): Promise<{ firstLook: boolean }>
     /** THR-04: stop a thread (a Working one is interrupted, a Queued one leaves the queue). */
@@ -1659,7 +1661,7 @@ export interface ElectronAPI {
     /** THR-23: the project page this window shows (null: none), so a project on screen sends no notifications. */
     setViewing(workspaceId: string, projectIdOrSlug: string | null): Promise<void>
     /** THR-09: Edit one of the person's messages: the coordinator reads it again, marked edited (null: nothing changed). */
-    editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: string[]): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry | null>
+    editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: string[], said?: import('@nexgile/shared/protocol').AboutRules): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry | null>
     /** THR-09: Delete one of the person's messages. */
     deleteMessage(workspaceId: string, projectIdOrSlug: string, entryId: string): Promise<void>
     /** An emoji reaction from the person on a project chat message, added or taken back: the entry as it is now, or null when nothing changed. */
@@ -1832,6 +1834,9 @@ export interface ElectronAPI {
   /** Model of prompt and verifier hooks (MSH-13). */
   getHookModel(): Promise<'fast' | 'session'>
   setHookModel(model: 'fast' | 'session' | null): Promise<void>
+  /** Suggestions while somebody types (SHW-7) */
+  getCodeCompletion(): Promise<import('@nexgile/shared/protocol').CodeCompletionState>
+  setCodeCompletion(changes: Partial<import('@nexgile/shared/protocol').CodeCompletionSettings>): Promise<import('@nexgile/shared/protocol').CodeCompletionState>
   /** Smart intent detection: a message read as a question is answered without changes (default on). */
   getIntentDetection(): Promise<boolean>
   setIntentDetection(enabled: boolean): Promise<void>

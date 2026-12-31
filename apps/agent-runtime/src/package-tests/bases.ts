@@ -73,7 +73,7 @@ function readStart(connection: string, start: unknown): TestBaseDocument[] {
 }
 const nameOf = ({ key }: Pick<TestBaseDocument, 'key'>, at: number): string => key ?? `document-${at + 1}`
 /** With a `key`, a step of this package has brought it before. */
-const documentOf = ({ manifest }: AgentPackage, { key, title, text, changed_at: changedAt, seen_by: seenBy, fields }: TestBaseDocument, at: number): FilledDocument => ({ name: nameOf({ key }, at), title, text, changedOn: changedAt === undefined ? null : new Date(changedAt), readers: seenBy?.map((one) => `person:${one}`) ?? null, fields: fieldsOf(fields), ...(key !== undefined && { kept: { package: manifest.name } }) })
+const documentOf = ({ manifest }: AgentPackage, { key, title, text, changed_at: changedAt, made_at: madeAt, seen_by: seenBy, fields }: TestBaseDocument, at: number): FilledDocument => ({ name: nameOf({ key }, at), title, text, changedOn: changedAt === undefined ? null : new Date(changedAt), ...(madeAt !== undefined && { madeOn: new Date(madeAt) }), readers: seenBy?.map((one) => `person:${one}`) ?? null, fields: fieldsOf(fields), ...(key !== undefined && { kept: { package: manifest.name } }) })
 const fieldsOf = (fields: PackageDocument['fields'] = {}): FilledDocument['fields'] => Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, valuesOf(value) ?? []]))
 
 /** `roles`: whoever works in this test may search. */

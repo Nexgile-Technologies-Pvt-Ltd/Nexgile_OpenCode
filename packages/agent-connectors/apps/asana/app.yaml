@@ -229,7 +229,7 @@ actions:
     version: "1"
     part: talk
     title: { en: Get a file of a task, de: Eine Datei einer Aufgabe holen }
-    about: { en: "Up to 50 MB. A link to a file at another place is no file here.", de: "Bis 50 MB. Ein Link auf eine Datei an einem anderen Ort ist hier keine Datei." }
+    about: { en: "Up to 100 MB. A link to a file at another place is no file here.", de: "Bis 100 MB. Ein Link auf eine Datei an einem anderen Ort ist hier keine Datei." }
     words:
       en: [download an attachment, open a file, get a picture]
       de: [Anhang herunterladen, Datei öffnen, Bild holen]

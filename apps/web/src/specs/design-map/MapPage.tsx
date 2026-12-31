@@ -14,7 +14,7 @@
  * - On a small window, and with text of twice the size, the list comes first: there the picture has no room for its words.
  * - The picture that is printed and saved is drawn beside it on light paper (`MapPaper`), and fits on one page.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ArrowRight, Box, Component, FilePlus2, Plus, X, type LucideIcon } from 'lucide-react'
@@ -29,7 +29,9 @@ import { navigateShell, useShellHash, useShellSearch } from '../../shell/router'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
+import { OnItsWay, partCode, SHEET_AHEAD_MS, useFetchedAhead, useOnDemand } from '../components/on-demand'
 import { openSheet, passTo, useSheet } from '../components/sheet-address'
+import { SideSheet } from '../components/SideSheet'
 import { menuRow } from '../components/SpecMenu'
 import { NewDesignDocDialog } from '../design-docs/NewDesignDocDialog'
 import { DocumentFrame, InFrame, TREE_TITLE_ID } from '../editor/DocumentFrame'
@@ -44,7 +46,7 @@ import { projectAllows, seesLess } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { RoomNotice } from '../room/RoomNotice'
 import '../components/print-sheet.css'
-import { BoxSheet, BoxText } from './BoxSheet'
+import type { BoxSheet as BoxSheetPart, BoxText as BoxTextPart } from './BoxSheet'
 import { EmptyMap } from './EmptyMap'
 import { CodeReadingCard, useCodeReading, Waiting } from './FromCode'
 import { useCarry, type Carried } from './carry-feature'
@@ -75,6 +77,18 @@ import { documentHref, MapTree } from './MapTree'
 import { SYSTEM, useMapLevel } from './useDesignMap'
 import { useIsLate, useMapAbout, useMapFeatures } from './useMapFeatures'
 import './map.css'
+
+/** The page of a box and its text draw a document, which needs the whole editor: fetched a moment after the map, or when one is opened (#2286). */
+const boxCode = partCode(() => import('./BoxSheet'))
+function BoxSheet(props: ComponentProps<typeof BoxSheetPart>) {
+  const part = useOnDemand(boxCode)
+  if (part.code) return <part.code.BoxSheet {...props} />
+  return <SideSheet sheet={props.sheet} makesRoom title="" is={part.problem ? 'ready' : 'loading'}><div className="p-4"><OnItsWay part={part} /></div></SideSheet>
+}
+function BoxText(props: ComponentProps<typeof BoxTextPart>) {
+  const part = useOnDemand(boxCode)
+  return part.code ? <part.code.BoxText {...props} /> : <OnItsWay part={part} rows={5} />
+}
 
 /** On less than this the picture would be too small to read. */
 export const SMALL = '(max-width: 47.99rem)'
@@ -107,6 +121,7 @@ export interface MapPageProps {
 export function MapPage({ org, project, client, documents }: MapPageProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
+  useFetchedAhead(boxCode, true, SHEET_AHEAD_MS)
   const [search, hash] = [useShellSearch(), useShellHash()]
   // DGN-4: the features come first; DGN-1: the names that people say, and below them what the code says
   const inDepth = useFlagOffByDefault('specs.full_depth', org.orgId)

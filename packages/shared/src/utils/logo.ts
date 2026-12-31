@@ -180,12 +180,15 @@ const HIGH_RES_FAVICON_PATHS = [
   '/icon.svg',                 // Alternative SVG path
 ];
 
+/** For the whole search: whoever adds a source waits for it, also where nothing answers (no network, a firewall that says nothing). */
+const LOGO_SEARCH_MS = 5_000;
+
 /**
  * Check if a URL exists and returns an image (returns true for 2xx status codes with image content-type)
  */
-async function urlExists(url: string): Promise<boolean> {
+async function urlExists(url: string, signal: AbortSignal): Promise<boolean> {
   try {
-    const response = await fetch(url, { method: 'HEAD' });
+    const response = await fetch(url, { method: 'HEAD', signal });
     if (!response.ok) return false;
 
     // Verify it's actually an image, not HTML
@@ -203,10 +206,11 @@ async function urlExists(url: string): Promise<boolean> {
  * Parse favicon links from HTML <head> section
  * Returns array of {href: string, sizes: string | null} objects
  */
-async function parseFaviconsFromHtml(url: string): Promise<Array<{href: string, sizes: string | null}>> {
+async function parseFaviconsFromHtml(url: string, signal: AbortSignal): Promise<Array<{href: string, sizes: string | null}>> {
   try {
     const response = await fetch(url, {
       method: 'GET',
+      signal,
       headers: { 'User-Agent': 'Mozilla/5.0' } // Some sites block headless requests
     });
 
@@ -299,13 +303,13 @@ function pickBestFavicon(favicons: Array<{href: string, sizes: string | null}>):
  * @param serviceUrl - The service URL to get logo for
  * @param provider - Optional provider name (e.g., 'gmail') to use canonical domain mapping
  */
-export async function getHighQualityLogoUrl(serviceUrl: string, provider?: string): Promise<string | null> {
+export async function getHighQualityLogoUrl(serviceUrl: string, provider?: string, signal: AbortSignal = AbortSignal.timeout(LOGO_SEARCH_MS)): Promise<string | null> {
   // Check if provider has a direct icon URL (highest priority)
   if (provider) {
     const directIconUrl = PROVIDER_ICON_URLS[provider.toLowerCase()];
     if (directIconUrl) {
       // Validate the hardcoded URL still works (Google changes these periodically)
-      if (await urlExists(directIconUrl)) {
+      if (await urlExists(directIconUrl, signal)) {
         return directIconUrl;
       }
       // URL is broken - remove from map so we don't retry this session
@@ -317,7 +321,7 @@ export async function getHighQualityLogoUrl(serviceUrl: string, provider?: strin
     const canonicalDomain = getProviderDomain(provider);
     if (canonicalDomain) {
       // Use canonical domain for favicon resolution
-      return getHighQualityLogoUrl(`https://${canonicalDomain}`);
+      return getHighQualityLogoUrl(`https://${canonicalDomain}`, undefined, signal);
     }
   }
 
@@ -341,16 +345,16 @@ export async function getHighQualityLogoUrl(serviceUrl: string, provider?: strin
     // Try high-res favicon paths
     for (const path of HIGH_RES_FAVICON_PATHS) {
       const url = `${origin}${path}`;
-      if (await urlExists(url)) {
+      if (await urlExists(url, signal)) {
         return url;
       }
     }
 
     // Parse HTML <head> for favicon links
-    const favicons = await parseFaviconsFromHtml(origin);
+    const favicons = await parseFaviconsFromHtml(origin, signal);
     if (favicons.length > 0) {
       const bestFavicon = pickBestFavicon(favicons);
-      if (bestFavicon && await urlExists(bestFavicon)) {
+      if (bestFavicon && await urlExists(bestFavicon, signal)) {
         return bestFavicon;
       }
     }

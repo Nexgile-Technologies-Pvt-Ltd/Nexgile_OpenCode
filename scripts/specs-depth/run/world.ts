@@ -3,7 +3,7 @@
  * clock. Tests give made-up ones. Nothing here or in the steps knows a way around the API.
  */
 import { createIdempotencyKey, ERROR_CODES, isErrorCode, isPlatformApiError, ROUTES, type PlatformClient } from '@nexgile/platform-client'
-import { LAST_ERROR_KEYS } from '../../../apps/web/src/settings/ai-settings-org-model.ts'
+import { LAST_ERROR_KEYS } from '../../../apps/web/src/settings/ai-last-error.ts'
 import english from '../../../packages/shared/src/i18n/locales/en.json' with { type: 'json' }
 import { clearRunLimit, readMeter, setRunLimit, type ModelTrouble } from '../../oss-harness/meter.ts'
 import type { PartState } from './state.ts'

@@ -96,6 +96,18 @@ def moment_text(value: str | datetime) -> str:
     return value if isinstance(value, str) else str(literal(value))
 
 
+class Share(float):
+    """A share that stands in the package as a number, such as 0.3. Nobody calculates with it, so it may be a float."""
+
+    __slots__ = ()
+
+
+def share(value: float, name: str) -> Share:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise WrongPackage(f"{value!r} is no share. Write a number, such as {name}=0.3.")
+    return Share(value)
+
+
 def json_of(value: object) -> Json:
     """A value of Python as it stands in a file."""
     match value:
@@ -105,6 +117,8 @@ def json_of(value: object) -> Json:
             if abs(value) > _LARGEST:
                 raise WrongPackage(f'{value} has more than 15 digits, and not every program keeps them all. Write it as a text: "{value}".')
             return int(value)
+        case Share():
+            return value
         case str():
             return str.__str__(value)
         case Reference():

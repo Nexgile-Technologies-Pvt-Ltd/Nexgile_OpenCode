@@ -131,7 +131,7 @@ export interface RunnerEnvContext {
 }
 
 /** A runner that reaches the hosts of its workspace and nothing else (search-workspace.ts). */
-const reachesOnlyItsOwn = (kind: WorkspaceKind): boolean => kind === 'search_agent'
+const reachesOnlyItsOwn = (kind: WorkspaceKind): boolean => kind === 'search_agent' || kind === 'code_index'
 
 /** The allow-list of one runner: starting list, organisation, kind and workspace hosts, de-duplicated in that order. Of a search: its workspace's alone. */
 export function egressAllowList(ctx: Pick<RunnerEnvContext, 'workspace' | 'orgEgressHosts' | 'workspaceEgressHosts'>): string[] {

@@ -28,7 +28,7 @@ describe('the words for what a helper does', () => {
     expect(RECOVERY_HELPER_KINDS.map((kind) => say(HELPER_KEYS[kind])).filter((words) => words.startsWith('specs.'))).toEqual([])
   })
   test('of a product without code nothing is compared with code (WHL-7)', () => {
-    expect([doingWords({ what: 'check', name: null }, true).key, ...RECOVERY_HELPER_KINDS.map((kind) => helperKey(kind, true))].map((key) => say(key)).filter((words) => /code/i.test(words) || words.startsWith('specs.'))).toEqual([])
+    expect([...RECOVERY_DOING.map((what) => doingWords({ what, name: null }, true).key), ...RECOVERY_HELPER_KINDS.map((kind) => helperKey(kind, true))].map((key) => say(key)).filter((words) => /code/i.test(words) || words.startsWith('specs.'))).toEqual([])
     expect(helperKey('check', false)).toBe(HELPER_KEYS.check)
     expect(doingWords({ what: 'write', name: 'Users' }, true)).toEqual(doingWords({ what: 'write', name: 'Users' }))
   })
@@ -188,10 +188,10 @@ describe('the looks at the run', () => {
     await store.read()
     now.at = 90_000
     await store.read()
-    expect([store.get().goneSince, store.get().work!.mark]).toEqual([1000, 'm1'])
+    expect([store.get().goneSince, store.get().work!.mark, String(store.get().error)]).toEqual([1000, 'm1', 'Error: no line'])
     now.work = work({ features: { written: 20, all: 23 } })
     await store.read()
-    expect([store.get().goneSince, store.get().work!.features.written, now.changed]).toEqual([null, 20, 2])
+    expect([store.get().goneSince, store.get().error, store.get().work!.features.written, now.changed]).toEqual([null, null, 20, 2])
   })
   test('the first look can fail, and the next one is the first', async () => {
     const { now, store } = open()

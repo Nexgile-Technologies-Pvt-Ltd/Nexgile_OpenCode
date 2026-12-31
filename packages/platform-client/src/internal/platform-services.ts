@@ -86,9 +86,10 @@ export const PLATFORM_SERVICES = {
    * `codeGraph:reach`: what a change reaches, for impact reports; DBR-2 `codeGraph:settingTables`: tables that look like
    * settings; DBR-5 `codeGraph:flagReads`: where the code reads feature flags; IMP-4 `codebaseIndex:apiCalls`: who calls the
    * routes of an API; DBR-8 `codeGraph:unused`: code that is probably never used; DBR-6 `codeGraph:jobs`: its batch jobs
-   * with the files that they read and write. Nothing is pushed back.
+   * with the files that they read and write; WIS-1 `codebaseIndex:pack` and `codebaseIndex:packRead`: the index as a file that
+   * the platform keeps. Nothing is pushed back.
    */
-  'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codebaseIndex:apiCalls', 'codeGraph:uses', 'codeGraph:reach', 'codeGraph:settingTables', 'codeGraph:flagReads', 'codeGraph:unused', 'codeGraph:jobs'], pushes: [] },
+  'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codebaseIndex:apiCalls', 'codebaseIndex:pack', 'codebaseIndex:packRead', 'codeGraph:uses', 'codeGraph:reach', 'codeGraph:settingTables', 'codeGraph:flagReads', 'codeGraph:unused', 'codeGraph:jobs'], pushes: [] },
   /**
    * Run in cloud (HND-02): platform-api reads the runner's one local workspace id (`workspaces:get`), starts a work
    * item's thread acting for the person who asked, stops it (Stop on the run), and reads its project again when an
@@ -147,6 +148,11 @@ export const PLATFORM_SERVICES = {
    * reads a chat. The runner makes a chat once for each move, for the person who sent it.
    */
   'chat-moves': { channels: ['chatMoves:prepare', 'chatMoves:take', 'chatMoves:drop', 'chatMoves:look', 'chatMoves:give', 'chatMoves:gone'], pushes: [] },
+  /**
+   * Creations with an address (SHW-3): platform-api has the page of a creation made for the person who publishes it, and reads it piece by
+   * piece. It changes nothing in the workspace, and nothing there can publish by itself.
+   */
+  publications: { channels: ['publications:make', 'publications:piece'], pushes: [] },
   /**
    * The list of all work (CLI-8): a person's answer to what a chat or a thread asks, given in the list. The runner takes it only for what the
    * chat still asks, and only for what the list shows whole: a question in words, a command, a call of a connected program.

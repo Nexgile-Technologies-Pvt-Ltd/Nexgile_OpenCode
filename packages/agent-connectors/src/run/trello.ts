@@ -15,13 +15,14 @@ import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { type ChoicesOf, nameOrNumber, withinOne } from './choices.ts'
 import { filled, inAnswer, isNotThere, isText } from './common.ts'
+import { fits, MOST_OF_A_FILE } from './files.ts'
 import { type FieldType, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
 import type { AppFunction, FieldReader, FunctionParts } from './index.ts'
 import type { AppShows } from './shown.ts'
 import { AROUND, asWords } from './trello/around.ts'
 import { BOARD_SHOWS, BOARDS, workspacesOf } from './trello/boards.ts'
 import {
-  type Asks, type Board, BOARD, boardAt, boardFrom, boardIn, boardsOf, cardIn, checkedText, DEED, get, idOf, isLike, itsNumber, keptTo, labelIn, labelName, labelsIn, list, listIn, listOf, madeAt, many, MOST_BOARDS, MOST_BYTES, MOST_PAGES, named, type Named, nameIn, numberIn, numbersIn, one, PAGE, pagesOf, type Paging,
+  type Asks, type Board, BOARD, boardAt, boardFrom, boardIn, boardsOf, cardIn, checkedText, DEED, get, idOf, isLike, itsNumber, keptTo, labelIn, labelName, labelsIn, list, listIn, listOf, madeAt, many, MOST_BOARDS, MOST_PAGES, named, type Named, nameIn, numberIn, numbersIn, one, PAGE, pagesOf, type Paging,
   partOf, peopleIn, personIn, remove, send, sinceAttempt, textAt, textsIn, titleOf, type Values, within, withoutEnd, writtenText,
 } from './trello/shared.ts'
 
@@ -208,16 +209,16 @@ const readFile: AppFunction = async (parts) => {
   const [card, number] = [await cardIn(parts, input), numberIn(input, 'file', 'the number of a file')]
   const file = one(await get(parts, '/cards/{card}/attachments/{file}', { card, file: number }))
   if (file.isUpload !== true) throw new BadInput('This is a link to something at another place, and Trello has only the link.')
-  if (Number(file.bytes ?? 0) > MOST_BYTES) throw new BadInput('The file is larger than 50 MB.')
+  fits(Number(file.bytes ?? 0))
   const path = '/cards/{card}/attachments/{file}/download/{name}'
   const values = { card, file: number, name: isText(file.fileName) ? file.fileName : decodeURIComponent(String(file.url).split('/').at(-1)!) }
   // Trello sends whoever asks to the place where the bytes lie, and that link holds the right to them
-  const { headerOf } = await ask({ method: 'GET', path }, values, { takes: [302], asFile: MOST_BYTES })
+  const { headerOf } = await ask({ method: 'GET', path }, values, { takes: [302], asFile: MOST_OF_A_FILE })
   const link = headerOf('location')
   if (link === null) throw new TypeError('no address of the file')
-  const { file: there } = await ask({ at: 'files', method: 'GET', path: '/' }, {}, { link, asFile: MOST_BYTES })
   const name = isText(file.name) ? file.name : values.name
-  return { file: number, name, content: keep({ name, type: isText(file.mimeType) ? file.mimeType : there!.type, bytes: there!.bytes }) }
+  const { file: there } = await ask({ at: 'files', method: 'GET', path: '/' }, {}, { link, asFile: MOST_OF_A_FILE, goesOn: () => ({ name, ...(isText(file.mimeType) && { type: file.mimeType }) }) })
+  return { file: number, name, content: keep(there!) }
 }
 
 const findBoards: AppFunction = async (parts) => {

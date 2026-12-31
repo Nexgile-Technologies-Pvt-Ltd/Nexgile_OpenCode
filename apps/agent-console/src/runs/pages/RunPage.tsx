@@ -63,7 +63,7 @@ const STEPS = { path: 'runs/steps', load: async () => (await withLateTexts(impor
 /** Only in a run with a step that plans its own work. */
 const PLAN = { path: 'runs/plan', load: async () => (await withLateTexts(import('./PlanView.tsx'), 'plans', 'runs.fact', 'runs.problem', 'runs.scored', 'runs.steps')).PlanView }
 /** Only in a run with an agent that works on a computer. */
-const COMPUTER = { path: 'runs/computer', load: async () => (await withLateTexts(import('./ComputerView.tsx'), 'computers', 'plans', 'runs.fact', 'runs.problem', 'runs.story')).ComputerView }
+const COMPUTER = { path: 'runs/computer', load: async () => (await withLateTexts(import('./ComputerView.tsx'), 'computers', 'plans', 'runs.fact', 'runs.problem', 'runs.story', 'runs.value')).ComputerView }
 /** Only in a run with an agent that works at a shell. */
 const WORKBENCH = { path: 'runs/workbench', load: async () => (await withLateTexts(import('./WorkbenchView.tsx'), 'plans', 'runs.fact', 'workbenches')).WorkbenchView }
 const AGENTS = { path: 'runs/agents', load: async () => (await withLateTexts(import('./AgentsView.tsx'), 'runs.agents', 'runs.fact', 'runs.lists', 'runs.problem', 'runs.values', 'times')).AgentsView }

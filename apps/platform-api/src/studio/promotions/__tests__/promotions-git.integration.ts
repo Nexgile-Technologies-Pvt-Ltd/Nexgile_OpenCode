@@ -6,8 +6,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { StudioFileInput } from '@nexgile/platform-client'
 import { TALKING } from '../../../../test/helpers/talking.ts'
+import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { HostRequestError } from '../../../specs/repo-sync/host-error-types.ts'
 import { hostWith } from '../../git/__tests__/git-world.ts'
+import { DRAFTS } from '../../ontology/__tests__/map-world.ts'
+import { reportOf } from '../../releases/__tests__/releases-world.ts'
 import { decide, refused } from './promotions-world.ts'
 import { promotionsGitWorld, type PromotionsGitWorld } from './promotions-git-world.ts'
 
@@ -121,6 +124,7 @@ for (const name of TALKING.filter((one) => !only || one === only)) {
       await x.merge(open, true)
       await x.minute()
       expect(await x.read(main, open)).toMatchObject({ state: 'done', changedFiles: 1, request: { number: open.request!.number } })
+      expect(await x.told(open)).toEqual([[x.eddie.userId, 'came_in', null]])
       const files = await x.p.files(main)
       expect(files).toMatchObject({ [FLOW]: flow('Read the letter', 'Pay it'), 'documents/beside.md': letter('Beside'), 'documents/pushed.md': letter('Pushed') })
       expect(x.inGit(folder)).toEqual(files)
@@ -173,6 +177,7 @@ for (const name of TALKING.filter((one) => !only || one === only)) {
       await x.closeThere(one)
       await x.minute()
       expect(await x.read(main, one)).toMatchObject({ state: 'closed', target: { version: null } })
+      expect(await x.told(one)).toEqual([[x.eddie.userId, 'closed', null]])
       refused(await x.p.step(main, one.id, 'withdraw'), 409, 'conflict')
 
       const two = await x.request(form, main)
@@ -202,9 +207,11 @@ for (const name of TALKING.filter((one) => !only || one === only)) {
       expect(refused(await x.p.step(main, open.id, 'merge', x.eddie, { head, way: ways[0] }), 409, 'conflict').reason).toBe('needs_yes')
       expect((await x.p.step(main, open.id, 'answer', x.adam, { said: 'yes', note: 'Good', target: 1 })).body).toMatchObject({ state: 'open', answers: [{ said: 'yes' }] })
       expect(await x.p.get(main, open.id)).toMatchObject({ needs: { yes: null }, may: { merge: true } })
+      expect(await x.told(open)).toEqual([[x.eddie.userId, 'yes', x.adam.userId]])
       await x.merge(open)
       await x.minute()
       expect(await x.read(main, open)).toMatchObject({ state: 'done', target: { version: 2 } })
+      expect((await x.told(open)).map(([who, what]) => [who, what]).sort()).toEqual([[x.adam.userId, 'came_in'], [x.eddie.userId, 'came_in']].sort())
       await inStep(main)
 
       // somebody pushes to the second one after the yes: what is merged there is not what they saw
@@ -252,6 +259,73 @@ for (const name of TALKING.filter((one) => !only || one === only)) {
       await x.minute()
       expect(await x.read(main, fourth)).toMatchObject({ state: 'done', target: { version: 5 } })
       expect((await x.p.files(main))[FLOW]).toBe(flow('Open the envelope', 'Ask twice first'))
+    })
+
+    test('goes the way of the organisation from development through the test to live, and every step holds', async () => {
+      const LIMIT = 'agents/letter-reader.yaml'
+      const reader = DRAFTS.find(({ path }) => path === LIMIT)!
+      const limit = (most: number, title = 'Reads the letter') => file(LIMIT, reader.content.replace(/^max_model_calls: .*$/m, `max_model_calls: ${most}`).replace(/^title: .*$/m, `title: ${title}`))
+      const { main, form, folder, branch } = await x.start([...DRAFTS.filter((one) => one !== reader), limit(10), file(LETTER, letter('Dear customer'))])
+      const call = async (who: Person, method: string, path: string, body?: unknown) => {
+        const answer = await x.g.w.call(who, method, `/api/v1/orgs/${x.g.A}/studio${path}`, body)
+        expect([answer.status < 300, answer.text.slice(0, 300)]).toEqual([true, expect.any(String)])
+        return answer.body
+      }
+      const needs = { tests: false, second: false, people: [], title: null, judge: null }
+      const inTest = `test-of-${branch}`
+      const way = await call(x.olivia, 'POST', '/ways', {
+        name: `Way of ${branch}`, isDefault: false, steps: [
+          { id: null, name: 'Development', branch: { kind: 'others' }, needs, places: [] }, { id: null, name: 'Test', branch: { kind: 'named', name: inTest }, needs, places: [] },
+          { id: null, name: 'Live', branch: { kind: 'main' }, needs: { ...needs, tests: true, second: true }, places: [] },
+        ],
+      })
+      await call(x.olivia, 'PUT', `/projects/${main}/way`, { choice: 'own', wayId: way.id })
+      const test = await x.p.branch(main, inTest, x.adam)
+      await x.p.save(test, [limit(50)], x.adam)
+      await call(x.eddie, 'POST', `/projects/${form}/way/values`, { file: LIMIT, path: ['max_model_calls'] })
+      await x.p.save(form, [limit(1, 'Reads all letters'), file(LETTER, letter('Dear customer, hello'))])
+      await x.g.work()
+      expect(refused(await x.p.ask(form, main, x.eddie, { way: 'pull_request' }), 409, 'conflict')).toEqual({ reason: 'skips_step', step: { id: way.steps[1].id, name: 'Test' } })
+
+      // into the test: its limit stays, in the pull request too, and it waits for a yes
+      const one = await x.request(form, test)
+      expect(x.inGit(folder, (await x.host.under.pullRequest(one.request!.number!)).head)).toMatchObject({ [LIMIT]: limit(50, 'Reads all letters').content, [LETTER]: letter('Dear customer, hello') })
+      expect((await x.p.get(main, one.id)).needs).toMatchObject({ yes: { because: ['protected'] }, step: { kind: 'next', to: { name: 'Test' } } })
+      await x.p.step(main, one.id, 'answer', x.adam, { said: 'yes', target: 2 })
+      await x.merge(one)
+      await x.minute()
+      expect(await x.read(main, one)).toMatchObject({ state: 'done' })
+      expect((await x.p.files(test))[LIMIT]).toBe(limit(50, 'Reads all letters').content)
+
+      // into live: first the tests, then a second person
+      expect(refused(await x.p.ask(test, main, x.eddie, { way: 'pull_request' }), 409, 'conflict')).toEqual({ reason: 'step_not_ready', missing: ['tests'] })
+      const report = await reportOf(new Map(Object.entries(await x.p.files(test)).map(([path, content]) => [path, new TextEncoder().encode(content)])), { at: new Date(x.g.w.clock.now - 3_600_000) })
+      await call(x.eddie, 'POST', `/projects/${test}/test-reports`, { content: Buffer.from(report).toString('base64') })
+      const two = await x.request(test, main)
+      expect(await x.p.get(main, two.id)).toMatchObject({ needs: { yes: { because: ['protected', 'second'] }, step: { to: { name: 'Live' }, tests: { ok: true }, second: { ok: false } } }, may: { merge: false } })
+      const { head, ways } = await x.p.atHost(main, two.id)
+      expect(refused(await x.p.step(main, two.id, 'merge', x.eddie, { head, way: ways[0] }), 409, 'conflict').reason).toBe('needs_yes')
+      // somebody merges it at the host all the same: it does not come in
+      await x.merge(two)
+      await x.minute()
+      expect([await x.p.newest(main), (await x.g.connection(main)).problem]).toMatchObject([1, { code: 'protected_here' }])
+      expect(await x.read(main, two)).toMatchObject({ state: 'open', request: { at: 'merged' } })
+      // until a second person has said yes: Adam wrote something of the test, so his yes counts for the protection of the branch alone
+      expect((await x.p.step(main, two.id, 'answer', x.adam, { said: 'yes', target: 1 })).status).toBe(200)
+      await x.minute()
+      expect(await x.p.get(main, two.id)).toMatchObject({ promotion: { state: 'open', target: { version: null } }, needs: { yes: { because: ['second'] } } })
+      expect((await x.p.step(main, two.id, 'answer', x.olivia, { said: 'yes', target: 1 })).status).toBe(200)
+      await x.minute()
+      const live = await x.read(main, two)
+      expect(live).toMatchObject({ state: 'done', target: { version: 2 } })
+      const files = await x.p.files(main)
+      expect(files).toMatchObject({ [LIMIT]: limit(10, 'Reads all letters').content, [LETTER]: letter('Dear customer, hello') })
+      expect(x.inGit(folder)).toEqual(files)
+      await inStep(main)
+      // and back: live is as before, with a letter that came later
+      await x.p.save(main, [file('documents/later.md', letter('Later'))], x.adam)
+      await x.p.undo(live, x.adam)
+      expect(await x.p.files(main)).toEqual({ ...(await x.p.files(main, x.eddie, 1)), 'documents/later.md': letter('Later') })
     })
 
     test('is there once, wherever the program stops while it makes it', async () => {

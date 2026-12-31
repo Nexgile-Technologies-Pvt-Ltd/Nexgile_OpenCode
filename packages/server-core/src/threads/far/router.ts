@@ -125,7 +125,7 @@ export const THERE: Readonly<Record<string, There>> = {
     sourceControl.INIT, sourceControl.STAGE, sourceControl.UNSTAGE, sourceControl.DISCARD, sourceControl.COMMIT, sourceControl.CREATE_BRANCH, sourceControl.SWITCH_BRANCH, sourceControl.FETCH,
     sourceControl.PULL, sourceControl.PUSH, sourceControl.SYNC, sourceControl.GENERATE_COMMIT_MESSAGE,
   ], does('first', LONG)),
-  ...each([lsp.DID_OPEN, lsp.DID_CHANGE, lsp.DID_CLOSE, lsp.DID_SAVE, lsp.GET_STATE, lsp.ASK], shows('any')),
+  ...each([lsp.DID_OPEN, lsp.DID_CHANGE, lsp.DID_CLOSE, lsp.DID_SAVE, lsp.GET_STATE, lsp.ASK, workbench.COMPLETE_CODE], shows('any')),
   [debug.START]: does('any', 120_000),
   ...each([
     debug.STOP, debug.RESTART, debug.COMMAND, debug.SET_BREAKPOINTS, debug.GET_STATE, debug.SCOPES, debug.VARIABLES, debug.EVALUATE,

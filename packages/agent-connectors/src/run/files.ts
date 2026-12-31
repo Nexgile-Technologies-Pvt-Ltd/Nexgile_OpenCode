@@ -1,10 +1,25 @@
 /** The bytes of a file as a system wants them: whole, or in parts of one size. */
 import { BadInput } from '../calls/fill.ts'
-import type { AppFile } from './index.ts'
+import type { AppFile, FileThere } from './index.ts'
 
-/** All of it at once. `most`: what this system takes. */
-export async function wholeOf(file: Pick<AppFile, 'name' | 'size' | 'read'>, most: number): Promise<Uint8Array> {
+const MB = 1024 * 1024
+/** As much as one file of a case can have. Many areas take less, and the connection tells them so. */
+export const MOST_OF_A_FILE = 100 * MB
+/** "has 120 MB, and a case takes at most 100 MB": before anybody asks for its bytes. */
+export function fits(size: number | null | undefined, what = 'The file', then = ''): void {
+  if ((size ?? 0) > MOST_OF_A_FILE) throw new BadInput(`${what} has ${Math.ceil(size! / MB)} MB, and a case takes at most ${MOST_OF_A_FILE / MB} MB.${then}`)
+}
+export const sizeOf = ({ bytes, size = bytes.length }: Pick<FileThere, 'bytes' | 'size'>): number => size
+
+/** The file itself, for `bytes` of a request: it is read while it leaves. `most`: what this system takes. */
+export function goingOut<F extends Pick<AppFile, 'name' | 'size'>>(file: F, most: number): F {
   if (file.size > most) throw new BadInput(`"${file.name}" has ${inMegabytes(file.size)}, and more than ${inMegabytes(most)} cannot go there.`)
+  return file
+}
+
+/** All of it at once, for whoever has to look into it or to write it otherwise. `most`: what this system takes. */
+export async function wholeOf(file: Pick<AppFile, 'name' | 'size' | 'read'>, most: number): Promise<Uint8Array> {
+  goingOut(file, most)
   const all = new Uint8Array(file.size)
   let at = 0
   for await (const part of file.read()) {

@@ -1,7 +1,7 @@
 /** What an area allows of the fields of an action (`only`), field by field. The common list of tests shows that nothing is asked of a system then. */
 import { describe, expect, test } from 'bun:test'
 import type { Json } from '../../../contracts/index.ts'
-import { boundProblem } from '../bounds.ts'
+import { boundProblem, mayLieWithin } from '../bounds.ts'
 
 const says = (of: 'values' | 'mail_domains' | 'paths', allowed: string[], value?: Json) => boundProblem({ bounds: { it: { of } } }, { it: allowed }, value === undefined ? {} : { it: value }, 'desk')
 
@@ -27,4 +27,18 @@ test('only some values, and only addresses of some domains', () => {
   for (const value of ['two', 'One', '', undefined, ['one', 'two']]) expect(says('values', ['one'], value)).not.toBeNull()
   for (const value of ['mara@example.com', [{ name: 'Mara @ home', mail: 'mara@EXAMPLE.com' }].map(({ mail }) => ({ mail })), '', undefined]) expect(says('mail_domains', ['@Example.com'], value)).toBeNull()
   for (const value of ['mara@example.org', 'Mara <mara@example.com>', 'mara@example.com, x@example.org', 'mara']) expect(says('mail_domains', ['example.com'], value)).not.toBeNull()
+})
+
+test('a value that is not on the list may lie in something that is, and only one text can', () => {
+  const action = { bounds: { channel: { of: 'values', needed: true, within: 'above' }, server: { of: 'values', needed: true } } } as const
+  const only = { channel: ['general'], server: ['ours'] }
+  expect(mayLieWithin(action, only, { channel: 'thread', server: 'theirs' })).toEqual([{ field: 'channel', name: 'above', value: 'thread', allowed: ['general'] }])
+  for (const channel of ['general', '', null, 4, ['thread'], { id: 'thread' }] as Json[]) expect([channel, mayLieWithin(action, only, { channel, server: 'ours' })]).toEqual([channel, []])
+  // without a list, or with an empty one, there is nothing in which it could lie
+  expect([mayLieWithin(action, {}, { channel: 'thread' }), mayLieWithin(action, { channel: [] }, { channel: 'thread' })]).toEqual([[], []])
+  expect(boundProblem(action, only, { channel: 'thread', server: 'ours' }, 'desk')).toContain('channel')
+  expect(boundProblem(action, only, { channel: 'thread', server: 'ours' }, 'desk', new Set(['channel']))).toBeNull()
+  // it counts for this field only
+  expect(boundProblem(action, only, { channel: 'thread', server: 'theirs' }, 'desk', new Set(['channel']))).toContain('server')
+  expect(boundProblem(action, {}, { channel: 'thread', server: 'ours' }, 'desk')).not.toBeNull()
 })

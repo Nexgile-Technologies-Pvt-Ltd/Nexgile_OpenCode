@@ -170,6 +170,8 @@ describe('what it will be', () => {
     expect(planOf(shop, features, null, 'quick', 25).estimate.highUsd).toBeLessThan(all.estimate.lowUsd)
     const part = planOf(shop, features, ids('ORD'), 'strong', 25)
     expect(part.estimate).toMatchObject({ pages: 4, requirements: 29, designs: 4 })
+    // DGN-2: a run that knows what it will write of the design of the system says that number, and only with the whole
+    expect([null, ids('ORD')].map((chosen) => planOf({ ...shop, designPages: 1 }, features, chosen, 'strong', 50).estimate.designs)).toEqual([23 + 1, 4])
     const without = make(features, { do: 'leave_out', id: by('ORD').id, version: 1 })
     expect(planOf(shop, without, null, 'strong', 25).estimate.requirements).toBe(153 - 29)
   })

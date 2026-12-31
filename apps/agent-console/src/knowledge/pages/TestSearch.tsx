@@ -19,14 +19,16 @@ import { type HowSearched as How, writtenOf } from '../searching.ts'
 import { type Answered, asOfRun, bodyOf, isSame, isSomething, LONGEST_QUESTION, type OfRun, type SearchAs, type Sent, type Tries, triesOf } from '../testing.ts'
 import { listOf, standsOutside } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
+import { AgeFields } from './AgeFields.tsx'
 import { FoundParts } from './FoundParts.tsx'
 import { FromRun } from './FromRun.tsx'
 import { KeepSettings, SettingsPanel, useWrittenHow, type WrittenHow } from './HowSearched.tsx'
 import { Refused } from './Refused.tsx'
 import { SearchAsField } from './SearchAs.tsx'
+import { useMoved } from './use-moved.ts'
 
 /** Below what somebody has asked, so it may come a moment later. A base in an index of the company has none. */
-const KNOWN = { path: 'knowledge-bases/known-answers', load: async () => (await withLateTexts(import('./KnownAnswers.tsx'), 'bases', 'bases.known', 'bases.test', 'inside', 'pieces', 'sending')).KnownAnswers }
+const KNOWN = { path: 'knowledge-bases/known-answers', load: async () => (await withLateTexts(import('./KnownAnswers.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.test', 'inside', 'pieces', 'sending')).KnownAnswers }
 
 export function TestSearch(of: OfBase) {
   const { base } = of
@@ -53,6 +55,8 @@ interface State {
   /** Of the question before, until the new one is there. */
   answer: { of: Sent; found: Answered } | null
   isBusy: boolean
+  /** Somebody moves the slider: what is there stays until the new order comes. */
+  isQuiet?: boolean
   /** `lost`: no answer came. */
   failure: ApiError | 'lost' | null
 }
@@ -69,10 +73,27 @@ function rememberedBy(client: Client): Map<string, Remembered> {
   return all
 }
 
+/** The slider with which newer documents count more: the parts beside it change their places while somebody moves it. */
+function AgeCard({ area, base, mine }: { area: string; base: string; mine: WrittenHow }) {
+  const { t } = useTexts()
+  const id = useId()
+  const days = useAnswer('knowledge_bases.days', { params: { area, base } })
+  return (
+    <section aria-labelledby={id} className="rounded-lg border bg-paper p-4">
+      <h2 id={id} className="mb-2 text-label-lg font-semibold">
+        {t('bases.age')}
+      </h2>
+      <AgeFields named={id} written={mine.written.age} wrong={mine.wrong.age} days={days.data?.days} onChange={(age) => mine.change({ age })} />
+    </section>
+  )
+}
+
 interface TesterProps extends OfBase {
   /** Null: this person only searches. */
   settings: { how: How; known: Shown<How>; mine: WrittenHow } | null
 }
+
+const withoutAge = ({ age: _, ...tries }: Tries): Tries => tries
 
 function Tester({ settings, ...of }: TesterProps) {
   const { area, me, base, known } = of
@@ -99,11 +120,11 @@ function Tester({ settings, ...of }: TesterProps) {
 
   const last = useRef<AbortController | null>(null)
   useEffect(() => () => last.current?.abort(), [])
-  const ask = async (sent: Sent): Promise<void> => {
+  const ask = async (sent: Sent, isQuiet = false): Promise<void> => {
     last.current?.abort()
     const own = new AbortController()
     last.current = own
-    setState((now) => ({ sent, answer: now?.answer ?? null, isBusy: true, failure: null }))
+    setState((now) => ({ sent, answer: now?.answer ?? null, isBusy: true, isQuiet, failure: null }))
     const settle = (next: Partial<State>): void => {
       if (last.current === own && !own.signal.aborted) setState((now) => ({ sent, answer: now?.answer ?? null, failure: null, ...next, isBusy: false }))
     }
@@ -127,9 +148,13 @@ function Tester({ settings, ...of }: TesterProps) {
   const found = state?.answer?.found
   /** Whoever changes a setting and sees the same parts must not think that it does nothing. When another version answers since then, the list says itself in which one it was found. */
   const shown = state?.isBusy === false && run === null ? state.answer : null
-  const isStale = shown !== null && shown.of.run === null && (JSON.stringify(shown.of.as) !== JSON.stringify(as) || (!isSame(shown.of.tries, tries) && (isSomething(tries) || shown.found.version === base.inUse)))
+  const isOther = shown !== null && shown.of.run === null && JSON.stringify(shown.of.as) !== JSON.stringify(as)
+  /** Only how much the age counts is another one: then the parts change their places by themselves. */
+  const isMoved = shown !== null && shown.of.run === null && !isOther && !isWrongHow && !isSame(shown.of.tries, tries) && isSame(withoutAge(shown.of.tries), withoutAge(tries))
+  const isStale = shown !== null && shown.of.run === null && !isMoved && (isOther || (!isSame(shown.of.tries, tries) && (isSomething(tries) || shown.found.version === base.inUse)))
+  useMoved(isMoved ? JSON.stringify(tries.age ?? null) : null, () => void ask({ question: shown!.of.question, as, tries, run: null }, true))
   useHeard(() => (found ? (found.parts.length === 0 ? t('bases.test.nothing') : t('bases.test.heard', { count: found.parts.length })) : null), { when: state?.answer, isAnswer: true })
-  const form = useRef<HTMLDivElement>(null)
+  const form = useRef<HTMLElement>(null)
   const howId = useId()
   return (
     <section aria-label={t('bases.tab.test')}>
@@ -180,7 +205,7 @@ function Tester({ settings, ...of }: TesterProps) {
       )}
       <div className={settings ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start' : ''}>
         <div className="min-w-0 space-y-4">
-          {state?.isBusy && <Waiting label={t('bases.test.searches')} />}
+          {state?.isBusy && !state.isQuiet && <Waiting label={t('bases.test.searches')} />}
           {state?.failure && (
             <div role="alert">
               {state.failure === 'lost' ? <Notice kind="bad">{t('bases.test.lost')}</Notice> : <Refused failure={{ error: state.failure, isHeard: true }} />}
@@ -197,7 +222,7 @@ function Tester({ settings, ...of }: TesterProps) {
               </Button>
             </div>
           )}
-          {state?.answer && !state.isBusy && (
+          {state?.answer && (!state.isBusy || state.isQuiet) && (
             <FoundParts
               area={area}
               base={base}
@@ -213,15 +238,19 @@ function Tester({ settings, ...of }: TesterProps) {
           {settings && !standsOutside(base) && <OpenPage page={KNOWN} of={of} marks={marks} tries={tries} onTry={(way) => settings.mine.change(writtenOf({ ...settings.mine.now, ...way }))} />}
         </div>
         {settings && (
-          <aside aria-labelledby={howId} className="min-w-0 rounded-lg border bg-paper p-4">
-            <h2 id={howId} className="mb-3 text-label-lg font-semibold">
-              {t('bases.tab.how')}
-            </h2>
-            <div ref={form}>
-              <SettingsPanel isShort isOutside={standsOutside(base)} written={settings.mine.written} wrong={settings.mine.wrong} models={settings.how.models} drafts={settings.how.drafts} onChange={settings.mine.change} />
+          <aside aria-label={t('bases.tab.how')} ref={form} className="min-w-0 space-y-4">
+            <AgeCard area={area.id} base={base.id} mine={settings.mine} />
+            {/* always at the same place, and in sight for whoever changes something further down */}
+            <div className={settings.mine.isDirty ? 'sticky top-2 z-10 rounded-lg border bg-paper p-4 pt-0 shadow-sm' : ''}>
+              {settings.mine.isDirty && <p className="pt-4 text-label text-secondary">{t(changed && (changed.length !== undefined || changed.shared !== undefined) ? 'bases.test.tries.length' : 'bases.test.tries')}</p>}
+              <KeepSettings area={area.id} base={base} how={settings.how} known={settings.known} mine={settings.mine} form={form} refresh={async () => void (await Promise.all([settings.known.refresh(), known.refresh()]))} />
             </div>
-            {settings.mine.isDirty && <p className="mt-4 text-label text-secondary">{t(changed && (changed.length !== undefined || changed.shared !== undefined) ? 'bases.test.tries.length' : 'bases.test.tries')}</p>}
-            <KeepSettings area={area.id} base={base} how={settings.how} known={settings.known} mine={settings.mine} form={form} refresh={async () => void (await Promise.all([settings.known.refresh(), known.refresh()]))} />
+            <section aria-labelledby={howId} className="rounded-lg border bg-paper p-4">
+              <h2 id={howId} className="mb-3 text-label-lg font-semibold">
+                {t('bases.tab.how')}
+              </h2>
+              <SettingsPanel isShort days="elsewhere" isOutside={standsOutside(base)} written={settings.mine.written} wrong={settings.mine.wrong} models={settings.how.models} drafts={settings.how.drafts} onChange={settings.mine.change} />
+            </section>
           </aside>
         )}
       </div>

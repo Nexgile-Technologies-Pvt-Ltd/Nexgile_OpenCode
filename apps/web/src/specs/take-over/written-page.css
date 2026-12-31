@@ -92,3 +92,6 @@
 }
 .written-page pre.written-page-source-quote { font-family: var(--font-mono, monospace); font-size: 0.75rem; }
 .written-page-raw { max-width: 100%; overflow-x: auto; padding: 1rem; font-family: var(--font-mono, monospace); font-size: 0.8125rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Front matter says to agents when they read a page. The page of the document has a panel for it; here is none, so it says nothing, and it is taken over as it is */
+.written-page .spec-editor-content > .spec-front-matter { display: none; }

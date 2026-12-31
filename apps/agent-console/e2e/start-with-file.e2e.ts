@@ -298,6 +298,20 @@ test('the line breaks at 60 %, a proxy takes no large piece, the Runtime makes a
   expect(Buffer.compare(await content.body(), file.buffer)).toBe(0)
 })
 
+/** An administrator lets the area take files up to 100 MB. The form of the start is open again afterwards. */
+async function takes100(page: Page, bench: Bench, area: string): Promise<void> {
+  await page.goto(`${bench.address}/areas/${area}/files`)
+  const card = page.getByRole('region', { name: 'How much this area takes' })
+  await card.getByRole('combobox', { name: 'One file' }).selectOption('100 MB')
+  await card.getByRole('button', { name: 'Save' }).click()
+  await page.getByLabel('Why? It stands in the record.').fill('Our plans are large.')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await expect(card).toContainText('Saved.')
+  await page.goto(`${bench.address}/areas/${area}/starts/orders.returns.desk`)
+  await settled(page)
+  await expect(field(page, 'Invoice')).toContainText('up to 100 MB')
+}
+
 test('a file of 70 MB in an area that takes 100: the bar says how much is there and how long it takes, and where it went on after a break', async ({ context, bench }, info) => {
   const [large, larger] = [info.outputPath('plans-hall-2.pdf'), info.outputPath('film-of-the-hall.pdf')]
   const bytes = Buffer.alloc(70 * MB)
@@ -307,16 +321,7 @@ test('a file of 70 MB in an area that takes 100: the bar says how much is there 
   await Promise.all([writeFile(large, bytes), writeFile(larger, pdf().buffer).then(() => truncate(larger, 101 * MB))])
   const page = await open(bench, context, 'planroom', FORM, ['operator', 'administrator'])
   await expect(field(page, 'Papers')).toContainText('up to 25 MB')
-  await page.goto(`${bench.address}/areas/planroom/files`)
-  const card = page.getByRole('region', { name: 'How much this area takes' })
-  await card.getByRole('combobox', { name: 'One file' }).selectOption('100 MB')
-  await card.getByRole('button', { name: 'Save' }).click()
-  await page.getByLabel('Why? It stands in the record.').fill('Our plans are large.')
-  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
-  await expect(card).toContainText('Saved.')
-  await page.goto(`${bench.address}/areas/planroom/starts/orders.returns.desk`)
-  await settled(page)
-  await expect(field(page, 'Invoice')).toContainText('up to 100 MB')
+  await takes100(page, bench, 'planroom')
   await page.getByLabel('order').fill('D-7')
 
   let isGone = false
@@ -359,6 +364,50 @@ test('a file of 70 MB in an area that takes 100: the bar says how much is there 
   const { given } = await begun(page, bench, 'planroom')
   const content = await page.request.get(`${bench.address}/api/v1/areas/planroom/files/${given[0].file}/content`)
   expect(Buffer.compare(await content.body(), bytes)).toBe(0)
+})
+
+test('100 MB over a line of 50 Mbit/s are there in under 25 seconds, and the bar and the time that is left are true all the way @speed', async ({ context, bench }, info) => {
+  const large = info.outputPath('plans-hall-3.pdf')
+  await mkdir(info.outputDir, { recursive: true })
+  await writeFile(large, pdf().buffer).then(() => truncate(large, 100 * MB))
+  const page = await open(bench, context, 'speedroom', FORM, ['operator', 'administrator'])
+  await takes100(page, bench, 'speedroom')
+  await page.getByLabel('order').fill('D-8')
+  let [arrived, twice] = [0, 0]
+  page.on('response', (response) => {
+    if (!isPiece(response.request()) || !response.ok()) return
+    const from = Number(new URL(response.url()).searchParams.get('from'))
+    if (from < arrived) twice++
+    void response.json().then(({ received }: { received: number }) => (arrived = Math.max(arrived, received)))
+  })
+  const line = await context.newCDPSession(page)
+  await line.send('Network.enable')
+  await line.send('Network.emulateNetworkConditions', { offline: false, latency: 20, uploadThroughput: 50e6 / 8, downloadThroughput: 50e6 / 8 })
+  const bar = row(page, 'plans-hall-3.pdf').getByRole('progressbar')
+  const began = performance.now()
+  const seen: Array<{ after: number; shown: number; there: number; left: number | null }> = []
+  await field(page, 'Invoice').locator('[data-chooser]').setInputFiles(large)
+  while (arrived < 100 * MB) {
+    expect(performance.now() - began).toBeLessThan(60_000)
+    const there = arrived
+    const words = await row(page, 'plans-hall-3.pdf').innerText()
+    const shown = /([\d.]+) of 10[45](?:\.\d)? MB/.exec(words)
+    if (shown) seen.push({ after: performance.now() - began, shown: Number(shown[1]), there: there / 1e6, left: Number(/· (\d+) s more/.exec(words)?.[1] ?? Number.NaN) })
+    await page.waitForTimeout(250)
+  }
+  const took = performance.now() - began
+  expect(took).toBeLessThan(25_000)
+  expect(twice).toBe(0)
+  await expect(bar).toHaveCount(0, { timeout: 30_000 })
+  expect(seen.length).toBeGreaterThan(20)
+  for (const { after, shown, there, left } of seen) {
+    // never more than is there, and at most two parts and one step of the page behind
+    expect(shown).toBeGreaterThanOrEqual(there - 5)
+    expect(shown).toBeLessThanOrEqual(there + 5)
+    // from the first fifth on, the time that is left is right to a quarter of the whole
+    if (left !== null && !Number.isNaN(left) && shown > 21) expect(Math.abs(after + left * 1000 - took)).toBeLessThan(0.25 * took)
+  }
+  await clean(page, 'plans-hall-3.pdf')
 })
 
 test('the session ends in the middle, and somebody presses "Try again"; the program for viruses is away, and the run waits for it', async ({ context, bench }) => {

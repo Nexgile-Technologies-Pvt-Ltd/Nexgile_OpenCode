@@ -126,6 +126,7 @@ export async function runner(id: string) {
   await start(id)
   return {
     registered: body,
+    token,
     ask: (method: 'GET' | 'POST', route: string, more?: unknown) => call(method, route, token, more),
     async beat(): Promise<Record<string, unknown>> {
       w.clock.now += 30_000

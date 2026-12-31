@@ -30,6 +30,7 @@ import {
   CODE_GRAPH_ENGINE,
   CodeGraphs,
   graphFolderOf,
+  hiddenFiles,
   resolveCodeGraphRuntime,
   RUNNER_RESERVE_MB,
   runnerLimits,
@@ -37,16 +38,17 @@ import {
   setCodeGraphAccess,
   type AskedRoute,
   type CodeGraphAccess,
+  type CodeGraphFailure,
   type CodeGraphRuntimeResult,
   type CodeGraphsOptions,
   type CodeUsesQuestion,
   type RouteTestCalls,
 } from '@nexgile/server-core/services/code-graph'
-import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
+import { CodePackFailure, type CodeIndexRoot, type GraphPacker } from '@nexgile/server-core/services/code-index'
 import type { SessionManager } from '@nexgile/server-core/sessions'
 import { isPathInside } from '@nexgile/shared/config/trusted-folders'
 import { getCodeGraphEnabled, invalidateToolLists, setCodeGraphHost } from '@nexgile/shared/code-graph'
-import { CODE_RELEASE_LIMITS, type CodeFlagsAnswer, type CodeFlagsRequest, type CodeJobsAnswer, type CodeJobsRequest, type CodeReachAnswer, type CodeReachRequest, type CodeSettingsAnswer, type CodeSettingsRequest, type CodeUnusedAnswer, type CodeUnusedRequest, type CodeUsesAnswer } from '@nexgile/shared/protocol'
+import { CODE_RELEASE_LIMITS, type CodeFlagsAnswer, type CodeFlagsRequest, type CodeJobsAnswer, type CodeJobsRequest, type CodePackError, type CodeReachAnswer, type CodeReachRequest, type CodeSettingsAnswer, type CodeSettingsRequest, type CodeUnusedAnswer, type CodeUnusedRequest, type CodeUsesAnswer } from '@nexgile/shared/protocol'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
 
@@ -90,8 +92,13 @@ export interface RunnerCodeGraphs {
   unused(request: CodeUnusedRequest, workspaceRootPath: string): Promise<CodeUnusedAnswer>
   /** The batch jobs with the files they read and write (DBR-6, `codeGraph:jobs`). */
   jobs(request: CodeJobsRequest, workspaceRootPath: string): Promise<CodeJobsAnswer>
+  /** The graph of a repository at a commit as one file that platform-api keeps (WIS-1); throws a `CodePackFailure`. */
+  pack: GraphPacker
   dispose(): Promise<void>
 }
+
+/** What a graph that could not be made is to platform-api; anything else is `index_failed`. */
+const PACK_ERRORS: Partial<Record<CodeGraphFailure, CodePackError>> = { memory: 'memory', no_memory: 'memory', too_large: 'memory', disk_full: 'low_disk', not_started: 'not_available' }
 
 function real(path: string): string {
   try {
@@ -204,6 +211,12 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
     async jobs(request, workspaceRootPath) {
       if (!isOn()) return { state: 'failed', code: 'off' }
       return await answerCodeJobs({ graphs, locate }, { request, folder: opts.workspaceRoot, workspaceRootPath })
+    },
+    async pack({ repository, path, commit, workspaceRootPath }, out) {
+      if (!isOn()) throw new CodePackFailure('not_available', 'off')
+      const made = await graphs.pack({ path, label: repository, commit }, out, (files, database) => hiddenFiles(files, database, path, { folder: opts.workspaceRoot, workspaceRootPath }))
+      if (!made.ok) throw new CodePackFailure(PACK_ERRORS[made.code] ?? 'index_failed', made.code)
+      return made
     },
     async dispose() {
       stopListening()

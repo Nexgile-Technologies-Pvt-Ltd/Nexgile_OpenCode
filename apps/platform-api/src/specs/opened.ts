@@ -18,7 +18,7 @@ import { allowedSpecsActions, findLiveProject, type SpecsProjectRef } from './au
 import { openApprovals, suggestedTo } from './home-lists.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
 import { deputiesNow } from './deputies/store.ts'
-import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts, hasFactsBehind } from './document-facts.ts'
+import { catchUpInRequest, hasFactsBehind } from './document-facts.ts'
 import { findPrivateArea } from './private-areas/store.ts'
 import { waitingThreads } from './waiting-threads.ts'
 import { whereToBegin } from './where-to-begin.ts'
@@ -97,7 +97,7 @@ export function openedHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_HOME_R
         const now = await answer()
         // whether somebody wrote in a spec is a fact of its text, which may be behind it
         if (!isBehind) return now
-        await catchUpDocumentFacts(deps.db, params.orgId, { projectId: params.projectId }, CATCH_UP_IN_REQUEST)
+        await catchUpInRequest(deps.db, params.orgId, params.projectId)
         return answer()
       },
     },

@@ -2,8 +2,10 @@
  * The documents of a knowledge base in lists (KBS-3): those of a version that fit what somebody looks for, how many they are, taking all of them out at
  * once, and what is different between two versions. A base can have 100,000 documents, so each of these asks PostgreSQL once, however many there are.
  */
+import { comparable } from '@nexgile/agent-spec/documents'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { type BaseDocumentRow, type BaseRow, beginChange, type MadeBy, type NamedDocument } from './knowledge-bases.ts'
+import { A_DAY } from './search.ts'
 import { isSeenBy } from './source-readers.ts'
 import { documentColumns, type RawDocument, toDocument, words } from './knowledge-rows.ts'
 
@@ -45,6 +47,31 @@ const whichOnes = (tx: AreaTx, shelf: string, { edition, reader = null, readerTh
     ${types === null ? part`` : part`and ${ofTypes(tx, types)}`}
     ${names === null ? part`` : part`and d.name in (select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb))`}
     ${only === 'own_readers' ? part`and d.readers is not null` : only === 'in_part' ? part`and coalesce((d.about->>'isInPart')::boolean, jsonb_array_length(d.about->'notes') > 0)` : part``}`
+}
+
+/** How many documents of an edition have a day by which their age could count: of those that this reader may read. */
+export interface DaysInBase {
+  documents: number
+  changed: number
+  made: number
+  /** The fields in which days stand, with the name in small letters, the most used ones first. */
+  fields: Array<{ name: string; documents: number }>
+}
+const MOST_FIELDS = 50
+/** Whether a day stands in this field of one document, whichever way somebody writes its name. */
+export async function hasDayIn(tx: AreaTx, shelf: string, field: string, filter: Pick<DocumentFilter, 'edition'>): Promise<boolean> {
+  return one(await sqlOf(tx)<{ found: boolean }>`
+    select exists (select 1 from search_documents d where ${whichOnes(tx, shelf, filter)}
+      and exists (select 1 from jsonb_array_elements_text(d.fields -> ${comparable(field)}) h where h ~ ${A_DAY})) as found`)!.found
+}
+export async function countDays(tx: AreaTx, shelf: string, filter: Pick<DocumentFilter, 'edition' | 'reader' | 'readerThere'>): Promise<DaysInBase> {
+  const row = one(await sqlOf(tx)<Omit<DaysInBase, 'fields'> & { fields: string | null }>`
+    with d as materialized (select d.about ->> 'changedAt' as changed, d.about ->> 'madeAt' as made, d.fields from search_documents d where ${whichOnes(tx, shelf, filter)})
+    select count(*)::int as documents, count(changed)::int as changed, count(made)::int as made, (
+      select json_agg(n)::text from (
+        select f.key as name, count(*)::int as documents from d cross join lateral jsonb_each(d.fields) f
+        where exists (select 1 from jsonb_array_elements_text(f.value) h where h ~ ${A_DAY}) group by f.key order by 2 desc, 1 limit ${MOST_FIELDS}) n) as fields from d`)!
+  return { ...row, fields: row.fields === null ? [] : (JSON.parse(row.fields) as DaysInBase['fields']) }
 }
 
 /** By their names, those behind `after`. */

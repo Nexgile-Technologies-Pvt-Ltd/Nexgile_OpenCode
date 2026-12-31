@@ -1255,6 +1255,24 @@ describe('what the agents get wrong', () => {
     expect(Object.values(placesOf(s, await treeOf(id), shopOf(SERVICE))).filter((x) => / places/.test(x))).toEqual([])
   })
 
+  test('after a try that failed it says until when nothing starts, and goes on by itself', async () => {
+    const s = await scene(SERVICE)
+    script = () => ({ ok: false, error: 'turn_failed', reply: undefined })
+    const id = await created(s, { budgetUsd: 100 })
+    await settle()
+    const rests = await get(s, id)
+    expect(rests).toMatchObject({ state: 'reading', noMachine: false })
+    expect(Date.parse(rests.restsUntil!)).toBeGreaterThan(w.clock.now)
+    const asked = requests.length
+    await settle()
+    expect(requests).toHaveLength(asked)
+    // it goes on by itself, and says so no longer
+    script = () => undefined
+    await settleLater()
+    const read = await get(s, id)
+    expect([read.state, read.restsUntil]).toEqual(['planned', undefined])
+  })
+
   test('five in a row that fail: the run waits for a person, and goes on where it was', async () => {
     const s = await scene(SERVICE, WEB, APP)
     limit.orgConcurrentJobs = 2

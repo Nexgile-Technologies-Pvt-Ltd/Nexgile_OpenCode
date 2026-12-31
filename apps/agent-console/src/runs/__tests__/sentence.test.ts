@@ -206,6 +206,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'plan.told', v: 1, step: 'offer', person: 'person-2', words: 'Ada Example wants no blue ones.' },
   ...PLAN_ENDS.map((stopped): RunEvent => ({ type: 'plan.ended', v: 1, step: 'offer', version: 3, stopped, complete: stopped === 'enough', missing: stopped === 'enough' ? [] : ['The price for Ada Example'] })),
   ...[1, 2].map((times): RunEvent => ({ type: 'computer.opened', v: 1, step: 'read-letter', times, sites: ['portal.example.test'], never: [], forms: [], ms: 1200 })),
+  ...['browserbase', 'a-later-one'].map((place): RunEvent => ({ type: 'computer.opened', v: 1, step: 'read-letter', times: 1, sites: ['portal.example.test'], never: [], forms: [], ms: 1200, place })),
   ...DOES.flatMap((act) => [{ act, with: act === 'key' ? 'Enter' : act === 'fill' ? 'Ada Example' : null }, { act, on: null }]).map((more): [Actor, RunEvent] => [letterReader, acted(more)]),
   ...ACT_ENDS.map((end): [Actor, RunEvent] => [letterReader, acted({ end, says: 'Ada Example says no.', refused: ['collect.example.test'], file: 'file-7' })]),
   [person, acted({ act: 'point', on: null, why: null })],

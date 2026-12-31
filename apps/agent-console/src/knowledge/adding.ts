@@ -58,6 +58,8 @@ export interface Arrived {
   name: string
   id: string
   size: number
+  /** When it was last changed on this computer. */
+  changedAt?: number
 }
 
 export interface BaseDeskOptions {
@@ -79,6 +81,8 @@ interface Entry {
   most: number
   /** Null: it had arrived when the page was closed. */
   file: File | null
+  /** When it was last changed on this computer. Null: this is not known any more. */
+  changedAt: number | null
   /** Its number at the Runtime, as soon as all of it is there. */
   id: string | null
   /** Its key among those that are on their way. */
@@ -208,7 +212,7 @@ export class BaseDesk {
     const arrived = this.before
     this.before = []
     if (this.get()?.isOver) this.clear()
-    this.entries = [...this.entries, ...arrived.map(({ name, id, size }): Entry => ({ ...this.entryOf({ name, file: null }, size), id, size }))]
+    this.entries = [...this.entries, ...arrived.map(({ name, id, size, changedAt = null }): Entry => ({ ...this.entryOf({ name, file: null }, size), id, size, changedAt }))]
     this.changed()
     void this.run()
   }
@@ -222,7 +226,7 @@ export class BaseDesk {
   }
 
   private entryOf({ name, file }: Omit<Chosen, 'file'> & { file: File | null }, most: number): Entry {
-    return { key: ++this.count, name, size: file?.size ?? 0, most, file, id: null, way: null, state: 'waits', problem: null, why: null, requestId: null }
+    return { key: ++this.count, name, size: file?.size ?? 0, most, file, changedAt: file?.lastModified || null, id: null, way: null, state: 'waits', problem: null, why: null, requestId: null }
   }
 
   private forget(entry: Entry): void {
@@ -318,7 +322,8 @@ export class BaseDesk {
   /** However often the line breaks, and once: when an answer was lost, the files say whether they belong to the base already. */
   private async change(ready: readonly Entry[]): Promise<ChangeOfBase> {
     const { client, area, base } = this.options
-    const put = ready.map(({ name, id }) => ({ name, file: id! }))
+    // the day of the file counts only when nothing in it says when the document was changed
+    const put = ready.map(({ name, id, changedAt }) => ({ name, file: id!, ...(changedAt !== null && { fileChangedOn: new Date(changedAt).toISOString() }) }))
     // the page can have been closed between the change and its answer
     let mayBeDone = ready.some(({ file }) => file === null)
     let mistakes = 0
@@ -428,7 +433,7 @@ export class BaseDesk {
   private remembered(): Arrived[] {
     try {
       const all: unknown = JSON.parse(this.options.storage().getItem(this.place) ?? '[]')
-      return Array.isArray(all) ? all.filter((one): one is Arrived => typeof one?.name === 'string' && typeof one.id === 'string' && typeof one.size === 'number') : []
+      return Array.isArray(all) ? all.filter((one): one is Arrived => typeof one?.name === 'string' && typeof one.id === 'string' && typeof one.size === 'number' && ['undefined', 'number'].includes(typeof one.changedAt)) : []
     } catch {
       return []
     }
@@ -436,10 +441,10 @@ export class BaseDesk {
 
   private remember(): void {
     const known = this.files.get()
-    const arrived = this.entries.flatMap(({ name, size, way, state, id }): Arrived[] => {
+    const arrived = this.entries.flatMap(({ name, size, way, state, id, changedAt }): Arrived[] => {
       const file = way === null ? undefined : known.get(way)
       const number = file ? (file.state === 'ready' ? file.id : null) : id
-      return (state === 'goes' || state === 'given') && number !== null ? [{ name, size, id: number }] : []
+      return (state === 'goes' || state === 'given') && number !== null ? [{ name, size, id: number, ...(changedAt !== null && { changedAt }) }] : []
     })
     try {
       const all = [...this.before, ...arrived]

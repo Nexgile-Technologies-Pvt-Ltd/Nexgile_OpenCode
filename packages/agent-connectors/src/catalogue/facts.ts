@@ -35,5 +35,6 @@ export const factsOf = (app: AppDescription): AppFacts => ({
   access: app.sign_in.consent ? ['itself', 'person'] : ['itself'],
   ...(app.choices && { choices: Object.fromEntries(Object.entries(app.choices).map(([id, { title, within }]) => [id, { title: title.en, ...(within && { within }) }])) }),
   actions: Object.fromEntries(Object.entries(app.actions).map(([id, action]) => [id, [action, ...(app.older?.[id] ?? [])].map((one) => actionFacts(one, app))])),
+  ...(app.not_here && { notHere: Object.fromEntries(Object.entries(app.not_here).map(([id, { en }]) => [id, en])) }),
   starts: Object.fromEntries(Object.entries(app.starts ?? {}).map(([id, start]) => [id, [start, ...(app.older_starts?.[id] ?? [])].map((one) => startFacts(one, app.rights))])),
 })

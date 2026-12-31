@@ -71,6 +71,7 @@ import {
 } from './runner-control.ts'
 import { RunnerEventsBody, RunnerEventsResponse } from './runner-events.ts'
 import { COMMIT_SIGNING_ROUTE, RunnerCommitSigning, RunnerCommitSigningRequest, RunnerSignature, RunnerSignRequest } from './commit-signing.ts'
+import { MESSAGE_CHECKS_ROUTE, RUNNER_MESSAGE_CHECK_LIMITS, RunnerMessageServiceAnswer, RunnerMessageServiceRequest, RunnerMessageSubjectsAnswer, RunnerMessageSubjectsRequest } from './message-checks.ts'
 import { PUBLIC_CODE_ROUTE, RUNNER_PUBLIC_CODE_LIMITS, RunnerPublicCode, RunnerPublicCodeCheck, RunnerPublicCodeCheckRequest, RunnerPublicCodeLinesRequest, RunnerPublicCodeRequest } from './public-code.ts'
 import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest, RunnerPersonReadRequest } from './person-git.ts'
 import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
@@ -637,6 +638,29 @@ export const RUNNER_ROUTES = {
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // CTL-13: a text that only a service or a model of the organisation can judge (internal/message-checks.ts).
+  'runner.messageService': defineRoute({
+    id: 'runner.messageService',
+    method: 'POST',
+    path: `/internal/v1/runner/${MESSAGE_CHECKS_ROUTE}/service`,
+    body: RunnerMessageServiceRequest,
+    response: RunnerMessageServiceAnswer,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MESSAGE_CHECK_LIMITS.bodyBytes,
+    answerSeconds: RUNNER_MESSAGE_CHECK_LIMITS.serviceSeconds,
+  }),
+  'runner.messageSubjects': defineRoute({
+    id: 'runner.messageSubjects',
+    method: 'POST',
+    path: `/internal/v1/runner/${MESSAGE_CHECKS_ROUTE}/subjects`,
+    body: RunnerMessageSubjectsRequest,
+    response: RunnerMessageSubjectsAnswer,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MESSAGE_CHECK_LIMITS.bodyBytes,
+    answerSeconds: RUNNER_MESSAGE_CHECK_LIMITS.subjectSeconds,
   }),
   // CTL-7: the sources that each person signs in to themselves (internal/person-sources.ts, with the calls to them, which are no part of this table).
   'runner.personSources': defineRoute({

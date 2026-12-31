@@ -32,6 +32,7 @@ COPY apps/cli/package.json apps/cli/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
 COPY apps/own-machine/package.json apps/own-machine/
+COPY apps/terminal/package.json apps/terminal/
 COPY apps/platform-api/package.json apps/platform-api/
 COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
@@ -204,6 +205,8 @@ COPY packages/text-vectors/src /app/packages/text-vectors/src
 COPY apps/agent-runtime/src /app/apps/agent-runtime/src
 # `boxes template` puts them into a template at E2B (docs/agents/outside-places.md)
 COPY infra/agent-runtime/box/inside.py infra/agent-runtime/box/outside.py infra/agent-runtime/box/packages.txt /app/infra/agent-runtime/box/
+# The program that drives a browser in an account outside (docs/agents/outside-places.md). No browser is in this image
+COPY infra/agent-runtime/browser/computer.ts infra/agent-runtime/browser/page.ts infra/agent-runtime/browser/words.ts /app/infra/agent-runtime/browser/
 COPY --from=console /app/apps/agent-console/dist /app/apps/agent-console/dist
 # OPS-14: the notices in /usr/share/doc/nexgile, then the Debian packages appended to the list (after the last step that
 # installs one: the upgrade and LibreOffice above)

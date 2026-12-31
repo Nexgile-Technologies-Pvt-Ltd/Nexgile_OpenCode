@@ -35,6 +35,7 @@ const PLACE_KEYS: Record<MessagePlace, string> = {
   command: 'web.settings.messages.place.command',
   source: 'web.settings.messages.place.source',
   quick_chat: 'web.settings.messages.place.quickChat',
+  platform: 'web.settings.messages.place.platform',
   other: 'web.settings.messages.place.other',
 }
 

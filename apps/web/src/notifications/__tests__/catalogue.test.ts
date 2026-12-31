@@ -47,10 +47,10 @@ describe('the catalogue and its words', () => {
 
   test('the notices of Studio are listed only where Studio is open (#1580)', () => {
     const ofStudio = (space: Parameters<typeof typesListedFor>[1]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, space).map(({ type }) => type).filter(type => type.startsWith('studio.'))
-    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly', 'studio.finding.critical', 'studio.finding.back', 'studio.finding.given', 'studio.findings.digest'])
+    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.promotion.waits', 'studio.promotion.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly', 'studio.finding.critical', 'studio.finding.back', 'studio.finding.given', 'studio.findings.digest'])
     // so are the notes on the pictures (FLW-8)
-    expect(ofStudio({ studio: true, studioFlw: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly', 'studio.finding.critical', 'studio.finding.back', 'studio.finding.given', 'studio.findings.digest'])
-    // who answers for an agent is a new part of Studio, with a switch of its own (LIB-1)
+    expect(ofStudio({ studio: true, studioFlw: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.promotion.waits', 'studio.promotion.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly', 'studio.finding.critical', 'studio.finding.back', 'studio.finding.given', 'studio.findings.digest'])
+    // who answers for an agent, and the branches of a project, are new parts of Studio with a switch of their own (LIB-1, BLD-9)
     expect(ofStudio({ studio: true, studioLib: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly', 'studio.finding.critical', 'studio.finding.back', 'studio.finding.given', 'studio.findings.digest'])
     // and the units of an organisation (ORG-3)
     expect(ofStudio({ studio: true, studioOrg: false })).not.toContain('studio.unit.no_administrator')
@@ -71,7 +71,7 @@ describe('the catalogue and its words', () => {
     expect(ofStudio({ studio: true, personal: true })).toEqual(['studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly', 'studio.finding.critical', 'studio.finding.back', 'studio.finding.given', 'studio.findings.digest'])
     // projects that organisations give to each other (LIB-4)
     expect(ofStudio({ studio: true, studioGiven: false })).toEqual(ofStudio({ studio: true }).filter(type => !type.startsWith('studio.given.')))
-    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 34)
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 36)
   })
 
   test('ADR 0014: a personal space is not listed the types it is never sent, and what it is listed reads right there', () => {
@@ -476,6 +476,29 @@ describe('a release of Studio (#1580)', () => {
     // a newer server's word, or no version: the project alone
     expect(lines('decided', { what: 'moved' })).toEqual({ subject: 'Refunds', detail: null })
     expect(lines('waits', { version: 7 })).toEqual({ subject: 'Refunds', detail: null })
+  })
+})
+
+describe('a branch that somebody brings into another one (BLD-9)', () => {
+  test('the project, and who did what with which branches', () => {
+    const payload = { projectId: 'p', promotionId: 'r', name: 'Refunds', from: 'new-form', into: 'main', actorName: 'Ada' }
+    const lines = (type: string, more: object = {}) => linesOf({ type: `studio.promotion.${type}`, payload: { ...payload, ...more } }, { ...WORDS, somebody: 'Somebody' })
+    const said = (type: string, more: object = {}) => {
+      const { key, values } = lines(type, more).detail!
+      return (en as Record<string, string>)[key]!.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values[name]))
+    }
+    expect(lines('waits').subject).toBe('Refunds')
+    expect(said('waits')).toBe('Ada wants to bring “new-form” into “main”.')
+    expect(['yes', 'no', 'came_in', 'withdrawn', 'undone'].map(what => said('decided', { what }))).toEqual([
+      'Ada said yes to “new-form” for “main”.', 'Ada said no to “new-form” for “main”.', 'Ada said yes, and “new-form” came into “main”.', 'Ada withdrew “new-form” for “main”.', 'Ada brought “new-form” back from “main”.',
+    ])
+    // nobody's name: it happened at the host
+    expect(['came_in', 'closed', 'withdrawn'].map(what => said('decided', { what, actorName: null }))).toEqual([
+      'Somebody merged the pull request, and “new-form” came into “main”.', 'The pull request ended, and “new-form” did not come into “main”.', 'Somebody withdrew “new-form” for “main”.',
+    ])
+    // a newer server's word, or no branch: the project alone
+    expect(lines('decided', { what: 'moved' })).toEqual({ subject: 'Refunds', detail: null })
+    expect(lines('waits', { into: 7 })).toEqual({ subject: 'Refunds', detail: null })
   })
 })
 

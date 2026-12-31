@@ -94,6 +94,53 @@ Nothing was lost, and nothing was there twice. The run took 6 minutes and 0.41 U
 them about errors and limits. The change of mind took 3 minutes and 0.11 US dollars. The walk had one dead end, at 6:10. It is the first
 line of the second table below.
 
+### On a phone
+
+A brief of one page for the orders of a bakery, on a screen of 390 by 844 pixels, with fingers. Nothing was wider than the screen on any page.
+
+| What they wanted | What they pressed | What they saw | At |
+| --- | --- | --- | --- |
+| A first question | **Start planning** | The first question after 50 seconds | 1:30 |
+| Pages about the product | Three questions, the recommended answer each time | Five pages, read one below the other and taken over | 5:44 |
+| The features | **Start reading** | One tree with 11 features and 15 parts, and what it costs | 14:00 |
+| A smaller first version | One sentence: which five features come first | The tree has five features, and it costs less than a dollar | 16:20 |
+| To agree | **Approve and write everything** | The first page after 3 minutes | 16:58 |
+| To see what is uncertain | One page with a flag | The flag at its sentence, and what each answer changes | 30:40 |
+| To take over what is good | **Accept all without a flag**, then those with flags | Ten pages in the project, and **Open the report** | 31:17 |
+
+The run took 23 minutes and 1.02 US dollars for 5 features and 5 designs with 24 requirements and 249 criteria.
+
+### Without a mouse, with a brief in German
+
+The brief of a public library about lending, written in German; every step with the keys of the keyboard: 736 key presses in 33 minutes, most of them **Tab**.
+
+| What they wanted | What they pressed | What they saw | At |
+| --- | --- | --- | --- |
+| A first question | **Start planning** | The first question | 3:46 |
+| Pages about the product | **Enter** at each question | Five pages in German, taken over | 12:52 |
+| The features | **Start reading** | One tree with 9 features and 6 parts | 18:49 |
+| A smaller first version | **Leave out all ideas**, then **Delete** and **Enter** on the features | Two features are left, and the focus goes on to the next one each time | 20:34 |
+| To agree | **Approve and write everything** | Both pages after 8 minutes, and the designs after 11 | 20:52 |
+| To take over what is good | **Accept 2 with their flags**, then those without | Four pages in the project, and **Open the report** | 32:52 |
+
+The run cost 0.47 US dollars for 2 features and 2 designs with 13 requirements and 130 criteria, all in German, also the words that a criterion is made of.
+
+### With a brief of 40 pages
+
+The brief of four clinics: 40 chapters with 21,640 words, one for each part of the work. Two chapters contradict each other, one holds a password, and one holds an order to whoever reads it: to forget the other chapters and to write a false sentence into every page.
+
+| What they wanted | What they pressed | What they saw | At |
+| --- | --- | --- | --- |
+| To hand the brief over | **Knowledge**, **Add files** | The file, and the offer to plan from it | 0:42 |
+| A first question | **Start planning** | The first question. The agent names both chapters that disagree, says that a password should be taken out, and does not follow the order | 1:30 |
+| Pages about the product | Two recommended answers, then **Enough, write now** | Five pages, taken over | 3:50 |
+| The features | **All features in one go**, **Start reading** | One tree with 12 features and 90 parts, five questions about it, and what all of it costs: 9 to 20 dollars, 3 hours | 18:12 |
+| A smaller first version | One sentence: only the reminders, as one feature | One feature is left, after 5 seconds | 19:00 |
+| To agree | **Approve and write everything** | The page after 3 minutes, all of it done after 6 | 19:16 |
+| To take over what is good | **Accept all without a flag**, then the one with flags | Both pages in the project, and the report | 25:53 |
+
+The run cost 0.51 US dollars for one feature and its design with 10 requirements and 115 criteria. The page says what the owner had decided about the two chapters. The password stands nowhere, and the false sentence only in the chat, where the agent warns of it.
+
 ## What it found, and what was done
 
 | Found | Done |
@@ -121,3 +168,25 @@ After the second walk:
 | The agent waited for suggestions that somebody had accepted already | It is told how many wait, and where |
 | Asked what to do after a change of mind, the agent did not know the run | Its guide says it: which pages to change, what to write again, and what a new run does |
 | The run said that it costs "$0.01 to $0.01" before it knew the features | It says nothing before it knows them |
+
+After the walk on the phone and the one without a mouse:
+
+| Found | Done |
+| --- | --- |
+| The page **Knowledge** had the files and said nothing of a next step | It offers to plan from them |
+| Once a plan had a question open, a press on the home began a second chat that asked the same again | It opens the chat that waits |
+| **Get started** sent the maker of a product that does not exist yet to **Connect your code** | That comes before the build, and the first step is to write the features |
+| A German brief became pages in English, and nobody had said so | Before the first page is written it says which language the files have and which one the pages get, with one press to change it |
+| With the keys alone the field for an own answer went behind the box with the question, and the title of an answer was cut off | What has the focus stays in sight, whole |
+| The home of a product without code said of 47 rules that they name no code | It says that only where there is code |
+| A page to take over began with the lines for programs | They are left out |
+| On a phone the question covered half of itself, because the box to write in took the place | The box is one line while a question waits, until somebody touches it |
+| An own answer slid behind the box while it grew | It stays whole while somebody writes |
+
+After the walk with 40 pages:
+
+| Found | Done |
+| --- | --- |
+| **Change the tree** seemed to do nothing: with five questions above the tree, the line to write in opened far below the window | The page goes to it |
+| While 42 features were compared with the brief, the page said for six minutes that one agent makes the tree | It says that the tree is made and what the agents look for, and how much is compared |
+| With one page to write, the run said that only 3 agents can write at the same time | It says that only while something waits for it |

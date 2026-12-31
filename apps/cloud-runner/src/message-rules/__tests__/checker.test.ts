@@ -15,6 +15,8 @@ const EMAILS: RuleHere = { id: id(1), name: 'Mailboxes', what: { kind: 'personal
 const list = (...rules: RuleHere[]): MessageRulesHere => ({ key: Bun.hash(JSON.stringify(rules)).toString(36), rules, exceptions: [], contact: '', excerpts: false })
 const given = (...texts: string[]): TextsToCheck => ({ texts, isGiven: true, excerpt: 0, through: [] })
 
+const ours = (away: 'stop' | 'go_on'): RuleHere => ({ id: id(4), name: 'Ours', what: { kind: 'service', url: '', seconds: 5, away, everywhere: false }, then: null })
+
 const open: Array<() => void> = []
 afterEach(() => { for (const close of open.splice(0)) close() })
 const checker = (over: Partial<CheckerOptions> = {}) => {
@@ -51,16 +53,17 @@ describe('the thread', () => {
   })
 
   test('asks the runner about a subject and a service, with what is hidden left out, and nobody where only a program may look', async () => {
-    const asked: string[][] = []
+    const asked: unknown[][] = []
     let isAbout = false
-    const it = checker({
-      askSubjects: async (instructions, text) => { asked.push(['subject', text]); expect([instructions.includes('by their subject'), text.includes('mergers')]).toEqual([true, true]); return isAbout ? '{"subjects":[1]}' : '{"subjects":[]}' },
-      askService: async (rule, text) => { asked.push([rule, text]); return { said: 'no' } },
-    })
-    const rules = list(EMAILS, { id: id(3), name: 'Mergers', what: { kind: 'subject', about: 'mergers', everywhere: false }, then: 'refuse' }, { id: id(4), name: 'Ours', what: { kind: 'service', url: 'https://platform.invalid', seconds: 5, away: 'stop', everywhere: false }, then: null })
-    const [one] = await it.check(rules, given(`Shall we tell ${MAIL} about the picnic?`))
-    expect(asked.map(([who]) => who)).toEqual(['subject', id(4)])
-    expect(JSON.stringify(asked)).not.toContain('anna')
+    const it = checker({ asks: {
+      subjects: async (which, text, of) => { asked.push(['subject', text, which, of]); return isAbout ? [id(3)] : [] },
+      service: async (rule, text, of) => { asked.push([rule, text, of]); return { said: 'no' } },
+    } })
+    const rules = list(EMAILS, { id: id(3), name: 'Mergers', what: { kind: 'subject', about: 'mergers', everywhere: false }, then: 'refuse' }, ours('stop'))
+    const from = { place: 'message' as const, person: id(50) }
+    const [one] = await it.check(rules, { ...given(`Shall we tell ${MAIL} about the picnic?`), from })
+    const of = { list: rules.key, from }
+    expect(asked).toEqual([['subject', expect.stringMatching(/^Shall we tell \[email 1 [a-z]+\] about the picnic\?$/), [id(3)], of], [id(4), asked[0]![1], of]])
     // `no` of the service
     expect([one!.then, one!.found.at(-1)]).toEqual(['refuse', expect.objectContaining({ rule: id(4), kind: 'service' })])
     isAbout = true
@@ -75,22 +78,33 @@ describe('the thread', () => {
   })
 
   test('that ends or hangs lets nothing through: whoever waits hears it, and the next text gets a new one', async () => {
-    const logged: string[] = []
-    const it = checker({ mostMs: 2_000, askService: () => new Promise(() => {}), log: (fields) => logged.push(JSON.stringify(fields)) })
-    const hangs = list({ id: id(4), name: 'Ours', what: { kind: 'service', url: 'https://platform.invalid', seconds: 5, away: 'go_on', everywhere: false }, then: null })
-    const error = await it.check(hangs, given('one')).catch((one: unknown) => one)
+    const it = checker({ mostMs: 20 })
+    const error = await it.check(list(EMAILS), given(...Array.from({ length: 200 }, (_, n) => `${n} ${MAIL} `.repeat(2_000)))).catch((one: unknown) => one)
     expect([error instanceof CheckFailed, (error as CheckFailed).why]).toEqual([true, 'too_long'])
-    expect((await it.check(list(EMAILS), given(MAIL)))[0]!.text).toMatch(/^\[email/)
-    const waits = it.check(hangs, given('two')).catch((one: unknown) => one)
-    it.close()
+    const next = checker({ asks: { subjects: async () => null, service: () => new Promise(() => {}) } })
+    expect((await next.check(list(EMAILS), given(MAIL)))[0]!.text).toMatch(/^\[email/)
+    const waits = next.check(list(ours('go_on')), given('two')).catch((one: unknown) => one)
+    next.close()
     expect(((await waits) as CheckFailed).why).toBe('ended')
+  })
+
+  test('does not hang while it waits for somebody, and whoever gave no answer once is not waited for again in the same check', async () => {
+    let asked = 0
+    const it = checker({ mostMs: 1_000, mostAskedMs: 1_300, asks: { subjects: async () => null, service: () => { asked++; return new Promise(() => {}) } } })
+    const from = performance.now()
+    const all = await it.check(list(ours('stop'), EMAILS), given('one', 'two', 'three'))
+    expect(performance.now() - from).toBeLessThan(2_600)
+    expect(asked).toBe(1)
+    expect(all.map(({ then, found }) => [then, found.at(-1)!.unchecked])).toEqual(Array.from({ length: 3 }, () => ['refuse', true]))
+    // the signs of before still stand for their values, because the thread is the same one
+    expect(await it.check(list(ours('go_on')), given('one'))).toMatchObject([{ then: 'pass', gaps: [{ gap: 'service' }] }])
   })
 
   test('stops for whoever does not wait any more', async () => {
     const stop = new AbortController()
     let isStopped = false
-    const it = checker({ askService: (_, __, signal) => new Promise((resolve) => { setTimeout(() => stop.abort(), 20); signal.addEventListener('abort', () => { isStopped = true; resolve({ said: 'no' }) }) }) })
-    const waits = it.check(list({ id: id(4), name: 'Ours', what: { kind: 'service', url: 'https://platform.invalid', seconds: 5, away: 'go_on', everywhere: false }, then: null }), given('one'), stop.signal).catch((one: unknown) => one)
+    const it = checker({ asks: { subjects: async () => null, service: (_, __, ___, signal) => new Promise((resolve) => { setTimeout(() => stop.abort(), 20); signal.addEventListener('abort', () => { isStopped = true; resolve({ said: 'no' }) }) }) } })
+    const waits = it.check(list(ours('go_on')), given('one'), stop.signal).catch((one: unknown) => one)
     expect((await waits as Error).name).toBe('AbortError')
     await Bun.sleep(20)
     expect(isStopped).toBe(true)

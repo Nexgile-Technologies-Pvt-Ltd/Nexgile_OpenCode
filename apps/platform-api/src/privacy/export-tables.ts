@@ -19,6 +19,7 @@ import { redactExportValue } from './export-archive.ts'
 import type { ExportPartContext } from './export-job.ts'
 import { CODE_TABLE_FILES } from './export-code-tables.ts'
 import { COWORK_TABLE_FILES } from './export-cowork-tables.ts'
+import { PUBLICATION_TABLE_FILES } from './export-publication-tables.ts'
 import { KNOWLEDGE_TABLE_FILES } from './export-knowledge-tables.ts'
 import { PLAN_TABLE_FILES } from './export-plan-tables.ts'
 import { REPLACEMENT_TABLE_FILES } from './export-replacement-tables.ts'
@@ -703,6 +704,7 @@ export const TABLE_FILES: Record<string, TableFile> = {
   ...CODE_TABLE_FILES,
   ...REVIEW_TABLE_FILES,
   ...COWORK_TABLE_FILES,
+  ...PUBLICATION_TABLE_FILES,
   // QAL-4: old and new system compared, the switch and the closing, recovery runs, the rules of features, where they are live, forks
   ...REPLACEMENT_TABLE_FILES,
   // STU-2, ONT-6: Studio's projects with every version of their files, and their business maps
@@ -1048,6 +1050,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     message_rule_hits: ['org_id', 'at', 'rule_name', 'kind', 'count', 'outcome', 'place', 'workspace_id'],
     // editor-settings.json (SHW-6's part, modules/web-editor/privacy.ts): what the person has in the editor of the workspaces, opened
     web_editor_profiles: ['org_id', 'user_id', 'updated_at', 'profile_encrypted'],
+    // published-pages.json (SHW-3's part, modules/publications/privacy.ts): the creations that the person published, and what they wrote into published pages
+    publications: ['org_id', 'id', 'title', 'type', 'audience', 'version', 'created_at', 'published_at', 'expires_at', 'ended_at'],
+    publication_rows: ['org_id', 'publication_id', 'collection', 'id', 'data', 'updated_at'],
     // task-addresses.json (AUT-1's part, cowork/task-starts/privacy.ts): the addresses that the person made for tasks, and what they started again
     cowork_tasks: ['task_id'],
     cowork_task_starts: ['org_id', 'workspace_id', 'task_id', 'kind', 'made_by', 'made_at'],

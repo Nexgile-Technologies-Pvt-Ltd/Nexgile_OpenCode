@@ -15,9 +15,10 @@ import { fieldNameOf } from '../names.ts'
 import { ABOVE, ABOVE_SHOWS } from './asana/above.ts'
 import { AROUND, AROUND_SHOWS, readHistory, type Told } from './asana/around.ts'
 import { PROJECT_SHOWS, PROJECTS } from './asana/projects.ts'
-import { type Asks, FIELD, fieldsIn, get, gidOf, gone, isLike, isTaskWithin, isWithin, itsGid, keptTo, isOurs, lettersOf, list, many, MOST_BYTES, MOST_OF_A_TITLE, MOST_PAGES, named, nameIn, numberIn, numbersIn, OF_COMMENT, OF_TASK, ofTask, one, onlyOpen, optionsOf, ownNumber, PAGE, pagesOf, partOf, personIn, PLACES, projectIn, remove, sectionIn, sectionsOf, send, suggested, tagIn, taskIn, textsIn, type Values, withPeople, wordsOf, WORKSPACE, WRITTEN } from './asana/shared.ts'
+import { type Asks, FIELD, fieldsIn, get, gidOf, gone, isLike, isTaskWithin, isWithin, itsGid, keptTo, isOurs, lettersOf, list, many, MOST_OF_A_TITLE, MOST_PAGES, named, nameIn, numberIn, numbersIn, OF_COMMENT, OF_TASK, ofTask, one, onlyOpen, optionsOf, ownNumber, PAGE, pagesOf, partOf, personIn, PLACES, projectIn, remove, sectionIn, sectionsOf, send, suggested, tagIn, taskIn, textsIn, type Values, withPeople, wordsOf, WORKSPACE, WRITTEN } from './asana/shared.ts'
 import { type ChoicesOf, eachOnce, MOST_CHOICES, nameOrNumber, withinOne } from './choices.ts'
 import { attemptAt, CLOCKS_MS, isText } from './common.ts'
+import { fits, MOST_OF_A_FILE } from './files.ts'
 import { type FieldType, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
 import type { AppFunction, FieldReader, FunctionParts } from './index.ts'
 import type { AppShows } from './shown.ts'
@@ -243,11 +244,11 @@ const readFile: AppFunction = async (parts) => {
   const number = await ofTask(parts, '/attachments/{number}', numberIn(input, 'file', 'the number of a file'), 'parent')
   const file = one(await get(parts, { path: '/attachments/{file}', values: { file: number } }, { opt_fields: 'name,size,resource_subtype,download_url' }))
   if (!isText(file.download_url) || file.resource_subtype !== 'asana') throw new BadInput('This is a link to a file at another place, and Asana has only the link.')
-  if (Number(file.size ?? 0) > MOST_BYTES) throw new BadInput('The file is larger than 50 MB.')
-  // the link holds the right to the file, and ends after minutes
-  const { file: there } = await ask({ at: 'files', method: 'GET', path: '/' }, {}, { link: file.download_url, asFile: MOST_BYTES })
+  fits(Number(file.size ?? 0))
   const name = isText(file.name) ? file.name : `file ${number}`
-  return { file: number, name, content: keep({ name, type: there!.type, bytes: there!.bytes }) }
+  // the link holds the right to the file, and ends after minutes
+  const { file: there } = await ask({ at: 'files', method: 'GET', path: '/' }, {}, { link: file.download_url, asFile: MOST_OF_A_FILE, goesOn: () => ({ name }) })
+  return { file: number, name, content: keep(there!) }
 }
 
 const findPeople: AppFunction = async (parts) => {

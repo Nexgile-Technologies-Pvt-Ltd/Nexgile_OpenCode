@@ -1,9 +1,11 @@
 /**
  * Asks the known questions of several knowledge bases that are searched as one (KNW-8): whether the base is asked whose question it is, and whether its right
- * part is among the first ones as often as when that base alone is asked. In the background, one question after the other.
+ * part is among the first ones as often as when that base alone is asked. Whoever wants it compares how much the age of a document counts (KNW-9). In the
+ * background, one question after the other.
  *
  * Each question has one row from the beginning on, so whoever goes on after a program has ended asks the rest, and none is asked twice for one measurement.
  */
+import { askedAs } from '@nexgile/agent-spec/documents'
 import { basesAsOne } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../../contracts/index.ts'
 import { dayOf } from '../../ledger/index.ts'
@@ -103,7 +105,7 @@ export class GroupMeasurer {
   }
 
   /** Null: nobody can ask it any more, or nothing in the base answers it now. Then it does not count. */
-  private async ask(areaId: string, { bases, by }: GroupMeasurementRow, question: string, right: string, signal: AbortSignal): Promise<GroupMeasuredRow | null> {
+  private async ask(areaId: string, { bases, by, ages }: GroupMeasurementRow, question: string, right: string, signal: AbortSignal): Promise<GroupMeasuredRow | null> {
     const known = await this.parts.store.inArea(areaId, async (tx) => {
       const all = await basesOfGroup(tx, basesAsOne({ kind: 'knowledge', bases: [...bases] })!)
       const [own, of] = [all.find((base) => base.id === right), await getKnownQuestion(tx, right, question)]
@@ -115,20 +117,27 @@ export class GroupMeasurer {
         const settings = await this.settingsOf(tx, areaId, base)
         if (settings !== undefined) toAsk.push({ id: base.id, title: base.title, about: base.about, examples: base.examples, version: settings.version, settings: settings.settings, reader: base === own ? reader : NO_READER })
       }
-      return { of, toAsk, day: dayOf(this.parts.clock.now(), (await getArea(tx))!.timeZone), choosing: { by, mostUsd: (await getChoosing(tx)).mostUsd } }
+      const { timeZone } = (await getArea(tx))!
+      return { of, toAsk, timeZone, day: dayOf(this.parts.clock.now(), timeZone), choosing: { by, mostUsd: (await getChoosing(tx)).mostUsd } }
     }, 'group_measurer.question')
     const own = known?.toAsk.find(({ id }) => id === right)
     if (!known || !own) return null
-    const { of, toAsk, day, choosing } = known
-    const asIs = () => askGroup({ ...this.parts.group, clock: this.parts.clock }, { areaId, bases: toAsk, choosing, question: of.question, day, signal })
+    const { of, toAsk, day, timeZone, choosing } = known
+    const asked = { areaId, bases: toAsk, choosing, question: of.question, day, timeZone, signal }
+    const asIs = () => askGroup({ ...this.parts.group, clock: this.parts.clock }, asked)
     const first = await asIs()
     // the first question waits in vain for what the bases say about themselves. It is there for the second one, and this measurement is not about that
     const got = first.chosen.why === 'late' ? await asIs() : first
-    const alone = await askBase(this.parts.group, { areaId, base: right, version: own.version, settings: own.settings, reader: own.reader, question: of.question, day, signal })
+    const alone = await askBase(this.parts.group, { areaId, base: right, version: own.version, settings: own.settings, reader: own.reader, question: of.question, day, timeZone, signal })
     const placeIn = <T>(parts: readonly T[], isRight: (part: T) => boolean): number | null => ((at) => (at === -1 ? null : at + 1))(parts.findIndex(isRight))
+    const placeOf = ({ parts }: GroupAnswer): number | null => placeIn(parts, (part) => isRightIn(part, right, of.marks))
+    // which bases fit has nothing to do with an age, and a model that says it costs money
+    const chooser = { choose: () => Promise.resolve(got.chosen) }
+    const byAge: GroupMeasuredRow['byAge'] = []
+    for (const age of ages) byAge.push(placeOf(await askGroup({ ...this.parts.group, clock: this.parts.clock, chooser }, { ...asked, age: askedAs(age) })))
     return {
       question, base: right, asked: got.chosen.asked.map(({ base }) => base),
-      place: placeIn(got.parts, (part) => isRightIn(part, right, of.marks)),
+      place: placeOf(got), byAge,
       alone: placeIn(alone.answer?.parts ?? [], ({ of: document, alsoIn, text }) => saidOfPart(of.marks, { names: [document.name, ...alsoIn.map(({ name }) => name)], text }) === 'right'),
       lacks: lacksOf(got), ms: Math.round(got.ms + got.savedMs), aloneMs: Math.round((alone.answer ? alone.answer.ms + alone.answer.savedMs : 0) + alone.draftMs),
     }

@@ -25,7 +25,7 @@ const OTHER = 'steps:\n  - npm install\ncheck: npm test\n'
 const said = (file: string, why = 'npm, because of the lock file', hosts = '') => `<environment>\n${file}</environment>\n<why>\n- ${why}\n</why>\n<hosts>\n${hosts}\n</hosts>`
 
 /** The model of a test: what it answers to its n-th question. */
-const model = { asked: [] as Question[], answers: (_n: number, _q: Question): string | Error | Promise<string | Error> => said(FILE), usd: 0.01, mostUsd: 0.05, isThere: true }
+const model = { asked: [] as Question[], answers: (_n: number, _q: Question): string | Error | Promise<string | Error> => said(FILE), usd: 0.01, mostUsd: 0.05, isThere: true, leavesOut: (_path: string): boolean => false }
 const hosts = new Map<string, MergingHost>()
 /** What a build says of the text that it tries: null when it goes well, or the message of its failure. */
 let verdict: (text: string) => { code?: string; message: string; log?: string[] } | null = () => null
@@ -63,6 +63,7 @@ beforeAll(async () => {
   const wikiModel: WikiModel = {
     name: 'made-up',
     mostUsd: () => model.mostUsd,
+    leavesOut: (path) => model.leavesOut(path),
     async ask(question, { signal }): Promise<ModelAnswer> {
       model.asked.push(question)
       const answer = await model.answers(model.asked.length, question)
@@ -81,7 +82,7 @@ beforeAll(async () => {
 })
 afterAll(() => e?.close())
 beforeEach(async () => {
-  Object.assign(model, { asked: [], answers: () => said(FILE), usd: 0.01, mostUsd: 0.05, isThere: true })
+  Object.assign(model, { asked: [], answers: () => said(FILE), usd: 0.01, mostUsd: 0.05, isThere: true, leavesOut: () => false })
   verdict = () => null
   e.machines.says = tryIt
   e.machines.asked.length = 0
@@ -310,6 +311,14 @@ describe('the model', () => {
     model.answers = () => said(FILE)
     expect(await finish(await begin(there.id))).toMatchObject({ state: 'failed', failure: 'nothing', message: expect.stringContaining('already') })
     expect(there.host.pulls).toHaveLength(0)
+  })
+
+  test('a file that a rule for messages names is not shown to the model (CTL-13)', async () => {
+    const r = await repository({ 'package.json': '{"scripts":{"test":"bun test"}}', 'README.md': '# Project Heron' })
+    model.leavesOut = (path) => path === 'README.md'
+    expect(await finish(await begin(r.id))).toMatchObject({ state: 'proposed' })
+    expect(model.asked[0]!.message).toContain('bun test')
+    expect(JSON.stringify(model.asked)).not.toContain('Heron')
   })
 
   test('an order in the repository changes nothing about what counts: no secret, no sudo, and .env and hidden files are never shown', async () => {

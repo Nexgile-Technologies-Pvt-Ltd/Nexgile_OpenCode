@@ -153,6 +153,9 @@ import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { sameEngine } from '../sessions/session-manager/connection-switch'
 import { findGitRoot } from '../services/project-folder-check'
 import { forgetWholeMessage, keepWholeMessage } from './attached-files'
+import { messageRulesOf, workstreamChat } from '@nexgile/shared/message-rules'
+import { type KeptWords, lookAtWords } from '../message-rules/words'
+import { holdGivenWords } from './given-words'
 import { fromField, threadFrom } from './rules'
 import { threadModeSlug } from './runner'
 
@@ -419,7 +422,7 @@ export class ProjectCoordinator {
   }
 
   /** The person's message in the project chat: recorded, then the coordinator is woken for it. */
-  postMessage(workspaceId: string, projectIdOrSlug: string, text: string, files: string[] = [], replyTo?: unknown, author?: MessageAuthor): ProjectChatEntry {
+  postMessage(workspaceId: string, projectIdOrSlug: string, text: string, files: string[] = [], replyTo?: unknown, author?: MessageAuthor, about: Pick<KeptWords, 'underRules' | 'letThrough'> = {}): ProjectChatEntry {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     const trimmed = text.trim()
@@ -450,6 +453,8 @@ export class ProjectCoordinator {
       ...(command ? { command } : {}),
       ...(inReplyTo ? { inReplyTo } : {}),
       ...(author ? { author } : {}),
+      ...(about.underRules ? { underRules: about.underRules } : {}),
+      ...(about.letThrough ? { letThrough: about.letThrough } : {}),
     })
     // The person wrote first: the project takes no first look of its own.
     const index = readThreadsIndex(root, config.slug)
@@ -562,7 +567,7 @@ export class ProjectCoordinator {
    * stays in its place, marked edited, and the coordinator reads it again; nothing is rewound.
    * Returns it as edited, or null when the edit changed nothing.
    */
-  editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: readonly string[], by?: string): ProjectChatEntry | null {
+  editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: readonly string[], by?: string, about: Pick<KeptWords, 'underRules' | 'letThrough'> = {}): ProjectChatEntry | null {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     // An edit cannot turn a message into one of the chat's own commands (they run in the app)
@@ -570,7 +575,7 @@ export class ProjectCoordinator {
     if (isLocalProjectCommand(text.trim()) && parseBtwQuestion(text.trim()) === undefined) throw new Error(`${text.trim().split(/\s/)[0]} runs in the app, not in the coordinator's chat.`)
     const command = this.commandOf(project, text.trim())
     const before = readProjectChat(root, config.slug)
-    const result = editChatMessage(before, entryId, { text, ...(files ? { files } : {}) }, new Date().toISOString(), command, by)
+    const result = editChatMessage(before, entryId, { text, ...(files ? { files } : {}), ...about }, new Date().toISOString(), command, by)
     if (!result) return null
     const oldText = before.find(e => e.id === entryId)
     const newWords = oldText?.kind === 'user_message' && oldText.text !== result.edited.text
@@ -1168,6 +1173,9 @@ export class ProjectCoordinator {
         this.host.changed(workspaceId, config.id)
       }
       const turnStartedAt = new Date().toISOString()
+      // CTL-13: what a person let through in this chat
+      const rules = messageRulesOf(sessionId)
+      if (rules) for (const entry of chat) if (entry.kind === 'user_message' && entry.letThrough) rules.letThrough(sessionId, entry.id, entry.letThrough)
       const said = await this.waitForReply(sessionId, () => this.host.sessions.sendMessage(sessionId, wake), { onRetry, onHeard })
       const reply = replyForPerson(said, new Map(readThreadsIndex(root, config.slug).threads.map(t => [t.id, t.title]))).trim()
       if (turn.restarted) throw new Error('restarted')
@@ -1571,6 +1579,15 @@ export class ProjectCoordinator {
     return this.createThread(workspaceId, project, fields)
   }
 
+  /** CTL-13: words that no agent wrote. The rules for messages hold for them before a record keeps them; a `CodedError` says that one refuses. */
+  private async createFromOutside(workspaceId: string, project: LoadedProject, fields: Parameters<ProjectCoordinator['createThread']>[2]): Promise<StartThreadToolResult> {
+    const { outside } = fields
+    const { texts: [title, task, shown], isAsked } = await lookAtWords([fields.title, fields.task, outside?.text ?? ''], { chat: workstreamChat(project.config.id), work: threadFrom({ from: [...fields.from ?? []], outside }) })
+    const started = this.createThread(workspaceId, project, { ...fields, title: title!, task: task!, ...(outside && { outside: { ...outside, text: shown! } }) })
+    if (isAsked) holdGivenWords(started.threadId, task!.trim(), { task: fields.task.trim(), ...(outside && { shown: outside.text }) })
+    return started
+  }
+
   /** AUT-1: a thread whose card is not in the project chat (the app was killed between the two writes) gets it now. */
   keepThreadCard(workspaceId: string, project: LoadedProject, thread: Pick<ThreadRecord, 'id' | 'title' | 'createdAt'>): void {
     const { workspaceRootPath: root, config } = project
@@ -1580,8 +1597,8 @@ export class ProjectCoordinator {
   }
 
   /** THR-21: a thread for an issue opened in the project's repository, with its card in the chat under no message. */
-  startIssueThread(workspaceId: string, project: LoadedProject, fields: { title: string; task: string }): StartThreadToolResult {
-    return this.createThread(workspaceId, project, fields)
+  async startIssueThread(workspaceId: string, project: LoadedProject, fields: { title: string; task: string }): Promise<StartThreadToolResult> {
+    return this.createFromOutside(workspaceId, project, fields)
   }
 
   /**
@@ -1589,7 +1606,7 @@ export class ProjectCoordinator {
    * item on its record. Its card is posted under no message, as a scheduled run's is, with "Started from NEX-12 for
    * Dana" (`work_item_run`) under it. Throws as `createThread` does (`ThreadStartRefusal` for the Daily cap).
    */
-  startWorkItemThread(
+  async startWorkItemThread(
     workspaceId: string,
     project: LoadedProject,
     fields: {
@@ -1612,9 +1629,9 @@ export class ProjectCoordinator {
       /** The display name of the person who asked for the run. */
       requestedBy: string
     },
-  ): StartThreadToolResult {
+  ): Promise<StartThreadToolResult> {
     const { requestedBy, ...rest } = fields
-    const started = this.createThread(workspaceId, project, { ...rest, isolation: 'worktree' })
+    const started = await this.createFromOutside(workspaceId, project, { ...rest, isolation: 'worktree' })
     const { workspaceRootPath: root, config } = project
     if (!fields.workItem) {
       this.host.changed(workspaceId, config.id)
@@ -1638,15 +1655,15 @@ export class ProjectCoordinator {
    * DOR-1: a thread that somebody started from outside the app, in a worktree of its own, with its card in the chat under no message, as a
    * scheduled run's. The card says where it came from. Throws as `createThread` does.
    */
-  startOutsideThread(
+  async startOutsideThread(
     workspaceId: string,
     project: LoadedProject,
     fields: {
       title: string; task: string; outside: NonNullable<ThreadRecord['outside']>; budgetUsd: number; mode?: 'chat'
       baseBranch?: string; noPullRequest?: boolean; opensPullRequest?: boolean; landsOn?: ThreadRecord['landsOn']; sources?: readonly string[]
     },
-  ): StartThreadToolResult {
-    return this.createThread(workspaceId, project, { ...fields, isolation: 'worktree' })
+  ): Promise<StartThreadToolResult> {
+    return this.createFromOutside(workspaceId, project, { ...fields, isolation: 'worktree' })
   }
 
   /** MCH-2: the machine that a tool names for a thread. A size that is not there is refused, so that the person hears it before the thread starts. */

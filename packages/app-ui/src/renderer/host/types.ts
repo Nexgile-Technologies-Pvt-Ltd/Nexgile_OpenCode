@@ -155,10 +155,10 @@ export type WorkspaceAccess = 'owner' | 'editor' | 'viewer'
 
 /**
  * The switches that the shared screens follow. OPS-16's kill switches (WEB-08): the workspace's terminal and its browser,
- * on until somebody turns them off. `cloud.prompt_hints` (EVR-6) and `cloud.page_edits`
- * (SHW-5) are off until somebody turns them on.
+ * on until somebody turns them off. `cloud.prompt_hints` (EVR-6), `cloud.page_edits`
+ * (SHW-5) and `cloud.code_completion` (SHW-7) are off until somebody turns them on.
  */
-export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints' | 'cloud.page_edits'
+export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints' | 'cloud.page_edits' | 'cloud.code_completion'
 
 /**
  * Which of OPS-16's switches are on for the person (WEB-08). The platform's refusal (`FEATURE_DISABLED`) and the
@@ -278,6 +278,14 @@ export interface HostPreviews {
   /** Whether apps can be shared here now: what is about sharing alone is hidden otherwise. */
   useIsOffered(): boolean
   Share: ComponentType<HostPreviewsProps>
+}
+
+/** SHW-3: **Publish** in the menus of a creation of this workspace: it gets an address that others open while the workspace sleeps. */
+export interface HostPublishing {
+  /** A React hook: whether the person may publish the creations of this workspace now. */
+  useIsOffered(): boolean
+  /** The page on which they say for whom, and look at what is in it. */
+  open(creationId: string): void
 }
 
 /**
@@ -429,6 +437,8 @@ export interface AppHost {
   threadMachines?: HostThreadMachines
   /** SHW-2: sharing the apps that run here. Not set on desktop, whose apps run on the person's own computer. */
   previews?: HostPreviews
+  /** SHW-3: publishing its creations at an address. Not set on desktop, whose creations are files of the person's own computer. */
+  publishing?: HostPublishing
   /** CLI-6: a chat goes on at the person's computer. Not set on desktop, which brings it itself. */
   computer?: HostComputer
   /** SHW-6: the editor in the browser. Not set on desktop, whose person has their own editor beside the app. */

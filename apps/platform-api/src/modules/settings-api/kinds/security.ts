@@ -85,6 +85,15 @@ export const security = [
     },
     set: (c, value, was) => c.call('previews.saveRules', { body: { ...value, revision: was.seen as number } }),
   }),
+  only('published-pages', {
+    read: 'publications.rules',
+    write: 'publications.saveRules',
+    async get(c) {
+      const { rules, revision, heldBack } = await c.call('publications.rules')
+      return { value: rules, about: { heldBack }, seen: revision }
+    },
+    set: (c, value, was) => c.call('publications.saveRules', { body: { ...value, revision: was.seen as number } }),
+  }),
   only('addresses', {
     read: 'addressList.get',
     write: 'addressList.set',

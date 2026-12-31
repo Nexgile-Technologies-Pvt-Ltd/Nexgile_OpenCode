@@ -32,14 +32,14 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.change_request.done_for_you', 'specs.deputy.changed', 'specs.document.shared', 'specs.member.added', 'specs.phase.done_for_you', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.given.decided', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator', 'workspace.asked_for'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.change_request.done_for_you', 'specs.deputy.changed', 'specs.document.shared', 'specs.member.added', 'specs.phase.done_for_you', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.given.decided', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.promotion.decided', 'studio.promotion.waits', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator', 'workspace.asked_for'])
 
 /** What the people at Nexgile get who check projects for other organisations (LIB-4) or whom somebody let look into their hosted Runtime, and what goes to an address outside of Nexgile (RDY-8). Nobody can switch it off here. */
 export const FOR_OTHERS: ReadonlySet<string> = new Set(['studio.given.waits', 'studio.hosted.elsewhere', 'studio.hosted.help_open', 'studio.hosted.operators'])
 
 /** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), those about a trial and a hosted Runtime only where there can be one (HST-1, RDY-6), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5), those about the findings of agents only where they are looked for (EVA-8), and those about projects for other organisations only where there are any (LIB-4). What goes to nobody of a space stands in no list (`FOR_OTHERS`). */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean; studioQua?: boolean; studioGiven?: boolean } | null | undefined): readonly T[] {
-  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && (type === 'studio.trial.ends' || /^studio\.hosted\./.test(type))) && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioQua === false && /^studio\.findings?\./.test(type)) && !(space?.studioGiven === false && type.startsWith('studio.given.')) && !FOR_OTHERS.has(type))
+  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && (type === 'studio.agents.nobody' || type.startsWith('studio.promotion.'))) && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && (type === 'studio.trial.ends' || /^studio\.hosted\./.test(type))) && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioQua === false && /^studio\.findings?\./.test(type)) && !(space?.studioGiven === false && type.startsWith('studio.given.')) && !FOR_OTHERS.has(type))
 }
 
 /** Off in the app until somebody turns it on (EVA-8). */
@@ -356,6 +356,18 @@ const STUDIO_RELEASE_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['taken_back', 'web.notifications.inbox.studioRelease.takenBack'],
 ])
 
+/** BLD-9: who did what with a branch that somebody brings into another one. The project is the item's subject. Without a name it happened at the host. */
+const STUDIO_PROMOTION_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['waits', 'web.notifications.inbox.studioPromotion.waits'], ['yes', 'web.notifications.inbox.studioPromotion.yes'], ['no', 'web.notifications.inbox.studioPromotion.no'],
+  ['came_in', 'web.notifications.inbox.studioPromotion.cameIn'], ['closed', 'web.notifications.inbox.studioPromotion.closed'], ['withdrawn', 'web.notifications.inbox.studioPromotion.withdrawn'],
+  ['undone', 'web.notifications.inbox.studioPromotion.undone'],
+])
+const studioPromotionDetail = (what: unknown, payload: Record<string, unknown>, { somebody }: { somebody: string }): NotificationDetail | null => {
+  const key = what === 'came_in' && payload.actorName === null ? 'web.notifications.inbox.studioPromotion.atHost' : STUDIO_PROMOTION_KEYS.get(what)
+  const [from, into] = [textOf(payload, 'from'), textOf(payload, 'into')]
+  return key && from && into ? { key, values: { from, into, actorName: personName(payload.actorName, somebody) } } : null
+}
+
 /** SAF-1 (#2033): who did what with which version of the organisation's content rules. */
 const STUDIO_RULES_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['waits', 'web.notifications.inbox.studioRules.waits'],
@@ -649,6 +661,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   },
   'studio.release.waits': (payload, words) => studioReleaseDetail('waits', payload, words),
   'studio.release.decided': (payload, words) => studioReleaseDetail(payload.what, payload, words),
+  'studio.promotion.waits': (payload, words) => studioPromotionDetail('waits', payload, words),
+  'studio.promotion.decided': (payload, words) => studioPromotionDetail(payload.what, payload, words),
   'studio.rules.waits': (payload, words) => studioRulesDetail('waits', payload, words),
   'studio.rules.decided': (payload, words) => studioRulesDetail(payload.what, payload, words),
   'studio.agents.nobody': ({ count, personName: name }, { somebody }) => typeof count === 'number' ? { key: 'web.notifications.inbox.agentsOfNobody', values: { count, name: personName(name, somebody) } } : null,

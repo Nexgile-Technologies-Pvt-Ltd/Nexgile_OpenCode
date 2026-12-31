@@ -167,6 +167,8 @@ test('WLK-1: from two documents to a checked product whose first work item can b
     await olivia.locator('[data-tree-leave-ideas]').click()
     await expect(olivia.locator('[data-tree-code="LOG"]')).toHaveCount(0)
     await expect(olivia.locator('[data-tree-approve]')).not.toHaveAttribute('aria-disabled', 'true')
+    // nobody entered a price for the played model: no amount stops the run, so none is promised
+    await expect(olivia.locator('[data-tree-will-words]')).not.toContainText('at most')
     await olivia.locator('[data-tree-approve]').click()
     await expect(board(olivia)).toBeVisible({ timeout: 60_000 })
     await shot(olivia, 'w4-board')

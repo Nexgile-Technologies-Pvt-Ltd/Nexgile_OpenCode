@@ -282,9 +282,10 @@ export function FullscreenOverlayBaseHeader({
           'ml-auto inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-md pl-2 pr-1.5 text-secondary transition-colors',
           'hover:bg-fill-hover hover:text-foreground focus:outline-none focus-visible:ring-1 focus-visible:ring-ring',
         )}
-        aria-label={t('common.closeEsc')}
         title={t('common.closeEsc')}
       >
+        {/* The name is what the button shows: somebody who speaks to the computer says "Close" or "Esc" */}
+        <span className="sr-only">{t('common.close')} </span>
         <kbd className="pointer-coarse:hidden rounded border border-foreground/15 px-1 font-sans text-[0.6875rem] font-medium leading-4 text-tertiary">Esc</kbd>
         <X className="size-4" aria-hidden="true" />
       </button>

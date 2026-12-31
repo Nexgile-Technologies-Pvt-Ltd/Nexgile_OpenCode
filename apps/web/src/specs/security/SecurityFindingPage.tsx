@@ -43,7 +43,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople, personLabel } from '../org-people'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { securityFindingsPath, workItemPath } from '../paths'
 import { MakeWorkItemDialog } from './MakeWorkItemDialog'
 import { findingProblem, KIND_KEYS, placeLine, SEVERITY_KEYS, STATE_KEYS, type FindingProblem } from './model'

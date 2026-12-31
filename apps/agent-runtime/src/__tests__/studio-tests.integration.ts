@@ -338,10 +338,18 @@ valid: { from: 2026-01-01, until: null }
 })
 
 describe('there is no report, and the person in Studio reads why', () => {
-  test('the area is not one for tests, or its connection has its secret from an administrator', async () => {
+  test('the area is not one for tests', async () => {
     expect(await why(order({ area: 'finance' }))).toEqual(['area_not_for_tests', expect.stringContaining('is for real work')])
-    expect(await why(order({ area: 'stored' }))).toEqual(['could_not_run', 'areas.stored.connections.ledgerly.secret: is "stored", and no administrator is there in a test: name a file or a variable'])
   }, 60_000)
+
+  test('a connection of the settings file has its secret from an administrator: without it nothing runs, and with it the tests go through', async () => {
+    const all = async () => (await reportOf(order({ area: 'stored', times: 1 }))).parts[0]!.cases.flatMap(({ runs }) => runs.map(({ result, problem }) => [result, problem?.message]))
+    expect(await all()).toEqual(Array(2).fill(['could_not_run', 'Nobody has given the secret of the connection "ledgerly" yet. An administrator of the area does it on the page of the connection.']))
+    const ada = await addPerson(program, 'Ada', { stored: ['administrator'] })
+    expect((await call(program, ada, 'PUT', '/api/v1/areas/stored/connections/ledgerly/secret', { value: DEV_LEDGERLY.apiKeys.clerk })).status).toBe(200)
+    expect(await all()).toEqual(Array(2).fill(['passed', undefined]))
+    expect(JSON.stringify(t.lines)).not.toContain(DEV_LEDGERLY.apiKeys.clerk)
+  }, 90_000)
 
   test('a connection that is not marked for tests is not reached: no run of the tests passes', async () => {
     const report = await reportOf(order({ area: 'real-system' }))

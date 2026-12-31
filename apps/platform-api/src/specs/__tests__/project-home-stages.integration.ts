@@ -11,7 +11,7 @@ import { guestRows } from '../../../test/helpers/guests.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { createLogger } from '../../observability/logger.ts'
-import { catchUpDocumentFacts, catchUpEveryOrganisation } from '../document-facts.ts'
+import { catchUpDocumentFacts, catchUpEveryOrganisation, catchUpInRequest } from '../document-facts.ts'
 import { projectStages, type StagesEnv } from '../home-stages.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
@@ -405,6 +405,64 @@ describe('the facts of a document', () => {
     expect((await catchUpEveryOrganisation(w.t.db)).documents).toBe(0)
     const answers = await Promise.all(Array.from({ length: 6 }, () => stagesOf(owner, p)))
     expect(new Set(answers.map((a) => JSON.stringify(a))).size).toBe(1)
+  })
+
+  test('requests that come at once work out each text once: who comes later waits, and has what was written meanwhile; one that fails takes no other along', async () => {
+    const p = await newProject()
+    for (let i = 0; i < 25; i++) await newSpec(p, `Many ${i}`, { requirements: requirements(`many ${i}`, 1) })
+    const behind = async (projectId = p) => Number(((await w.t.admin`select count(*)::int as n from spec_documents where project_id = ${projectId} and kind in ('requirements', 'design') and (facts_revision is distinct from revision or (kind = 'requirements' and depth_revision is distinct from revision))`) as Array<{ n: number }>)[0]!.n)
+    let transactions = 0
+    /** What happens before the transaction with this number begins. */
+    const before = new Map<number, () => Promise<unknown>>()
+    const db: Pick<typeof w.t.db, 'withOrg'> = {
+      withOrg: async (...args: Parameters<typeof w.t.db.withOrg>) => {
+        await before.get(++transactions)?.()
+        return w.t.db.withOrg(...args) as never
+      },
+    } as never
+    expect(await behind()).toBe(50)
+    await Promise.all(Array.from({ length: 5 }, () => catchUpInRequest(db, A, p)))
+    // 20, 20 and 10 texts, and one look for the four that came later
+    expect([await behind(), transactions]).toEqual([0, 4])
+
+    const forget = () => w.t.admin`update spec_documents set facts_revision = null, depth_revision = null where project_id = ${p}`
+    // somebody writes after the first pass has read for the last time: who came later has it
+    await forget()
+    transactions = 0
+    before.set(4, () => w.t.admin`update spec_documents set facts_revision = null where project_id = ${p} and kind = 'design'`)
+    const first = catchUpInRequest(db, A, p)
+    const later = [catchUpInRequest(db, A, p), catchUpInRequest(db, A, p)]
+    await first
+    await Promise.all(later)
+    expect([await behind(), transactions]).toEqual([0, 5])
+
+    // the first one fails: it says so, the others work, and nothing of it is left for the next
+    await forget()
+    transactions = 0
+    before.clear()
+    before.set(1, () => Promise.reject(new Error('The database is away')))
+    const answers = await Promise.allSettled(Array.from({ length: 3 }, () => catchUpInRequest(db, A, p)))
+    expect(answers.map((a) => a.status)).toEqual(['rejected', 'fulfilled', 'fulfilled'])
+    expect([await behind(), transactions]).toEqual([0, 4])
+    await forget()
+    await catchUpInRequest(db, A, p)
+    expect(await behind()).toBe(0)
+
+    // another project does not wait for this one
+    const other = await newProject()
+    await newSpec(other, 'Beside it', { requirements: requirements('beside it', 1) })
+    await forget()
+    transactions = 0
+    let go = () => {}
+    const held = new Promise<void>((resolve) => (go = resolve))
+    before.clear()
+    before.set(1, () => held)
+    const slow = catchUpInRequest(db, A, p)
+    await catchUpInRequest(db, A, other)
+    expect([await behind(other), await behind()]).toEqual([0, 50])
+    go()
+    await slow
+    expect(await behind()).toBe(0)
   })
 })
 

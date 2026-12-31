@@ -5,11 +5,11 @@
  * Who may search in which base is decided before this is asked: a base that is not for this one is not in `bases`, and nothing here names it.
  */
 import type { FixedCondition } from '@nexgile/agent-spec/documents'
-import type { SearchWay } from '@nexgile/agent-spec/schema'
+import type { SearchAge, SearchWay } from '@nexgile/agent-spec/schema'
 import { pause } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
 import { type DocumentSearch, EARLIER_SETTINGS, type NotSorted, type SearchAnswer, USUAL_PARTS } from '../../search/index.ts'
-import { withSecondOrder } from '../../search/order.ts'
+import { byAge, withSecondOrder } from '../../search/order.ts'
 import type { Choosing, SearchSettings } from '../../store/index.ts'
 import { askBase, type AskParts, type BaseAnswer } from '../ask.ts'
 import type { AboutBase } from './choose.ts'
@@ -35,9 +35,11 @@ export interface GroupQuestion {
   choosing: Pick<Choosing, 'by' | 'mostUsd'>
   question: string
   day: string
+  timeZone: string
   /** What is said here wins over the settings of each base. */
   by?: SearchWay
   limit?: number
+  age?: SearchAge
   where?: readonly FixedCondition[]
   isForDecision?: boolean
   isTry?: boolean
@@ -89,7 +91,7 @@ export interface GroupParts extends AskParts {
   slowerByMs?: number
 }
 
-export async function askGroup(parts: GroupParts, { areaId, bases, choosing, question, day, by, where, isForDecision = false, isTry = false, forRelease, withinMs, signal, ...own }: GroupQuestion): Promise<GroupAnswer> {
+export async function askGroup(parts: GroupParts, { areaId, bases, choosing, question, day, timeZone, by, age, where, isForDecision = false, isTry = false, forRelease, withinMs, signal, ...own }: GroupQuestion): Promise<GroupAnswer> {
   const begun = performance.now()
   const ends = withinMs === undefined ? null : begun + withinMs
   const chosen = await parts.chooser.choose({ areaId, question, bases, choosing, day, ...(forRelease !== undefined && { forRelease }), ...(signal && { signal }) })
@@ -97,8 +99,8 @@ export async function askGroup(parts: GroupParts, { areaId, bases, choosing, que
 
   const one = ({ id, version, settings, reader }: BaseToAsk, over: AbortSignal): Promise<BaseAnswer> =>
     askBase(parts, {
-      areaId, base: id, version, settings, reader, question, day, isForDecision, isTry, isOneOfMany: true, limit: isForDecision ? OF_EACH_FOR_A_DECISION : OF_EACH, signal: over,
-      ...(by !== undefined && { by }), ...(where && { where }), ...(forRelease !== undefined && { forRelease }), ...(ends !== null && { withinMs: Math.max(1, ends - performance.now()) }),
+      areaId, base: id, version, settings, reader, question, day, timeZone, isForDecision, isTry, isOneOfMany: true, limit: isForDecision ? OF_EACH_FOR_A_DECISION : OF_EACH, signal: over,
+      ...(by !== undefined && { by }), ...(age && { age }), ...(where && { where }), ...(forRelease !== undefined && { forRelease }), ...(ends !== null && { withinMs: Math.max(1, ends - performance.now()) }),
     })
   const asked = await together(parts.clock, toAsk, one, parts.slowerByMs ?? SLOWER_BY_MS, signal)
   signal?.throwIfAborted()
@@ -117,6 +119,8 @@ export async function askGroup(parts: GroupParts, { areaId, bases, choosing, que
       joined = withSecondOrder(joined, read.scores).sort((a, b) => Number(b.isFirst) - Number(a.isFirst))
     }
   }
+  // each part by the settings of its base, unless the read has said it for all of them. Where the age does not count, a part counts in full
+  if (joined.some(({ aged }) => aged)) joined = byAge(joined, ({ aged }) => aged ?? null)
   // for a decision nothing makes room for something else: two rules that sound the same can differ in the one number that counts
   const once = !isForDecision && answers.length > 0 && answers.every(({ base }) => settingsOf.get(base)!.alike === 'once')
   const { shown, alike } = isForDecision ? { shown: joined, alike: [] } : once ? withoutTwins(joined, answers, limit) : { shown: joined.slice(0, limit), alike: [] }

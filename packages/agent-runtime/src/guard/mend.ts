@@ -24,5 +24,13 @@ export function mendSigns(text: string, known: ReadonlySet<string>): string {
   })
 }
 
+/**
+ * What somebody outside wrote in one of the ways that `mendSigns` understands, as the plain sign without letters that the checks take out of every text from
+ * outside. Otherwise `{iban 1}` on a page would come to stand for an account of the talk as soon as a model repeats it. `kinds`: those that are hidden here.
+ */
+export function plainlyForeign(text: string, kinds: ReadonlySet<ContentKind>): string {
+  return text.replace(LIKE, (written, label: string, number: string) => (kinds.has(KIND_OF.get(label.toLowerCase())!) ? `[${label} ${number}]` : written))
+}
+
 /** All signs of a talk have the same letters. */
 const tagOf = (known: ReadonlySet<string>): string => / ([a-z]{5})\]$/.exec(known.values().next().value!)?.[1] ?? ''

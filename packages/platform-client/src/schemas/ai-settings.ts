@@ -343,6 +343,30 @@ export type AiKeyCheck = z.infer<typeof AiKeyCheck>
 
 const KEY_IN_BODY = 'the body holds an API key, which is never stored with an idempotent answer'
 
+/**
+ * What the chat without a workspace knows of the rules for messages (CTL-13, docs/cloud/message-rules.md); the server keeps nothing of it. `key`: made by the first
+ * answer in which a rule had to do with the chat, so that a value has the same sign in all of its messages. `through`: what the person let through in it, by the
+ * names that the lines `kept` gave. `said`: what they answer to the line `asks` about this same message, with what that line named.
+ */
+const LetThrough = z.array(z.string().regex(/^[\w-]{22}$/)).max(500)
+export const CoworkRulesKnown = z.strictObject({
+  key: z.string().regex(/^[\w-]{43}$/),
+  through: LetThrough,
+  said: z.strictObject({ of: Id, goesOn: z.boolean(), asked: LetThrough }).optional(),
+})
+export type CoworkRulesKnown = z.infer<typeof CoworkRulesKnown>
+const CoworkRulesSaid = z.object({ rules: z.array(z.string()), contact: z.string().optional() })
+/**
+ * Lines of the answer of `ai.cowork` where a rule had to do with the message. `kept`: it goes on, and the chat keeps `message` in the place of what was typed.
+ * `asks` and `refused` end the answer: nothing was sent to a model. `rules` empty in `refused`: nobody could look at it now.
+ */
+export const CoworkRulesLine = z.discriminatedUnion('ruled', [
+  CoworkRulesSaid.extend({ ruled: z.literal('kept'), did: z.enum(['hid', 'let_through']), message: z.string(), key: z.string(), through: z.array(z.string()) }),
+  CoworkRulesSaid.extend({ ruled: z.literal('asks'), of: Id, asked: z.array(z.string()), key: z.string() }),
+  CoworkRulesSaid.extend({ ruled: z.literal('refused'), isUnchecked: z.literal(true).optional() }),
+])
+export type CoworkRulesLine = z.infer<typeof CoworkRulesLine>
+
 export const AI_SETTINGS_ROUTES = {
   'ai.cowork.models': defineRoute({
     id: 'ai.cowork.models',
@@ -365,6 +389,7 @@ export const AI_SETTINGS_ROUTES = {
         answer: z.string().min(1).max(64000),
       })).max(20),
       message: z.string().trim().min(1).max(64000),
+      rules: CoworkRulesKnown.optional(),
     }),
     response: { kind: 'stream', contentTypes: ['application/x-ndjson'] },
     auth: 'session',

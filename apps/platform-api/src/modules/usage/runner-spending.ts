@@ -60,6 +60,8 @@ export const SPENDING: SpendingTable = {
     'codebaseIndex:refresh': null,
     'codebaseIndex:search': null,
     'codebaseIndex:apiCalls': null,
+    'codebaseIndex:pack': null,
+    'codebaseIndex:packRead': null,
     'codeGraph:uses': null,
     'codeGraph:reach': null,
     'codeGraph:settingTables': null,
@@ -76,6 +78,7 @@ export const SPENDING: SpendingTable = {
   },
   // CLI-5: a chat that arrives takes no step by itself
   'chat-moves': { 'chatMoves:prepare': null, 'chatMoves:take': null, 'chatMoves:drop': null, 'chatMoves:look': null, 'chatMoves:give': null, 'chatMoves:gone': null },
+  publications: { 'publications:make': null, 'publications:piece': null },
   // CLI-8: the answer of a person who sees the chat or thread that asks, which goes on with it as after an answer in the app
   'all-work': { 'allWork:answer': 'thread' },
   // SHW-2: a visitor's comment is work for the thread of the app, at the cost of who shared it

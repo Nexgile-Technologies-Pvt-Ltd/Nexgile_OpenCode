@@ -126,7 +126,8 @@ last thirty changes can be taken back, one after another, whoever made them.
 and they never touch what somebody changed meanwhile or what is approved. One person at a time asks, and nobody approves while the agent works.
 
 **What it will be** follows each change: pages, requirements, criteria, time and cost as ranges, from the files of each feature or from the
-number of requirements that the agent expects of it.
+number of requirements that the agent expects of it. Of the design it counts one page for each feature, and [the pages of the
+system](#the-pages-of-the-design) that this run will write: a second run leaves out those whose code did not change (`designPages` of the tree).
 
 **One press approves it.** The features are approved, the run gets its areas from them and works on them, as the person who pressed. Who
 presses names the version of the tree that they see, so nobody approves a tree that somebody else changed since. The same press a second
@@ -297,7 +298,7 @@ other product: **the tree that you agreed on stays**, and the first comparison o
 
   | | |
   | --- | --- |
-  | Built | code of it was found, and nothing that the page asks for was missing |
+  | Built | code of it was found, also in files that another feature writes down, and nothing that the page asks for was missing |
   | Partly built | code of it was found, and something that the page, or one below it, asks for was not |
   | Not built yet | no code of it was found |
 
@@ -305,7 +306,8 @@ other product: **the tree that you agreed on stays**, and the first comparison o
   opens from what stands beside the tree.
 - **When every feature has a page** there is nothing to write: the button says **Finish the run**, asks for no amount and no model, and costs nothing. The run
   is done with the press, and its page shows the tree with what is built. Where the pages of the system's design are still to be written, the
-  page says how many, and the approval is the usual one.
+  page says how many, and the approval is the usual one. Where files or tickets are [new since those pages were written](#what-is-new-since-the-last-run), the
+  page says how many as well, the button says **Approve and compare**, and the run asks for an amount: the agent reads them beside your pages and writes none.
 
 A deleted or retired page is not in the tree. One that goes while the run reads leaves its feature there, which then has no page and is written.
 Of many pages, or of long ones, the first criteria of each requirement are held against the code: 5,000 characters of a page, less of
@@ -717,6 +719,23 @@ compared in an answer of its own, so [Create asks](restricted-sources.md) only f
 In a run that writes only what is new, these answers are also told which features of the tree have a page already or were left out, and raise no flag about
 them: it would stand on a page about something else.
 
+#### What is new since the last run
+
+A new edition of the handbook can say something else than a page that an earlier run wrote and somebody took over months ago. So the same answers also get
+the feature pages of the runs before, as these are **today** with everything that people changed in them, and compare them with what is new, and with nothing else
+(`earlier-pages.ts`, `compare-earlier.ts`).
+
+- **New** is what no earlier run compared as it says it now: a file that was added, one with a new version, the parts of a long one that no answer got to, and a done
+  ticket that is new or changed. What was compared then raised its flags then, and is not paid for twice. The files that the pages of
+  [a product without code](#a-product-without-code) were written from are known as well.
+- **Which pages:** those that share the rare words of the new texts, up to 60,000 of the 160,000 characters. A page that this run writes again is not among
+  them, and neither is one that is deleted or retired, or that nobody took over.
+- **What does not agree** becomes a comment at its line of the page of today, once. A flag that somebody closed is not made again for the same words of the same
+  source; new words are a new question. It stands in the report of the run that found it, marked as new, and in that of the run that wrote the page.
+- What such a page lacks and what the code does otherwise is not said there: only what a new text says. The program refuses every other flag on these pages.
+- A file that not everybody of the project may open is not compared with them: nothing of it may stand on a page that everybody reads.
+- A run that had no page to write says so in its report ("every feature has a page already") and in its email ("No page was written"), above what needs a person.
+
 **What I read**, on the page of the run, names every source that you may open yourself, with what became of it: read, some of its chapters, or
 not, with the reason (a newer one is in its place, withdrawn, its time is over, its text could not be read, the person the run works for may
 not open it, a label keeps it from the model, or no answer opened it). A file that the agents of the tree got to its last word is read,
@@ -750,7 +769,9 @@ run looks again after a minute, then after two, at the latest every ten, and no 
 [waits in line](ask-the-agent.md#when-all-workspaces-are-busy) instead and begins as soon as a workspace is free. Questions of people go in between two parts.
 
 After a try that failed nothing new starts for a minute, after two in a row for two minutes, and so on; tries that worked at the same time
-count once. While nobody works because of that, the page says until when. **Try again** beside a part that did not finish ends the wait at once. When the service is
+count once. While nobody works because of that, the page says until when, also while the agents still read for the tree. If the provider of the AI
+connection reported a problem since then, such as an account without credit, an Owner or Admin reads that below it, with the way to the settings.
+**Try again** beside a part that did not finish ends the wait at once. When the service is
 started again or an instance dies, the areas it worked on are tried again as soon as it is sure that nobody works on them any more
 (3 minutes). Where all pages of an area were proposed by then, it is done, and no agent is asked again.
 
@@ -945,7 +966,7 @@ that wrote none of their pages is not there (`report-part.ts`).
 
 | What | From |
 | --- | --- |
-| **Contradicts**, **Differs**, **Missing**, **Unclear**, **Written twice** | [a flag](comments.md#flags) at a sentence of a page of the run: one that waits with the page ([decided here](#decide-before-you-accept-a-page)), or a comment on the page that is there, whoever raised it |
+| **Contradicts**, **Differs**, **Missing**, **Unclear**, **Written twice** | [a flag](comments.md#flags) at a sentence of a page of the run: one that waits with the page ([decided here](#decide-before-you-accept-a-page)), or a comment on the page that is there, whoever raised it. Also one that this run found on [a page of an earlier run](#what-is-new-since-the-last-run) |
 | **Contradicts**, **Differs** | a difference that the tree names; **Contradicts** also a rule for which no check found words that the code bears out, an open point with two sides on a page of the run |
 | **Only on paper** | a promise of a document or a ticket that no area found in the code |
 | **Written twice** | two features that the agent would put together |
@@ -1026,7 +1047,7 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `GET /:runId/pages`, `GET /:runId/pages/:messageId/:proposalId` | the pages that it wrote, and the whole text of one, for everybody who reads the run (`mayRead`); behind `specs.full_depth` |
 | `GET …/recovery-start` (beside `recovery-runs`) | what a run of yours would find, before one begins: the repositories, each with its old system; what of Knowledge it would read; whether there is something to read, an agent and a machine; and where the last run ended. `start` null: the switch is off or you may start none, and `starters` has the first names of the people who may |
 | `POST …/recovery-runs` with `leaveOut` | the files (at most 500) and sources (at most 100) of Knowledge that the run does not read |
-| `GET /:runId/tree` | [the tree of the product](#the-tree-of-the-product); 409 `tree_missing` while the run has none |
+| `GET /:runId/tree` | [the tree of the product](#the-tree-of-the-product); 409 `tree_missing` while the run has none. `toCompare`: every feature has a page, and so many files and tickets are [new since](#what-is-new-since-the-last-run), so the approval needs a budget (409 `recovery_no_budget`) |
 | `POST /:runId/tree/changes` (`Idempotency-Key`), `/undo`, `/asks` (202, `Idempotency-Key`) | up to 50 changes, all of them or none; take the last one back; say it in words. Each answers the tree |
 | `POST /:runId/tree/answers` (202) | answer one of the `questions` of [a product without code](#a-product-without-code): `questionId` with `option`, its place from 0, or `text`. Answers the tree; 409 `tree_question_gone` |
 | `POST /:runId/tree/approval` | approve all of it, or `only` some features; `version` is that of the tree |

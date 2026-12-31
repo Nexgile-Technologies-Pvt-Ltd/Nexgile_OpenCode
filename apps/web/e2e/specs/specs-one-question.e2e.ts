@@ -6,6 +6,7 @@
  * - **Already decided**: each answer with what holds; another answer to an earlier question; a question that is open meanwhile goes away.
  * - A card with several questions, back and forth, sent once. A message of one's own in place of an answer.
  * - The keyboard alone, 320, 390, 768 and 1440 pixels, light and dark, large letters, axe.
+ * - A phone: the question has the screen, and the box under it is one line until somebody touches it (WLK-1).
  * - An answer that does not reach the server, a slow one, and the same chat in two tabs.
  * - A Viewer, and the switch off: the card of before.
  *
@@ -54,6 +55,12 @@ const row = (page: Page, text: string) => decided(page).locator('[data-decided-r
 const lastSaid = (page: Page) => chatOn(page).locator('[data-chat-message="person"]').last()
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const isFocused = (target: Locator) => expect(target).toBeFocused()
+/** It stands between the upper edge of the panel's text and the question box at its lower end. */
+const isUncovered = (target: Locator, message: string) =>
+  expect.poll(() => target.evaluate((el) => {
+    const [box, seat, dock] = [el.getBoundingClientRect(), el.closest('[data-agent-drawer-body]')!.getBoundingClientRect(), document.querySelector('[data-agent-drawer] [data-chat-dock]')!.getBoundingClientRect()]
+    return box.top >= seat.top - 1 && box.bottom <= dock.top + 1
+  }), { message }).toBe(true)
 
 /** A model that never answers: with runner containers nothing but the test ends an answer. */
 const silent = () => ({ content: 'ok', holdUntil: new Promise<void>(() => undefined) })
@@ -76,6 +83,14 @@ async function askedIn(team: SpecsTeam, target: EditorSpec, email: string, quest
   await item.click()
   await expect(open(page)).toBeVisible({ timeout: 20_000 })
   return { page, chatId: chat.id }
+}
+/** The same chat beside the home of the project, where the question box stands over the lower end of it. */
+async function besideHome(page: Page, team: SpecsTeam, target: EditorSpec, chatId: string, press: (at: Locator) => Promise<void> = (at) => at.click()): Promise<void> {
+  const way = page.locator('[data-agent-drawer-toggle]').filter({ visible: true }).first()
+  await openShown(page, team, specsPaths.project(team.orgSlug, target.project.key), way)
+  await press(way)
+  await press(page.locator(`[data-agent-drawer] [data-chat-item="${chatId}"]`))
+  await expect(open(page)).toBeVisible({ timeout: 20_000 })
 }
 const asks = (chatId: string, questions: readonly AgentChatQuestion[], text = 'I read your files.') => finishWith(chatId, text, { questions })
 
@@ -298,6 +313,25 @@ test('several questions on one card come one after the other, by keyboard alone,
   const { page, chatId } = await askedIn(team, target, EDDIE, card)
   await expect(open(page).locator('[data-course-stand]')).toHaveText(/Question 1, about 2 more/)
   await part(page, 'question').focus()
+  // WLK-1: on a screen too low for the answers and their button together, the one that the keys are on is read whole
+  await besideHome(page, team, target, chatId)
+  await part(page, 'question').focus()
+  const before = page.viewportSize()!
+  await page.setViewportSize({ width: before.width, height: 640 })
+  await page.keyboard.press('1')
+  for (const [key, n] of [['ArrowDown', 2], ['ArrowUp', 1], ['ArrowUp', card[0]!.kind === 'choice' ? card[0]!.options.length : 0], ['ArrowDown', 1]] as const) {
+    await page.keyboard.press(key)
+    await isFocused(option(page, n).getByRole('radio'))
+    await isUncovered(option(page, n), `answer ${n} after ${key}`)
+  }
+  await page.keyboard.press('Tab')
+  await isFocused(part(page, 'own'))
+  await isUncovered(part(page, 'own'), 'the field for own words after Tab')
+  await page.keyboard.type('One. ')
+  for (let line = 0; line < 4; line++) await page.keyboard.press('Shift+Enter')
+  await isUncovered(part(page, 'own'), 'the field for own words while it grows')
+  await page.setViewportSize(before)
+  await part(page, 'question').focus()
   await page.keyboard.press('2')
   await enterTo(page, card[1]!)
   await isFocused(part(page, 'question'))
@@ -368,6 +402,53 @@ test('an answer that does not reach the server is said and not lost; a slow one 
     await isSent(second, 'Three people')
     await expect(chatOn(second).locator('[data-chat-message="person"]')).toHaveCount(2)
   })
+})
+
+test('WLK-1: on a phone the question has the screen, and the box for something else is one line until somebody touches it', async ({ browser, browserName, specsTeam, scriptedModel }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, people)
+  const target = await setUp(team, await scriptedModel(silent, { reply: 'ok' }), { [EDDIE]: 'editor' })
+  const { page, chatId } = await askedIn(team, target, EDDIE, [APPROVES])
+  const context = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, ...(browserName === 'firefox' ? {} : { isMobile: true }), baseURL: new URL(page.url()).origin })
+  try {
+    const phone = await context.newPage()
+    await besideHome(phone, team, target, chatId, (at) => at.tap())
+    await expect(part(phone, 'question')).toHaveText(APPROVES.text, { timeout: 20_000 })
+    const dock = phone.locator('[data-agent-drawer] [data-chat-dock]')
+    const box = dock.locator('[data-chat-question]')
+    const actions = dock.locator('[data-chat-actions]')
+    const isOneLine = async () => {
+      await expect(actions).toBeHidden()
+      await expect.poll(() => dock.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThanOrEqual(72)
+    }
+    await expect(box).not.toBeFocused()
+    await isOneLine()
+    await expectNoSeriousViolations(phone)
+
+    // touched, it is the whole box; with words in it, it stays that also while the question is answered
+    await box.tap()
+    await expect(actions).toBeVisible()
+    await box.fill('One more thing')
+    await option(phone, 2).tap()
+    await expect(option(phone, 2).getByRole('radio')).toBeChecked()
+    await expect(actions).toBeVisible()
+    await box.fill('')
+    await option(phone, 1).tap()
+    await isOneLine()
+
+    // the next question comes while the empty box has the focus: a phone would show its keyboard over it
+    await part(phone, 'take').tap()
+    await isSent(phone, 'Two different people, always')
+    await box.focus()
+    const second = choice('Do invoices arrive by email?')
+    await asks(chatId, [second])
+    const { isLive } = await isAsked(phone, second)
+    if (isLive) await isFocused(part(phone, 'question'))
+    await isOneLine()
+    expect(await sideways(phone)).toBeLessThanOrEqual(1)
+  } finally {
+    await context.close()
+  }
 })
 
 test('a Viewer answers and cannot ask somebody else; with the switch off the card is the one of before', async ({ browser, specsTeam, scriptedModel }) => {

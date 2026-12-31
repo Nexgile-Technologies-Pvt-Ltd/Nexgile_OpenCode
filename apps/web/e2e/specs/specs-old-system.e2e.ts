@@ -29,9 +29,11 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { steady } from '../support/waits.ts'
 import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
+import { pageTurn } from './support/design-page-agent.ts'
 import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
+import type { Body } from './support/scripted-prompt.ts'
 import { editorContent, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -510,6 +512,10 @@ test.describe('To "Check", with runner containers', () => {
     const model = await scriptedModel((body) => {
       const messages = body?.messages ?? []
       const text = messages.map((m: { content?: unknown }) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))).join('\n').replaceAll('\\"', '"')
+      // where Specs is in full depth a run also draws the map of the system, and writes a page for each part and the design of each feature
+      if (text.includes('This answer completes the map of the system')) return { content: 'Looked.\n\n```json\n{ "parts": [] }\n```' }
+      const design = pageTurn(body as Body, KEY)
+      if (design) return design
       if (text.includes('This answer works on one area of a long run')) {
         const step = messages.filter((m: { role?: string; tool_calls?: unknown[] }) => m.role === 'assistant' && (m.tool_calls?.length ?? 0) > 0).length
         const [readSkill, propose] = [offeredToolName(body, /read_skill$/), offeredToolName(body, /propose_document$/)]
@@ -630,6 +636,8 @@ test.describe('To "Check", with runner containers', () => {
     await editor.locator('[data-recovery-save]').click()
     await expect(card(editor, 'write')).toHaveAttribute('data-state', 'going', { timeout: 15_000 })
     await expect(card(editor, 'write')).toHaveAttribute('data-state', 'needs_you', { timeout: 420_000 })
+    // in full depth a page is made with its text, and no text waits to be accepted: `specs-old-system-walk.e2e.ts` goes on from here
+    if (await isInDepth(team)) return
     await expect(next(editor, 'write waits')).toContainText('3')
     await expect(work(editor, 'write')).toBeVisible()
     // OLD-3: its rule was read beside the code, and the proposal has the right words

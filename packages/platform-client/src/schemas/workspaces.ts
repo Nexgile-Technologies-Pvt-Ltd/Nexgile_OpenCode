@@ -39,10 +39,10 @@ export type WorkspaceDesiredState = (typeof WORKSPACE_DESIRED_STATES)[number]
 export const WORKSPACE_KINDS = ['interactive', 'specs_agent', 'studio_agent', 'review_agent', 'search_agent'] as const
 export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number]
 /**
- * Machines that are no workspace for anybody, so no page shows them as one: `environment_build` builds an environment (MCH-3), and `thread` is the machine of a
- * thread (`thread-machines.ts`, MCH-1), which belongs to its workspace.
+ * Machines that are no workspace for anybody, so no page shows them as one: `environment_build` builds an environment (MCH-3), `code_index` reads the connected
+ * repositories for the code index of the platform (WIS-1), and `thread` is the machine of a thread (`thread-machines.ts`, MCH-1), which belongs to its workspace.
  */
-export const HIDDEN_WORKSPACE_KINDS = ['environment_build', 'thread'] as const
+export const HIDDEN_WORKSPACE_KINDS = ['environment_build', 'thread', 'code_index'] as const
 /** Every kind that a row of `workspaces` has. */
 export type MachineKind = WorkspaceKind | (typeof HIDDEN_WORKSPACE_KINDS)[number]
 export const isHiddenWorkspace = (kind: MachineKind): kind is (typeof HIDDEN_WORKSPACE_KINDS)[number] => (HIDDEN_WORKSPACE_KINDS as readonly string[]).includes(kind)

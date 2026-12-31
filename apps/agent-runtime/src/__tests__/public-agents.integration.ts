@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Program } from '../program.ts'
-import { addKey, addPerson, call, type TestCaller } from './callers.ts'
+import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { LampWorld, lampFiles, lampsIn, openLamps, SHOP_SITE, soon, TERMS, Visitor, type VisitorMore } from './visitors-world.ts'
 
@@ -23,7 +23,7 @@ const GIVEN = { package: 'lamp-help', agent: 'help', ...TERMS, reason: 'The shop
 const events = (type: string) => t.owner`select details, actor_kind as "actorKind", actor_id as "actorId" from area_events where area_id = 'finance' and type = ${type} order by number` as unknown as Promise<Array<{ details: any; actorKind: string; actorId: string }>>
 
 beforeAll(async () => {
-  t = await createInstallation(world.settings, undefined, { off: { sales: 'as-written' } })
+  t = await createInstallation(world.settings, undefined, { off: { sales: 'as-written', finance: ['a2a'] } })
   program = await t.start({ fetch: world.fetch })
   await lampsIn(program)
   ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
@@ -37,8 +37,8 @@ beforeEach(() => {
 })
 
 test('nothing is open by itself: the page offers what a release has made for it', async () => {
-  const { agents, choices, address, usual } = await list()
-  expect(agents).toEqual([])
+  const { agents, choices, address, usual, hasA2a } = await list()
+  expect([agents, hasA2a]).toEqual([[], false])
   expect(choices).toEqual([{
     package: 'lamp-help', packageTitle: 'Help for the shop', version: expect.any(String), agent: 'help', title: 'Help for the shop', name: 'Help for the shop', languages: ['en', 'de'], maxTurns: 40, keepDays: 30, handOver: { workflow: 'service', title: 'Service' },
     tools: [{ use: 'read:search-help', title: 'Look into the help pages', proof: null }, { use: 'read:get-order', title: 'Look at an order', proof: 'email' }, { use: 'read:get-parcel', title: 'Look for a parcel', proof: 'number' }, { use: 'rule:sending-costs', title: 'What sending costs', proof: null }],
@@ -108,6 +108,15 @@ describe('one that is open', () => {
     expect(both.find(({ status }) => status === 409)!.body.error.reason).toBe('changed')
     expect(await now()).toMatchObject({ version: version + 1, dayUsd: both[0]!.status === 200 ? '11' : '12' })
     expect((await events('public_agent.changed')).at(-1)!.details).toMatchObject({ reason: 'More people come', before: { day_usd: '10' } })
+  })
+
+  test('a door for programs says so while the part A2A is off, and nobody gets in', async () => {
+    const { version } = await now()
+    expect((await ask(ada, 'PUT', `/${id}`, { ...TERMS, byA2a: true, version, reason: 'Programs come too' })).status).toBe(200)
+    expect((await now()).troubles).toContain('no_a2a')
+    for (const path of ['/.well-known/agent-card.json', '/keys', '/tasks?contextId=x']) expect({ path, status: (await call(program, NOBODY, 'GET', `/talk/finance/help/a2a${path}`)).status }).toEqual({ path, status: 404 })
+    expect((await ask(ada, 'PUT', `/${id}`, { ...TERMS, version: version + 1, reason: 'And not any more' })).status).toBe(200)
+    expect((await now()).troubles).not.toContain('no_a2a')
   })
 
   test('how the day goes: talks, questions without an answer, what it has cost, and whom it had to refuse', async () => {

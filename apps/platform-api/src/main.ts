@@ -179,6 +179,9 @@ import { codeIndexEnvOf } from './code-index/env.ts'
 import { registerCodeIndexPushes } from './code-index/push-events.ts'
 import { registerCodeIndexJobs } from './code-index/refresh-job.ts'
 import { registerContainersSink } from './containers/index.ts'
+import { hostedCodeEnvOf } from './code-index/hosted/env.ts'
+import { registerHostedCodeJobs } from './code-index/hosted/jobs.ts'
+import { followHostedPushes } from './code-index/hosted/pushes.ts'
 import { environmentsEnvOf } from './environments/env.ts'
 import { registerEnvironmentJobs } from './environments/jobs.ts'
 import { proposalsEnvOf } from './environments/propose/env.ts'
@@ -389,6 +392,7 @@ import { registerStudioRuntimeJobs } from './studio/runtimes/jobs.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
 import { registerChatMoveJobs } from './modules/chat-moves/index.ts'
+import { registerPublicationJobs, registerPublishedPagesExportPart } from './modules/publications/index.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { previewsDoor, previewSocketRoute, registerPreviewJobs } from './modules/previews/index.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
@@ -1235,6 +1239,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCodeIndexJobs(registry, () => codeIndexEnvOf(deps))
     const removeCodeIndexPushes = registerCodeIndexPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.code_index', { orgId }) })
     deps.lifecycle.onShutdown('code_index.pushes', async () => removeCodeIndexPushes())
+    // WIS-1: the code index of the platform: built after each push, and settled each minute
+    const hostedCode = hostedCodeEnvOf({ ...deps, quotas: deps.usage.quotas })
+    registerHostedCodeJobs(registry, { env: () => hostedCode })
+    const removeHostedPushes = followHostedPushes(hostedCode, deps.git.bus)
+    deps.lifecycle.onShutdown('code_index.hosted_pushes', async () => removeHostedPushes())
     // MCH-3: environments that are built ahead: their builds, the nights, the changes of their default branches, and what nobody needs any more
     const environments = environmentsEnvOf(deps)
     const proposals = proposalsEnvOf(deps, environments)
@@ -1254,6 +1263,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerChatMoveJobs(registry, () => deps)
     // SHW-1: preview addresses whose time is over
     registerPreviewJobs(registry, () => deps)
+    registerPublicationJobs(registry, () => deps)
     // SAG-02: uploaded knowledge files are converted (in a child process or the extract service), checked and indexed
     const knowledgeExtractor = extractorFor(config.knowledge, { onResult: (result) => metrics.knowledgeExtractRequests.inc({ result }) })
     const knowledgeRefuses = async (orgId: string, contentType: string) => (await deps.objects.classes.knowledge?.refuses?.(orgId, contentType)) ?? false
@@ -1570,6 +1580,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerAddressListsExportPart()
     registerMessageRulesExportPart()
     registerEditorSettingsExportPart(deps.keys)
+    // SHW-3: the creations that a person published, and what they wrote into published pages
+    registerPublishedPagesExportPart()
     // MCH-1: the machines of threads that a person started or asked to keep
     registerThreadMachinesExportPart()
     registerOwnUseExportPart()

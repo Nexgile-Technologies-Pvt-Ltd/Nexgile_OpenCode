@@ -9,10 +9,10 @@
  */
 import { BadInput, ChangedThere, NotAllowed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import type { AppFile, AppFunction, AskedAnswer, AskHow, FunctionParts } from '../index.ts'
+import type { AppFile, AppFunction, AskedAnswer, AskHow, FileThere, FunctionParts } from '../index.ts'
 import { type Asks, got, isAddress, refusalIn, sent, timeIn } from '../asking.ts'
 import { filled, inAnswer, isText, squeezed } from '../common.ts'
-import { base64Of, wholeOf } from '../files.ts'
+import { base64Of, fits, MOST_OF_A_FILE, wholeOf } from '../files.ts'
 import { listed, sentInParts, timeOf } from './common.ts'
 import { siteAt } from './sites.ts'
 
@@ -53,8 +53,6 @@ export interface Permission {
 }
 
 const MB = 1024 * 1024
-/** As much as one file of a case can have. */
-export const MOST = 50 * MB
 /** Up to here a file goes in one request: https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession */
 const MOST_AT_ONCE = 4 * MB
 export const LISTED = 'id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime'
@@ -204,24 +202,26 @@ const readFacts: AppFunction = async (parts) => {
 /** The bytes of a file as they are there now, and what Graph says about it. */
 export async function fetched(parts: Asks, input: JsonObject, what: Json | undefined): Promise<{ item: DriveItem; bytes: Uint8Array }> {
   const item = await itemIn(parts, input, what)
-  return { item, bytes: await bytesOf(parts, item) }
+  return { item, bytes: (await cameFrom(parts, item)).bytes }
 }
-async function bytesOf(parts: Asks, item: DriveItem): Promise<Uint8Array> {
+/** `goesOn`: nobody here looks into it. */
+async function cameFrom(parts: Asks, item: DriveItem, goesOn?: AskHow['goesOn']): Promise<FileThere> {
   const kind = kindOf(item)
   if (kind === 'folder') throw new BadInput(`"${item.name}" is a folder. Find the files in it, and read those.`)
   if (kind === 'shortcut') throw new BadInput(`"${item.name}" only leads to a place in another drive. Its link opens it.`)
   if (kind !== 'file') throw new BadInput(`"${item.name}" is a notebook, and cannot be read as a file. Its link opens it.`)
   if (item.malware !== undefined && item.malware !== null) throw new BadInput(`Microsoft has found a virus in "${item.name}", so it is not opened.`)
-  if ((item.size ?? 0) > MOST) throw new BadInput(`"${item.name}" has ${Math.ceil(item.size! / MB)} MB, and a case takes at most ${MOST / MB} MB. Its link leads to it.`)
+  fits(item.size, `"${item.name}"`, ' Its link leads to it.')
   // the address holds the right to this one file, and it ends within the hour
   const link = item['@microsoft.graph.downloadUrl']
   if (!isText(link)) throw new TypeError('Graph did not say where the file lies.')
-  const { file } = await parts.ask({ method: 'GET', at: 'files', path: '/' }, {}, { link, asFile: MOST })
-  return file!.bytes
+  const { file } = await parts.ask({ method: 'GET', at: 'files', path: '/' }, {}, { link, asFile: MOST_OF_A_FILE, ...(goesOn && { goesOn }) })
+  return file!
 }
+const asItIs = ({ name, file }: DriveItem) => () => ({ name: inAnswer(name, 'the name of the file'), type: file?.mimeType ?? null })
 const readFile: AppFunction = async (parts) => {
-  const { item, bytes } = await fetched(parts, parts.input, parts.input.file)
-  return { ...shown(item, parts.input), version: item.eTag ?? null, content: parts.keep({ name: inAnswer(item.name, 'the name of the file'), type: item.file?.mimeType ?? null, bytes }) }
+  const item = await itemIn(parts, parts.input, parts.input.file)
+  return { ...shown(item, parts.input), version: item.eTag ?? null, content: parts.keep(await cameFrom(parts, item, asItIs(item))) }
 }
 /** https://learn.microsoft.com/en-us/graph/api/shares-get#encoding-sharing-urls */
 const sharedAt = (address: string): string => `u!${base64Of(new TextEncoder().encode(address)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}`
@@ -240,7 +240,7 @@ const readFileAnywhere: AppFunction = async (parts) => {
   const item = value as unknown as DriveItem
   if (!isText(item?.id)) throw new TypeError('This is no file.')
   const drive = item.parentReference?.driveId
-  return { ...shown(item, isText(drive) ? { library: drive } : {}), version: item.eTag ?? null, content: parts.keep({ name: inAnswer(item.name, 'the name of the file'), type: item.file?.mimeType ?? null, bytes: await bytesOf(parts, item) }) }
+  return { ...shown(item, isText(drive) ? { library: drive } : {}), version: item.eTag ?? null, content: parts.keep(await cameFrom(parts, item, asItIs(item))) }
 }
 
 // ── Making ────────────────────────────────────────────────────────────────────────────
@@ -313,7 +313,7 @@ const typeFor = ({ type }: Pick<AppFile, 'type'>): string => (/^[\w.+-]+\/[\w.+-
  * there. `ifVersion`: it takes the place of what is there, while that still has this version.
  */
 async function uploaded(parts: FunctionParts, place: Place, content: FileToPut, ifVersion?: string): Promise<AskedAnswer> {
-  if (content.size > MOST) throw new BadInput(`"${content.name}" has ${Math.ceil(content.size / MB)} MB, and at most ${MOST / MB} MB go there from here.`)
+  if (content.size > MOST_OF_A_FILE) throw new BadInput(`"${content.name}" has ${Math.ceil(content.size / MB)} MB, and at most ${MOST_OF_A_FILE / MB} MB go there from here.`)
   const conflict = ifVersion === undefined ? 'fail' : 'replace'
   // a new file that is locked means a site that is: Microsoft says so itself
   const how: AskHow = { takes: [ifVersion === undefined ? 409 : 423] }

@@ -402,16 +402,17 @@ export async function listRunChoices(tx: AreaTx, seen: Pick<RunFinder, 'from' | 
       select distinct r.package, c.key as connection, c.value ->> 'key' as key from runs r join run_facts f on f.area_id = r.area_id and f.run_id = r.id cross join jsonb_each(r.connections) c
       where r.area_id = ${tx.area} and r.connections is not null and ${where} order by 1, 2, 3`,
   ])
-  const each = <T>(values: T[]): T[] => [...new Map(values.map((value) => [JSON.stringify(value), value])).values()]
+  // the database gives distinct rows in any order, and a model reads these words again with each question
+  const each = <T>(values: T[]): T[] => [...new Map(values.map((value) => [JSON.stringify(value), value])).entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, value]) => value)
   const ofUse = (kind: string) => uses.flatMap(({ package: name, use }) => (use.startsWith(kind) ? [{ package: name, name: use.slice(kind.length) }] : []))
   return {
     workflows: each(names.map(({ package: name, workflow }) => ({ package: name, workflow }))),
     releases: each(names.map(({ package: name, releaseId: id }) => ({ package: name, id, version: versions.find((one) => one.id === id)?.version ?? '' }))),
     startedBy: each(names.flatMap(({ kind, id }) => (id === null ? [] : [{ kind, id }]))),
     hasInner: names.some(({ kind }) => kind === 'workflow'),
-    forPeople: people.map(({ id }) => id),
+    forPeople: people.map(({ id }) => id).sort(),
     errors: each(names.flatMap(({ error }) => (error === null ? [] : [error]))),
-    agents: ofUse('agent:'), tools: ofUse('tool:'), models: each(ofUse('model:').map(({ name }) => name)), costCentres: each(names.map(({ centre }) => centre)),
+    agents: each(ofUse('agent:')), tools: each(ofUse('tool:')), models: each(ofUse('model:').map(({ name }) => name)), costCentres: each(names.map(({ centre }) => centre)),
     channels: each(turns.flatMap(({ channel }) => channel ?? [])).sort(), languages: each(turns.flatMap(({ language }) => language ?? [])).sort(),
     choices: chosen.map((one) => ({ ...one })),
     rules: rules.map(({ rule }) => rule).sort(), tags: tags.map(({ tag }) => tag).sort(),

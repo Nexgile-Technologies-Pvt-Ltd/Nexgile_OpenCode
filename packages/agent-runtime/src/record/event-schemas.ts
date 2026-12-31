@@ -524,7 +524,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     }),
   },
   'code.kept': { 1: z.strictObject({ type: z.literal('code.kept'), v: v1, step: name, requestKey: name, receipt: name }) },
-  'computer.opened': { 1: z.strictObject({ type: z.literal('computer.opened'), v: v1, step: name, times: count, sites: hosts, never: hosts, forms: hosts, ms: milliseconds }) },
+  'computer.opened': { 1: z.strictObject({ type: z.literal('computer.opened'), v: v1, step: name, times: count, sites: hosts, never: hosts, forms: hosts, ms: milliseconds, place: name.optional() }) },
   'computer.acted': {
     1: z.strictObject({
       type: z.literal('computer.acted'), v: v1, step: name, number: count, act: z.enum(COMPUTER_DOES),

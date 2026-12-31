@@ -27,8 +27,9 @@ A document that is [shared](roles.md#sharing-one-document) with somebody is thei
 With the switch `specs.full_depth` (off for now) they also have the page **Designs**, as a [map of the system](design-documents.md#the-features-on-the-map)
 on which only the parts that their own features live on have a name. Every other part is a grey box without a word, and no
 answer of the server holds its name, its kind or what lives there. A press on a feature or on a named part shows its open flags, its work and its tests, as
-far as those are theirs. The documents of the design, the lines of code and saying where a feature lives stay with
-people who have a role on the whole project.
+far as those are theirs. The design of a feature of their part opens for them, and so does the place of one that nobody has written yet
+([How a feature works inside](features.md#how-a-feature-works-inside)). The other documents of the design, the lines of code and saying where a feature
+lives stay with people who have a role on the whole project.
 
 ## Giving a part
 

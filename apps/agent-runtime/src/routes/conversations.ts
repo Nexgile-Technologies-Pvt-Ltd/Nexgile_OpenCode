@@ -466,7 +466,7 @@ export const conversationRoutes = [
       /** How a message takes files along (`files` of a message, handed in with `files.begin`). `most`: the largest one, in bytes. `ofArea`: the largest one that this area takes in a field that asks for it. `together`: so many bytes all files of one message may have, or null when nobody counts them. `lookedBy`: the program that looks for viruses in them, or null when nobody does. Null: the area takes none. */
       files: HowTaken.nullable(),
     }),
-    example: { answer: { agents: [{ package: 'helpdesk', agent: 'helper', title: 'Help desk', description: 'Answers questions about orders and devices.', examples: ['Where is my new laptop?'], keepMs: 2_592_000_000 }], files: { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null } } },
+    example: { answer: { agents: [{ package: 'helpdesk', agent: 'helper', title: 'Help desk', description: 'Answers questions about orders and devices.', examples: ['Where is my new laptop?'], keepMs: 2_592_000_000 }], files: { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null, links: [] } } },
     async handle({ runtime, area, caller }) {
       await runtime.areaSettings.look()
       return {

@@ -68,6 +68,14 @@ export function checkApps(known: Known, add: Add): PackageExprProblem[] {
     }
     const fitting = Object.entries(app.actions).flatMap(([id, [newest]]) => (newest?.changes === isAction ? [id] : [])).sort()
     const near = closest(action, Object.keys(app.actions))
+    const why = Object.hasOwn(app.notHere ?? {}, action) ? app.notHere![action]! : null
+    if (why !== null) {
+      return add({
+        code: 'UNKNOWN_NAME', file, path: ['call', 'action'],
+        message: `${app.name} does not offer "${action}" to a program. ${why}`,
+        fix: `Take it out, or name something else that ${app.name} can do ${HERE}.`,
+      })
+    }
     add({
       code: 'UNKNOWN_NAME', file, path: ['call', 'action'],
       message: `${app.name} has no action "${action}" in the catalogue here.${near === null ? (fitting.length === 0 ? '' : ` There ${fitting.length === 1 ? 'is' : 'are'} ${listed(fitting)}.`) : ` Did you mean "${near}"?`}`,

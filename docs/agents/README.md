@@ -16,7 +16,7 @@ The first time you open Studio, a [short tour](tours.md) offers to go with you f
 Before you build one, look whether your company has it already: [all agents](agents-list.md) of every project stand in one list.
 What an agent has to know for a task is a [skill](skills.md), with files and programs beside its text. What holds for the whole company, such as how it writes to customers, is written once: [shared texts](shared-texts.md). What belongs to one department and is needed by others is called, not copied: [flows and agents of other packages](other-packages.md). A project can be for
 only some people and groups: [members of a project](project-members.md). During an audit it can be [locked](project-locks.md). Several people who work on it at the same time
-each take a [branch](branches.md) of it.
+each take a [branch](branches.md) of it, and [bring one into another](bring-into.md) on the [way from development to live](ways.md).
 A large company divides its work into [units](units.md), each with its own people, projects and Runtimes.
 Who has no Runtime yet can ask for one that Nexgile runs for two weeks, with made-up data, where the installation offers it: [try it hosted by Nexgile](trial-runtime.md).
 Who wants no machines of their own for real work either can order one there: [a Runtime that Nexgile runs](hosted-runtime.md), in a region that they choose, with their own sign-in service and, if they want, their own key.

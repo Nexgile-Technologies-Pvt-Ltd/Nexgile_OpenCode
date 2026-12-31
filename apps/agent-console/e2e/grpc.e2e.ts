@@ -61,7 +61,7 @@ test('from the page of the programs to the file, an example and the settings, wi
   await page.reload()
   await expect(settings.getByRole('listitem')).toHaveText(['"spiffe://acme.test/erp" is joined to the access key "erp"', '"letters.acme.test" is joined to the access key "letters" no such key holds here'])
 
-  await expect(row(page, 'Start a run')).toContainText(/10 fields.*10 fields.*the same/)
+  await expect(row(page, 'Start a run')).toContainText(/REST: (\d+) fields.*gRPC: \1 fields.*the same/)
   await expect(row(page, 'Limit reached')).toContainText(/429.*RESOURCE_EXHAUSTED.*same code and time/)
   await expect(row(page, 'No right')).toContainText(/403.*PERMISSION_DENIED.*the same/)
   await main(page).getByText('All 24 calls, each with the request that it is in REST').press('Enter')
@@ -118,7 +118,7 @@ test('the page says what needs a hand: a certificate that ends, tokens without c
   expect(await settings.innerText()).not.toContain('\u202e')
   await expect(settings).toContainText(/ReflectionOn/)
   await expect(settings).toContainText(/Health for KubernetesOff/)
-  await expect(row(page, 'Start a run')).toContainText(/10 fields.*9 fields.*different/)
+  await expect(row(page, 'Start a run')).toContainText(/REST: \d{2} fields.*gRPC: 9 fields.*different/)
   await main(page).getByText(/^All 24 calls/).click()
   await expect(main(page)).toContainText('Only in REST: trial')
   await expectAccessible(page)

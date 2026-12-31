@@ -5,14 +5,17 @@
  */
 import type { Json, ServiceState } from '@nexgile/agent-runtime/contracts'
 import { BOX_TRIAL_KINDS } from '@nexgile/agent-runtime/contracts'
-import { BROWSER_REGIONS, type E2bSettings, OUTSIDE_PLACES, PLACE_NAMES, PLACE_SCHEMAS, PLACE_USES, type PlaceName } from '@nexgile/agent-runtime/outside-places'
-import { countOutsideSessions, listSettingProposals } from '@nexgile/agent-runtime/store'
+import { BROWSER_REGIONS, OUTSIDE_PLACES, PLACE_NAMES, PLACE_SCHEMAS, PLACE_USES, type PlaceName, type PlaceSettings } from '@nexgile/agent-runtime/outside-places'
+import { browserSitesOf, searchOfConnection } from '@nexgile/agent-runtime/connectors/web'
+import { countOutsideSessions, lastRefusedSite, listConnections, listSettingProposals } from '@nexgile/agent-runtime/store'
+import { WEB_FINDS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { PART_OF_PLACE, whyNotPlace } from '../area-settings/outside-places.ts'
 import { hasFeature } from '../features.ts'
 import { HttpError } from '../http/errors.ts'
 import { Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { maySeeValues } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
 import { settingRefusal } from './area-settings.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
@@ -70,6 +73,31 @@ const Answer = z.object({
   browsers: Own.nullable(),
   /** Those for what this area has. */
   places: z.array(Place),
+  /** So many sites a browser may open here, of all connections to the web together. They hold in every place. Null: the area has no computers or no web. */
+  sites: z.int().nullable(),
+  /** The last site that the Runtime refused to a browser outside. Null: there was none, or the caller sees no values of cases. */
+  refused: z.object({ site: z.string(), /** What people know the place by. */ place: z.string(), at: Time }).nullable(),
+  /** The connections of the area that search the web, and with which service. Null: the part `web` is off. */
+  searches: z
+    .array(
+      z.object({
+        connection: z.string(),
+        service: z.string(),
+        /** What people know the service by. */
+        name: z.string(),
+        finds: z.array(z.enum(WEB_FINDS)),
+        /** It answers a question itself, with its sources. */
+        answers: z.boolean(),
+        /** So many sites it may look at. Null: all of the internet. */
+        sites: z.int().nullable(),
+        /** For which it searches when nobody says another one. */
+        country: z.string().nullable(),
+        forTests: z.boolean(),
+      }),
+    )
+    .nullable(),
+  /** An area for tests: only there somebody tries a search (`connections.tries.start`). */
+  isForTests: z.boolean(),
   /** Whether pages change settings in this area at all (the part `settings`). */
   canChange: z.boolean(),
   timeZone: z.string(),
@@ -94,14 +122,19 @@ export const outsidePlaceRoutes = [
     feature: FEATURE,
     summary: 'Where the code and the browsers of the area run now: how the own boxes are, which places outside could take over with an account of the company, which ones do and why, and what leaves the network with them.',
     answer: Answer,
-    async handle({ runtime, area }) {
+    async handle({ runtime, area, caller }) {
       const { areaSettings, boxes, outsideAbove, outsidePlaces, settings, settingsDesk, store } = runtime
       await areaSettings.look()
-      const [state, { open, proposals }] = await Promise.all([
+      const [hasWeb, hasComputers] = [hasFeature(settings, area, 'web'), hasFeature(settings, area, 'computers')]
+      const [state, { open, proposals, connections, refused }] = await Promise.all([
         boxes === null ? 'none' as const : boxes.state(),
-        store.inArea(area, async (tx) => ({ open: await countOutsideSessions(tx), proposals: await listSettingProposals(tx) }), 'outside_places.get'),
+        store.inArea(area, async (tx) => ({
+          open: await countOutsideSessions(tx), proposals: await listSettingProposals(tx), connections: hasWeb ? await listConnections(tx) : [],
+          refused: hasComputers && maySeeValues(caller, area) ? await lastRefusedSite(tx) : null,
+        }), 'outside_places.get'),
       ])
       const its = settings.areas.find(({ id }) => id === area)!
+      const ofWeb = connections.filter(({ kind }) => kind === 'web')
       const names = placesFor(runtime, area)
       const changes = new Map(names.map((name) => [name, settingsDesk.one(area, `outsidePlaces.${name}`).change?.row ?? null]))
       const waiting = (name: PlaceName) => proposals.find((one) => one.name === `outsidePlaces.${name}`)
@@ -109,14 +142,14 @@ export const outsidePlaceRoutes = [
       const person = (id: string) => ({ id, name: people.get(id) ?? null })
       return {
         code: hasFeature(settings, area, 'sealed_box') ? ownOf(state, 'code') : null,
-        browsers: hasFeature(settings, area, 'computers') ? ownOf(state, 'browsers') : null,
+        browsers: hasComputers ? ownOf(state, 'browsers') : null,
         places: names.map((name): z.input<typeof Place> => {
           const { title, runs, leaves, address, keyAt, pricesAt } = OUTSIDE_PLACES[name]
           const forbidden = whyNotPlace(its, name, outsideAbove)
           const now = areaSettings.of(area, 'outsidePlaces')[name]
           const change = changes.get(name)
           const waits = waiting(name)
-          const known = now && name === 'e2b' ? outsidePlaces.stateOf(area) : null
+          const known = now ? outsidePlaces.stateOf(area, name) : null
           const [[lies, at]] = Object.entries(now?.key ?? { named: '' }) as [[z.input<typeof KeyLies>['in'], string]]
           return {
             id: name, title, runs, leaves, address, keyAt, pricesAt, regions: name === 'browserbase' ? [...BROWSER_REGIONS] : [],
@@ -124,11 +157,18 @@ export const outsidePlaceRoutes = [
             now: now && change ? {
               address: now.address ?? address, key: { in: lies, at }, uses: now.uses, atOnce: now.atOnce, template: 'template' in now ? now.template : null, project: 'project' in now ? now.project ?? null : null, region: 'region' in now ? now.region : null,
               by: person(change.by), at: change.at, reason: change.reason, open: open[name] ?? 0,
-              state: known && { works: known.way !== null, why: known.why, triedAt: known.triedAt },
+              state: known && { works: known.works, why: known.why, triedAt: known.triedAt },
             } : null,
             change: change?.number ?? null, waits: waits ? { by: person(waits.by), at: waits.at } : null,
           }
         }),
+        sites: hasWeb && hasComputers ? new Set(ofWeb.flatMap((one) => browserSitesOf(one.settings))).size : null,
+        refused: refused && { site: refused.site, place: PLACE_NAMES.includes(refused.place as PlaceName) ? OUTSIDE_PLACES[refused.place as PlaceName].title : refused.place, at: refused.at },
+        searches: hasWeb ? ofWeb.flatMap(({ name, settings: its, forTests }) => {
+          const search = searchOfConnection(its)
+          return search ? [{ connection: name, ...search, finds: [...search.finds], forTests }] : []
+        }) : null,
+        isForTests: its.forTests,
         canChange: hasFeature(settings, area, 'settings'),
         timeZone: its.timeZone,
       }
@@ -140,7 +180,7 @@ export const outsidePlaceRoutes = [
     path: `${PATH}/:place/try`,
     who: { kind: 'roles', roles: ['administrator'], people: true },
     feature: FEATURE,
-    summary: 'Begins one machine in the account of the company, has a program of the Runtime try from the inside what no program of an agent may do there, and ends it again. Nothing of the area goes there. It costs what a machine costs for some seconds.',
+    summary: 'Begins one machine or browser in the account of the company, has a program of the Runtime try from the inside what no program and no page may do there, and ends it again. Nothing of the area goes there. It costs what a machine or browser costs for some seconds.',
     body: z.strictObject({
       /** As the setting `outsidePlaces.<place>` has them. Left out: as it is connected. */
       settings: z.record(z.string(), z.unknown()).optional(),
@@ -148,7 +188,7 @@ export const outsidePlaceRoutes = [
     errors: ['conflict'],
     answer: z.object({
       works: z.boolean(),
-      /** Why no code would run there. Null: it would. */
+      /** Why nothing would run there. Null: it would. */
       why: z.string().nullable(),
       /** What was tried from the inside. */
       trials: z.array(z.object({ about: z.enum(BOX_TRIAL_KINDS), what: z.string(), refused: z.boolean() })),
@@ -157,20 +197,20 @@ export const outsidePlaceRoutes = [
     async handle({ runtime, area, caller, params, request, body: { settings } }) {
       const { areaSettings, log, outsideAbove, outsidePlaces, settingsDesk } = runtime
       const name = placesFor(runtime, area).find((one) => one === params.place)
-      if (name !== 'e2b') throw new HttpError('not_found', 'There is no such place for this area.')
+      if (!name) throw new HttpError('not_found', 'There is no such place for this area.')
       const forbidden = whyNotPlace(runtime.settings.areas.find(({ id }) => id === area)!, name, outsideAbove)
       if (forbidden) throw new HttpError('conflict', forbidden.message, { reason: `forbidden_by_${forbidden.by}` })
       if (settings) {
         const refused = settingsDesk.problemOf(area, `outsidePlaces.${name}`, settings as Json)
         if (refused) throw settingRefusal(refused)
       }
-      const wanted = settings ? PLACE_SCHEMAS[name].parse(settings) : (areaSettings.of(area, 'outsidePlaces')[name] as E2bSettings | undefined)
+      const wanted = settings ? PLACE_SCHEMAS[name].parse(settings) : (areaSettings.of(area, 'outsidePlaces')[name] as PlaceSettings[PlaceName] | undefined)
       if (!wanted) throw new HttpError('conflict', 'This place is not connected in this area.', { reason: 'not_connected' })
       const began = performance.now()
-      const { way, why, trials } = await outsidePlaces.tryCode(area, wanted, request.signal)
+      const { works, why, trials } = await outsidePlaces.try(area, name, wanted, request.signal)
       const ms = Math.round(performance.now() - began)
-      log.info('outside_place_tried', { area, place: name, by: personOf(caller).id, works: way !== null, ms })
-      return { works: way !== null, why, trials, ms }
+      log.info('outside_place_tried', { area, place: name, by: personOf(caller).id, works, ms })
+      return { works, why, trials, ms }
     },
   }),
 ]

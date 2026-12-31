@@ -117,6 +117,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('browser.browse browser.steps call.about call.ask_web call.country call.language call.page call.since call.until call.fetch call.make_folder call.name call.named call.put call.remove_file', { as: v.any }),
   ...all('call.files_in call.from call.into', { as: v.filePlace }),
   ...all('call.where', { as: v.where }),
+  ...all('call.age', { as: v.searchAge }),
   ...all('link.when', { as: v.linkWhen }),
   // emails in the words of the package, and people outside who answer
   ...all('approval.mail step.mail', { as: v.mail }),

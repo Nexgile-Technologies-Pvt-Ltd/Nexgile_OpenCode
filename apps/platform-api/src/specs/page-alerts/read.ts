@@ -133,18 +133,20 @@ async function valueElsewhere({ tx, projectId, ids, reader }: Question): Promise
  * one of its criteria. A requirement that is "not now" is left out, as in the number of the home (home-stages.ts).
  */
 async function untested({ tx, projectId, ids }: Question): Promise<FoundAlert[]> {
+  // the case of a criterion by its id (`offset 0` keeps it so): right after many tests were written, before PostgreSQL has counted the rows,
+  // it read every case of the organisation for each spec instead, 9 seconds for 200 specs with 1,500 cases
+  const oneCase = tx.fragment`select t.project_id, t.created_at from test_cases t where t.org_id = cc.org_id and t.id = cc.case_id and t.deleted_at is null and t.status = 'active' offset 0`
   const rows = await tx.named('specs.alerts.untested')<{ documentId: string; criteria: string[]; total: number; since: Date }>`
     select n.*, coalesce(n.agreed, n.built, n.tested_at, n.updated_at) as since from (
       select d.id as "documentId", d.updated_at, (s.workflow -> 'approvals' -> d.kind ->> 'approvedAt')::timestamptz as agreed,
         (select min(w.updated_at) from work_items w where w.org_id = s.org_id and w.spec_id = s.id and w.status in ('in_progress', 'in_review', 'done') and ${ofToday(tx)}) as built,
-        (select min(c.created_at) from test_cases c join test_case_criteria cc on cc.org_id = c.org_id and cc.case_id = c.id
-          where cc.org_id = s.org_id and cc.spec_id = s.id and c.deleted_at is null and c.status = 'active') as tested_at,
+        (select min(c.created_at) from test_case_criteria cc cross join lateral (${oneCase}) c where cc.org_id = s.org_id and cc.spec_id = s.id) as tested_at,
         k.criteria, k.total
       from spec_documents d join specs s on s.org_id = d.org_id and s.id = d.spec_id and s.deleted_at is null
       cross join lateral (
         select count(*)::int as total, coalesce(array_agg(u.id order by u.at) filter (where not exists (
-            select 1 from test_case_criteria cc join test_cases c on c.org_id = cc.org_id and c.id = cc.case_id
-            where cc.org_id = d.org_id and cc.spec_id = s.id and cc.criterion_id = u.id and c.project_id = ${projectId} and c.deleted_at is null and c.status = 'active')), '{}') as criteria
+            select 1 from test_case_criteria cc cross join lateral (${oneCase}) c
+            where cc.org_id = d.org_id and cc.spec_id = s.id and cc.criterion_id = u.id and c.project_id = ${projectId})), '{}') as criteria
         from unnest(d.criterion_ids) with ordinality u(id, at)
         where not exists (
           select 1 from requirement_scope x where x.org_id = d.org_id and x.document_id = d.id and x.anchor_gone_at is null and x.importance = 'not_now'

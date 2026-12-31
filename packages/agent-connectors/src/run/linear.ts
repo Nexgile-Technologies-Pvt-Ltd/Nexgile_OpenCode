@@ -13,6 +13,7 @@ import { BadInput, ChangedThere } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type ChoicesOf, eachOnce, mayBeWithin, MOST_CHOICES } from './choices.ts'
 import { filled, inAnswer, isText, textOrNull } from './common.ts'
+import { MOST_OF_A_FILE, sizeOf } from './files.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { decoded, outsideOfCode, withMentions } from './mentions.ts'
 
@@ -24,8 +25,6 @@ type Filter = JsonObject
 const PAGE = 100
 const MOST_PAGES = 100
 const FILES = 'https://uploads.linear.app/'
-/** The largest file that a case takes. */
-const MOST_BYTES = 50_000_000
 const list = <T>(value: Json | undefined): T[] => (Array.isArray(value) ? (value as T[]) : [])
 const textsIn = (value: Json | undefined): string[] => list<string>(value).filter(isText).map((one) => one.trim())
 const partOf = (one: Json | undefined, field: string): Json => (isObject(one) ? (one[field] ?? null) : null)
@@ -281,10 +280,9 @@ const readFile: AppFunction = async ({ input, ask, keep }) => {
   if (!link.startsWith(FILES) || /[\s?#]/.test(link)) throw new BadInput(`"link" has to be the address of a file at Linear, such as ${FILES}…, as it stands in a text.`)
   const parts = link.slice(FILES.length).split('/').filter((one) => one !== '').map(decoded)
   if (parts.length === 0) throw new BadInput('"link" names no file.')
-  const { file, status } = await ask({ at: 'files', method: 'GET', path: parts.map((_, at) => `/{part_${at}}`).join('') }, Object.fromEntries(parts.map((one, at) => [`part_${at}`, one])), { asFile: MOST_BYTES })
+  const { file, status } = await ask({ at: 'files', method: 'GET', path: parts.map((_, at) => `/{part_${at}}`).join('') }, Object.fromEntries(parts.map((one, at) => [`part_${at}`, one])), { asFile: MOST_OF_A_FILE, goesOn: (said) => ({ name: isText(input.name) ? input.name.trim() : (said.name ?? decoded(link.slice(link.lastIndexOf('/') + 1))) }) })
   if (status === 204) throw new TypeError('Linear gave no file.')
-  const name = isText(input.name) ? input.name.trim() : (file!.name ?? decoded(link.slice(link.lastIndexOf('/') + 1)))
-  return { name, bytes: file!.bytes.length, content: keep({ ...file!, name }) }
+  return { name: file!.name, bytes: sizeOf(file!), content: keep(file!) }
 }
 
 const findPeople: AppFunction = async ({ input, ask, limit }) => {

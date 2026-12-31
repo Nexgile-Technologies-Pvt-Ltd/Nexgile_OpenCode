@@ -169,6 +169,7 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.texts.take',
   'studio.trial.release', 'studio.trial.send',
   'studio.versions.compare', 'studio.versions.download', 'studio.versions.restore', 'studio.versions.save',
+  'studio.ways.addValue', 'studio.ways.putValue', 'studio.ways.settings', 'studio.ways.values',
   'studio.toolTexts.calls', 'studio.toolTexts.estimate', 'studio.toolTexts.get', 'studio.toolTexts.start', 'studio.toolTexts.take', 'studio.toolTexts.work',
 ])
 

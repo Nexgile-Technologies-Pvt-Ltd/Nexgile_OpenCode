@@ -14,8 +14,6 @@ type OnlyAsks = Pick<FunctionParts, 'ask'>
 export const PAGE = 100
 export const MOST_PAGES = 100
 export const MOST_OF_A_TITLE = 1_024
-/** Asana takes files of up to 100 MB. */
-export const MOST_BYTES = 50_000_000
 export const list = <T>(value: Json | undefined): T[] => (Array.isArray(value) ? (value as T[]) : [])
 export const textsIn = (value: Json | undefined): string[] => list<string>(value).filter(isText).map((one) => one.trim())
 export const partOf = (one: Json | undefined, field: string): Json => (isObject(one) ? (one[field] ?? null) : null)

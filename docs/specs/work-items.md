@@ -190,7 +190,7 @@ with `invalid_input` when it proposes one.
   When the item's ticket in Jira sets its status, the box only follows: one that was changed here is put back.
 
 - Deleting a task line from the document leaves its item without a line. The item page says so, its title and
-  requirements can then be changed there, and it offers **Cancel item** or **Put back in tasks.md**, which writes a
+  requirements can then be changed there, and it offers **Cancel item** or **Put back in the tasks**, which writes a
   new line for it under its parent's line (or at the end of the plan) with its key. Undoing the deletion in the editor
   links the line again.
 - Canceling an item removes its line. When the line has sub-tasks with open items, the page asks first: **Cancel it

@@ -32,8 +32,8 @@ export async function lostOnPaper(page: Page): Promise<string[]> {
       for (const one of main.querySelectorAll<HTMLElement>('*')) {
         if (!one.textContent!.trim() || one.closest('svg, textarea, select, [data-print-sheet]') || !isSeen(one)) continue
         const { width, height, right } = one.getBoundingClientRect()
-        // what only a screen reader hears
-        if (width < 2 || height < 2) continue
+        // what only a screen reader hears, and what stands inside of it: a table has the width of its words there too
+        if (width < 2 || height < 2 || (one.closest('.sr-only')?.getBoundingClientRect().width ?? 2) < 2) continue
         const { overflowX, overflowY } = getComputedStyle(one)
         if (isCut(overflowY) && one.scrollHeight > one.clientHeight + 4) lost.push(`${one.scrollHeight - one.clientHeight} pixels cut off below: ${named(one)}`)
         if (isCut(overflowX) && one.scrollWidth > one.clientWidth + 2) lost.push(`${one.scrollWidth - one.clientWidth} pixels cut off at the side: ${named(one)}`)

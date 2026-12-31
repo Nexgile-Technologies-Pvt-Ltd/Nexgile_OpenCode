@@ -92,7 +92,7 @@ in no settings file. The page writes it for you, or as text:
   "title": "Shop chat",
   "rules": {
     "data": [{ "kinds": ["name", "email", "iban"], "then": "hide" }],
-    "orders": "refuse",
+    "orders_wait": true,
     "only_topics": { "topics": [{ "name": "Orders and parcels", "about": "Where a parcel is, and what was ordered." }] }
   },
   "tools": [
@@ -136,6 +136,7 @@ A rule names a tool, a value in the call, and what makes it hold:
 | `reason` | The words of the question to a person. Without it the Runtime says which value holds, in English or German |
 
 One of the conditions stands in a rule. A rule without any holds each call of this tool: `{ "tool": "delete*", "then": "refuse" }`.
+A value that is missing, `null` or empty is compared with nothing: where a tool takes the whole invoice when no amount is given, hold each call of it.
 
 The values are judged **with the true values in them**, not with the signs. So a rule for an IBAN works also when the model has only seen `[iban 1 kfzqt]`.
 

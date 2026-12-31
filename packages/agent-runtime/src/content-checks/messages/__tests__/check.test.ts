@@ -1,7 +1,7 @@
 /** CTL-13: what the rules of an organisation do with a text before it goes to a model of Cowork. */
 import { afterAll, describe, expect, test } from 'bun:test'
 import {
-  checkText, leftOut, type MeaningFinder, MeaningsAway, processMeaningFinder, readyCheck, type RuleHere, ruleOfFile, type RuleWhat, type ServiceAnswer, SignsHere, signsIn, WHY_LEFT_OUT, type AskAboutSubjects, type CheckOptions,
+  askingModel, checkText, leftOut, type MeaningFinder, MeaningsAway, processMeaningFinder, readyCheck, type RuleHere, ruleOfFile, type RuleWhat, type ServiceAnswer, SignsHere, signsIn, WHY_LEFT_OUT, type AskAboutSubjects, type CheckOptions,
 } from '../index.ts'
 
 const real = processMeaningFinder()
@@ -124,7 +124,7 @@ describe('subjects', () => {
 
   test('a model says which it is, and it sees nothing that another rule hid', async () => {
     const ask = asks('{"subjects": [1]}')
-    const out = await check('The discount of anna@example.com is 40 %', [PRICES, STAFF, EMAIL], { askSubjects: ask })
+    const out = await check('The discount of anna@example.com is 40 %', [PRICES, STAFF, EMAIL], { askSubjects: askingModel(ask) })
     expect(out).toMatchObject({ then: 'refuse', text: leftOut(WHY_LEFT_OUT.subject), found: [{ rule: 'email' }, { rule: 'prices', kind: 'subject', did: 'refuse', count: 1 }], gaps: [] })
     expect(ask.asked).toHaveLength(1)
     expect(ask.asked[0]).toContain('What a customer pays')
@@ -133,19 +133,19 @@ describe('subjects', () => {
 
   test('nobody asks about a file unless the rule says everywhere, nor about a text that is refused, nor about one without words', async () => {
     const ask = asks('{"subjects": []}')
-    await check('The discount', [PRICES], { askSubjects: ask, isGiven: false })
-    await check('Project Heron', [PRICES, HERON], { askSubjects: ask })
-    await check('12 + 34', [PRICES], { askSubjects: ask })
+    await check('The discount', [PRICES], { askSubjects: askingModel(ask), isGiven: false })
+    await check('Project Heron', [PRICES, HERON], { askSubjects: askingModel(ask) })
+    await check('12 + 34', [PRICES], { askSubjects: askingModel(ask) })
     expect(ask.asked).toHaveLength(0)
-    expect(await check('The notice', [PRICES, STAFF], { askSubjects: ask, isGiven: false })).toMatchObject({ then: 'pass' })
+    expect(await check('The notice', [PRICES, STAFF], { askSubjects: askingModel(ask), isGiven: false })).toMatchObject({ then: 'pass' })
     expect(ask.asked).toHaveLength(1)
     expect(ask.asked[0]).not.toContain('Prices')
   })
 
   test('a model that is away, one that answers nonsense, and none at all: the rule holds, and the gap is named', async () => {
     for (const askSubjects of [asks('away'), asks('I think so'), asks('{"subjects": [7]}'), null]) {
-      expect(await check('The discount', [PRICES, STAFF], { askSubjects })).toMatchObject({
-        then: 'refuse', text: leftOut(WHY_LEFT_OUT.subject), found: [{ rule: 'prices', unchecked: true }], gaps: [{ gap: 'subject', rule: 'Prices' }, { gap: 'subject', rule: 'Staff' }],
+      expect(await check('The discount', [PRICES, STAFF], { askSubjects: askSubjects && askingModel(askSubjects) })).toMatchObject({
+        then: 'refuse', text: leftOut(WHY_LEFT_OUT.unchecked), found: [{ rule: 'prices', unchecked: true }], gaps: [{ gap: 'subject', rule: 'Prices' }, { gap: 'subject', rule: 'Staff' }],
       })
     }
   })
@@ -153,11 +153,11 @@ describe('subjects', () => {
   test('one that is asked about goes on when the person says so, for this text alone', async () => {
     const rules = [{ ...PRICES, then: 'ask' as const }]
     const ask = asks('{"subjects": [1]}')
-    const { asked, then } = await check('The discount is 40 %', rules, { askSubjects: ask })
+    const { asked, then } = await check('The discount is 40 %', rules, { askSubjects: askingModel(ask) })
     expect({ then, n: asked.length }).toEqual({ then: 'ask', n: 1 })
     const isLetThrough = (key: string) => asked.includes(key)
-    expect(await check('The discount is 40 %', rules, { askSubjects: ask, isLetThrough })).toMatchObject({ then: 'pass', text: 'The discount is 40 %' })
-    expect(await check('The discount is 50 %', rules, { askSubjects: ask, isLetThrough })).toMatchObject({ then: 'ask' })
+    expect(await check('The discount is 40 %', rules, { askSubjects: askingModel(ask), isLetThrough })).toMatchObject({ then: 'pass', text: 'The discount is 40 %' })
+    expect(await check('The discount is 50 %', rules, { askSubjects: askingModel(ask), isLetThrough })).toMatchObject({ then: 'ask' })
   })
 })
 

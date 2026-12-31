@@ -403,6 +403,16 @@ describe('could not run', () => {
     }
   })
 
+  test('one that is for tests and has no way to its system: the report says why, and nothing begins', async () => {
+    const message = 'Nobody has given the secret of the connection "ledgerly" yet.'
+    for (const isForTests of [true, false]) {
+      const result = await run(refund(), { isForTests: () => isForTests, whyNoWay: () => message })
+      expect(result).toMatchObject({ result: 'could_not_run', problem: { code: 'no_way', message }, runId: null })
+      expect(result.bench.rooms).toHaveLength(0)
+    }
+    expect((await run(refund(), { whyNoWay: () => null })).problem).toBeNull()
+  })
+
   test('a mistake in the test itself', async () => {
     const bad = await run(refund({ expect: { output: ['${output.nothing} == 1'] } }))
     expect(bad).toMatchObject({ result: 'could_not_run', problem: { code: 'bad_test', message: expect.stringContaining('tests/case.yaml, expect.output.0') } })

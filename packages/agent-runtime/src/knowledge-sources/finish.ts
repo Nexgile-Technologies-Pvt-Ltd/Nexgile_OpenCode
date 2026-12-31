@@ -137,9 +137,9 @@ async function take(tx: AreaTx, { source, base, number, all, isWhole }: { source
       Object.assign(end, { group: page.hasDocument ? 'missing' : 'unreadable', why: 'next_time', does: null })
       continue
     }
-    const { isFile = false, notes = [], noticed = [], anchors = {} } = (page.about ?? {}) as Partial<SourceAbout> & { isFile?: boolean }
+    const { isFile = false, notes = [], noticed = [], anchors = {}, madeAt } = (page.about ?? {}) as Partial<SourceAbout> & { isFile?: boolean; madeAt?: string }
     items.push({
-      what: 'put', name: page.address, title: isFile && !isOfSystem ? null : page.title, address: isOfSystem ? page.url : page.address, changedOn: page.changedOn, source: source.id,
+      what: 'put', name: page.address, title: isFile && !isOfSystem ? null : page.title, address: isOfSystem ? page.url : page.address, changedOn: page.changedOn, madeOn: madeAt === undefined ? null : new Date(madeAt), source: source.id,
       // nobody has said yet who may read it there, so nobody may
       readers: !hasRights || page.readersAt !== null ? page.readers : [NOBODY], fields: last.get(page.address)?.fields ?? {}, file: page.file.id,
       about: { mark: page.mark!, notes, noticed, anchors, marks: page.marks },

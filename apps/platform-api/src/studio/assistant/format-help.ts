@@ -80,6 +80,8 @@ const OF_FILES = /^\| `write_files\..*\n/gm
 const OF_CHATS = /^\| `chat\..*\n/gm
 /** The fields of a call over SOAP: the part about XML says them. */
 const OF_SOAP = /^\| `soap\..*\n/gm
+/** How much newer documents count more: the part about documents says it. */
+const OF_AGE = /^\| `age\..*\n/gm
 /** How groups of people are compared: a part of its own says it. */
 const OF_GROUPS = /^\| `expect\.alike\..*\n/gm
 /** What a partner has encrypted or signed before a test begins: the part about these steps says it. */
@@ -130,9 +132,9 @@ export function formatHelp(part: StudioFormatPart): string {
   const steps = textUnder(KINDS, 'package-format')
   const inOneLanguage = (text: string) => text.replace(IN_GERMAN, '').replace(SAME_IN_GERMAN, '$1, with the same fields as in English.')
   const fields = kinds.map((kind) => fieldsOf(kind).exec(steps)![0].trim())
-  const withoutOthers = (text: string) => (part === 'others' ? text : text.replace(OF_OTHERS, '')).replace(OF_GROUPS, '').replace(OF_WORKBENCHES, '').replace(OF_FILES, '').replace(OF_CHATS, '').replace(OF_SOAP, '').replace(OF_CONTENT, '').replace(OF_PROTECT, '')
+  const withoutOthers = (text: string) => (part === 'others' ? text : text.replace(OF_OTHERS, '')).replace(OF_GROUPS, '').replace(OF_WORKBENCHES, '').replace(OF_FILES, '').replace(OF_CHATS, '').replace(OF_SOAP, '').replace(OF_AGE, '').replace(OF_CONTENT, '').replace(OF_PROTECT, '')
   const texts = [own, ...(also ? [also] : [])].flatMap(({ headings, page = 'package-format' }) => headings.map((heading) => withoutOthers(textUnder(heading, page))))
   const below = (heading: string, rows: RegExp, of: string) => `The fields below ${of}:\n\n| Field | Needed | What stands there | Meaning |\n| --- | --- | --- | --- |\n${textUnder(heading, 'package-format').match(rows)!.join('').trim()}`
-  const apart = part === 'chats' ? [below('Agents', OF_CHATS, '`chat` of an agent')] : part === 'xml' ? [below('Calls', OF_SOAP, '`soap` of a call')] : part === 'groups' ? [below('Tests', OF_GROUPS, '`expect` of a test')] : part === 'templates' ? [below('Agents', OF_FILES, '`write_files` of an agent')] : part === 'content' ? [below('The head', OF_CONTENT, '`content_rules` of the head')] : part === 'protect' ? [below('Tests', OF_PROTECT, '`protect` of a test')] : []
+  const apart = part === 'chats' ? [below('Agents', OF_CHATS, '`chat` of an agent')] : part === 'xml' ? [below('Calls', OF_SOAP, '`soap` of a call')] : part === 'documents' ? [below('Calls', OF_AGE, '`age` of a search in a knowledge base')] : part === 'groups' ? [below('Tests', OF_GROUPS, '`expect` of a test')] : part === 'templates' ? [below('Agents', OF_FILES, '`write_files` of an agent')] : part === 'content' ? [below('The head', OF_CONTENT, '`content_rules` of the head')] : part === 'protect' ? [below('Tests', OF_PROTECT, '`protect` of a test')] : []
   return inOneLanguage([...fields, ...apart, ...texts.map((text) => (text === withoutOthers(steps) ? APART.reduce((left, one) => left.replace(fieldsOf(one), ''), text).replace(AS_AT_AN_AGENT, '') : text))].join('\n\n'))
 }

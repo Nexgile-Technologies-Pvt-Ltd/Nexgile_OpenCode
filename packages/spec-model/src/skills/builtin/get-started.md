@@ -39,6 +39,7 @@ Here the interview is a conversation, with one question on each card. This part 
 - **Stop** as soon as another answer would change nothing in the pages any more, or when the person says that it is enough. Say so in one sentence, and suggest the text of the product documents in the same answer, as step 2 says.
 - **Sources for what you write.** Name for each heading and each criterion what it rests on: an answer with `written: answers`, its words as `quote` and the question as `section`; the description with `written: description`; a note or a file with its `fileId`; what nobody decided with the key of its assumption in `point`. Leave a section that nothing supports as it is.
 - **All features in one go, in step 3:** speak of accepting suggestions only while a product document holds some that nobody accepted yet. Documents that the person just created hold none: say nothing of suggestions then, and give the address at once.
+- **Another language.** When the person asks for the documents in another language than this project's, write them in it, and say once that **Language of documents**, in the project's **Settings** under **Templates**, decides it for every page that a run writes later: they change it before the tree is made.
 - **End with what is still open:** the questions that nobody answered, the most important first, each with what you took for now.
 
 ## 0. Start or resume

@@ -77,11 +77,11 @@ const readFile: AppFunction = async ({ input, ask, keep }) => {
   return { path: one.path!, name: one.name!, bytes: bytes.length, text, content: keep({ name: inAnswer(one.name, 'the name of the file') as string, type: text === null ? null : 'text/plain', bytes }), link: one.html_url ?? null, version: one.sha! }
 }
 
-export async function newBytes({ input, file }: Pick<FunctionParts, 'input' | 'file'>): Promise<Uint8Array> {
+export async function newBytes({ input, file }: Pick<FunctionParts, 'input' | 'file'>, most = MOST_BYTES): Promise<Uint8Array> {
   if ((input.text === undefined) === (input.file === undefined)) throw new BadInput('Give the content as "text", or as a "file": one of the two.')
   if (typeof input.text === 'string') return new TextEncoder().encode(input.text)
   const from = file(input.file)
-  if (from.size > MOST_BYTES) throw new BadInput(`The file has more than ${MOST_BYTES / 1_000_000} MB.`)
+  if (from.size > most) throw new BadInput(`The file has more than ${Math.floor(most / 1_000_000)} MB.`)
   const all = new Uint8Array(from.size)
   let at = 0
   for await (const part of from.read()) {

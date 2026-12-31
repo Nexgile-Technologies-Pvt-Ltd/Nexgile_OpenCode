@@ -142,7 +142,10 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
   const kept = waiting.filter((f) => f.documentId !== null).length
   const hasPages = waiting.length > 0 && kept === waiting.length
   const designs = run.pages?.waiting ?? 0
-  const isFree = hasPages && designs === 0 && !isRest
+  // #2420: what is new since those pages were written is laid beside them, which is work of the agent
+  const compares = hasPages ? (tree.toCompare ?? 0) : 0
+  const writesNothing = hasPages && designs === 0 && !isRest
+  const isFree = writesNothing && compares === 0
   const word = model ?? tree.model
   const whole = useMemo(() => planOf(tree, features, null, word, null).estimate, [tree, features, word])
   const amountTyped = typed ?? String(budgetFirst(tree, whole))
@@ -222,9 +225,9 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
    * waits: the second press of somebody who presses twice must not land on the button beside it.
    */
   const approveButton = (where: 'above' | 'below') => (
-    <PrimaryButton className="gap-2" aria-disabled={whyNot !== null || approval.busy ? true : undefined} aria-describedby={whyNot !== null ? `${id}-not` : hasPages ? `${id}-pages` : `${id}-will`} onClick={approve} data-tree-approve={where === 'above' ? (picked === null ? 'all' : pages) : undefined} data-tree-approve-below={where === 'below' ? '' : undefined}>
+    <PrimaryButton className={`gap-2 ${whyNot !== null ? 'cursor-not-allowed opacity-50' : ''}`} aria-disabled={whyNot !== null || approval.busy ? true : undefined} aria-describedby={whyNot !== null ? `${id}-not` : hasPages ? `${id}-pages` : `${id}-will`} onClick={approve} data-tree-approve={where === 'above' ? (picked === null ? 'all' : pages) : undefined} data-tree-approve-below={where === 'below' ? '' : undefined}>
       {approval.busy ? <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" /> : <Check aria-hidden="true" className="size-4 shrink-0" />}
-      {picked !== null ? t('specs.recovery.tree.approvePart', { count: pages, number: formatNumber(pages) }) : isFree ? t('specs.recovery.tree.built.finish') : t(isRest ? 'specs.recovery.tree.approveRest' : 'specs.recovery.tree.approve')}
+      {picked !== null ? t('specs.recovery.tree.approvePart', { count: pages, number: formatNumber(pages) }) : isFree ? t('specs.recovery.tree.built.finish') : writesNothing ? t('specs.recovery.tree.built.compare') : t(isRest ? 'specs.recovery.tree.approveRest' : 'specs.recovery.tree.approve')}
     </PrimaryButton>
   )
   return (
@@ -249,7 +252,8 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
       {hasPages && (
         <div className="flex min-w-0 flex-col gap-1 rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm" id={`${id}-pages`} data-tree-has-pages={designs}>
           <p className="font-medium wrap-anywhere">{t('specs.recovery.tree.built.all')}</p>
-          <p className="wrap-anywhere">{isRest ? t('specs.recovery.tree.built.allRest') : designs > 0 ? t('specs.recovery.tree.built.allDesigns', { count: designs, number: formatNumber(designs) }) : t('specs.recovery.tree.built.allText')}</p>
+          {(isFree || isRest || designs > 0) && <p className="wrap-anywhere">{isRest ? t('specs.recovery.tree.built.allRest') : designs > 0 ? t('specs.recovery.tree.built.allDesigns', { count: designs, number: formatNumber(designs) }) : t('specs.recovery.tree.built.allText')}</p>}
+          {compares > 0 && <p className="wrap-anywhere" data-tree-compares={compares}>{t('specs.recovery.tree.built.allCompare', { count: compares, number: formatNumber(compares) })}</p>}
         </div>
       )}
       {!mayApprove && <p className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm wrap-anywhere" data-tree-readers="">{run.enabled ? readers : t('specs.recovery.off')}</p>}
@@ -258,11 +262,11 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
         {isOther && <p role="alert" className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm" data-tree-other="">{t('specs.recovery.tree.refused.changed')}</p>}
         <SpecsProblemNotice problem={approval.problem ?? problem} onRetry={approval.problem ? approve : readAgain} sends={approval.problem !== null} />
       </div>
-      {!hasPages && <p id={`${id}-will`} className="text-label-sm text-secondary @3xl:sr-only" data-tree-will-words="">{willWords(plan.estimate, !isUnpriced)}{budget !== null && fault === null && ` ${t('specs.recovery.tree.will.atMost', { budget: money(budget) })}`}</p>}
+      {!hasPages && <p id={`${id}-will`} className="text-label-sm text-secondary @3xl:sr-only" data-tree-will-words="">{willWords(plan.estimate, !isUnpriced)}{budget !== null && fault === null && !isUnpriced && ` ${t('specs.recovery.tree.will.atMost', { budget: money(budget) })}`}</p>}
       <div className="grid min-w-0 items-start gap-3.5 @3xl:grid-cols-[minmax(0,1fr)_18rem] @min-[68rem]:grid-cols-[17rem_minmax(0,1fr)_18rem]">
         <div className="order-last grid min-w-0 gap-3 @xl:grid-cols-2 @3xl:col-span-2 @min-[68rem]:order-none @min-[68rem]:col-span-1 @min-[68rem]:grid-cols-1">
           <WhatWasRead isNew={tree.isNew} read={tree.read} closed={tree.closed} addHref={may('change') ? knowledgePath(org.slug, project.key) : null} />
-          {!isFree && <ToDo isMine={may('approve')} product={newOf(tree)} />}
+          {!writesNothing && <ToDo isMine={may('approve')} product={newOf(tree)} />}
         </div>
         <div className="flex min-w-0 flex-col gap-3 @container">
           {tree.questions && <TreeQuestions questions={tree.questions} mayAnswer={tree.allowed.includes('answer') || (may('change') && tree.ask?.state === 'working')} isAsked={tree.ask?.state === 'working'} onAnswer={(answer) => store.answerQuestion(answer)} onRead={readAgain} />}
@@ -286,6 +290,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
             isUnpriced={isUnpriced}
             kept={kept}
             designsOnly={hasPages ? designs : null}
+            compares={compares}
             amount={setsBudget ? { id: `${id}-amount`, typed: amountTyped, fault, onType: setTyped } : null}
             onChooseWithin={canPart && within ? () => setChosen(new Set(within.map((f) => f.id))) : null}
             onRaise={setsBudget && within ? { to: enough, press: () => setTyped(String(enough)) } : null}
@@ -293,9 +298,9 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
             {canPart && chosen === null && <SecondaryButton onClick={() => setChosen(new Set(firstChoice(tree, features, word)))} data-tree-choose="">{t('specs.recovery.tree.part.start')}</SecondaryButton>}
             {mayApprove && <div className="flex min-w-0 flex-col pointer-coarse:[&>button]:min-h-11 gap-2 @3xl:hidden">{whyNot !== null && <p aria-hidden="true" className="text-label-sm text-secondary wrap-anywhere">{whyNot}</p>}{approveButton('below')}</div>}
           </WhatItWillBe>
-          {!isFree && <HowItWorks helpers={tree.rates.helpers} words={words} prices={prices} model={word} onModel={may('approve') ? setModel : null} weaker={weaker ?? tree.mayBeWeaker} onWeaker={may('approve') ? setWeaker : null} />}
+          {!isFree && <HowItWorks helpers={writesNothing ? null : tree.rates.helpers} words={words} prices={prices} model={word} onModel={may('approve') ? setModel : null} weaker={weaker ?? tree.mayBeWeaker} onWeaker={may('approve') ? setWeaker : null} />}
           <SomethingOdd products={oddProducts(tree)} orders={tree.orders ?? []} place={{ orgSlug: org.slug, projectKey: project.key }} onUse={may('change') ? (fileId, use) => store.useDocument(fileId, use) : null} onRead={readAgain} />
-          <WhereTheyDiffer found={found} isKept={isFree} onShow={(one) => openSheet(featureSheet(one))} />
+          <WhereTheyDiffer found={found} isKept={writesNothing} onShow={(one) => openSheet(featureSheet(one))} />
           <WhatNobodyWrote needs={tree.needs ?? []} />
           <FirstWeek lines={firstWeek} chosen={automations} busy={approval.busy} onChoose={setAutomations} />
           {onDiscard && <button type="button" className={`w-fit text-label-sm text-secondary ${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} onClick={onDiscard} data-recovery-press="stop">{t('specs.recovery.tree.discard')}</button>}
@@ -473,7 +478,12 @@ function ChangeLine({ id, tree, store, onAdd }: { id: string; tree: RecoveryTree
   const [key, setKey] = useState(createIdempotencyKey)
   const { busy, problem, send } = useSendOf(treeProblem, () => void store.read())
   const field = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => field.current?.focus({ preventScroll: true }), [])
+  useEffect(() => {
+    field.current?.focus({ preventScroll: true })
+    // WLK-1: the questions about the tree stand above it, so the line opens far below the button that was pressed
+    const line = field.current?.closest('[data-tree-change-line]')
+    if (line && line.getBoundingClientRect().bottom > window.innerHeight) line.scrollIntoView({ block: 'start' })
+  }, [])
   const words = text.trim()
   const isLong = words.length > RECOVERY_TREE_LIMITS.askChars
   const mayAsk = tree.allowed.includes('ask')
@@ -486,7 +496,7 @@ function ChangeLine({ id, tree, store, onAdd }: { id: string; tree: RecoveryTree
     })
   }
   return (
-    <div id={id} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-sunken p-3" data-tree-change-line="">
+    <div id={id} className="flex min-w-0 scroll-mt-4 flex-col gap-2 rounded-lg border border-border bg-sunken p-3" data-tree-change-line="">
       <form
         className="flex min-w-0 flex-col gap-1.5"
         onSubmit={(event) => {

@@ -306,6 +306,9 @@ export const RPC_CHANNELS = {
     SET_SUBAGENT_MODEL: 'settings:setSubagentModel',
     GET_HOOK_MODEL: 'settings:getHookModel',
     SET_HOOK_MODEL: 'settings:setHookModel',
+    /** Suggestions while somebody types (SHW-7): the settings with the model that holds, and changes of them */
+    GET_CODE_COMPLETION: 'settings:getCodeCompletion',
+    SET_CODE_COMPLETION: 'settings:setCodeCompletion',
     GET_INTENT_DETECTION: 'settings:getIntentDetection',
     SET_INTENT_DETECTION: 'settings:setIntentDetection',
     GET_DELEGATION_AUTO_APPROVALS: 'settings:getDelegationAutoApprovals',
@@ -916,6 +919,10 @@ export const RPC_CHANNELS = {
     SEARCH: 'codebaseIndex:search',
     // IMP-4 (protocol/api-calls.ts): (workspaceId, ApiCallsRequest) → ApiCallsAnswer
     API_CALLS: 'codebaseIndex:apiCalls',
+    // WIS-1 (protocol/code-packs.ts): (workspaceId, CodePackRequest) → CodePackAnswer
+    PACK: 'codebaseIndex:pack',
+    // (workspaceId, CodePackReadRequest) → CodePackPiece
+    PACK_READ: 'codebaseIndex:packRead',
   },
   /**
    * The code graphs of a cloud workspace for people (DBR-4: protocol/code-uses.ts, IMP-1: protocol/code-reach.ts,
@@ -1042,6 +1049,16 @@ export const RPC_CHANNELS = {
     CLOSE: 'webEditor:close',
   },
   /**
+   * The page of a creation that a person publishes (SHW-3); answered only by a cloud runner and called only by platform-api's publications
+   * service. The arguments and answers are in platform-client/internal publications.ts.
+   */
+  publications: {
+    // (PublicationsMakeArgs) → PublicationsMakeResult: draws the page of the newest version and looks for keys and personal data in it
+    MAKE: 'publications:make',
+    // (PublicationsPieceArgs) → PublicationsPieceResult: a piece of what was made
+    PIECE: 'publications:piece',
+  },
+  /**
    * Chats that move here from a person's computer (CLI-5) and to it (CLI-6); answered only by a cloud runner and called only by platform-api's
    * chat-moves service. The arguments and answers are in platform-client/internal chat-moves.ts.
    */
@@ -1081,6 +1098,8 @@ export const RPC_CHANNELS = {
     SEARCH_TEXT: 'workbench:searchText',
     /** Search view: replace matches in files, or preview what would change */
     REPLACE_TEXT: 'workbench:replaceText',
+    /** SHW-7: what could come next at the cursor (see protocol/code-completion.ts) */
+    COMPLETE_CODE: 'workbench:completeCode',
   },
   /** Source Control view: see protocol/source-control.ts. Each call takes the session's folder. */
   sourceControl: {
@@ -1755,7 +1774,7 @@ export const RPC_CHANNELS = {
   },
   /** The program for the terminal (CLI-1) at the engine of this computer, which may be the desktop app's. Local only. */
   terminalProgram: {
-    /** (sessionId, env) → boolean: the environment of the shell that the chat is used from, for the commands of its agent */
+    /** (sessionId, env, { endsWithClient? }) → boolean: the environment of the shell that the chat is used from, for the commands of its agent; whether it stops when this client is gone */
     SHELL: 'terminalProgram:shell',
     /** (isStopping) → HandOverAnswer: the desktop app opens, and the terminal's engine makes room for it */
     HAND_OVER: 'terminalProgram:handOver',

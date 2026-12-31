@@ -356,6 +356,16 @@ describe('WHL-7: what is built of the pages of the project', () => {
       Search: 'built',
     })
   })
+  test('a page whose code stands in the files of another feature is built, and partly when the comparison found something missing', () => {
+    const shared = [{ ...place('src/loans.ts', 0), alsoRead: true as const }]
+    const tree = paged('Borrowing', 'Keeping longer', 'Giving back', 'Reminders')(shop([
+      { name: 'Borrowing', files: 1, places: [place('src/loans.ts', 1)] },
+      { name: 'Keeping longer', files: 0, places: shared },
+      { name: 'Giving back', files: 0, places: shared, differences: [lacks] },
+      { name: 'Reminders', files: 0 },
+    ]))
+    expect(states(tree)).toEqual({ Borrowing: 'built', 'Keeping longer': 'built', 'Giving back': 'partly', Reminders: 'not_built' })
+  })
   test('parts without a page say that something of the page above is there; a part that is left out says nothing', () => {
     expect(states(paged('Suppliers')(shop(PLAN)))).toEqual({ Suppliers: 'built' })
     const tree = paged('Invoices', 'Approving', 'Paying')(shop(PLAN))
@@ -432,6 +442,21 @@ describe('what it will be', () => {
     // each part that several share has its page, and the whole of it one
     expect(high(some(1, 6), 3) - high(some(1, 6))).toBeCloseTo(4 * pageUsd * wide, 1)
     expect([branchesFor(0, false), branchesFor(1, false), branchesFor(36, false), branchesFor(6, true)]).toEqual([0, 1, 8, 3])
+  })
+  test('DGN-2: a run that knows which pages of the design of the system it writes counts these, and not one for each shared part', () => {
+    const tree = shop()
+    const [guess, knows, none] = [undefined, 2, 0].map((system) => treeEstimate(tree, { ...o, system }))
+    expect([guess!.designs, knows!.designs, none!.designs]).toEqual([14, 12, 10])
+    const wide = o.rates.highUsd / ((o.rates.lowUsd + o.rates.highUsd) / 2)
+    // the overview is one of those that it knows, and comes on top of a guess
+    expect(guess!.highUsd - knows!.highUsd).toBeCloseTo((4 + 1 - 2) * o.factors.strong.pageUsd * wide, 1)
+    expect(knows!.highUsd - none!.highUsd).toBeCloseTo(2 * o.factors.strong.pageUsd * wide, 1)
+    // every feature has its page: the design of the system may still be to write
+    const paged = tree.map((f) => ({ ...f, documentId: f.id }))
+    expect(treeEstimate(paged, { ...o, system: 2 })).toMatchObject({ pages: 0, designs: 2, highUsd: Math.round(2 * o.factors.strong.pageUsd * wide * 100) / 100 })
+    // a product that nobody built has none, and what a budget is enough for is counted without them
+    expect(treeEstimate(tree, { ...o, system: 2, isNew: { pages: 0 } }).designs).toBe(10)
+    expect(familiesWithin(tree, 100, { ...o, system: 200 })).toHaveLength(tree.filter((f) => f.parentId === null).length)
   })
   test('nothing in it costs nothing; what is approved is not counted again; a quicker model costs less', () => {
     const tree = shop()

@@ -73,7 +73,7 @@ export interface AgentKeyBroker {
    * requests with): such a connection is not used in the cloud.
    */
   grant(req: AgentKeyGrantRequest): Promise<AgentKeyGrant | null>
-  /** Whether an endpoint without a key is asked for too: its requests are counted for budgets in money (CTL-1). */
+  /** Whether an endpoint without a key is asked for too: its requests are counted for budgets in money (CTL-1), and looked at for the rules for messages (CTL-13). */
   keyless?(): boolean
 }
 

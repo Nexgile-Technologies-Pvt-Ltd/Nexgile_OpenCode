@@ -2630,6 +2630,20 @@ The base tables:
   token have up to 200 scopes, because the settings bring two for each area.
 - `0748_cowork_chat_sees_rooms.sql` (AUT-2, [a message in a channel](start-a-task.md#a-message-in-a-channel)) adds `cowork_chat_accounts.sees_rooms`: which channels somebody
   reads in the chat program, as it answered last, by the id of their `cowork_chat_rooms`. Expand only: a column with a constant default.
+- `0749_studio_ways.sql` (BLD-9, [the way of an organisation](../agents/ways.md)) adds, on the tenant convention with `guest_limit`, `studio_ways`: a way from development to live, with
+  its steps in one column: the branch of each, what must be true before something comes into it, and the areas of Runtimes that get its releases; and with `project_access` besides,
+  `studio_project_ways`: which way a project goes, and `studio_step_values`: the places of its files whose value belongs to the step, without the value. The functions `studio_way_of()` and
+  `studio_step_of()` say which way a project goes and which step a branch is there, for the queries that ask what holds for a branch. `studio_releases.places` says which areas get a release;
+  empty means every one, as before. Expand only: new tables and functions, and a column that may be empty.
+- `0750_publications.sql` (SHW-3, [published creations](published-creations.md)) adds six tables on the tenant convention with `guest_limit`: `publications`, a creation with an address, found by the
+  SHA-256 of the name in it and kept when its workspace is deleted; `publication_versions`, the copies that are kept, each an object of the class `published_page`; `publication_people`, whom it names;
+  `publication_visitors`, who opened it; `publication_rows`, what is kept with it, where `is_visitors` marks what the next version leaves alone; and `publication_rules`, how far people may publish. Expand
+  only: new tables.
+- `0751_hosted_code_index.sql` (WIS-1, [the code index on the platform](code-index-on-the-platform.md)) adds, on the tenant convention with `guest_limit`, `hosted_code_indexes`, one row for
+  a connected repository: whether it is to have an index (`choice`; null follows `org_git_settings.code_index_scope`), how far it is, the newest push that no build has begun with, and which
+  copy of the service has the row until when; and `hosted_code_files`, the file of its words and the one of its graph, with their keys under the organisation's key. Their bytes are objects of
+  the class `code_index`. `code_index_copies` is global: the copies of platform-api that answer questions now. `workspaces.kind` gets `code_index`, the machine that reads the repositories.
+  Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2885,8 +2899,10 @@ server has none, and fail in CI if they would be.
 - Organisations take turns. The next job is of the organisation with the fewest jobs running (over all workers); of its
   kinds, the one with the fewest running; only then the one that is due first. So an import that queues thousands of
   jobs holds up neither another organisation nor its own organisation's jobs of another kind, such as an email. The jobs
-  without an organisation (the platform's own) take their turn like one. When nobody else waits, one organisation gets
-  every place. A worker claims at most half of its places at once, so the next claim sees what the first one took. A
+  without an organisation (the platform's own) take their turn like one. A job of some milliseconds is over before the
+  next claim could see it running, so each worker also tells its claims which jobs it ran in the last 10 to 20 seconds:
+  among organisations (and then kinds) with equally many running, the one with the fewest of those is next. When nobody
+  else waits, one organisation gets every place. A worker claims at most half of its places at once, so the next claim sees what the first one took. A
   claim reads every due job, without a lock, and keeps the first few: about 2 ms with a short queue, 15 ms with 15,000
   due jobs, 50 ms with 60,000.
 - A handler that throws is retried after `min(2^attempts × 10 s, 1 h)`. After `max_attempts` (default 8) the job is

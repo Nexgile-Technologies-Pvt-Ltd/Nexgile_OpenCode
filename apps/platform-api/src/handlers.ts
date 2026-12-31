@@ -44,6 +44,7 @@ import { webEditorHandlers } from './modules/web-editor/index.ts'
 import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './modules/previews/index.ts'
 import { allWorkHandlers } from './cowork/all-work/handlers.ts'
 import { chatMoveHandlers } from './modules/chat-moves/index.ts'
+import { publicationHandlers } from './modules/publications/index.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
 import { sourceSignInHandlers } from './modules/source-sign-ins/handlers.ts'
 import { ssoAuthHandlers } from './modules/sso/auth-handlers.ts'
@@ -67,6 +68,7 @@ import { figmaHandlers } from './specs/frames/routes.ts'
 import { ownMachineHandlers } from './modules/own-machines/handlers.ts'
 import { ownRoleHandlers } from './modules/own-roles/handlers.ts'
 import { messageRuleHandlers } from './modules/message-rules/handlers.ts'
+import { messageRuleRunnerHandlers } from './modules/message-rules/runner-routes.ts'
 import { settingsApiHandlers } from './modules/settings-api/handlers.ts'
 import { ruleSetHandlers } from './modules/rule-sets/handlers.ts'
 import { relayHandlers } from './relay/routes.ts'
@@ -130,6 +132,7 @@ import { mcpHandlers } from './mcp/route.ts'
 import { studioAccessHandlers } from './studio/access/routes.ts'
 import { studioBranchHandlers } from './studio/branches/routes.ts'
 import { studioPromotionHandlers } from './studio/promotions/routes.ts'
+import { studioWayHandlers } from './studio/ways/routes.ts'
 import { studioLockHandlers } from './studio/locks/routes.ts'
 import { studioUnitHandlers } from './studio/units/routes.ts'
 import { studioNoteHandlers } from './studio/notes/routes.ts'
@@ -191,6 +194,7 @@ import { studioTriesHandlers } from './studio/tries/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
 import { dataHandlers } from './data-connections/handlers.ts'
 import { allPullRequestHandlers } from './pull-requests/index.ts'
+import { hostedCodeHandlers } from './code-index/hosted/handlers.ts'
 import { wikiHandlers } from './wiki/handlers.ts'
 import { wikiRunnerHandlers } from './wiki/runner-routes.ts'
 import { dataRunnerHandlers } from './data-connections/runner-routes.ts'
@@ -234,6 +238,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...ownRoleHandlers(deps),
     ...ruleSetHandlers(deps),
     ...messageRuleHandlers(deps),
+    ...messageRuleRunnerHandlers(deps),
     ...networkHandlers(deps),
     ...knowledgeRemovalHandlers(deps),
     ...knowledgeMailHandlers(deps),
@@ -293,6 +298,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...previewHandlers(deps),
     ...webEditorHandlers(deps),
     ...chatMoveHandlers(deps),
+    ...publicationHandlers(deps),
     ...allWorkHandlers(deps),
     ...orgPreviewHandlers(deps),
     ...runnerPreviewHandlers(deps),
@@ -323,6 +329,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...dictationHandlers(deps),
     ...agentLimitsHandlers(deps),
     ...wikiHandlers(deps),
+    ...hostedCodeHandlers(deps),
     ...dataHandlers(deps),
     ...allPullRequestHandlers(deps),
     ...withPlaces(deps.packagePlaces, {
@@ -330,6 +337,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioAccessHandlers(deps),
       ...studioBranchHandlers(deps),
       ...studioPromotionHandlers(deps),
+      ...studioWayHandlers(deps),
       ...studioLockHandlers(deps),
       ...studioUnitHandlers(deps),
       ...studioPipelineHandlers(deps),

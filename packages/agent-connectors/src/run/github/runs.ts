@@ -9,10 +9,11 @@ import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { filled, inAnswer, isText, textOrNull } from '../common.ts'
 import type { AppFunction, Choice, FunctionParts } from '../index.ts'
-import { type Asks, isSamePerson, list, loginOf, MOST_BYTES, nameOf, named, PAGE, pagesOf, personFor, type Repo, REPO_PATH, repoOf, since } from './common.ts'
+import { type Asks, isSamePerson, list, loginOf, nameOf, named, PAGE, pagesOf, personFor, type Repo, REPO_PATH, repoOf, since } from './common.ts'
 import { canBeChanged, placeOf } from './place.ts'
 import { RESULTS } from './pulls.ts'
 import { idIn } from './releases.ts'
+import { fits, sizeOf } from '../files.ts'
 import { endInStore, fromStore } from './stores.ts'
 
 const ACTIONS = `${REPO_PATH}/actions`
@@ -124,11 +125,11 @@ const readArtifact: AppFunction = async ({ input, ask, keep }) => {
   const one = (await ask({ method: 'GET', path: `${ACTIONS}/artifacts/{artifact}` }, values)).value as JsonObject
   const called = inAnswer(one.name, 'the name of the file') as string
   if (one.expired === true) throw new BadInput(`GitHub has deleted "${called}"${isText(one.expires_at) ? ` on ${one.expires_at.slice(0, 10)}` : ''}, because its time was over. Run the workflow again to get it.`)
-  if (Number(one.size_in_bytes) > MOST_BYTES) throw new BadInput(`"${called}" has more than ${MOST_BYTES / 1_000_000} MB.`)
+  fits(Number(one.size_in_bytes), `"${called}"`)
   const answer = await ask({ method: 'GET', path: `${ACTIONS}/artifacts/{artifact}/zip` }, values, { takes: [302] })
-  const bytes = await fromStore({ ask }, answer)
   const name = `${called.replace(/\.zip$/i, '')}.zip`
-  return { artifact: values.artifact, name, bytes: bytes.length, content: keep({ name, type: 'application/zip', bytes }) }
+  const came = await fromStore({ ask }, answer, { name, type: 'application/zip' })
+  return { artifact: values.artifact, name, bytes: sizeOf(came), content: keep(came) }
 }
 
 // ── Starting, repeating and stopping ─────────────────────────────────────────

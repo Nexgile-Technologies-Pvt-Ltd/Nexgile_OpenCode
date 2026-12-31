@@ -58,7 +58,13 @@ export async function designShop(team: SpecsTeam, fakeGithub: Pick<FakeGithubHel
     const isRead = async () => (await client.call('specs.designDocs.links', { params })).items.every((l) => l.kind !== 'code' || l.status !== 'unchecked')
     await expect.poll(isRead, { timeout: 60_000 }).toBe(true)
   }
-  for (const feature of ['Saved basket', 'Failed payment retry']) await createSpec(team, shop.project.id, { name: feature, type: 'feature', flow: 'design-first' })
+  // one after the other: the map has them in the order in which they were made. A design with its headings alone would be none
+  const designsOfFeatures: { document: string; markdown: string }[] = []
+  for (const [feature, what] of [['Saved basket', 'The basket of a customer is kept for 90 days.'], ['Failed payment retry', 'A payment that fails is tried once more after a minute.']] as const) {
+    const { documents } = await createSpec(team, shop.project.id, { name: feature, type: 'feature', flow: 'design-first' })
+    designsOfFeatures.push({ document: documents.find((d) => d.kind === 'design')!.id, markdown: `# Design Document: ${feature}\n\n## Overview\n\n${what}\n` })
+  }
+  await seedDocuments(team, designsOfFeatures)
   await client.call('specs.openPoints.create', { params: shop.at, body: { kind: 'oddity', title: 'Clearing job runs at 03:10, not at midnight', note: 'At midnight the old price list is still loaded and baskets lose their prices.', reliedOnBy: 'Finance', code: [hasJob ? { path: JOB, lineFrom: 3, lineTo: 3 } : { path: 'services/checkout/index.ts', lineFrom: 1, lineTo: 1 }] } }, { idempotencyKey: randomUUID() })
   return shop
 }

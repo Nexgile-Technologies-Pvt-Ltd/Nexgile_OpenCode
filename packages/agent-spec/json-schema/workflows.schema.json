@@ -6237,6 +6237,22 @@
               "minProperties": 1,
               "maxProperties": 100,
               "description": "The columns that are needed. Each one becomes a field of the item."
+            },
+            "where": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "minProperties": 1,
+              "maxProperties": 100,
+              "description": "Only the rows in which each of these fields has this value, or one of this list: { part: \"pick(${steps.order.output.lines}, \\\"part\\\")\" }. The others are passed over while the file is read, so it can be much longer than the list that comes out."
             }
           },
           "required": [

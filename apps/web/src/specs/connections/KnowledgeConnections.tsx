@@ -3,7 +3,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useSpecsProject } from '../hooks/useSpecsProject'
 import { seesLess } from '../permissions'
-import { ConnectionsSheet } from './ConnectionsSheet'
+import { ConnectionsHost } from './ConnectionsHost'
 import type { ConnectionsClient } from './EvidenceBar'
 import { useConnectionsAction } from './useConnectionsAction'
 
@@ -28,7 +28,7 @@ function OfFile({ org, projectKey, fileId, client }: KnowledgeConnectionsProps) 
         {connections.icon && <connections.icon aria-hidden="true" className="size-4 shrink-0" />}
         {connections.label}
       </SecondaryButton>
-      <ConnectionsSheet org={org} project={state.project} client={client} mayAsk={false} />
+      <ConnectionsHost org={org} project={state.project} client={client} mayAsk={false} />
     </>
   )
 }

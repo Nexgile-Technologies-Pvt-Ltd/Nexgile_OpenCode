@@ -77,7 +77,7 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
     const [way, given] = (typeof sign_in === 'object' ? Object.entries(sign_in)[0]! : [sign_in, {}]) as [SignInWay, { acts_for?: string[] }]
     if (way !== 'service_account' && given.acts_for !== undefined && mailboxesOf(app, way) === null) say(['sign_in', way, 'acts_for'], `${app.name} has no mailboxes that somebody could name here.`)
     for (const { field, message } of fieldProblems(app, fields, way)) say(['fields', field], message)
-    for (const [index, action] of actions.entries()) if (!own(app.actions, action)) say(['actions', index], `${app.name} has no action "${action}". There is ${named(Object.keys(app.actions))}.`)
+    for (const [index, action] of actions.entries()) if (!own(app.actions, action)) say(['actions', index], own(app.not_here ?? {}, action) ? `${app.name} does not offer "${action}" to a program. ${own(app.not_here!, action)!.en}` : `${app.name} has no action "${action}". There is ${named(Object.keys(app.actions))}.`)
     for (const [index, start] of starts.entries()) if (!own(app.starts ?? {}, start)) say(['starts', index], app.starts ? `${app.name} has no start "${start}". There is ${named(Object.keys(app.starts))}.` : `Nothing of ${app.name} can start work.`)
     // whoever names an action at another interface of the vendor has to say where that is
     const elsewhere = new Map([...actions.map((id) => [id, own(app.actions, id)] as const), ...starts.map((id) => [id, own(app.starts ?? {}, id)] as const)].flatMap(([id, one]) =>

@@ -60,6 +60,8 @@ export interface ContentPolicy {
   judged: JudgedRules | null
   /** Which models read a text of a class such as PROTECTED, where it may go, and who sees it (GRD-3). Each of them has to be kept. Empty: classes say nothing. */
   classes: readonly ClassRules[]
+  /** Passwords and keys by the name before them too, as settings files and commands have them. For the texts of developers in Cowork; no area asks for it. */
+  secretsByName?: true
 }
 
 /**

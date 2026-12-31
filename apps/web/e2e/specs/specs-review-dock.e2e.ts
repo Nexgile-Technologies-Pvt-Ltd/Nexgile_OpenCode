@@ -296,11 +296,16 @@ const hidden = (page: Page): Promise<string | null> =>
       if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth + 1) return `${name} is out of the window: ${JSON.stringify(r)}`
       if (r.bottom > bar.top + 1 && r.top < bar.bottom - 1) return `the bar covers ${name}`
       const top = document.elementFromPoint(r.left + Math.min(4, r.width / 2), r.top + r.height / 2)
+      if (top?.closest('[data-sonner-toast]')) return `${name} lies under a message: ${top.textContent}`
       if (!top || !(card.contains(top) || change.contains(top) || top.contains(change))) return `${name} lies under ${top?.outerHTML.slice(0, 120)}`
     }
     return null
   })
-const isSeen = (page: Page, what: string) => expect.poll(() => hidden(page), { message: what, timeout: 5_000 }).toBeNull()
+/** A message about something else lies over a small page until it goes by itself: other tests share these people. */
+const isSeen = async (page: Page, what: string) => {
+  await expect.poll(async () => String(await hidden(page)), { message: what, timeout: 30_000 }).not.toContain('lies under a message')
+  await expect.poll(() => hidden(page), { message: what, timeout: 5_000 }).toBeNull()
+}
 
 test('LIV-5: the box fills while the agent works, within a second of each write; the person decides meanwhile, and a change that the agent takes back goes with a note', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
   test.setTimeout(240_000)

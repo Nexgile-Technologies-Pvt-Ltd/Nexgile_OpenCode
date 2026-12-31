@@ -163,6 +163,7 @@ public final class Api {
         knowledge_bases.back POST /api/v1/areas/{area}/knowledge-bases/{base}/back
         knowledge_bases.settings GET /api/v1/areas/{area}/knowledge-bases/{base}/settings
         knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/settings
+        knowledge_bases.days GET /api/v1/areas/{area}/knowledge-bases/{base}/days
         knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
@@ -173,6 +174,7 @@ public final class Api {
         knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
         knowledge_groups.choosing GET /api/v1/areas/{area}/knowledge-groups/choosing
         knowledge_groups.set_choosing PUT /api/v1/areas/{area}/knowledge-groups/choosing
+        knowledge_groups.days GET /api/v1/areas/{area}/knowledge-groups/days
         knowledge_groups.measured GET /api/v1/areas/{area}/knowledge-groups/measured
         knowledge_groups.measure POST /api/v1/areas/{area}/knowledge-groups/measurements
         knowledge_groups.measurement GET /api/v1/areas/{area}/knowledge-groups/measurements/{id}

@@ -4,7 +4,6 @@
  * with the settings file and an empty database, so what administrators have changed on a page comes to it from here: the roles, the connections that they
  * use, and the keys of these. The keys go through the pipe between the two programs, and into no file and no variable.
  */
-import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { areaConnection, type ConnectionSettings, connectionsIn, everyModel, keysIn, modelChoice, type ModelSettings, ofArea, partsToGive, writtenOf } from '@nexgile/agent-runtime/models'
 import type { ModelKeys, NamedPlace } from '@nexgile/agent-runtime/secrets'
 import { z } from 'zod'
@@ -24,25 +23,23 @@ const Sent = z.strictObject({
   hasPart: z.boolean(),
 })
 export type ModelsForTests = z.output<typeof Sent>
+export const modelsSent = Sent
 
 const namedIn = (connection: ConnectionSettings): NamedPlace[] => keysIn(connection).flatMap(({ place }) => ('named' in place ? [place] : []))
 
-/** One line. */
-export async function modelsForTests({ settings, areaSettings, keys }: { settings: Pick<Settings, 'models' | 'areas'>; areaSettings: Pick<AreaSettingsNow, 'look' | 'of'>; keys: Pick<ModelKeys, 'partsOf' | 'namedOf'> }, area: string): Promise<string> {
+export async function modelsForTests({ settings, areaSettings, keys }: { settings: Pick<Settings, 'models' | 'areas'>; areaSettings: Pick<AreaSettingsNow, 'look' | 'of'>; keys: Pick<ModelKeys, 'partsOf' | 'namedOf'> }, area: string): Promise<z.input<typeof Sent>> {
   await areaSettings.look()
   const [roles, connections] = [areaSettings.of(area, 'models'), areaSettings.of(area, 'modelConnections')]
   const used = [...new Set(Object.values(roles).flatMap(everyModel).map(({ connection }) => connection))].filter((name) => Object.hasOwn(connections, name) && !Object.hasOwn(settings.models.connections, name))
   const withKey = used.filter((name) => partsToGive(connections[name]!).length > 0)
-  return JSON.stringify({
+  return {
     roles,
-    connections: Object.fromEntries(used.map((name): [string, JsonObject] => [name, writtenOf(connections[name]!)])),
+    connections: Object.fromEntries(used.map((name): [string, z.input<typeof areaConnection>] => [name, writtenOf(connections[name]!) as z.input<typeof areaConnection>])),
     hasPart: hasFeature(settings, area, 'models'),
     keys: Object.fromEntries(await Promise.all(withKey.map(async (name) => [name, await keys.partsOf(area, name)] as const))),
     named: await keys.namedOf(used.flatMap((name) => namedIn(connections[name]!))),
-  })
+  }
 }
-
-export const readModelsForTests = (line: string): ModelsForTests => Sent.parse(JSON.parse(line))
 
 /** The settings with these models in the place of those that the file gives the area. */
 export function withModels(settings: Settings, area: string, { roles, connections, hasPart }: ModelsForTests): Settings {

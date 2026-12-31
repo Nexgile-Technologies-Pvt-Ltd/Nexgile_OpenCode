@@ -4,7 +4,7 @@
  * the step is drawn anew when a phone is turned or a window gets narrow, and finds the example again (`KeptExamples`).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { RowsRead } from '@nexgile/agent-spec/data-step'
+import type { OnlyRows, RowsRead } from '@nexgile/agent-spec/data-step'
 import type { ProposedTable } from '@nexgile/agent-spec/example-table'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import type { Examples as RowsOfExamples } from '@nexgile/agent-spec/forms'
@@ -27,6 +27,8 @@ export class ExampleFile {
   private readonly answers = new Map<string, ExampleAnswer | { do: 'failed'; why: WhyNoExample }>()
   /** What the page asked for last and does not have. Of the older ones nobody knows whether they are still needed: who does asks again. */
   private wanted: { key: string; question: ExampleQuestion } | null = null
+  /** Which rows of a table were asked for last. */
+  private readonly lastOnly = new Map<string, OnlyRows | undefined>()
   private isBusy = false
   private readonly worker: FilesWorker<ExampleQuestion, ExampleAnswer>
 
@@ -41,15 +43,17 @@ export class ExampleFile {
   }
 
   /** The rows that a run would take, or the first ones of very many. Undefined: they are on their way. */
-  readonly rows = (table: FileTable, timeZone: string): RowsRead | undefined => {
-    const answer = this.answerTo({ do: 'rows', name: this.name, table, timeZone })
+  readonly rows = (table: FileTable, timeZone: string, only?: OnlyRows): RowsRead | undefined => {
+    const answer = this.answerTo({ do: 'rows', name: this.name, table, timeZone, ...(only && { only }) })
+    this.lastOnly.set(JSON.stringify({ table, timeZone }), only)
     // that the file cannot be read stands beside its name already
     return answer?.do === 'rows' ? answer.read : answer && { ok: false, code: 'wrong_value', message: 'The rows of the example cannot be read.' }
   }
 
-  /** How many there are of all, as soon as they were read. */
+  /** How many rows such a table gives, with the condition that was asked last, as soon as they were read. */
   countOf(table: FileTable, timeZone: string): number | null {
-    const answer = this.answers.get(JSON.stringify({ do: 'rows', name: this.name, table, timeZone }))
+    const only = this.lastOnly.get(JSON.stringify({ table, timeZone }))
+    const answer = this.answers.get(JSON.stringify({ do: 'rows', name: this.name, table, timeZone, ...(only && { only }) }))
     return answer?.do === 'rows' && answer.read.ok ? answer.count : null
   }
 

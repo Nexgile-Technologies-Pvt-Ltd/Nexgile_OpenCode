@@ -30,8 +30,8 @@ export class SuppliersBench {
 
   readonly env = { PORTAL_PASSWORD: ACCOUNT.password }
   readonly models = '{ main: { connection: suppliers-desk, model: made-up, prices: { input: "3.00", output: "15.00" } } }'
-  get computers(): PortalDesk['computers'] {
-    return this.desk.computers
+  get computers(): NonNullable<PortalDesk['own']> {
+    return this.desk.own!
   }
   get connection(): string {
     return `    suppliers-desk: { kind: openai-compatible, address: '${this.desk.world.origin}/v1', key: none }\n`

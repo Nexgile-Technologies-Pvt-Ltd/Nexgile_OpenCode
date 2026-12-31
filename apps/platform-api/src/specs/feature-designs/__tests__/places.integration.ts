@@ -175,6 +175,19 @@ describe('the first word', () => {
     expect((await o.w.call(null, 'POST', `${o.org()}${path(projectId, '/places')}`, { featureId: feature, text: 'x' })).status).toBe(401)
     expect(await stored(projectId)).toBe(0)
   })
+
+  test('who has a part of the project opens the places of its features, and none of the rest', async () => {
+    const projectId = await o.project()
+    const feature = await o.feature(projectId, 'Gift cards', undefined, 'gift-cards')
+    await o.feature(projectId, 'Secret plan', undefined, 'secret-plan')
+    const part = o.P.nobody
+    good(await o.call(o.P.owner, 'PUT', `/spec-projects/${projectId}/area-members/${part.userId}`, { role: 'editor', documentIds: [feature] }))
+    expect((await treeOf(projectId, part)).designPlaces?.map((place) => place.name)).toEqual(['gift-cards'])
+    expect(DesignPlace.parse(good(await placeAt(projectId, 'gift-cards', part)).body)).toMatchObject({ featureId: feature, name: 'gift-cards' })
+    expect(errorOf(await placeAt(projectId, 'secret-plan', part))).toEqual([404, 'not_found'])
+    // a new page is for who has the whole project
+    expect(errorOf(await begin(projectId, feature, 'SECRETWORD', part))).toEqual([404, 'not_found'])
+  })
 })
 
 describe('the design goes with its feature', () => {

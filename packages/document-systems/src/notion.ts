@@ -149,6 +149,7 @@ interface Table {
   /** Another one when the table has another heading or another first line. */
   digest: string
   editedAt: Date | null
+  createdAt: Date | null
 }
 
 function itemOf(node: ChosenNode): SourceItem {
@@ -227,7 +228,7 @@ class NotionReader implements SourceReader {
         const title = named(notionWords(source.title).replace(/\s+/g, ' ').trim())
         const description = notionWords(source.description)
         const columns = notionColumns(source.properties)
-        return { title, description, columns, digest: digest(JSON.stringify([title, description, columns])), editedAt: momentOf(source.last_edited_time) }
+        return { title, description, columns, digest: digest(JSON.stringify([title, description, columns])), editedAt: momentOf(source.last_edited_time), createdAt: momentOf(source.created_time) }
       })()
       this.tables.set(id, table)
       table.catch(() => this.tables.delete(id))
@@ -437,6 +438,7 @@ class NotionReader implements SourceReader {
       body: new Blob([`${[top, markdown].filter(Boolean).join('\n\n')}\n`]).stream(),
       version: version?.startsWith('edited:') ? this.rowVersion(page) : `text:${digest(`${title}\n${first.markdown}`)}`,
       modifiedAt: momentOf(page.last_edited_time),
+      createdAt: momentOf(page.created_time),
     }
   }
 
@@ -481,6 +483,7 @@ class NotionReader implements SourceReader {
         const edited = momentOf(row.last_edited_time)
         return edited && (!last || edited > last) ? edited : last
       }, null),
+      createdAt: table.createdAt,
     }
   }
 

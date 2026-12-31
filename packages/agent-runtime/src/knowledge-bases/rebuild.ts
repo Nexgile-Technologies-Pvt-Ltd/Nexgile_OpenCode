@@ -12,6 +12,7 @@
  */
 import type { Clock } from '../contracts/index.ts'
 import { type Cutting, isInPart, type NoteCode, type Part } from '../documents/index.ts'
+import type { OwnDays } from '../documents/whole/own-days.ts'
 import { digestOf, EARLIER_SETTINGS, putDocument } from '../search/index.ts'
 import {
   classOfDocument,
@@ -34,12 +35,20 @@ export const cuttingOf = (settings: SearchSettings | null): Cutting => (settings
 
 /** What an agent does not get of a file, as it stands beside the document. */
 export type LeftOut = Pick<AboutBaseDocument, 'notes' | 'noticed' | 'isInPart' | 'recognised'>
+/**
+ * The days that count for how old a document is: what somebody has said, else what its file says of itself. Else, for the day of its last change, when the file was
+ * changed on the computer that it comes from, which is only the day of a copy for a file that was sent around, and for the day on which it was made, what it was.
+ */
+export const daysOf = (said: { changedOn: Date | null; madeOn: Date | null; fileChangedOn?: Date | null }, own: OwnDays | undefined, before: Date | null): Pick<AboutBaseDocument, 'changedAt' | 'madeAt'> => {
+  const made = said.madeOn?.toISOString() ?? own?.made ?? before?.toISOString()
+  return { changedAt: said.changedOn?.toISOString() ?? own?.changed ?? said.fileChangedOn?.toISOString() ?? null, ...(made !== undefined && { madeAt: made }) }
+}
 /** With what of a page of a site did not come into its file. */
 export const withPage = (left: LeftOut, page: SourceAbout | null | undefined): LeftOut =>
   page ? { ...left, notes: [...page.notes, ...left.notes], noticed: [...page.noticed, ...(left.noticed ?? [])], isInPart: left.isInPart || isInPart(page as { notes: string[]; noticed: Array<{ code: NoteCode; count: number }> }) } : left
 const leftOut = ({ notes, noticed, isInPart, recognised }: LeftOut): LeftOut => ({ notes, noticed, isInPart, ...(recognised && { recognised }) })
 /** What a document is after its file was read once more. */
-export type ReadAgain = { kind: 'text'; fields: Record<string, string[]>; parts: Part[]; left: LeftOut; /** As of `noteSeen`. */ seen: number } | { kind: 'unreadable' } | { kind: 'later' | 'pictures' | 'behind' }
+export type ReadAgain = { kind: 'text'; fields: Record<string, string[]>; parts: Part[]; left: LeftOut; days?: OwnDays; /** As of `noteSeen`. */ seen: number } | { kind: 'unreadable' } | { kind: 'later' | 'pictures' | 'behind' }
 
 /** `seen`: how much was found on the pages of its file when the text of the document was made. When somebody has found more meanwhile, the document is read again. */
 export async function noteSeen(tx: AreaTx, document: string, file: string, seen: number): Promise<void> {
@@ -124,7 +133,9 @@ export class Rebuilds {
       const all = found.kind === 'text' ? { ...fields, ...one.about.set } : fields
       // what was recognised before is told only when it is again
       const { recognised: _, ...before } = one.about
-      const about: AboutBaseDocument = { ...before, ...(found.kind === 'text' ? withPage(left, one.about.page) : left), fields: all }
+      const dayOf = (day: string | null | undefined) => (day ? new Date(day) : null)
+      const daysNow = daysOf({ changedOn: dayOf(before.changedAt), madeOn: dayOf(before.madeAt) }, found.kind === 'text' ? found.days : undefined, null)
+      const about: AboutBaseDocument = { ...before, ...(found.kind === 'text' ? { ...withPage(left, one.about.page), ...daysNow } : left), fields: all }
       if (wanted.what === 'read_again' && found.kind === 'text' && digestOf({ parts }) === one.digest && Bun.deepEquals(about, one.about)) {
         await rereadIsSame(tx, one.of)
         if (file !== null) await noteSeen(tx, one.of, file, found.seen)

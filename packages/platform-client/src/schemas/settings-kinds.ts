@@ -54,6 +54,7 @@ import { CreateRoleBody, RoleHolderKind } from './own-roles.ts'
 import { UpdatePersonSourceBody } from './person-sources.ts'
 import { PersonalDataSettingsBody } from './personal-data.ts'
 import { PreviewRules } from './previews.ts'
+import { PublicationRules } from './publications.ts'
 import { SetSystemAccessBody } from './private-network.ts'
 import { PushOrgSettings } from './push.ts'
 import { OrgWikiSettingsBody, WikiSettingsBody } from './repository-wiki.ts'
@@ -143,6 +144,7 @@ export const SETTINGS_KINDS = {
   'network-systems': { area: 'network', page: 'network', may: change, key: 'about.name', refs: { repositoryIds: 'repositories' }, sets: ['workspaceIds', 'repositoryIds'] },
   containers: { area: 'network', page: 'network', one: true, may: change },
   previews: { area: 'network', page: 'previews', one: true, may: change },
+  'published-pages': { area: 'network', page: 'published-pages', one: true, may: change },
   addresses: { area: 'network', page: 'sign-in-data', one: true, may: change, isProtected: true },
   'ai-connections': { area: 'tools', page: 'ai', may: all, key: 'slug', fixed: ['slug'], writeOnly: ['apiKey'], sets: ['workspaceIds'] },
   'ai-use': { area: 'tools', page: 'ai', one: true, may: change },
@@ -287,6 +289,7 @@ export const SETTINGS_VALUES = {
   'network-systems': z.strictObject({ openFor: SetSystemAccessBody.shape.openFor, workspaceIds: SetSystemAccessBody.shape.workspaceIds, repositoryIds: SetSystemAccessBody.shape.repositoryIds }),
   containers: z.strictObject(containers),
   previews: PreviewRules,
+  'published-pages': PublicationRules,
   addresses: z.strictObject(addresses),
   'ai-connections': z.strictObject({
     slug: connection.slug,

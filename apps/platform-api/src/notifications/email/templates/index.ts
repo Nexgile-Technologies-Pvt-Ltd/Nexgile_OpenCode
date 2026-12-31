@@ -1004,6 +1004,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'skills.version.decided': (data, ctx) => skillVersionEmail(data.decision, data, ctx),
   'studio.release.waits': (data, ctx) => studioReleaseEmail('waits', data, ctx),
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
+  'studio.promotion.waits': (data, ctx) => studioPromotionEmail('waits', data, ctx),
+  'studio.promotion.decided': (data, ctx) => studioPromotionEmail(data.what, data, ctx),
   'studio.rules.waits': (data, ctx) => studioRulesEmail('waits', data, ctx),
   'studio.rules.decided': (data, ctx) => studioRulesEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
@@ -1246,9 +1248,10 @@ function recoveryReportEmail(data: NotificationPayload<'specs.recovery_run.ended
     subject,
     heading: subject,
     paragraphs: [
-      { key: `${key}.${costUsd === null ? 'written' : 'writtenFor'}`, params: { count: pages, requirements: String(requirements), criteria: String(criteria), ...took } },
+      pages === 0 ? { key: `${key}.${costUsd === null ? 'noPage' : 'noPageFor'}`, params: took } : { key: `${key}.${costUsd === null ? 'written' : 'writtenFor'}`, params: { count: pages, requirements: String(requirements), criteria: String(criteria), ...took } },
       { key: `${key}.${things > 0 ? 'decide' : 'agrees'}${report.newProduct ? 'New' : ''}`, params: things > 0 ? { differs: String(differs), nobody: String(nobody) } : {} },
-      { key: `${key}.${data.state === 'done' && data.failed === 0 ? 'counts' : 'missing'}` },
+      // of a run that only compared what is new with the pages of earlier runs there is nothing to accept (#2420)
+      ...(pages === 0 && data.state === 'done' && data.failed === 0 ? [] : [{ key: `${key}.${data.state === 'done' && data.failed === 0 ? 'counts' : 'missing'}` }]),
     ],
     action: { label: { key: `${key}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/recovery/report?run=${enc(data.runId)}` },
     reason: reason(ctx),
@@ -1981,6 +1984,19 @@ function studioReleaseEmail(kind: 'waits' | NotificationPayload<'studio.release.
     heading: subject,
     paragraphs: [{ key: `${P}.studio.release.${kind}.body`, params }],
     action: { label: { key: `${P}.studio.release.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/releases?release=${enc(data.releaseId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** BLD-9 (#2208): that a branch waits for the recipient's yes before it comes into another one, or what became of it. What changes is read on its page. Without a name it happened at the host. */
+function studioPromotionEmail(kind: 'waits' | NotificationPayload<'studio.promotion.decided'>['what'], data: NotificationPayload<'studio.promotion.waits'>, ctx: RenderContext): EmailBody {
+  const params = { name: data.name, from: data.from, into: data.into, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.promotion.${kind}.subject`, params } : { key: `${P}.studio.promotion.${kind}.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.promotion.${kind}.${kind === 'came_in' && data.actorName === null ? 'atHost' : 'body'}`, params }],
+    action: { label: { key: `${P}.studio.promotion.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/git?bring=${enc(data.promotionId)}` },
     reason: reason(ctx),
   }
 }

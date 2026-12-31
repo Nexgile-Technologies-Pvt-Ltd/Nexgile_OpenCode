@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1052 channels.
+1059 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 821 | 0 |
+| Served by runner | 828 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 166 | |
@@ -498,7 +498,7 @@ Works in the cloud:
 
 ### settings
 
-34 channels: 32 work, 2 not offered.
+36 channels: 34 work, 2 not offered.
 
 Works in the cloud:
 
@@ -522,6 +522,8 @@ Works in the cloud:
 | `settings:setSubagentModel` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getHookModel` | Served by runner | viewer and up | As on the desktop. |
 | `settings:setHookModel` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `settings:getCodeCompletion` | Served by runner | viewer and up | Suggestions while somebody types (`cloud.code_completion`): the settings, the model that is asked and what the caller used today. |
+| `settings:setCodeCompletion` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace (`cloud.code_completion`). |
 | `settings:getIntentDetection` | Served by runner | viewer and up | As on the desktop. |
 | `settings:setIntentDetection` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getDelegationAutoApprovals` | Served by runner | viewer and up | As on the desktop. |
@@ -1318,7 +1320,7 @@ Works in the cloud:
 
 ### codebaseIndex
 
-4 channels: 4 work.
+6 channels: 6 work.
 
 Works in the cloud:
 
@@ -1328,6 +1330,8 @@ Works in the cloud:
 | `codebaseIndex:refresh` | Served by runner | platform services only | SAG-07: moves a repository's code index to a pushed commit of its default branch, or rebuilds it, from platform-api's code-index service (runner only). |
 | `codebaseIndex:search` | Served by runner | platform services only | SAG-07: searches a repository's code index for agent jobs, from platform-api's code-index service (runner only). |
 | `codebaseIndex:apiCalls` | Served by runner | platform services only | IMP-4: who calls the routes of an API in a repository's files, as names, files and lines, from platform-api's code-index service (runner only). |
+| `codebaseIndex:pack` | Served by runner | platform services only | WIS-1: makes a repository's code index, or its code graph, into one file for platform-api's code-index service, and says how far that is (runner only). |
+| `codebaseIndex:packRead` | Served by runner | platform services only | WIS-1: a piece of that file, for platform-api's code-index service (runner only). |
 
 ### codeGraph
 
@@ -1444,6 +1448,17 @@ Works in the cloud:
 | `webEditor:state` | Served by runner | platform services only | SHW-6: how the editor of one person is: its start, its memory, its extensions, from platform-api's web-editor service (runner token). |
 | `webEditor:close` | Served by runner | platform services only | SHW-6: ends the editor of one person, from platform-api's web-editor service (runner token). |
 
+### publications
+
+2 channels: 2 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `publications:make` | Served by runner | platform services only | SHW-3: draws the page of a creation that a person wants to publish and looks for keys and personal data in it, for platform-api's publications service (runner only). |
+| `publications:piece` | Served by runner | platform services only | SHW-3: a piece of a page that was drawn, which the platform then keeps, for platform-api's publications service (runner only). |
+
 ### chatMoves
 
 6 channels: 6 work.
@@ -1461,7 +1476,7 @@ Works in the cloud:
 
 ### workbench
 
-11 channels: 11 work.
+12 channels: 12 work.
 
 Works in the cloud:
 
@@ -1478,6 +1493,7 @@ Works in the cloud:
 | `workbench:listFiles` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `workbench:searchText` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `workbench:replaceText` | Served by runner | editor and up, with `cowork.files.change` | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
+| `workbench:completeCode` | Served by runner | editor and up, with `cowork.files.change` and `cowork.threads.start` | Asks a small model of the workspace's AI connection what could come next at the cursor (`cloud.code_completion`); it writes nothing. A hidden file is never sent, and the use counts for the caller. Only paths inside the workspace's folders (runner override). |
 
 ### sourceControl
 

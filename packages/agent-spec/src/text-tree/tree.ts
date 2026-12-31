@@ -15,6 +15,8 @@ export interface Look {
   sub?: true
   sup?: true
   link?: string
+  /** A picture: its address, or the name of a file that lies beside the text. The words say what is on it. Only in a text that `has` pictures. */
+  picture?: string
 }
 
 export type Inline =
@@ -33,11 +35,19 @@ export interface ListItem {
   done: boolean | null
 }
 export type Side = 'left' | 'center' | 'right'
+/** From "good to know" to "stop": the five of GitHub. */
+export const TONES = ['note', 'tip', 'important', 'warning', 'caution'] as const
+export type Tone = (typeof TONES)[number]
+/** What a system shows around some blocks: a coloured box with a sign, or a part that opens when somebody presses its title. */
+export type Box = { kind: 'notice'; tone: Tone; title: string | null } | { kind: 'fold'; title: string }
+/** What a text can have beside the usual, for the systems that know it. In every other text the same signs are what somebody typed. */
+export interface Has { boxes?: boolean; pictures?: boolean }
 export type Block =
   | { kind: 'paragraph'; inside: Inline[] }
   | { kind: 'heading'; level: 1 | 2 | 3 | 4 | 5 | 6; inside: Inline[] }
   | { kind: 'code'; text: string; language: string | null }
-  | { kind: 'quote'; blocks: Block[] }
+  /** `box`: only in a text that `has` boxes. */
+  | { kind: 'quote'; blocks: Block[]; box?: Box }
   | { kind: 'list'; isNumbered: boolean; from: number; items: ListItem[] }
   /** `head`: null when the first row is one like the others. */
   | { kind: 'table'; sides: Array<Side | null>; head: Inline[][] | null; rows: Inline[][][] }
@@ -46,10 +56,10 @@ export type Block =
 
 export const LOOKS = ['strong', 'em', 'struck', 'underlined', 'code', 'sub', 'sup'] as const
 
-export const lookOf = ({ strong, em, struck, underlined, code, sub, sup, link }: Look): Look => ({
-  ...(strong && { strong }), ...(em && { em }), ...(struck && { struck }), ...(underlined && { underlined }), ...(code && { code }), ...(sub && { sub }), ...(sup && { sup }), ...(link !== undefined && { link }),
+export const lookOf = ({ strong, em, struck, underlined, code, sub, sup, link, picture }: Look): Look => ({
+  ...(strong && { strong }), ...(em && { em }), ...(struck && { struck }), ...(underlined && { underlined }), ...(code && { code }), ...(sub && { sub }), ...(sup && { sup }), ...(link !== undefined && { link }), ...(picture !== undefined && { picture }),
 })
-export const isSameLook = (a: Look, b: Look): boolean => a.link === b.link && LOOKS.every((name) => a[name] === b[name])
+export const isSameLook = (a: Look, b: Look): boolean => a.link === b.link && a.picture === b.picture && LOOKS.every((name) => a[name] === b[name])
 
 /** Pieces that look the same become one, and a new line at the beginning or the end says nothing. */
 export function joined(inside: readonly Inline[]): Inline[] {
@@ -57,8 +67,9 @@ export function joined(inside: readonly Inline[]): Inline[] {
   for (const piece of inside) {
     const before = all.at(-1)
     if (piece.kind === 'text') {
-      if (piece.text === '') continue
-      if (before?.kind === 'text' && isSameLook(before, piece)) {
+      if (piece.text === '' && piece.picture === undefined) continue
+      // the same picture twice is two of them
+      if (before?.kind === 'text' && isSameLook(before, piece) && piece.picture === undefined) {
         all[all.length - 1] = { ...before, text: before.text + piece.text }
         continue
       }
@@ -79,7 +90,7 @@ export function inlineOf(blocks: readonly Block[], depth = 0): Inline[] {
       case 'paragraph': return [block.inside]
       case 'heading': return [block.inside.map((piece) => (piece.kind === 'text' ? { ...piece, strong: true as const } : piece))]
       case 'code': return block.text.split('\n').map((text) => (text === '' ? [] : [{ kind: 'text', text, code: true }]))
-      case 'quote': return [inlineOf(block.blocks, depth)]
+      case 'quote': return [...(block.box?.title ? [[{ kind: 'text' as const, text: block.box.title, strong: true as const }]] : []), inlineOf(block.blocks, depth)]
       case 'list': return block.items.map(({ blocks: some, done }, index) => [{ kind: 'text', text: `${'\u00a0\u00a0'.repeat(depth)}${markOf(block, index, done)} ` }, ...inlineOf(some, depth + 1)])
       case 'table': return [...(block.head ? [block.head] : []), ...block.rows].map((cells) => cells.flatMap((cell, index) => (index === 0 ? cell : [{ kind: 'text' as const, text: ' | ' }, ...cell])))
       case 'line': return []

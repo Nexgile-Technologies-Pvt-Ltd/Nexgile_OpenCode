@@ -86,10 +86,10 @@ export const BusyWorkspace = z.strictObject({
   /** Says nothing about the workspace: to ask its people. */
   workspaceId: Id,
   /**
-   * `build`: a machine that builds an environment (MCH-3); nobody works in it. `thread`: the machine of a thread (MCH-1); its name and owner are those of the
+   * `build`: a machine that builds an environment (MCH-3), `code_index`: the one that reads the repositories for the code index (WIS-1); nobody works in them. `thread`: the machine of a thread (MCH-1); its name and owner are those of the
    * workspace that the thread belongs to.
    */
-  of: z.enum(['agent', 'studio', 'person', 'build', 'thread']),
+  of: z.enum(['agent', 'studio', 'person', 'build', 'code_index', 'thread']),
   state: z.enum(['works', 'rests', 'stops']),
   since: Timestamp,
   /** Of a workspace in Cowork that the person may open: its name, and whose it is. */

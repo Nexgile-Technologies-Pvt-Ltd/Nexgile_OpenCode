@@ -76,7 +76,9 @@ export async function resultUnderRules<T>(sessionId: string | null | undefined, 
     }
   }
   const problem = looked.find((one) => one.problem !== undefined)?.problem
-  const refused = problem ?? `[left out: ${sayRules(rulesThat(looked, 'refuse')).replace(/^The/, 'the')} did not let this go to a model.${whomToAsk(rules.contact(sessionId))}]`
+  const refusing = rulesThat(looked, 'refuse')
+  const why = refusing.length > 0 && refusing.every(({ isUnchecked }) => isUnchecked) ? 'could not be checked, so this did not go to a model' : 'did not let this go to a model'
+  const refused = problem ?? `[left out: ${sayRules(refusing).replace(/^The/, 'the')} ${why}.${whomToAsk(rules.contact(sessionId))}]`
   let isSaid = false
   return withTexts(value, looked.map((one) => {
     if (!isRefused(one)) return one.text

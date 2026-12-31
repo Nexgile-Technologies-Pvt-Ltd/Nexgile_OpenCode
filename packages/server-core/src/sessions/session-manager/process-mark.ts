@@ -6,12 +6,22 @@
  * process began, where the system tells it (Linux).
  */
 import { readFileSync } from 'node:fs'
-import { parseProcStatStartTicks } from '../../bootstrap/lock-identity'
+import { parseProcStatStartTicks, procStatHasEnded } from '../../bootstrap/lock-identity'
 
 export interface ProcessMark {
   pid: number
   /** When it began, in clock ticks since the computer started. Only compared, never shown. */
   born?: number
+}
+
+/** A process that ended, and that its parent did not look after yet, still has its number (Linux). */
+export function hasEnded(pid: number): boolean {
+  if (process.platform !== 'linux') return false
+  try {
+    return procStatHasEnded(readFileSync(`/proc/${pid}/stat`, 'utf-8'))
+  } catch {
+    return false
+  }
 }
 
 export interface ProcessProbe {
@@ -23,10 +33,10 @@ const system: ProcessProbe = {
   runs(pid) {
     try {
       process.kill(pid, 0)
-      return true
     } catch (error) {
       return (error as NodeJS.ErrnoException).code === 'EPERM'
     }
+    return !hasEnded(pid)
   },
   born(pid) {
     if (process.platform !== 'linux') return null

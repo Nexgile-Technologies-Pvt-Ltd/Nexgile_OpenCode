@@ -11,7 +11,6 @@ import { WORKFLOWS } from '../../__tests__/programs-world.ts'
 import { recordedRun } from '../../__tests__/recorded-run.ts'
 import { createInstallation, type TestInstallation, withFeatures } from '../../__tests__/test-program.ts'
 import { until } from '../../__tests__/test-runs.ts'
-import { decode, encode } from '../codec.ts'
 import { type Came, type Company, company, freePorts, grpcPart, type Json, type Port, TestClient } from './grpc-world.ts'
 
 setDefaultTimeout(60_000)

@@ -1,3 +1,5 @@
+import type { MessageUnderRules } from '@nexgile/core/types'
+import type { CoworkRulesKnown, CoworkRulesLine } from '@nexgile/platform-client'
 import { kindOf } from './chat-files'
 import type { ChatRepository } from './repository-search'
 import { chatStartProblem, type ChatInLine } from './chat-start'
@@ -15,8 +17,15 @@ export type Turn = {
   // This is always an app-generated workspace address, never model output.
   session?: string
   needsApproval?: boolean
+  /** What the organisation's rules did with the question (CTL-13), which stands here as they left it. */
+  underRules?: MessageUnderRules
 }
-export type Thread = { id: string; updated: number; turns: Turn[] }
+export type Thread = { id: string; updated: number; turns: Turn[]; rules?: ChatRules }
+/** What the server has to know again of a chat with which a rule had to do (`CoworkRulesKnown`); it keeps nothing of it, so the browser does. */
+type ChatRules = Pick<CoworkRulesKnown, 'key' | 'through'>
+type RulesAsk = Extract<CoworkRulesLine, { ruled: 'asks' }>
+/** `contact`: whom to ask. `isFinal`: the same message gets the same answer. */
+type ChatError = AgentsProblem & { contact?: string; isFinal?: true }
 export type Draft = { text: string; files: readonly File[]; repository?: ChatRepository | null; pickRepository?: boolean }
 type Pending = { text: string; answer: string; model?: string; execution?: boolean; session?: string
   /** All workspaces are busy, and the task waits for its turn (TIM-4). */
@@ -27,7 +36,9 @@ interface Snapshot {
   threads: Thread[]
   active: string | null
   pending: Pending | null
-  error: AgentsProblem | null
+  error: ChatError | null
+  /** A rule asks before the draft goes to a model. */
+  asks: RulesAsk | null
   retryExecution?: boolean
   draft: Draft
   /** The code that the chat is about, as the person chose it. */
@@ -40,6 +51,10 @@ interface Snapshot {
 const empty = (): Draft => ({ text: '', files: [] })
 const MAX_CHARS = 64_000
 const MAX_CONTEXT = 80_000
+/** As many as the API takes; the first ones are asked about again. */
+const MAX_LET_THROUGH = 500
+/** A question as the rules of the organisation left it. */
+export type KeptQuestion = Pick<Turn, 'question' | 'underRules'>
 
 const workspaceKey = (owner: string) => 'cowork-workspace/' + owner
 
@@ -69,13 +84,17 @@ export function supportsDocuments(files: readonly File[]) {
   return files.every(file => kindOf(file) === 'text')
 }
 
+const ATTACHED = '\n\nAttached document '
+/** What the person wrote of a message, without the documents in it. */
+export const ownWords = (message: string): string => message.split(ATTACHED)[0]!
+
 export async function messageFor({ text, files }: Draft) {
   if (!supportsDocuments(files) || files.reduce((total, file) => total + file.size, 0) > MAX_CHARS) return null
   let message = text.trim()
   for (const file of files) {
     const content = await file.text()
     if (content.includes('\0')) return null
-    message += '\n\nAttached document ' + JSON.stringify(file.name) + ':\n' + content
+    message += ATTACHED + JSON.stringify(file.name) + ':\n' + content
   }
   return message.length <= MAX_CHARS ? message : null
 }
@@ -96,12 +115,20 @@ const errors: Record<string, string> = {
   provider: 'cloud.cowork.direct.provider',
 }
 
-export async function receive(response: Response, update: (answer: string, model?: string) => void) {
+/** What the chat says of a message that a rule stopped. */
+function refusedBy({ rules, contact, isUnchecked }: Extract<CoworkRulesLine, { ruled: 'refused' }>): ChatError {
+  if (rules.length === 0) return { key: 'cloud.cowork.direct.uncheckedAll' }
+  const values = { count: rules.length, names: rules.map(name => `“${name}”`).join(', ') }
+  return { key: isUnchecked ? 'cloud.cowork.direct.unchecked' : 'cloud.cowork.direct.refused', values, ...(contact && { contact }), ...(!isUnchecked && { isFinal: true }) }
+}
+
+export async function receive(response: Response, update: (answer: string, model?: string, kept?: string) => void) {
   const reader = response.body?.getReader()
   if (!reader) throw new Error('No chat stream')
   const decoder = new TextDecoder()
   let answer = '', pending = ''
   let model: string | undefined
+  let kept: Extract<CoworkRulesLine, { ruled: 'kept' }> | undefined
   try {
     for (;;) {
       const chunk = await reader.read()
@@ -113,14 +140,20 @@ export async function receive(response: Response, update: (answer: string, model
         if (!line.trim()) continue
         const event = JSON.parse(line)
         if (event.error) return { error: Object.hasOwn(errors, event.error) ? errors[event.error]! : errors.provider! } as const
+        if (event.ruled) {
+          const line = event as CoworkRulesLine
+          if (line.ruled === 'asks') return { asks: line } as const
+          if (line.ruled === 'refused') return { refused: refusedBy(line) } as const
+          kept = line
+        }
         if (event.done) {
           const scope: Scope | undefined = event.scope === 'personal' || event.scope === 'repository' ? event.scope : undefined
           if (!scope && !answer.trim()) throw new Error('Empty reply')
-          return { answer, model, scope, ...(event.cut === true && { cut: true }) } as const
+          return { answer, model, scope, kept, ...(event.cut === true && { cut: true }) } as const
         }
         if (typeof event.model === 'string') model = event.model
         if (typeof event.text === 'string') answer += event.text
-        update(answer, model)
+        update(answer, model, kept?.message)
       }
     }
   } finally {
@@ -147,11 +180,11 @@ async function history(owner: string, write?: Thread): Promise<Thread[]> {
   })
 }
 
-type Send = (input: { message: string; modelId?: string; turns: ReturnType<typeof contextFor> }, signal: AbortSignal) => Promise<Response>
+type Send = (input: { message: string; modelId?: string; turns: ReturnType<typeof contextFor>; rules?: CoworkRulesKnown }, signal: AbortSignal) => Promise<Response>
 
 /** Owned by the signed-in web tab so switching products never repeats a turn. */
 export class ChatBook {
-  private state: Snapshot = { selection: 0, threads: [], active: null, pending: null, error: null, draft: empty(), repository: null, lost: [], storageFailed: false }
+  private state: Snapshot = { selection: 0, threads: [], active: null, pending: null, error: null, asks: null, draft: empty(), repository: null, lost: [], storageFailed: false }
   private listeners = new Set<() => void>()
   private controller?: AbortController
   private queued: Draft[] = []
@@ -213,7 +246,7 @@ export class ChatBook {
     if (this.controller) return
     // Added once more: the page need not ask for it any longer
     const lost = this.state.lost.filter(name => !draft.files.some(file => file.name === name))
-    this.set({ draft, lost, error: null, retryExecution: false })
+    this.set({ draft, lost, error: null, asks: null, retryExecution: false })
   }
   chooseRepository(repository: ChatRepository | null) { if (!this.controller) this.set({ repository }) }
   /** The person goes on without the files that the browser did not keep. */
@@ -223,7 +256,7 @@ export class ChatBook {
     if (this.controller) return
     this.selected = true
     this.remember(id)
-    this.set({ active: id, draft: empty(), repository: null, lost: [], error: null, selection: this.state.selection + 1 })
+    this.set({ active: id, draft: empty(), repository: null, lost: [], error: null, asks: null, selection: this.state.selection + 1 })
     this.focus?.()
   }
 
@@ -243,11 +276,13 @@ export class ChatBook {
     if (next) void this.ask(next, true)
   }
 
-  private async save(turn: Turn, replace: boolean) {
+  private async save(turn: Turn, replace: boolean, known?: ChatRules) {
     const current = this.current()
-    const thread = {
+    const rules = known ?? current?.rules
+    const thread: Thread = {
       id: current?.id ?? crypto.randomUUID(), updated: Date.now(),
       turns: [...(current?.turns.slice(0, replace ? -1 : undefined) ?? []), turn],
+      ...(rules && { rules }),
     }
     this.remember(thread.id)
     this.set({ threads: [thread, ...this.state.threads.filter(item => item.id !== thread.id)], active: thread.id, draft: empty(), lost: [],
@@ -255,7 +290,17 @@ export class ChatBook {
     await history(this.owner, thread).catch(() => this.set({ storageFailed: true }))
   }
 
-  async ask(draft = this.state.draft, fromHome = false) {
+  /** What the person says to a rule that asks first: the message goes on as it is, or with signs in the place of what the rule found. */
+  async answerRule(goesOn: boolean) {
+    const { asks } = this.state
+    if (!asks) return
+    const { key, of, asked } = asks
+    await this.ask(this.state.draft, false, { key, through: this.current()?.rules?.through ?? [], said: { of, goesOn, asked } })
+  }
+  /** The message stays in its box. */
+  letRuleGo() { this.set({ asks: null }) }
+
+  async ask(draft = this.state.draft, fromHome = false, said?: CoworkRulesKnown) {
     if (this.controller) {
       if (fromHome) this.queued.push(draft)
       return
@@ -271,7 +316,7 @@ export class ChatBook {
       this.remember(null)
     }
     const ctrl = this.controller = new AbortController()
-    this.set({ draft, pending: { text: draft.text, answer: '' }, error: null, retryExecution: false, ...(fromHome && { active: null, repository: null, lost: [], selection: this.state.selection + 1 }) })
+    this.set({ draft, pending: { text: draft.text, answer: '' }, error: null, asks: null, retryExecution: false, ...(fromHome && { active: null, repository: null, lost: [], selection: this.state.selection + 1 }) })
     try {
       await this.ready
       const message = await messageFor(draft)
@@ -281,14 +326,24 @@ export class ChatBook {
         return
       }
       const { modelId } = this.state
-      const response = await this.send({ message, turns: contextFor(this.current()), ...(modelId && { modelId }) }, ctrl.signal)
-      const result = await receive(response, (answer, model) => {
-        if (!ctrl.signal.aborted) this.set({ pending: { text: draft.text, answer, model } })
+      const thread = this.current()
+      const rules = said ?? thread?.rules
+      const known = rules && { ...rules, through: rules.through.slice(-MAX_LET_THROUGH) }
+      const response = await this.send({ message, turns: contextFor(thread), ...(modelId && { modelId }), ...(known && { rules: known }) }, ctrl.signal)
+      const result = await receive(response, (answer, model, kept) => {
+        if (!ctrl.signal.aborted) this.set({ pending: { text: kept === undefined ? draft.text : ownWords(kept), answer, model } })
       })
       if (ctrl.signal.aborted) return
-      if ('error' in result && result.error) this.set({ error: { key: result.error } })
+      if ('asks' in result && result.asks) this.set({ asks: result.asks })
+      else if ('refused' in result && result.refused) this.set({ error: result.refused })
+      else if ('error' in result && result.error) this.set({ error: { key: result.error } })
       else if ('answer' in result && typeof result.answer === 'string') {
-        await this.save({ question: message, answer: result.answer, scope: result.scope, model: result.model, ...(result.cut && { cut: true }) }, false)
+        const { kept } = result
+        const through = [...(known?.through ?? []), ...(kept?.through ?? [])]
+        await this.save({
+          question: kept?.message ?? message, answer: result.answer, scope: result.scope, model: result.model, ...(result.cut && { cut: true }),
+          ...(kept && { underRules: { did: kept.did, rules: kept.rules, ...(kept.contact && { contact: kept.contact }) } }),
+        }, false, kept ? { key: kept.key, through } : rules)
       }
     } catch (cause) {
       if (!ctrl.signal.aborted) {
@@ -301,25 +356,25 @@ export class ChatBook {
   }
 
   /** Only a user's explicit execution action calls this. A model can offer it, never start it. */
-  async run(task: Draft, execute: (signal: AbortSignal, onLine: (line: ChatInLine | null) => void) => Promise<{ session: string; reply?: Promise<{ answer: string; needsApproval?: boolean }> }>, offer?: Turn) {
+  async run(task: Draft, execute: (signal: AbortSignal, onLine: (line: ChatInLine | null) => void) => Promise<{ session: string; kept?: KeptQuestion; reply?: Promise<{ answer: string; needsApproval?: boolean; kept?: KeptQuestion }> }>, offer?: Turn) {
     if (this.controller || !task.text.trim()) return
     const ctrl = this.controller = new AbortController()
-    this.set({ pending: { text: task.text, answer: '', execution: true }, error: null })
+    this.set({ pending: { text: task.text, answer: '', execution: true }, error: null, asks: null })
     try {
       await this.ready
       ctrl.signal.throwIfAborted()
-      const { session, reply } = await execute(ctrl.signal, line => {
+      const { session, reply, kept } = await execute(ctrl.signal, line => {
         const { pending } = this.state
         if (this.controller === ctrl && pending && (line || pending.line)) this.set({ pending: { ...pending, line } })
       })
       if (ctrl.signal.aborted) return
       // Persist the session as soon as the runner accepts it. Reloading or
       // leaving while a command is running must never send the command again.
-      const started: Turn = { question: task.text, answer: '', scope: 'personal', session }
+      const started: Turn = { question: task.text, answer: '', scope: 'personal', session, ...kept }
       await this.save(started, !!offer)
       if (!reply || ctrl.signal.aborted) return
-      const result = await reply
-      if (!ctrl.signal.aborted) await this.save({ ...started, ...result }, true)
+      const { kept: later, ...result } = await reply
+      if (!ctrl.signal.aborted) await this.save({ ...started, ...later, ...result }, true)
     } catch (cause) {
       if (!ctrl.signal.aborted) this.set({ error: chatStartProblem(cause), retryExecution: true })
     } finally {

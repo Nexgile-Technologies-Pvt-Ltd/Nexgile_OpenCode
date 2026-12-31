@@ -4,7 +4,7 @@
  */
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Ellipsis, Lock, PencilLine, Plus, ShieldCheck, Trash2, Undo2 } from 'lucide-react'
+import { Ellipsis, GitMerge, Lock, PencilLine, Plus, ShieldCheck, Trash2, Undo2 } from 'lucide-react'
 import { DropdownMenuItem } from '@radix-ui/react-dropdown-menu'
 import type { StudioBranch, StudioBranches } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
@@ -20,12 +20,14 @@ import type { StudioClient } from '../home-store'
 import { CARD, SUMMARY } from '../layout'
 import { usePress, type ProblemOf } from '../meanwhile'
 import { studioProjectPath } from '../paths'
+import { bringPath } from '../promotions/words'
 import type { BranchAction } from './dialogs'
 import { InGitOnly } from './InGitOnly'
 import { againstWords, branchProblem, goneWords, IN_GIT, lastChangeWords } from './words'
 
 const BADGE = 'inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-label-sm font-medium'
 const HEAD = 'px-2 pb-2 text-start text-label-sm font-medium text-secondary first:ps-0 last:pe-0'
+const GO = 'inline-flex min-h-8 max-w-full items-center rounded-md border border-border bg-background px-2.5 text-label-sm font-medium outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent'
 const CELL = 'px-2 py-2.5 align-top text-label-sm wrap-anywhere @max-lg:py-0 @max-lg:ps-0'
 /** So many lines are drawn at once, and from so many branches on there is a field that finds one. */
 const LINES = 50
@@ -41,7 +43,7 @@ export interface BranchesProps {
   onDone(said: string): void
 }
 
-function Row({ branch, isHere, main, orgSlug, may, hasMany, onAction }: { branch: StudioBranch; isHere: boolean; main: StudioBranch; may: StudioBranches['may']; hasMany: boolean } & Pick<BranchesProps, 'orgSlug' | 'onAction'>) {
+function Row({ branch, isHere, main, orgSlug, may, hasMany, into, onAction }: { branch: StudioBranch; isHere: boolean; main: StudioBranch; /** The branch into which this one is brought: the next step of the way, or the main one. */ into: StudioBranch | undefined; may: StudioBranches['may']; hasMany: boolean } & Pick<BranchesProps, 'orgSlug' | 'onAction'>) {
   const { t } = useTranslation()
   const { id, name, isMain, lastChange, git } = branch
   const inGit = git && IN_GIT[git.state]
@@ -57,6 +59,7 @@ function Row({ branch, isHere, main, orgSlug, may, hasMany, onAction }: { branch
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span dir="auto" className="min-w-0 text-label font-semibold wrap-anywhere">{name}</span>
           {branch.protected && <span className={`${BADGE} bg-accent-tint text-accent`} data-protected="">{t('studio.branches.protected')}</span>}
+          {branch.step && <span className={`${BADGE} border border-border text-secondary wrap-anywhere`} data-of-step="">{branch.step.name}</span>}
           {isHere && hasMany && <span className={`${BADGE} bg-fill-selected text-foreground`} data-you-are-here="">{t('studio.branches.here')}</span>}
           {inGit && <span className={`${BADGE} ${git!.state === 'waiting' ? 'bg-fill-selected text-foreground' : 'bg-destructive-tint text-destructive'}`} data-in-git-state={git!.state}>{t(inGit)}</span>}
         </span>
@@ -67,7 +70,8 @@ function Row({ branch, isHere, main, orgSlug, may, hasMany, onAction }: { branch
       <td role="cell" className="py-1.5 ps-2 text-end align-top @max-lg:col-start-2 @max-lg:row-span-3 @max-lg:row-start-1 @max-lg:py-0 @max-lg:ps-0">
         <span className="inline-flex max-w-full flex-wrap items-center justify-end gap-1.5">
           {branch.mayRelease && <span className={`${BADGE} bg-success-tint text-success`} data-may-release="">{t('studio.branches.mayRelease')}</span>}
-          {!isHere && <ShellLink href={studioProjectPath(orgSlug, id, 'git')} className="inline-flex min-h-8 items-center rounded-md border border-border bg-background px-2.5 text-label-sm font-medium outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('studio.branches.goThereTo', { name })} data-go-there="">{t('studio.branches.goThere')}</ShellLink>}
+          {isHere && into && <ShellLink href={bringPath(orgSlug, id, { into: into.id })} className={GO} aria-label={t('studio.promotions.bringOf', { source: name, target: into.name })} data-bring-into={into.name}><GitMerge aria-hidden="true" className="me-1.5 size-4 shrink-0" /><bdi className="min-w-0 wrap-anywhere">{t('studio.promotions.bringInto', { target: into.name })}</bdi></ShellLink>}
+          {!isHere && <ShellLink href={studioProjectPath(orgSlug, id, 'git')} className={GO} aria-label={t('studio.branches.goThereTo', { name })} data-go-there="">{t('studio.branches.goThere')}</ShellLink>}
           {(may.rule || mayChange) && (
             <SpecMenu label={<span className="sr-only">{t('studio.branches.more', { name })}</span>} icon={Ellipsis} align="end">
               {mayChange && entry('rename', PencilLine, t('studio.branches.rename.menu'))}
@@ -131,6 +135,7 @@ export function Branches({ client, params, orgSlug, list, onAction, onDone, chil
   const { branches, deleted, may, outside } = list
   const main = branches[0]!
   const here = branches.find((branch) => branch.id === params.projectId) ?? main
+  const into = list.next ? branches.find((branch) => branch.id === list.next) : here.isMain ? branches.find((branch) => branch.id !== here.id) : main
   const [words, setWords] = useState('')
   const [most, setMost] = useState(LINES)
   const [body, goOn] = useFirstNew<HTMLTableSectionElement>()
@@ -154,7 +159,7 @@ export function Branches({ client, params, orgSlug, list, onAction, onDone, chil
             </tr>
           </thead>
           <tbody role="rowgroup" ref={body} className="@max-lg:block">
-            {found.slice(0, most).map((branch) => <Row key={branch.id} branch={branch} isHere={branch.id === here.id} main={main} orgSlug={orgSlug} may={may} hasMany={branches.length > 1} onAction={onAction} />)}
+            {found.slice(0, most).map((branch) => <Row key={branch.id} branch={branch} isHere={branch.id === here.id} main={main} orgSlug={orgSlug} may={may} hasMany={branches.length > 1} into={into} onAction={onAction} />)}
           </tbody>
         </table>
       )}

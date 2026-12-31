@@ -233,6 +233,21 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
 - **What keeps working**: listing, reading output, closing and stopping terminals; the rest of the workspace.
 - **Back on**: `bun run admin flags set cloud.terminal --enabled true …`
 
+### cloud.platform_code_index
+
+Not a kill switch but one that is off until the owner opens it (WIS-1, [code-index-on-the-platform.md](../cloud/code-index-on-the-platform.md)): for everybody with
+`set cloud.platform_code_index --enabled true --percent 100`, for one organisation with `--enabled true --allow-org <slug>`. It is turned off as a kill switch is.
+
+- **When**: the machines that read the repositories take places that people need, their pushes ask a Git host too often (`hosted_code_builds_total`, `hosted_code.failed`
+  lines), the files fill the storage, or an answer shows code that somebody may not see.
+- **Command**: `bun run admin flags set cloud.platform_code_index --enabled false …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: with the next flag read (10 seconds) the part "Index of your code" of Settings, Git goes, and its addresses answer 403 `feature_disabled`. Nothing is
+  built, and the machines of the index are deleted within a minute. Questions about code go to the workspaces, as before.
+- **What keeps working**: everything else. The files that were made stay, so that nothing has to be read again when the switch goes on; with a repository that is removed
+  its files go also while it is off.
+- **Back on**: `bun run admin flags set cloud.platform_code_index --enabled true …`. A push that came meanwhile is not known: **Build now**, or the next push, brings an index
+  up to date.
+
 ### cloud.code_graph
 
 - **When**: graph builds slow runners down or fill their volumes (`runner_code_graph_build_seconds`,
@@ -3570,6 +3585,19 @@ Not a kill switch but one that is off until the owner opens it (MCH-6, [database
 - **What keeps working**: everything else in the workspace, Docker with databases of its own too.
 - **Back on**: `bun run admin flags set cloud.side_services --enabled true …`. What was chosen is on again with its data, and starts with the next connection.
 
+### cloud.code_completion
+
+Off by default until the owner turns it on (`set cloud.code_completion --enabled true`, or `--allow-org <slug>` for some organisations). The guide:
+[Suggestions while somebody types](../cloud/code-completion.md).
+
+- **When**: the suggestions cost more than they help, the provider's limit is reached by them, or something goes to a model that should not.
+- **Command and back on**: `set cloud.code_completion --enabled false`, or `set cloud.code_completion --deny-org <slug>` for one organisation, then
+  `set cloud.code_completion --enabled true`. It counts at the next flag read (10 seconds) on platform-api, on the runners at their next heartbeat, and in an
+  open page within a minute.
+- **What people see**: no grey text after the cursor, no line about it above and below the code, and no section under **Settings, AI**. The channels answer
+  `FEATURE_DISABLED`.
+- **What keeps working**: the code editor with everything else. What was taken stays in the file, and the settings are there when it is back on.
+
 ### cloud.handoff
 
 Off by default until the owner turns it on (`set cloud.handoff --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of
@@ -3604,6 +3632,22 @@ Off by default until the owner turns it on (`set cloud.previews --enabled true`,
   not over. A pull request that names one keeps the line until it is back.
 - **Less than all of it**: an administrator ends one address, those of one person or all under **Settings, Previews**, and says there with whom people may share
   (`owners` and `editors` at `nobody` keeps new ones from being made and ends the open ones).
+
+### cloud.published_creations
+
+Off by default until the owner turns it on (`set cloud.published_creations --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of
+[creations with an address](../cloud/published-creations.md).
+
+- **When**: a published page shows something to somebody who must not see it or harms its visitors, what visitors write fills the database
+  (`select pg_size_pretty(pg_total_relation_size('publication_rows'))`), or the pages make platform-api or the object storage slow.
+- **Command and back on**: `set cloud.published_creations --enabled false`, or `set cloud.published_creations --deny-org <slug>` for one organisation, then
+  `set cloud.published_creations --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: every address answers like one that never was, also in a page that is open, within ten seconds. **Publish** is not offered on a creation, and
+  **Published pages** is in no menu.
+- **What keeps working**: the creations in their workspaces, with their exports. Nothing is deleted: pages, versions and notes are there again when it is back on, unless
+  their time is over. `publications.end` works whatever the switch says, so a page can be taken away for good.
+- **Less than all of it**: an administrator ends one page under **Published pages**, and says under **Settings, Published pages** how far people may publish. A narrower rule
+  holds back the pages that go further at once (`nobody` closes all of them for visitors).
 
 ### cloud.web_editor
 

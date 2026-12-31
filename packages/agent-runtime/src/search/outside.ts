@@ -12,6 +12,7 @@ import { Finder, searchWords, tellingWords, wordsOf } from '@nexgile/agent-spec/
 import { pause } from '../clock/index.ts'
 import type { Clock, Json, JsonObject } from '../contracts/index.ts'
 import { countKnownReaders, type FoundDocumentRow, getPersonInArea, groupsOfPerson, type Store } from '../store/index.ts'
+import { type HowAge, newestOf, weightOf } from './age.ts'
 import { bestOf, type Found, weightsOf } from './best-of.ts'
 import { codesOf, hasCode, saysSomething } from './codes.ts'
 import { joinByRank } from './join.ts'
@@ -88,6 +89,8 @@ export interface OutsideSearchParts {
 
 /** Parts of each list before they are joined. */
 const NEAREST = 50
+/** The same, when newer documents count more. No store weighs a day against the words and the meaning as we do, so it is done here, with what the store finds best. */
+const NEAREST_BY_AGE = 150
 const ENOUGH_WORDS = 0.5
 /** A part of a company can be a whole book. An agent gets what fits best of it. */
 const MOST_LETTERS = 4_000
@@ -223,7 +226,9 @@ export class OutsideSearch {
   }
 
   private async find(index: OutsideIndex, { areaId, by, limit, where = [], how, isTry = false, forRelease, signal }: Question, { question }: { question: string }, rights: { field: string; values: string[] } | null, asking: ReturnType<OutsideSearch['vectorOf']> | null, over: { signal: AbortSignal | undefined; until: number; as?: string }, begun: number): Promise<SearchAnswer> {
-    const place = await this.placeOf(areaId, index, where.map(({ field }) => field), over)
+    const age = how?.age ?? null
+    const most = age ? NEAREST_BY_AGE : NEAREST
+    const place = await this.placeOf(areaId, index, [...where.map(({ field }) => field), ...(age?.field ? [age.field] : [])], over)
     const { look } = place
     const can = await index.run({ timeoutMs: left(over.until) }, (store) => Promise.resolve(store.can(place)))
     const filter = all([rights && readBy(rights.field, rights.values, look), filterOf(where, look)])
@@ -233,14 +238,14 @@ export class OutsideSearch {
     // a store with an order of its own takes the whole question, and looks for its words and its meaning at once
     const isWhole = can.question === true
     const isAlone = isWhole && index.fields.vector === undefined
-    const wordsIn = (): Promise<IndexHit[]> => (isWhole ? index.run(within(), (store, line, ends) => store.byQuestion!(line, place, { question, most: NEAREST, filter, signal: ends })) : can.words === null || words.length === 0 ? Promise.resolve([]) : index.run(within(), (store, line, ends) => store.byWords(line, place, { words, most: NEAREST, filter, signal: ends })))
+    const wordsIn = (): Promise<IndexHit[]> => (isWhole ? index.run(within(), (store, line, ends) => store.byQuestion!(line, place, { question, most, filter, signal: ends })) : can.words === null || words.length === 0 ? Promise.resolve([]) : index.run(within(), (store, line, ends) => store.byWords(line, place, { words, most, filter, signal: ends })))
     const nearTo = async (): Promise<{ near: IndexHit[]; model: VectorModel; drafted: boolean; savedMs: number } | { without: WithoutMeaning; why: string } | null> => {
       const got = asking && (await this.before(asking, left(over.until) * VECTOR_SHARE))
       if (got === null || 'without' in got) return got
       const size = fieldOf(place, 'vector')?.size ?? null
       if (!can.meaning) return { without: 'no_vectors', why: `${index.title} does not find the nearest vectors in this index.` }
       if (size !== null && size !== got.vector.length) return { without: 'no_vectors', why: `The vectors of the index have ${size} numbers, and those of the model "${got.model.name}" have ${got.vector.length}.` }
-      const near = await index.run(within(), (store, line, ends) => store.byMeaning(line, place, { vector: got.vector, most: NEAREST, filter, signal: ends }))
+      const near = await index.run(within(), (store, line, ends) => store.byMeaning(line, place, { vector: got.vector, most, filter, signal: ends }))
       return { near: near.filter(({ likeness }) => likeness === null || likeness >= (got.model.least ?? -1)), model: got.model, drafted: got.drafted, savedMs: got.savedMs }
     }
     const [inWords, meaning] = await Promise.all([by === 'meaning' && !isAlone ? [] : wordsIn(), isAlone ? null : nearTo()])
@@ -256,7 +261,7 @@ export class OutsideSearch {
       return those
     }
     // what a store has put in its order by the meaning, too, has a place in this list, also when none of the words stands in it
-    const lists = isAlone ? made(index, finder, words.length, look.parts, [], fitting(byWords)) : made(index, finder, words.length, look.parts, fitting(byWords), fitting(compared?.near ?? []))
+    const lists = isAlone ? made(index, finder, words.length, look, age, [], fitting(byWords)) : made(index, finder, words.length, look, age, fitting(byWords), fitting(compared?.near ?? []))
     // a store that only says which parts have a word leaves the order to us
     if (can.words === 'found') lists.words.sort((a, b) => b.weighed - a.weighed || a.text.length - b.text.length)
     const codes = codesOf(question)
@@ -267,23 +272,28 @@ export class OutsideSearch {
     const likeness = new Map(lists.meaning.map((hit) => [hit.of.digest, hit.likeness]))
     // a store whose number is no likeness still has them in order: the first place counts as very alike, and the last one as half of it
     const isMeasured = lists.meaning.every((hit) => hit.likeness !== null)
-    const fits = new Map(lists.meaning.map((hit, at) => [hit.of.digest, isMeasured ? hit.likeness : 1 - (at / NEAREST) * 0.5]))
+    const fits = new Map(lists.meaning.map((hit, at) => [hit.of.digest, isMeasured ? hit.likeness : at < NEAREST ? 1 - (at / NEAREST) * 0.5 : 0.5 * (NEAREST / at)]))
     const found = joined.map((one): Found<Hit> => ({ ...one, likeness: fits.get(one.hit.of.digest) ?? null }))
+    const others = Map.groupBy([...lists.words, ...lists.meaning], ({ of }) => of.digest)
+    // of several documents with the same text, the newest one counts, and stands for the others
+    const newest = new Map([...others].map(([digest, hits]) => [digest, newestOf(hits.map(({ of }) => of))]))
     const best = how
-      ? await bestOf(found, { weight, limit, least: how.least, once: how.once, sort: how.sort, isFirst, vectorOf: () => null, scale: isMeasured ? (compared?.model.scale ?? null) : null, again: (hits) => this.parts.second.read({ areaId, forRelease }, question, hits, isTry, signal) })
+      ? await bestOf(found, { weight, weighs: age && ((hit) => newest.get(hit.of.digest)!.weighed!), limit, least: how.least, once: how.once, sort: how.sort, isFirst, vectorOf: () => null, scale: isMeasured ? (compared?.model.scale ?? null) : null, again: (hits) => this.parts.second.read({ areaId, forRelease }, question, hits, isTry, signal) })
       : { shown: found.slice(0, limit), alike: [], under: [], more: found.length > limit, sortedBy: null, notSorted: null }
     signal?.throwIfAborted()
 
-    const others = Map.groupBy([...lists.words, ...lists.meaning], ({ of }) => of.digest)
-    const shown = ({ hit, by, inWords, inMeaning, score }: Found<Hit>, number: number): FoundPart => ({
-      document: hit.of.id, number, of: hit.of, place: hit.place, text: hit.text, by, inWords, inMeaning, score, likeness: likeness.get(hit.of.digest) ?? null,
-      alsoIn: [...new Map((others.get(hit.of.digest) ?? []).filter(({ of }) => of.id !== hit.of.id).map(({ of }) => [of.id, of])).values()],
-    })
+    const shown = ({ hit: { of: found, ...hit }, by, inWords, inMeaning, score, aged }: Found<Hit>, number: number): FoundPart => {
+      const of = (age && newest.get(found.digest)) ?? found
+      return {
+        document: of.id, number, of, place: hit.place, text: hit.text, by, inWords, inMeaning, score, likeness: likeness.get(of.digest) ?? null, ...(aged && { aged }),
+        alsoIn: [...new Map((others.get(of.digest) ?? []).filter((one) => one.of.id !== of.id).map((one) => [one.of.id, one.of])).values()],
+      }
+    }
     const parts = best.shown.map(shown)
     const counts = { words: 0, meaning: 0, both: 0 }
     for (const one of parts) counts[one.by]++
     return {
-      parts, counts, more: best.more || byWords.length >= NEAREST, under: best.under.slice(0, MOST_UNDER).map(shown), underCount: best.under.length, alike: best.alike.map(shown), sortedBy: best.sortedBy, notSorted: best.notSorted,
+      parts, counts, more: best.more || byWords.length >= most, under: best.under.slice(0, MOST_UNDER).map(shown), underCount: best.under.length, alike: best.alike.map(shown), sortedBy: best.sortedBy, notSorted: best.notSorted,
       without: without?.without ?? null, model: compared?.model.name ?? null, drafted: compared?.drafted ?? false, savedMs: compared?.savedMs ?? 0, ms: performance.now() - begun,
       ...(can.words === null && !isWhole && by !== 'meaning' && { said: [`${index.title} does not look for words in this index, so only meanings were compared. A name or a number can be missing.`] }),
     }
@@ -326,7 +336,7 @@ const nothing = (begun: number, said: string[]): SearchAnswer => ({ parts: [], m
 const textsIn = (value: Json | undefined): string[] => (Array.isArray(value) ? value : [value]).flatMap((one) => (typeof one === 'string' ? (one.trim() === '' ? [] : [one]) : typeof one === 'number' ? [String(one)] : []))
 
 /** What came back as parts: of a long one the piece that fits best, and with the words of the question that stand in it. */
-function made(index: OutsideIndex, finder: Finder, asked: number, total: number | null, inWords: readonly IndexHit[], near: readonly IndexHit[]): { words: Hit[]; meaning: Hit[] } {
+function made(index: OutsideIndex, finder: Finder, asked: number, look: IndexLook, age: HowAge | null, inWords: readonly IndexHit[], near: readonly IndexHit[]): { words: Hit[]; meaning: Hit[] } {
   const known = new Map<string, Omit<Hit, 'share' | 'weighed' | 'likeness'> & { has: number[] }>()
   // parts with the same address are one document, and the best one says what is known about it
   const documents = new Map<string, FoundDocumentRow>()
@@ -334,7 +344,8 @@ function made(index: OutsideIndex, finder: Finder, asked: number, total: number 
     if (known.has(hit.id)) continue
     const whole = textsIn(hit.values[index.fields.text]).join('\n')
     if (whole === '') continue
-    const row = rowOf(index, hit, whole)
+    const row: FoundDocumentRow = { ...rowOf(index, hit, whole), ...(age?.field && { fields: { [age.field]: daysIn(hit.values[fieldNamed(look, age.field)?.name ?? '']) } }) }
+    if (age) row.weighed = weightOf(row, age)
     const first = documents.get(row.id)
     if (!first) documents.set(row.id, row)
     const text = whole.length > MOST_LETTERS ? pieceFor(finder, whole.slice(0, MOST_READ), MOST_LETTERS) : whole
@@ -342,7 +353,7 @@ function made(index: OutsideIndex, finder: Finder, asked: number, total: number 
   }
   const counts = Array.from({ length: asked }, () => 0)
   for (const { has } of known.values()) for (const word of has) counts[word]!++
-  const rare = rarityOf(counts, Math.max(total ?? 0, known.size))
+  const rare = rarityOf(counts, Math.max(look.parts ?? 0, known.size))
   const sum = rare.reduce((so, one) => so + one, 0)
   const listOf = (hits: readonly IndexHit[]): Hit[] => hits.flatMap(({ id, likeness }) => {
     const one = known.get(id)
@@ -377,6 +388,9 @@ function decoded(text: string): string {
     return text
   }
 }
+
+/** The days that stand in a field, as our own documents have them. */
+const daysIn = (value: Json | undefined): string[] => (Array.isArray(value) ? value : [value]).flatMap((one) => timeIn(one)?.slice(0, 10) ?? [])
 
 /** The day or the moment that an index has in one of the usual ways: as a text, or in seconds or thousandths since 1970. Null: it is something else. */
 export function timeIn(value: Json | undefined): string | null {

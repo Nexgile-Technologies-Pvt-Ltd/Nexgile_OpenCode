@@ -74,12 +74,22 @@ def search(id: str, title: str, use: Literal["explain", "decide"], asks: ReadCal
     )
 
 
-find_rule = search("find-rule", "Find the rule for a refund", "decide", call.search(lambda c: c.input.question, limit=5))
+find_rule = search(
+    "find-rule",
+    "Find the rule for a refund",
+    "decide",
+    call.search(lambda c: c.input.question, age=call.age("a_little", day="changed"), limit=5),
+)
 look_into_handbook = search(
     "look-into-handbook",
     "Look into the handbook",
     "explain",
-    call.search(lambda c: c.input.question, by="both", where=[call.fits("valid from", "at_most", today=True, or_empty=True)]),
+    call.search(
+        lambda c: c.input.question,
+        by="both",
+        where=[call.fits("valid from", "at_most", today=True, or_empty=True)],
+        age=call.age(half_after_days=365, never_below=0.5, field="valid from"),
+    ),
 )
 
 refund_answers = agent(

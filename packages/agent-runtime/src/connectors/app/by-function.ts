@@ -6,6 +6,7 @@
  * - A part was changed, and then it went wrong: nobody knows. With `repeat: key` the ledger lets the same function run again, and it goes on from
  *   what it has written down.
  */
+import { createHash } from 'node:crypto'
 import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, KeptClosed, NotAllowed, NotDone, NotInAnswer, NotReady, NotYet, type PrepareParts, StillAtWork, TookLonger } from '@nexgile/agent-connectors/run'
 import type { ActionDescription, AppRequest } from '@nexgile/agent-connectors/schema'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
@@ -13,7 +14,8 @@ import { type CameAlong, type Json, type JsonObject, placeOfFile, STILL_AT_WORK,
 import { isAway } from '../../store/index.ts'
 import { isTime, paused } from '../deadline.ts'
 import { CallFailure, SETTINGS_AWAY, VERSION_CHANGED } from '../failure.ts'
-import { fileOf, readFile } from './body.ts'
+import { readFile } from '../http/file-body.ts'
+import { fileOf } from './body.ts'
 
 /** One request of the function, and what came of it. */
 export interface Answered {
@@ -52,8 +54,17 @@ export interface FunctionCall extends Omit<PrepareParts, 'ask'> {
 export function appFileOf(files: ToolCall['files'], id: Json | undefined, signal: AbortSignal, bad: (message: string) => CallFailure): AppFile {
   const file = fileOf(files, String(id), bad)
   const { name, mediaType: type, size, digest, link } = file
-  return { name, type, size, digest, ...(link !== undefined && { link }), read: () => readFile(file, signal) }
+  return { name, type, size, digest, ...(link !== undefined && { link }), read: () => readFile(file, signal), sha1: () => sha1Of(readFile(file, signal)) }
 }
+async function sha1Of(parts: AsyncIterable<Uint8Array>): Promise<Uint8Array> {
+  const sum = createHash('sha1')
+  for await (const part of parts) sum.update(part)
+  return new Uint8Array(sum.digest())
+}
+
+/** "Invoice 11/2026" is a name over there and no way into a folder, and nothing of it may be lost. */
+export const nameOfCame = (name: string | null): string | null => name?.replaceAll(/[/\\]/g, '-') ?? null
+export const typeOfCame = (name: string | null, type: string | null): string | null => type ?? (name === null ? null : mediaTypeOf(name))
 
 /** What it writes down are numbers of what it has made, and no more. */
 const MOST_WRITTEN = 4_000
@@ -105,8 +116,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
         return answerFor(last)
       },
       file: (id) => appFileOf(files, id, signal, notSent('bad_input')),
-      // "Invoice 11/2026" is a name over there and no way into a folder, and nothing of it may be lost
-      keep: ({ name, type, bytes }) => placeOfFile(came.push({ name: name?.replaceAll(/[/\\]/g, '-') ?? null, mediaType: type ?? (name === null ? null : mediaTypeOf(name)), bytes }) - 1),
+      keep: ({ name, type, bytes, taken }) => placeOfFile(came.push({ name: nameOfCame(name), mediaType: typeOfCame(name, type), ...(taken === undefined ? { bytes } : { taken }) }) - 1),
       async writeDown(noted, holds) {
         const size = JSON.stringify(noted).length
         if (kind !== 'read' && holds === 'before' && size > MOST_BEFORE) throw notSent('bad_input')('What stands there now is too long to be kept, and nobody could put it back. Change less of it at once.')

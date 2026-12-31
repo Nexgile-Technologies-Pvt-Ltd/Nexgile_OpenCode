@@ -122,7 +122,7 @@ export interface StartOutsideThreadRequest extends OutsideOrigin {
 }
 
 export const OUTSIDE_THREAD_REFUSALS = [
-  'threads_off', 'invalid_input', 'folder_missing', 'folder_not_trusted', 'paused', 'daily_cap', 'cost_limit', 'budget_invalid', 'disk_full', 'feature_disabled', 'thread_gone', 'moved',
+  'threads_off', 'invalid_input', 'folder_missing', 'folder_not_trusted', 'paused', 'daily_cap', 'cost_limit', 'budget_invalid', 'disk_full', 'feature_disabled', 'thread_gone', 'moved', 'message_rules',
 ] as const
 export type OutsideThreadRefusal = (typeof OUTSIDE_THREAD_REFUSALS)[number]
 

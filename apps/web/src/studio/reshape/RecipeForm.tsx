@@ -8,7 +8,7 @@ import { Plus, X } from 'lucide-react'
 import { fieldNameFrom } from '@nexgile/agent-spec/edit'
 import { LANGUAGE_NAMES, type ExprType } from '@nexgile/agent-spec/expr'
 import { referencesFor, resultsNow } from '@nexgile/agent-spec/forms'
-import type { StepPath } from '@nexgile/agent-spec/schema'
+import type { ColumnType, StepPath } from '@nexgile/agent-spec/schema'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatLanguageName, timeZones, zoneName } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -92,6 +92,25 @@ export function RecipeForm({ editing, context, file, path, step, results, values
     return found
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the path is a new list each time
   }, [files, file, place, step, draft.was, isOfFile, titles, t])
+  /** What a cell of a file can be compared with: a value, or what stands in one field of a list. */
+  const forCells = useMemo(() => {
+    const own = `steps.${step}.output.${draft.was ?? UNNAMED}`
+    if (!isOfFile) return []
+    return referencesFor(files, file, [...path, 'results', draft.was ?? UNNAMED]).flatMap((one) => {
+      if (one.name === own || one.name.startsWith(`${own}.`)) return []
+      const origin = originOf(t, titles, true, one)
+      const from = one.name.startsWith(`steps.${step}.output.`) ? t('studio.reshape.thisStep') : origin.from
+      if (one.type.kind !== 'list') return [{ from, kind: one.type.kind, text: one.text, words: origin.name }]
+      if (one.type.of.kind !== 'object') return [{ from, kind: one.type.of.kind, text: one.text, words: t('studio.reshape.rows.oneOf', { list: origin.name }) }]
+      return Object.entries(one.type.of.fields).map(([field, { type }]) => ({ from, kind: type.kind, text: `pick(${one.text}, "${field}")`, words: t('studio.reshape.rows.oneOfField', { list: origin.name, field }) }))
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the path is a new list each time
+  }, [files, file, place, step, draft.was, isOfFile, titles, t])
+  const valuesFor = (type: ColumnType) => {
+    const found = new Map<string, { text: string; words: string }[]>()
+    for (const { from, kind, text, words } of forCells) if (kind === type || (kind === 'whole' && type === 'decimal') || (kind === 'decimal' && type === 'whole')) found.set(from, [...(found.get(from) ?? []), { text, words }])
+    return found
+  }
   /** The fields of a list. It can be any expression, so the check says what it gives. */
   const typeOf = (list: string): ExprType | null => (list === '' ? null : (resultsNow(files, file, path, { draft: { name: UNNAMED, result: list } }).get(UNNAMED)?.type ?? null))
   const [list, other] = [recipe.kind === 'rows' ? '' : recipe.list, recipe.kind === 'merge' ? recipe.other : '']
@@ -137,7 +156,7 @@ export function RecipeForm({ editing, context, file, path, step, results, values
           <input id={`${id}-name`} value={draft.name} dir="auto" maxLength={100} autoComplete="off" disabled={isLocked} onChange={({ target }) => onDraft({ ...draft, name: target.value })} aria-invalid={isTaken || undefined} aria-describedby={`${id}-name-about`} className={`${CONTROL} h-9`} data-result-name="" />
         </Part>
       )}
-      {recipe.kind === 'rows' && <RowsFields {...shared} recipe={recipe} examples={examples} timeZone={values.timeZone} />}
+      {recipe.kind === 'rows' && <RowsFields {...shared} recipe={recipe} examples={examples} timeZone={values.timeZone} valuesFor={valuesFor} inWords={(expression) => expressionWords(t, expression, titles)} />}
       {recipe.kind === 'merge' && <MergeFields {...shared} recipe={recipe} />}
       {recipe.kind === 'sums' && <SumsFields {...shared} recipe={recipe} />}
       {recipe.kind === 'days' && <DaysFields {...shared} recipe={recipe} zone={values.timeZone} />}

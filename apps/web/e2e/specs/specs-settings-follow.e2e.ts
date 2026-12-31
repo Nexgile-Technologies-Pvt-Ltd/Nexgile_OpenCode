@@ -15,6 +15,8 @@ const GUEST = 'guest@e2e-follow.test'
 
 interface Case {
   tab: string
+  /** The part of the page, where it has parts. */
+  search?: string
   /** What the person at the page does and does not save. */
   begins?(page: Page): Promise<unknown>
   /** What the colleague saves. */
@@ -62,6 +64,8 @@ const CASES: readonly Case[] = [
   },
   {
     tab: 'templates',
+    // with specs.full_depth each kind of page has a tab of its own (DPH-2)
+    search: '?tab=change',
     begins: async (page) => {
       await page.locator('[data-writing-standard-section="terminology"]').check()
       await text(page).fill(TYPED)
@@ -182,7 +186,7 @@ test('an open page of the settings shows by itself what a colleague saves, and w
   const { page } = team.people[CHIEF]!
   for (const one of CASES) {
     await test.step(one.tab, async () => {
-      await openStill(page, `${specsPaths.project(team.orgSlug, project.key)}/settings/${one.tab}`)
+      await openStill(page, `${specsPaths.project(team.orgSlug, project.key)}/settings/${one.tab}${one.search ?? ''}`)
       await one.begins?.(page)
       await one.change(client, at, users)
       await one.follows(page)

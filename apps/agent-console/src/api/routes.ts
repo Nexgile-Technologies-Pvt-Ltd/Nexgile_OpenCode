@@ -1850,7 +1850,7 @@ export interface ApiRoutes {
       proposal: string | null
     }
   }
-  /** Tries one action of a ready connection, and answers before it is done. Only in an area for tests, and with a connection that is there for tests. The same id once more is the same try. */
+  /** Tries one action of a ready connection, or a search with a connection to the web, and answers before it is done. Only in an area for tests, and with a connection that is there for tests. The same id once more is the same try. */
   'connections.tries.start': {
     params: {
       area: string
@@ -1926,13 +1926,14 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
             value: string
           }>
           rights?: {
             rows: Array<{
               who: string
               about: string | null
+              standsFor?: "everybody" | "us" | "group"
               before: string | null
               after: string | null
             }>
@@ -11068,7 +11069,7 @@ export interface ApiRoutes {
       mayDecide: boolean
     }
   }
-  /** The releases that Studio has for this Runtime, as it said last, and which of them this area has. One that is only for tests is not in the list of an area for the real work, which takes no such release. `connection` is null while the two are not connected. */
+  /** The releases that Studio has for this Runtime, as it said last, and which of them this area has. One that is only for tests is not in the list of an area for the real work, which takes no such release, and one that Studio has for some areas is in the lists of those. `connection` is null while the two are not connected. */
   'studio.releases': {
     params: {
       area: string
@@ -11754,6 +11755,7 @@ export interface ApiRoutes {
       seen: string
       timeZone: string
       mostOfAFile: number
+      withoutDays: string | null
     }
   }
   /** Changes the name, the roles, the packages or the rules of a knowledge base. For its owner and an administrator; only an administrator gives it another owner. The record of the area has what was before and after. */
@@ -11898,6 +11900,7 @@ export interface ApiRoutes {
         title: string
         address: string | null
         changedOn: string | null
+        madeOn: string | null
         source: {
           id: string
           title: string
@@ -11961,6 +11964,7 @@ export interface ApiRoutes {
       title: string
       address: string | null
       changedOn: string | null
+      madeOn: string | null
       source: {
         id: string
         title: string
@@ -12236,6 +12240,8 @@ export interface ApiRoutes {
         title?: string
         address?: string | null
         changedOn?: string
+        madeOn?: string
+        fileChangedOn?: string
         readers?: "all" | Array<string>
         text?: string
         file?: string
@@ -12412,6 +12418,12 @@ export interface ApiRoutes {
           sort: boolean
           draft: boolean
           draftUsd: number
+          age: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -12517,6 +12529,12 @@ export interface ApiRoutes {
         sort: boolean
         draft: boolean
         draftUsd: number
+        age: {
+          days: number
+          floor: number
+          day: "changed" | "made" | "field"
+          field: string | null
+        } | null
         where: Array<{
           field: string
           is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -12593,6 +12611,12 @@ export interface ApiRoutes {
         sort: boolean
         draft: boolean
         draftUsd: number
+        age: {
+          days: number
+          floor: number
+          day: "changed" | "made" | "field"
+          field: string | null
+        } | null
         where: Array<{
           field: string
           is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -12624,6 +12648,12 @@ export interface ApiRoutes {
         sort: boolean
         draft: boolean
         draftUsd: number
+        age: {
+          days: number
+          floor: number
+          day: "changed" | "made" | "field"
+          field: string | null
+        } | null
         where: Array<{
           field: string
           is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -12646,6 +12676,12 @@ export interface ApiRoutes {
           sort: boolean
           draft: boolean
           draftUsd: number
+          age: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -12668,6 +12704,12 @@ export interface ApiRoutes {
           sort: boolean
           draft: boolean
           draftUsd: number
+          age: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -12725,6 +12767,12 @@ export interface ApiRoutes {
         today?: boolean
         orEmpty?: boolean
       }>
+      age?: {
+        days: number
+        floor: number
+        day: "changed" | "made" | "field"
+        field?: string | null
+      } | null
       length?: number
       shared?: number
       seen?: string
@@ -12740,6 +12788,12 @@ export interface ApiRoutes {
         sort: boolean
         draft: boolean
         draftUsd: number
+        age: {
+          days: number
+          floor: number
+          day: "changed" | "made" | "field"
+          field: string | null
+        } | null
         where: Array<{
           field: string
           is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -12762,6 +12816,12 @@ export interface ApiRoutes {
           sort: boolean
           draft: boolean
           draftUsd: number
+          age: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -12784,6 +12844,12 @@ export interface ApiRoutes {
           sort: boolean
           draft: boolean
           draftUsd: number
+          age: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -12818,6 +12884,27 @@ export interface ApiRoutes {
       seen: string
     }
   }
+  /** How many documents of a knowledge base have a day by which their age can count in a search: the day they were changed, the day they were made, and each field in which days stand. Of the version that answers, or of the newest one for whoever changes the base, and only of the documents that the caller may see. */
+  'knowledge_bases.days': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      days: {
+        documents: number
+        changed: number
+        made: number
+        fields: Array<{
+          name: string
+          documents: number
+        }>
+        version: number
+      } | null
+    }
+  }
   /** Has the documents read once more that an older version of the Runtime has read (`readBefore`). Until that is done, everybody finds what they found before; then those with other parts are a new version. Only for them the vectors are made again, which costs money with a model that is paid by use. Nothing happens when there is none. For the owner, the editors and an administrator. */
   'knowledge_bases.read_again': {
     params: {
@@ -12837,6 +12924,12 @@ export interface ApiRoutes {
         sort: boolean
         draft: boolean
         draftUsd: number
+        age: {
+          days: number
+          floor: number
+          day: "changed" | "made" | "field"
+          field: string | null
+        } | null
         where: Array<{
           field: string
           is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -12859,6 +12952,12 @@ export interface ApiRoutes {
           sort: boolean
           draft: boolean
           draftUsd: number
+          age: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -12881,6 +12980,12 @@ export interface ApiRoutes {
           sort: boolean
           draft: boolean
           draftUsd: number
+          age: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -12934,6 +13039,12 @@ export interface ApiRoutes {
         sort: boolean
         draft: boolean
         draftUsd: number
+        age: {
+          days: number
+          floor: number
+          day: "changed" | "made" | "field"
+          field: string | null
+        } | null
         where: Array<{
           field: string
           is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -12956,6 +13067,12 @@ export interface ApiRoutes {
           sort: boolean
           draft: boolean
           draftUsd: number
+          age: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -12978,6 +13095,12 @@ export interface ApiRoutes {
           sort: boolean
           draft: boolean
           draftUsd: number
+          age: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -13040,8 +13163,27 @@ export interface ApiRoutes {
           today?: boolean
           orEmpty?: boolean
         }>
+        age?: {
+          days: number
+          floor: number
+          day: "changed" | "made" | "field"
+          field?: string | null
+        } | null
         length?: number
         shared?: number
+      }
+      age?: {
+        days: number
+        floor: number
+        day: "changed" | "made" | "field"
+        field?: string | null
+      } | null
+      ageAsRead?: {
+        counts?: "not_at_all" | "a_little" | "much" | null
+        halfAfterDays?: number | null
+        neverBelow?: number | null
+        day?: "changed" | "made" | null
+        field?: string | null
       }
       as?: "nobody" | {
         person: string
@@ -13073,6 +13215,12 @@ export interface ApiRoutes {
         text: string
         by: "words" | "meaning" | "both"
         score: number
+        aged: {
+          fits: number
+          weight: number
+          day: string | null
+          place: number
+        } | null
         inWords: number | null
         inMeaning: number | null
         likeness: number | null
@@ -13096,6 +13244,12 @@ export interface ApiRoutes {
         text: string
         by: "words" | "meaning" | "both"
         score: number
+        aged: {
+          fits: number
+          weight: number
+          day: string | null
+          place: number
+        } | null
         inWords: number | null
         inMeaning: number | null
         likeness: number | null
@@ -13119,6 +13273,12 @@ export interface ApiRoutes {
         text: string
         by: "words" | "meaning" | "both"
         score: number
+        aged: {
+          fits: number
+          weight: number
+          day: string | null
+          place: number
+        } | null
         inWords: number | null
         inMeaning: number | null
         likeness: number | null
@@ -14118,6 +14278,19 @@ export interface ApiRoutes {
         today?: boolean
         orEmpty?: boolean
       }>
+      age?: {
+        days: number
+        floor: number
+        day: "changed" | "made" | "field"
+        field?: string | null
+      } | null
+      ageAsRead?: {
+        counts?: "not_at_all" | "a_little" | "much" | null
+        halfAfterDays?: number | null
+        neverBelow?: number | null
+        day?: "changed" | "made" | null
+        field?: string | null
+      }
       isForDecision?: boolean
     }
     answer: {
@@ -14157,6 +14330,12 @@ export interface ApiRoutes {
         text: string
         by: "words" | "meaning" | "both"
         score: number
+        aged: {
+          fits: number
+          weight: number
+          day: string | null
+          place: number
+        } | null
         inWords: number | null
         inMeaning: number | null
         likeness: number | null
@@ -14186,6 +14365,12 @@ export interface ApiRoutes {
         text: string
         by: "words" | "meaning" | "both"
         score: number
+        aged: {
+          fits: number
+          weight: number
+          day: string | null
+          place: number
+        } | null
         inWords: number | null
         inMeaning: number | null
         likeness: number | null
@@ -14271,6 +14456,38 @@ export interface ApiRoutes {
       seen: string
     }
   }
+  /** How much the age of a document counts in each of these knowledge bases, and how many of its documents have a day by which it can count: of the version that answers, and only of the documents that the caller may see. */
+  'knowledge_groups.days': {
+    params: {
+      area: string
+    }
+    query: {
+      label?: string
+      bases?: string
+    }
+    body: undefined
+    answer: {
+      bases: Array<{
+        id: string
+        age: {
+          days: number
+          floor: number
+          day: "changed" | "made" | "field"
+          field: string | null
+        } | null
+        days: {
+          documents: number
+          changed: number
+          made: number
+          fields: Array<{
+            name: string
+            documents: number
+          }>
+        } | null
+        seen: string | null
+      }>
+    }
+  }
   /** How often the known questions of these knowledge bases reach the right one: the newest measurement. For whoever changes the documents of all of them; for others `may` is false. */
   'knowledge_groups.measured': {
     params: {
@@ -14288,6 +14505,12 @@ export interface ApiRoutes {
         id: string
         bases: Array<string>
         by: "meaning" | "model"
+        ages: Array<{
+          days: number
+          floor: number
+          day: "changed" | "made" | "field"
+          field: string | null
+        } | null>
         state: "open" | "done" | "stopped" | "failed"
         madeBy: {
           kind: "person" | "access_key" | "system"
@@ -14303,6 +14526,11 @@ export interface ApiRoutes {
           first: number
           among: number
           alone: number
+          firstPart: number
+          byAge: Array<{
+            firstPart: number
+            among: number
+          }>
           lacking: number
           p95: number | null
           aloneP95: number | null
@@ -14312,6 +14540,12 @@ export interface ApiRoutes {
         id: string
         bases: Array<string>
         by: "meaning" | "model"
+        ages: Array<{
+          days: number
+          floor: number
+          day: "changed" | "made" | "field"
+          field: string | null
+        } | null>
         state: "open" | "done" | "stopped" | "failed"
         madeBy: {
           kind: "person" | "access_key" | "system"
@@ -14327,6 +14561,11 @@ export interface ApiRoutes {
           first: number
           among: number
           alone: number
+          firstPart: number
+          byAge: Array<{
+            firstPart: number
+            among: number
+          }>
           lacking: number
           p95: number | null
           aloneP95: number | null
@@ -14346,11 +14585,23 @@ export interface ApiRoutes {
       } | {
         bases: Array<string>
       }
+      ages?: Array<{
+        days: number
+        floor: number
+        day: "changed" | "made" | "field"
+        field?: string | null
+      } | null>
     }
     answer: {
       id: string
       bases: Array<string>
       by: "meaning" | "model"
+      ages: Array<{
+        days: number
+        floor: number
+        day: "changed" | "made" | "field"
+        field: string | null
+      } | null>
       state: "open" | "done" | "stopped" | "failed"
       madeBy: {
         kind: "person" | "access_key" | "system"
@@ -14366,6 +14617,11 @@ export interface ApiRoutes {
         first: number
         among: number
         alone: number
+        firstPart: number
+        byAge: Array<{
+          firstPart: number
+          among: number
+        }>
         lacking: number
         p95: number | null
         aloneP95: number | null
@@ -14389,6 +14645,12 @@ export interface ApiRoutes {
         id: string
         bases: Array<string>
         by: "meaning" | "model"
+        ages: Array<{
+          days: number
+          floor: number
+          day: "changed" | "made" | "field"
+          field: string | null
+        } | null>
         state: "open" | "done" | "stopped" | "failed"
         madeBy: {
           kind: "person" | "access_key" | "system"
@@ -14404,6 +14666,11 @@ export interface ApiRoutes {
           first: number
           among: number
           alone: number
+          firstPart: number
+          byAge: Array<{
+            firstPart: number
+            among: number
+          }>
           lacking: number
           p95: number | null
           aloneP95: number | null
@@ -14417,6 +14684,7 @@ export interface ApiRoutes {
           asked: Array<string>
           place: number | null
           alone: number | null
+          byAge: Array<number | null>
           lacks: string | null
           ms: number
           aloneMs: number
@@ -14437,6 +14705,12 @@ export interface ApiRoutes {
       id: string
       bases: Array<string>
       by: "meaning" | "model"
+      ages: Array<{
+        days: number
+        floor: number
+        day: "changed" | "made" | "field"
+        field: string | null
+      } | null>
       state: "open" | "done" | "stopped" | "failed"
       madeBy: {
         kind: "person" | "access_key" | "system"
@@ -14452,6 +14726,11 @@ export interface ApiRoutes {
         first: number
         among: number
         alone: number
+        firstPart: number
+        byAge: Array<{
+          firstPart: number
+          among: number
+        }>
         lacking: number
         p95: number | null
         aloneP95: number | null
@@ -14731,6 +15010,12 @@ export interface ApiRoutes {
           alike?: "keep" | "once"
           sort?: boolean
           draft?: boolean
+          age?: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where?: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -14770,6 +15055,12 @@ export interface ApiRoutes {
             alike?: "keep" | "once"
             sort?: boolean
             draft?: boolean
+            age?: {
+              days: number
+              floor: number
+              day: "changed" | "made" | "field"
+              field: string | null
+            } | null
             where?: Array<{
               field: string
               is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -14787,6 +15078,12 @@ export interface ApiRoutes {
             sort: boolean
             draft: boolean
             draftUsd: number
+            age: {
+              days: number
+              floor: number
+              day: "changed" | "made" | "field"
+              field: string | null
+            } | null
             where: Array<{
               field: string
               is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -14839,6 +15136,12 @@ export interface ApiRoutes {
             alike?: "keep" | "once"
             sort?: boolean
             draft?: boolean
+            age?: {
+              days: number
+              floor: number
+              day: "changed" | "made" | "field"
+              field: string | null
+            } | null
             where?: Array<{
               field: string
               is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -14856,6 +15159,12 @@ export interface ApiRoutes {
             sort: boolean
             draft: boolean
             draftUsd: number
+            age: {
+              days: number
+              floor: number
+              day: "changed" | "made" | "field"
+              field: string | null
+            } | null
             where: Array<{
               field: string
               is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -14909,6 +15218,12 @@ export interface ApiRoutes {
           alike?: "keep" | "once"
           sort?: boolean
           draft?: boolean
+          age?: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where?: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -14961,6 +15276,12 @@ export interface ApiRoutes {
             alike?: "keep" | "once"
             sort?: boolean
             draft?: boolean
+            age?: {
+              days: number
+              floor: number
+              day: "changed" | "made" | "field"
+              field: string | null
+            } | null
             where?: Array<{
               field: string
               is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -14978,6 +15299,12 @@ export interface ApiRoutes {
             sort: boolean
             draft: boolean
             draftUsd: number
+            age: {
+              days: number
+              floor: number
+              day: "changed" | "made" | "field"
+              field: string | null
+            } | null
             where: Array<{
               field: string
               is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -15026,6 +15353,12 @@ export interface ApiRoutes {
           today?: boolean
           orEmpty?: boolean
         }>
+        age?: {
+          days: number
+          floor: number
+          day: "changed" | "made" | "field"
+          field?: string | null
+        } | null
       }
     }
     answer: {
@@ -15057,6 +15390,12 @@ export interface ApiRoutes {
           alike?: "keep" | "once"
           sort?: boolean
           draft?: boolean
+          age?: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where?: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -15074,6 +15413,12 @@ export interface ApiRoutes {
           sort: boolean
           draft: boolean
           draftUsd: number
+          age: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -15141,6 +15486,12 @@ export interface ApiRoutes {
             alike?: "keep" | "once"
             sort?: boolean
             draft?: boolean
+            age?: {
+              days: number
+              floor: number
+              day: "changed" | "made" | "field"
+              field: string | null
+            } | null
             where?: Array<{
               field: string
               is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -15158,6 +15509,12 @@ export interface ApiRoutes {
             sort: boolean
             draft: boolean
             draftUsd: number
+            age: {
+              days: number
+              floor: number
+              day: "changed" | "made" | "field"
+              field: string | null
+            } | null
             where: Array<{
               field: string
               is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -15245,6 +15602,12 @@ export interface ApiRoutes {
           alike?: "keep" | "once"
           sort?: boolean
           draft?: boolean
+          age?: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where?: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -15262,6 +15625,12 @@ export interface ApiRoutes {
           sort: boolean
           draft: boolean
           draftUsd: number
+          age: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -15341,6 +15710,13 @@ export interface ApiRoutes {
       question: string
       by: "words" | "meaning" | "both" | null
       limit: number | null
+      age: {
+        counts: "not_at_all" | "a_little" | "much" | null
+        halfAfterDays: number | null
+        neverBelow: number | null
+        day: "changed" | "made" | null
+        field: string | null
+      } | null
       where: Array<{
         field: string
         is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -24795,8 +25171,46 @@ export interface ApiRoutes {
           at: string
         } | null
       }>
+      sites: number | null
+      refused: {
+        site: string
+        place: string
+        at: string
+      } | null
+      searches: Array<{
+        connection: string
+        service: string
+        name: string
+        finds: Array<"pages" | "news" | "pictures" | "videos">
+        answers: boolean
+        sites: number | null
+        country: string | null
+        forTests: boolean
+      }> | null
+      isForTests: boolean
       canChange: boolean
       timeZone: string
+    }
+  }
+  /** Begins one machine or browser in the account of the company, has a program of the Runtime try from the inside what no program and no page may do there, and ends it again. Nothing of the area goes there. It costs what a machine or browser costs for some seconds. */
+  'outside_places.try': {
+    params: {
+      area: string
+      place: string
+    }
+    query: undefined
+    body: {
+      settings?: Record<string, unknown>
+    }
+    answer: {
+      works: boolean
+      why: string | null
+      trials: Array<{
+        about: "network" | "files" | "secrets" | "rights"
+        what: string
+        refused: boolean
+      }>
+      ms: number
     }
   }
   /** How much is read on the pages of the area that are pictures, who reads it and where that is, what it costs and may cost, who else could read them, and how well it went with made-up pages. */
@@ -29004,13 +29418,14 @@ export interface ApiRoutes {
           why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
         }>
         facts: Array<{
-          kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total"
+          kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
           value: string
         }>
         rights?: {
           rows: Array<{
             who: string
             about: string | null
+            standsFor?: "everybody" | "us" | "group"
             before: string | null
             after: string | null
           }>
@@ -29576,13 +29991,14 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
             value: string
           }>
           rights?: {
             rows: Array<{
               who: string
               about: string | null
+              standsFor?: "everybody" | "us" | "group"
               before: string | null
               after: string | null
             }>
@@ -30056,13 +30472,14 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
             value: string
           }>
           rights?: {
             rows: Array<{
               who: string
               about: string | null
+              standsFor?: "everybody" | "us" | "group"
               before: string | null
               after: string | null
             }>
@@ -30534,13 +30951,14 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
             value: string
           }>
           rights?: {
             rows: Array<{
               who: string
               about: string | null
+              standsFor?: "everybody" | "us" | "group"
               before: string | null
               after: string | null
             }>
@@ -32990,7 +33408,7 @@ export interface ApiRoutes {
           maxTurns: number
           keepDays: number
         } | null
-        troubles: Array<"gone" | "not_public" | "release_revoked" | "stopped" | "no_mail" | "no_harm_check" | "few_at_once" | "plain_http" | "proxy_unsaid">
+        troubles: Array<"gone" | "not_public" | "release_revoked" | "stopped" | "no_mail" | "no_harm_check" | "few_at_once" | "plain_http" | "proxy_unsaid" | "no_a2a">
         atOnce: number | null
         kept: number
         today: {
@@ -33028,6 +33446,7 @@ export interface ApiRoutes {
         keepDays: number
       }>
       address: string
+      hasA2a: boolean
       usual: {
         perVisitor: number
         perNetwork: number
@@ -33536,6 +33955,7 @@ export interface OtherRoutes {
       title?: string
       address?: string
       changed_on?: string
+      made_on?: string
       readers?: string
       fields?: string
       type?: string
@@ -33583,6 +34003,12 @@ export interface OtherRoutes {
         today?: boolean
         orEmpty?: boolean
       }>
+      age?: {
+        days: number
+        floor: number
+        day: "changed" | "made" | "field"
+        field?: string | null
+      } | null
     }
     answer: {
       compared: Array<{
@@ -33595,6 +34021,12 @@ export interface OtherRoutes {
           alike?: "keep" | "once"
           sort?: boolean
           draft?: boolean
+          age?: {
+            days: number
+            floor: number
+            day: "changed" | "made" | "field"
+            field: string | null
+          } | null
           where?: Array<{
             field: string
             is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
@@ -34079,27 +34511,6 @@ export interface OtherRoutes {
     query: undefined
     body: undefined
     answer: unknown
-  }
-  /** Begins one machine in the account of the company, has a program of the Runtime try from the inside what no program of an agent may do there, and ends it again. Nothing of the area goes there. It costs what a machine costs for some seconds. */
-  'outside_places.try': {
-    params: {
-      area: string
-      place: string
-    }
-    query: undefined
-    body: {
-      settings?: Record<string, unknown>
-    }
-    answer: {
-      works: boolean
-      why: string | null
-      trials: Array<{
-        about: "network" | "files" | "secrets" | "rights"
-        what: string
-        refused: boolean
-      }>
-      ms: number
-    }
   }
   /** The conversations of everybody in the area, the one with the newest message first: who talks with which agent, in which state it is and what it costs, and nothing of what is said. */
   'conversations.all': {
@@ -34691,7 +35102,7 @@ export interface OtherRoutes {
       name: string
     }
     query: {
-      door?: "page" | "window"
+      door?: "page" | "window" | "a2a"
       site?: string
       language?: string
     }
@@ -35114,6 +35525,7 @@ knowledge_bases.list ~/knowledge-bases
 .back +~/knowledge-bases/{base}/back
 .settings ~/knowledge-bases/{base}/settings
 .set_settings %~/knowledge-bases/{base}/settings
+.days ~/knowledge-bases/{base}/days
 .read_again +~/knowledge-bases/{base}/settings/rebuild
 .stop_rebuild !~/knowledge-bases/{base}/settings/rebuild
 .search +~/knowledge-bases/{base}/search
@@ -35135,6 +35547,7 @@ knowledge_groups.list ~/knowledge-groups
 .search +~/knowledge-groups/search
 .choosing ~/knowledge-groups/choosing
 .set_choosing =~/knowledge-groups/choosing a
+.days ~/knowledge-groups/days
 .measured ~/knowledge-groups/measured
 .measure +~/knowledge-groups/measurements
 .measurement ~/knowledge-groups/measurements/{id}
@@ -35327,6 +35740,7 @@ files.pages ~/files/{file}/pages
 .set_reading =~/files/{file}/reading
 .read_page +~/files/{file}/pages/{page}/read
 outside_places.get ~/outside-places boua
+.try +~/outside-places/{place}/try a
 page_reading.get ~/page-reading boua
 .try +~/page-reading/try a
 .begin_test +~/page-reading/tests a

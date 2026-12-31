@@ -236,6 +236,22 @@ TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-sear
 TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts --read docs --pages 1000
 ```
 
+### Newer documents first
+
+[Newer documents count more](knowledge-bases.md#newer-documents-count-more) in a base that says so. 40 pairs of an old and a new text about the same thing, five to ten years apart, and a question to each (`scripts/knowledge-search-eval/newest.json`). How often is the new one the first part that is found? And for how many of the 60 questions above does the right part stand lower than before, when their documents have made-up days of the last ten years that say nothing about what is right?
+
+| Setting | The new one stands first, of 40 | Of 60 other questions are worse off |
+| --- | --- | --- |
+| Not at all | 1 | 0 |
+| `a_little` (730 days, never below 0.9) | 11 | **0** |
+| 90 days, never below 0.3 | 13 | 3 |
+| 400 days, never below 0.3 | 30 | 16 |
+| `much` (730 days, never below 0.3) | **38 (95 %)** | 22 |
+
+A short time is no stronger setting: after 90 days, a text of one year and one of three have both reached the floor, and nothing tells them apart but the last look at two that fit alike.
+
+**What it costs.** In 100,000 parts of 1,000 documents a search took 85 to 89 ms in the middle without the age and 86 to 90 ms with it: between 1.3 and 1.6 ms more. `apps/agent-runtime/scripts/measure-search.ts` measures it too, and fails at 5 ms.
+
 ### Several bases as one
 
 [Several knowledge bases](knowledge-bases.md#several-bases-as-one) that are searched as one: 14 made-up bases of one company in German and English, whose subjects overlap on purpose, and 400 questions that each have their answer in one of them (`packages/agent-runtime/src/knowledge-bases/group/__tests__/fourteen-bases.ts`). For each question, eight of the fourteen are asked. How often is the right one of them, and how often is the right part among the first five?

@@ -96,6 +96,9 @@
   .in-depth-flags:empty { display: none; }
 }
 
+/* Paper has no window to point at: what stands behind the dots is written out */
+@media print { :is(.in-depth-sentence, .in-depth-places) { overflow: visible; overflow-wrap: anywhere; white-space: normal; } }
+
 /* Details: what a fact is beside what it says, one above the other where there is no room. */
 .in-depth-about {
   container-type: inline-size;

@@ -178,7 +178,7 @@ Each cell names the threats above that apply, or why the category does not.
 | C1 Web app | T8 | T9 | T21 | T4 (cookies), T9 | T15 (edge limits) | T9 |
 | C2 platform-api REST | T4, T8, T27, T28, T29, T30 | T1 | T21 | T1, T5, T30 | T7, T15 (edge limits, OPS-13) | T1, T26, T29 |
 | C3 Gateway | T4 (runner access token) | T2 (RPC to another runner) | T21 | T1 | T15 | T2 |
-| C4 Runner | T18, T30 | T3, T6 | T21 | T3, T4, T5, T25, T31 | T7, T31 | T2, T31 |
+| C4 Runner | T18, T30 | T3, T6 | T21 | T3, T4, T5, T25, T31, T32 | T7, T31 | T2, T31, T32 |
 | C5 PostgreSQL | T14 | T1 | T21 | T1, T2, T12, T29, T30 | T15 (connection pool behind the API) | T14 |
 | C6 Object storage | T16 (signed links) | T16 | T21 | T12, T14, T16 | T16 (size checks), T7 (quotas, PLT-11) | T16 |
 | C7 Key management and secrets | T4 | T19 | T21 | T19, T30 | none: read at start and cached (PLT-09) | T14, T19 |

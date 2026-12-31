@@ -9,7 +9,7 @@
  */
 import { appOf, startOf, type AppCatalogue } from '../apps/index.ts'
 import { behindResult, MOST_FILE_ROWS, MOST_RESULT_ITEMS, orderOfResults } from '../data-step/index.ts'
-import { checkExpression, checkTemplate, checkValue, dataOfType, fieldOfData, hiddenType, hidesSomething, INSIDE_CALL, madeOfHidden, parseExpression, typeOfData, whyNotInto, whyNotOpened, whyTooLong, writeReference } from '../expr/index.ts'
+import { checkExpression, checkTemplate, checkValue, dataOfType, fieldOfData, hiddenType, hidesSomething, INSIDE_CALL, madeOfHidden, parseExpression, sayType, typeOfData, whyNotInto, whyNotOpened, whyTooLong, writeReference } from '../expr/index.ts'
 import type { CheckedExpression, Expr, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json, RunPersonField } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
 import { limitsOf, needsApproval } from '../schema/actions.ts'
@@ -34,7 +34,7 @@ import { comesTooLate, saidInTest, testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { PackageJudge } from '../schema/judges.ts'
 import { changesBase, finishedBefore, itemsOfKept, kindToWrite, listsInside, stepsBefore, waitsForBase, walkSteps, workflowsOf } from '../schema/workflows.ts'
-import type { AppTrigger, DataStep, KeepStep, KeptValue, ProtectStep, RememberStep, Step, StepPath, TableColumn, Workflow, WriteFileStep } from '../schema/workflows.ts'
+import type { AppTrigger, ColumnType, DataStep, KeepStep, KeptValue, ProtectStep, RememberStep, Step, StepPath, TableColumn, Workflow, WriteFileStep } from '../schema/workflows.ts'
 import { outputOfComputer } from '../computers/output.ts'
 import { outputOfWorkbench } from '../workbenches/output.ts'
 import { PLAN_FORM } from '../plans/look.ts'
@@ -77,7 +77,8 @@ export type Place = PlaceBase &
     /** `mayLack`: that a value is missing stops nothing here. In a template, the field is left out then. */
     /** `opens`: what an opened text holds may be handed on, because the area looks at it there. */
     /** `isFile`: only the number of a file fits, and no other text. */
-    | { form: 'expression'; text: string; result: ReadonlyArray<ExprType['kind']>; currency?: string; most?: number; mayLack?: true; into?: DataSchema; opens?: true; isFile?: true }
+    /** `items`: of a list, what each of its items has to be. */
+    | { form: 'expression'; text: string; result: ReadonlyArray<ExprType['kind']>; items?: ReadonlyArray<ExprType['kind']>; currency?: string; most?: number; mayLack?: true; into?: DataSchema; opens?: true; isFile?: true }
     | { form: 'template'; text: string; result: ReadonlyArray<ExprType['kind']>; mayLack?: true }
     /** `into`: the shape of the one who receives it. */
     /** `kinds`: what each field can be alone, where no schema says it. */
@@ -483,7 +484,7 @@ class WorkflowPlaces {
     // those in a circle stay unknown, and the check of the order says why
     for (const name of orderOfResults(step).order) {
       const types: ExprTypes = { ...this.types({ ...around, steps: { ...around.steps, [step.id]: surely({ kind: 'object', fields: withCurrencies(fields) }) } }), hasHashKeys: true, knowsHidden: true }
-      const place = (at: PlacePath, text: string, inside: ExprTypes, more: Pick<Extract<Place, { form: 'expression' }>, 'into' | 'most' | 'mayLack' | 'isFile'> & { result?: ReadonlyArray<ExprType['kind']> } = {}): ExprField => {
+      const place = (at: PlacePath, text: string, inside: ExprTypes, more: Pick<Extract<Place, { form: 'expression' }>, 'into' | 'most' | 'mayLack' | 'isFile' | 'items'> & { result?: ReadonlyArray<ExprType['kind']> } = {}): ExprField => {
         const { type: is, warnings, references, expression } = checkExpression(text, inside)
         // an amount that stands alone in a list is its own sum: so what comes out of an opened value can be one, whatever was done with it
         const type = is && references.some((one) => one.type && hidesSomething(one.type)) ? hiddenResult(is, expression?.expr) : is
@@ -504,7 +505,13 @@ class WorkflowPlaces {
         place(['rows_of'], result.rows_of, types, { result: ['text'], isFile: true })
         const { type: file } = checkExpression(result.rows_of, types)
         const row = rowOfTable(result.columns)
-        fields[name] = surely({ kind: 'list', of: file?.kind === 'text' && file.isHidden ? hiddenType(row, ([field]) => howColumn(file, result.columns[field!]?.heading ?? field!)) : row, most: MOST_FILE_ROWS })
+        const rows: ExprType = { kind: 'list', of: file?.kind === 'text' && file.isHidden ? hiddenType(row, ([field]) => howColumn(file, result.columns[field!]?.heading ?? field!)) : row, most: MOST_FILE_ROWS }
+        const wanted = Object.entries(result.where ?? {}).map(([field, text]) => {
+          const like = LIKE_CELL[result.columns[field]?.type ?? 'text']
+          return place(['where', field], text, types, { result: [...like, 'list'], items: like }).type
+        })
+        // the rows that come out say what was asked for
+        fields[name] = surely(wanted.some(hidesSomething) ? hiddenResult(rows) : rows)
       } else {
         const { type: list } = place(['each'], result.each, types, { result: ['list'], most: MOST_RESULT_ITEMS })
         const item = list.kind === 'list' ? { type: list.of, ...(list.gaps && { optional: true }) } : surely(UNKNOWN)
@@ -600,6 +607,9 @@ export const writtenFile = (step: WriteFileStep): ExprType => ({
   kind: 'object',
   fields: { file: { type: { kind: 'text', isFile: true } }, name: { type: { kind: 'text' } }, version: { type: { kind: 'whole' } }, ...(kindToWrite(step) === 'pdf' && { madeFrom: { type: { kind: 'text', isFile: true } } }) },
 })
+
+/** What a cell of each kind can be compared with. */
+const LIKE_CELL: Readonly<Record<ColumnType, ReadonlyArray<ExprType['kind']>>> = { text: ['text'], whole: ['whole', 'decimal'], decimal: ['whole', 'decimal'], date: ['date'], time: ['time'], boolean: ['boolean'] }
 
 /** What a row of a file is, once it is read. */
 const rowOfTable = (columns: Readonly<Record<string, TableColumn>>): ExprType => ({
@@ -1000,6 +1010,9 @@ export function checkPlace(place: Place): PlaceCheck {
         if (tooLong !== null) warnings.push({ code: 'may_be_too_long', message: tooLong, from: 0, to: place.text.length })
       }
       if (place.isFile && type?.kind === 'text' && !type.isFile) errors.push({ code: 'wrong_type', message: 'This has to be a file, and it is a text. Take a field with "format: file" in its schema, or read the text with parse_csv.', from: 0, to: place.text.length })
+      if (type?.kind === 'list' && place.items && type.of.kind !== 'unknown' && !place.items.includes(type.of.kind)) {
+        errors.push({ code: 'wrong_type', message: `An item of this list is ${sayType(type.of)}, and it has to be ${place.items.map((kind) => sayType({ kind } as ExprType)).join(' or ')}.`, from: 0, to: place.text.length })
+      }
       if (type?.kind === 'list' && type.most !== undefined && place.most !== undefined && type.most > place.most) {
         warnings.push({ code: 'may_be_too_long', message: `This list can have ${type.most} items, and "max" is ${place.most}. A longer one stops the run. Write "maxItems: ${place.most}" in the schema where it comes from, or a larger "max".`, from: 0, to: place.text.length })
       }

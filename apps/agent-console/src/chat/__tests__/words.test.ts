@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import { LANGUAGES, textsOf } from '../../i18n/all.ts'
 import { momentIn } from '../../ui/time.ts'
-import { problemWords, refusalWords, standingOf, toolTitle, usedInWords, whomInWords } from '../words.ts'
+import { refusalWords } from '../refusal.ts'
+import { problemWords, standingOf, toolTitle, usedInWords, whomInWords } from '../words.ts'
 import { approval, question, source, tool } from './made-up.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]

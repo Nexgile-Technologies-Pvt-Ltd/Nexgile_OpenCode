@@ -10,7 +10,7 @@ export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
   calendly: async () => (await import('./calendly.ts')).calendly,
   clickup: async () => (await import('./clickup.ts')).clickup,
   confluence: async () => (await import('./confluence.ts')).confluence,
-  'confluence-data-center': async () => (await import('./confluence.ts')).confluence,
+  'confluence-data-center': async () => (await import('./confluence.ts')).confluenceDataCenter,
   contentful: async () => (await import('./contentful.ts')).contentful,
   discord: async () => (await import('./discord.ts')).discord,
   docusign: async () => (await import('./docusign.ts')).docusign,

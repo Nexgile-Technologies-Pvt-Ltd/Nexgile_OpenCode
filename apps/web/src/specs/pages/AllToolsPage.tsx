@@ -22,7 +22,7 @@ import { NothingFound } from '../help/NothingFound'
 import { usePins } from '../menu/menu-choices'
 import { useIsPhone } from '../menu/ProjectMenu'
 import { searchPath, toolsPath } from '../paths'
-import { WithProject } from './ProjectHomePage'
+import { WithProject } from './WithProject'
 import './all-tools.css'
 
 /** The places that hold every word of `query` in one of their names, in what they are for, or in the other words people have for them. */

@@ -7,7 +7,7 @@ const A_RUNTIME = 'A Runtime that is connected with Studio'
 export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   cht: {
     title: 'Talk with an agent',
-    does: 'Write to an agent of a draft before it is released, with two models side by side, and say in the project who may talk with it.',
+    does: 'Write to an agent of a draft before it is released, with two models side by side, and say in the project who may talk with it, also people without an account.',
     needs: A_RUNTIME, parts: ['chat'],
     tried: { with: 'account', on: '2026-12-28', how: 'With 20 whole conversations with real models of a vendor.' },
     off: 'Nobody writes to an agent of a draft any more. Drafts are tried with cases, as before, and agents that are released go on talking.',

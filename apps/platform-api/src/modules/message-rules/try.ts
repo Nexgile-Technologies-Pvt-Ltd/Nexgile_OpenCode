@@ -6,7 +6,8 @@ import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import type { KnowledgeExtractor } from '../../knowledge/extractor.ts'
 import { nameOfFile, readFileText } from '../../studio/documents/given-file.ts'
-import type { MessageChecks, RulesThere, TextOf } from './check.ts'
+import type { MessageChecks, TextOf } from './check.ts'
+import type { RulesThere } from './there.ts'
 
 /** So much of a file is looked at, and so much of it shown. */
 const MOST_READ = 1_000_000

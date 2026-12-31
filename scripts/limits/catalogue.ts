@@ -230,7 +230,7 @@ import {
   STUDIO_AGENTS_LIMITS,
   STUDIO_REGISTRY_LIMITS,
   STUDIO_VALUES_LIMITS,
-  STUDIO_ACCESS_LIMITS, STUDIO_BRANCH_LIMITS, STUDIO_LOCK_LIMITS, STUDIO_PROMOTION_LIMITS, STUDIO_UNIT_LIMIT_LIMITS, STUDIO_UNIT_LIMITS, STUDIO_UNIT_RULE_LIMITS,
+  STUDIO_ACCESS_LIMITS, STUDIO_BRANCH_LIMITS, STUDIO_LOCK_LIMITS, STUDIO_PROMOTION_LIMITS, STUDIO_UNIT_LIMIT_LIMITS, STUDIO_UNIT_LIMITS, STUDIO_UNIT_RULE_LIMITS, STUDIO_WAY_LIMITS,
   STUDIO_GIVEN_LIMITS,
   STUDIO_STORE_LIMITS,
   STUDIO_CONTENT_RULES_LIMITS,
@@ -269,6 +269,9 @@ import {
   PREVIEW_MAX_DAYS,
   ALL_WORK_LIMITS,
   CHAT_MOVE_LIMITS,
+  PUBLICATION_DAYS,
+  PUBLICATION_LIMITS,
+  PUBLICATION_MAX_DAYS,
   PREVIEW_PEOPLE_MAX,
   PREVIEWS_PER_WORKSPACE,
   APPROVAL_FILES_MAX,
@@ -384,6 +387,7 @@ import { IDLE_MS, MOST_EDITORS } from '../../apps/cloud-runner/src/web-editor/ed
 import { WEB_EDITOR_FILE_CHARS, WEB_EDITOR_KEPT_CHARS, WEB_EDITOR_KEPT_EXTENSIONS, WEB_EDITOR_KEPT_FILES } from '../../packages/platform-client/src/internal/web-editor-calls.ts'
 import { COMMENTS } from '../../apps/platform-api/src/modules/previews/comments.ts'
 import { UNLOCKS_OF_ONE } from '../../apps/platform-api/src/modules/previews/limits.ts'
+import { WRITES_OF_A_PAGE } from '../../apps/platform-api/src/modules/publications/limits.ts'
 import { PREVIEW_COMMENT_CHARS, PREVIEW_PICTURE_BYTES } from '../../packages/platform-client/src/internal/preview-calls.ts'
 import { CAPACITY_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/modules/runners/capacity.ts'
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
@@ -562,6 +566,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['allWork.*', 'CLI-8'],
   ['runner.allWork', 'CLI-8'],
   ['runner.chatMoves.*', 'CLI-5'],
+  ['publications.*', 'SHW-3'],
   ['previews.create', 'SHW-1'],
   ['previews.end', 'SHW-1'],
   ['previews.list', 'SHW-1'],
@@ -608,6 +613,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['security.sources.*', 'SCN-3'],
   ['security.batches.*', 'SCN-3'],
   ['security.*', 'SCN-1'],
+  ['codeIndex.*', 'WIS-1'],
   ['codeSearches.*', 'SCN-2'],
   ['publicCode.*', 'SCN-7'],
   ['specs.codeUses.*', 'DBR-4'],
@@ -761,6 +767,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.locks.*', 'ORG-4'],
   ['studio.branches.*', 'BLD-8'],
   ['studio.promotions.*', 'BLD-9'],
+  ['studio.ways.*', 'BLD-9'],
   ['studio.units.*', 'ORG-3'],
   ['studio.notes.*', 'FLW-8'],
   ['studio.assistant.*', 'STU-3'],
@@ -1185,6 +1192,8 @@ export function edgeDefaults(variablesTf = readFileSync(join(ROOT, 'infra', 'tof
 
 /** The later migrations that give the `default` plan another limit (`update plans set limits = limits || '{…}'::jsonb where id = 'default'`). */
 const LATER_PLAN_LIMITS = ['0211_guests.sql']
+/** Limits that the row of the default plan does not name, which is the same as none: a release from before takes a plan with a key that it does not know for one without any limit. */
+const NOT_IN_THE_ROW = { 'code_index.repositories.max': null } satisfies Partial<Record<LimitKey, null>>
 
 /** The `default` plan as PLT-11's migration seeds it (`insert into plans … values ('default', 'Default', '{…}')`), with the limits later ones add. */
 export function defaultPlanLimits(migration = readFileSync(join(ROOT, 'packages', 'db', 'migrations', '0021_usage.sql'), 'utf8')): Record<string, unknown> {
@@ -1195,7 +1204,7 @@ export function defaultPlanLimits(migration = readFileSync(join(ROOT, 'packages'
     if (!update) throw new Error(`packages/db/migrations/${file} adds no limit to the default plan`)
     return JSON.parse(update[1]!) as Record<string, unknown>
   })
-  return Object.assign(JSON.parse(m[1]!) as Record<string, unknown>, ...later) as Record<string, unknown>
+  return Object.assign(JSON.parse(m[1]!) as Record<string, unknown>, ...later, NOT_IN_THE_ROW) as Record<string, unknown>
 }
 
 /** `api.max_running_runners` of the OPS-02 tfvars of `env`. */
@@ -1236,6 +1245,7 @@ const PLAN_LIMITS: Readonly<Record<Exclude<LimitKey, 'members.max' | 'workspaces
   'ai.cost_estimate_microusd.monthly': { what: 'Estimated cost of the platform\'s AI connections, in millionths of a dollar', over: "running workspaces stopped past the grace; agent jobs do not check it (their cost has its own daily limit, `SPECS_AGENT_ORG_DAILY_COST_USD`)" },
   'specs.agent_jobs.daily': { what: 'Specs agent jobs', over: 'new agent jobs refused' },
   'api_tokens.service.max': { what: 'Active service tokens', over: 'a new service token refused' },
+  'code_index.repositories.max': { what: 'Repositories whose code index lies on the platform', over: 'no index for the others, and their page says so; picked ones come first, then the ones that were connected first' },
   'quota.grace_percent': { what: 'How far past 100 % a monthly limit goes before running workspaces stop', over: 'running workspaces stop 10 min after the final notice' },
 }
 
@@ -1501,6 +1511,26 @@ function webEditorArea(): LimitArea {
       row('How long one runs without a window', 'editor', duration(IDLE_MS / 1000), 'it ends, and starts again with the files that were open'),
       row('One settings file, and all that is kept of a person', 'person and organisation', `${bytes(WEB_EDITOR_FILE_CHARS)} and ${bytes(WEB_EDITOR_KEPT_CHARS)}`, 'the panel says that they stay in this workspace'),
       row('Settings files, and extensions, that are kept', 'person and organisation', `${num(WEB_EDITOR_KEPT_FILES)} and ${num(WEB_EDITOR_KEPT_EXTENSIONS)}`, 'what is above it stays in this workspace'),
+    ],
+  }
+}
+
+/** SHW-3: creations with an address. */
+function publicationsArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'SHW-3' })
+  return {
+    title: 'Published creations',
+    intro: 'A creation at an address, shown from a copy that the platform keeps ([published-creations.md](published-creations.md)). Counted together over all copies of platform-api.',
+    limits: [
+      row('Pages that are out', 'organisation', num(PUBLICATION_LIMITS.perOrganisation), '422 `limit_reached` (`details.reason`: `too_many_pages`)'),
+      row('The page of one version', 'version', bytes(PUBLICATION_LIMITS.pageBytes), '409 `too_large`'),
+      row('Versions that are kept', 'page', num(PUBLICATION_LIMITS.versions), 'the oldest one is deleted'),
+      row('How long a page is out', 'page', `${num(PUBLICATION_DAYS)} days, ${num(PUBLICATION_MAX_DAYS)} at most`, 'it ends (`expired`), and its files are deleted; an administrator sets the days, and a person prolongs it'),
+      row('People whom a page names', 'page', num(PUBLICATION_LIMITS.people), '400 `validation_failed`'),
+      row('What is kept with a page', 'page', `${num(PUBLICATION_LIMITS.rows)} rows, ${num(PUBLICATION_LIMITS.collections)} collections and ${bytes(PUBLICATION_LIMITS.rowsBytes)}`, '422 `limit_reached` (`details.reason`: `too_large`)'),
+      row('One row, and rows in one request', 'request', `${bytes(PUBLICATION_LIMITS.rowBytes)} and ${num(PUBLICATION_LIMITS.writes)}`, '422 `limit_reached`, 400 `validation_failed`'),
+      row('Requests that write, from everybody', 'page', num(WRITES_OF_A_PAGE.limit), '429 `rate_limited` (`details.reason`: `busy_page`)', duration(WRITES_OF_A_PAGE.windowSeconds)),
+      row('Questions to a model', 'page', num(PUBLICATION_LIMITS.asksPerDay), '429 `rate_limited` (`details.reason`: `asks_of_a_day`)', duration(86_400)),
     ],
   }
 }
@@ -2749,6 +2779,8 @@ function studioArea(): LimitArea {
       { what: 'Characters of the name of a branch, and bytes, because Git makes a file with it', key: 'request', limit: `${num(STUDIO_BRANCH_LIMITS.name)} and ${num(STUDIO_BRANCH_LIMITS.nameBytes)}`, window: '—', over: '400 `validation_failed`', owner: 'BLD-8' },
       { what: 'Places that both branches changed and about which one person decides when a branch of a project of Studio is brought into another one, and characters of the words that go with it and with a yes or a no', key: 'request', limit: `${num(STUDIO_PROMOTION_LIMITS.decisions)}; ${num(STUDIO_PROMOTION_LIMITS.message)} and ${num(STUDIO_PROMOTION_LIMITS.note)}`, window: '—', over: '400 `validation_failed`', owner: 'BLD-9' },
       { what: 'Of a pull request with which a branch of a project of Studio is brought into another one, shown in Studio: conversations, comments of one, characters of one comment', key: 'request', limit: `${num(STUDIO_PROMOTION_LIMITS.conversations)}; ${num(STUDIO_PROMOTION_LIMITS.comments)}; ${num(STUDIO_PROMOTION_LIMITS.commentChars)}`, window: '—', over: 'the page says that there are more at the Git server', owner: 'BLD-9' },
+      { what: 'Ways of an organisation from development to live, steps of one, people of whom one says yes before a step, and areas that get its releases', key: 'org', limit: `${num(STUDIO_WAY_LIMITS.ways)}; ${num(STUDIO_WAY_LIMITS.stepsLeast)} to ${num(STUDIO_WAY_LIMITS.stepsMost)}; ${num(STUDIO_WAY_LIMITS.people)}; ${num(STUDIO_WAY_LIMITS.places)}`, window: '—', over: `${reached('studio_ways')}; the rest 400 \`validation_failed\``, owner: 'BLD-9' },
+      { what: 'Values of the steps of its way that a project of Studio names, and characters of one that somebody writes', key: 'project', limit: `${num(STUDIO_WAY_LIMITS.values)}; ${num(STUDIO_WAY_LIMITS.value)}`, window: '—', over: `${reached('studio_step_values')}; 400 \`validation_failed\``, owner: 'BLD-9' },
       { what: 'Units of an organisation, and levels of their tree', key: 'organisation', limit: `${num(STUDIO_UNIT_LIMITS.units)} and ${num(STUDIO_UNIT_LIMITS.levels)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `org_units` or `org_unit_levels`)', owner: 'ORG-3' },
       { what: 'People and groups that a unit names', key: 'unit', limit: num(STUDIO_UNIT_LIMITS.entries), window: '—', over: reached('org_unit_people'), owner: 'ORG-3' },
       { what: 'Characters of the name of a unit', key: 'request', limit: num(STUDIO_UNIT_LIMITS.name), window: '—', over: '400 `validation_failed`', owner: 'ORG-3' },
@@ -3428,6 +3460,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     gatewayArea(config),
     previewsArea(),
     webEditorArea(),
+    publicationsArea(),
     chatMovesArea(),
     allWorkArea(),
     storageArea(config),

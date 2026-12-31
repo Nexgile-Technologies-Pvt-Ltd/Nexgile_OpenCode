@@ -73,5 +73,5 @@ describe('a list', () => {
 
 test('a file that is too large hangs on no entry, and the way to keep it is named', async () => {
   const { item } = await w.out('add-list-item', { list: APPROVALS, fields: { Title: 'Loan' } }).catch(() => ({ item: '1' }))
-  await w.refused('add-item-file', { list: APPROVALS, item, content: w.file('Recording.mp4', new Uint8Array(50 * 1024 * 1024 + 1), 'video/mp4') }, /has 51 MB, and one at an entry has at most 50 MB here\. Put it into a library/)
+  await w.refused('add-item-file', { list: APPROVALS, item, content: w.file('Recording.mp4', new Uint8Array(100 * 1024 * 1024 + 1), 'video/mp4') }, /has 101 MB, and one at an entry has at most 100 MB here\. Put it into a library/)
 })

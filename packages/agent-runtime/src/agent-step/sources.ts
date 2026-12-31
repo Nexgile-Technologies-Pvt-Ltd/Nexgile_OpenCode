@@ -140,6 +140,9 @@ export function signedAgain({ text, sources }: { text: string; sources: readonly
 /** The words alone, for whoever has not the list of the sources beside them. */
 export const withoutSigns = (text: string): string => text.replace(SIGNS, '')
 
+/** The same while it is being written: a sign that has only begun waits for its end. */
+export const withoutOpenSigns = (text: string): string => withoutSigns(text.slice(0, openAt(OPEN_SIGN, text, Math.max(0, text.length - LONGEST_SIGN))))
+
 /** An earlier answer as the model reads it again: with the signs that `sources` has for what it names. */
 export function withSigns({ text, sources }: { text: string; sources: readonly AnswerSource[] }, all: Sources): string {
   const numbers = new Map(sources.map(({ number, ...source }) => [number, all.add(source)]))

@@ -54,6 +54,8 @@ export interface SharedAppHostExtras {
   threadMachines?: AppHost['threadMachines']
   /** SHW-2: sharing its apps */
   previews?: AppHost['previews']
+  /** SHW-3: publishing its creations (`cloud/published/host-publishing.ts`) */
+  publishing?: AppHost['publishing']
   /** CLI-6: its chats go on at the person's computer (`cloud/chat-moves/host-computer.tsx`). */
   computer?: AppHost['computer']
   /** SHW-6: the editor in the browser (`cloud/web-editor/`). */
@@ -91,6 +93,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     ...(extras.dictation ? { dictation: extras.dictation } : {}),
     ...(extras.threadMachines ? { threadMachines: extras.threadMachines } : {}),
     ...(extras.previews ? { previews: extras.previews } : {}),
+    ...(extras.publishing ? { publishing: extras.publishing } : {}),
     ...(extras.computer ? { computer: extras.computer } : {}),
     ...(extras.webEditor ? { webEditor: extras.webEditor } : {}),
     ...(extras.sourceSignIns ? { sourceSignIns: extras.sourceSignIns } : {}),

@@ -77,7 +77,7 @@ import {
   PERSON_SOURCE_MODES,
   CHAT_MOVE_FAILURES,
   PREVIEW_AUDIENCES,
-  PREVIEW_REACHES,
+  PREVIEW_REACHES, PUBLICATION_AUDIENCES, PUBLICATION_REACHES,
   PREVIEW_END_REASONS,
   PROJECT_COPY_PARTS,
   CLOUD_RUN_MODES,
@@ -1145,6 +1145,12 @@ export const AUDIT_ACTIONS = {
     description: "A member was removed by an owner or admin, by the system because the last day of the membership was over (`last_day`, SGN-10), or because the company's directory switched them off (`directory`).",
     sample: { role: 'viewer' },
   },
+  'member.access.withdrawn': {
+    targetType: 'user',
+    details: z.strictObject({ kind: z.enum(['task_start', 'invitation', 'alarm']) }),
+    description: 'LST-5 (#2419): an owner or admin withdrew something a member created that would have outlived their membership — a task-start address, an open invitation they sent, or a feedback-alarm address. Never the address or token itself, only its kind.',
+    sample: { kind: 'task_start' },
+  },
   'member.work_passed_on': {
     targetType: 'organization',
     details: z.strictObject({ from_user_id: Uuid.nullable(), removed: z.boolean(), projects: z.number().int().min(0), groups: HandoverLines }),
@@ -1763,6 +1769,40 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ workspace_id: Uuid }),
     description: 'A person stopped to bring a chat to their computer, and what was stored of it was deleted (CLI-6).',
     sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'publication.published': {
+    targetType: 'publication',
+    details: z.strictObject({
+      workspace_id: Uuid, version: Count, first: z.boolean(), audience: z.enum(PUBLICATION_AUDIENCES), people: Count, visitors_write: z.boolean(), asks_model: z.boolean(), personal_data: z.boolean(), size_bytes: Count, expires_at: z.iso.datetime(),
+    }),
+    description: 'A person published a version of a creation: its page opens at an address without the workspace (SHW-3), for named people (people), the organisation (org) or everybody with the link (link). personal_data: something in it looked like personal data, and the person said that they had looked at it. What the page is called, its address and its words are not written down.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 3, first: false, audience: 'org', people: 0, visitors_write: false, asks_model: false, personal_data: false, size_bytes: 48_213, expires_at: '2027-04-07T10:00:00.000Z' },
+  },
+  'publication.changed': {
+    targetType: 'publication',
+    details: z.strictObject({
+      workspace_id: Uuid.nullable(), version: Count, audience: z.enum(PUBLICATION_AUDIENCES), people: Count, visitors_write: z.boolean(), asks_model: z.boolean(), expires_at: z.iso.datetime(), new_address: z.boolean().optional(),
+    }),
+    description: 'A person changed whom a published page is for, for how long it is out, what its visitors may do, which of its versions is out, or its address. The details say how it is from now on (SHW-3).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 2, audience: 'link', people: 0, visitors_write: true, asks_model: false, expires_at: '2027-04-07T10:00:00.000Z' },
+  },
+  'publication.ended': {
+    targetType: 'publication',
+    details: z.strictObject({ workspace_id: Uuid.nullable(), reason: z.enum(['person', 'expired']), versions: Count }),
+    description: 'A published page opens nothing any more, because a person unpublished it or its time was over. The copies of its versions and what its visitors wrote were deleted (SHW-3).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', reason: 'person', versions: 3 },
+  },
+  'publication.rows_written': {
+    targetType: 'publication',
+    details: z.strictObject({ writes: Count, without_account: z.boolean() }),
+    description: 'A visitor changed what is kept with a published page, such as a note. The details say how much, and whether they came without an account; what they wrote is with the page alone (SHW-3).',
+    sample: { writes: 1, without_account: false },
+  },
+  'publication.rules_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ reach: z.enum(PUBLICATION_REACHES), days: Count, asks_model: z.boolean(), held_back: Count }),
+    description: 'An administrator changed how far people may publish their creations, for how many days, and whether a page may ask a model. held_back: pages that were for more people and open to fewer from now on (SHW-3).',
+    sample: { reach: 'org', days: 90, asks_model: false, held_back: 2 },
   },
   'preview.created': {
     targetType: 'preview',
@@ -8228,6 +8268,25 @@ export const AUDIT_ACTIONS = {
     description: 'An answer that was asked by the clock went to where the order says. `person`: with whose rights it was asked. Its questions are `data.asked`. No number is here.',
     sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', schedule: '01a2273d-97a2-7000-9e62-918f72541c99', person: '01a2273d-97a2-7000-9e62-918f72541c9b', to: 'me', place: null },
   },
+  // WIS-1: the code index of the platform (docs/cloud/code-index-on-the-platform.md). Builds after a push are no action of a person and are not here
+  'code_index.scope_updated': {
+    targetType: ORG,
+    details: z.strictObject({ scope: z.enum(['all', 'picked']), begun: z.number().int().min(0), ended: z.number().int().min(0) }),
+    description: 'An owner or admin said which repositories have a code index on the platform: every connected one (`all`), or only those that somebody adds (`picked`). `begun` and `ended`: how many get one by it, and how many lose theirs.',
+    sample: { scope: 'picked', begun: 0, ended: 41 },
+  },
+  'code_index.build_requested': {
+    targetType: 'repository',
+    details: z.strictObject({ added: z.boolean() }),
+    description: 'An owner or admin asked for the code index of a repository to be built now. `added`: it had none before.',
+    sample: { added: false },
+  },
+  'code_index.removed': {
+    targetType: 'repository',
+    details: z.strictObject({ files: z.number().int().min(0) }),
+    description: 'An owner or admin removed the code index of a repository from the platform: how many files of it were deleted. None is made again until somebody builds one.',
+    sample: { files: 2 },
+  },
   // WIS-3: the wiki of a repository (docs/cloud/repository-wiki.md). Ids, addresses of pages, numbers and names of fields; never the text of a page.
   'wiki.write_requested': {
     targetType: 'repository',
@@ -8696,6 +8755,43 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ branchId: Uuid, version: Count }),
     description: 'A person brought a deleted branch of a project back.',
     sample: { branchId: '0192f0c1-1111-7000-8000-000000000007', version: 9 },
+  },
+  // BLD-9: the ways of an organisation from development to live, which one a project goes, and which places of a project are values of a step (ids and numbers, never a name or a value).
+  'studio.way.made': {
+    targetType: 'org',
+    details: z.strictObject({ wayId: Uuid, steps: Count, isDefault: z.boolean() }),
+    description: 'An Owner or Admin made a way: which steps an agent goes from development to live, and what each step asks for. `isDefault`: every project goes it that has chosen no other.',
+    sample: { wayId: '0192f0c1-1111-7000-8000-000000000011', steps: 3, isDefault: true },
+  },
+  'studio.way.changed': {
+    targetType: 'org',
+    details: z.strictObject({ wayId: Uuid, steps: Count, isDefault: z.boolean(), projects: Count }),
+    description: 'An Owner or Admin changed a way. `projects`: how many projects went it then.',
+    sample: { wayId: '0192f0c1-1111-7000-8000-000000000011', steps: 3, isDefault: true, projects: 12 },
+  },
+  'studio.way.deleted': {
+    targetType: 'org',
+    details: z.strictObject({ wayId: Uuid, projects: Count }),
+    description: 'An Owner or Admin deleted a way. Its projects (`projects`) go the default way again, or none.',
+    sample: { wayId: '0192f0c1-1111-7000-8000-000000000011', projects: 12 },
+  },
+  'studio.way.chosen': {
+    targetType: 'studio_project',
+    details: z.strictObject({ choice: z.enum(['default', 'own', 'none']), wayId: Uuid.nullable() }),
+    description: 'An Owner or Admin said which way a project goes: the default one of the organisation, another one (`wayId`), or none.',
+    sample: { choice: 'own', wayId: '0192f0c1-1111-7000-8000-000000000011' },
+  },
+  'studio.step_value.added': {
+    targetType: 'studio_project',
+    details: z.strictObject({ valueId: Uuid, isFile: z.boolean() }),
+    description: 'A person said that a place in the files of a project is a value of the step: it stays as it is there when something is brought in. `isFile`: the whole file.',
+    sample: { valueId: '0192f0c1-1111-7000-8000-000000000012', isFile: false },
+  },
+  'studio.step_value.removed': {
+    targetType: 'studio_project',
+    details: z.strictObject({ valueId: Uuid }),
+    description: 'A person said that a place is no value of the step any more: what is brought in changes it as every other place.',
+    sample: { valueId: '0192f0c1-1111-7000-8000-000000000012' },
   },
   // BLD-9: what was brought from one branch of a project into another (ids and numbers; never a name of a branch or what somebody wrote). The target is the project of the main branch.
   'studio.promotion.asked': {

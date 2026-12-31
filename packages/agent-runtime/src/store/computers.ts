@@ -20,6 +20,8 @@ export interface ComputerRow {
   times: number
   /** The digest of the sites and rules with which the last box was opened. */
   rules: string | null
+  /** The place outside in which it was opened. Null: in the own box. */
+  place: string | null
   /** How many acts there were. */
   acts: number
   /** The key of the last act that stands in the record. */
@@ -54,7 +56,7 @@ type Raw = Omit<ComputerRow, 'sites' | 'work' | 'activeMs' | 'mostMs' | 'saved' 
 const rowOf = ({ sites, work, activeMs, mostMs, ...row }: Raw): ComputerRow => ({ ...row, sites: JSON.parse(sites) as string[], work: JSON.parse(work) as JsonObject, activeMs: Number(activeMs), mostMs: Number(mostMs) })
 
 const columns = (tx: AreaTx) => partOf(tx)`
-  run_id as "runId", step, case_id as "caseId", title, sites::text as sites, most_ms::text as "mostMs", most_usd::text as "mostUsd", work::text as work, for_person as "forPerson", times, rules, acts, done, taken_by as "takenBy", taken_at as "takenAt", hand_at as "handAt",
+  run_id as "runId", step, case_id as "caseId", title, sites::text as sites, most_ms::text as "mostMs", most_usd::text as "mostUsd", work::text as work, for_person as "forPerson", times, rules, place, acts, done, taken_by as "takenBy", taken_at as "takenAt", hand_at as "handAt",
   approval_id as "approvalId", question_id as "questionId", question_for as "questionFor", active_ms::text as "activeMs", working_since as "workingSince", saved, seen, started_at as "startedAt", ended_at as "endedAt"`
 
 /** The step begins, or a person lets it go again: then nobody is asked for anything any more, and what a site remembers of the visitor stays. Its clock begins with the browser. */
@@ -82,9 +84,19 @@ export async function listComputers(tx: AreaTx, runId: string): Promise<Array<Co
 /** Writes what can change of a row that this transaction holds. */
 export async function saveComputer(tx: AreaTx, row: ComputerRow): Promise<void> {
   await sqlOf(tx)`
-    update computers set times = ${row.times}, rules = ${row.rules}, acts = ${row.acts}, done = ${row.done}, taken_by = ${row.takenBy}, taken_at = ${row.takenAt}, hand_at = ${row.handAt},
+    update computers set times = ${row.times}, rules = ${row.rules}, place = ${row.place}, acts = ${row.acts}, done = ${row.done}, taken_by = ${row.takenBy}, taken_at = ${row.takenAt}, hand_at = ${row.handAt},
       approval_id = ${row.approvalId}, question_id = ${row.questionId}, question_for = ${row.questionFor}, active_ms = ${Math.round(row.activeMs)}, working_since = ${row.workingSince}, saved = ${row.saved}, seen = ${row.seen}, ended_at = ${row.endedAt}
     where area_id = ${tx.area} and run_id = ${row.runId} and step = ${row.step}`
+}
+
+/** The Runtime let the browser outside not reach this site. */
+export async function noteRefusedSite(tx: AreaTx, { runId, step, site, at }: { runId: string; step: string; site: string; at: Date }): Promise<void> {
+  await sqlOf(tx)`update computers set refused_site = ${site.slice(0, 255)}, refused_at = ${at} where area_id = ${tx.area} and run_id = ${runId} and step = ${step}`
+}
+/** The last one of the area, and the place whose browser wanted it. Null: there was none. */
+export async function lastRefusedSite(tx: AreaTx): Promise<{ site: string; place: string; at: Date } | null> {
+  return one(await sqlOf(tx)<{ site: string; place: string; at: Date }>`
+    select refused_site as site, place, refused_at as at from computers where area_id = ${tx.area} and refused_site is not null and place is not null order by refused_at desc limit 1`)
 }
 
 /** With the record of a run goes what is left of its computers. */

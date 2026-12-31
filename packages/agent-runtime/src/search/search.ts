@@ -11,8 +11,9 @@ import type { FixedCondition } from '@nexgile/agent-spec/documents'
 import type { SearchWay } from '@nexgile/agent-spec/schema'
 import type { Clock, Json } from '../contracts/index.ts'
 import {
-  type AreaTx, countPartsThatFit, documentsWithDigest, type FoundDocumentRow, hiddenNow, isOneByOne, listShelfModels, type NearPart, nearestParts, type PartKey, type Reader, readParts, readSearchDocuments, type ShelfKind, type ShelfModelRow, sizeOfEdition, type Store, StoreError, takeShelf, vectorsOfParts, vectorSupport,
+  type AreaTx, countPartsThatFit, documentsWithDigest, type FieldsWhere, type FoundDocumentRow, hiddenNow, isOneByOne, listShelfModels, type NearPart, nearestFirst, nearestParts, type PartKey, type Reader, readParts, readSearchDocuments, type ShelfKind, type ShelfModelRow, sizeOfEdition, type Store, StoreError, takeShelf, vectorsOfParts, vectorSupport,
 } from '../store/index.ts'
+import { type Aged, type HowAge, newestOf, notYetOld, weightOf, type Weighed } from './age.ts'
 import { bestOf, type Found, type HowToOrder, weightsOf } from './best-of.ts'
 import { codesOf, hasCode, saysSomething } from './codes.ts'
 import { type FoundBy, joinByRank } from './join.ts'
@@ -23,10 +24,14 @@ import type { Scale } from './order.ts'
 import { type NotSorted, type ReadAgain, SecondReader, type ToRead } from './second-reader.ts'
 import type { OwnIndexSearch } from './own-index.ts'
 import { ofLengthOne, type VectorModel } from './vectors.ts'
-import { type ByWords, type CountedWords, findByWords, firstOfEach, type PartHit } from './words.ts'
+import { type ByWords, type CountedWords, findByWords, firstOfEach, type Newer, type PartHit } from './words.ts'
 
 /** Parts of each list before they are joined. */
 const NEAREST = 50
+/** The same of the newer documents alone, when they count more: a new part can stand far behind many old ones that fit a little better. */
+const NEAREST_OF_NEWER = 20
+/** Old ones all count the same, so only the first ones of them can still stand high: twice as many as are wanted, because some say the same, and at least these. */
+const OLD_ONES = 30
 /**
  * A part with fewer of the telling words of the question is found by them only when nothing else is: "customer" alone stands in half of the documents
  * of a shop. With the 60 questions of #944, any share from 0.4 to 1 finds as many answers, and without one six fewer.
@@ -86,6 +91,8 @@ export interface FoundPart extends PartKey {
   likeness: number | null
   /** With `how`: how well it fits, from 0 to 1. Without it, a number that says nothing but the order. */
   score: number
+  /** With `how.age`: what the age of the newest document with this text made of it. */
+  aged?: Aged
 }
 
 /**
@@ -179,6 +186,12 @@ interface Where {
   reader: Reader
   where: readonly FixedCondition[]
 }
+interface Look extends Where {
+  /** Parts of each list. */
+  most: number
+  /** The age counts: which documents count more than an old one, and are looked at once more when there are more parts than that. */
+  newer: Newer | null
+}
 
 /** Of those below the lowest score, so many are named. */
 const MOST_UNDER = 20
@@ -216,7 +229,8 @@ export class DocumentSearch {
       return { ...row, models: await listShelfModels(tx, row.id), size, fits: isLimited && !isOneByOne(size.parts, size.parts) ? await countPartsThatFit(tx, { shelf: row.id, edition, reader, where: fits }) : size.parts }
     }, 'search.shelf')
     if (!shelf) return null
-    const where = { edition, reader, where: fits }
+    const age = how?.age ?? null
+    const where: Look = { edition, reader, where: fits, most: NEAREST, newer: age && { where: notYetOld(age), isNew: (of) => weightOf(of, age).weight > age.floor, most: NEAREST_OF_NEWER } }
 
     const wantsWords = by !== 'meaning'
     const [words, meaning] = await Promise.all([
@@ -227,7 +241,7 @@ export class DocumentSearch {
     // whoever asked for the meaning alone gets the words when it cannot be had: nothing at all would say that there is nothing
     const found = words ?? (without === null ? { parts: [], more: false } : await this.byWords(areaId, shelf, where, question, signal))
     const compared = meaning && 'near' in meaning ? meaning : null
-    const lists = { shelf: shelf.id, ...where, question, words: found, near: compared?.near ?? [] }
+    const lists = { shelf: shelf.id, edition, reader, where: fits, question, words: found, near: compared?.near ?? [] }
     const answer = how
       ? await this.ordered(areaId, lists, { ...how, limit, by, compared, isTry, forRelease, signal, isOneOfMany })
       : { ...(await store.inArea(areaId, (tx) => this.joined(tx, lists, limit), 'search.join')), under: [], underCount: 0, alike: [], sortedBy: null, notSorted: null }
@@ -253,11 +267,11 @@ export class DocumentSearch {
     return size
   }
 
-  private byWords(areaId: string, shelf: { id: string; size: Size; fits: number }, where: Where, question: string, signal?: AbortSignal): Promise<ByWords> {
-    return this.parts.store.inArea(areaId, (tx) => findByWords(tx, { shelf: shelf.id, ...where, question, most: NEAREST, size: shelf.size, fits: shelf.fits, ...(signal && { signal }) }), 'search.words')
+  private byWords(areaId: string, shelf: { id: string; size: Size; fits: number }, where: Look, question: string, signal?: AbortSignal): Promise<ByWords> {
+    return this.parts.store.inArea(areaId, (tx) => findByWords(tx, { shelf: shelf.id, ...where, question, size: shelf.size, fits: shelf.fits, ...(signal && { signal }) }), 'search.words')
   }
 
-  private async byMeaning({ areaId, forRelease }: Asker, shelf: { id: string; kind: ShelfKind; owner: string; models: readonly ShelfModelRow[]; size: Size; fits: number }, where: Where, question: string, draft: string | null, signal?: AbortSignal): Promise<Compared | { without: WithoutMeaning }> {
+  private async byMeaning({ areaId, forRelease }: Asker, shelf: { id: string; kind: ShelfKind; owner: string; models: readonly ShelfModelRow[]; size: Size; fits: number }, { newer, ...where }: Look, question: string, draft: string | null, signal?: AbortSignal): Promise<Compared | { without: WithoutMeaning }> {
     if (!saysSomething(question)) return { without: 'only_codes' }
     const model = this.modelFor(areaId, shelf.models)
     if (typeof model === 'string') return this.without(areaId, model, '')
@@ -267,9 +281,12 @@ export class DocumentSearch {
     // the draft can be wrong in what it says, so the question counts as much as it does
     const between = drafted && 'vector' in drafted ? ofLengthOne(asked.vector.map((n, i) => n + drafted.vector[i]!)) : null
     const vector = between ?? asked.vector
-    const what = { shelf: shelf.id, ...where, model: model.name, vector, most: NEAREST }
-    const own = shelf.kind === 'base' ? await this.parts.ownIndexes?.nearest(areaId, { ...what, base: shelf.owner, question, ...(forRelease !== undefined && { forRelease }) }, signal) : null
-    const near = own || (await this.nearestInTime(areaId, { ...what, parts: shelf.fits, of: shelf.size.parts }, signal))
+    const what = { shelf: shelf.id, ...where, model: model.name, vector }
+    const [own, among] = [shelf.kind === 'base' ? this.parts.ownIndexes : undefined, newer && shelf.fits > where.most ? newer : null]
+    const ask = async (most: number, also: FieldsWhere) => (await own?.nearest(areaId, { ...what, most, where: [...where.where, ...also], base: shelf.owner, question, ...(forRelease !== undefined && { forRelease }) }, signal)) || null
+    // an index of the company is asked twice, side by side: nobody waits longer because the age counts
+    const [there, ofNewer] = own ? await Promise.all([ask(where.most, []), among && ask(among.most, among.where)]) : [null, null]
+    const near = there ? (ofNewer ? nearestOf([...there, ...ofNewer]) : there) : await this.nearestInTime(areaId, { ...what, parts: shelf.fits, of: shelf.size.parts, newer: among }, signal)
     if (!near) return this.without(areaId, 'too_slow', '')
     return { near: near.filter(({ likeness }) => likeness >= (model.least ?? -1)), model, vector, drafted: between !== null, savedMs: asked.savedMs + (drafted && 'vector' in drafted ? drafted.savedMs : 0) }
   }
@@ -357,40 +374,65 @@ export class DocumentSearch {
   private async joined(tx: AreaTx, lists: Lists, limit: number): Promise<Pick<SearchAnswer, 'parts' | 'more'>> {
     const { words, meaning, likeness, isFirst } = await this.both(tx, lists)
     const joined = joinByRank<PartHit>({ words, meaning, keyOf: sameText, isFaint, isFirst })
+    const parts = joined.slice(0, limit).map((one) => ({ ...one, likeness: likeness.get(sameText(one.hit)) ?? null }))
     return {
       more: joined.length > limit || lists.words.more,
-      parts: await this.named(tx, lists, joined.slice(0, limit).map((one) => ({ ...one, likeness: likeness.get(sameText(one.hit)) ?? null }))),
+      parts: this.named(await this.sayTheSame(tx, lists, parts), null, parts),
     }
   }
 
-  /** With the names of the other documents that say the same. */
-  private async named(tx: AreaTx, { shelf, edition, reader, where }: Where & { shelf: string }, parts: readonly Found<PartHit>[]): Promise<FoundPart[]> {
-    const others = await documentsWithDigest(tx, { shelf, edition, reader, where, digests: parts.map(({ hit }) => hit.of.digest) })
+  /** With the names of the other documents that say the same. Where the age counts, the newest of them stands for all. */
+  private named(others: readonly FoundDocumentRow[], age: HowAge | null, parts: readonly Found<PartHit>[]): FoundPart[] {
+    if (age) {
+      const known = Map.groupBy(others.map((of) => ({ ...of, weighed: weightOf(of, age) })), ({ digest }) => digest)
+      return parts.map(({ hit: { of: found, number, place, text }, by, inWords, inMeaning, score, likeness, aged }) => {
+        const all = [{ ...found, weighed: weightOf(found, age) }, ...(known.get(found.digest) ?? []).filter(({ id }) => id !== found.id).sort((a, b) => (a.name < b.name ? -1 : 1))]
+        const of = newestOf(all)
+        return { document: of.id, number, of, place, text, by, inWords, inMeaning, score, likeness, ...(aged && { aged }), alsoIn: all.filter((one) => one !== of) }
+      })
+    }
     return parts.map(({ hit, by, inWords, inMeaning, score, likeness }) => ({
       document: hit.document, number: hit.number, of: hit.of, place: hit.place, text: hit.text, by, inWords, inMeaning, score, likeness,
       alsoIn: others.filter(({ id, digest }) => digest === hit.of.digest && id !== hit.of.id).sort((a, b) => (a.name < b.name ? -1 : 1)),
     }))
   }
 
+  /** The documents that say the same as one of these. */
+  private sayTheSame(tx: AreaTx, { shelf, edition, reader, where }: Where & { shelf: string }, parts: readonly Pick<Found<PartHit>, 'hit'>[]): Promise<FoundDocumentRow[]> {
+    const known = [...Map.groupBy(new Map(parts.map(({ hit: { of } }) => [of.id, of])).values(), ({ digest }) => digest)]
+    return documentsWithDigest(tx, { shelf, edition, reader, where, digests: known.map(([digest]) => digest), but: known.flatMap(([, those]) => (those.length === 1 ? [those[0]!.id] : [])) })
+  }
+
   /** As the settings of a base say it (`HowToOrder`). */
-  private async ordered(areaId: string, lists: Lists, { by, meaning, least, once, sort, limit, compared, isTry, forRelease, signal, isOneOfMany }: HowToOrder & Pick<SearchQuestion, 'forRelease'> & { by: SearchWay; limit: number; compared: Compared | null; isTry: boolean; signal: AbortSignal | undefined; isOneOfMany: boolean }): Promise<Pick<SearchAnswer, 'parts' | 'more' | 'under' | 'underCount' | 'alike' | 'sortedBy' | 'notSorted' | 'toJoin'>> {
+  private async ordered(areaId: string, lists: Lists, { by, meaning, least, once, sort, age = null, limit, compared, isTry, forRelease, signal, isOneOfMany }: HowToOrder & Pick<SearchQuestion, 'forRelease'> & { by: SearchWay; limit: number; compared: Compared | null; isTry: boolean; signal: AbortSignal | undefined; isOneOfMany: boolean }): Promise<Pick<SearchAnswer, 'parts' | 'more' | 'under' | 'underCount' | 'alike' | 'sortedBy' | 'notSorted' | 'toJoin'>> {
     const { store } = this.parts
     // when there is no meaning to compare, the words are all that there is, and they count in full
     const weight = by === 'words' || !compared ? 0 : by === 'meaning' ? 1 : meaning
-    const { found, vectors, isFirst } = await store.inArea(areaId, async (tx) => {
+    const { found, vectors, isFirst, others, newest } = await store.inArea(areaId, async (tx) => {
       const { words, meaning: nearest, likeness, isFirst } = await this.both(tx, lists)
-      const joined = joinByRank<PartHit>({ words, meaning: nearest, keyOf: sameText, isFaint, isFirst: (hit) => weight < 1 && isFirst(hit), weights: weightsOf(weight) })
+      const all = joinByRank<PartHit>({ words, meaning: nearest, keyOf: sameText, isFaint, isFirst: (hit) => weight < 1 && isFirst(hit), weights: weightsOf(weight) })
+      const others = age && (await this.sayTheSame(tx, lists, all))
+      const newest = others && newestByText([...all.map(({ hit }) => hit.of), ...others], age)
+      let left = Math.max(OLD_ONES, 2 * limit)
+      const joined = newest ? all.filter(({ hit }) => newest.get(hit.of.digest)!.weight > age.floor || isFirst(hit) || left-- > 0) : all
       const needed = joined.filter(({ hit }) => once || !likeness.has(sameText(hit)))
       const vectors = new Map(compared ? (await vectorsOfParts(tx, needed.map(({ hit }) => hit), compared.model.name)).map((one) => [keyOf(one), one.embedding]) : [])
       const likenessOf = (hit: PartHit): number | null => likeness.get(sameText(hit)) ?? (vectors.has(keyOf(hit)) && compared ? product(vectors.get(keyOf(hit))!, compared.vector) : null)
-      return { vectors, isFirst, found: joined.map((one) => ({ ...one, likeness: likenessOf(one.hit) })) }
+      return { vectors, isFirst, others, newest, found: joined.map((one) => ({ ...one, likeness: likenessOf(one.hit) })) }
     }, 'search.join')
 
     const { shown, alike, under, more, sortedBy, notSorted } = await bestOf(found, {
-      weight, least, once: once && !isOneOfMany, sort: sort && !isOneOfMany, limit, scale: compared?.model.scale ?? null, isFirst, vectorOf: (hit) => vectors.get(keyOf(hit)) ?? null,
+      weight, least, once: once && !isOneOfMany, sort: sort && !isOneOfMany, limit, scale: compared?.model.scale ?? null, isFirst, weighs: newest && ((hit) => newest.get(hit.of.digest)!), vectorOf: (hit) => vectors.get(keyOf(hit)) ?? null,
       again: (hits) => this.second.read({ areaId, forRelease }, lists.question, hits, isTry, signal),
     })
-    const all = await store.inArea(areaId, (tx) => this.named(tx, lists, [...shown, ...alike, ...under.slice(0, MOST_UNDER)]), 'search.names')
+    // whoever joins them weighs them: here the age only says which ones come along
+    if (isOneOfMany && age) shown.sort((a, b) => a.aged!.place - b.aged!.place)
+    const those = [...shown, ...alike, ...under.slice(0, MOST_UNDER)]
+    const all = this.named(others ?? (await store.inArea(areaId, (tx) => this.sayTheSame(tx, lists, those), 'search.names')), age, those).map((part, at) => {
+      const vector = vectors.get(keyOf(those[at]!.hit))
+      if (vector) vectors.set(keyOf(part), vector)
+      return isOneOfMany && part.aged ? { ...part, score: part.aged.fits } : part
+    })
     return {
       parts: all.slice(0, shown.length), alike: all.slice(shown.length, shown.length + alike.length), under: all.slice(shown.length + alike.length), underCount: under.length,
       more: more || (least === 0 && lists.words.more), sortedBy, notSorted,
@@ -407,5 +449,16 @@ function product(one: Float32Array, other: Float32Array): number {
   for (let i = 0; i < Math.min(one.length, other.length); i++) sum += one[i]! * other[i]!
   return sum
 }
+/** Each part once, the nearest first. */
+/** How much each text counts by its age: as much as the newest one of its documents. */
+function newestByText(documents: readonly FoundDocumentRow[], age: HowAge): Map<string, Weighed> {
+  const newest = new Map<string, Weighed>()
+  for (const of of documents) {
+    const its = weightOf(of, age)
+    if (its.weight > (newest.get(of.digest)?.weight ?? 0)) newest.set(of.digest, its)
+  }
+  return newest
+}
+const nearestOf = (parts: readonly NearPart[]): NearPart[] => [...new Map(parts.map((part) => [keyOf(part), part])).values()].sort(nearestFirst)
 const keyOf = ({ document, number }: PartKey): string => `${document}#${number}`
 const sameText = ({ of, number }: PartHit): string => `${of.digest}#${number}`

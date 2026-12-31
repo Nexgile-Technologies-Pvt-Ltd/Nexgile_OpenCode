@@ -200,6 +200,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
   'studio.map.start.waitingView_other': 'team',
+  'studio.promotions.host.reviewer.team': 'otherTeam',
   'studio.registry.fieldBy.manages': 'team',
   'studio.registry.fields.managersToo': 'team',
   'studio.registry.misfit.no_member': 'team',
@@ -977,4 +978,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.trackers.sync.errors.notAllowedLinear': 'thirdParty',
   'specs.trackers.sync.hint.labelsSentLinear': 'thirdParty',
   'specs.trackers.sync.webhook.stepsLinear': 'thirdParty',
+  // SHW-3 (#2341): a page that names the people who may open it is not offered in a personal space; the others speak of the organisation whose page it is
+  'cloud.published.ask.text': 'team',
+  'cloud.published.ask.textNobody': 'team',
+  'cloud.published.gone.text': 'otherSpace',
+  'cloud.published.visit.stranger': 'otherSpace',
 }

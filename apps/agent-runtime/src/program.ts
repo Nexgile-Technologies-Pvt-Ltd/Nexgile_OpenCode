@@ -103,7 +103,7 @@ import { SavedAlerts } from './saved-alerts.ts'
 import { SavedChannels } from './saved-channels.ts'
 import { SavedConnections } from './saved-connections.ts'
 import { createSecretDesk, lookOutside, whyNoKey } from './secrets/part.ts'
-import { modelsForTests } from './models-for-tests.ts'
+import { areaForTests } from './area-for-tests.ts'
 import { modelEnds } from './model-ends.ts'
 import { hasName } from './area-settings/names.ts'
 import { namesGoneIn } from './names-gone.ts'
@@ -248,6 +248,8 @@ export interface ProgramOptions {
   protectKeys?: ProtectKeys
   /** The keys of connections to models that say `stored`, in place of those in the database: a package is tested with the models of a Runtime that has another one. */
   modelKeys?: GivenModelKeys
+  /** The secrets of connections that another Runtime lends to the tests of a draft, by the names that the settings give as `{ env: … }`. */
+  lentSecrets?: Readonly<Record<string, string>>
   /** Finds names and addresses in place of the process that does it. */
   meanings?: MeaningFinder
   /** What the runs of an area take instead of the package that is installed there. All tests of a package install the same release, and each adds its start. */
@@ -583,7 +585,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const engine = createEngine({ settings, objects, log, clock, awayWhileOpeningMs: Math.max(waitForDatabaseMs, 5_000), onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release) }, retry) })
     // the models come later, and nobody asks one before the Runtime is ready
     const askModel: ModelClient['call'] = (...args) => models.call(...args)
-    const secrets = createSecrets({ settings, store, network, env, clock: machineClock, log, isKey: (area, name) => isKeyOf(areaSettings.of(area, 'secrets'), name) })
+    const secrets = createSecrets({ settings, store, network, env: options.lentSecrets ? { ...env, ...options.lentSecrets } : env, clock: machineClock, log, isKey: (area, name) => isKeyOf(areaSettings.of(area, 'secrets'), name) })
     // PROTECTED and the other classes of information (GRD-3): each way out of a case asks here
     const { classes, ring: lookAtDocuments, part: classesPart } = createClasses({ settings, areaSettings, store, clock, log })
     const whyNotTo: WhyNotTo = (...asked) => classes.whyNoSystem(...asked)
@@ -686,7 +688,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const visitorProofs = createVisitorProofs({ settings, areaSettings, store, clock, releases, mailer, designs: mailDesigns, log })
     const { part: actions, gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong } = await createGateway({ settings, store, releases, record, approvals, content, companyChecks, whyNotTo, classes, stops, observations, saidAmounts, connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, addressNow: options.addressNow, personAccess: tape?.people(personAccess) ?? personAccess, questions, repairs, operators: recoveries, whyNotApp, documents: search.documents, files, visitors: visitorProofs, log, time })
     const computers = new StoredComputers({
-      store, objects, clock, keys: settings.encryptionKeys, record, content, whyNotTo, stops, approvals, questions, operators: recoveries, engine, shower: files.shower, cameAlong, filesToSend, computers: options.computers ?? boxes?.computers ?? null, isHere: (area) => hasFeature(settings, area, 'computers'), signInOf: signInsOfSites(connectionsNow, secrets),
+      store, objects, clock, keys: settings.encryptionKeys, record, content, whyNotTo, stops, approvals, questions, operators: recoveries, engine, shower: files.shower, cameAlong, filesToSend, computers: options.computers ?? boxes?.computers ?? null, outside: outsidePlaces, isHere: (area) => hasFeature(settings, area, 'computers'), signInOf: signInsOfSites(connectionsNow, secrets),
     })
     const workbenches = new StoredWorkbenches({
       store, objects, clock, keys: settings.encryptionKeys, record, content, whyNotTo, stops, approvals, operators: recoveries, engine, files, filesToSend, observations, benches: options.benches ?? (boxes && (options.aroundBenches?.(boxes.benches) ?? boxes.benches)), isHere: (area) => hasFeature(settings, area, 'workbench') && hasFeature(settings, area, 'sealed_box'),
@@ -716,7 +718,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const { part: connectionProofsPart, connectionProofs } = createConnectionProofs({ settings, areaSettings, store, clock, gateway, stops, connectors, indexes, companyChecks, askModel: asksOneModel(ofModels), modelTests, network, machineClock, log }, options.connectionProofs)
     const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, releases, engine, content, harm, rules: policies, approvals, questions, files, workflows, systems: trySystems, budgets, whyNotTo, classes, clock, log }, options.tryTimes)
     const wantedTests = new WantedTests({ store, clock, ask: async (wanted) => (studio ? await studio.askTests(wanted) : null) })
-    const orderPrograms = OrderPrograms.of({ settings, env, log, modelsOf: (area) => modelsForTests({ settings, areaSettings, keys: modelKeys }, area) })
+    const orderPrograms = OrderPrograms.of({ settings, env, log, areaNow: (area, withModelsOf) => areaForTests({ settings, areaSettings, now: connectionsNow, keys: modelKeys, secrets, accounts: areaAccess }, area, withModelsOf) })
     const inPrograms = orderPrograms && { tests: createStudioTests({ programs: orderPrograms, log, wanted: wantedTests, showsRuns: settings.studio?.orders.includes('try') ?? false, fileOf: (release, signal) => studio!.fileForOrder(release, signal) }), simulate: createStudioRounds({ programs: orderPrograms, log }) }
     const improving = new StudioImproving({ settings, areaSettings, store, record, releases, files: new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures: files }), content, policyOf: contentRules.policyOf, meanings, models, stops, programs: orderPrograms, clock, log })
     const { caseTests, caseSets, part: caseSetsPart } = createCaseTests({ settings, areaSettings, store, record, releases, files, classes, content, policyOf: contentRules.policyOf, meanings, stops, clock, log, programId }, options.caseSetTimes)

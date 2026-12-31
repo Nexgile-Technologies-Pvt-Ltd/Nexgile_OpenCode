@@ -365,7 +365,8 @@ const readBy = (tx: AreaTx, reader: Reader) => (reader === null ? partOf(tx)`tru
 
 /** Conditions on the fields of a document that all have to be true, in the form in which they are compared (`comparableConditions`). None: every document fits. */
 export type FieldsWhere = ReadonlyArray<{ field: string; is: string; values: readonly string[]; orEmpty: boolean }>
-const [A_NUMBER, A_DAY] = ['^-?[0-9]{1,30}([.][0-9]{1,30})?$', '^[0-9]{4}-[0-9]{2}-[0-9]{2}(t| |$)']
+const A_NUMBER = '^-?[0-9]{1,30}([.][0-9]{1,30})?$'
+export const A_DAY = '^[0-9]{4}-[0-9]{2}-[0-9]{2}(t| |$)'
 /**
  * Of the documents `d`, those whose fields fit: `fitsAll` of the package format (packages/agent-spec/src/documents/fields.ts) in the words of
  * PostgreSQL, and a test compares the two. Without a function of our own: that takes seven times as long, and a base can have 100,000 documents.
@@ -399,6 +400,9 @@ function fitting(tx: AreaTx, where: FieldsWhere) {
         return compared(part`>`)
       case 'at_least':
         return compared(part`>=`)
+      // no condition that anybody can write: the day of the document itself, for a search in which newer ones count more (`notYetOld`)
+      case 'day_from':
+        return part`coalesce((d.about ->> ${field === 'made' ? 'madeAt' : 'changedAt'}::text) collate "C" >= ${values[0]!}::text, false)`
       default:
         // nobody may find more because this program does not know a condition
         return part`false`
@@ -446,16 +450,20 @@ export async function countPartsThatFit(tx: AreaTx, { shelf, edition, reader = n
 
 /**
  * The best `take` parts for some words, of those documents that this one may read and that fit. `size`: how many parts there are. `cap`: a word that
- * more parts have is not looked at any further. `look`: so many of the best by the rare words are looked at for the frequent ones.
+ * more parts have is not looked at any further. `look`: so many of the best by the rare words are looked at for the frequent ones. `newer`: where the
+ * age counts and there is something to choose from, up to `takeNewer` of the best are of documents for which this is true.
  */
-export async function bestPartsWithWords(tx: AreaTx, { shelf, edition, asked, size, cap, look, enough, take, reader = null, where = [] }: { shelf: string; edition: number; asked: AskedWords; size: number; cap: number; look: number; enough: number; take: number; reader?: Reader; where?: FieldsWhere }): Promise<FoundWords> {
+export async function bestPartsWithWords(tx: AreaTx, { shelf, edition, asked, size, cap, look, enough, take, reader = null, where = [], newer = null, takeNewer = 0 }: { shelf: string; edition: number; asked: AskedWords; size: number; cap: number; look: number; enough: number; take: number; reader?: Reader; where?: FieldsWhere; newer?: FieldsWhere | null; takeNewer?: number }): Promise<FoundWords> {
+  const part = partOf(tx)
   const of = (searches: readonly string[]) => list(tx, searches.map((one) => `'${shelfWord(shelf)}' & (${one})`))
   // a shelf that has just been filled is empty for the planner, so it must not be led to its documents one after another
   const rows = all(await sqlOf(tx)<PartKey & { candidates: number; counts: string }>`
-    select document_id::text as document, number, candidates, to_json(counts)::text as counts from best_parts_with_words(
-      array(select d.id from search_documents d where d.area_id = ${tx.area} and coalesce(d.shelf_id = ${shelf}::uuid, false) and d.editions @> ${edition}::int and ${readBy(tx, reader)} and ${fitting(tx, where)}),
-      ${of(asked.few)}, ${cap}::int, ${size}::int, ${list(tx, asked.often.map((each) => each.asked))}, ${list(tx, asked.often.map((each) => String(each.says)))}::float8[], ${asked.together}::text, ${of(asked.some)},
-      ${enough}::int, ${of(asked.whole)}, ${look}::int, ${take}::int, ${asked.oneByOne}::boolean)`)
+    select document_id::text as document, number, candidates, to_json(counts)::text as counts
+    from (select array_agg(d.id) as documents, ${newer ? part`array_agg(d.id) filter (where ${fitting(tx, newer)})` : part`null::uuid[]`} as newer
+      from search_documents d where d.area_id = ${tx.area} and coalesce(d.shelf_id = ${shelf}::uuid, false) and d.editions @> ${edition}::int and ${readBy(tx, reader)} and ${fitting(tx, where)}) s
+    cross join lateral (select cardinality(s.newer) between 1 and cardinality(s.documents) - 1 as has_both) n
+    cross join lateral best_parts_with_words(s.documents, ${of(asked.few)}, ${cap}::int, ${size}::int, ${list(tx, asked.often.map((each) => each.asked))}, ${list(tx, asked.often.map((each) => String(each.says)))}::float8[], ${asked.together}::text, ${of(asked.some)},
+      ${enough}::int, ${of(asked.whole)}, ${look}::int, ${take}::int, ${asked.oneByOne}::boolean, case when n.has_both then s.newer end, case when n.has_both then ${takeNewer}::int else 0 end)`)
   return { parts: rows.map(({ document, number }) => ({ document, number })), candidates: rows[0]?.candidates ?? 0, counts: rows[0] ? ((JSON.parse(rows[0].counts) as number[] | null) ?? []) : asked.few.map(() => 0) }
 }
 
@@ -475,11 +483,17 @@ export interface FoundDocumentRow {
   title: string
   digest: string
   about: JsonObject
+  /** What is known about it beside its text, in the form in which it is compared. An index of the company says only of the field that was asked for. */
+  fields?: Readonly<Record<string, readonly string[]>>
   parts: number
   words: number
   /** Left out for a document of an index of the company: what stands in its text says it. */
   class?: InformationClass | null
+  /** In a search in which newer documents count more: its day, and how much it counts for that. */
+  weighed?: { weight: number; day: string | null; since: string }
 }
+type RawDocument = Omit<FoundDocumentRow, 'about' | 'fields'> & { about: string; fields: string }
+const toDocument = ({ about, fields, ...row }: RawDocument): FoundDocumentRow => ({ ...row, about: JSON.parse(about) as JsonObject, fields: JSON.parse(fields) as Record<string, string[]> })
 
 /** The texts of these parts, in no order. Each one by itself, as in `readSearchDocuments`. */
 export async function readParts(tx: AreaTx, keys: readonly PartKey[]): Promise<FoundPartRow[]> {
@@ -497,10 +511,10 @@ export async function readDocumentParts(tx: AreaTx, document: string): Promise<F
 export async function readSearchDocuments(tx: AreaTx, ids: readonly string[]): Promise<FoundDocumentRow[]> {
   if (ids.length === 0) return []
   // each one by itself, whatever PostgreSQL believes about the size of the table: right after thousands came, it would read all of them
-  const rows = await sqlOf(tx)<Omit<FoundDocumentRow, 'about'> & { about: string }>`
-    select d.id, d.name, d.title, d.digest, d.about, d.parts, d.words, d.class from (select distinct value::uuid as id from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)) k cross join lateral (
-      select id::text as id, name, title, digest, about::text as about, parts, words, class from search_documents where area_id = ${tx.area} and id = k.id limit 1) d`
-  return all(rows).map((row) => ({ ...row, about: JSON.parse(row.about) as JsonObject }))
+  const rows = await sqlOf(tx)<RawDocument>`
+    select d.id, d.name, d.title, d.digest, d.about, d.fields, d.parts, d.words, d.class from (select distinct value::uuid as id from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)) k cross join lateral (
+      select id::text as id, name, title, digest, about::text as about, fields::text as fields, parts, words, class from search_documents where area_id = ${tx.area} and id = k.id limit 1) d`
+  return all(rows).map(toDocument)
 }
 
 export interface NearPart extends PartKey {
@@ -508,31 +522,56 @@ export interface NearPart extends PartKey {
   likeness: number
 }
 
+/** Where the age of a document counts: the best `most` for which this is true come along beside the best ones of all. */
+export interface NewerToo {
+  where: FieldsWhere
+  most: number
+}
+/** So many are taken from the index when some of them have to be newer ones. The index looks at more than that at once, so it takes hardly longer than for a few. */
+const TAKEN_WITH_NEWER = 300
+/** The nearest first, and of two that are equally near always the same one. */
+export const nearestFirst = (a: NearPart, b: NearPart): number => b.likeness - a.likeness || (a.document < b.document ? -1 : a.document > b.document ? 1 : a.number - b.number)
+
 /**
  * The parts nearest to the vector of a question, the nearest first. Only with pgvector; without it, `readVectors` gives them all.
  * `parts`: how many this one may read and that fit, and `of`: how many the whole shelf has.
  */
-export async function nearestParts(tx: AreaTx, { shelf, edition, model, vector, most, parts, of = parts, reader = null, where = [] }: { shelf: string; edition: number; model: string; vector: ArrayLike<number>; most: number; parts: number; of?: number; reader?: Reader; where?: FieldsWhere }): Promise<NearPart[]> {
+export async function nearestParts(tx: AreaTx, asked: { shelf: string; edition: number; model: string; vector: ArrayLike<number>; most: number; parts: number; of?: number; reader?: Reader; where?: FieldsWhere; newer?: NewerToo | null }): Promise<NearPart[]> {
+  const { shelf, edition, model, vector, most, parts, of = parts, reader = null, where = [], newer = null } = asked
   const [sql, part] = [sqlOf(tx), partOf(tx)]
   const { distance, isOfSize } = comparedWith(tx, vector)
+  const isNewer = newer ? fitting(tx, newer.where) : part`false`
+  const mostNewer = newer?.most ?? 0
   // the documents first, and then the vectors of each: a shelf that has just been filled is empty for the planner, and it would read all of its vectors for a single document
   const exactly = async () =>
     all(await sql<NearPart>`
       with near as materialized (
-        select v.document_id, v.number, v.distance
-        from (select d.id from search_documents d where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.editions @> ${edition}::int and ${readBy(tx, reader)} and ${fitting(tx, where)} offset 0) d cross join lateral (
+        select v.document_id, v.number, v.distance, d.is_newer
+        from (select d.id, ${isNewer} as is_newer from search_documents d where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.editions @> ${edition}::int and ${readBy(tx, reader)} and ${fitting(tx, where)} offset 0) d cross join lateral (
           select v.document_id, v.number, ${distance} as distance from search_vectors v where v.area_id = ${tx.area} and v.document_id = d.id and v.model = ${model} and ${isOfSize} offset 0) v)
-      select document_id::text as document, number, (1 - distance)::float8 as likeness from near order by distance, document_id, number limit ${most}`)
+      select document_id::text as document, number, (1 - distance)::float8 as likeness from (
+        (select document_id, number, distance from near order by distance, document_id, number limit ${most})
+        union (select document_id, number, distance from near where is_newer order by distance, document_id, number limit ${mostNewer})) n order by distance, document_id, number`)
   if (isOneByOne(parts, of)) return exactly()
   await byTheIndex(tx)
+  const taken = Math.max(newer ? TAKEN_WITH_NEWER : TAKEN_AT_LEAST, most)
   // "strict" would throw away what it finds nearer than something before, and that can be all that this shelf has: the first ones stand on others
-  const near = all(await sql<NearPart>`
-    select v.document_id::text as document, v.number, (1 - (${distance}))::float8 as likeness
+  const near = all(await sql<NearPart & { isNewer: boolean }>`
+    select v.document_id::text as document, v.number, (1 - (${distance}))::float8 as likeness, ${isNewer} as "isNewer"
     from search_vectors v join search_documents d on d.area_id = v.area_id and d.id = v.document_id
-    where v.area_id = ${tx.area} and v.shelf_id = ${shelf}::uuid and v.model = ${model} and d.editions @> ${edition}::int and ${readBy(tx, reader)} and ${isOfSize} and ${fitting(tx, where)} order by ${distance} limit ${Math.max(TAKEN_AT_LEAST, most)}`)
+    where v.area_id = ${tx.area} and v.shelf_id = ${shelf}::uuid and v.model = ${model} and d.editions @> ${edition}::int and ${readBy(tx, reader)} and ${isOfSize} and ${fitting(tx, where)} order by ${distance} limit ${taken}`)
   // the index stops looking after some time, and most of what it saw can stand on other shelves
   if (near.length < Math.min(most, parts)) return exactly()
-  return near.sort((a, b) => b.likeness - a.likeness || (a.document < b.document ? -1 : a.document > b.document ? 1 : a.number - b.number)).slice(0, most)
+  near.sort(nearestFirst)
+  const newest = near.filter((one) => one.isNewer).slice(0, mostNewer)
+  if (newer && newest.length < mostNewer && near.length < parts) {
+    // they are few, or all of them are far from this question
+    const those = [...where, ...newer.where]
+    const there = await countPartsThatFit(tx, { shelf, edition, reader, where: those })
+    if (there > newest.length) newest.splice(0, Infinity, ...(await nearestParts(tx, { ...asked, where: those, most: mostNewer, parts: there, of, newer: null })).map((one) => ({ ...one, isNewer: true })))
+  }
+  const best = new Map([...near.slice(0, most), ...newest].map(({ document, number, likeness }) => [`${document}#${number}`, { document, number, likeness }]))
+  return [...best.values()].sort(nearestFirst)
 }
 
 /** The vectors of these documents, for a program that compares them itself. In the order of the documents, `most` after `after`. */
@@ -563,21 +602,25 @@ export async function documentsThatFit(tx: AreaTx, { shelf, edition, reader = nu
     where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.parts > 0 and d.editions @> ${edition}::int and ${those} and ${readBy(tx, reader)} and ${fitting(tx, where)} limit ${most}`)
 }
 
-/** The documents of an edition that have the vectors of this model that they will ever have. `mayRead`: this reader finds it, and its fields fit. */
-export async function documentsWithVectors(tx: AreaTx, { shelf, edition, model, reader = null, where = [] }: { shelf: string; edition: number; model: string; reader?: Reader; where?: FieldsWhere }): Promise<Array<{ id: string; parts: number; mayRead: boolean }>> {
-  return all(await sqlOf(tx)<{ id: string; parts: number; mayRead: boolean }>`
-    select d.id::text as id, d.parts, ${readBy(tx, reader)} and ${fitting(tx, where)} as "mayRead" from search_documents d where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.editions @> ${edition}::int
+/** The documents of an edition that have the vectors of this model that they will ever have. `mayRead`: this reader finds it, and its fields fit. `isNewer`: this is true of it, too. */
+export async function documentsWithVectors(tx: AreaTx, { shelf, edition, model, reader = null, where = [], newer = null }: { shelf: string; edition: number; model: string; reader?: Reader; where?: FieldsWhere; newer?: FieldsWhere | null }): Promise<Array<{ id: string; parts: number; mayRead: boolean; isNewer: boolean }>> {
+  return all(await sqlOf(tx)<{ id: string; parts: number; mayRead: boolean; isNewer: boolean }>`
+    select d.id::text as id, d.parts, ${readBy(tx, reader)} and ${fitting(tx, where)} as "mayRead", ${newer ? fitting(tx, newer) : partOf(tx)`false`} as "isNewer" from search_documents d where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.editions @> ${edition}::int
       and not exists (select 1 from search_work w where w.area_id = d.area_id and w.document_id = d.id and w.model = ${model} and not w.gave_up)`)
 }
 
-/** The documents of an edition whose parts are the same as those of one of these digests. The index of the digests is the way to them, and never the whole shelf. */
-export async function documentsWithDigest(tx: AreaTx, { shelf, edition, digests, reader = null, where = [] }: { shelf: string; edition: number; digests: readonly string[]; reader?: Reader; where?: FieldsWhere }): Promise<FoundDocumentRow[]> {
+/**
+ * The documents of an edition whose parts are the same as those of one of these digests. The index of the digests is the way to them, and never the whole
+ * shelf. `but`: the caller knows these already.
+ */
+export async function documentsWithDigest(tx: AreaTx, { shelf, edition, digests, but = [], reader = null, where = [] }: { shelf: string; edition: number; digests: readonly string[]; but?: readonly string[]; reader?: Reader; where?: FieldsWhere }): Promise<FoundDocumentRow[]> {
   if (digests.length === 0) return []
-  const rows = await sqlOf(tx)<Omit<FoundDocumentRow, 'about'> & { about: string }>`
-    select f.id, f.name, f.title, f.digest, f.about, f.parts, f.words from (select distinct value as digest from jsonb_array_elements_text(${JSON.stringify(digests)}::text::jsonb)) k cross join lateral (
-      select d.id::text as id, d.name, d.title, d.digest, d.about::text as about, d.parts, d.words from search_documents d
-      where d.area_id = ${tx.area} and d.digest = k.digest and coalesce(d.shelf_id = ${shelf}::uuid, false) and d.editions @> ${edition}::int and ${readBy(tx, reader)} and ${fitting(tx, where)} offset 0) f`
-  return all(rows).map((row) => ({ ...row, about: JSON.parse(row.about) as JsonObject }))
+  const rows = await sqlOf(tx)<RawDocument>`
+    select f.id, f.name, f.title, f.digest, f.about, f.fields, f.parts, f.words from (select distinct value as digest from jsonb_array_elements_text(${JSON.stringify(digests)}::text::jsonb)) k cross join lateral (
+      select d.id::text as id, d.name, d.title, d.digest, d.about::text as about, d.fields::text as fields, d.parts, d.words from search_documents d
+      where d.area_id = ${tx.area} and d.digest = k.digest and coalesce(d.shelf_id = ${shelf}::uuid, false) and d.editions @> ${edition}::int and ${readBy(tx, reader)} and ${fitting(tx, where)}
+        and ${but.length === 0 ? partOf(tx)`true` : partOf(tx)`d.id <> all(${list(tx, but)}::uuid[])`} offset 0) f`
+  return all(rows).map(toDocument)
 }
 
 /** An index over vectors that PostgreSQL does not have, or that it is still building. */

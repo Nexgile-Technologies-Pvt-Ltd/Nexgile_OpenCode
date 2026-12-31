@@ -324,6 +324,8 @@ export const RecoveryTree = z.strictObject({
   closed: Count,
   leftOut: z.array(RecoveryTreeLeftOut).max(L.leftOut),
   shared: z.array(RecoveryTreeShared).max(L.shared),
+  /** DGN-2: so many pages of the design of the system are still to be written, the overview among them. Absent: the run draws no map, so nobody knows. */
+  designPages: Count.optional(),
   /** WHL-7: the product has no code: the tree was made of what people wrote for it. With it, the questions that change the tree, and what nobody wrote. */
   isNew: z.literal(true).optional(),
   /** So many pages of the product itself are to be written before its features: those that nobody wrote yet. */
@@ -332,6 +334,11 @@ export const RecoveryTree = z.strictObject({
   needs: z.array(z.string().min(1).max(L.questionChars)).max(L.needs).optional(),
   /** WLK-2: absent: none was found. */
   orders: z.array(RecoveryOrder).max(L.orders).optional(),
+  /**
+   * Every feature has a page, and so many files and tickets came or changed since the last run compared them: the run lays them beside these pages, so
+   * the approval needs an amount. Absent: none, and a run that has nothing to write ends with the approval.
+   */
+  toCompare: Count.optional(),
   count: RecoveryTreeCount,
   rates: RecoveryTreeRates,
   factors: RecoveryTreeFactors,

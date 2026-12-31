@@ -5,16 +5,21 @@
  * Each of them gets a word of its own. The organization hides all of these words, and then none of them stands in a row of the database, reaches
  * a model or leaves with an export. The same ways are gone once before without that rule: there every word comes through, so a way that has
  * lost its text on the road does not pass for one that is checked.
+ *
+ * Then the same with the kinds that an organisation chooses itself (GRD-7): each way gets a town, a job, an organisation, a day and a link.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { CONTENT_PLACES, type OrganizationRules } from '@nexgile/agent-spec/content-rules'
 import { rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import { linkChannelPerson } from '@nexgile/agent-runtime/store'
 import { openConnections } from '@nexgile/agent-runtime/store/testing'
+import { startReceiver } from '@nexgile/agent-runtime/telemetry/testing'
 import { DEV_TELEGRAM_BOT, type FakeApps, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
 import { AREA_FEATURES } from '../features.ts'
 import { type Script, type ScriptAnswer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
+import { type MadeUpKind, saidWith, valuesOfKinds } from './every-place-kinds.ts'
 import { everyRow } from './killed-letters.ts'
 import { installedRelease } from './installed-release.ts'
 import { activate } from './orders.ts'
@@ -37,7 +42,10 @@ const WAYS = [
 ] as const
 type Way = (typeof WAYS)[number]
 let round = 1
-const wordOf = (way: Way): string => `Falkenhorst${way}${round}`
+/** The rounds in which each way gets one value of every kind, and not a word: as they are, hidden, and with days that are moved. */
+const [KINDS_COME, KINDS_HIDDEN, DAYS_MOVED] = [4, 5, 6]
+const kindsOf = (way: Way) => valuesOfKinds(WAYS.indexOf(way) + (round - KINDS_COME) * WAYS.length)
+const wordOf = (way: Way): string => (round < KINDS_COME ? `Falkenhorst${way}${round}` : saidWith(kindsOf(way)))
 
 const END = 'state: approved\nsource: { kind: service, ref: desk }\nowner: role:finance-lead\nvalid: { from: 2026-01-01, until: null }\n'
 const NUMBER = 'number: { type: string, maxLength: 100 }'
@@ -141,6 +149,8 @@ const desk = Bun.serve({
   },
 })
 
+/** Hears the traces of all runs, and an administrator lets them hold what goes in and out. */
+const collector = startReceiver()
 /** The address of the Runtime, to which the chat program sends what people write. */
 const door = Bun.serve({
   port: 0,
@@ -170,6 +180,7 @@ beforeAll(async () => {
   areas:
     finance: { main: { connection: own, model: made-up, prices: { input: "3.00", output: "15.00" } } }
 network: { noProxy: [127.0.0.1] }
+telemetry: { openTelemetry: { url: "${collector.url}" } }
 `)
   t.env.FREIGHT_KEY = Object.keys(FREIGHT_KEYS)[0]!
   program = await t.start({ fetch: undefined, env: t.env, channels: { madeUp: telegram.url } })
@@ -182,6 +193,7 @@ network: { noProxy: [127.0.0.1] }
   lea = await addPerson(program, 'Lea', { finance: ['finance-lead', 'approver'] })
   ada = await addPerson(program, 'Ada', { finance: ['administrator', 'auditor'], sales: ['administrator'] })
   shop = await addKey(program, 'finance', 'builder')
+  await ask(ada, 'PUT', '/telemetry/content', { until: new Date(Date.now() + 86_400_000).toISOString(), reason: 'For a test' })
   // the bot, and Mia who has linked her account there
   await ask(ada, 'PUT', '/channels/telegram', { settings: { agents: ['orders.talker'] }, secrets: { botToken: DEV_TELEGRAM_BOT.token }, agrees: true, replaces: null, reason: 'For a test' })
   await until('the bot has told its address', () => telegram.state('telegram').webhook.url !== '')
@@ -192,7 +204,7 @@ network: { noProxy: [127.0.0.1] }
 })
 afterAll(async () => {
   await t?.drop()
-  await Promise.all([apps.stop(), model.stop(), desk.stop(true), door.stop(true)])
+  await Promise.all([apps.stop(), model.stop(), desk.stop(true), door.stop(true), collector.stop()])
 })
 
 const at = (path: string) => `/api/v1/areas/finance${path}`
@@ -253,7 +265,7 @@ async function whatIsRemembered(): Promise<void> {
   const { version } = whole.entries[0].versions[0]
   const changed = await call(program, otto, 'PUT', at(`/memory/${memories[0].id}/entries/1`), { version, text: `She wants ${wordOf('corrected')}.`, reason: 'She called.' })
   exports.push(whole, await ask(ada, 'GET', `/memory/${memories[0].id}`))
-  expect([changed.status, changed.body?.error?.reason]).toEqual(round === 1 ? [204, undefined] : [409, 'hidden'])
+  expect([changed.status, changed.body?.error?.reason]).toEqual([1, KINDS_COME].includes(round) ? [204, undefined] : [409, 'hidden'])
 }
 
 const answered = async (conversation: string, turn: number) => {
@@ -285,18 +297,22 @@ async function anotherCompany(number: string): Promise<void> {
   const { runId } = await ask(otto, 'POST', '/workflows/parcel/runs', { input: { questionId: number, question: `Where is my parcel for ${wordOf('told')}?` } })
   await isOver(runId)
   exports.push(await ask(ada, 'GET', `/runs/${runId}/export`))
+  // it ends last, and the traces go out in the order in which the runs end
+  await until('its trace is there', () => traces().some((trace) => trace.includes(runId)), 30_000)
 }
+const traces = () => collector.lines().map((line) => JSON.stringify(line))
 const isOver = (run: string) => until('it is over', async () => (await ask(otto, 'GET', `/runs/${run}`)).endedAt !== null, 30_000)
 
-/** Where a word of a way can be read: `model`, `system`, `other agent`, `export`, `own`, or the name of the table. */
-async function whereSeen(): Promise<Record<string, string[]>> {
+/** Where a word of a way can be read: `model`, `system`, `other agent`, `export`, `traces`, `own`, or the name of the table. */
+async function whereSeen(one: (way: Way) => string = wordOf): Promise<Record<string, string[]>> {
   const seen = new Map<Way, Set<string>>()
   const look = (where: string, text: string) => {
-    for (const way of WAYS) if (text.includes(wordOf(way))) seen.set(way, (seen.get(way) ?? new Set()).add(where))
+    for (const way of WAYS) if (text.includes(one(way))) seen.set(way, (seen.get(way) ?? new Set()).add(where))
   }
   look('model', heard.join('\n'))
   look('system', given.join('\n'))
   look('export', JSON.stringify(exports))
+  look('traces', traces().join('\n'))
   look('own', JSON.stringify([own, chats]))
   look('other agent', JSON.stringify(apps.state('a2a')))
   for await (const { table, text } of everyRow(t.owner)) look(table, text)
@@ -304,9 +320,24 @@ async function whereSeen(): Promise<Record<string, string[]>> {
 }
 
 /** The rules of the organisation, as somebody carries them into this Runtime. */
-const rule = async (number: number, then: 'hide' | 'refuse') => {
-  const rules = { content: { own: [{ name: 'Project names', words: WAYS.map(wordOf), then }] } }
+const rule = (number: number, then: 'hide' | 'refuse') => rulesAre(number, { content: { own: [{ name: 'Project names', words: WAYS.map(wordOf), then }] } })
+const rulesAre = async (number: number, rules: OrganizationRules) => {
   await ask(ada, 'POST', '/organization-rules/versions', new Blob([(await rulesFile(RELEASE_KEY.signer, number, rules)) as never], { type: 'application/json' }))
+}
+
+/** What goes in and out of a step and of a tool stands in the traces, as long as an administrator lets it. */
+const IN_TRACES: Way[] = ['start', 'question', 'event', 'read', 'tool', 'file', 'result', 'agent', 'again', 'found', 'told', 'other']
+/** Where a hidden value may still stand, and nowhere else. */
+const STAYS: Record<string, string[]> = {
+  // an action gets the true value back in the moment in which it goes out
+  ...Object.fromEntries((['start', 'question', 'event', 'read', 'tool', 'file'] as const).map((way) => [way, ['system']])),
+  // Mia reads and takes along what she has written herself, here and in her chat program
+  ...Object.fromEntries((['said', 'later', 'title', 'telegram'] as const).map((way) => [way, ['own']])),
+  // the agent of the other company has said it
+  other: ['other agent'],
+  // what a model writes by itself, without having read it: the engine keeps its answer until the run is forgotten, and nothing shows it
+  agent: ['operation_outputs', 'system'],
+  answered: ['operation_outputs'],
 }
 
 describe('a word of the organisation', () => {
@@ -316,23 +347,14 @@ describe('a word of the organisation', () => {
     expect(Object.keys(seen).sort()).toEqual([...WAYS].sort())
     // what a model reads and what somebody can take along: each way leads to one of them, but for what waits for its first answer
     expect(WAYS.filter((way) => !seen[way]!.some((place) => ['model', 'export', 'own'].includes(place)))).toEqual(['address'])
+    expect(WAYS.filter((way) => seen[way]!.includes('traces'))).toEqual(IN_TRACES)
   })
 
   test('that is hidden stands in no table, reaches no model and leaves with no export', async () => {
     round = 2
     await rule(1, 'hide')
     await allTheWays()
-    expect(await whereSeen()).toEqual({
-      // an action gets the true value back in the moment in which it goes out
-      ...Object.fromEntries((['start', 'question', 'event', 'read', 'tool', 'file'] as const).map((way) => [way, ['system']])),
-      // Mia reads and takes along what she has written herself, here and in her chat program
-      ...Object.fromEntries((['said', 'later', 'title', 'telegram'] as const).map((way) => [way, ['own']])),
-      // the agent of the other company has said it
-      other: ['other agent'],
-      // what a model writes by itself, without having read it: the engine keeps its answer until the run is forgotten, and nothing shows it
-      agent: ['operation_outputs', 'system'],
-      answered: ['operation_outputs'],
-    })
+    expect(await whereSeen()).toEqual(STAYS)
   })
 
   test('that is refused does not get in, whoever writes it, and nothing of it is kept', async () => {
@@ -368,5 +390,42 @@ describe('a word of the organisation', () => {
     await aChatProgram()
     expect(chats.at(-1)).toStartWith('The rules of this area do not let this message in.')
     expect(await whereSeen()).toEqual({})
+  })
+})
+
+describe('a town, a job, an organisation, a day and a link', () => {
+  const kinds = Object.keys(valuesOfKinds(0)) as MadeUpKind[]
+  const seenOf = async () => Object.fromEntries(await Promise.all(kinds.map(async (kind) => [kind, await whereSeen((way) => kindsOf(way)[kind])])))
+
+  test('come through on every way as long as nobody has chosen them', async () => {
+    round = KINDS_COME
+    await rulesAre(3, {})
+    await allTheWays()
+    const seen = await seenOf()
+    for (const kind of kinds) expect([kind, WAYS.filter((way) => !seen[kind]![way]), WAYS.filter((way) => seen[kind]![way]?.includes('traces'))]).toEqual([kind, [], IN_TRACES])
+  })
+
+  /** More than of a word of the organisation: what an agent makes up itself in a case is looked at only for own words, as with the kinds of before (`email`). */
+  const STAYS_OF_EMAIL = { ...STAYS, agent: ['export', 'operation_outputs', 'run_steps', 'runs', 'system', 'traces'] }
+  /** And these kinds an area shows at first to the person who talks (`shownToPeople`). */
+  const STAYS_OF_KIND = { ...STAYS_OF_EMAIL, found: ['own'], handed: ['own'], answered: ['operation_outputs', 'own'] }
+  const everywhere = <Rule extends string>(chosen: readonly MadeUpKind[], rule: Rule) => Object.fromEntries(CONTENT_PLACES.map((place) => [place, Object.fromEntries(chosen.map((kind) => [kind, rule]))]))
+
+  test('that are hidden stand in no table, reach no model and leave with no export: not one of the kinds, on not one of the ways', async () => {
+    round = KINDS_HIDDEN
+    await rulesAre(4, { content: { places: everywhere(kinds, 'hide') } })
+    await allTheWays()
+    const seen = await seenOf()
+    for (const kind of kinds) expect([kind, seen[kind]]).toEqual([kind, kind === 'email' ? STAYS_OF_EMAIL : STAYS_OF_KIND])
+  })
+
+  test('a day that a model reads moved stands nowhere as it was, and the system gets the true one', async () => {
+    round = DAYS_MOVED
+    await rulesAre(5, { content: { places: everywhere(['date'], 'hide'), hiddenAs: { date: 'moved' } } })
+    await allTheWays()
+    expect(await whereSeen((way) => kindsOf(way).date)).toEqual(STAYS_OF_KIND)
+    // it reads another day behind the sign, and only there
+    expect(heard.join('\n')).toMatch(/, of \[date \d+ \w{5} \d{1,2} [A-Z][a-z]+ \d{4}\], from/)
+    expect(heard.join('\n')).not.toMatch(/, of \d{1,2} [A-Z][a-z]+ \d{4}, from/)
   })
 })

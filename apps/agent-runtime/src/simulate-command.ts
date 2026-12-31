@@ -23,10 +23,10 @@ Or, beside a Runtime with real work: its --settings, and --area <id>, one for te
   --package <archive>  The package, as "nexgile-agents build" packs it. The path begins in the folder of the settings
   --round <file>       What the round is, as JSON: users, wishes, turns, usd, atOnce and seed
   --area <id>          The business systems for tests and the models of this area. It ends when its standard input does
-  --models-on-input    With --area: the models of the area and their keys are the first line of the standard input`
+  --pages-on-input    With --area: what administrators have saved for it on pages is the first line of the standard input, with the keys`
 
 const text = { type: 'string' } as const
-const OPTIONS = { package: text, round: text, settings: text, area: text, minutes: text, 'models-on-input': { type: 'boolean' } } as const
+const OPTIONS = { package: text, round: text, settings: text, area: text, minutes: text, 'pages-on-input': { type: 'boolean' } } as const
 const MOST_MINUTES = 24 * 60
 /** How often it says what was spent while conversations are under way. */
 const SPENT_MS = 2_000
@@ -36,7 +36,7 @@ export interface SimulateCommand {
   round: string
   settings?: string
   area?: string
-  modelsOnInput?: boolean
+  pagesOnInput?: boolean
   longestMs?: number
 }
 
@@ -60,22 +60,22 @@ export function readSimulateCommand(args: string[]): SimulateCommand | null {
   } catch {
     return null
   }
-  const { package: archive, round, settings, area, minutes, 'models-on-input': modelsOnInput } = values
+  const { package: archive, round, settings, area, minutes, 'pages-on-input': pagesOnInput } = values
   if (!archive || !round || Object.values(values).includes('')) return null
-  if (modelsOnInput && area === undefined) return null
+  if (pagesOnInput && area === undefined) return null
   if (minutes !== undefined && (!/^[1-9]\d{0,3}$/.test(minutes) || Number(minutes) > MOST_MINUTES)) return null
   return {
     package: archive, round,
     ...(settings !== undefined && { settings }),
     ...(area !== undefined && { area }),
-    ...(modelsOnInput && { modelsOnInput }),
+    ...(pagesOnInput && { pagesOnInput }),
     ...(minutes !== undefined && { longestMs: Number(minutes) * 60_000 }),
   }
 }
 
 /** The answer is the exit code: 0 when every conversation is good. */
-export async function simulateCommand(command: SimulateCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal, models: Promise<string> | null = null): Promise<number> {
-  return await inTestArea(command.area, settings, output, models, (own, beside) => runCommand(command, own, output, env, signal, beside))
+export async function simulateCommand(command: SimulateCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal, now: Promise<string> | null = null): Promise<number> {
+  return await inTestArea(command.area, settings, output, now, (own, beside) => runCommand(command, own, output, env, signal, beside))
 }
 
 async function readRound(path: string): Promise<RoundOrder | { problem: string }> {
@@ -91,7 +91,7 @@ async function readRound(path: string): Promise<RoundOrder | { problem: string }
   return read.success ? read.data : { problem: `${read.error.issues[0]!.path.join('.') || 'the round'}: ${read.error.issues[0]!.message}` }
 }
 
-async function runCommand(command: SimulateCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal, { refuse = (problem) => (output.err(problem), 2), modelKeys }: BesideRuntime): Promise<number> {
+async function runCommand(command: SimulateCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal, { refuse = (problem) => (output.err(problem), 2), modelKeys, lent }: BesideRuntime): Promise<number> {
   const log = jsonLog((line) => output.err(line.trimEnd()))
   const { id: area } = areaIn(settings)
   if (!modelKeys) assertNoStoredKeys(settings, area)
@@ -106,7 +106,7 @@ async function runCommand(command: SimulateCommand, settings: Settings, output: 
   const workers = TestWorkers.open({ settings, log, signal })
   // a room for each conversation: with fewer, the program would begin anew in the middle
   const rooms = order.users.length * order.wishes.length
-  const bench = new ProgramBench(settingsForTests(settings, pkg).first, { log, env, signal, workers, rooms, around: (client) => money.around(client), ...(modelKeys && { modelKeys }) })
+  const bench = new ProgramBench(settingsForTests(settings, pkg).first, { log, env, signal, workers, rooms, around: (client) => money.around(client), ...(modelKeys && { modelKeys }), ...(lent && { lent }) })
   let told = money.spentUsd
   const tell = setInterval(() => {
     if (told !== money.spentUsd) say({ spentUsd: (told = money.spentUsd) })

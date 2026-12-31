@@ -6,7 +6,8 @@
   "description": "Our CodeGraph engine (NxGraph) as Nexgile Code runs it: the packed engine and the helper process that builds and reads graphs",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./portable": "./src/portable.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

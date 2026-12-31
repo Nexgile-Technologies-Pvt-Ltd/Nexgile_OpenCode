@@ -23,15 +23,15 @@ import { TestWorkers } from './package-tests/workers.ts'
 import type { Settings } from './settings.ts'
 import { type BesideRuntime, inTestArea, settingsForTests } from './test-command.ts'
 
-export const IMPROVE_USAGE = `Usage: improve --package <archive> --work <file> --settings <file> --area <id> [--models-on-input] [--minutes <number> for one case]
+export const IMPROVE_USAGE = `Usage: improve --package <archive> --work <file> --settings <file> --area <id> [--pages-on-input] [--minutes <number> for one case]
 A Runtime with real work starts it, when somebody in Studio asks for a change of an agent.
   --package <archive>  The package, as "nexgile-agents build" packs it
   --work <file>        The order of Studio and the cases, as JSON
   --area <id>          The business systems for tests and the models of this area. It ends when its standard input does
-  --models-on-input    The models of the area and their keys are the first line of the standard input`
+  --pages-on-input    What administrators have saved for the area on pages is the first line of the standard input, with the keys`
 
 const text = { type: 'string' } as const
-const OPTIONS = { package: text, work: text, settings: text, area: text, minutes: text, 'models-on-input': { type: 'boolean' } } as const
+const OPTIONS = { package: text, work: text, settings: text, area: text, minutes: text, 'pages-on-input': { type: 'boolean' } } as const
 const MOST_MINUTES = 24 * 60
 /** So often it says how far it is, when there is something new: with a thousand tests, all of it is a large text. */
 const TELL_MS = 1_000
@@ -41,7 +41,7 @@ export interface ImproveCommand {
   work: string
   settings?: string
   area: string
-  modelsOnInput?: boolean
+  pagesOnInput?: boolean
   longestMs?: number
 }
 
@@ -61,15 +61,15 @@ export function readImproveCommand(args: string[]): ImproveCommand | null {
   } catch {
     return null
   }
-  const { package: archive, work, settings, area, minutes, 'models-on-input': modelsOnInput } = values
+  const { package: archive, work, settings, area, minutes, 'pages-on-input': pagesOnInput } = values
   if (!archive || !work || !area || Object.values(values).includes('')) return null
   if (minutes !== undefined && (!/^[1-9]\d{0,3}$/.test(minutes) || Number(minutes) > MOST_MINUTES)) return null
-  return { package: archive, work, area, ...(settings !== undefined && { settings }), ...(modelsOnInput && { modelsOnInput }), ...(minutes !== undefined && { longestMs: Number(minutes) * 60_000 }) }
+  return { package: archive, work, area, ...(settings !== undefined && { settings }), ...(pagesOnInput && { pagesOnInput }), ...(minutes !== undefined && { longestMs: Number(minutes) * 60_000 }) }
 }
 
 /** The answer is the exit code: 0 when all of it was tried. */
-export async function improveCommand(command: ImproveCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal, models: Promise<string> | null = null): Promise<number> {
-  return await inTestArea(command.area, settings, output, models, (own, beside) => runCommand(command, own, output, env, signal, beside))
+export async function improveCommand(command: ImproveCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal, now: Promise<string> | null = null): Promise<number> {
+  return await inTestArea(command.area, settings, output, now, (own, beside) => runCommand(command, own, output, env, signal, beside))
 }
 
 /** The package, when it can be installed: no change that breaks it is ever tried. */
@@ -78,7 +78,7 @@ function checked(files: PackageFiles): AgentPackage | null {
   return read.ok && problemsOf(read.package).length === 0 ? read.package.model : null
 }
 
-async function runCommand(command: ImproveCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal, { refuse = (problem) => (output.err(problem), 2), modelKeys }: BesideRuntime): Promise<number> {
+async function runCommand(command: ImproveCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal, { refuse = (problem) => (output.err(problem), 2), modelKeys, lent }: BesideRuntime): Promise<number> {
   const log = jsonLog((line) => output.err(line.trimEnd()))
   const unpacked = unpackPackage(await readFile(resolve(settings.folder, command.package)))
   if (!unpacked.ok) return refuse(unpacked.problems[0]!.message)
@@ -90,7 +90,7 @@ async function runCommand(command: ImproveCommand, settings: Settings, output: O
   const say = (line: ImproveLine) => output.out(JSON.stringify(line))
   const money = new RoundMoney(order.usd, order.state?.spentUsd)
   const workers = TestWorkers.open({ settings, log, signal })
-  const bench = new ProgramBench(settingsForTests(settings, pkg).first, { log, env, signal, workers, around: (client) => money.around(client), ...(modelKeys && { modelKeys }) })
+  const bench = new ProgramBench(settingsForTests(settings, pkg).first, { log, env, signal, workers, around: (client) => money.around(client), ...(modelKeys && { modelKeys }), ...(lent && { lent }) })
   let state: ImproveState | null = null
   const tell = () => {
     if (state) say({ state })

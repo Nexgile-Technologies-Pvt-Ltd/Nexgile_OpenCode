@@ -1386,3 +1386,23 @@ export async function takeLeftOutsideSessions(tx: AdminTx, { holdSeconds, limit 
     returning s.area_id as "areaId", s.id::text as id, s.place, s.settings::text as settings, s.theirs, extract(epoch from now() - s.began_at)::float8 as "beganSecondsAgo"`)
   return rows.map((row) => ({ ...row, settings: JSON.parse(row.settings) as Json }))
 }
+
+/** The holder lives. Gives those that it still has and that somebody wants. */
+export async function holdOutsideComputers(tx: AdminTx, holder: string, holdSeconds: number): Promise<Array<{ areaId: string; id: string }>> {
+  return all(await sqlOf(tx)<{ areaId: string; id: string }>`
+    update outside_computers set held_until = now() + make_interval(secs => ${holdSeconds}) where holder = ${holder} and not is_unwanted returning area_id as "areaId", id`)
+}
+
+/** The acts that wait for this holder, the oldest first. */
+export async function listOutsideActs(tx: AdminTx, holder: string): Promise<Array<{ areaId: string; computer: string; id: string }>> {
+  return all(await sqlOf(tx)<{ areaId: string; computer: string; id: string }>`
+    select a.area_id as "areaId", a.computer, a.id::text as id from outside_computer_acts a join outside_computers c on c.area_id = a.area_id and c.id = a.computer
+    where c.holder = ${holder} and a.answer is null order by a.asked_at limit 100`)
+}
+
+/** Those that nobody holds any more, and the answers that nobody has fetched. */
+export async function cleanOutsideComputers(tx: AdminTx): Promise<void> {
+  const sql = sqlOf(tx)
+  await sql`delete from outside_computers where held_until < now() - interval '1 minute'`
+  await sql`delete from outside_computer_acts where asked_at < now() - interval '10 minutes'`
+}

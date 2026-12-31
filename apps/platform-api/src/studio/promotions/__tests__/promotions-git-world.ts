@@ -12,6 +12,7 @@ import type { Say } from '../../../pull-requests/talk/host.ts'
 import { gitWorld, type GitWorld } from '../../git/__tests__/git-world.ts'
 import type { AtHostEnv } from '../at-host.ts'
 import { sweepRequests } from '../request.ts'
+import { withPlaces } from '../../reading/places.ts'
 import { studioPromotionHandlers } from '../routes.ts'
 import { promotionsWorld } from './promotions-world.ts'
 
@@ -71,7 +72,7 @@ export async function promotionsGitWorld(tag: string, name: TalkingName) {
     }),
     hosts: { talk: () => host.talk, voice: (_org, _place, as) => host.voice(as && (as.login === host.names.vera ? 'vera' : 'olaf'), state.around) },
   }
-  const app = g.w.app({ deps: { flags: g.w.deps.flags }, handlers: studioPromotionHandlers({ ...g.w.deps }, own) })
+  const app = g.w.app({ deps: { flags: g.w.deps.flags }, handlers: withPlaces(g.w.deps.packagePlaces, studioPromotionHandlers({ ...g.w.deps }, own)) })
   const p = promotionsWorld({ call: (who, method, rest, body) => app.call(who, method, `/api/v1/orgs/${g.A}/studio${rest}`, body) }, eddie)
   const { git } = host
 
@@ -136,6 +137,10 @@ export async function promotionsGitWorld(tag: string, name: TalkingName) {
       return (await p.get(into, id)).promotion
     },
     read: async (id: string, of: StudioPromotion): Promise<StudioPromotion> => (await p.get(id, of.id)).promotion,
+    /** Who heard what became of it since the last look, and by whom. */
+    told: async (of: StudioPromotion): Promise<Array<[string, string, string | null]>> =>
+      ((await g.w.t.admin`delete from notifications where type = 'studio.promotion.decided' and payload->>'promotionId' = ${of.id} returning user_id, actor_id, payload->>'what' as what`) as Array<{ user_id: string; actor_id: string | null; what: string }>)
+        .map(({ user_id, what, actor_id }) => [user_id, what, actor_id]),
     async close() {
       await host.stop()
       await g.close()

@@ -66,6 +66,15 @@ export function parseProcStatStartTicks(stat: string): number | null {
   return Number.isSafeInteger(ticks) && ticks >= 0 ? ticks : null
 }
 
+/**
+ * Whether a `/proc/<pid>/stat` line is that of a process that has ended and only waits for its parent to look: `Z` or `X`. Such a one
+ * still takes signal 0 like a live one. In a container whose first process never looks after others it stays like that for ever.
+ */
+export function procStatHasEnded(stat: string): boolean {
+  const close = stat.lastIndexOf(')')
+  return close >= 0 && /^[ZXx]$/.test(stat.slice(close + 2, close + 3))
+}
+
 /** The `btime` line of `/proc/stat`: the boot time in seconds since the epoch. */
 export function parseProcBootTime(procStat: string): number | null {
   const match = /^btime\s+(\d+)\s*$/m.exec(procStat)

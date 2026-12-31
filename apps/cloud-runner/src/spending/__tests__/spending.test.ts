@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { BudgetEndNotice } from '@nexgile/core/types'
 import type { RunnerSpendRequest } from '@nexgile/platform-client/internal'
 import type { LlmConnection } from '@nexgile/shared/config'
+import { typingAgent } from '@nexgile/server-core/services/code-completion/agent-name'
 import type { PlatformApi } from '../../platform-api.ts'
 import { UsageMeter, type SideUsageInput } from '../../telemetry/usage.ts'
 import type { RunnerEventEntry } from '../../events-outbox.ts'
@@ -82,6 +83,22 @@ describe('a request to a model', () => {
     expect(platform.asked[0]!.purses[0]).toMatchObject({ payer: MIA, work: 'chat' })
     expect(counted()).toEqual([expect.objectContaining({ payer: MIA, work: 'chat', priced: true, costUsd: 0.01, purse: platform.asked[0]!.purses[0]!.id })])
     expect(counted()[0]).not.toHaveProperty('budgetUsd')
+  })
+
+  it('for a suggestion while somebody types counts for whoever types, as work of its own', async () => {
+    on()
+    const agent = typingAgent(ADAM)
+    await use(200, { sessionId: agent })
+    meter.onSideUsage({ agent, userId: ADAM, connectionSlug: 'org-models', model: 'm', connectionKind: 'byok', tokens: { input: 0, output: 200, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.002 })
+    expect(platform.asked[0]!.purses[0]).toMatchObject({ payer: ADAM, work: 'typing' })
+    expect(counted()).toEqual([expect.objectContaining({ payer: ADAM, work: 'typing', priced: true, costUsd: 0.002 })])
+    expect(events[0]).toMatchObject({ userId: ADAM })
+    platform.amount = 0
+    on(2)
+    // Its end stops no chat
+    working.add('chat-1')
+    expect(await pass({ sessionId: agent })).toMatchObject({ state: 'refused', message: expect.stringContaining('used up') })
+    expect(stopped).toEqual([])
   })
 
   it('that lists models or counts tokens is no use of one', async () => {

@@ -86,6 +86,19 @@ describe('where a run is', () => {
     expect(said({ areas: { ...areas, failed: 0 }, restsUntil, allowed: ['plan'] })).toBe(rests)
   })
 
+  test('before there is a tree it says what the reading waits for, and what is being done otherwise', () => {
+    const [areas, restsUntil] = [{ waiting: 0, running: 0, done: 0, failed: 0, left_out: 0 }, '2026-12-31T08:01:42.000Z']
+    const reading = { state: 'reading' as const, way: 'tree' as const, areas, reading: { step: 'parts' as const, parts: 2, read: 0 } }
+    expect(said({ ...reading, restsUntil })).toBe(en('specs.recovery.now.rests', { time: formatDateTime(restsUntil) }))
+    expect(said({ ...reading, noMachine: true })).toBe(en('specs.recovery.now.noMachine'))
+    expect(said(reading)).toContain(en('specs.recovery.now.reading'))
+    // WLK-1: with a large tree the comparison takes minutes, and "one agent makes one tree" was said all the time
+    const compared = { step: 'tree' as const, parts: 2, read: 2, compared: { done: 3, of: 9 } }
+    expect(said({ ...reading, reading: compared })).toContain(en('specs.recovery.now.comparingTree'))
+    expect(said({ ...reading, isNew: true, reading: compared })).toContain(en('specs.recovery.now.comparingTreeNew'))
+    expect(said({ ...reading, reading: { step: 'tree', parts: 2, read: 2 } })).toContain(en('specs.recovery.now.makingTree'))
+  })
+
   test('a paused run with a tree speaks of helpers, and one without of areas', () => {
     const areas = { waiting: 2, running: 1, done: 3, failed: 0, left_out: 0 }
     expect(said({ state: 'paused', pause: 'person', way: 'tree', areas })).toMatch(/1 helper still finishes what it began\.$/)
@@ -186,6 +199,8 @@ describe('where a run is', () => {
     // WHL-5: with a tree there is a report, and nobody looks through the chats
     expect(facts({ questions: 2 })).toContain('2 questions that the code does not answer. They are in the chats')
     expect(facts({ questions: 2, way: 'tree' })).toContain('2 questions that the code does not answer. They are in the report.')
+    // WLK-5: with the switch off there is no report to look in, and the chats can be opened
+    expect(textOf(render(createElement(RunFacts, { run: run({ questions: 2, way: 'tree' }), areas: [], hasReport: false, onReview: nothing })))).toContain('2 questions that the code does not answer. They are in the chats of their areas.')
     expect(facts({ state: 'planned', startedAt: null, startedBy: null, questions: 0 })).not.toMatch(/Works for|Documents|Questions/)
   })
 })

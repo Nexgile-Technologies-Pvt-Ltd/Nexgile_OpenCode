@@ -117,6 +117,8 @@ export interface VisitorMessage {
   said: string
   /** Without the signs of sources. */
   answer: string
+  /** When the answer was there or ended without one, and else when the message came. */
+  changedAt: Date
   /** `held`: somebody has stopped the agent, and the answer goes on when they let it. */
   state: AnswerState
   canTryAgain: boolean
@@ -170,15 +172,15 @@ export class PublicVisits {
   // --- Before the first word ----------------------------------------------------------------------------------------------------------------
 
   /** Null: there is no such agent, or it is not open for whoever comes this way. */
-  async face(visit: Pick<Visit, 'areaId' | 'name' | 'door' | 'site' | 'languages'>): Promise<{ face: PublicFace; sites: string[]; byLink: boolean } | null> {
+  async face(visit: Pick<Visit, 'areaId' | 'name' | 'door' | 'site' | 'languages'>): Promise<{ face: PublicFace; sites: string[]; byLink: boolean; version: string } | null> {
     const opened = await this.opened(visit)
     if (!opened) return null
-    const { row, agent, state } = opened
+    const { row, pkg, agent, state } = opened
     const open = agent.chat.public
     const language = languageFor(open, visit.languages)
     const words = open.texts[language]!
     return {
-      sites: row.byWindow ? row.sites : [], byLink: row.byLink,
+      sites: row.byWindow ? row.sites : [], byLink: row.byLink, version: pkg.manifest.version,
       face: {
         state, name: words.name, greeting: words.greeting, data: words.data, questions: words.questions ?? [], closed: words.closed ?? null, otherWay: words.other_way ?? null, language, languages: languagesOfPublic(open),
         look: { color: open.look?.color ?? null, sign: open.look?.sign ?? null }, privacy: open.privacy ?? null, canHandOver: open.hand_over !== undefined, keepDays: Math.min(row.keepDays, daysOf(agent)), mostLetters: MOST_LETTERS,
@@ -223,6 +225,19 @@ export class PublicVisits {
     return { conversation: newest?.isOpen ? newest.conversation : null }
   }
 
+  /**
+   * The talk of a program that has nothing but its secret (A2A): over that door each visitor has one, so that every number of a message says what it
+   * means. Conversation null: they have only left a message for a person until now. Null: this agent has given nobody such a secret.
+   */
+  async context(visit: Visit): Promise<{ conversation: string | null; isOpen: boolean } | 'gone' | null> {
+    const come = await this.comes(visit)
+    if (!come) return 'gone'
+    const { visitor } = come
+    if (visitor?.door !== 'a2a') return null
+    const [newest] = await this.deps.store.inArea(visit.areaId, (tx) => listPublicTalks(tx, visitor.id, 1), 'public.context')
+    return newest ? { conversation: newest.conversation, isOpen: newest.isOpen } : { conversation: null, isOpen: true }
+  }
+
   /** One message, and with the first one a talk begins. `riddle`: solved, when one was asked for. */
   async say(visit: Visit, { text, key, conversation, riddle }: { text: string; key: string; conversation: string | null; riddle?: { text: string; answer: string } }): Promise<Taken | MustSolve | NotTaken> {
     const { talks } = this.deps
@@ -251,7 +266,9 @@ export class PublicVisits {
       const about = { publicId: row.id, day, what: 'messages' as const }
       const whole = [{ who: `visitor ${who}`, most: row.perVisitor }, { who: `network ${network}`, most: row.perNetwork }, { who: '', most: row.forAll }]
       for (const one of whole) if ((await countPublic(tx, { ...about, ...one })) === null) throw new NotLet(refused('limit'))
+      // from here on another message of the same visitor waits for the end of this one
       await seePublicVisitor(tx, visitorId, { language, key: keyed, at })
+      if (conversation === null && visit.door === 'a2a' && (await listPublicTalks(tx, visitorId, 1)).length > 0) throw new NotLet(refused('later', { seconds: 1 }))
       if (conversation === null) await addPublicTalk(tx, { conversation: taken.conversation, publicId: row.id, visitorId, at })
       if (taken.sign) await notePublicQuestion(tx, { conversation: taken.conversation, turn: taken.turn - 1, said: taken.sign === 'asked_again' ? 'asked_again' : 'wants_person', at })
     }
@@ -292,10 +309,12 @@ export class PublicVisits {
     })
   }
 
-  async stop(visit: Visit, conversation: string): Promise<boolean> {
+  /** `turn`: only the answer to this message. */
+  async stop(visit: Visit, conversation: string, turn?: number): Promise<boolean> {
     const come = await this.comes(visit)
     if (!come?.visitor || !(await this.isTheirs(visit.areaId, come.visitor, conversation))) return false
-    return (await this.deps.talks.stop(visit.areaId, come.opened.row.personId, conversation)) !== null
+    const stopped = await this.deps.talks.stop(visit.areaId, come.opened.row.personId, conversation, turn)
+    return stopped !== null && (turn === undefined || stopped.length > 0)
   }
 
   /** Lets the last message be answered once more, when its answer has failed. */
@@ -502,6 +521,7 @@ export class PublicVisits {
       return refused('used_up')
     }
     if (reason === 'content_refused') await this.note(areaId, come, 'content')
+    if (reason === 'other_message') return refused('wrong', { field: 'key' })
     return refused(REASONS[reason] ?? 'away', say === undefined ? {} : { say })
   }
 
@@ -541,10 +561,10 @@ const textIn = ({ parts }: Pick<MessageView, 'parts'>): string => parts.flatMap(
 function pairsOf(messages: readonly MessageView[]): VisitorMessage[] {
   const all = new Map<number, VisitorMessage>()
   for (const message of messages) {
-    if (message.role === 'person') all.set(message.turn, { turn: message.turn, at: message.at, said: textIn(message), answer: '', state: 'works', canTryAgain: false })
+    if (message.role === 'person') all.set(message.turn, { turn: message.turn, at: message.at, said: textIn(message), answer: '', state: 'works', canTryAgain: false, changedAt: message.at })
     else {
       const before = all.get(message.turn)
-      if (before) all.set(message.turn, { ...before, answer: withoutSigns(textIn(message)), state: message.state, canTryAgain: message.canTryAgain })
+      if (before) all.set(message.turn, { ...before, answer: withoutSigns(textIn(message)), state: message.state, canTryAgain: message.canTryAgain, changedAt: message.at })
     }
   }
   return [...all.values()]

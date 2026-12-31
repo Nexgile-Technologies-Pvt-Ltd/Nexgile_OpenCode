@@ -4,6 +4,7 @@
  */
 export { codesOf, hasCode, saysSomething } from './codes.ts'
 export { HERE, modelHere, type HereOptions } from './here.ts'
+export { againByAge, type Aged, type HowAge, standsFor, type Weighed } from './age.ts'
 export type { HowToOrder } from './best-of.ts'
 export { type AboutReaders, OutsideSearch, type OutsideIndex, type OutsideOfBases, type OutsideSearchParts, readersOf, type RightsIn, WITHIN_MS } from './outside.ts'
 export { type FieldProblem, type MatchedField, OUR_FIELDS, type OurField } from './matching.ts'

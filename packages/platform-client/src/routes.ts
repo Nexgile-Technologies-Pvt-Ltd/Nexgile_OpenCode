@@ -21,6 +21,7 @@ import { AUTH_ROUTES } from './schemas/auth.ts'
 import { BILLING_ROUTES } from './schemas/billing.ts'
 import { FILE_TRANSFER_ROUTES } from './schemas/file-transfers.ts'
 import { PREVIEW_ROUTES } from './schemas/previews.ts'
+import { PUBLICATION_ROUTES } from './schemas/publications.ts'
 import { WEB_EDITOR_ROUTES } from './schemas/web-editor.ts'
 import { ALL_WORK_ROUTES } from './schemas/all-work.ts'
 import { CHAT_MOVE_ROUTES } from './schemas/chat-moves.ts'
@@ -73,6 +74,7 @@ import { DATA_NOTE_ROUTES } from './schemas/data-notes.ts'
 import { DATA_PAGE_ROUTES } from './schemas/data-pages.ts'
 import { PULL_REQUEST_REVIEW_ROUTES } from './schemas/pull-request-review.ts'
 import { PULL_REQUESTS_ROUTES } from './schemas/pull-requests.ts'
+import { HOSTED_CODE_ROUTES } from './schemas/hosted-code-index.ts'
 import { REPOSITORY_WIKI_ROUTES } from './schemas/repository-wiki.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { REVIEW_APPROVAL_ROUTES } from './schemas/review-approvals.ts'
@@ -296,6 +298,7 @@ export const ROUTES = {
   ...PULL_REQUESTS_ROUTES,
   ...PULL_REQUEST_REVIEW_ROUTES,
   ...REPOSITORY_WIKI_ROUTES,
+  ...HOSTED_CODE_ROUTES,
   ...DATA_CONNECTION_ROUTES,
   ...DATA_NOTE_ROUTES,
   ...DATA_PAGE_ROUTES,
@@ -320,6 +323,7 @@ export const ROUTES = {
   ...OBJECT_ROUTES,
   ...FILE_TRANSFER_ROUTES,
   ...PREVIEW_ROUTES,
+  ...PUBLICATION_ROUTES,
   ...WEB_EDITOR_ROUTES,
   ...ALL_WORK_ROUTES,
   ...CHAT_MOVE_ROUTES,

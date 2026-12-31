@@ -24,7 +24,7 @@ const by = (ctx: RequestContext): BranchActor => ({ ...actorOf(ctx), ...standing
 
 export function studioBranchHandlers(deps: AppDeps): Handlers<typeof STUDIO_BRANCH_ROUTES> {
   const env: BranchEnv = {
-    ...studioEnv(deps),
+    ...studioEnv(deps), notifier: deps.notifier,
     encryptForOrg: (tx, ctx, plain) => deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => deps.keys.decryptForOrg(tx, ctx, value),
   }
   return {

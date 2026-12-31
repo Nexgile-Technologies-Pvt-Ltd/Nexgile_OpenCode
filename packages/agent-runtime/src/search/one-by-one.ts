@@ -3,7 +3,7 @@
  * is exact, and good for up to 50,000 parts (docs/agents/search.md). A document never changes, so what is kept is never old.
  */
 import { Turns } from '../clock/index.ts'
-import { documentsWithVectors, type AreaTx, type FieldsWhere, type NearPart, type PartKey, type Reader, readVectors } from '../store/index.ts'
+import { documentsWithVectors, type AreaTx, type FieldsWhere, nearestFirst, type NearPart, type NewerToo, type PartKey, type Reader, readVectors } from '../store/index.ts'
 
 /** All that is kept, over all areas: 50,000 vectors of 1,536 numbers. The shelf that was asked for the longest time ago goes first. */
 const MOST_KEPT_BYTES = 320_000_000
@@ -22,17 +22,23 @@ interface KeptShelf {
 /** Of two that are equally near, the same one always comes first, as with pgvector: PostgreSQL names the documents in one order now and in another one later. */
 const isNearer = (a: NearPart, b: NearPart): boolean => a.likeness > b.likeness || (a.likeness === b.likeness && (a.document < b.document || (a.document === b.document && a.number < b.number)))
 
+function keepNearest(best: NearPart[], part: NearPart, most: number): void {
+  if (best.length === most && (most === 0 || !isNearer(part, best.at(-1)!))) return
+  best.splice(best.findLastIndex((one) => !isNearer(part, one)) + 1, 0, part)
+  if (best.length > most) best.pop()
+}
+
 export class OneByOne {
   private readonly shelves = new Map<string, KeptShelf>()
 
   /** `vector` and the kept ones have the length 1, so the product is their likeness. */
-  async nearest(tx: AreaTx, { shelf, edition, model, vector, most, reader = null, where = [], signal }: { shelf: string; edition: number; model: string; vector: Float32Array; most: number; reader?: Reader; where?: FieldsWhere; signal?: AbortSignal }): Promise<NearPart[]> {
+  async nearest(tx: AreaTx, { shelf, edition, model, vector, most, reader = null, where = [], newer = null, signal }: { shelf: string; edition: number; model: string; vector: Float32Array; most: number; reader?: Reader; where?: FieldsWhere; newer?: NewerToo | null; signal?: AbortSignal }): Promise<NearPart[]> {
     // all of the edition is kept, whoever asks: what this one may read is another part of it than for the next one
-    const wanted = await documentsWithVectors(tx, { shelf, edition, model, reader, where })
+    const wanted = await documentsWithVectors(tx, { shelf, edition, model, reader, where, newer: newer?.where ?? null })
     const kept = await this.keep(tx, `${tx.area}/${shelf}/${model}`, wanted.map(({ id }) => id), model)
     const turns = new Turns(signal)
-    const best: NearPart[] = []
-    for (const { id, mayRead } of wanted) {
+    const [best, ofNewer]: [NearPart[], NearPart[]] = [[], []]
+    for (const { id, mayRead, isNewer } of wanted) {
       const document = kept.get(id)
       if (!document || !mayRead) continue
       const { numbers, all } = document
@@ -42,13 +48,13 @@ export class OneByOne {
         let likeness = 0
         for (let at = 0, from = i * length; at < shared; at++) likeness += vector[at]! * all[from + at]!
         const part = { document: id, number: numbers[i]!, likeness }
-        if (best.length === most && !isNearer(part, best.at(-1)!)) continue
-        best.splice(best.findLastIndex((one) => !isNearer(part, one)) + 1, 0, part)
-        if (best.length > most) best.pop()
+        keepNearest(best, part, most)
+        if (newer && isNewer) keepNearest(ofNewer, part, newer.most)
       }
       if (turns.isOver) await turns.rest()
     }
-    return best
+    const isThere = new Set(best)
+    return [...best, ...ofNewer.filter((one) => !isThere.has(one))].sort(nearestFirst)
   }
 
   private async keep(tx: AreaTx, name: string, wanted: readonly string[], model: string): Promise<ReadonlyMap<string, KeptDocument>> {

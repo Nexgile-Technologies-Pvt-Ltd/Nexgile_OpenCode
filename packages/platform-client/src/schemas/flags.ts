@@ -42,6 +42,8 @@ export const FLAG_KEYS = [
   'cloud.terminal',
   'cloud.signin',
   'cloud.code_graph',
+  // WIS-1: the code index of the connected repositories on the platform
+  'cloud.platform_code_index',
   'cloud.code_history',
   'cloud.azure_devops',
   'cloud.bitbucket',
@@ -76,7 +78,11 @@ export const FLAG_KEYS = [
   'cloud.web_editor',
   // SHW-5: a page in the Browser panel changed by hand, for the agent to write into the code
   'cloud.page_edits',
+  // SHW-7: suggestions while somebody types in the code editor
+  'cloud.code_completion',
   'cloud.handoff',
+  // SHW-3: a creation with an address that others open without a workspace
+  'cloud.published_creations',
   'cloud.private_network',
   // PRQ-4: the open pull requests, and a page that shows and explains one
   'cloud.pull_request_page',

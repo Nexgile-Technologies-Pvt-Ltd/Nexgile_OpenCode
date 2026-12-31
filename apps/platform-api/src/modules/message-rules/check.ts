@@ -1,35 +1,19 @@
 /**
  * The rules for messages where the platform holds a text itself (CTL-13): the chat that needs no workspace, and "Try it" on the page. It is the check that a
- * workspace's runner makes (`@nexgile/agent-runtime/content-checks/messages`), with the platform's own way to a model and to a service.
+ * workspace's runner makes (`@nexgile/agent-runtime/content-checks/messages`), with the platform's own way to a model and to a service, which a runner asks too
+ * (`runner-routes.ts`).
  *
  * It runs outside of every transaction: a model and a service take their time. No text goes into a table, a log or an error from here.
  */
-import { type AskAboutSubjects, type CheckedText, checkText, type ReadyCheck, readyCheck, type SaidByService, SignsHere } from '@nexgile/agent-runtime/content-checks/messages'
-import type { OrgTx } from '@nexgile/db'
-import { MESSAGE_RULE_LIMITS, type MessagePlace, type MessageRulesForAll } from '@nexgile/platform-client'
+import { askingModel, type AsksSubjects, type CheckedText, checkText, type SaidByService, SignsHere } from '@nexgile/agent-runtime/content-checks/messages'
+import { MESSAGE_RULE_LIMITS, type MessagePlace } from '@nexgile/platform-client'
 import type { AppDeps } from '../../http/deps.ts'
 import { sharedFinder } from '../../studio/content-rules/text-checks.ts'
 import { type WikiModel, wikiModels } from '../../wiki/model.ts'
-import { setsThere } from '../rule-sets/hold.ts'
 import { secretsOf } from './service.ts'
 import { askService, type CallService } from './service-call.ts'
-import { countCall, readForAll, rulesInForce, serviceRule } from './store.ts'
-
-/** The rules that count for a text, and what holds for all of them. */
-export interface RulesThere {
-  ready: ReadyCheck
-  forAll: MessageRulesForAll
-}
-
-async function ruled(tx: OrgTx, setIds: ReadonlySet<string>): Promise<RulesThere> {
-  const forAll = await readForAll(tx)
-  const rules = (await rulesInForce(tx)).filter(({ setId }) => setId === null || setIds.has(setId))
-  return { ready: readyCheck(rules, forAll.exceptions), forAll }
-}
-/** Those of everybody, with those of one set beside them. */
-export const rulesOfSet = (tx: OrgTx, setId: string | null): Promise<RulesThere> => ruled(tx, new Set(setId ? [setId] : []))
-/** Those that hold for a person who works without a workspace. */
-export const rulesOfPerson = async (tx: OrgTx, userId: string): Promise<RulesThere> => ruled(tx, new Set((await setsThere(tx, { people: [userId] })).map(({ id }) => id)))
+import { countCall, rulesInForce, serviceRule } from './store.ts'
+import type { RulesThere } from './there.ts'
 
 export interface TextOf {
   orgId: string
@@ -38,6 +22,8 @@ export interface TextOf {
   signal?: AbortSignal | undefined
   signs?: SignsHere
   isLetThrough?: (key: string) => boolean
+  /** Only what a program finds: no model is asked, and no service. */
+  isByProgram?: boolean
   /** Only tried: a service hears of it, and no number of the page counts it. */
   isTried?: boolean
 }
@@ -51,15 +37,16 @@ const SUBJECT_TOKENS = 500
 export class MessageChecks {
   private readonly models: ReturnType<typeof wikiModels>
   constructor(private readonly deps: Deps, private readonly call: MessageServiceCall = {}) {
-    this.models = wikiModels(deps, { work: 'other', source: 'message_check', fakeModel: 'nexgile-fake-subjects' })
+    this.models = wikiModels(deps, { work: 'other', source: 'message_check', fakeModel: 'nexgile-fake-subjects', isLookedAt: true })
   }
 
-  async check(text: string, { ready, forAll }: RulesThere, of: TextOf): Promise<CheckedText> {
-    const { signal, signs = new SignsHere(), isLetThrough } = of
+  async check(text: string, { ready: all, forAll }: RulesThere, of: TextOf): Promise<CheckedText> {
+    const { signal, signs = new SignsHere(), isLetThrough, isByProgram = false } = of
+    const ready = isByProgram ? { ...all, subjects: [], services: [] } : all
     return checkText(text, ready, {
       signs,
       meanings: sharedFinder(),
-      isGiven: true,
+      isGiven: !isByProgram,
       askSubjects: ready.subjects.length > 0 ? await this.asksModel(of) : null,
       askService: (rule, words) => this.askService(rule.id, words, of),
       ...(isLetThrough && { isLetThrough }),
@@ -68,8 +55,20 @@ export class MessageChecks {
     })
   }
 
+  /** Which of these rules about a subject a text falls under, for a runner. Null: nobody could say. */
+  async askSubjects(ruleIds: readonly string[], text: string, of: TextOf): Promise<string[] | null> {
+    const rules = await this.deps.db.withOrg(of.orgId, rulesInForce, { name: 'message_rules.subjects' })
+    const wanted = rules.flatMap(({ id, name, what }) => (what.kind === 'subject' && ruleIds.includes(id) ? [{ id, name, about: what.about }] : []))
+    // the runner holds a rule for a minute longer than it is there
+    if (wanted.length === 0) return []
+    const ask = await this.asksModel(of)
+    const about = ask && (await ask(wanted, text, of.signal).catch(() => null))
+    of.signal?.throwIfAborted()
+    return about && [...about]
+  }
+
   /** The model of the organisation that is asked for a subject. Null: it has none that the platform reaches. */
-  private async asksModel({ orgId, person, signal }: TextOf): Promise<AskAboutSubjects<{ text: string }> | null> {
+  private async asksModel({ orgId, person, signal }: TextOf): Promise<AsksSubjects | null> {
     let model: WikiModel | null = null
     try {
       model = await this.models.of(orgId, null, { userId: person?.id ?? null })
@@ -77,10 +76,10 @@ export class MessageChecks {
       this.deps.logger.warn('No model could be asked about the subject of a message', { event: 'message_rules_no_model', org_id: orgId, code: error instanceof Error ? error.name : 'unknown' })
     }
     if (!model) return null
-    return async (instructions, talk) => {
+    return askingModel(async (instructions, talk) => {
       const { text } = await model.ask({ instructions, message: talk.map((said) => said.text).join('\n\n') }, { signal: signal ?? AbortSignal.timeout(60_000), maxTokens: SUBJECT_TOKENS })
       return { text, message: { text: `You answered: ${text}` } }
-    }
+    })
   }
 
   /** Asks the service of a rule. The rule is read again, so that one which was changed or switched off meanwhile is not called as before. */

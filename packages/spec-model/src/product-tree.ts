@@ -602,7 +602,7 @@ export interface ProductTreeEstimate {
   pages: number;
   requirements: number;
   criteria: number;
-  /** Pages of designs: one for each feature that is written with its requirements (DGN-3), and one for each part that several share, of which a product that nobody built has none. */
+  /** Pages of designs: one for each feature that is written with its requirements (DGN-3), and those of the system (`ProductTreeWork.system`), of which a product that nobody built has none. */
   designs: number;
   /** WHL-7: pages of a new product itself, which are written before its features. */
   product: number;
@@ -627,6 +627,8 @@ export interface ProductTreeWork {
   model: ProductTreeWord;
   /** Parts that several features use. */
   shared: number;
+  /** DGN-2: pages of the design of the system that the run will write, the overview among them. Absent: nobody knows, so there is one for each shared part. */
+  system?: number | undefined;
   /** WHL-7: nobody built the product: so many pages of the product itself are to write first, and none of a part that runs. */
   isNew?: { pages: number } | undefined;
 }
@@ -655,12 +657,13 @@ export function treeEstimate(features: readonly ProductFeature[], o: ProductTree
   // the part of a family that one helper writes takes its time however many there are, at most its largest pages; before the pages of the product nobody begins
   const parts = [...families.values()].map((all) => all.sort((a, b) => b - a).slice(0, most).reduce((n, x) => n + x, 0));
   const turns = first + Math.max(work / rates.helpers, ...parts, 0);
-  const designs = open.length === 0 ? 0 : open.filter((f) => !f.later).length + (o.isNew ? 0 : o.shared);
   const isNew = o.isNew !== undefined;
+  const withDesign = open.filter((f) => !f.later).length;
+  const system = isNew ? 0 : (o.system ?? (open.length === 0 ? 0 : o.shared));
   const { low, high } = costOf(o, {
     work: first + work,
     branches: branchesFor(open.length, isNew) + (product > 0 ? 1 : 0),
-    designs: branchesFor(open.filter((f) => !f.later).length, isNew) + (isNew || o.shared === 0 || open.length === 0 ? 0 : o.shared + OVERVIEW),
+    designs: branchesFor(withDesign, isNew) + system + (o.system === undefined && system > 0 ? OVERVIEW : 0),
   });
   const writing = turns * rates.minutes * factor.minutes;
   // the first pages are checked while the others are written; nothing is checked of a product that nobody built
@@ -669,7 +672,7 @@ export function treeEstimate(features: readonly ProductFeature[], o: ProductTree
     pages: open.length,
     requirements,
     criteria: Math.round(requirements * rates.criteria),
-    designs,
+    designs: withDesign + system,
     product,
     minutes: Math.ceil(writing + checking),
     lowUsd: cents(low),
@@ -693,7 +696,7 @@ export function familiesWithin<F extends ProductFeature>(features: readonly F[],
   const first = (o.isNew?.pages ?? 0) * PRODUCT_PAGE * o.rates.highUsd * o.factors[o.model].usd;
   let left = Math.round((budgetUsd - first) * 100);
   return (parts.get(null) ?? []).filter((top) => {
-    const { pages, highUsd } = treeEstimate(branchOf(features, top.id, parts), { ...o, shared: 0, ...(o.isNew ? { isNew: { pages: 0 } } : {}) });
+    const { pages, highUsd } = treeEstimate(branchOf(features, top.id, parts), { ...o, shared: 0, system: 0, ...(o.isNew ? { isNew: { pages: 0 } } : {}) });
     const needs = Math.round(highUsd * 100);
     if (pages === 0 || needs > left) return false;
     left -= needs;
@@ -716,7 +719,8 @@ export function builtOf(features: readonly ProductFeature[]): Map<string, BuiltS
   /** Whether code of it was found, and whether something of it was not. */
   const look = (f: ProductFeature): { some: boolean; lacks: boolean } => {
     const below = (parts.get(f.id) ?? []).map(look);
-    const some = f.files > 0 || below.some((b) => b.some);
+    // what it does can stand in files that other features write down: keeping a tool longer in the file of borrowing one
+    const some = f.files > 0 || f.places.some((p) => p.alsoRead) || below.some((b) => b.some);
     // a heading says nothing of its own that could be missing
     const lacks = f.differences.some((d) => d.notBuilt) || below.some((b) => b.lacks) || (!some && f.documentId !== null);
     if (f.documentId !== null) out.set(f.id, !some ? 'not_built' : lacks ? 'partly' : 'built');

@@ -25,4 +25,10 @@ describe('two flags are one', () => {
   test('at two criteria the same words of a place are two', () => {
     expect(sameFlag(flag(), flag({ anchor: 'AC-WDC-002.1' }))).toBe(false)
   })
+  test('#2420: of two runs only the same words of the same place are one: the same question about a text of today is asked once more', () => {
+    const [first, later] = ['01a2ccea-4c9e-71da-8923-01b370fb9e5d', '01a2ccea-4c9e-71da-8923-01b370fb9e5e']
+    const today = { ...FEE, quote: 'Free delivery | from 60 euros of goods | 7' }
+    expect(sameFlag(flag({ run: first }), flag({ run: later }))).toBe(true)
+    expect([sameFlag(flag({ run: first }), flag({ run: later, other: today })), sameFlag(flag(), flag({ run: later, other: today })), sameFlag(flag({ run: later }), flag({ run: later, other: today }))]).toEqual([false, false, true])
+  })
 })

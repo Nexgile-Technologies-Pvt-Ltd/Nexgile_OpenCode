@@ -44,6 +44,7 @@ for PROTECTED too.
 | the kind of a memory service, such as `mem0` | A memory outside of the Runtime |
 | a site, such as `api.example.com` | What a program in a sealed box reaches, as its step or its tool names it under `sites` |
 | `e2b` | The service outside of your network in which code may run ([places outside](outside-places.md)) |
+| `browserbase` | The service outside of your network in which browsers of agents may run ([places outside](outside-places.md)). A browser that is open there when its case gets such a class is ended, and the step goes on in your own box |
 | `mail` | Mails that the Runtime sends |
 | `webhooks` | Programs of yours that are told of a run |
 | `telemetry` | Your monitoring |

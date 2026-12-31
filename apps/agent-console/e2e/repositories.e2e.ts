@@ -210,7 +210,7 @@ test('twelve repositories of one run stand in one table, on a phone, too', async
   const page = await context.newPage()
   await page.goto(at.bench)
   await expect(repositories(page).locator('[data-repository]')).toHaveCount(12)
-  await expect(repositories(page).locator('[data-repository="acme/lamps-of-the-11-floor"]')).toContainText('nothing changed')
+  await expect(repositories(page).locator('[data-repository="acme/lamps-of-the-11-floor"]')).toContainText('no commit yet')
   await looksRight(page)
 })
 

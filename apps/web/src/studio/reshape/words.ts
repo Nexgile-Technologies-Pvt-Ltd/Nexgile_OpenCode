@@ -154,8 +154,9 @@ function expressionsOf(results: unknown): string[] {
   if (typeof results !== 'object' || results === null || Array.isArray(results)) return []
   return Object.values(results).flatMap((result) => {
     if (typeof result !== 'object' || result === null) return [result]
-    const { each, fields, value } = result as Record<string, unknown>
-    return [value, each, ...(typeof fields === 'object' && fields !== null ? Object.values(fields) : [])]
+    const { each, fields, value, where } = result as Record<string, unknown>
+    const all = (inside: unknown): unknown[] => (typeof inside === 'object' && inside !== null ? Object.values(inside) : [])
+    return [value, each, ...all(fields), ...all(where)]
   }).filter((one) => typeof one === 'string')
 }
 

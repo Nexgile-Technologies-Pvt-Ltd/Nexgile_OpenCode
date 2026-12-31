@@ -479,9 +479,10 @@ export const RecoveryRun = z.strictObject({
   model: RecoveryRunModel.optional(),
   /**
    * WHL-1: how far the reading for its tree is, until the tree is there: the parts of the code and of the documents that are read, of all;
-   * `tree`: every part is read, and one agent makes the tree.
+   * `tree`: every part is read, and one agent makes the tree. WLK-1: `compared`: the tree is made, and what was read about its features is held against
+   * each other, some features at a time: how many of these groups are done, of all.
    */
-  reading: z.strictObject({ step: z.enum(['parts', 'tree']), parts: Count, read: Count }).optional(),
+  reading: z.strictObject({ step: z.enum(['parts', 'tree']), parts: Count, read: Count, compared: z.strictObject({ done: Count, of: Count }).optional() }).optional(),
   /**
    * WHL-3: how many branches of its tree write at the same time now, at most, and why they are fewer than that: as many workspaces as the plan of the
    * organisation lets run, or what its admins set for the agents' work. Absent: it has no tree, or it has ended.

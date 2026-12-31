@@ -157,6 +157,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update commit_signing_keys set private_key_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and private_key_encrypted = ${r.value}`,
   },
   {
+    name: 'hosted_code_files.key_encrypted',
+    label: 'hosted-code-key',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_hosted_code_read')<SealedRow>`
+      select repository_id::text || ':' || kind as id, key_encrypted as value from hosted_code_files
+      where org_id = ${tx.orgId} and repository_id::text || ':' || kind > ${after} and substring(key_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_hosted_code_write')`
+      update hosted_code_files set key_encrypted = ${next} where org_id = ${tx.orgId} and repository_id::text || ':' || kind = ${r.id} and key_encrypted = ${r.value}`,
+  },
+  {
     name: 'person_source_sign_ins.tokens_encrypted',
     label: 'person-source-sign-in',
     read: (tx, before, after, limit) => tx.named('keys.sealed_person_source_read')<SealedRow>`
@@ -164,6 +173,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and id::text > ${after} and substring(tokens_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_person_source_write')`
       update person_source_sign_ins set tokens_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and tokens_encrypted = ${r.value}`,
+  },
+  {
+    name: 'publications.address_encrypted',
+    label: 'publication-address',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_publication_read')<SealedRow>`
+      select id::text as id, address_encrypted as value from publications
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(address_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_publication_write')`
+      update publications set address_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and address_encrypted = ${r.value}`,
   },
   {
     name: 'web_editor_profiles.profile_encrypted',
@@ -227,6 +245,16 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and id::text > ${after} and substring(hook_secret from 2 for 4) < ${before} order by 2 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_figma_write')`
       update figma_files set hook_secret = ${next} where org_id = ${tx.orgId} and id = ${r.row!}::uuid and hook_secret = ${r.value}`,
+  },
+  {
+    // SCN-7: one row for each organisation, so its id is the organisation's
+    name: 'public_code_settings.service_key',
+    label: 'public-code-service',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_public_code_read')<SealedRow>`
+      select org_id::text as id, service_key as value from public_code_settings
+      where org_id = ${tx.orgId} and org_id::text > ${after} and substring(service_key from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_public_code_write')`
+      update public_code_settings set service_key = ${next} where org_id = ${tx.orgId} and org_id = ${r.id}::uuid and service_key = ${r.value}`,
   },
   {
     name: 'publish_targets.credential_encrypted',

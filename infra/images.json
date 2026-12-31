@@ -35,7 +35,7 @@
       "dockerfile": "infra/Dockerfile.agent-runtime",
       "imageEnv": "NEXGILE_IMAGE_AGENT_RUNTIME",
       "defaultImage": "nexgile/agent-runtime:dev",
-      "maxBytes": 554000000
+      "maxBytes": 560000000
     },
     {
       "name": "agent-box",

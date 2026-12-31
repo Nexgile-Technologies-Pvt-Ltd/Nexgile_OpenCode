@@ -188,14 +188,15 @@ test.describe('with the switch on', () => {
     await page.keyboard.press('ArrowDown')
     await expect(rows(page).first().locator('[data-search-result-link]')).toBeFocused()
 
-    for (const width of [1100, 390]) {
+    for (const width of [1100, 390, 320]) {
       await page.setViewportSize({ width, height: 800 })
       const button = page.locator('header [data-header-search="button"]')
       await openShown(page, team, specsPaths.project(team.orgSlug, KEY), button)
       await expect(button).toBeInViewport({ ratio: 1 })
+      expect((await page.locator('header').first().boundingBox())!.height, `the header is one line at ${width} px`).toBeLessThanOrEqual(64)
       expect(await sideways(page), `${width} px`).toEqual([])
       await expectNoSeriousViolations(page)
-      if (width === 390) await button.click()
+      if (width < 1000) await button.click()
       else await page.keyboard.press('Control+Shift+KeyF')
       await expect(field(page)).toBeFocused()
       await expect(page.locator('[data-search-choice="project"]')).toHaveValue(KEY)

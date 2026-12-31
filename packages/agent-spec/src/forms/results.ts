@@ -2,7 +2,7 @@
  * The results of a step `data` while somebody writes them on a page (FLW-3): what the check says about each one, and what comes out of it with
  * the values of a try. It is the calculation of the Runtime (`../data-step`), so the page never shows something else than a run would give.
  */
-import { calculateResults, partsOfResult, resultsAtOnce, type ResultPath, type RowsRead, type RowsWanted } from '../data-step/index.ts'
+import { calculateResults, partsOfResult, resultsAtOnce, type ResultPath, type OnlyRows, rowsOnly, type RowsRead, type RowsWanted } from '../data-step/index.ts'
 import { evaluate, hashKeysIn, type CheckedExpression, type Expr, type ExprType, type ExprValues, type Json } from '../expr/index.ts'
 import type { PackageFiles } from '../files/read.ts'
 import { workflowOf } from '../hints/half-written.ts'
@@ -30,7 +30,7 @@ export interface ResultsOptions {
   examples?: Examples
 }
 /** Reads the rows of an example. Undefined: it is still on its way, and nothing is said about what needs it. */
-export type ExampleRows = (table: FileTable, timeZone: string) => RowsRead | undefined
+export type ExampleRows = (table: FileTable, timeZone: string, only?: OnlyRows) => RowsRead | undefined
 export type Examples = ReadonlyMap<string, ExampleRows>
 
 /** Stands for a file that no value names. */
@@ -47,12 +47,12 @@ function withFile(values: ExprValues, expr: Expr): ExprValues {
 const filled = (value: unknown, [name, ...rest]: readonly string[]): unknown => (name === undefined ? (value ?? NAMELESS) : { ...(isFields(value) && value), [name]: filled(isFields(value) ? value[name] : undefined, rest) })
 
 /** The rows that a run took out of the file. Its columns may be others by now, and then these are not the rows of this result. */
-function rowsBefore(before: unknown, { result, table }: RowsWanted): RowsRead | undefined {
+function rowsBefore(before: unknown, { result, table, only }: RowsWanted): RowsRead | undefined {
   const output = isFields(before) ? before.output : undefined
   const rows = isFields(output) && Object.hasOwn(output, result) ? output[result] : undefined
   const columns = Object.entries(table.columns)
   const fits = (row: unknown) => isFields(row) && Object.keys(row).every((name) => Object.hasOwn(table.columns, name)) && columns.every(([name, { optional, type = 'text' }]) => (Object.hasOwn(row, name) ? typeof row[name] === (HELD_AS[type] ?? 'string') : optional === true))
-  return Array.isArray(rows) && rows.every(fits) ? { ok: true, rows: rows as Json[] } : undefined
+  return Array.isArray(rows) && rows.every(fits) ? { ok: true, rows: only ? rowsOnly(rows as Json[], table, only) : rows as Json[] } : undefined
 }
 const HELD_AS: Partial<Record<ColumnType, string>> = { whole: 'number', boolean: 'boolean' }
 
@@ -135,7 +135,7 @@ export function resultsNow(files: PackageFiles, file: string, path: StepPath, { 
   const rowsOf = (wanted: RowsWanted): RowsRead | undefined => {
     const example = exampleOf(wanted.result)
     if (!example) return rowsBefore(values?.steps?.[step.id], wanted)
-    const rows = example(wanted.table, timeZone)
+    const rows = example(wanted.table, timeZone, wanted.only)
     if (rows === undefined) {
       isSaid = false
       onItsWay.add(wanted.result)

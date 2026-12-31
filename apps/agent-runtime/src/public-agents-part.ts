@@ -111,6 +111,7 @@ export function createPublicAgents(needs: PublicAgentsNeeds, given: Partial<Publ
     recordDaysOf: (area) => settings.areas.find(({ id }) => id === area)?.recordDays ?? null,
     mostUsdOf: (area, pkg, agent) => Number(budgets.mostOf(area, pkg, chatWorkflowId(agent)).usd),
     isProxyUnsaid: () => seen.isProxyUnsaid,
+    hasA2a: (area) => hasFeature(settings, area, 'a2a'),
     looksForHarm: async () => (await meanings.whyNot()) === null,
     stop: (area, person, conversation) => conversations.stop(area, person, conversation),
     onChange: (area) => look(area),
