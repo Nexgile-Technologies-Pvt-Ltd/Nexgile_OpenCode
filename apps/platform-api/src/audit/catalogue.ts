@@ -47,7 +47,10 @@ import {
   DATA_WAYS,
   AGENT_LIMIT_NAMES,
   BUDGET_PERIODS,
+  BUDGET_ASK_SCOPES,
+  BUDGET_REPORT_BY,
   BUDGET_SCOPES,
+  BUDGET_SHARES,
   BUDGET_WORKS,
   SPEND_WORKS,
   AI_PERMISSION_MODES,
@@ -693,6 +696,10 @@ const RoleName = z.string().min(1).max(OWN_ROLE_LIMITS.name)
 const RuleSetName = z.string().min(1).max(RULE_SET_LIMITS.name)
 const RuleKinds = z.array(z.string().max(60)).max(50)
 const RoleRights = z.array(z.string().max(100)).max(500)
+const GROUP_BUDGET = { group_id: z.uuid(), share: z.enum(BUDGET_SHARES), work: z.enum(BUDGET_WORKS) }
+const GROUP_BUDGET_NUMBERS = { period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0), warn_percent: z.number().int(), owner_id: z.uuid().nullable() }
+const RAISE = { request_id: z.uuid(), scope: z.enum(BUDGET_ASK_SCOPES), group_id: z.uuid().optional(), work: z.enum(BUDGET_WORKS), period: z.enum(BUDGET_PERIODS), until: z.iso.datetime() }
+const RAISE_RULE = z.strictObject({ on: z.boolean(), amount_usd: z.number().min(0) })
 const BUDGET_NUMBERS = z.strictObject({ period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0).nullable(), warn_percent: z.number().int() })
 const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 'models', 'default_model', 'model_details', 'workspace_scope', 'workspaces'] as const
 const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'] as const
@@ -7764,6 +7771,73 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ amount_usd: z.number().min(0), work: z.enum(SPEND_WORKS), workspace_id: z.uuid().optional(), user_id: z.uuid().optional() }),
     description: 'A workspace used money that it never reported (it was killed in the middle of a call, or its report was changed). The amount counts as spent for the person (`user_id`) and the organisation.',
     sample: { amount_usd: 0.42, work: 'chat', workspace_id: '01890a5d-ac96-774b-bcce-b302099a8057' },
+  },
+  // CTL-2: budgets of groups, and asking for more. Amounts in US dollars; no names, and nothing of the reason that somebody wrote
+  'budgets.group_created': {
+    targetType: ORG,
+    details: z.strictObject({ ...GROUP_BUDGET, ...GROUP_BUDGET_NUMBERS }),
+    description: 'An admin set a budget in money for a group (`group_id`): one amount for its people together (`shared`), or one for each of them (`each`). `owner_id` decides when somebody asks for more.',
+    sample: { group_id: '01890a5d-ac96-774b-bcce-b302099a8057', share: 'shared', work: 'all', period: 'month', amount_usd: 600, warn_percent: 80, owner_id: null },
+  },
+  'budgets.group_updated': {
+    targetType: ORG,
+    details: z.strictObject({ ...GROUP_BUDGET, from: z.strictObject(GROUP_BUDGET_NUMBERS), to: z.strictObject(GROUP_BUDGET_NUMBERS) }),
+    description: 'An admin changed the budget of a group, with its period, amount, warning and who decides before and after.',
+    sample: {
+      group_id: '01890a5d-ac96-774b-bcce-b302099a8057',
+      share: 'shared',
+      work: 'all',
+      from: { period: 'month', amount_usd: 600, warn_percent: 80, owner_id: null },
+      to: { period: 'month', amount_usd: 800, warn_percent: 80, owner_id: null },
+    },
+  },
+  'budgets.group_deleted': {
+    targetType: ORG,
+    details: z.strictObject({ ...GROUP_BUDGET, period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0), with_group: z.boolean().optional() }),
+    description: 'An admin took the budget of a group away. `with_group`: it went with its group, which somebody deleted here.',
+    sample: { group_id: '01890a5d-ac96-774b-bcce-b302099a8057', share: 'each', work: 'all', period: 'month', amount_usd: 40 },
+  },
+  'budgets.group_chosen': {
+    targetType: ORG,
+    details: z.strictObject({ user_id: z.uuid(), from: z.uuid().nullable(), to: z.uuid().nullable() }),
+    description: 'An admin said in which of their groups the use of a person counts. Null: nobody chose, it follows from the budgets.',
+    sample: { user_id: '01890a5d-ac96-774b-bcce-b302099a8057', from: null, to: '01890a5d-ac96-774b-bcce-b302099a8058' },
+  },
+  'budgets.raise_asked': {
+    targetType: ORG,
+    details: z.strictObject({ ...RAISE, amount_usd: z.number().min(0) }),
+    description: 'A person asked for more of a budget: their own, what their group shares, or that of the organisation, until the end of a day.',
+    sample: { request_id: '01890a5d-ac96-774b-bcce-b302099a8057', scope: 'person', work: 'all', period: 'day', until: '2026-12-31T23:00:00.000Z', amount_usd: 20 },
+  },
+  'budgets.raise_granted': {
+    targetType: ORG,
+    details: z.strictObject({ ...RAISE, user_id: z.uuid(), asked_usd: z.number().min(0), amount_usd: z.number().min(0), by_rule: z.boolean() }),
+    description: 'Somebody gave a person (`user_id`) more of a budget, all that was asked for or less. `by_rule`: at once, because the organisation lets everybody have an amount once a week.',
+    sample: { request_id: '01890a5d-ac96-774b-bcce-b302099a8057', scope: 'person', work: 'all', period: 'day', until: '2026-12-31T23:00:00.000Z', user_id: '01890a5d-ac96-774b-bcce-b302099a8058', asked_usd: 20, amount_usd: 10, by_rule: false },
+  },
+  'budgets.raise_refused': {
+    targetType: ORG,
+    details: z.strictObject({ ...RAISE, user_id: z.uuid(), asked_usd: z.number().min(0) }),
+    description: 'Somebody said no to a person (`user_id`) who asked for more of a budget.',
+    sample: { request_id: '01890a5d-ac96-774b-bcce-b302099a8057', scope: 'person', work: 'all', period: 'day', until: '2026-12-31T23:00:00.000Z', user_id: '01890a5d-ac96-774b-bcce-b302099a8058', asked_usd: 20 },
+  },
+  'budgets.raise_taken_back': {
+    targetType: ORG,
+    details: z.strictObject({ request_id: z.uuid(), scope: z.enum(BUDGET_ASK_SCOPES), group_id: z.uuid().optional(), work: z.enum(BUDGET_WORKS), period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0) }),
+    description: 'A person took back that they asked for more of a budget, before anybody answered.',
+    sample: { request_id: '01890a5d-ac96-774b-bcce-b302099a8057', scope: 'person', work: 'all', period: 'day', amount_usd: 20 },
+  },
+  'budgets.rule_changed': {
+    targetType: ORG,
+    details: z.strictObject({ from: RAISE_RULE, to: RAISE_RULE }),
+    description: 'An admin changed whether everybody gets an amount of their own budget once a week without asking, or how much it is.',
+    sample: { from: { on: false, amount_usd: 20 }, to: { on: true, amount_usd: 20 } },
+  },
+  'budgets.report_exported': {
+    targetType: ORG,
+    details: z.strictObject({ by: z.enum(BUDGET_REPORT_BY), month: z.string().max(7), lines: Count }),
+    description: 'A member downloaded what the organisation spent in a month and in the one before it, by group, person, repository, model or kind of work.',
+    sample: { by: 'group', month: '2026-12', lines: 4 },
   },
   // CTL-3: the organisation's own roles (docs/cloud/roles.md): the name that the role had then, and names of rights
   'role.created': {

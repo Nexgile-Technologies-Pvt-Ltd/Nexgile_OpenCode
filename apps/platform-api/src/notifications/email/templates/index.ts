@@ -154,6 +154,24 @@ function aboutMachines(ctx: RenderContext, type: 'machine.away' | 'machine.disk_
   }
 }
 
+/** The person's own page about what they used, in this organisation; whoever looks after a group's budget answers there too. */
+const ownUsagePath = (ctx: RenderContext): string => `/account/usage?${new URLSearchParams({ space: ctx.orgSlug })}`
+const inDollars = (amount: number): string => new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(amount)
+/** A moment as the clock of the organisation shows it. */
+const clockDate = (iso: string, timeZone: string): string => `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone }).format(new Date(iso))} (${timeZone})`
+
+/** CTL-2: which budget somebody asks about: "for today", of one kind of work, of a group or of the organisation. The name of a group only where an email may name things. */
+function askedParams(data: NotificationPayload<'budget.request' | 'budget.request_answered'>, ctx: RenderContext): Record<string, string> {
+  const group = ctx.detail === 'full' ? data.group : null
+  return {
+    orgName: ctx.orgName,
+    period: String(ctx.t(`${P}.budget.periods.${data.period}`)),
+    work: String(ctx.t(`web.budgets.work.${data.work}`)),
+    date: clockDate(data.until, data.timeZone),
+    whose: String(group ? ctx.t(`${P}.budget.whose.groupNamed`, { group }) : ctx.t(`${P}.budget.whose.${data.scope}`)),
+  }
+}
+
 /** CTL-1: a budget of the organisation, or of the person who reads this. The new one begins at midnight where the organisation is. */
 const budget =
   (whose: 'organization' | 'person'): EmailTemplate<'budget.organization' | 'budget.person'> =>
@@ -162,17 +180,17 @@ const budget =
     const params = {
       orgName: ctx.orgName,
       percent: data.percent,
-      amount: new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(data.amountUsd),
+      amount: inDollars(data.amountUsd),
       period: String(ctx.t(`${P}.budget.periods.${data.period}`)),
       work: String(ctx.t(`web.budgets.work.${data.work}`)),
-      date: `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.resetsAt))} (${data.timeZone})`,
+      date: clockDate(data.resetsAt, data.timeZone),
     }
     const subject: Msg = { key: `${key}.subject_${data.mark}`, params }
     return {
       subject,
       heading: subject,
       paragraphs: [{ key: `${P}.budget.used`, params }, { key: `${key}.body_${data.mark}`, params }],
-      action: { label: { key: `${key}.action` }, href: whose === 'organization' ? `${orgPath(ctx)}/settings/usage` : '/account/usage' },
+      action: { label: { key: `${key}.action` }, href: whose === 'organization' ? `${orgPath(ctx)}/settings/usage` : ownUsagePath(ctx) },
       reason: reason(ctx),
     }
   }
@@ -471,6 +489,51 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   },
   'budget.organization': budget('organization'),
   'budget.person': budget('person'),
+  'budget.group': (data, ctx) => {
+    const key = `${P}.budget.group`
+    const group = ctx.detail === 'full' ? data.name : null
+    const params = {
+      orgName: ctx.orgName,
+      ...(group ? { group } : {}),
+      percent: data.percent,
+      amount: inDollars(data.amountUsd),
+      period: String(ctx.t(`${P}.budget.periods.${data.period}`)),
+      work: String(ctx.t(`web.budgets.work.${data.work}`)),
+      date: clockDate(data.resetsAt, data.timeZone),
+    }
+    const subject: Msg = { key: `${key}.subject_${data.mark}${group ? '' : '_noName'}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.budget.used`, params }, { key: `${key}.body_${data.mark}`, params }],
+      action: { label: { key: `${key}.action` }, href: data.isOwn ? ownUsagePath(ctx) : `${orgPath(ctx)}/settings/usage` },
+      reason: reason(ctx),
+    }
+  },
+  'budget.request': (data, ctx) => {
+    const key = `${P}.budget.request`
+    const params = { ...askedParams(data, ctx), name: data.name, amount: inDollars(data.amountUsd) }
+    const subject: Msg = { key: `${key}.subject${data.name.trim() ? '' : '_noName'}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${key}.what`, params }, ...(data.work === 'all' ? [] : [{ key: `${P}.budget.onlyFor`, params }]), { key: data.isLate ? `${key}.late` : `${key}.body` }],
+      action: { label: { key: `${key}.action` }, href: ownUsagePath(ctx) },
+      reason: reason(ctx),
+    }
+  },
+  'budget.request_answered': (data, ctx) => {
+    const key = `${P}.budget.answered`
+    const params = { ...askedParams(data, ctx), asked: inDollars(data.askedUsd), amount: inDollars(data.grantedUsd ?? 0) }
+    const subject: Msg = { key: `${key}.subject_${data.answer}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${key}.body_${data.answer}`, params }, ...(data.work === 'all' ? [] : [{ key: `${P}.budget.onlyFor`, params }])],
+      action: { label: { key: `${P}.budget.person.action` }, href: ownUsagePath(ctx) },
+      reason: reason(ctx),
+    }
+  },
   'api_token.expiring': (data, ctx) => {
     const params = { name: data.name, orgName: ctx.orgName, date: longDate(data.expiresAt) }
     if (data.directory) {

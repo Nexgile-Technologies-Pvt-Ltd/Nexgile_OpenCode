@@ -91,6 +91,12 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { mark: 'warning', work: 'all', period: 'month', amountUsd: 2000, percent: 80, resetsAt: at(9 * day), timeZone: 'UTC' }
     case 'budget.person':
       return { mark: 'end', work: 'all', period: 'day', amountUsd: 25, percent: 100, resetsAt: at(day), timeZone: 'UTC' }
+    case 'budget.group':
+      return { mark: 'warning', work: 'all', period: 'month', amountUsd: 600, percent: 82, resetsAt: at(9 * day), timeZone: 'UTC', name: 'Development', isOwn: true }
+    case 'budget.request':
+      return { requestId: crypto.randomUUID(), name: 'A development member', scope: 'person', group: null, work: 'all', period: 'day', amountUsd: 20, until: at(day), timeZone: 'UTC', isLate: false }
+    case 'budget.request_answered':
+      return { requestId: crypto.randomUUID(), scope: 'person', group: null, work: 'all', period: 'day', until: at(day), timeZone: 'UTC', answer: 'less', askedUsd: 20, grantedUsd: 10 }
     case 'api_token.expiring':
       return { id: crypto.randomUUID(), name: 'development token', kind: 'personal', expiresAt: at(7 * day) }
     case 'org.suspended':

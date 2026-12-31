@@ -28,12 +28,15 @@ import { createQuotaService, type QuotaService } from './quotas.ts'
 import { createUsageRecorder, type UsageRecorder } from './record.ts'
 import { planRunnerQuota } from './runner-quota.ts'
 import { ownUseRunnerEventSink, storageUsageSink, usageRunnerEventSink } from './sinks.ts'
+import { runSpendMinute } from './spend-minute.ts'
 import { evaluateLimits, type WarningDeps } from './warnings.ts'
 
 export interface UsageServices {
   recorder: UsageRecorder
   aiUse: AiUseRecorder
   budgets: BudgetService
+  /** What the budgets of groups and the requests for more need once a minute (spend-minute.ts). */
+  spendMinute: () => ReturnType<typeof runSpendMinute>
   quotas: QuotaService
   metrics: UsageMetrics
   runnerQuota: RunnerQuota
@@ -98,6 +101,7 @@ export function createUsageServices(o: UsageServicesOptions): UsageServices {
     recorder,
     aiUse,
     budgets,
+    spendMinute: () => runSpendMinute({ db: o.db, on: o.budgetsOn ?? (() => false), notifier: o.notifier, now }),
     quotas,
     metrics,
     runnerQuota: planRunnerQuota(quotas),

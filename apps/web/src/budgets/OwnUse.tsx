@@ -1,4 +1,4 @@
-/** The small sign at a box where one writes, and the part of a chat's cost that counts for one's own budget (CTL-12, docs/cloud/budgets.md). */
+/** The small sign at a box where one writes, the part of a chat's cost that counts for one's own budget (CTL-12), and asking for more in a chat that waits (CTL-2; docs/cloud/budgets.md). */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Gauge } from 'lucide-react'
@@ -10,10 +10,14 @@ import { useSetFlag } from '../shell/flags'
 import { platform } from '../shell/platform'
 import { useSession } from '../shell/session'
 import { ShellLink } from '../shell/ShellLink'
+import { AskInChat } from './AskForMore'
 import { BUDGETS_FLAG, renewWords, usd, type Say } from './model'
 import { ownBudgets, signOf } from './own-use'
 
-const LEFT_KEYS = { day: 'web.budgets.sign.left.day', week: 'web.budgets.sign.left.week', month: 'web.budgets.sign.left.month' } as const
+const LEFT_KEYS = {
+  own: { day: 'web.budgets.sign.left.day', week: 'web.budgets.sign.left.week', month: 'web.budgets.sign.left.month' },
+  shared: { day: 'web.budgets.sign.leftOfGroup.day', week: 'web.budgets.sign.leftOfGroup.week', month: 'web.budgets.sign.leftOfGroup.month' },
+} as const
 
 interface SignProps {
   orgId: string
@@ -52,7 +56,7 @@ function Sign({ orgId, slug, works, isCompact = false, isWorking = false, classN
   const left = usd(sign.leftUsd, locale, t)
   const words = sign.isEnd
     ? t('web.budgets.sign.end', { renew: renewWords(sign.resetsAt, sign.timeZone, locale, t, serverNow()) })
-    : t(LEFT_KEYS[sign.period], { left, amount: budgetAmount(sign.amountUsd!, locale) })
+    : t(LEFT_KEYS[sign.isShared ? 'shared' : 'own'][sign.period], { left, amount: budgetAmount(sign.amountUsd!, locale) })
   const shown = sign.isEnd ? t('web.budgets.sign.none') : isCompact ? left : t('web.budgets.sign.short', { left })
   // the name of a link holds the words that are seen on it, so that it can be pressed by saying them
   const name = words.includes(shown) ? words : t('web.budgets.sign.named', { shown, words })
@@ -106,6 +110,12 @@ export function hostOwnUse({ orgId, slug, workspaceId }: { orgId: string; slug: 
     Sign: ({ work, ...props }) => <UseSign orgId={orgId} slug={slug} works={WORKS[work]} {...props} />,
     Part: function OwnPart(props) {
       return useSetFlag(BUDGETS_FLAG, orgId) ? <Part orgId={orgId} workspaceId={workspaceId} {...props} /> : null
+    },
+    // a guest has no budget of their own here, and nobody of the organisation to ask
+    Ask: function OwnAsk(props) {
+      const { session } = useSession()
+      const isOn = useSetFlag(BUDGETS_FLAG, orgId)
+      return isOn && session?.memberships.some(m => m.orgId === orgId) ? <AskInChat orgId={orgId} {...props} /> : null
     },
   }
 }

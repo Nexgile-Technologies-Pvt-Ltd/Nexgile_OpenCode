@@ -508,8 +508,9 @@ describe('who reads it', () => {
         { ...at, work: 'thread', model: 'claude-sonnet-5-5', sessionId: 's-1', threadId: 't-1', project: 'till', chat: 'Round the total', usedUsd: 2, seconds: 5 },
         { ...at, work: null, model: null, sessionId: 's-3', threadId: 't-3', project: null, chat: 'Cost nothing', usedUsd: 0, seconds: 0 },
       ],
+      'asked-for-more.json': [],
     })
-    expect(counts).toEqual({ spend_entries: 2 })
+    expect(counts).toEqual({ spend_entries: 2, spend_requests: 0 })
   })
 
   test('the names go with the account, and after 400 days', async () => {

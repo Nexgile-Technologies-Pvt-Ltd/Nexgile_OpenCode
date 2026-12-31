@@ -19,7 +19,7 @@ import { sessionLog } from './runtime'
 import { noteMessagePersons, noteTurnPersons, noteWaitingPersons } from './turn-persons'
 
 /** Asked before a turn: the budget that is at its end for whoever the session works for, or null. */
-export type TurnBudgets = (sessionId: string) => Promise<BudgetEndNotice | null>
+export type TurnBudgets = (sessionId: string, isAskedAgain?: boolean) => Promise<BudgetEndNotice | null>
 let budgets: TurnBudgets | null = null
 export function setTurnBudgets(next: TurnBudgets | null): void {
   budgets = next
@@ -38,18 +38,18 @@ const unread = (managed: ManagedSession): Message[] =>
   (managed.budgetWait?.messages ?? []).flatMap(id => managed.messages.find(message => message.id === id && message.role === 'user') ?? [])
 
 /** Before a turn with these messages: the budget at its end. One that cannot be asked now stops nothing. */
-export async function budgetEndBefore(managed: ManagedSession, sent: readonly Message[]): Promise<BudgetEndNotice | null> {
+export async function budgetEndBefore(managed: ManagedSession, sent: readonly Message[], isAskedAgain = false): Promise<BudgetEndNotice | null> {
   if (!budgets) return null
   const waiting = unread(managed)
   for (const message of waiting) noteWaitingPersons(managed, message)
   const words = [...waiting.filter(message => !sent.includes(message)), ...sent]
   if (words.length > 0) noteTurnPersons(managed, words)
-  return budgetEndOf(managed.id)
+  return budgetEndOf(managed.id, isAskedAgain)
 }
 
-export async function budgetEndOf(sessionId: string): Promise<BudgetEndNotice | null> {
+export async function budgetEndOf(sessionId: string, isAskedAgain = false): Promise<BudgetEndNotice | null> {
   try {
-    return (await budgets?.(sessionId)) ?? null
+    return (await budgets?.(sessionId, isAskedAgain)) ?? null
   } catch (error) {
     sessionLog.warn(`Session ${sessionId}: its budget could not be asked: ${error instanceof Error ? error.message : String(error)}`)
     return null
@@ -179,12 +179,12 @@ export async function goOnAfterBudget(this: SessionManager, isAll = false): Prom
 /** `started`: a turn begins with what waited. `nothing`: nothing waited, and no budget stands in the way. */
 export type WentOn = { state: 'started' | 'nothing' } | { state: 'ended'; end: BudgetEndNotice }
 
-/** Goes on with one session, unless a budget is still at its end: then it waits for the new time. */
-export async function goOnWith(this: SessionManager, sessionId: string): Promise<WentOn> {
+/** Goes on with one session, unless a budget is still at its end: then it waits for the new time. `isAsked`: a person says that there is more now. */
+export async function goOnWith(this: SessionManager, sessionId: string, isAsked = false): Promise<WentOn> {
   const managed = this.sessions.get(sessionId)
   if (!managed || managed.isProcessing) return { state: 'nothing' }
   await this.ensureMessagesLoaded(managed)
-  const end = await budgetEndBefore(managed, [])
+  const end = await budgetEndBefore(managed, [], isAsked)
   if (managed.isProcessing) return { state: 'nothing' }
   if (end) {
     if (managed.budgetWait && managed.budgetWait.until !== end.resetsAt) {

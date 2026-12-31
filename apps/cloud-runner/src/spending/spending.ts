@@ -70,8 +70,8 @@ export interface Spending {
   setEngine: (engine: SpendingEngine) => void
   /** `spend` of a heartbeat answer. */
   onHeartbeat: (spend: RunnerSpendState | undefined) => void
-  /** Before a turn: the budget that is at its end for whoever it works for. */
-  before: (sessionId: string) => Promise<BudgetEndNotice | null>
+  /** Before a turn: the budget that is at its end for whoever it works for. `isAskedAgain`: a person says that there is more now. */
+  before: (sessionId: string, isAskedAgain?: boolean) => Promise<BudgetEndNotice | null>
   /** For recordings that the runner sends to a provider itself. */
   voice: VoiceMeter
   /** The turns that were over when the runner stopped are counted: what is left of it was in none of them. */
@@ -140,10 +140,10 @@ export function createSpending(o: SpendingOptions): Spending {
   }
 
   /** What a chat says of the end of a budget: whose it is, and with which model it can go on now. */
-  const noticeOf = (sessionId: string, { limitKey: _, ...end }: BudgetEnd): BudgetEndNotice => {
+  const noticeOf = (sessionId: string, { limitKey: _, group, ...end }: BudgetEnd): BudgetEndNotice => {
     const { payer } = whoOf(sessionId)
     const freeModel = freeModelOf(o.connections(), engine?.connectionOf(sessionId))
-    return { ...end, ...(end.scope === 'person' && payer && !payer.includes(':') ? { person: payer } : {}), ...(freeModel ? { freeModel } : {}) }
+    return { ...end, ...(group ? { group: group.name } : {}), ...(end.scope !== 'organization' && payer && !payer.includes(':') ? { person: payer } : {}), ...(freeModel ? { freeModel } : {}) }
   }
   let version: number | null = null
 
@@ -201,8 +201,8 @@ export function createSpending(o: SpendingOptions): Spending {
       isSettled = true
       recover()
     },
-    async before(sessionId) {
-      const end = await gate.before(sessionId, priceOf(connectionOf(engine?.connectionOf(sessionId)), engine?.modelOf(sessionId) ?? null))
+    async before(sessionId, isAskedAgain) {
+      const end = await gate.before(sessionId, priceOf(connectionOf(engine?.connectionOf(sessionId)), engine?.modelOf(sessionId) ?? null), undefined, isAskedAgain)
       return end && noticeOf(sessionId, end)
     },
     async pass({ sessionId: agent, connectionSlug, method, path, body, encoding }, signal) {
@@ -244,8 +244,13 @@ export function createSpending(o: SpendingOptions): Spending {
 }
 
 /** For the agent's own log and for work that no chat shows; the chat has its own words. */
+const WHOSE: Readonly<Record<BudgetEnd['scope'], string>> = {
+  organization: "The organisation's budget",
+  group: 'The budget of the group that this work counts in',
+  person: 'The budget of the person whom this work is for',
+}
 const endedText = (end: BudgetEnd): string =>
-  `${end.scope === 'organization' ? "The organisation's budget" : 'The budget of the person whom this work is for'} is used up. Nothing that costs starts before ${end.resetsAt}. Do not try again.`
+  `${WHOSE[end.scope]} is used up. Nothing that costs starts before ${end.resetsAt}. Do not try again.`
 
 /**
  * What a report counts in the budgets where the engine's own amount is not it, in dollars; null: the engine's amount counts.

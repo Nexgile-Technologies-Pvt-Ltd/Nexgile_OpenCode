@@ -564,8 +564,8 @@ export class SessionManager implements ISessionManager {
   }
 
   /** Goes on with one session that waits for money. */
-  goOnWith(sessionId: string): Promise<WentOn> {
-    return goOnWith.call(this, sessionId)
+  goOnWith(sessionId: string, isAsked?: boolean): Promise<WentOn> {
+    return goOnWith.call(this, sessionId, isAsked)
   }
 
   /** It does not go on by itself any more. */

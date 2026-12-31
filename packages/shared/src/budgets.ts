@@ -44,7 +44,7 @@ export interface BudgetEndWords {
 }
 
 /**
- * `isOwn`: the reader is the person whose budget it is; nobody else learns the amount. `goesOn`: what the reader is told of the time to come, nothing once the
+ * `isOwn`: the reader is the person whose budget it is, or whose work counts in the group's; nobody else learns the amount, or which group it is. `goesOn`: what the reader is told of the time to come, nothing once the
  * work went on or is not to go on by itself.
  */
 export function budgetEndWords(end: Omit<BudgetEndNotice, 'amountUsd'> & { amountUsd?: number | null }, o: { say: Say; language: string; isOwn: boolean; goesOn?: boolean; now?: Date }): BudgetEndWords {
@@ -53,6 +53,12 @@ export function budgetEndWords(end: Omit<BudgetEndNotice, 'amountUsd'> & { amoun
   const title =
     end.scope === 'organization'
       ? say(`chat.budgetEnd.organization.${end.period}`)
+      : end.scope === 'group'
+        ? !isOwn
+          ? say(`chat.budgetEnd.itsGroup.${end.period}`)
+          : end.group
+            ? say(`chat.budgetEnd.group.${end.period}`, { group: end.group })
+            : say(`chat.budgetEnd.yourGroup.${end.period}`)
       : !isOwn
         ? say(`chat.budgetEnd.person.${end.period}`)
         : amount === null
@@ -80,6 +86,15 @@ export const BUDGET_END_ENGLISH: Record<string, string> = {
   'chat.budgetEnd.person.day': "Today's budget of the person whom this work is for is used.",
   'chat.budgetEnd.person.week': "This week's budget of the person whom this work is for is used.",
   'chat.budgetEnd.person.month': "This month's budget of the person whom this work is for is used.",
+  'chat.budgetEnd.group.day': 'The budget of {{group}} for today is used.',
+  'chat.budgetEnd.group.week': 'The budget of {{group}} for this week is used.',
+  'chat.budgetEnd.group.month': 'The budget of {{group}} for this month is used.',
+  'chat.budgetEnd.yourGroup.day': 'The budget of your group for today is used.',
+  'chat.budgetEnd.yourGroup.week': 'The budget of your group for this week is used.',
+  'chat.budgetEnd.yourGroup.month': 'The budget of your group for this month is used.',
+  'chat.budgetEnd.itsGroup.day': "Today's budget of the group that this work counts in is used.",
+  'chat.budgetEnd.itsGroup.week': "This week's budget of the group that this work counts in is used.",
+  'chat.budgetEnd.itsGroup.month': "This month's budget of the group that this work counts in is used.",
   'chat.budgetEnd.organization.day': "The organisation's budget for today is used.",
   'chat.budgetEnd.organization.week': "The organisation's budget for this week is used.",
   'chat.budgetEnd.organization.month': "The organisation's budget for this month is used.",

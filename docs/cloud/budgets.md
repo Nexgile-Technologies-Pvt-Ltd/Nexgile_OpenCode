@@ -1,22 +1,23 @@
 # Budgets in money
 
-An organisation says in US dollars what it and each of its people may spend on AI models in a day, a week or a month,
+An organisation says in US dollars what it, its groups and each of its people may spend on AI models in a day, a week or a month,
 **whoever pays the model**: with the organisation's own key, with a key of a workspace, or with Nexgile's models. At a
 warning somebody is told; at the end nothing new that costs money starts, and what goes on is finished cleanly.
 
-Behind the switch [`cloud.person_budgets`](../runbooks/kill-switches.md#cloudperson_budgets) (off by default, CTL-1).
+Behind the switch [`cloud.person_budgets`](../runbooks/kill-switches.md#cloudperson_budgets) (off by default, CTL-1, CTL-2).
 The other limits stay as they are beside it: the month of the plan, which counts only models that Nexgile pays
 ([usage and quotas](usage-and-quotas.md)), and the day limits of agents
 ([what agents may spend](organisation-ai.md#what-agents-may-spend)). The first limit that ends stops the work.
 
-The code is in `apps/platform-api/src/modules/usage/` (`budgets.ts`, `budget-rules.ts`, `spend.ts`, `ai-use.ts`), the
-routes in `packages/platform-client/src/schemas/budgets.ts`.
+The code is in `apps/platform-api/src/modules/usage/` (`budgets.ts`, `budget-rules.ts`, `spend.ts`, `ai-use.ts`; of
+groups `group-budgets.ts` and `spend-groups.ts`, of asking for more `asks.ts`, of the report `spend-report.ts`), the routes in
+`packages/platform-client/src/schemas/budgets.ts`, `budget-groups.ts` and `budget-asks.ts`.
 
 ## What a budget is
 
 | Part | Choice |
 | --- | --- |
-| Whose | the organisation; each person (one amount for everybody); one person in place of that (an exception, also "no limit") |
+| Whose | the organisation; each person (one amount for everybody); one person in place of that (an exception, also "no limit"); [a group](#groups), as one amount that its people share or as one for each of them |
 | Which work | everything, or one kind: chats, threads, automations, cloud runs, reviews, scans, Specs, Studio, transcriptions |
 | How long | a day, a week (from Monday), a month: from midnight to midnight in the organisation's time zone, also when the clocks change |
 | How much | whole cents; 0 stops everything that costs |
@@ -33,6 +34,62 @@ routes in `packages/platform-client/src/schemas/budgets.ts`.
 Owners and Admins set budgets (`budget.manage`). Each change is in the audit log (`budgets.created`, `.updated`,
 `.deleted`) with the amounts before and after, works at once, and is refused with 409 `version_conflict` when somebody
 else changed the budget since it was read.
+
+## Groups
+
+A budget can be for a group that was [made here](organisations-and-roles.md) or for one of the company's directory. People who
+join or leave it there bring their budget along: for a new question at once, for work that goes on within two minutes.
+
+- **What its people share** (`shared`) is one amount for all of them together. It holds besides what each person has: the first
+  that is used up stops the work.
+- **What each of them has** (`each`) stands in place of what everybody else has for that kind of work, also when it is less. A
+  group has one such amount for a kind of work.
+- **An exception of a person** goes before both kinds of amounts for each person.
+
+**Somebody in several groups** counts in one of them, so that nothing counts twice. By itself it is the group that has shared a
+budget the longest, then the one that has had an amount for each person the longest, then the oldest group; so a budget for another
+group moves nobody. Whoever manages budgets chooses another one under **Groups**, "people are in several groups". Of the amounts
+for each person the largest one holds, measured by the day.
+
+**Each use is written down with the group that the person counts in at that moment.** Who moves to another group begins there with
+what they use from then on; what they used before stays with the group before. A group that is deleted takes its budgets along, its
+people then have what everybody else has, and the report goes on to name it.
+
+**Who decides.** A budget of a group can name one person who looks after it. They need no role for it: under **Account, Usage** they see the
+budget and who asks for more, and they hear of its warning and its end. Without such a person, whoever may manage budgets does.
+
+An older image of the runner knows nothing of groups. The budget holds there all the same; its notice calls it the budget of the
+person.
+
+## Asking for more
+
+Whoever is at the end of a budget, or comes near it, presses **Ask for more**, in the chat that waits or under **Account, Usage**: how
+much more, until the end of which day, and what for. It can be one's own budget, what one's group shares, or the organisation's.
+
+1. **Who is asked.** The person who looks after the budget of the group; else everybody who may manage budgets. When that person is
+   away (they named [a deputy](organisations-and-roles.md) for everything they do), asks for themselves or is gone, everybody who may manage budgets is
+   asked at once. When they do not answer, the others are asked after a day, or after half of the time that is left when that is
+   shorter. Whoever may manage budgets can answer at any time.
+2. **The answer** is one press: yes, less, another amount, or no. The person is told. **Nobody answers their own request**, whatever
+   their roles are; where nobody else could, the page says so. Of two who answer at the same moment the first one counts, and the
+   second one reads what was said.
+3. **A yes** is added to the budget until the end of that day, never beyond the period that it was asked in: a yes for July is over
+   on 1 August. Several add up. It stays when the budget itself is changed meanwhile. Work that waited goes on by itself
+   within half a minute, without being started again.
+
+There is one open request for each budget; it can be taken back while nobody has answered.
+
+**Without asking.** The organisation can let everybody raise their own budget by an amount (20 US dollars unless somebody says
+otherwise) once a week, from Monday. It is off by default. It never touches what a group or the organisation shares, nor a budget of 0.
+
+## The report
+
+Under **Settings, Usage and plan** "What it went to" shows a month, back to two years, beside the month before: by group, person,
+repository, model or kind of work, the largest first, as a table and as a file for a spreadsheet. **The lines of each make the same sum**, which is
+what the organisation used: what belongs to no line has one of its own ("In no group", "Without a repository", "Used, but never
+reported", "Being used right now"). A workspace with several repositories is one line with their names. By group is
+known since the first budget of a group; what was used up to two months before is given to the group that a person was in then. Where the
+organisation shows nobody what single people do, there is no report by person.
 
 ## What counts
 
@@ -126,9 +183,11 @@ person can stand over the end. A new image with an older platform counts nothing
 
 - **Settings, Usage and plan** (`apps/web/src/budgets/`): the organisation's month with its forecast, the budgets with what is
   used of each, who comes near, what a person reads at the end. Whoever may see the use reads it; Owners and Admins
-  change it there. It is read again every half a minute.
+  change it there. The budgets of groups, who asks for more, what is given without asking and the report stand there too. It is read
+  again every half a minute.
 - **Account, Usage** (`apps/web/src/account/UsageTab.tsx`): one's own use, one space at a time: what is left and when it
-  begins anew, and [where it went](#what-a-person-used).
+  begins anew, asking for more, and [where it went](#what-a-person-used); for whoever looks after budgets of groups those budgets
+  and who asks.
 - **The sign at the box where one writes** (`apps/web/src/budgets/OwnUse.tsx`): [below](#the-small-sign).
 - **Settings, AI**: the prices of the contract at each model of a connection, while the switch is on. With the switch off
   the fields are not there, and prices that were entered stay as they are.
@@ -177,6 +236,9 @@ sign, and the desktop app has none.
 | --- | --- | --- | --- |
 | `budget.person` | the person | at the warning, at the end | off, can be switched on |
 | `budget.organization` | Owners and Admins | at the warning, at the end | on, can be switched off |
+| `budget.group` | the person who looks after the group's budget, else whoever may manage budgets | at the warning, at the end of what a group shares | on, can be switched off |
+| `budget.request` | whoever is [asked](#asking-for-more) | somebody asks for more; again to the others when nobody answered | on, can be switched off |
+| `budget.request_answered` | whoever asked | somebody answered | on, can be switched off |
 
 Each once for a budget and a period; the end says it all, so no warning comes after it. A budget that is changed tells
 anew.
@@ -193,20 +255,34 @@ anew.
 | `GET …/budgets/mine/chat?workspaceId=&sessionId=\|threadId=\|runnerProjectId=` | the same | what one chat, thread or project used of their budget: altogether, today, this month |
 | `GET …/budgets/each?period=&at=&q=&cursor=` | `usage.read` (token: `usage:read`) | the sum of each person, the largest first, 50 a page |
 | `POST …/budgets`, `PATCH …/budgets/:id`, `DELETE …/budgets/:id?expectedVersion=` | `budget.manage`, in a browser session | add, change, take away |
+| `GET …/budgets/groups?q=&cursor=` | `usage.read` (token: `usage:read`) | the budgets of groups, by the name of the group, 50 a page |
+| `GET …/budgets/groups/find?q=` | `budget.manage`, in a browser session | groups to give a budget to, at most 20 |
+| `POST …/budgets/groups`, `PATCH …/budgets/groups/:id`, `DELETE …/budgets/groups/:id?expectedVersion=` | the same | add, change, take away |
+| `GET …/budgets/several?q=&cursor=` | `usage.read` (token: `usage:read`) | people in several groups, with the one that counts |
+| `PUT …/budgets/several/:userId` | `budget.manage`, in a browser session | choose the group that counts, or none, so that it follows from the budgets again |
+| `GET …/budgets/looked-after` | everybody, about themself (token: `usage:read`) | the budgets of groups that one decides about |
+| `GET …/budgets/report?by=&month=2026-12&q=&cursor=`, `GET …/budgets/report.csv?by=&month=` | `usage.read` (token: `usage:read`) | [the report](#the-report); the file is in the audit log |
+| `GET …/budgets/mine/asks` | everybody, about themself (token: `usage:read`) | what one can ask for more of, who decides, and one's requests of 30 days |
+| `POST …/budgets/requests`, `DELETE …/budgets/requests/:id` | everybody, for themself, in a browser session | ask for more; take it back |
+| `GET …/budgets/requests?q=&cursor=` | everybody (token: `usage:read`) | the requests that one may answer: all of them for whoever has `budget.manage`, else those about budgets that one looks after |
+| `POST …/budgets/requests/:id/answer` | the same, in a browser session; nobody about their own | yes with an amount, or no |
+| `GET …/budgets/rule`, `PUT …/budgets/rule` | `usage.read` (token: `usage:read`); `budget.manage`, in a browser session | what everybody gets once a week without asking |
 
 **The forecast** is what the period will have cost when it goes on like this: what was used, divided by the part of the
 period that is over. It is left out while less than a twentieth of the period is over (an hour of a day), or nothing was used.
 
 ## Kept how long
 
-One row for each use and the names of chats 400 days, as the events of the page of the use; the sums 25 months; notices 13 months; settled
+One row for each use and the names of chats 400 days, as the events of the page of the use; the sums 25 months; notices and requests for more 13 months; settled
 purses 31 days (`usage.retention`). When a person's account is deleted, their name goes from the rows, and their own
-sums, exceptions and names of chats are deleted; what the organisation spent stays. The export of an organisation holds
-`spend_budgets`, `spend_entries` and `spend_buckets`.
+sums, exceptions, requests and names of chats are deleted; what the organisation spent stays. The export of an organisation holds
+`spend_budgets`, `spend_group_budgets`, `spend_requests`, `spend_entries` and `spend_buckets`.
 
 ## Looking after it
 
 - `usage_budget_asks_total{state}`: what runners were answered (`granted`, `wait`, `ended`).
 - `usage_budget_gaps_total`: purses that were settled with use that never came as a report.
 - `usage.spend_purses` settles every 5 minutes.
+- `usage.spend_minute` follows, every minute, who joined or left a group with a budget, asks the others where nobody answered, and
+  ends what was given for a while.
 - Two copies of platform-api decide together: the order is kept in the database, not in the process.

@@ -17,6 +17,8 @@ import { orgRulesHold } from '../../studio/env.ts'
 import { mayApproveVersion } from '../../studio/releases/service.ts'
 import { openRequests } from '../join-requests/store.ts'
 import { openRoleRequests } from '../role-requests/store.ts'
+import { waitingFor as asksWaitingFor } from '../usage/asks.ts'
+import { BUDGETS_FLAG } from '../usage/budgets.ts'
 
 export interface HomePerson extends Standing {
   userId: string
@@ -36,7 +38,7 @@ const PULL_REQUEST_DAYS = 30
 const LOOSE_PULL_REQUEST_DAYS = 3
 
 /** What holds up somebody else, or an agent that waits, comes before what can be read later. */
-const ORDER: Readonly<Record<Entry['kind'], number>> = { run: 0, chat: 0, automation: 0, approval: 1, release: 1, join_requests: 1, role_requests: 1, questions: 2, pull_request: 3, comments: 4 }
+const ORDER: Readonly<Record<Entry['kind'], number>> = { run: 0, chat: 0, automation: 0, approval: 1, release: 1, join_requests: 1, role_requests: 1, budget_requests: 1, questions: 2, pull_request: 3, comments: 4 }
 
 const iso = (at: Date | string): string => new Date(at).toISOString()
 
@@ -46,6 +48,7 @@ export async function waitingFor(tx: OrgTx, deps: HomeDeps, person: HomePerson):
   if (deps.flags.isEnabled('studio.enabled', { orgId: tx.orgId, userId: person.userId })) lists.push(await releases(tx, deps, person))
   if (memberAllows(person, 'member.invite')) lists.push(await joinRequests(tx, now))
   if (memberAllows(person, 'member.role.update')) lists.push(await roleRequests(tx, now))
+  if (deps.flags.isEnabled(BUDGETS_FLAG, { orgId: tx.orgId, userId: person.userId })) lists.push(await budgetRequests(tx, person, now))
   const entries = lists.flatMap(({ items }) => items).sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (a.at < b.at ? 1 : -1))
   return { total: lists.reduce((sum, { total }) => sum + total, 0), items: entries.slice(0, ORG_HOME_LIMITS.waiting) }
 }
@@ -60,6 +63,12 @@ async function joinRequests(tx: OrgTx, now: Date): Promise<{ total: number; item
 async function roleRequests(tx: OrgTx, now: Date): Promise<{ total: number; items: Entry[] }> {
   const { people, first } = await openRoleRequests(tx, now)
   return first ? { total: 1, items: [{ kind: 'role_requests', at: iso(first.at), people, name: first.name, email: first.email ?? '' }] } : { total: 0, items: [] }
+}
+
+/** Of whoever asks for more of a budget that the person decides about: not those that somebody else was asked about first and has time for. */
+async function budgetRequests(tx: OrgTx, person: HomePerson, now: Date): Promise<{ total: number; items: Entry[] }> {
+  const { waiting, first } = await asksWaitingFor(tx, { userId: person.userId, manages: memberAllows(person, 'budget.manage') }, now, true)
+  return first ? { total: 1, items: [{ kind: 'budget_requests', at: iso(first.at), requests: waiting, name: first.name || null, amountUsd: first.amountUsd }] } : { total: 0, items: [] }
 }
 
 interface Candidate {

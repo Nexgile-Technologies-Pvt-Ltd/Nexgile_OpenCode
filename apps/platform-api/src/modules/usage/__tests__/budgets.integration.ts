@@ -38,7 +38,7 @@ afterAll(async () => {
 /** The 14th of October 2026, 12:00 in Berlin: a Wednesday. */
 const NOON = Date.parse('2026-10-14T10:00:00Z')
 beforeEach(async () => {
-  for (const table of ['spend_notices', 'spend_budgets', 'spend_entries', 'spend_buckets', 'spend_purses', 'spend_orgs', 'usage_events', 'usage_daily', 'notifications']) await w.t.admin.unsafe(`delete from ${table}`)
+  for (const table of ['spend_requests', 'spend_group_notices', 'spend_group_choices', 'spend_group_budgets', 'spend_groups', 'spend_notices', 'spend_budgets', 'spend_entries', 'spend_buckets', 'spend_purses', 'spend_orgs', 'usage_events', 'usage_daily', 'notifications']) await w.t.admin.unsafe(`delete from ${table}`)
   await w.t.admin`update organizations set settings = coalesce(settings, '{}'::jsonb) || '{"timeZone":"Europe/Berlin"}'::jsonb where id in (${A()}, ${B()})`
   w.clock.now = NOON
 })
@@ -660,14 +660,14 @@ describe('the purses of runners', () => {
 
   test('the heartbeat says whether there is a budget, and its number goes up with each change', async () => {
     const state = () => inOrg((tx) => services().budgets.stateFor(tx))
-    expect(await state()).toEqual({ budgets: false, version: 0 })
+    expect(await state()).toEqual({ budgets: false, version: 0, groups: true })
     const budget = await add({ scope: 'each_person', period: 'day', amountUsd: 10 })
     const { version } = (await state())!
     expect((await state())!.budgets).toBe(true)
     await app.call(ctx.members.A.admin, 'PATCH', path(`/${budget.id}`), { expectedVersion: 1, amountUsd: 11 })
-    expect(await state()).toEqual({ budgets: true, version: version + 1 })
+    expect(await state()).toEqual({ budgets: true, version: version + 1, groups: true })
     await app.call(ctx.members.A.admin, 'DELETE', path(`/${budget.id}?expectedVersion=2`))
-    expect(await state()).toEqual({ budgets: false, version: version + 2 })
+    expect(await state()).toEqual({ budgets: false, version: version + 2, groups: true })
   })
 
   test('an answer that the platform asks for by itself holds its money too, and what is certain counts when nobody comes back', async () => {

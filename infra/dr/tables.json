@@ -1709,6 +1709,18 @@
   "spend_entries": {
     "optional": true
   },
+  "spend_group_budgets": {
+    "optional": true
+  },
+  "spend_group_choices": {
+    "optional": true
+  },
+  "spend_group_notices": {
+    "optional": true
+  },
+  "spend_groups": {
+    "optional": true
+  },
   "spend_notices": {
     "optional": true
   },
@@ -1719,6 +1731,9 @@
     "optional": true
   },
   "spend_purses": {
+    "optional": true
+  },
+  "spend_requests": {
     "optional": true
   },
   "sso_break_glass_uses": {
