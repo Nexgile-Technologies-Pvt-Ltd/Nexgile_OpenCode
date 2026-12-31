@@ -1,6 +1,6 @@
 /** What a request to the settings API can go wrong with (CLI-10): two at once, twice, a wrong body, a right that was taken away, a switch that is off, against PostgreSQL. */
 import { describe, expect, test } from 'bun:test'
-import { SETTINGS_KIND_NAMES, type SettingsItem } from '@nexgile/platform-client'
+import { SETTINGS_KIND_NAMES, type ManagedSetting, type SettingsItem } from '@nexgile/platform-client'
 import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
 import { guardedValue } from '../../../../test/helpers/secret-guard.ts'
 import { uniqueEmail } from '../../../../test/helpers/two-orgs.ts'
@@ -270,7 +270,7 @@ describe('switches', () => {
 
 describe('kept in code', () => {
   const page = async (who = ctx.members.A.owner) => app.signIn(who.email)
-  const managed = async (query = '') => (await app.call(await page(), 'GET', `/api/v1/orgs/${A()}/config/managed${query}`)).body.items as { kind: string; id: string; name: string | null; mark: { token: { id: string; name: string }; at: string } }[]
+  const managed = async (query = '') => (await app.call(await page(), 'GET', `/api/v1/orgs/${A()}/config/managed${query}`)).body.items as ManagedSetting[]
   const marks = async () => (await events()).filter((e) => e.action === 'settings.marked').map((e) => [e.target_id, e.actor_type, e.details.managed_by_code])
 
   test('a token says so, the page hears which one and since when, and only a person or the token takes it back', async () => {
@@ -283,6 +283,8 @@ describe('kept in code', () => {
       ['groups', group.id, 'Kept in code', who.name],
     ])
     expect((await managed('?page=members')).map((m) => m.kind)).toEqual(['groups'])
+    expect((await managed('?kind=time-zone')).map(({ title, mayChange }) => ({ title, mayChange }))).toEqual([{ title: 'The time zone in which a day starts, also for budgets', mayChange: true }])
+    expect(await managed('?kind=time-zone&page=members')).toEqual([])
     expect(await marks()).toEqual([[`groups/${group.id}`, 'api_token', true], ['time-zone/org', 'api_token', true]])
 
     // the next run says it again: the time moves on, and no row is written for it
@@ -304,7 +306,7 @@ describe('kept in code', () => {
     expect(line(await app.call(person, 'PATCH', url, { value: {}, managedByCode: true }, { 'if-match': '*' }))).toEqual([400, 'validation_failed', 'body.managedByCode'])
     const viewer = await page(ctx.members.A.viewer)
     expect((await app.call(viewer, 'DELETE', `/api/v1/orgs/${A()}/config/managed/groups/${group.id}`)).status).toBe(403)
-    expect((await app.call(viewer, 'GET', `/api/v1/orgs/${A()}/config/managed`)).body.items.map((m: { kind: string }) => m.kind)).toEqual(['time-zone'])
+    expect((await app.call(viewer, 'GET', `/api/v1/orgs/${A()}/config/managed`)).body.items.map((m: ManagedSetting) => [m.kind, m.mayChange])).toEqual([['time-zone', false]])
     expect((await app.call(person, 'DELETE', `/api/v1/orgs/${A()}/config/managed/groups/${group.id}`)).status).toBe(204)
     expect((await app.call(person, 'DELETE', `/api/v1/orgs/${A()}/config/managed/groups/${group.id}`)).status).toBe(404)
     expect((await marks()).at(-1)).toEqual([`groups/${group.id}`, 'user', false])

@@ -21,6 +21,7 @@ import { STUDIO_BRANCH_LIMITS as L, studioBranchesMeet, studioBranchKey, studioB
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { allowsInProject, studioProjectGrant, type ProjectStanding } from '../../authz/studio-project.ts'
 import { ApiError } from '../../http/errors.ts'
+import type { Notifier } from '../../notifications/notify.ts'
 import { commitPage } from '../../specs/repo-sync/host-pages.ts'
 import { copyCases, type ClassEnv } from '../classes/cases.ts'
 import { askGit, deleteLink, findLink, keepPusher, noteOutside, outsideOf, overlappingLinks, putLink, putStart, type LinkRow, type LinkStart, type OutsideBranch } from '../git/links.ts'
@@ -41,6 +42,7 @@ import { beginBranches, branchJson, findBranch, insertBranch, listBranches, ownB
 
 export interface BranchEnv extends ClassEnv {
   queue: JobQueue
+  notifier: Notifier
 }
 export type BranchActor = StudioActor & ProjectStanding & { userId: string }
 

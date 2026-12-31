@@ -28,6 +28,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   fileSizes: 'setting.fileSizes',
   guards: 'setting.guards',
   improvesIn: 'setting.improvesIn',
+  linkPlaces: 'setting.linkPlaces',
   memoryServices: 'setting.memoryServices',
   modelConnections: 'setting.modelConnections',
   modelFacts: 'setting.modelFacts',

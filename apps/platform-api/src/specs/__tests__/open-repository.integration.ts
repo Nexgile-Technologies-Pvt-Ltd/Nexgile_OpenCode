@@ -41,6 +41,8 @@ setDefaultTimeout(60_000)
 
 const ENGINE_WS = 'engine-ws-rpo5'
 const COMMIT = (n: number) => n.toString(16).padStart(40, 'c')
+/** The app's note of code that is not read whole; the agent's rules use the same words for files of Knowledge. */
+const NOT_WHOLE = 'The code of the project is not read whole now:'
 
 let w: OrgsWorld
 let c: TwoOrgContext
@@ -370,7 +372,7 @@ describe('which repositories are kept checked out', () => {
     const req = requests.find((r) => r.messageId === messageId)!
     expect(req.repositories).toEqual(small.repos.map((r) => r.fullName))
     expect(req.prompt).not.toContain('open_repository')
-    expect([req.prompt, req.followUp, req.promptWithoutTools].filter((text) => text.includes('not read whole'))).toEqual([])
+    expect([req.prompt, req.followUp, req.promptWithoutTools].filter((text) => text.includes(NOT_WHOLE))).toEqual([])
     expect(opensAsked()).toEqual([])
   })
 
@@ -402,6 +404,7 @@ describe('which repositories are kept checked out', () => {
     // LIV-3: its helpers read the same code
     for (const text of [first.req.prompt, first.req.promptWithoutTools, first.req.followUp, first.req.helpers!.prompt]) {
       expect(text).toContain(`- ${names[1]}: still being read (214 of 542 files so far).\n- ${names[2]}: read in part only (50000 of 60000 files), because it is very large.\n- ${names[3]}: not read yet.\n`)
+      expect(text).toContain(NOT_WHOLE)
       expect(text).toContain('that you have read only a part of the code so far')
       expect(text).not.toContain(`- ${names[0]}: `)
     }
@@ -409,7 +412,7 @@ describe('which repositories are kept checked out', () => {
     statuses = () => names.map((_, i) => done(i))
     const later = await ask()
     expect(later.answer).not.toHaveProperty('codeRead')
-    for (const text of [later.req.followUp, later.req.helpers!.prompt]) expect(text).not.toContain('not read whole')
+    for (const text of [later.req.followUp, later.req.helpers!.prompt]) expect(text).not.toContain(NOT_WHOLE)
 
     // a runner that does not answer about its index: what is kept counts, and what nobody ever knew is not claimed
     await w.t.admin`update workspace_repositories set index_status = null, index_commit = null where workspace_id = ${own.ws}`
@@ -419,7 +422,7 @@ describe('which repositories are kept checked out', () => {
     const silent = await ask()
     expect(silent.answer.status).toBe('done')
     expect(silent.answer).not.toHaveProperty('codeRead')
-    expect(silent.req.followUp).not.toContain('not read whole')
+    expect(silent.req.followUp).not.toContain(NOT_WHOLE)
   })
 })
 

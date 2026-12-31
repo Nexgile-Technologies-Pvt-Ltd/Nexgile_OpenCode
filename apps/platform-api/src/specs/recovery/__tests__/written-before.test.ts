@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { TreeAnswer, TreeFeature, TreeFinding } from '@nexgile/spec-model/product-reading'
 import type { FoundThing, PlacedFeature, PlacedPath } from '../tree-places.ts'
-import { changedFiles, foundFeatures, leftOutAgain, toldFindings, treeAfterBefore, withNewFeatures, writtenBefore, type CodeNow, type ToldCode } from '../written-before.ts'
+import { changedFiles, droppedBefore, foundFeatures, leftOutAgain, toldFindings, treeAfterBefore, withNewFeatures, writtenBefore, type CodeNow, type ToldCode } from '../written-before.ts'
 
 const CODE = ['README.ts', 'src/basket/basket.ts', 'src/basket/merge.ts', 'src/basket/deep/limits.ts', 'src/orders/number.ts', 'src/orders/place.ts', 'src/stock/told.ts', 'src/routes.ts']
 const at = (path: string, over: Partial<PlacedPath> = {}): PlacedPath => ({ repositoryId: 'shop', path, files: 1, ...over })
@@ -10,9 +10,48 @@ const feature = (code: string, places: PlacedPath[], over: Partial<PlacedFeature
 const now = (over: Partial<CodeNow> = {}): CodeNow => ({ repositories: [{ repositoryId: 'shop', code: CODE }], compared: new Set(['shop']), changed: new Set(), ...over })
 const TITLES = new Map([['b', 'Shopping basket'], ['o', 'Placing an order'], ['v', 'Vouchers'], ['p', 'Paying'], ['s', 'Shipping']])
 /** Pages by the file, each with how often it names it. */
-const told = (pages: Record<string, Record<string, number>>, over: Partial<ToldCode> = {}): ToldCode => ({ pages: new Map(Object.entries(pages).map(([path, of]) => [`shop:${path}`, new Map(Object.entries(of))])), titles: TITLES, unwritten: [], documents: new Map([['handbook', new Map([['o', 2], ['b', 1]])], ['letter', new Map()]]), shared: [], leftOut: [], isWhole: true, ...over })
+const told = (pages: Record<string, Record<string, number>>, over: Partial<ToldCode> = {}): ToldCode => ({ pages: new Map(Object.entries(pages).map(([path, of]) => [`shop:${path}`, new Map(Object.entries(of))])), titles: TITLES, unwritten: [], documents: new Map([['handbook', new Map([['o', 2], ['b', 1]])], ['letter', new Map()]]), shared: [], leftOut: [], dropped: [], isWhole: true, ...over })
 const BASKET = { 'src/basket/basket.ts': { b: 3, v: 1 }, 'src/basket/merge.ts': { b: 8 }, 'src/basket/deep/limits.ts': { b: 1 } }
 const out = (features: PlacedFeature[], t: ToldCode, n = now()) => Object.fromEntries(writtenBefore(features, n, t))
+
+describe('what a person left out of the last tree', () => {
+  const no = (reason: string | null, ...places: PlacedPath[]) => ({ reason, places })
+  const dropped = (features: PlacedFeature[], t: ToldCode, n = now()) => Object.fromEntries(droppedBefore(features, n, t))
+  const t = told({}, { dropped: [no('We sell no vouchers any more.', at('src/basket/merge.ts'), at('src/basket/deep/')), no(null, at('src/stock/'))] })
+
+  test('stays out with its reason under another name and in another cut, and one without a reason too', () => {
+    expect(dropped([feature('VCH', [at('src/basket/merge.ts')]), feature('LIM', [at('src/basket/deep/limits.ts'), at('src/routes.ts', { alsoRead: true })]), feature('STK', [at('src/stock/told.ts')])], t)).toEqual({ VCH: 'We sell no vouchers any more.', LIM: 'We sell no vouchers any more.', STK: null })
+    // of two that are one now the reason that was given counts
+    expect(dropped([feature('ONE', [at('src/stock/told.ts'), at('src/basket/merge.ts')])], t)).toEqual({ ONE: 'We sell no vouchers any more.' })
+  })
+
+  test('comes back when a file of it is new, says something else or was in no feature that was left out, and when a document came that speaks of it', () => {
+    const voucher = (over: Partial<PlacedFeature> = {}) => [feature('VCH', [at('src/basket/merge.ts')], over)]
+    expect(dropped(voucher(), t, now({ changed: new Set(['shop:src/basket/merge.ts']) }))).toEqual({})
+    expect(dropped([feature('VCH', [at('src/basket/')])], t)).toEqual({})
+    expect(dropped(voucher(), t, now({ compared: new Set() }))).toEqual({})
+    expect(dropped(voucher({ sources: [{ kind: 'knowledge', id: 'handbook', title: 'handbook.md' }] }), t)).toEqual({ VCH: 'We sell no vouchers any more.' })
+    expect(dropped(voucher({ sources: [{ kind: 'knowledge', id: 'minutes', title: 'minutes.md' }] }), t)).toEqual({})
+    // a page is there, or nothing of its own: nobody said no to that
+    expect(dropped(voucher({ page: 'P1' }), t)).toEqual({})
+    expect(dropped([feature('VCH', [at('src/basket/merge.ts', { alsoRead: true })])], t)).toEqual({})
+    expect(dropped(voucher(), told({}))).toEqual({})
+  })
+
+  test('a feature stays with a part that stays; one that holds nothing but what is out is not left empty in the tree', () => {
+    const tree = (part: string) => [feature('SHP', []), feature('VCH', [at('src/basket/merge.ts')], { under: 'SHP' }), feature('LIM', [at(part)], { under: 'VCH' })]
+    expect(dropped(tree('src/routes.ts'), t)).toEqual({})
+    const all = tree('src/basket/deep/limits.ts')
+    const no = droppedBefore(all, now(), t)
+    expect([...no.keys()].toSorted()).toEqual(['LIM', 'VCH'])
+    // nobody wrote a page of it, so none is named
+    expect(Object.fromEntries(writtenBefore(all, now(), t, no))).toEqual({ SHP: [] })
+    // beside a part that pages tell of
+    const beside = [...all, feature('BSK', [at('src/basket/basket.ts')], { under: 'SHP' })]
+    const both = told({ 'src/basket/basket.ts': { b: 3 } }, { dropped: t.dropped })
+    expect(Object.fromEntries(writtenBefore(beside, now(), both, droppedBefore(beside, now(), both)))).toEqual({ SHP: ['Shopping basket'], BSK: ['Shopping basket'] })
+  })
+})
 
 describe('what pages tell already', () => {
   test('all of its files are as they were and pages tell of them: it is left out, with the pages that tell most of it', () => {

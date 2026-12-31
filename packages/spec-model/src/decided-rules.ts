@@ -125,10 +125,12 @@ export function decidedRules(markdown: string, kind: string, decided: readonly D
 // ── the sentences that speak of the same ────────────────────────────────────
 
 export interface NearRule {
-  /** Every sentence, heading and cell that shares two words with the rule, or one that few others have so far. */
+  /** Every sentence, heading and cell that shares two words with the rule, or one that few others have so far; and the sentence that goes on after one that says the rule itself. */
   find(pieces: readonly TextPiece[]): Place[];
   /** Whether a text shares enough with the rule: two words, or one that few sentences have. To be asked once everything was read. */
   isNear(text: string): boolean;
+  /** Whether a sentence goes on after one that says the rule itself, as it was or as it is: what it says may rest on the rule of before, in words of its own ("Only the next person sees the new amount."). */
+  goesOn(place: { before?: string | undefined }): boolean;
   /** How much a text has of the rule: a word that few sentences have counts more, and so does one that the rule has no longer. To be asked once everything was read. */
   weigh(text: string): number;
   /** Whether a text says already what was decided. */
@@ -143,6 +145,8 @@ const FEW_OF = 200;
 /** An old word that so many sentences have, or one of so many, is said of anything: "next", "only". One page can be full of a word that matters. */
 const OLD_SENTENCES = 40;
 const OLD_OF = 40;
+/** So much of its words a sentence shares with a rule that it says itself, in words of its own. */
+const SAYS_RULE = 0.5;
 
 /** Whether a quotation begins in it and does not end. */
 function isOpenQuote(text: string): boolean {
@@ -169,17 +173,22 @@ export function nearRule(rule: { text: string; now?: string | undefined }, { als
   };
   const isFew = (i: number) => count[i]! <= Math.max(FEW_SENTENCES, sentences / FEW_OF);
   const isEnough = (shared: readonly number[]) => shared.length >= Math.min(2, words.length) || shared.some(isFew);
+  const saysNew = (text: string) => now !== null && likeness(now, stemsIn(splitRuleRef(text).rest)) >= 0.95;
+  const was = stemsIn(rule.text);
+  const goesOn = ({ before }: { before?: string | undefined }) => before !== undefined && (saysNew(before) || likeness(was, stemsIn(splitRuleRef(before).rest)) >= SAYS_RULE);
   return {
     isNear: (text) => isEnough(sharedBy(text)),
+    goesOn,
     find(pieces) {
       const markOf = marker();
       const out: Place[] = [];
-      const read = (piece: TextPiece, from: number, to: number) => {
-        const shared = sharedBy(piece.text.slice(from, to));
+      const read = (piece: TextPiece, from: number, to: number, before?: string) => {
+        const written = piece.text.slice(from, to);
+        const shared = sharedBy(written);
         sentences++;
         for (const i of shared) count[i]!++;
-        if (!isEnough(shared)) return;
-        out.push(piece.kind === 'cell' ? { ...placeIn(piece, from, to), mark: markOf(piece, from, to) } : { piece, from, to, written: piece.text.slice(from, to), sentence: piece.text.slice(from, to), at: 0, mark: markOf(piece, from, to) });
+        if (!isEnough(shared) && !goesOn({ before })) return;
+        out.push(piece.kind === 'cell' ? { ...placeIn(piece, from, to), mark: markOf(piece, from, to) } : { piece, from, to, written, sentence: written, at: 0, mark: markOf(piece, from, to), ...(before === undefined ? {} : { before }) });
       };
       for (const piece of pieces) {
         if (piece.kind === 'code' || piece.kind === 'drawing') continue;
@@ -187,11 +196,15 @@ export function nearRule(rule: { text: string; now?: string | undefined }, { als
           read(piece, 0, piece.text.length);
           continue;
         }
+        let before: string | undefined;
         for (let at = 0; at < piece.text.length; ) {
           const s = sentenceAt(piece.text, at, at + 1);
           // a message in quotation marks has sentences of its own: they are no sentences of the page
           while (s.to < piece.text.length && isOpenQuote(piece.text.slice(s.from, s.to))) s.to = Math.max(s.to + 1, sentenceAt(piece.text, s.to + 1, s.to + 2).to);
-          if (s.to > s.from) read(piece, s.from, s.to);
+          if (s.to > s.from) {
+            read(piece, s.from, s.to, before);
+            before = piece.text.slice(s.from, s.to);
+          }
           at = Math.max(s.to, at + 1);
           while (at < piece.text.length && /\s/.test(piece.text[at]!)) at++;
         }
@@ -199,7 +212,7 @@ export function nearRule(rule: { text: string; now?: string | undefined }, { als
       return out;
     },
     weigh: (text) => sharedBy(text).reduce((sum, i) => sum + Math.log((sentences + 1) / (count[i]! + 0.5) + 1) * (has(kept, words[i]!) ? 1 : 2), 0),
-    saysNew: (text) => now !== null && likeness(now, stemsIn(splitRuleRef(text).rest)) >= 0.95,
+    saysNew,
     oldWords(text) {
       if (!isEnough(sharedBy(text))) return [];
       const old = words.filter((_, i) => isOld[i] && count[i]! <= Math.max(OLD_SENTENCES, sentences / OLD_OF));

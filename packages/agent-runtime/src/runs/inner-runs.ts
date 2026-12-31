@@ -1,12 +1,15 @@
 /** Runs that a step of another run starts: each has a row, a record and an id of its own, in the case of its parent, on the same release or on that of another package. */
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { callsFrom } from '@nexgile/agent-spec/others'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { type BudgetDesk, OverBudget, toldOf } from '../budgets/index.ts'
 import { chooserOf, choose, chooseBelow, type Chosen, type ConnectionChoices, keysOf, type NamedChoices, saysWrong } from '../connection-choices/index.ts'
+import type { ClassDesk } from '../classes/index.ts'
 import type { Clock, DurableEngine, Json } from '../contracts/index.ts'
 import { CannotRun, cancelRun, checkedWorkflow, type InnerRuns, type InterpreterServices, NoRoomNow, PROGRAM, type Releases, type Repeats, type RunStart, startedBefore, StepProblem, trialInside } from '../interpreter/index.ts'
 import type { StoredOthers } from '../others/index.ts'
 import { addRun, type AreaTx, FINAL_RUN_STATES, getRun, getRunsAbove, holdRelease, holdRun, listAskedRuns, listOpenInnerRuns, listSameWork, listStartsOfRuns, type RunState, type RunSummary, sha256, type Store } from '../store/index.ts'
+import { classByWorkflow } from '../triggers/checked-start.ts'
 import { RunIsOver, type StoredJournal } from './journal.ts'
 
 export interface InnerRunsOptions {
@@ -19,6 +22,8 @@ export interface InnerRunsOptions {
   /** The budgets of the area, which a call of another package has to ask. */
   budgets?: Pick<BudgetDesk, 'ready' | 'call' | 'noteRefused'>
   others?: Pick<StoredOthers, 'opened'>
+  /** Where the case gets the class that the workflow of the inner run says (GRD-3). */
+  classes?: Pick<ClassDesk, 'stateIn'>
   /** `StartsOptions.choices` */
   choices?(areaId: string): ConnectionChoices
 }
@@ -35,7 +40,7 @@ export class StoredInnerRuns implements InnerRuns {
   constructor(private readonly options: InnerRunsOptions) {}
 
   async start({ parent, key, workflow, input, rests, subject, other, connections: named, askedBy = [], content = null }: Parameters<InnerRuns['start']>[0]): Promise<string> {
-    const { store, clock, engine } = this.options
+    const { store, clock, engine, classes } = this.options
     const { scope } = parent
     const { areaId } = scope
     const parentRunId = scope.runId
@@ -50,7 +55,8 @@ export class StoredInnerRuns implements InnerRuns {
     }
     const kept = await store.keep(areaId, `runs/${runId}`, input)
     const chosen = await this.chosen(parent, workflow, other?.digest ?? null, named)
-    const deadlineMs = await this.deadlineOf(start)
+    const pkg = await this.packageOf(start)
+    const deadlineMs = pkg && checkedWorkflow(pkg, workflow).deadlineMs
     const asks = other && (await this.asksBudgets(areaId, start, other.digest))
     const { startedAt, connections } = await store.inArea(areaId, async tx => {
       // a release before the runs, as everywhere. It stays as it is until this is written: who revokes its key afterwards finds this run, and stops it
@@ -71,6 +77,7 @@ export class StoredInnerRuns implements InnerRuns {
         ...(deadlineMs !== null && { deadlineAt: new Date(at.getTime() + deadlineMs) }),
         ...(known && { repeats: { runId: known.repeats.runId, from: known.repeats.from ? [...known.repeats.from] : null, origin: { runId: known.repeats.origin, at: known.startedAt } } }),
       })
+      if (pkg) await classByWorkflow(tx, classes, pkg, { runId, caseId: scope.caseId, workflow, input, at })
       // the last thing, as for every start: all starts of the area come through here one after the other
       if (asks) {
         const { callers, workflows, personId, accessKey } = await getRunsAbove(tx, parentRunId)
@@ -142,9 +149,11 @@ export class StoredInnerRuns implements InnerRuns {
   }
 
   /** For the pages. The run itself reads it from its release; one that cannot be read fails there and says why. */
-  private async deadlineOf({ scope, workflow }: RunStart): Promise<number | null> {
+  private async packageOf({ scope, workflow }: RunStart): Promise<AgentPackage | null> {
     try {
-      return checkedWorkflow(await this.options.releases.open(scope.areaId, scope.releaseDigest), workflow).deadlineMs
+      const pkg = await this.options.releases.open(scope.areaId, scope.releaseDigest)
+      checkedWorkflow(pkg, workflow)
+      return pkg
     } catch (error) {
       if (error instanceof CannotRun) return null
       throw error

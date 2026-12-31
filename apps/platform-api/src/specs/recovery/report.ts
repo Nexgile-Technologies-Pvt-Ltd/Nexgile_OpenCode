@@ -23,11 +23,12 @@ import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { findLiveProject } from '../authz.ts'
 import { projectOwners } from '../code-owners/service.ts'
 import type { OpenPointRow } from '../open-points/store.ts'
-import { unlookedOfRun } from '../depth/check-left.ts'
+import { flaggedByChecks, unlookedOfRun } from '../depth/check-left.ts'
 import { fullDepthOf } from '../full-depth.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
 import { ordersFor, type OrdersReader } from './orders.ts'
+import { UNCHANGED } from './pages-before.ts'
 import { isWaiting, linesOfRun, pointsOf, type LinesFor, type RunLine } from './report-lines.ts'
 import { pagesOfReport, type ReportPage } from './report-pages.ts'
 import { changesOf, pagesOfLine } from './report-change-view.ts'
@@ -257,6 +258,7 @@ async function missingOf(tx: OrgTx, run: RunRow, userId: string, { areas, pages 
   const rules = (await countVerdicts(tx, [run.id])).get(run.id)
   add('rules', [], rules ? rules.open + rules.skipped : 0)
   add('cases', await unlookedOfRun(tx, run.id))
+  add('flags', await flaggedByChecks(tx, run.projectId, run.id))
   add('sections', pages.filter((p) => p.counts.unwritten > 0).map((p) => p.title))
   return out
 }
@@ -279,7 +281,7 @@ async function leftOutOf(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Pro
     for (const f of await readFeatures(tx, run.id)) if (f.state === 'left_out' && f.leftWith === null) out.push({ why: !isWrittenAlready(f) ? 'person' : f.reason === null ? 'known' : 'covered', text: f.reason, files: f.files, names: [f.name] })
   }
   // the areas of a run with a tree are cut from its features; a page of the design is in no tree
-  for (const a of areas) if (a.state === 'left_out' && (run.treeVersion === 0 || a.page)) out.push({ why: 'person', text: a.reason, files: a.files, names: [a.name] })
+  for (const a of areas) if (a.state === 'left_out' && (run.treeVersion === 0 || a.page)) out.push(a.lastError === UNCHANGED ? { why: 'covered', text: a.name, files: 0, names: [a.name] } : { why: 'person', text: a.reason, files: a.files, names: [a.name] })
   return out.slice(0, 100)
 }
 

@@ -138,8 +138,15 @@ areas:
     expect([run.status, run.stderr]).toEqual([0, ''])
     const { loaded, failed } = JSON.parse(run.stdout) as { loaded: string[]; failed: unknown[] }
     expect(failed).toEqual([])
-    expect(loaded).toEqual(expect.arrayContaining(['@hyzyla/pdfium', '@cedar-policy/cedar-wasm/nodejs', 'heic-decode', 'mammoth', 'tedious', '@earendil-works/pi-ai/api/openai-completions', '@earendil-works/pi-ai/api/bedrock-converse-stream']))
+    expect(loaded).toEqual(expect.arrayContaining(['@hyzyla/pdfium', '@cedar-policy/cedar-wasm/nodejs', 'heic-decode', 'mammoth', 'playwright-core', 'tedious', '@earendil-works/pi-ai/api/openai-completions', '@earendil-works/pi-ai/api/bedrock-converse-stream']))
   }, 120_000)
+
+  test('APP-4: the program that drives a browser in an account outside is there and starts, without a browser, and leaves nothing behind', () => {
+    // nobody gives it a task: it ends, after everything that it needs was loaded
+    const run = docker('run', '--rm', ...platform, '--read-only', '--tmpfs', '/tmp', '--network', 'none', '-w', '/app/infra/agent-runtime/browser', '--entrypoint', 'sh', IMAGE, '-c',
+      'NEXGILE_BROWSER_LINE=ws://127.0.0.1:1/ NEXGILE_BROWSER_FOLDER=/tmp/one bun computer.ts < /dev/null; echo "ended $?"; ls /tmp')
+    expect([run.status, run.stdout.trim(), run.stderr]).toEqual([0, 'ended 0', ''])
+  }, 60_000)
 
   test('#2098: it reads PDFs, photos, scans, letters and mails with the packages that are left: the tests of the readers, run in the image', () => {
     const folders = ['packages/file-readers/src/__tests__', 'packages/text-recognition/src/__tests__', 'packages/agent-runtime/src/recognition/__tests__']

@@ -1145,6 +1145,12 @@ export const AUDIT_ACTIONS = {
     description: "A member was removed by an owner or admin, by the system because the last day of the membership was over (`last_day`, SGN-10), or because the company's directory switched them off (`directory`).",
     sample: { role: 'viewer' },
   },
+  'member.access.withdrawn': {
+    targetType: 'user',
+    details: z.strictObject({ kind: z.enum(['task_start', 'invitation', 'alarm']) }),
+    description: 'LST-5 (#2419): an owner or admin withdrew something a member created that would have outlived their membership — a task-start address, an open invitation they sent, or a feedback-alarm address. Never the address or token itself, only its kind.',
+    sample: { kind: 'task_start' },
+  },
   'member.work_passed_on': {
     targetType: 'organization',
     details: z.strictObject({ from_user_id: Uuid.nullable(), removed: z.boolean(), projects: z.number().int().min(0), groups: HandoverLines }),

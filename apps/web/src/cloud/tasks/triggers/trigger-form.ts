@@ -9,18 +9,20 @@ import { invalidPaths } from '../../../shell/errors'
 import { DOCUMENT_KIND_KEYS, SYSTEM_NAMES } from '../../../shell/trigger-names'
 import { ITEM_TYPE_KEYS, STATUS_KEYS } from '../../../specs/items/model'
 
-export type PlaceName = 'projectId' | 'repositoryId' | 'trackerId'
+export type PlaceName = 'projectId' | 'repositoryId' | 'trackerId' | 'roomId'
 
 interface About {
   name: string
   label: string
   hint?: string
 }
-/** Where it listens: one project, repository or tracker of those that the person may open. */
+/** Where it listens: one project, repository, tracker or channel of those that the person may open. */
 export interface PlaceField extends About {
   kind: 'place'
   name: PlaceName
   of: TaskTriggerChoiceOf
+  /** What to do when there is none yet. */
+  none?: string
 }
 /** One of what the chosen place has, or all of them (`any`). */
 export interface OneField extends About {
@@ -59,6 +61,7 @@ export type Field = PlaceField | OneField | WordsField | SetField | FlagField | 
 
 const project: PlaceField = { kind: 'place', name: 'projectId', of: 'projects', label: 'cloud.taskStarts.triggers.field.project' }
 const tracker: PlaceField = { kind: 'place', name: 'trackerId', of: 'trackers', label: 'cloud.taskStarts.triggers.field.tracker', hint: 'cloud.taskStarts.triggers.field.trackerHint' }
+const room: PlaceField = { kind: 'place', name: 'roomId', of: 'chat_rooms', label: 'cloud.taskStarts.triggers.field.room', hint: 'cloud.taskStarts.triggers.field.roomHint', none: 'cloud.taskStarts.triggers.noChannel' }
 const words: WordsField = { kind: 'words', name: 'words', label: 'cloud.taskStarts.triggers.field.words', hint: 'cloud.taskStarts.triggers.field.wordsHint' }
 const types: WordsField = { kind: 'words', name: 'types', of: 'ticket_types', in: 'trackerId', label: 'cloud.taskStarts.triggers.field.types', hint: 'cloud.taskStarts.triggers.field.typesHint' }
 const kinds: SetField = { kind: 'set', name: 'kinds', label: 'cloud.taskStarts.triggers.field.kinds', hint: 'cloud.taskStarts.triggers.field.kindsHint', options: AUTOMATION_DOCUMENT_KINDS.map((value) => ({ value, key: DOCUMENT_KIND_KEYS[value] })) }
@@ -68,6 +71,17 @@ const spec: OneField = { kind: 'one', name: 'specId', of: 'specs', in: 'projectI
 
 /** The fields of each kind, in the order in which they are asked. A test holds them against the catalogue's `filters`. */
 export const FORMS: Readonly<Record<TaskTriggerType, readonly Field[]>> = {
+  chat_message: [
+    room,
+    { ...words, label: 'cloud.taskStarts.triggers.field.messageWords', hint: 'cloud.taskStarts.triggers.field.messageWordsHint', isNeeded: true },
+    { kind: 'flag', name: 'programs', label: 'cloud.taskStarts.triggers.field.programs', hint: 'cloud.taskStarts.triggers.field.programsHint' },
+    { kind: 'flag', name: 'replies', label: 'cloud.taskStarts.triggers.field.replies' },
+  ],
+  chat_marked: [
+    { ...room, of: 'chat_rooms_marks' },
+    { kind: 'words', name: 'marks', label: 'cloud.taskStarts.triggers.field.marks', hint: 'cloud.taskStarts.triggers.field.marksHint', isNeeded: true, placeholder: ':bug:' },
+    { ...words, hint: 'cloud.taskStarts.triggers.field.markedWordsHint' },
+  ],
   alarm: [
     { ...project, of: 'alarms', label: 'cloud.taskStarts.triggers.field.alarmProject', hint: 'cloud.taskStarts.triggers.field.alarmProjectHint' },
     { kind: 'set', name: 'tools', label: 'cloud.taskStarts.triggers.field.tools', hint: 'cloud.taskStarts.triggers.field.toolsHint', options: ALARM_TOOLS.map((value) => (value === 'own' ? { value, key: 'cloud.taskStarts.triggers.ownTool' } : { value, text: SYSTEM_NAMES[value] })) },
@@ -216,9 +230,11 @@ function cleaned(draft: Draft): Record<string, unknown> {
 
 const problemOf = (field: Field | undefined, isEmpty: boolean): string => {
   if (!field) return 'cloud.taskStarts.triggers.fieldProblem.other'
+  if (field.name === 'roomId') return 'cloud.taskStarts.triggers.fieldProblem.room'
   if (field.kind === 'place') return field.name === 'repositoryId' ? 'cloud.taskStarts.triggers.fieldProblem.repository' : field.name === 'trackerId' ? 'cloud.taskStarts.triggers.fieldProblem.tracker' : 'cloud.taskStarts.triggers.fieldProblem.project'
   if (field.kind === 'minutes') return 'cloud.taskStarts.triggers.fieldProblem.minutes'
   if (isEmpty) return field.kind === 'set' ? 'cloud.taskStarts.triggers.fieldProblem.oneOf' : 'cloud.taskStarts.triggers.fieldProblem.word'
+  if (field.name === 'marks') return 'cloud.taskStarts.triggers.fieldProblem.marks'
   return field.name === 'branches' || field.kind === 'releases' ? 'cloud.taskStarts.triggers.fieldProblem.branch' : 'cloud.taskStarts.triggers.fieldProblem.words'
 }
 

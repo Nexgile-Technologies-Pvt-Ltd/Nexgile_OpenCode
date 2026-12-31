@@ -70,7 +70,7 @@ function Row({ branch, isHere, main, orgSlug, may, hasMany, into, onAction }: { 
       <td role="cell" className="py-1.5 ps-2 text-end align-top @max-lg:col-start-2 @max-lg:row-span-3 @max-lg:row-start-1 @max-lg:py-0 @max-lg:ps-0">
         <span className="inline-flex max-w-full flex-wrap items-center justify-end gap-1.5">
           {branch.mayRelease && <span className={`${BADGE} bg-success-tint text-success`} data-may-release="">{t('studio.branches.mayRelease')}</span>}
-          {isHere && into && <ShellLink href={bringPath(orgSlug, id, { into: into.id })} className={GO} aria-label={t('studio.promotions.bringOf', { source: name, target: into.name })} data-bring-into={into.name}><GitMerge aria-hidden="true" className="me-1.5 size-4 shrink-0" /><bdi className="min-w-0 wrap-anywhere">{t('studio.promotions.bring', { target: into.name })}</bdi></ShellLink>}
+          {isHere && into && <ShellLink href={bringPath(orgSlug, id, { into: into.id })} className={GO} aria-label={t('studio.promotions.bringOf', { source: name, target: into.name })} data-bring-into={into.name}><GitMerge aria-hidden="true" className="me-1.5 size-4 shrink-0" /><bdi className="min-w-0 wrap-anywhere">{t('studio.promotions.bringInto', { target: into.name })}</bdi></ShellLink>}
           {!isHere && <ShellLink href={studioProjectPath(orgSlug, id, 'git')} className={GO} aria-label={t('studio.branches.goThereTo', { name })} data-go-there="">{t('studio.branches.goThere')}</ShellLink>}
           {(may.rule || mayChange) && (
             <SpecMenu label={<span className="sr-only">{t('studio.branches.more', { name })}</span>} icon={Ellipsis} align="end">

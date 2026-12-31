@@ -304,6 +304,7 @@ manual checks run before each release.
 | No raw `web.…`, `cloud.…` or `specs.…` key shown on those screens | the same scan reads `document.body.innerText` | same file (`support/axe-report.ts`) |
 | The journey works from the keyboard alone, with no pointer event | Playwright keyboard input; pointer, mouse and touch events counted | `apps/web/e2e/keyboard.e2e.ts` |
 | Every address of Cowork at 360 and 390 px: nothing past the edge of the window, everything that is pressed at least 40 px high and wide; a question answered, a step refused and allowed, a thread stopped, its changes looked at and merged with the thumb (EVR-2) | `support/phone.ts` in a touch browser | `apps/web/e2e/cowork-phone.e2e.ts` (phones only) |
+| Code has a contrast of 4.5:1 or more in an answer, in the preview of a file, in a difference and in a creation, in light and in dark (#2413) | axe in the default theme; every other theme measured on the same parts in Chromium | `apps/web/e2e/code-colors.e2e.ts`, `packages/ui/src/components/code-viewer/__tests__/code-contrast.browser.test.ts` |
 | A long press on a chat row opens its menu, targets at least 24 × 24 px | pointer events with `pointerType: 'touch'` | `apps/web/e2e/touch.e2e.ts` (phones only) |
 | No sideways scroll at 320 to 1280 px, headings whole at 200% text | layout measured in the page | `apps/web/e2e/responsive.e2e.ts` |
 | What became of a press is read out once, after the place where the focus is, and the focus is somewhere | the sentences that the page gives to a screen reader ([how](agents/code-editor.md#what-a-person-hears-who-does-not-see-the-page)) | `apps/web/e2e/heard.e2e.ts`, `apps/web/e2e/studio/heard.e2e.ts` |
@@ -383,6 +384,23 @@ that needs one (`createClient` of `@nexgile/platform-client`). A module that the
 entry imports statically must not import `ROUTES` or `createPlatformClient`:
 `shell/__tests__/api-routes.test.ts` fails then, and when the shell calls a route
 that is not in its part.
+
+Making the schemas of all 2,700 routes takes the browser a third of a second. So
+an area can say where its routes are (`ROUTES_OF` and `addRouteParts` of
+`apps/web/src/shell/platform.ts`), and the client loads the file of schemas that
+has the route it calls. For the Specs area the build writes that list from the
+schema files (`apps/web/build/route-parts.ts`): a new route needs nothing. What a
+file of schemas imports comes with it, so take a limit or a list of names from a
+small file and not from that of another area: `specs-menu.ts` holds what the menu
+of a project asks for, apart from the hundred files behind the home.
+
+The code of a page of Specs is asked for as the app starts, together with that of
+the area (`startSpecsCode` of `apps/web/src/shell/routes.tsx`). Where it is stands
+in `apps/web/src/specs/page-code.ts`, which the area draws its pages from too.
+The schemas that every page loads are one file, `schemas-shell`
+(`apps/web/build/schema-chunk.ts`). The first budget counts the files without the
+lists of what is fetched with a page; those lists are bytes too, so a page with
+hundreds of files of its own is better asked for from a file of its area.
 
 `packages/shared/src/i18n/locales/en.json` holds the desktop's, the shared
 app's and the web's strings: about 27,400 of them and 452 KB gzip on

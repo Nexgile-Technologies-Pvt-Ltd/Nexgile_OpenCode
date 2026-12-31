@@ -114,13 +114,13 @@ export function branchesOfSteps(steps: readonly StepRow[], branches: readonly Br
   return { here, at }
 }
 
-export async function viewProjectWay(env: Pick<BranchEnv, 'now'>, tx: OrgTx, projectId: string, mayChange: boolean): Promise<StudioProjectWay> {
+export async function viewProjectWay(env: Pick<BranchEnv, 'now'>, tx: OrgTx, projectId: string, may: StudioProjectWay['may']): Promise<StudioProjectWay> {
   const project = await openProject(tx, projectId)
   const mainId = project.branchOf ?? project.id
   const [{ chosen, way }, all] = [await wayOf(tx, mainId), await listWays(tx)]
   const more = {
     choice: chosen === null ? ('default' as const) : chosen.wayId === null ? ('none' as const) : ('own' as const),
-    ways: all.map(({ id, name, isDefault }) => ({ id, name, isDefault })), may: { choose: mayChange, change: mayChange },
+    ways: all.map(({ id, name, isDefault }) => ({ id, name, isDefault })), may,
   }
   if (!way) return { ...more, way: null, here: null }
   // a project that never had a second branch has its main one alone
@@ -158,5 +158,5 @@ export async function chooseProjectWay(env: BranchEnv, tx: OrgTx, actor: BranchA
     await chooseWay(tx, main.id, wanted, actor.userId, new Date(env.now()))
     await recordWay(env, tx, actor, 'studio.way.chosen', { type: 'studio_project', id: main.id }, { choice: input.choice, wayId: wanted ?? null })
   }
-  return viewProjectWay(env, tx, projectId, true)
+  return viewProjectWay(env, tx, projectId, { choose: true, change: true })
 }

@@ -21,6 +21,7 @@ import { SplashScreen } from '@/components/SplashScreen'
 import { TooltipProvider } from '@nexgile/ui'
 import { undelivered, type FailedSend } from '@/lib/failed-sends'
 import { fileErrorText, isConnectionLoss, isNeverSent } from '@/lib/file-error'
+import { gotNoAnswer } from '@/lib/kept-read'
 import { FocusProvider } from '@/context/FocusContext'
 import { ModalProvider } from '@/context/ModalContext'
 import { ExtensionPrompts } from '@/components/extensions/ExtensionPrompts'
@@ -1737,7 +1738,8 @@ export default function App() {
         return
       }
       console.error('Failed to send message:', error)
-      if (isConnectionLoss(error)) {
+      // also when nobody answered in time: the service hung, and the chat that comes with the reconnect tells whether it arrived
+      if (gotNoAnswer(error)) {
         const send: FailedSend = { messageId: optimisticId ?? '', content: handedOver ?? rawMessage, text: rawMessage, attachments, replyTo }
         if (handedOver === null || isNeverSent(error)) {
           updateSessionById(sessionId, (s) => ({ isProcessing: wasProcessing, messages: s.messages.filter(m => m.id !== optimisticId) }))

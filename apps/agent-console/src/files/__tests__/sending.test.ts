@@ -1,6 +1,7 @@
 /** A file goes to the Runtime in pieces, and goes on by itself after every kind of break. The Runtime here is made up; e2e/start-with-file.e2e.ts has the real one. */
 import { describe, expect, test } from 'bun:test'
 import { ApiError, type Client, Unreachable } from '../../api/client.ts'
+import { limitsOf, wantsLink } from '../FileField.tsx'
 import { FilesOnTheirWay, isOnItsWay, type SentFile } from '../sending.ts'
 
 const PDF = '%PDF-1.7\n'
@@ -479,4 +480,70 @@ describe('many files', () => {
     await until(() => it.dropped.length === 3)
     expect(it.dropped.toSorted()).toEqual(['file-1', 'file-3', 'file-4'])
   })
+})
+
+describe('a link to a file in another system', () => {
+  type Linked = Parameters<FilesOnTheirWay['addLinked']>[0]
+  const linked = (more: object = {}, stays = true): Linked =>
+    ({ id: 'file-9', name: 'measurements.csv', type: 'text/csv', size: 3e9, givenBy: 'Mia', addedAt: '2026-12-28T10:00:00Z', question: null, state: 'ready', received: 0, digest: null, problem: null, hasPassword: false, lookedBy: null, linked: { place: 'Store', path: 'Hall 2/measurements.csv', stays }, ...more }) as Linked
+  const FREE = { types: null, most: 100 * MB, together: 100 * MB, mostOfLink: Infinity }
+
+  test('is there at once, takes no room of the start, and nothing is sent', async () => {
+    const it = runtime()
+    it.files.addLinked(linked(), FREE)
+    it.files.add(pdf(99 * MB), FREE)
+    await ended(it.files)
+    expect([...it.files.get().values()].map(({ state, id, linked: way }) => [state, id, way?.stays ?? null])).toEqual([['ready', 'file-9', true], ['ready', 'file-1', null]])
+    expect(it.calls.filter(({ file }) => file === 'file-9')).toEqual([])
+    // a copy lies here, and takes its room
+    const copies = runtime()
+    copies.files.addLinked(linked({ size: 60 * MB }, false), FREE)
+    copies.files.add(pdf(60 * MB), FREE)
+    await until(() => [...copies.files.get().values()][1]!.problem !== null)
+    expect([...copies.files.get().values()][1]!.problem).toBe('together')
+  })
+
+  test('is asked for as long as the Runtime looks at it', async () => {
+    const it = runtime()
+    it.there.set('file-9', { name: 'letter.pdf', size: 5, pieces: [new Uint8Array(5)] })
+    let looks = 0
+    it.finds = () => ({ state: ++looks < 3 ? 'waiting' : 'ready' })
+    it.files.addLinked(linked({ state: 'waiting', size: 5 }, false), FREE)
+    expect(one(it.files).state).toBe('looks')
+    await ended(it.files)
+    expect([one(it.files).state, looks]).toEqual(['ready', 3])
+  })
+
+  test('that the field does not take says so and goes from the Runtime, and one with a kind that is refused there too', async () => {
+    const it = runtime()
+    it.files.addLinked(linked(), { ...FREE, mostOfLink: 25 * MB })
+    expect([one(it.files).state, one(it.files).problem]).toEqual(['refused', 'too_large'])
+    await until(() => it.dropped.length === 1)
+    expect(it.dropped).toEqual(['file-9'])
+    it.files.removeAll()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(it.dropped).toEqual(['file-9'])
+    // of a copy, the size of a file here counts
+    const copy = runtime()
+    copy.files.addLinked(linked({ size: 30 * MB }, false), { ...FREE, most: 25 * MB })
+    expect(one(copy.files).problem).toBe('too_large')
+  })
+
+  test('that is taken out goes from the Runtime', async () => {
+    const it = runtime()
+    it.files.remove(it.files.addLinked(linked(), FREE))
+    await until(() => it.dropped.length === 1)
+    expect([it.dropped, it.files.get().size]).toEqual([['file-9'], 0])
+  })
+})
+
+test('a field takes a link to a larger file when it takes the largest files there are, and only where the area knows a system', () => {
+  const RULES = { most: 25 * MB, ofArea: 50 * MB, together: null, lookedBy: null, links: [{ place: 'plans', title: 'Store' }] }
+  const field = (maxBytes: number) => ({ types: null, maxBytes }) as never
+  expect(limitsOf(RULES, field(100 * MB))).toMatchObject({ most: 50 * MB, isOfArea: true, mostOfLink: Infinity })
+  expect(limitsOf(RULES, field(5 * MB))).toMatchObject({ most: 5 * MB, isOfArea: false, mostOfLink: 5 * MB })
+  expect(limitsOf(RULES).mostOfLink).toBe(Infinity)
+  expect(limitsOf({ ...RULES, links: [] }, field(100 * MB)).mostOfLink).toBeUndefined()
+  const large = { problem: 'too_large', linked: null, size: 412 * MB } as SentFile
+  expect([wantsLink([large], limitsOf(RULES)), wantsLink([large], limitsOf(RULES, field(5 * MB))), wantsLink([large], limitsOf({ ...RULES, links: [] })), wantsLink([{ ...large, problem: 'virus' }], limitsOf(RULES))]).toEqual([true, false, false, false])
 })

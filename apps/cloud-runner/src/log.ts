@@ -117,6 +117,7 @@ export type RunnerLogEvent =
   // A new disk that began as the copy of a build's
   | 'environment.disk'
   | 'code_index.refresh'
+  | 'code_index.pack'
   | 'code_index.report'
   // The code graphs (code-graph.ts): the repository's name, never a file's path, a question or code
   | 'code_graph.ready'

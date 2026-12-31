@@ -4,6 +4,7 @@
  */
 import { takesType } from '@nexgile/agent-spec/file-kinds'
 import { ApiError, type Answer, type CallOptions, type Client, DISK_FULL } from '../api/client.ts'
+import type { NamedClass } from '../classes/words.ts'
 import type { Connection } from '../state/connection.ts'
 
 /** What a field takes. */
@@ -15,12 +16,14 @@ export interface FileLimits {
   isOfArea?: boolean
   /** So many bytes all files of the page may have, as they come to one start. Null: nobody counts them. */
   together?: number | null
+  /** In bytes, of one that stays in the system in which it lies. Absent: the area knows no place for links. */
+  mostOfLink?: number
 }
 
 /** Why a file cannot be used. The first group is what the page itself finds, and the second what the Runtime says. */
 export type FileProblem =
   | 'empty' | 'too_large' | 'together' | 'kind' | 'two_kinds' | 'unreadable' | 'name'
-  | 'virus' | 'changed' | 'not_looked_at' | 'not_taken' | 'lost' | 'used' | 'gone' | 'too_many' | 'full' | 'runtime_full' | 'may_not' | 'way' | 'other'
+  | 'virus' | 'changed' | 'not_looked_at' | 'not_taken' | 'lost' | 'only_whole' | 'not_given' | 'used' | 'gone' | 'too_many' | 'full' | 'runtime_full' | 'may_not' | 'way' | 'other'
 
 export interface SentFile {
   /** Its name in this page. The number that the Runtime gives it comes later. */
@@ -49,6 +52,8 @@ export interface SentFile {
   hasPassword: boolean
   /** Who looked for viruses and found none. */
   lookedBy: string | null
+  /** Somebody handed in a link to it. `stays`: it is only there, and the Runtime reads what it needs. */
+  linked: { place: string; path: string; stays: boolean } | null
   problem: FileProblem | null
   /** Of a problem that the page has no words for: the number under which the log of the Runtime has it. */
   requestId: string | null
@@ -75,8 +80,8 @@ export interface FileWays {
 }
 
 /** For the input of a run. */
-const forRun = (client: Client, area: string): FileWays => ({
-  begin: (query) => client('files.begin', { params: { area }, query, body: new Blob([]) }),
+const forRun = (client: Client, area: string, classOf: FilesOnTheirWayOptions['classOf']): FileWays => ({
+  begin: (query) => client('files.begin', { params: { area }, query: { ...query, ...(classOf?.() && { class: classOf() }) }, body: new Blob([]) }),
   goOn: (file, from, body, options) => client('files.go_on', { params: { area, file }, query: { from }, body }, options),
   get: (file, options) => client('files.get', { params: { area, file } }, options),
   drop: (file) => client('files.drop', { params: { area, file } }),
@@ -88,6 +93,8 @@ export interface FilesOnTheirWayOptions {
   area: string
   /** Where they go, when it is not into the input of a run. */
   ways?: FileWays
+  /** What somebody says of the class of the files that they choose from now on (GRD-3). */
+  classOf?(): NamedClass['id'] | undefined
   /** Whoever takes them waits by itself for the look into them, so one is ready as soon as all of it is there. */
   isReadyWhenWhole?: boolean
   /** What looks into a file, which may come later than the page. */
@@ -123,10 +130,12 @@ export class FilesOnTheirWay {
   private begins: Promise<unknown> = Promise.resolve()
   private readonly listeners = new Set<() => void>()
   private count = 0
-  private readonly options: Required<FilesOnTheirWayOptions>
+  private readonly options: Required<Omit<FilesOnTheirWayOptions, 'classOf'>>
+  readonly classOf: () => NamedClass['id'] | undefined
 
-  constructor(options: FilesOnTheirWayOptions) {
-    this.options = { look, pause, now: () => performance.now(), ways: forRun(options.client, options.area), isReadyWhenWhole: false, ...options }
+  constructor({ classOf, ...options }: FilesOnTheirWayOptions) {
+    this.classOf = classOf ?? (() => undefined)
+    this.options = { look, pause, now: () => performance.now(), ways: forRun(options.client, options.area, classOf), isReadyWhenWhole: false, ...options }
     void this.options.look().catch(() => {})
   }
 
@@ -139,10 +148,27 @@ export class FilesOnTheirWay {
 
   /** Takes a file, and gives its key. What becomes of it is in `get`. */
   add(file: File, limits: FileLimits): string {
-    const key = `file ${++this.count}`
-    this.put({ key, file, limits, name: file.name, size: file.size, changedAt: file.lastModified, state: 'waits', isNoRoom: false, sent: 0, secondsLeft: null, wentOnAt: null, pace: null, id: null, type: null, hasPassword: false, lookedBy: null, problem: null, requestId: null, gone: new AbortController(), goOn: null })
+    const key = this.begin(file, file.size, limits)
     // whatever the look into it says, those after it go on
     void this.check(key).finally(() => this.next())
+    return key
+  }
+
+  /** One that somebody has handed in as a link (`files.link`), so nothing of it goes from here. */
+  addLinked(there: OnServer, limits: FileLimits): string {
+    const key = this.begin(new File([], there.name), there.size, limits)
+    this.change(key, { state: 'sends', linked: there.linked })
+    if (there.size > (there.linked?.stays ? (limits.mostOfLink ?? Infinity) : limits.most)) {
+      this.change(key, { state: 'refused', problem: 'too_large' })
+      this.options.ways.drop(there.id).catch(() => {})
+    } else this.heard(key, there)
+    if (this.files.get(key)?.state === 'looks') void this.send(key)
+    return key
+  }
+
+  private begin(file: File, size: number, limits: FileLimits): string {
+    const key = `file ${++this.count}`
+    this.put({ key, file, limits, name: file.name, size, changedAt: file.lastModified, state: 'waits', isNoRoom: false, sent: 0, secondsLeft: null, wentOnAt: null, pace: null, id: null, type: null, hasPassword: false, lookedBy: null, linked: null, problem: null, requestId: null, gone: new AbortController(), goOn: null })
     return key
   }
 
@@ -207,7 +233,7 @@ export class FilesOnTheirWay {
     let sum = 0
     for (const file of this.files.values()) {
       if (file.key === key) break
-      if (file.state !== 'refused') sum += file.size
+      if (file.state !== 'refused' && !file.linked?.stays) sum += file.size
     }
     return sum
   }
@@ -361,7 +387,7 @@ const paceWith = (before: Known['pace'], quick: number): Known['pace'] => (befor
 export const isOnItsWay = ({ state }: Pick<SentFile, 'state'>): boolean => state !== 'ready' && state !== 'refused'
 
 /** What a look of the Runtime has found, by the word of its API. */
-const WHY: Readonly<Record<string, FileProblem>> = { virus: 'virus', two_kinds: 'two_kinds', changed: 'changed', not_looked_at: 'not_looked_at', not_taken: 'not_taken', lost: 'lost' }
+const WHY: Readonly<Record<string, FileProblem>> = { virus: 'virus', two_kinds: 'two_kinds', changed: 'changed', not_looked_at: 'not_looked_at', not_taken: 'not_taken', lost: 'lost', only_whole: 'only_whole', not_given: 'not_given', too_large: 'too_large' }
 const REASONS: Readonly<Record<string, FileProblem>> = { file_empty: 'empty', file_too_large: 'too_large', file_name: 'name', file_unknown: 'gone', file_used: 'used', too_many_files: 'too_many', area_full: 'full', runtime_full: 'runtime_full' }
 
 /** Null: it can pass, so it is tried again. `place`: other bytes are there than the page thought. */

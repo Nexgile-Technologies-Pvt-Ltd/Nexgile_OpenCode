@@ -237,7 +237,7 @@ const ofOrg = z.strictObject({ orgId: Id })
 const ofWay = z.strictObject({ orgId: Id, wayId: Id })
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
 const ofValue = z.strictObject({ orgId: Id, projectId: Id, valueId: Id })
-const Seen = z.strictObject({ version: z.coerce.number().int().min(0) })
+const Seen = z.strictObject({ version: z.coerce.number().pipe(Version) })
 
 export const STUDIO_WAY_ROUTES = {
   'studio.ways.list': defineRoute({ ...studioRead, id: 'studio.ways.list', method: 'GET', path: WAYS, params: ofOrg, response: StudioWays }),

@@ -15,9 +15,10 @@ const problems = (trigger: unknown) => {
 /** The least that each trigger needs. */
 const LEAST: Record<string, Record<string, unknown>> = {
   work_item_labeled: { labels: ['error'] }, work_item_status: { to: ['ready'] }, ticket_labeled: { labels: ['error'] }, ticket_status: { to: ['Done'] },
+  chat_message: { words: ['error'] }, chat_marked: { marks: ['bug'] },
 }
 const least = (type: string) => {
-  const place = type === 'code_push' ? { repositoryId: PROJECT } : type.startsWith('ticket_') ? { trackerId: PROJECT } : { projectId: PROJECT }
+  const place = type === 'code_push' ? { repositoryId: PROJECT } : type.startsWith('ticket_') ? { trackerId: PROJECT } : type.startsWith('chat_') ? { roomId: PROJECT } : { projectId: PROJECT }
   return { type, ...place, ...LEAST[type] }
 }
 
@@ -57,6 +58,7 @@ describe('the catalogue', () => {
       kinds: ['requirements'], quietMinutes: 30, specId: PROJECT, labels: ['error'], phaseId: PROJECT, itemTypes: ['bug'], to: ['ready'], from: ['backlog'], themeId: PROJECT, failedOnly: true,
       phases: ['requirements'], branches: ['main'], releaseBranches: { ofReleases: false, patterns: ['release/*'] }, linkedFilesOnly: true, tools: ['grafana'], severities: ['critical'], services: ['checkout'],
       environments: ['production'], words: ['checkout'], onlyNew: true, types: ['Bug'], people: ['Mia Member'],
+      marks: ['bug'], programs: true, replies: true,
     }
     for (const type of TASK_TRIGGER_TYPES) {
       for (const filter of TRIGGER_CATALOGUE[type].filters) {
@@ -72,7 +74,7 @@ describe('a trigger of a task', () => {
     for (const type of TASK_TRIGGER_TYPES) {
       const whole = least(type)
       expect([type, problems(whole)]).toEqual([type, []])
-      const { projectId: _p, repositoryId: _r, trackerId: _t, ...without } = whole as Record<string, unknown>
+      const { projectId: _p, repositoryId: _r, trackerId: _t, roomId: _c, ...without } = whole as Record<string, unknown>
       expect([type, problems(without).length > 0]).toEqual([type, true])
       expect([type, problems({ ...whole, more: 1 })]).toEqual([type, ['(all): unrecognized_keys']])
     }

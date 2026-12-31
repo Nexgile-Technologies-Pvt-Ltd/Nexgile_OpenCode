@@ -27,6 +27,7 @@ import { BrowserSupportGate } from './browser-support/UnsupportedBrowserPage'
 import { webCrashReporter, webLogger } from './host/shell-host'
 import { installCspReporter } from './security/csp-reporter'
 import { ShellApp } from './shell/ShellApp'
+import { startSpecsCode } from './shell/routes'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installViewportRoot } from './viewport'
 import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
@@ -104,7 +105,8 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupUsualDigits)
 if (import.meta.hot) import.meta.hot.dispose(cleanupWholeNames)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPaperStyles)
 
-if (showsUnsupportedPage(missing, continuedAnyway())) webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_unsupported', missing, navigator.userAgent))
+if (!showsUnsupportedPage(missing, continuedAnyway())) startSpecsCode(window.location.pathname)
+else webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_unsupported', missing, navigator.userAgent))
 const continueAnyway = () => webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_continue_anyway', missing, navigator.userAgent))
 
 ReactDOM.createRoot(root).render(

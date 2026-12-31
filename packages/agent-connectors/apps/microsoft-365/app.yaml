@@ -1182,7 +1182,7 @@ actions:
     version: "2"
     part: files
     title: { en: Read a file, de: Eine Datei lesen }
-    about: { en: "By its path, its number, or the address that a message of Teams gives. It comes into the case. At most 50 MB.", de: "Über ihren Pfad, ihre Nummer oder die Adresse, die eine Nachricht von Teams nennt. Sie kommt in den Fall. Höchstens 50 MB." }
+    about: { en: "By its path, its number, or the address that a message of Teams gives. It comes into the case. At most 100 MB.", de: "Über ihren Pfad, ihre Nummer oder die Adresse, die eine Nachricht von Teams nennt. Sie kommt in den Fall. Höchstens 100 MB." }
     words:
       en: [download a file, open a document, get a file from onedrive, get a file from sharepoint, content of a file, file behind a link, file in a teams message]
       de: [Datei herunterladen, Dokument öffnen, Datei aus OneDrive holen, Datei aus SharePoint holen, Inhalt einer Datei, Datei hinter einem Link, Datei in einer Teams-Nachricht]
@@ -1236,7 +1236,7 @@ actions:
     version: "1"
     part: files
     title: { en: Put a file into OneDrive or SharePoint, de: Eine Datei in OneDrive oder SharePoint ablegen }
-    about: { en: "At most 50 MB. The folder has to be there.", de: "Höchstens 50 MB. Den Ordner muss es schon geben." }
+    about: { en: "At most 100 MB. The folder has to be there.", de: "Höchstens 100 MB. Den Ordner muss es schon geben." }
     words:
       en: [upload a file, save a file in sharepoint, store a document, file an invoice, put a contract into a folder]
       de: [Datei hochladen, Datei in SharePoint speichern, Dokument ablegen, Rechnung ablegen, Vertrag in einen Ordner legen]
@@ -1611,7 +1611,7 @@ actions:
     part: versions
     added: 2026-12-30
     title: { en: Read an older version of a file, de: Eine ältere Version einer Datei lesen }
-    about: { en: "It comes into the case, and the file itself stays as it is. At most 50 MB.", de: "Sie kommt in den Fall, und die Datei selbst bleibt, wie sie ist. Höchstens 50 MB." }
+    about: { en: "It comes into the case, and the file itself stays as it is. At most 100 MB.", de: "Sie kommt in den Fall, und die Datei selbst bleibt, wie sie ist. Höchstens 100 MB." }
     words: { en: [download an old version, compare with the version before, what stood there last week], de: [alte Version herunterladen, mit der Fassung von vorher vergleichen, was stand dort letzte Woche] }
     docs: https://learn.microsoft.com/en-us/graph/api/driveitemversion-get-contents
     changes: false
@@ -4207,7 +4207,7 @@ actions:
     part: list-care
     added: 2026-12-30
     title: { en: Read a file at an entry, de: Eine Datei an einem Eintrag lesen }
-    about: { en: "It comes into the case. At most 50 MB. An area gets it only when its settings name it.", de: "Sie kommt in den Fall. Höchstens 50 MB. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    about: { en: "It comes into the case. At most 100 MB. An area gets it only when its settings name it.", de: "Sie kommt in den Fall. Höchstens 100 MB. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
     words: { en: [download an attachment of a list item], de: [Anlage eines Listeneintrags herunterladen] }
     docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest#working-with-files-attached-to-list-items-by-using-rest
     changes: false
@@ -4223,7 +4223,7 @@ actions:
     part: list-care
     added: 2026-12-30
     title: { en: Hang a file on an entry, de: Eine Datei an einen Eintrag hängen }
-    about: { en: "At most 50 MB. An area gets it only when its settings name it.", de: "Höchstens 50 MB. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    about: { en: "At most 100 MB. An area gets it only when its settings name it.", de: "Höchstens 100 MB. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
     words: { en: [attach a file to a list item, add an attachment], de: [Datei an den Listeneintrag hängen, Anlage hinzufügen, Angebot anhängen] }
     docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest#working-with-files-attached-to-list-items-by-using-rest
     changes: true
@@ -5865,7 +5865,7 @@ older:
     - version: "1"
       part: files
       title: { en: Read a file, de: Eine Datei lesen }
-      about: { en: "It comes into the case. At most 50 MB.", de: "Sie kommt in den Fall. Höchstens 50 MB." }
+      about: { en: "It comes into the case. At most 100 MB.", de: "Sie kommt in den Fall. Höchstens 100 MB." }
       words:
         en: [download a file, open a document, get a file from onedrive, get a file from sharepoint, content of a file]
         de: [Datei herunterladen, Dokument öffnen, Datei aus OneDrive holen, Datei aus SharePoint holen, Inhalt einer Datei]

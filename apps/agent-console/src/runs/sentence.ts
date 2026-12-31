@@ -9,6 +9,7 @@ import { holdsText, noticedTexts, whyText } from '../files/holds.ts'
 import { pieceText } from '../files/piece-text.ts'
 import { kindName } from '../files/words.ts'
 import { keyNamed, type TextKey } from '../i18n/index.ts'
+import { nameOfClass } from '@nexgile/agent-spec/classes'
 import { isQuestionId, nameOfQuestion } from '@nexgile/agent-spec/content'
 import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
 import { answerInWords, titleOfQuestion } from '../inbox/own-question.ts'
@@ -17,6 +18,7 @@ import { sizeOf } from '../ui/size.ts'
 import { replacedText } from './replaced.ts'
 import { someAct, someWork } from './act-words.ts'
 import { amountIn, lengthIn } from './lengths.ts'
+import { placeName } from './places.ts'
 import { goesBack } from './run-index.ts'
 import { scoredFacts } from './scored.ts'
 import { fitFacts, fitText } from './fitted.ts'
@@ -130,6 +132,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'file.given': {
       const { field, name, mediaType, size, lookedBy } = event
       const values = { kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
+      if (event.v === 2 && event.link) {
+        const { title, path, stays, looksItself } = event.link
+        const of = { ...values, place: words.quoted(title), program: lookedBy ?? '' }
+        return say('plain', stays ? sentence(looksItself ? 'runs.story.fileStays' : 'runs.story.fileStaysNot', of) : sentence(lookedBy !== null ? 'runs.story.fileLinked' : looksItself ? 'runs.story.fileLinkedItself' : 'runs.story.fileLinkedNot', of), fact('runs.fact.file', name === '' ? null : { [field]: name }), fact('runs.fact.lies', path === '' ? null : path))
+      }
       return say('plain', lookedBy === null ? sentence('runs.story.fileNotLooked', values) : sentence('runs.story.fileGiven', { ...values, program: lookedBy }), fact('runs.fact.file', name === '' ? null : { [field]: name }))
     }
     case 'file.came': {
@@ -376,7 +383,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return missing(event)
     }
     case 'computer.opened':
-      return say('plain', sentence(event.times === 1 ? 'runs.story.computerOpened' : 'runs.story.computerAgain', { step: words.step(event.step) }), fact('runs.fact.sites', event.sites))
+      return say('plain', sentence(event.times === 1 ? 'runs.story.computerOpened' : 'runs.story.computerAgain', { step: words.step(event.step) }), fact('runs.fact.sites', event.sites), fact('runs.fact.runsAt', event.place === undefined ? null : words.t('runs.value.outside', { place: placeName(event.place) })))
     case 'computer.acted': {
       const { act, on, end, says, page, why, refused } = event
       const who = 'id' in actor ? (actor.kind === 'agent' ? words.agent(actor.id) : words.person(actor.id)) : ''
@@ -397,7 +404,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         fact('runs.fact.packages', event.packages.length > 0 ? event.packages.map(({ from, host, only }) => `${from} (${host})${only === null ? '' : `: ${only.join(', ')}`}`) : null))
     case 'workbench.did': {
       const { act, on, with: text, folder, end, code, says, output, reached, refused, files } = event
-      const who = 'id' in actor ? (actor.kind === 'agent' ? words.agent(actor.id) : words.person(actor.id)) : ''
+      // the Runtime itself fetches the repositories
+      const who = 'id' in actor ? (actor.kind === 'agent' ? words.agent(actor.id) : words.person(actor.id)) : words.t('runs.story.runtime')
       const isCommand = act === 'run' || act === 'start'
       return say(WORK_TONES[end], sentence(act === 'ask_for_package' && end === 'done' ? 'runs.story.workbenchMay' : WORK_ENDS[end], { who, what: someWork(act, words), step: words.step(event.step) }),
         // the command and its output may say something of the case: beside the sentence
@@ -568,9 +576,21 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'conversation.heard':
       return heardSentence(event, words)
     case 'case.given_out':
-      return say('plain', sentence('runs.story.caseGivenOut', { asked: words.person(event.askedBy), agreed: words.person(event.agreedBy) }), fact('runs.fact.madeUp', replacedText(event.replaced, words) || null), fact('runs.fact.testFile', event.file))
+      return say('plain', sentence('runs.story.caseGivenOut', { asked: words.person(event.askedBy), agreed: words.person(event.agreedBy) }), fact('runs.fact.madeUp', replacedText(event.replaced, words) || null), fact('runs.fact.testFile', event.file), fact('runs.fact.testNote', event.note ?? null))
     case 'case.kept_back':
       return say('plain', sentence(event.mayHaveLeft ? 'runs.story.caseKeptBackLate' : 'runs.story.caseKeptBack', { who: words.person('id' in actor ? actor.id : '') }))
+    case 'case.classed':
+      return say('waiting', sentence(`runs.story.caseClassed.${event.because}`, { class: nameOfClass(event.class), who: words.person(event.source ?? '') }), fact('runs.fact.classBefore', event.before && nameOfClass(event.before)))
+    case 'case.class_asked': {
+      const values = { who: words.person(event.person), before: nameOfClass(event.before), class: event.class === null ? '' : nameOfClass(event.class) }
+      const about = event.file === null ? 'case' : 'file'
+      return say('waiting', sentence(event.class === null ? `runs.story.${about}ClassAskedNone` : `runs.story.${about}ClassAsked`, values), fact('runs.fact.reason', event.reason))
+    }
+    case 'case.class_decided': {
+      const values = { who: words.person(event.person ?? ''), before: nameOfClass(event.before), class: event.class === null ? '' : nameOfClass(event.class) }
+      const isNone = event.decision === 'approved' && event.class === null
+      return say(event.decision === 'rejected' ? 'bad' : 'plain', sentence(`runs.story.${event.file === null ? 'case' : 'file'}ClassDecided.${isNone ? 'approvedNone' : event.decision}`, values), fact('runs.fact.reason', event.note))
+    }
     case 'run.stopped':
       return say(event.form === 'pause' ? 'waiting' : 'bad', sentence(event.form === 'pause' ? 'runs.story.runPaused' : 'runs.story.runEnded', { who: words.person(event.person) }), fact('runs.fact.reason', event.reason))
     case 'run.continued':

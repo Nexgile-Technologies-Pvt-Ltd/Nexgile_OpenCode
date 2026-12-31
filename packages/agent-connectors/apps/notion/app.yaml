@@ -293,7 +293,7 @@ actions:
   read-file:
     version: "1"
     title: { en: Get a file of a page, de: Eine Datei einer Seite holen }
-    about: { en: "Up to 50 MB.", de: "Bis 50 MB." }
+    about: { en: "Up to 100 MB.", de: "Bis 100 MB." }
     words:
       en: [download a file, open an attachment, get a picture]
       de: [Datei herunterladen, Anhang öffnen, Bild holen]

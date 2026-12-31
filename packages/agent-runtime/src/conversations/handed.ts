@@ -1,6 +1,6 @@
 /** The files that come with a message. The person has handed them in before (FIL-1), and from then on they belong to the case of the conversation. */
 import { MOST_FILES } from '../agent-step/index.ts'
-import { fileProblems, type FilePlace, type Files, isWaiting } from '../files/index.ts'
+import { fileProblems, type FilePlace, type Files, isWaiting, sameFile } from '../files/index.ts'
 import { type FileRow, sha256 } from '../store/index.ts'
 import type { SaidFile } from './texts.ts'
 import type { TalkRefused, TalkRequest } from './types.ts'
@@ -37,13 +37,16 @@ export async function handedIn(files: FilesOfPeople | undefined, { areaId, perso
 /** As they stand in the message. */
 export const saidFiles = ({ ids, found }: Handed): SaidFile[] => ids.flatMap((id) => {
   const file = found.get(id)
-  return file ? [{ id, name: file.name, type: file.type, size: file.size }] : []
+  return file ? [{ id, name: file.name, type: file.type, size: file.size, ...(file.link?.stays && { staysIn: file.link.title }) }] : []
 })
 
 /** SHA-256 of what the person sends, by which the same message is known again. The same file has another number each time that it is handed in. Null: nobody can say it, because one of them is not here any more. */
 export function digestOf(text: string, { ids, found }: Handed): string | null {
   if (ids.length === 0) return sha256(text)
-  const digests = ids.map((id) => found.get(id)?.digest ?? null)
+  const digests = ids.map((id) => {
+    const file = found.get(id)
+    return file ? sameFile(file) : null
+  })
   return digests.includes(null) ? null : sha256(JSON.stringify([text, ...digests]))
 }
 

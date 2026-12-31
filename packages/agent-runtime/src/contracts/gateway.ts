@@ -126,6 +126,7 @@ export const REFUSALS = {
   not_named: 'The file of the agent does not name this tool',
   needs_proof: 'Whoever asks has no account, and has not proven that the answer is about them',
   no_access: 'The area does not let this agent or workflow use the connection of the tool, or the person behind it does not give it their access',
+  not_for_class: 'The class of the case, such as PROTECTED, does not let anything of it go to this system',
   not_approved: 'The entry of the business map is not approved',
   outdated: 'The entry of the business map is outdated, or outside of its valid dates',
   bad_input: 'The input does not fit',

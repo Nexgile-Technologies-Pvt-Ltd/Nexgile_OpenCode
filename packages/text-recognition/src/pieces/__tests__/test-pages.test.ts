@@ -9,18 +9,21 @@ const scored = (page: TestPage, read: readonly Piece[]) => {
   return { right: Object.values(right).reduce((sum, one) => sum + one, 0), all: Object.values(all).reduce((sum, one) => sum + one, 0), madeUp }
 }
 
+/** A page takes up to half a second to draw, and longer beside other tests. How fast that is, is not what is tested here. */
+const DRAWN_IN_MS = 60_000
+
 describe('the 200 pages', () => {
   test('are the same ones on every machine', () => {
     const hash = (number: number) => Bun.hash(testPage(number).picture.data).toString(36)
     expect([1, 105, 150, 183].map(hash)).toEqual([1, 105, 150, 183].map(hash))
     expect(testPage(1).pieces).toMatchObject(testPage(1).pieces)
-  })
+  }, DRAWN_IN_MS)
 
   test('are 100 delivery notes, 40 charts, 40 formulas and 20 empty ones, half of each in German', () => {
     const numbers = Array.from({ length: TEST_PAGES }, (_, i) => i + 1).filter((number) => number % 20 === 3 || number % 20 === 14)
     const kinds = numbers.map((number) => testPage(number)).map(({ kind, language }) => `${kind} ${language}`)
     expect(Object.fromEntries([...new Set(kinds)].map((kind) => [kind, kinds.filter((other) => other === kind).length]))).toEqual({ 'note en': 5, 'note de': 5, 'chart en': 2, 'chart de': 2, 'formula en': 2, 'formula de': 2, 'empty en': 1, 'empty de': 1 })
-  })
+  }, DRAWN_IN_MS)
 
   test('are drawn with other words above 200', () => expect(testPage(201).pieces).not.toEqual(testPage(1).pieces))
 })

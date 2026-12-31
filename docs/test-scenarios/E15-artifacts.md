@@ -349,7 +349,7 @@ These are the places where an issue describes something that is not on `main`, o
 | 250.7 | Open the 2,000-line script and scroll it to the end | Language badge "bash", "2000 lines", line numbers; no long task over 50 ms; the last line is drawn | e2e artifacts-doc-code |
 | 250.8 | **Copy** and **Download** on the script | The clipboard holds the source; the file is saved as `.sh` | e2e artifacts-doc-code |
 | 250.9 | **Wrap lines** | Long lines wrap; off again, the view scrolls sideways | harness |
-| 250.10 | Theme colours that fall under 4.5:1 on the artifact's paper (github-light red, github-dark comments) | Nudged toward black or white until they read, keeping their hue | unit code-tokens.test.ts |
+| 250.10 | Theme colours that fall under 4.5:1 on the artifact's paper (github-light red, github-dark comments) | Nudged toward black or white until they read, keeping their hue | unit code-colors.test.ts, e2e code-colors |
 | 250.11 | Language names and aliases (`bash`, `py`, `.ts`, `Dockerfile`, unknown) | `.sh`, `.py`, `.ts`, `Dockerfile`, `.txt` | unit code-extensions.test.ts, renderer-registry.test.ts |
 | 250.12 | Source text with `<`, `&` and quotes | Shown as written, never as HTML | unit code-tokens.test.ts › codeChunkHtml |
 | 250.13 | A doc whose Mermaid block does not parse | "This diagram has an error and could not be drawn", the parser's line and the source; the text after it still shows | e2e artifacts-doc-code |

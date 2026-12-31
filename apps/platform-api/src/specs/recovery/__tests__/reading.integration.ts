@@ -988,6 +988,61 @@ describe('a second run says only what is new (WLK-3)', () => {
     expect(byCode(await treeOf(await readAll(s))).get('HRS')).toMatchObject({ state: 'in' })
   })
 
+  test('what a person left out of the last run, a document or a repository, is known from the run before it, when that one has all its pages', async () => {
+    let handbook = ''
+    const { s, first } = await wroteOnce(async (s) => (handbook = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: s.projectId, name: 'Handbook.md', createdBy: P.owner.userId, chunks: [{ path: [], text: 'Back within 30 days.' }] })))
+    const later = async (body: object = {}, end: 'done' | 'stopped' = 'done') => {
+      const id = await readAll(s, body)
+      await w.t.admin`update recovery_runs set state = ${end}, ended_at = now(), started_at = now() where id = ${id}`
+      return { id, tree: seen(await treeOf(id)) }
+    }
+    // the first run did not get to the payments: what the last one did not read is as good as new
+    const without = await later({ leaveOut: { files: [handbook], sources: [] } })
+    expect(without.tree).toMatchObject({ CAT: 'Catalogue', 'CAT-REV': 'Catalogue, Orders' })
+    await w.t.admin`update recovery_features set document_id = (select document_id from recovery_features where run_id = ${first} and code = 'ORD') where run_id in (${first}, ${without.id}) and document_id is null and state = 'in' and code = 'ORD-PAY'`
+    await w.t.admin`update recovery_features set state = 'left_out' where run_id = ${without.id} and document_id is null`
+    const all = { CAT: 'Catalogue', 'CAT-REV': 'Catalogue, Orders', ORD: 'Orders', 'ORD-RET': 'Orders', 'ORD-PAY': 'Orders' }
+    const { id, tree } = await later({}, 'stopped')
+    expect(tree).toEqual(all)
+    expect(byCode(await treeOf(id)).get('ORD-RET')!.sources.map((x) => x.title)).toContain('Handbook.md')
+    // a feature of the first run without its page: nobody can say what else it did not get to, so what the document speaks of stays
+    await w.t.admin`update recovery_features set document_id = null where run_id = ${first} and code = 'ORD-PAY'`
+    expect((await later({}, 'stopped')).tree).toEqual({ ...all, ORD: 'in', 'ORD-RET': 'in' })
+    await w.t.admin`update recovery_features set document_id = (select document_id from recovery_features where run_id = ${first} and code = 'ORD') where run_id = ${first} and code = 'ORD-PAY'`
+    // the last run was about another repository, which is as if this one was left out
+    await w.t.admin`update recovery_runs set repositories = '[]'::jsonb, tree = '{}'::jsonb where id = ${without.id}`
+    expect((await later({}, 'stopped')).tree).toEqual(all)
+    // and since the run that read it, a file of it changed
+    await push(OWN, { 'src/orders/returns.ts': 'export const RETURN_DAYS = 14\n' })
+    expect((await later({}, 'stopped')).tree).toEqual({ ...all, ORD: 'in', 'ORD-RET': 'in' })
+  })
+
+  test('what a person left out of the last tree stays out with their reason, in every run after it, until they take it back or its code changes', async () => {
+    const { s, first } = await wroteOnce()
+    // with the feature above it went the one below, which has no reason of its own
+    await w.t.admin`update recovery_features set state = 'left_out', document_id = null, changed = '{left_out}', changed_by = 'person', reason = case code when 'ORD' then 'The shop next door sells.' end,
+      left_with = case code when 'ORD' then null else (select id from recovery_features where run_id = ${first} and code = 'ORD') end where run_id = ${first} and code like 'ORD%'`
+    await w.t.admin`update spec_documents set deleted_at = now() where title = 'Orders' and project_id = ${s.projectId}`
+    const later = async () => {
+      const id = await readAll(s)
+      await w.t.admin`update recovery_runs set state = 'done', ended_at = now(), started_at = now() where id = ${id}`
+      return { id, ...ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/tree`), RecoveryTree) }
+    }
+    const orders = (tree: Awaited<ReturnType<typeof later>>) => tree.features.filter((f) => f.code.startsWith('ORD')).map((f) => [f.code, f.state, f.reason, f.changed, f.changedBy, tree.features.find((x) => x.id === f.leftWith)?.code])
+    const out: ReturnType<typeof orders> = [['ORD', 'left_out', 'The shop next door sells.', ['left_out'], 'person', undefined], ['ORD-PAY', 'left_out', null, ['left_out'], 'person', 'ORD'], ['ORD-RET', 'left_out', null, ['left_out'], 'person', 'ORD']]
+    const second = await later()
+    expect(orders(second).toSorted()).toEqual(out)
+    expect(second.features.find((f) => f.code === 'CAT')).toMatchObject({ state: 'left_out', reason: 'Catalogue', changed: [] })
+    const report = ok(await app.call(P.viewer, 'GET', `${s.runs}/${second.id}/report`), RecoveryReport)
+    expect(report.leftOut.filter((l) => l.why === 'person')).toMatchObject([{ text: 'The shop next door sells.' }])
+    // the run after that asks the one before it, and finds the same
+    expect(orders(await later()).toSorted()).toEqual(out)
+    // the code of the returns is another one: they are asked about again, with the feature that holds them
+    await push(OWN, { 'src/orders/returns.ts': 'export const RETURN_DAYS = 14\n' })
+    const changed = await later()
+    expect(Object.fromEntries(changed.features.filter((f) => f.code.startsWith('ORD')).map((f) => [f.code, f.state]))).toEqual({ ORD: 'in', 'ORD-RET': 'in', 'ORD-PAY': 'left_out' })
+  })
+
   test('a document that came after the last run keeps the feature that it speaks of', async () => {
     await fill(OWN, SHOP[SERVICE])
     const { s } = await wroteOnce()
@@ -1198,6 +1253,24 @@ describe('what the agents get wrong', () => {
     expect((await get(s, id)).state).toBe('planned')
     expect(requests.map((r) => (askedOf(r.prompt).step === 'code' ? paths(r).length : 0)).filter((x) => x > 0).toSorted()).toEqual([4, 4, 8])
     expect(Object.values(placesOf(s, await treeOf(id), shopOf(SERVICE))).filter((x) => / places/.test(x))).toEqual([])
+  })
+
+  test('after a try that failed it says until when nothing starts, and goes on by itself', async () => {
+    const s = await scene(SERVICE)
+    script = () => ({ ok: false, error: 'turn_failed', reply: undefined })
+    const id = await created(s, { budgetUsd: 100 })
+    await settle()
+    const rests = await get(s, id)
+    expect(rests).toMatchObject({ state: 'reading', noMachine: false })
+    expect(Date.parse(rests.restsUntil!)).toBeGreaterThan(w.clock.now)
+    const asked = requests.length
+    await settle()
+    expect(requests).toHaveLength(asked)
+    // it goes on by itself, and says so no longer
+    script = () => undefined
+    await settleLater()
+    const read = await get(s, id)
+    expect([read.state, read.restsUntil]).toEqual(['planned', undefined])
   })
 
   test('five in a row that fail: the run waits for a person, and goes on where it was', async () => {

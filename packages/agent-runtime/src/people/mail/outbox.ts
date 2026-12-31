@@ -56,7 +56,7 @@ export const harmLink = (address: string, areaId: string, id: string): string =>
   `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}${id.startsWith('run:') ? `/runs/${encodeURIComponent(id.slice('run:'.length))}` : ''}`
 
 /** `request`: what was asked, which has the words of the package. */
-type LineOf = Line & { request?: Kept }
+type LineOf = Line & { request?: Kept; caseId?: string }
 /** Where the owner of a knowledge base looks at its new version. */
 export const baseLink = (address: string, areaId: string, base: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/knowledge-bases/${encodeURIComponent(base)}`
 
@@ -98,7 +98,7 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
         needed.push(notice)
         continue
       }
-      const still = await stillWaits(tx, notice, person, now)
+      const still = await stillWaits(deps, tx, notice, person, now)
       if (still === null) continue
       needed.push(notice)
       // the last word about a thing: a reminder says all that the first notice says
@@ -162,7 +162,7 @@ async function withOwnWords(deps: PeopleDeps, areaId: string, lines: readonly Li
     const own: Line[] = []
     for (const [index, line] of lines.entries()) {
       const mail = mails[index]
-      own.push(mail && (await allowsInMail(deps, tx, mail.kinds)) ? { ...line, own: { subject: mail.subject, text: mail.text } } : line)
+      own.push(mail && line.caseId !== undefined && (await allowsInMail(deps, tx, line.caseId, mail.kinds)) ? { ...line, own: { subject: mail.subject, text: mail.text } } : line)
     }
     return { lines: own, design: (await outside.designs?.in(tx, (lines.length === 1 ? mails[0]?.design : undefined) ?? null)) ?? null }
   }, 'notices.words')
@@ -198,7 +198,7 @@ async function asRead(tx: AreaTx, notice: NoticeRow): Promise<NoticeRow> {
 }
 
 /** Until when the person can do something about it, or null when there is nothing left for them. */
-async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<(Pick<LineOf, 'until' | 'entries' | 'answers' | 'look' | 'pages' | 'request' | 'base'> & { baseId?: string; /** Of the page of the base. */ below?: string }) | null> {
+async function stillWaits({ classes }: Pick<PeopleDeps, 'classes'>, tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<(Pick<LineOf, 'until' | 'entries' | 'answers' | 'look' | 'pages' | 'request' | 'caseId' | 'base'> & { baseId?: string; /** Of the page of the base. */ below?: string }) | null> {
   if (!person.active) return null
   // it has happened, and whoever was told once goes to it, whatever has become of the run
   if (notice.about === 'harm') return person.roles.length > 0 ? { until: null } : null
@@ -251,7 +251,9 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, n
   const isForOperators = notice.kind === 'nobody' || notice.kind === 'nobody_else'
   const may = isForOperators ? person.roles.includes(OPERATOR_ROLE) : notice.about === 'approval' ? await canStillDecide(tx, row as ApprovalRow, person) : canStillAnswer(row as QuestionRow, person)
   if (!may) return null
-  return { until: isForOperators || row.standInAskedAt !== null ? row.endsAt : row.deadlineAt, request: row.request }
+  // its class can have gone up since they were asked
+  if (!isForOperators && classes && !(await classes.whoSees(tx, [row.caseId]))(row.caseId, person.roles)) return null
+  return { caseId: row.caseId, until: isForOperators || row.standInAskedAt !== null ? row.endsAt : row.deadlineAt, request: row.request }
 }
 
 async function canStillDecide(tx: AreaTx, row: ApprovalRow, person: PersonInArea): Promise<boolean> {

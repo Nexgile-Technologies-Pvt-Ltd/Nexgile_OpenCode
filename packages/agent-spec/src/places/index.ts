@@ -186,10 +186,11 @@ class WorkflowPlaces {
   }
 
   head(): void {
-    const { case: { key }, triggers, kept = {} } = this.workflow
+    const { case: { key, class: ofClass }, triggers, kept = {} } = this.workflow
     // all of this is made before the run is there
     const types: ExprTypes = { input: this.input, hasRunPerson: false }
     this.places.push({ form: 'expression', path: ['case', 'key'], text: key, types, result: ONE_VALUE })
+    if (ofClass?.startsWith('${')) this.places.push({ form: 'expression', path: ['case', 'class'], text: ofClass, types, result: ['text'] })
     for (const [name, one] of Object.entries(kept)) if (one.key !== undefined) this.places.push({ form: 'expression', path: ['kept', name, 'key'], text: one.key, types, result: ONE_VALUE })
     triggers.forEach((trigger, index) => {
       if (trigger.case_key !== undefined) this.places.push({ form: 'expression', path: ['triggers', index, 'case_key'], text: trigger.case_key, types, result: ONE_VALUE })

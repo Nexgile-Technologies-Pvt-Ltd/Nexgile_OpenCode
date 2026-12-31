@@ -44,11 +44,8 @@ export function packageOfCall({ app, action, connection, isOfPeople }: TriedCall
   const { part, value } = entryFromApp(facts, app, action, wish)!
   const made = { id: action, ...(value as object), ...OWNED }
   const files: Record<string, unknown> = {
-    'agent-package.yaml': { format: 'nexgile.agents/v1', name: CALL_PACKAGE, version: '1.0.0', title: 'A try of a connection', description: 'One action that a person tries on the page of its system.', owner: OWNER },
-    'connections.yaml': { connections: { [connection]: { kind: 'app', app, title: facts.name, access: isOfPeople ? 'person' : 'itself' } } },
+    ...around({ [connection]: { kind: 'app', app, title: facts.name, access: isOfPeople ? 'person' : 'itself' } }),
     'ontology/objects/thing.yaml': { id: 'thing', title: 'Thing', description: 'What the action is about.', key: ['id'], fields: { id: { type: 'string' } }, source: { kind: 'service', ref: connection }, ...OWNED, valid: { from: DAY, until: null } },
-    // who may try something is asked before this package is there
-    'policies/try.cedar': 'permit (principal is Workflow, action, resource);\npermit (principal is Person, action, resource);\n',
   }
   if (part === 'reads') files[`ontology/reads/${action}.yaml`] = { ...made, object: 'thing' }
   else {
@@ -59,11 +56,28 @@ export function packageOfCall({ app, action, connection, isOfPeople }: TriedCall
     const look = lookOf(facts)
     if (look !== null) files[`ontology/reads/${SHOWS}.yaml`] = { id: SHOWS, ...(entryFromApp(facts, app, look, { ...wish, title: 'It is there' })!.value as object), ...OWNED, object: 'thing' }
   }
-  const text = new TextEncoder()
-  const packed = packPackage(new Map(Object.entries(files).map(([path, value]) => [path, text.encode(typeof value === 'string' ? value : JSON.stringify(value))])))
-  if (!packed.ok) throw new Error(`tries: the package of "${app}/${action}" cannot be packed: ${packed.problems[0]?.message}`)
-  return { kind: part === 'reads' ? 'read' : 'action', id: action, archive: packed.archive, input: (value as unknown as { input: ObjectData }).input }
+  return { kind: part === 'reads' ? 'read' : 'action', id: action, archive: packed(files, `${app}/${action}`), input: (value as unknown as { input: ObjectData }).input }
 }
+
+/** What every such package has beside the one action. */
+const around = (connections: Record<string, unknown>): Record<string, unknown> => ({
+  'agent-package.yaml': { format: 'nexgile.agents/v1', name: CALL_PACKAGE, version: '1.0.0', title: 'A try of a connection', description: 'One action that a person tries on the page of its system.', owner: OWNER },
+  'connections.yaml': { connections },
+  // who may try something is asked before this package is there
+  'policies/try.cedar': 'permit (principal is Workflow, action, resource);\npermit (principal is Person, action, resource);\n',
+})
+function packed(files: Record<string, unknown>, what: string): Uint8Array {
+  const text = new TextEncoder()
+  const made = packPackage(new Map(Object.entries(files).map(([path, value]) => [path, text.encode(typeof value === 'string' ? value : JSON.stringify(value))])))
+  if (!made.ok) throw new Error(`tries: the package of "${what}" cannot be packed: ${made.problems[0]?.message}`)
+  return made.archive
+}
+
+/** The package of one read that no catalogue knows. */
+export const readToTry = (read: { id: string; input: ObjectData } & Record<string, unknown>, connections: Record<string, unknown>): CallToTry => ({
+  kind: 'read', id: read.id, input: read.input,
+  archive: packed({ ...around(connections), [`ontology/reads/${read.id}.yaml`]: { ...read, ...OWNED, source: { kind: 'person', ref: 'Whoever tries it' }, valid: { from: DAY, until: null } } }, read.id),
+})
 
 /** The read of the system that asks for least. */
 const lookOf = ({ actions }: AppFacts): string | null => {

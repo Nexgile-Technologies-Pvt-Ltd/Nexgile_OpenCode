@@ -27,6 +27,7 @@ const SLOW_MS = 8_000
 /** Then nobody sends the same by itself any more. */
 const MOST_TRIES = 30
 
+const isByTouch = (): boolean => matchMedia('(pointer: coarse)').matches
 /** An answer that is still to come. `waits` and `in_line` too: nobody has to do anything for it. */
 const isOpen = (state: Message['state']): boolean => ['in_line', 'works', 'waits', 'held'].includes(state)
 
@@ -93,6 +94,8 @@ interface Turn {
 const all = new Map<number, Turn>()
 let talk: string | null = null
 let unfollow: (() => void) | null = null
+/** The events that the messages on the page have in them already. */
+let seen = 0
 let slow: ReturnType<typeof setTimeout> | undefined
 /** Something goes to the Runtime, so nothing else is sent. */
 let isSending = false
@@ -114,7 +117,8 @@ function show(message: Message): Turn {
   turn.message = message
   if (!known) {
     turn.part.append(
-      make('p', { className: 'said', dir: 'auto' }, make('span', { className: 'heard' }, `${words('you')}: `), typed(message.said)),
+      // the way of the letters is that of what was said, and not of the word before it
+      make('p', { className: 'said', dir: 'auto' }, make('span', { className: 'heard', dir: 'ltr' }, `${words('you')}: `), typed(message.said)),
       turn.answer, turn.state,
     )
     all.set(message.turn, turn)
@@ -271,7 +275,8 @@ async function sayAgain(): Promise<void> {
     const last = newest()!
     last.text = ''
     show({ ...last.message, state: 'works', answer: '' })
-    watch(0)
+    // not from the beginning: there stands that it has failed
+    watch(seen)
     tell(words('state.works'))
   } catch (error) {
     isSending = false
@@ -356,6 +361,7 @@ async function lost(why: unknown, here: string, again?: () => void): Promise<voi
   }
 }
 function showTalk({ messages, hasEarlier, proofs: asked, events }: Talk): void {
+  seen = events
   const before = newest()
   const wasOpen = before !== undefined && isOpen(before.message.state)
   keepAtEnd(() => {
@@ -371,7 +377,7 @@ function showTalk({ messages, hasEarlier, proofs: asked, events }: Talk): void {
     return
   }
   unfollow?.()
-  if (last && wasOpen) tell(last.message.state === 'answered' ? last.answer.innerText : last.state.textContent)
+  if (last && wasOpen) tell(last.message.state === 'answered' ? last.answer.innerText : (last.state.firstElementChild?.textContent ?? ''))
 }
 
 earlier.onclick = async () => {
@@ -396,11 +402,17 @@ earlier.onclick = async () => {
 // --- A code by email, or a number -----------------------------------------------------------------------------------------------------
 
 const asked = new Map<string, HTMLElement>()
+/** Whoever stood in it goes on where they write, or on a telephone, where they read. */
+function takeAway(id: string, part: HTMLElement): void {
+  const stoodInIt = part.contains(document.activeElement)
+  part.remove()
+  asked.delete(id)
+  if (stoodInIt) (isByTouch() || writing.hidden ? talkPart : field).focus()
+}
 function drawProofs(now: readonly Proof[]): void {
   for (const [id, part] of asked) {
     if (now.some((one) => one.id === id)) continue
-    part.remove()
-    asked.delete(id)
+    takeAway(id, part)
   }
   for (const proof of now) {
     if (asked.has(proof.id)) continue
@@ -440,8 +452,7 @@ function proofPart({ id, kind, label, nextAt }: Proof): HTMLElement {
       const { result, left } = await api.prove(talk!, id, input.value)
       if (result === 'proven') {
         tell(words('proof.proven'))
-        form.remove()
-        asked.delete(id)
+        takeAway(id, form)
         // the agent hears that it can look now, without a word more from the visitor
         return void send(words(isCode ? 'code.typed' : 'number.typed'))
       }
@@ -656,7 +667,7 @@ window.addEventListener('message', ({ source, data }: MessageEvent<Partial<Windo
   if (source !== parent || data?.nexgile !== 'opened') return
   talkPart.scrollTop = talkPart.scrollHeight
   // on a telephone the keyboard would lie over everything
-  if (matchMedia('(pointer: coarse)').matches || writing.hidden) title.focus()
+  if (isByTouch() || writing.hidden) title.focus()
   else field.focus()
 })
 

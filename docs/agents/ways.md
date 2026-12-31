@@ -43,8 +43,8 @@ Only somebody who may release the project makes the branch of a later step, give
 
 ## Where the releases go
 
-A release that is made from the branch of a step gets the areas of the step, and keeps them. Only the Runtimes with one of these areas hear of it, and there it is offered in these areas alone. When it is taken back, every Runtime hears of that. A step with an
-area may be released without another rule for its branch.
+A release that is made from the branch of a step gets the areas of the step, and keeps them. Only the Runtimes with one of these areas hear of it, and there it is offered in these areas alone. When it is taken back, every Runtime hears of that. The page of a
+release names the areas, and before a release the page counts only those among the places to run. A step with an area may be released without another rule for its branch.
 
 Runtimes that are older than this do not know the areas of a release and offer it in all of them. Nothing is installed or put to work by itself, neither there nor here: a person at the Runtime does that ([connect Studio](connect-studio.md)).
 
@@ -87,3 +87,8 @@ Limits: 20 ways, 6 steps, 10 people and 10 areas for a step, 100 values for a pr
 
 Audit: `studio.way.made`, `studio.way.changed`, `studio.way.deleted`, `studio.way.chosen`, `studio.step_value.added` and `studio.step_value.removed`, with numbers and no names. A new value is a version of the branch, `studio.version.saved`
 ([audit log](../cloud/audit-log.md)).
+
+## Tests
+
+`apps/platform-api/src/studio/ways/__tests__`: `ways.integration.ts` has the ways, their conditions and the areas of the releases, `values.integration.ts` the values of a step, and `reading.test.ts` what can be one. `promotions-git.integration.ts` beside the
+[bringing of branches](bring-into.md#tests) goes from development over the test to live on each made-up Git server. In the browser: `apps/web/e2e/studio/ways.e2e.ts`.

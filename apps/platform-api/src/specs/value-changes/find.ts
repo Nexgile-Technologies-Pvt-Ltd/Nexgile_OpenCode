@@ -139,6 +139,7 @@ function placeFrom(where: Where, hit: Hit, more: Partial<Pick<FoundPlace, 'ref' 
     nowText: hit.nowText,
     isGrammar: hit.isGrammar,
     fit: hit.fit,
+    ...(hit.before === undefined ? {} : { before: hit.before }),
   }
 }
 
@@ -271,8 +272,8 @@ export async function findNearPlaces(tx: OrgTx, projectId: string, facts: RuleFa
   const find: Finder = (pieces) => near.find(pieces).map((p) => ({ ...p, nowText: null, isGrammar: false, fit: 'like' }))
   const out = await placesInTexts(tx, projectId, { facts, may: mayHave(tx, facts, { isNear: true }), find, only: undefined, isNear: true }, origin)
   return out
-    .filter((p) => isForPeople(p) && near.isNear(p.written) && !near.saysNew(p.written))
-    .map((p, i) => ({ p, i, weight: near.weigh(p.written) }))
+    .filter((p) => isForPeople(p) && (near.isNear(p.written) || near.goesOn(p)) && !near.saysNew(p.written))
+    .map((p, i) => ({ p, i, weight: Math.max(near.weigh(p.written), near.goesOn(p) ? near.weigh(p.before!) : 0) }))
     .sort((a, b) => b.weight - a.weight || a.i - b.i)
     .slice(0, max)
     .map(({ p }) => p)

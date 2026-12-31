@@ -1,7 +1,10 @@
 /** What every kind of setting has to do for a token (CLI-10): what it writes stands there, the same again is no change, and an old tag does not count. */
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { type SettingsKind } from '@nexgile/platform-client'
 import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
+import { isAboutSetting, SETTING_REQUESTS } from '@nexgile/platform-client/schemas/settings-requests'
+import { PageRoutes } from '../call.ts'
+import { nameOf } from '../value.ts'
 import type { Sample } from './samples.ts'
 import { ask, change, create, events, everything, inUse, read, remove, w } from './settings-world.ts'
 
@@ -20,6 +23,8 @@ export function eachKind(samples: Partial<Record<SettingsKind, () => Promise<Sam
         if (one.create) expect(is.value).toMatchObject(readable(one.create))
         expect(await read(who, kind, is.id)).toEqual(is)
         const before = await events()
+        const calls = spyOn(PageRoutes.prototype, 'call')
+        calls.mockClear()
         inUse.most = 0
         // what was read is sent back as it is
         expect(await change(who, kind, is.id, is.value, is.etag).catch((err: Error) => (may.includes('change') ? Promise.reject(err) : is))).toEqual(is)
@@ -48,6 +53,13 @@ export function eachKind(samples: Partial<Record<SettingsKind, () => Promise<Sam
           expect((await ask(who, 'GET', `/${kind}/${is.id}`)).status).toBe(404)
           expect((await events()).at(-1)).toMatchObject({ actor_type: 'api_token', actor_id: who.id })
         }
+        // the web app knows by the request that somebody is about to change this very setting
+        const writes: readonly string[] = SETTING_REQUESTS[kind]
+        const sent = calls.mock.calls.filter(([id]) => writes.includes(id))
+        expect({ kind, isSent: sent.length > 0 }).toEqual({ kind, isSent: may.includes('delete') || Object.keys(to ?? {}).length > 0 })
+        const name = nameOf(kind, is as never)
+        expect({ kind, missed: sent.filter(([, request]) => !isAboutSetting({ id: is.id, name }, request)).map(([id]) => id) }).toEqual({ kind, missed: [] })
+        expect({ kind, mistaken: sent.filter(([, request]) => isAboutSetting({ id: 'another', name: null }, request)).map(([id]) => id) }).toEqual({ kind, mistaken: [] })
       })
     }
   })

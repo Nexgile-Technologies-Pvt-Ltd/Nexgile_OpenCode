@@ -429,6 +429,10 @@ export interface ManagedSession {
   signInNotice?: SignInNotice
   /** The source for which the turn that runs went on. */
   signInWentOn?: string
+  /** CLI-1: the environment of the shell that the chat is used from (`shell-env.ts`). Never persisted or logged. */
+  shellEnv?: Record<string, string>
+  /** The one that `agent` was made with. */
+  agentShellEnv?: Record<string, string>
   /** The project's variables and secrets (PRJ-07), also given to the session's dev servers. Never persisted or logged. */
   projectEnv?: Record<string, string>
   // Runtime-affecting backend config signature captured when the live agent was created/refreshed.

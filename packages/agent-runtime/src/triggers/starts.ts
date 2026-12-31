@@ -6,6 +6,7 @@
  * gets an answer. The engine hears of the run afterwards. When the process stops in between, `StartKeeper` tells it.
  */
 import { personNeedOf } from '@nexgile/agent-spec/changes'
+import type { InformationClass } from '@nexgile/agent-spec/classes'
 import { type CheckedExpression, evaluate, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
 import { examplesOf } from '@nexgile/agent-spec/trial'
@@ -16,7 +17,7 @@ import { saysBroken, saysToWriter } from '../content-checks/judged/words.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import { type Chooser, chooserOf, choicesOfStart, choicesToSee, choose, type Chosen, isSameChoice, keysOf, type NamedChoices, type RunConnections, saysWrong } from '../connection-choices/index.ts'
 import { type AppEntry, CONTENT_MEANINGS, type Json, type JsonObject } from '../contracts/index.ts'
-import { type BroughtFiles, fieldOf, type FileFieldProblem, fileIdsIn, type FilePlace, filePlaces, fileProblems, isWaiting, withFilesBeside } from '../files/index.ts'
+import { type BroughtFiles, fieldOf, type FileFieldProblem, fileIdsIn, type FilePlace, filePlaces, fileProblems, isWaiting, sameFile, withFilesBeside } from '../files/index.ts'
 import { CannotRun, nameOfCase, type RunStart, shortened } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
@@ -25,10 +26,10 @@ import { tellOfRefused } from '../people/harm.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
-  addRun, addSeries, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdRelease, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addSeries, addStart, addTrouble, type AreaTx, asRuntime, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdRelease, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type RepeatOf, RUNTIME_FULL, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
-import { caseOfPlanned, checkedStart, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
+import { caseOfPlanned, checkedStart, classOfCase, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
 import { fieldCode, type FieldCode } from './field-code.ts'
 import { headersOfStart, hiddenHeader, isEmpty, type PassedOn, type WrongHeader } from './passed-on.ts'
 import { areaPartOf, hasLimit, isOpenToOne, nameInFile, scheduleOf } from './rows.ts'
@@ -86,6 +87,8 @@ interface Asked {
   wrongHeader?: WrongHeader
   /** `StartRequest.connections`, or what the area says for this event. A schedule has its own in its setting. */
   connections?: NamedChoices
+  /** `StartRequest.class` */
+  class?: InformationClass | undefined
   name: Name | null
 }
 
@@ -127,7 +130,7 @@ export class Starts {
 
   /** For a person who presses a button and for a program that calls the API. */
   async start(request: StartRequest): Promise<StartResult> {
-    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, throughKey, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false, headers, connections, alsoWrite, tryAgain } = request
+    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, throughKey, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false, headers, connections, class: stated, alsoWrite, tryAgain } = request
     // It undoes what protects a company from doing the same thing twice
     if (isTrial && !this.options.isTest) return refused('not_started_this_way', 'A trial is only possible in development, where every run is a test.')
     const asked: Asked = {
@@ -135,7 +138,7 @@ export class Starts {
       ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null, accessKey: throughKey ?? null } : { kind: 'api', accessKey: by.id }),
       // Two callers may use the same names, and do not mean the same
       ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }), ...(takesWordsForFiles && { takesWordsForFiles }), ...(alsoWrite && { alsoWrite }), ...(tryAgain && { tryAgain }),
-      ...this.passedOn(areaId, headers), ...(connections && Object.keys(connections).length > 0 && { connections }),
+      ...this.passedOn(areaId, headers), ...(connections && Object.keys(connections).length > 0 && { connections }), ...(stated && { class: stated }),
       name: idempotencyKey === undefined ? null : this.nameOf(`${by.id} ${idempotencyKey}`, idempotencyKey, true),
     }
     const result = await this.untilDone(asked)
@@ -265,7 +268,7 @@ export class Starts {
     const found = await files!.whenAllLookedAt(areaId, ids, giverOf(asked), LOOK_MS)
     if (found.size < ids.length) return null
     if ([...found.values()].some(({ state }) => state === 'waiting')) return 'wait'
-    return digestOf(input, new Map([...found].flatMap(([id, { state, digest }]) => (state === 'ready' ? [[id, `sha256:${digest}`]] : []))))
+    return digestOf(input, new Map([...found].flatMap(([id, file]) => (file.state === 'ready' ? [[id, `sha256:${sameFile(file)}`]] : []))))
   }
 
   private async untilDone(asked: Asked): Promise<StartResult> {
@@ -273,7 +276,8 @@ export class Starts {
     try {
       for (let tries = 1; ; tries++) {
         try {
-          return await this.tryStart(asked)
+          // as the Runtime: what a person sends can have a class that they may not see, and the case begins all the same
+          return await asRuntime(() => this.tryStart(asked))
         } catch (error) {
           if (!(error instanceof Again)) throw error
           if (tries === MOST_TRIES) return refused('busy', 'The releases of this workflow change right now. Try again in a moment.')
@@ -363,7 +367,7 @@ export class Starts {
     if (problems.some(({ code }) => asked.isTrial || code !== 'file_used')) return this.refuseFiles(asked, row, problems)
     // the number of a file is another one each time that it is sent
     const ownCase = asked.schedule ? caseOfPlanned(row, asked.schedule.plannedAt) : (asked.ownCase ?? null)
-    const given = ownCase === null ? evaluate(trigger.key, { input: withFiles(start.workflow.input, input, files, (_id, file) => file.digest ?? file.id), run }) : { ok: true as const, value: ownCase }
+    const given = ownCase === null ? evaluate(trigger.key, { input: withFiles(start.workflow.input, input, files, (_id, file) => sameFile(file) ?? file.id), run }) : { ok: true as const, value: ownCase }
     if (!given.ok) return this.refuse(asked, row.id, 'no_case_key', `This start has no key for its case: ${given.problem.message}`, emptyFieldsOf(trigger.key, input))
     const text = nameOfCase(given.value)
     if (text === '') return this.refuse(asked, row.id, 'no_case_key', 'The key of the case is empty, and all cases would become one. Give the fields that it is made of a value.', emptyFieldsOf(trigger.key, input))
@@ -417,7 +421,7 @@ export class Starts {
       const taken = await takeCase(tx, { ...place, caseId, runId, until: new Date(at.getTime() + start.keepMs), at })
       if (taken.isTaken) {
         if (!checked || taken.caseId !== caseId) throw new Again()
-        await this.write(tx, asked, { row, start, runId, caseId, at, connections, input: kept!, whole: checked.input, content: checked.content, waits: isInLine || (budgets?.stops(areaId) ?? false) })
+        await this.write(tx, asked, { row, start, run, caseId, at, connections, input: kept!, whole: checked.input, content: checked.content, waits: isInLine || (budgets?.stops(areaId) ?? false) })
         await asked.alsoWrite?.(tx, runId)
         // another start was faster with one of them, or its time was over just now
         if (!(await giveFilesToRun(tx, ofRun(files), { runId, caseId }))) throw new Again()
@@ -460,11 +464,14 @@ export class Starts {
 
   private async write(
     tx: AreaTx, asked: Asked,
-    { row, start, runId, caseId, at, connections, input, whole, content, waits }: { row: ReadyTrigger; start: CheckedStart; runId: string; caseId: string; at: Date; connections: RunConnections | null; input: Kept; whole: JsonObject; content: ContentNote | null; waits: boolean },
+    { row, start, run, caseId, at, connections, input, whole, content, waits }: { row: ReadyTrigger; start: CheckedStart; run: NonNullable<ExprValues['run']>; caseId: string; at: Date; connections: RunConnections | null; input: Kept; whole: JsonObject; content: ContentNote | null; waits: boolean },
   ): Promise<void> {
     const { by, forPerson, accessKey, passOn } = asked
+    const { id: runId } = run
     await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, whole, forPerson, passOn, connections, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
     await addStart(tx, { runId, triggerId: row.id, forPerson, accessKey, content: content as unknown as Json, at, waits })
+    await this.options.classes?.stateIn(tx, { caseId, runId }, classOfCase(start, whole, run), 'workflow')
+    await this.options.classes?.stateIn(tx, { caseId, runId }, asked.class, 'person', by.kind === 'person' ? by.id : undefined)
     const tries = seriesOf(this.triesOf(asked, row), start.workflow.safe_again)
     if (!tries) return
     const plannedAt = asked.schedule?.plannedAt ?? at

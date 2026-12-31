@@ -8,7 +8,7 @@ import type { HeldRules } from './held.ts'
 export interface RulesLines {
   /**
    * `places.input.email`, `marks.<mark>`, `checks.<id>`, `notKept.<kind>`, `hiddenAs.date`, `sources`, `sense`, `severity.then.high`, `severity.of.email`, and `own.0`, `topics.2`, `onlyTopics.0`, `judged.questions.3` or
-   * `judged.own.1`: which one of the list that holds, because the organisation and the area can use one name for two things. A line that the area makes stricter is the area's.
+   * `judged.own.1`: which one of the list that holds, and `classes.protected`, because the organisation and the area can use one name for two things. A line that the area makes stricter is the area's.
    */
   from: string[]
   /** What the organisation asks for about harmful content. Null: nothing. */
@@ -45,6 +45,7 @@ export function linesOf({ content, checks }: HeldRules, own: ContentPolicy, hold
     const asks = (content.judged?.[list] ?? []).map(sameRule)
     from.push(...(holds.judged?.[list] ?? []).flatMap((rule, index) => (asks.includes(sameRule(rule)) ? [`judged.${list}.${index}`] : [])))
   }
+  from.push(...new Set(content.classes.flatMap(({ rules }) => rules.map((rule) => `classes.${rule.from}`))))
   return {
     from,
     harm: content.harm && { places: content.harm.places, away: content.harm.away },

@@ -38,6 +38,7 @@ import type { Point } from './history.ts'
 import {
   countPromotions, findPromotion, holdPromotion, insertPromotion, isChangedThere, listPromotions, markUndone, NO_REQUEST, promotionJson, putAnswer, putRequest, renewPromotion, waitingBetween, type KnownEdge, type PromotionRow,
 } from './store.ts'
+import { tellThoseWhoCan, tellWhoeverAsked } from './notices.ts'
 import { askRequest, takeBack } from './request.ts'
 import { changesBetween, type FileChange, type Trees, type Joined, type SeenConflict, type SeenDecision, type ValueOfStep } from './trees.ts'
 
@@ -92,6 +93,7 @@ async function needsOf(env: PromotionEnv, tx: OrgTx, by: string | null, target: 
   }, report)
 }
 const waitsFor = (needs: Judged): boolean => needs.needs.yes !== null
+const idsIn = (people: ReadonlyArray<{ id: string }>): string[] => people.map(({ id }) => id)
 /** 409 when the way of the organisation does not let it go there now, whoever says yes. */
 function refuseStep({ passage, missing }: Judged, target: BranchRow): void {
   if (passage?.kind === 'skips') throw refuse('skips_step', `"${target.name}" is "${passage.to.name}" in the way of the organisation, and something comes there only from "${passage.before!.name}". Bring it there first.`, { step: { id: passage.before!.id, name: passage.before!.name } })
@@ -211,6 +213,7 @@ export async function bringInto(env: PromotionEnv, tx: OrgTx, actor: PromotionAc
     await keepVersions(tx, source.id, [source.version], 'branch')
     if (isRequest) await askRequest(env.queue, tx, asked.id)
     await record(env, tx, actor, 'studio.promotion.asked', main.id, { promotionId: asked.id, from: source.id, version: source.version, into: target.id, decided: coming.decided.length })
+    await tellThoseWhoCan(env, tx, actor.userId, asked, idsIn(await judged.who()))
   } else await carryOut(env, tx, actor, main.id, asked, target, coming)
   return read(tx, main.id, asked.id)
 }
@@ -234,9 +237,11 @@ export async function answerPromotion(env: PromotionEnv, tx: OrgTx, actor: Promo
   const { main, row, target, source } = await holdWaiting(tx, actor, projectId, id)
   if (!(await mayReleaseProject(tx, target.id, actor.userId))) throw refuse('not_yours', 'This waits for somebody who may release the project.')
   const at = new Date(env.now())
+  let before: string[] = []
   if (answer.said === 'yes') {
     if (answer.target !== target.version) throw newer(target)
     const judged = await needsOf(env, tx, null, target, source, row.sourceVersion, { row })
+    before = idsIn(await judged.who())
     refuseStep(judged, target)
     if (!judged.helps(actor.userId)) throw refuse('not_yours', judged.needs.yes!.because.includes('people') ? 'This waits for one of the people whom the step names.' : 'This waits for somebody who has written nothing of it.')
   }
@@ -244,11 +249,17 @@ export async function answerPromotion(env: PromotionEnv, tx: OrgTx, actor: Promo
   await record(env, tx, actor, 'studio.promotion.answered', main.id, { promotionId: id, said: answer.said })
   // somebody merged it at the host before this yes: the target takes it in now, if nothing else is missing
   if (answer.said === 'yes' && row.request?.isMerged) await askGit(env.queue, tx, target.id)
-  if (answer.said === 'yes' && row.state === 'asked' && !waitsFor(await needsOf(env, tx, null, target, source, row.sourceVersion, { row: (await findPromotion(tx, main.id, id))! }))) {
+  const answered = (await findPromotion(tx, main.id, id))!
+  const left = answer.said === 'yes' ? await needsOf(env, tx, null, target, source, row.sourceVersion, { row: answered }) : null
+  if (left && row.state === 'asked' && !waitsFor(left)) {
     const coming = await whatComes(tx, target, source, row.sourceVersion, row.decisions)
     if (coming.conflicts.length > 0) throw bothChanged(coming.conflicts)
     if (coming.changes.length === 0) throw nothingNew(target)
     await carryOut(env, tx, actor, main.id, row, target, coming)
+  } else {
+    await tellWhoeverAsked(env, tx, actor.userId, answered, answer.said)
+    // this yes was not all: others may be able to say the rest
+    if (left) await tellThoseWhoCan(env, tx, actor.userId, row, idsIn(await left.who()).filter((one) => !before.includes(one)))
   }
   return read(tx, main.id, id)
 }
@@ -277,6 +288,7 @@ export async function renewWaiting(env: PromotionEnv, tx: OrgTx, actor: Promotio
   await keepVersions(tx, source.id, [source.version], 'branch')
   await record(env, tx, actor, 'studio.promotion.renewed', main.id, { promotionId: id, version: source.version, decided: coming.decided.length })
   if (row.state === 'asked' && !waitsFor(judged)) await carryOut(env, tx, actor, main.id, { ...row, deciders }, target, coming)
+  else await tellThoseWhoCan(env, tx, actor.userId, row, idsIn(await judged.who()))
   return read(tx, main.id, id)
 }
 const sideOf = ({ file, path, what, nth, seen, take }: SeenDecision): string => JSON.stringify([file, path, what, nth ?? 0, seen, take])
@@ -329,6 +341,7 @@ export async function bringBackPromotion(env: PromotionEnv, tx: OrgTx, actor: Pr
   await keepVersions(tx, target.id, [version], 'branch')
   const approvals = await giveApprovalsBack(tx, { id: target.id, version }, row.approvedBefore, row.endedAt, now)
   await countAgain(tx, main.id, target.id)
+  await tellWhoeverAsked(env, tx, actor.userId, row, 'undone')
   await record(env, tx, actor, 'studio.promotion.undone', main.id, { promotionId: id, into: target.id, newVersion: version, changedFiles: changes.length, decided: decided.length, approvals })
   return read(tx, main.id, id)
 }
@@ -389,7 +402,10 @@ export async function detailsOfPromotion(env: PromotionEnv, tx: OrgTx, actor: Pr
   return {
     promotion, needs: judged && judged.needs, stale: conflicts > 0 ? 'conflicts' : isOpen && source.version > row.sourceVersion ? 'source' : null,
     may: {
-      answer: isOpen && mayRelease, yes: isOpen && mayRelease && holds && judged.helps(actor.userId), renew: isOpen && mayEdit(actor) && !request?.isMerged && !(request && isChangedThere(request)), withdraw: mayEdit(actor) && !request?.isMerged, undo: false,
+      answer: isOpen && mayRelease,
+      // a pull request that needs no yes comes in when somebody merges it
+      yes: isOpen && mayRelease && holds && judged.helps(actor.userId) && !(request && judged.needs.yes === null),
+      renew: isOpen && mayEdit(actor) && !request?.isMerged && !(request && isChangedThere(request)), withdraw: mayEdit(actor) && !request?.isMerged, undo: false,
       merge: isOpen && mayEdit(actor) && !!request && request.number !== null && !isChangedThere(request) && !request.isBehind && !request.isMerged && holds && !waitsFor(judged),
     },
     first: [],

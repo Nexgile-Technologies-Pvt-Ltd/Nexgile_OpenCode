@@ -141,6 +141,18 @@ describe('every route of the API as a guest', () => {
     expect(Object.keys(FOR_GUESTS).filter((id) => responseKind((ROUTES as RouteTable)[id]!) === 'websocket')).toEqual([])
   })
 
+  test('a guest gets 404 for the link of a chat program, before anybody looks what it is', async () => {
+    for (const id of ['chatPrograms.lookAtLink', 'chatPrograms.claimLink'] as const) {
+      const ask = async (who: Person) => {
+        const { status, body } = await w.call(who, ROUTES[id].method, ROUTES[id].path.replace(':orgId', ctx.orgA.id), { token: 'a'.repeat(43) })
+        return [status, (body as { error?: { message?: string } }).error?.message]
+      }
+      expect([id, await ask(guest)]).toEqual([id, [404, 'Not found.']])
+      // only a member hears that the switch is off here
+      expect([id, await ask(ctx.members.A.viewer)]).toEqual([id, [403, 'This feature is turned off for now.']])
+    }
+  })
+
   test('a guest who was given every document of the organisation gets 404 from every other route', async () => {
     const at = performance.now()
     const walked = await guestPass(input(), guest, giveEverything, new Set([...Object.keys(FOR_GUESTS), ...Object.keys(ABOUT_THEMSELVES)]))

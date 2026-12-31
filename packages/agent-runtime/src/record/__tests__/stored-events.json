@@ -3165,6 +3165,107 @@
       },
       "private": null,
       "digest": "96a8e9b07375700bd0c2408126abec8f6482441db30bf294cccd55e043c6c394"
+    },
+    {
+      "number": 119,
+      "key": "example-119",
+      "at": "2026-12-04T10:01:59.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.given",
+      "v": 2,
+      "previousDigest": "96a8e9b07375700bd0c2408126abec8f6482441db30bf294cccd55e043c6c394",
+      "details": {
+        "type": "file.given",
+        "v": 2,
+        "file": "file-1",
+        "field": "papers.3",
+        "mediaType": "text/csv",
+        "size": 3000000000,
+        "lookedBy": null,
+        "link": {
+          "place": "plans",
+          "title": "SharePoint · Plans",
+          "connection": "plans",
+          "version": "\"{5C2E},4\"",
+          "stays": true,
+          "looksItself": true
+        }
+      },
+      "private": "AAGsMUrRgpXFfJdxGomdPrFbRGqbbXt3Rc5n2mc+OkUskTXOQMRXzoMkibyKreUUixlCr+QoJIabGLJ+T840v8DHsW1Afm4ZT0heZ0WHZCVrzpesc4Cih+Z/kimgWEI09H/qkRiGo2qMWd+FlcdNDMwM8k19b3GyPrL/QODJRBQlyHmqnGHZ+fUdxxSAV7+tQFb2xgNu5A==",
+      "digest": "3f8da62d7c579b9e7f15ef15bf2e08283d10b3e0c78a963661cae096f4070718"
+    },
+    {
+      "number": 120,
+      "key": "example-120",
+      "at": "2026-12-04T10:02:00.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "case.classed",
+      "v": 1,
+      "previousDigest": "3f8da62d7c579b9e7f15ef15bf2e08283d10b3e0c78a963661cae096f4070718",
+      "details": {
+        "type": "case.classed",
+        "v": 1,
+        "class": "protected",
+        "before": "official",
+        "because": "file",
+        "source": "file-1"
+      },
+      "private": null,
+      "digest": "1de60c639cb25974f31f1a44d4ddb3103cb0e13b6b7dad693918009323e0a369"
+    },
+    {
+      "number": 121,
+      "key": "example-121",
+      "at": "2026-12-04T10:02:01.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "case.class_asked",
+      "v": 1,
+      "previousDigest": "1de60c639cb25974f31f1a44d4ddb3103cb0e13b6b7dad693918009323e0a369",
+      "details": {
+        "type": "case.class_asked",
+        "v": 1,
+        "change": "change-1",
+        "file": null,
+        "before": "protected",
+        "class": "official",
+        "person": "person-1"
+      },
+      "private": "AAH+vfBIINzqs+XNDaI+Z7yAJ95Lc4tG3eFBKLgDwdlfmlT/7+rfciti3tSY22Hz5L8EYQ8lvHz2U4CiL/0epmsUOgjitRSzOtYbYKuQil7CRQCVV4WszbtxoDyz5pY=",
+      "digest": "191e907f01b38403ae25f473b082d835061b390aa5a5eeb70dacc4daa606b2a1"
+    },
+    {
+      "number": 122,
+      "key": "example-122",
+      "at": "2026-12-04T10:02:02.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "case.class_decided",
+      "v": 1,
+      "previousDigest": "191e907f01b38403ae25f473b082d835061b390aa5a5eeb70dacc4daa606b2a1",
+      "details": {
+        "type": "case.class_decided",
+        "v": 1,
+        "change": "change-1",
+        "file": null,
+        "before": "protected",
+        "class": "official",
+        "decision": "approved",
+        "askedBy": "person-1",
+        "person": "person-4"
+      },
+      "private": "AAE7KLflcYEzp+o6kumuYUROojU1Y8K3zEB5SGugx4xWd4cYpIh2AtSCOLo07LkBiTxkgpC2yPlvaBMJlWu1LogTQcxl",
+      "digest": "793887d3c7ffca15fd3610be556340586c72185bab855da903574064a89ed593"
     }
   ]
 }

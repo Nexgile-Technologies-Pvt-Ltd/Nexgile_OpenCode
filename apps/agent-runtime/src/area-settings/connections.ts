@@ -15,6 +15,8 @@
 import { resolveSrv } from 'node:dns/promises'
 import { type KeyedKind, keyedKind, type SettingProblem } from '@nexgile/agent-runtime/area-settings'
 import type { ConnectionChoices } from '@nexgile/agent-runtime/connection-choices'
+import type { LinkPlaces } from '@nexgile/agent-runtime/files'
+import { givesParts, placesThatNeed } from './link-places.ts'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type LookUp, lookUp, type NotOutside, overHttpsProxy, plainHost, type Reach, whereItLeads, whyNotOutside } from '@nexgile/agent-runtime/http'
 import type { Mirror } from '@nexgile/agent-runtime/connectors/web'
@@ -217,6 +219,7 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
       const own = would[key]
       const before = (now('connections') as Readonly<Record<string, ConnectionSettings>>)[key]
       const chosen = before === undefined || before.kind === own?.kind ? [] : choicesThatNeed(now('connectionChoices') as ConnectionChoices, key)
+      const places = own && givesParts(own) ? [] : placesThatNeed(now('linkPlaces') as LinkPlaces, key)
       const others = Object.values(would).filter(({ name }) => name !== key)
       // each secret of the area has one name, and those of a worker have one of their own
       const isTaken = own !== undefined && others.some(({ moreSecrets = [] }) => moreSecrets.some(({ name }) => name === key))
@@ -225,6 +228,7 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
       const twice = (own?.moreSecrets ?? []).filter(({ name }) => taken.has(name))
       return [
         ...(chosen.length > 0 ? [{ path: own ? ['kind'] : [], message: `${own ? 'cannot change' : `The connection "${key}" cannot go`}: starts can choose it, as ${chosen.slice(0, 5).join(', ')}${chosen.length > 5 ? ` and ${chosen.length - 5} more` : ''}. Take it out of these choices first` }] : []),
+        ...(places.length > 0 ? [{ path: own ? ['kind'] : [], message: `${own ? 'cannot change' : `The connection "${key}" cannot go`}: links to files are taken from ${places.slice(0, 5).join(', ')}${places.length > 5 ? ` and ${places.length - 5} more` : ''} over it. Take these places away first` }] : []),
         ...(base ? [{ path: ['settings', 'base'], message: `is the knowledge base "${String(base.settings.base)}", which has its ${base.kind} at the connection "${base.name}" already` }] : []),
         ...(isTaken ? [{ path: [], message: `cannot be called "${key}": a secret of a worker has this name already` }] : []),
         ...twice.map(({ name, field }) => ({ path: ['secrets', field], message: `makes the name "${name}", which another connection or secret of this area has already` })),

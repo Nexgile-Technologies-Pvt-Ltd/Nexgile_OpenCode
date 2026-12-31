@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { Check, CircleDashed, ExternalLink, X } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioPromotion, StudioPromotionAtHost } from '@nexgile/platform-client'
-import { canLink, ACCOUNT_KEYS, WAY_KEYS } from '../../cloud/pull-requests/writing/words'
 import { formatDateTime, formatNumber, formatRelative } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -19,20 +18,20 @@ import { useKeptFresh } from '../tests/use-kept'
 import { SELECT } from './Bring'
 import type { Params } from './use-look'
 import { Row } from './What'
-import { promotionProblem } from './words'
+import { ACCOUNT_KEYS, canLink, promotionProblem, WAY_KEYS } from './words'
 
 /** Whoever waits for the checks has the page open. */
 const LOOK_MS = 20_000
 
 const CHECK_LOOK = {
-  passed: { icon: Check, look: 'text-success', word: 'web.pullRequests.check.passed' }, failed: { icon: X, look: 'text-destructive', word: 'web.pullRequests.check.failed' },
-  pending: { icon: CircleDashed, look: 'text-secondary', word: 'web.pullRequests.check.pending' }, skipped: { icon: CircleDashed, look: 'text-secondary', word: 'web.pullRequests.check.skipped' },
+  passed: { icon: Check, look: 'text-success', word: 'studio.promotions.host.check.passed' }, failed: { icon: X, look: 'text-destructive', word: 'studio.promotions.host.check.failed' },
+  pending: { icon: CircleDashed, look: 'text-secondary', word: 'studio.promotions.host.check.pending' }, skipped: { icon: CircleDashed, look: 'text-secondary', word: 'studio.promotions.host.check.skipped' },
 } as const
-const REVIEWER = { asked: 'web.pullRequests.reviewer.asked', approved: 'web.pullRequests.reviewer.approved', changes_requested: 'web.pullRequests.reviewer.changes', commented: 'web.pullRequests.reviewer.commented' } as const
+const REVIEWER = { asked: 'studio.promotions.host.reviewer.asked', approved: 'studio.promotions.host.reviewer.approved', changes_requested: 'studio.promotions.host.reviewer.changes', commented: 'studio.promotions.host.reviewer.commented' } as const
 
 function Checks({ checks }: Pick<StudioPromotionAtHost, 'checks'>) {
   const { t } = useTranslation()
-  if (checks.length === 0) return <>{t('web.pullRequests.checks.none')}</>
+  if (checks.length === 0) return <>{t('studio.promotions.host.checks.none')}</>
   const of = (state: StudioPromotionAtHost['checks'][number]['state']) => checks.filter((check) => check.state === state)
   const [failed, pending] = [of('failed'), of('pending')]
   const state = failed.length > 0 ? 'failed' : pending.length > 0 ? 'pending' : 'passed'
@@ -60,7 +59,7 @@ function Checks({ checks }: Pick<StudioPromotionAtHost, 'checks'>) {
 
 function Conversations({ conversations, more, url, host }: { conversations: NonNullable<StudioPromotionAtHost['conversations']>; more: boolean; url: string; host: string }) {
   const { t } = useTranslation()
-  if (conversations.length === 0) return <>{t('web.pullRequests.talk.none')}</>
+  if (conversations.length === 0) return <>{t('studio.promotions.host.talk.none')}</>
   return (
     <details className="min-w-0 flex-1" data-conversations={conversations.length}>
       <summary className="flex min-h-7 w-fit cursor-pointer items-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('studio.promotions.host.talks', { count: conversations.length, number: formatNumber(conversations.length) })}</summary>
@@ -70,7 +69,7 @@ function Conversations({ conversations, more, url, host }: { conversations: NonN
             {(path || isSolved) && <p className="text-secondary wrap-anywhere">{[path, isSolved && t('studio.promotions.host.solved')].filter(Boolean).join(', ')}</p>}
             {comments.map(({ by, isProgram, text, isCut, at: when, url: own }, index) => (
               <div key={index} className="min-w-0">
-                <p className="wrap-anywhere"><bdi className="font-medium">{by === null ? t('web.pullRequests.talk.nobody') : written(by)}</bdi>{isProgram && `, ${t('web.pullRequests.talk.program')}`}{when && <span className="text-secondary" title={formatDateTime(when)}>, {formatRelative(when)}</span>}</p>
+                <p className="wrap-anywhere"><bdi className="font-medium">{by === null ? t('studio.promotions.host.talk.nobody') : written(by)}</bdi>{isProgram && `, ${t('studio.promotions.host.talk.program')}`}{when && <span className="text-secondary" title={formatDateTime(when)}>, {formatRelative(when)}</span>}</p>
                 <p dir="auto" className="whitespace-pre-line wrap-anywhere">{written(text)}{isCut && '…'}</p>
                 {index === 0 && left > 0 && <p className="text-secondary">{t('studio.promotions.host.left', { count: left, number: formatNumber(left) })} {own && <a href={own} target="_blank" rel="noreferrer" className={LINK}>{t('studio.promotions.host.open', { host })}</a>}</p>}
               </div>
@@ -78,7 +77,7 @@ function Conversations({ conversations, more, url, host }: { conversations: NonN
           </li>
         ))}
       </ul>
-      {more && <p className="mt-2"><a href={url} target="_blank" rel="noreferrer" className={LINK}>{t('web.pullRequests.talk.more', { host })}</a></p>}
+      {more && <p className="mt-2"><a href={url} target="_blank" rel="noreferrer" className={LINK}>{t('studio.promotions.host.talk.more', { host })}</a></p>}
     </details>
   )
 }
@@ -110,12 +109,12 @@ function MergeDialog({ client, params, promotion, at, host, onClose, onDone }: {
   const problem = failed === null ? null : promotionProblem(t, failed, host)
   return (
     <SettingsDialog
-      name="merge-promotion" title={t('web.pullRequests.merge.sure', { number: `#${at.number}`, branch: promotion.target.name })} busy={busy} onClose={onClose} onSubmit={() => void submit()}
-      description={<p>{t('studio.promotions.host.mergeAbout', { target: promotion.target.name })}{at.me?.login && ` ${t('web.pullRequests.decide.as', { login: at.me.login, host })}`}</p>}
-      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('web.pullRequests.merge.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy} data-merge-now="">{t(busy ? 'web.pullRequests.merge.works' : 'web.pullRequests.merge.now')}</PrimaryButton></>}
+      name="merge-promotion" title={t('studio.promotions.host.merge.sure', { number: `#${at.number}`, branch: promotion.target.name })} busy={busy} onClose={onClose} onSubmit={() => void submit()}
+      description={<p>{t('studio.promotions.host.mergeAbout', { target: promotion.target.name })}{at.me?.login && ` ${t('studio.promotions.host.decide.as', { login: at.me.login, host })}`}</p>}
+      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('studio.promotions.host.merge.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy} data-merge-now="">{t(busy ? 'studio.promotions.host.merge.works' : 'studio.promotions.host.merge.now')}</PrimaryButton></>}
     >
       <div className="flex min-w-0 flex-col gap-1.5">
-        <label htmlFor={`${id}-way`} className="text-label-sm font-medium">{t('web.pullRequests.merge.how')}</label>
+        <label htmlFor={`${id}-way`} className="text-label-sm font-medium">{t('studio.promotions.host.merge.how')}</label>
         <select id={`${id}-way`} value={way} disabled={busy} onChange={(event) => setWay(event.target.value as typeof way)} className={SELECT} data-merge-way="">{at.ways.map((one) => <option key={one} value={one}>{t(WAY_KEYS[one])}</option>)}</select>
       </div>
       {problem && !problem.silent && <div data-merge-refused={problem.key}><RequestError problem={problem} /></div>}
@@ -144,23 +143,23 @@ export function AtHost({ client, params, promotion, host, mayMerge, onMerged }: 
       <summary className={SUMMARY}>{t('studio.promotions.host.title', { number: at.number, host })}</summary>
       {error !== null && <div className="mt-2"><Problem error={error} onRetry={again} reading={reading} /></div>}
       <dl className="m-0 min-w-0">
-        <Row name="checks" label={t('web.pullRequests.checks.title')}><Checks checks={checks} /></Row>
-        <Row name="reviewers" label={t('web.pullRequests.reviewer.title')}>
+        <Row name="checks" label={t('studio.promotions.host.checks.title')}><Checks checks={checks} /></Row>
+        <Row name="reviewers" label={t('studio.promotions.host.reviewer.title')}>
           <span className="flex min-w-0 flex-col gap-0.5">
-            {reviewers.length === 0 && <span>{t('web.pullRequests.reviewer.none')}</span>}
-            {reviewers.map(({ name, state, isTeam }, index) => <span key={index} className="wrap-anywhere" data-reviewer={state}><bdi>{isTeam ? t('web.pullRequests.reviewer.team', { name: written(name) }) : written(name)}</bdi> {t(REVIEWER[state])}</span>)}
+            {reviewers.length === 0 && <span>{t('studio.promotions.host.reviewer.none')}</span>}
+            {reviewers.map(({ name, state, isTeam }, index) => <span key={index} className="wrap-anywhere" data-reviewer={state}><bdi>{isTeam ? t('studio.promotions.host.reviewer.team', { name: written(name) }) : written(name)}</bdi> {t(REVIEWER[state])}</span>)}
             {approvalsMissing !== null && approvalsMissing > 0 && <span data-approvals-missing={approvalsMissing}>{t('studio.promotions.host.approvals', { count: approvalsMissing, number: formatNumber(approvalsMissing), host })}</span>}
           </span>
         </Row>
-        <Row name="talks" label={t('web.pullRequests.talk.title')}>{conversations === null ? t('web.pullRequests.talk.notRead') : <Conversations conversations={conversations} more={more} url={url} host={host} />}</Row>
+        <Row name="talks" label={t('studio.promotions.host.talk.title')}>{conversations === null ? t('studio.promotions.host.talk.notRead') : <Conversations conversations={conversations} more={more} url={url} host={host} />}</Row>
       </dl>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        {mayMerge && at.state === 'open' && isLinked && at.head && ways.length > 0 && <PrimaryButton type="button" onClick={() => setMerging(true)} className="min-h-9" data-open-merge="">{t('web.pullRequests.decide.merge')}</PrimaryButton>}
+        {mayMerge && at.state === 'open' && isLinked && at.head && ways.length > 0 && <PrimaryButton type="button" onClick={() => setMerging(true)} className="min-h-9" data-open-merge="">{t('studio.promotions.host.decide.merge')}</PrimaryButton>}
         <a href={url} target="_blank" rel="noreferrer" className={`${LINK} inline-flex min-h-8 items-center gap-1`} data-open-at-host="">{t('studio.promotions.host.open', { host })}<ExternalLink aria-hidden="true" className="size-3.5" /></a>
-        {mayMerge && at.state === 'open' && me && !isLinked && <p className="text-label-sm text-secondary" data-account={me.account}>{t(ACCOUNT_KEYS[me.account as Exclude<typeof me.account, 'linked'>], { host })} {canLink(me.account) && <ShellLink href="/account/git-accounts" className={LINK}>{t('web.pullRequests.account.link')}</ShellLink>}</p>}
-        {mayMerge && at.state === 'open' && isLinked && ways.length === 0 && <p className="text-label-sm text-secondary">{t('web.pullRequests.merge.noWays', { host })}</p>}
+        {mayMerge && at.state === 'open' && me && !isLinked && <p className="text-label-sm text-secondary" data-account={me.account}>{t(ACCOUNT_KEYS[me.account as Exclude<typeof me.account, 'linked'>], { host })} {canLink(me.account) && <ShellLink href="/account/git-accounts" className={LINK}>{t('studio.promotions.host.account.link')}</ShellLink>}</p>}
+        {mayMerge && at.state === 'open' && isLinked && ways.length === 0 && <p className="text-label-sm text-secondary">{t('studio.promotions.host.merge.noWays', { host })}</p>}
       </div>
-      {isMerging && <MergeDialog client={client} params={params} promotion={promotion} at={at} host={host} onClose={() => { setMerging(false); again() }} onDone={(isMerged) => { setMerging(false); again(); onMerged(isMerged ? t('studio.promotions.done.merged', { target: promotion.target.name }) : t('web.pullRequests.merge.asked', { host })) }} />}
+      {isMerging && <MergeDialog client={client} params={params} promotion={promotion} at={at} host={host} onClose={() => { setMerging(false); again() }} onDone={(isMerged) => { setMerging(false); again(); onMerged(isMerged ? t('studio.promotions.done.merged', { target: promotion.target.name }) : t('studio.promotions.host.merge.asked', { host })) }} />}
     </details>
   )
 }

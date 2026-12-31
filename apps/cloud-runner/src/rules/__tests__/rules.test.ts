@@ -13,6 +13,7 @@ import { isModelAllowed, isPermissionModeAllowed } from '@nexgile/shared/managed
 import { getRuntimeManagedSettings } from '@nexgile/shared/managed-settings/runtime'
 import { forChat, hostAllowedByRules, rulesOfSession, rulesOfWork, saidBySets, setRulesOfSessions, sharingRefusal } from '@nexgile/shared/rule-sets/in-force'
 import { HELD_KINDS, type HeldRules } from '@nexgile/shared/rule-sets/join'
+import { atomicWriteJson } from '../../atomic-json.ts'
 import type { LocalKeySet } from '../../jwks.ts'
 import { gitHostsOf } from '../git-hosts.ts'
 import { type MessageRulesHere, NOT_KNOWN_YET, setsFor, WorkspaceRules, type WorkspaceRulesOptions } from '../index.ts'
@@ -202,6 +203,30 @@ describe('a change', () => {
     platform.content = CONTENT({ version: 'v2', here: [{ set: 1, through: [] }] })
     await rules.onHeartbeat('v2')
     expect([rulesOfSession(null).mode, platform.asked, changes, platform.told.at(-1)]).toEqual(['safe', 2, 2, ['rules/held', { version: 'v2' }]])
+  })
+
+  test('holds on a full disk, too; what was kept before goes, and the new one is written as soon as there is room', async () => {
+    let isFull = false
+    const write: WorkspaceRulesOptions['write'] = (path, data) => { if (isFull) throw new Error('ENOSPC: no space left on device'); atomicWriteJson(path, data) }
+    const file = join(dir, 'rules.json')
+    const rules = await runner({ write })
+    await rules.begin('v1')
+    isFull = true
+    platform.content = CONTENT({ version: 'v2', here: [{ set: 1, through: [] }] })
+    await rules.onHeartbeat('v2')
+    expect([rulesOfSession(null).mode, platform.told.at(-1), existsSync(file)]).toEqual(['safe', ['rules/held', { version: 'v2' }], false])
+    // A start now, without the platform: not the looser rules of before
+    platform.down = true
+    await (await runner({ write, startWaitMs: 5 })).begin('v2')
+    expect(rulesOfWork([])!.because).toContain('has not got its rules yet')
+    platform.down = false
+    setRulesOfSessions(rules.ofSession, rules.ofWork)
+    isFull = false
+    await rules.onHeartbeat('v2')
+    expect([existsSync(file), platform.asked]).toEqual([true, 2])
+    platform.down = true
+    await (await runner({ write })).begin('v2')
+    expect(rulesOfSession(null).mode).toBe('safe')
   })
 
   test('two heartbeats at the same moment ask once', async () => {

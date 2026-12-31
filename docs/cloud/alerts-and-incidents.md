@@ -101,3 +101,7 @@ Only `https`, only public addresses, no redirect. An address that is away is tri
 - The code is in `apps/platform-api/src/incidents`: `gather.ts` (alarms become incidents), `begin.ts` (the threads), `follow.ts` (what they say), `tell.ts` (the channel), `routes.ts`. The skill of the agent is
   `packages/agent-resources/resources/skills/incident-investigation`.
 - On the local stack the made-up Slack has a webhook for each channel, such as `https://hooks.slack.com/services/T0MADEUPTM/B0MADEUPBOT/general-made-up` ([made-up apps](../agents/made-up-apps.md)).
+- **Tried with a made-up service.** Everything here was tried against a made-up Grafana (`infra/dev/fake-incidents`) and a
+  made-up channel, with the scripted agent and with a real model (DeepSeek flash) in real workspace containers. A real
+  Grafana (its MCP server), a real Slack or Teams channel and a real alerting webhook were not used yet; the steps for
+  that are in #2294.

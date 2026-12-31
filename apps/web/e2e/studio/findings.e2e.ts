@@ -158,7 +158,7 @@ test('a finding from new to repaired and back: read it, let a change be tried, t
     await isOpen(page)
     await expect(state(page)).toHaveText('Back again')
     await expect(events(page)).toHaveText([
-      /^opened by the look/, /^severity high/, 'seen by Olivia Owner', 'proposal made', 'Olivia Owner took the change over as version 2', 'back again: release 1.9.0 has the repair and does it too, 36 cases',
+      /^opened by the look/, /^severity high/, 'seen by Olivia Owner', 'proposal made', 'Olivia Owner took the change over as version 2', 'back again: release 1.9.0 has the repair and does it too, 36 cases in all',
     ])
     await expect(press(page, 'propose-change'), 'another one can be tried').toBeVisible()
     await inBothThemes(page)
@@ -276,7 +276,7 @@ test('what a person says: it does not matter until there is much more of it, it 
   await page.reload()
   await isOpen(page)
   await expect(state(page)).toHaveText('Back again')
-  await expect(events(page).last()).toHaveText('back again: it is more or worse than it was then, 30 cases')
+  await expect(events(page).last()).toHaveText('back again: it is more or worse than it was then, 30 cases in all')
 
   await page.locator('[data-say="repaired"]').click()
   await expect(press(page, 'repaired-in').locator('option')).toHaveText(['Version 1'])

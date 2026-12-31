@@ -36,7 +36,8 @@ import { useGroupsOn } from '../studio/gaps'
 import { useHandedStep } from '../setup-step/use-handed-step'
 import { WayBack } from './components/WayBack'
 import { ScrollDialogBodyContext } from './components/SettingsDialog'
-import { SettingsColumn, SettingsPageHeading } from './components/SettingsPageHeading'
+import { SettingsColumn, SettingsPageHeading, UnderHeading } from './components/SettingsPageHeading'
+import { KeptInCode } from './kept-in-code/KeptInCode'
 import { orgSettingsRegistry } from './pages'
 import { notAllowedKey, pageAllowed, PENDING_PAGES, settingsGroups, settingsPath, type OrgSettingsPageDef } from './registry'
 
@@ -109,7 +110,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
     content = <UsesNoAiPage text={t('web.noAi.page')} />
   } else if (def && pageAllowed(def, org, org.personal)) {
     const Page = pageComponent(def)
-    content = def.flag ? <FlagGate flag={def.flag} offByDefault><Page /></FlagGate> : <Page />
+    content = <UnderHeading.Provider value={<KeptInCode page={def.id} />}>{def.flag ? <FlagGate flag={def.flag} offByDefault><Page /></FlagGate> : <Page />}</UnderHeading.Provider>
   } else if (def) {
     content = <NotAllowedPage def={def} />
   } else if (Object.hasOwn(PENDING_PAGES, pageId)) {

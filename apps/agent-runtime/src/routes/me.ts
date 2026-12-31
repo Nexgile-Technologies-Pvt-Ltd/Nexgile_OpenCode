@@ -8,6 +8,7 @@ import { JUDGE_ROLE } from '@nexgile/agent-runtime/evals'
 import { EMBEDDING_ROLE } from '@nexgile/agent-runtime/models'
 import { linesOf } from '@nexgile/agent-runtime/organization-rules'
 import { FIT_AWAY, FIT_RULES, FOLLOWS, HIDDEN_DATES, HIDDEN_LINKS, JUDGED_AWAY, type JudgedRules, nameOfQuestion, questionOf, SEVERAL_TOPICS, SEVERITIES, severityOfQuestion, type SeverityRules, SURENESS } from '@nexgile/agent-spec/content-rules'
+import { INFORMATION_CLASSES, isRestricted, needsOf, unmarkedClass } from '@nexgile/agent-spec/classes'
 import { BELOW } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { AREA_FEATURES, type AreaFeature, hasFeature } from '../features.ts'
@@ -18,6 +19,7 @@ import { rulesOfPackages } from '../package-rules.ts'
 import type { Runtime } from '../runtime.ts'
 import { isStudioOnPages } from '../studio-trust-part.ts'
 import { seesAllAlerts } from './alerts.ts'
+import { NamedClass, namedClass } from './classes.ts'
 
 /** The same schema under each name. */
 const record = <K extends string, T extends z.ZodType>(names: readonly K[], value: T) => Object.fromEntries(names.map((name) => [name, value])) as Record<K, T>
@@ -28,6 +30,11 @@ const featuresOf = ({ settings }: Runtime, area: string): { features?: AreaFeatu
   const { features = [] } = settings.areas.find(({ id }) => id === area) ?? {}
   return features.length > 0 ? { features } : {}
 }
+/** What somebody can say of a file or a case there. */
+const choicesOf = ({ classChanges }: Runtime, area: string): { classes?: Array<z.input<typeof NamedClass>> } => {
+  const choices = classChanges.choices(area)
+  return choices.length > 0 ? { classes: choices.map(namedClass) } : {}
+}
 
 const Area = z.object({
   id: Id,
@@ -36,6 +43,8 @@ const Area = z.object({
   /** `starts`: there are starts that they see. `runs`: there are runs that they may see, or that they can start. Somebody whose roles only a package names may have neither. */
   sees: z.object({ starts: z.boolean(), runs: z.boolean(), /** Knowledge bases, in an area with this part: for whoever sees which there are, and for whoever has a role that one of them names. */ bases: z.boolean().optional(), /** Alerts, in an area with this part: for whoever sees them all, and for whoever was told of one. */ alerts: z.boolean().optional(), /** The page "Studio", where the settings file has it: for administrators. */ studio: z.boolean().optional(), /** Nexgile runs this Runtime for you, and they see who of its support may look inside. */ help: z.boolean().optional() }),
   features: Features,
+  /** The classes of information that a case or a file can have there, from the lowest to the highest. Left out: the area has no rules for them. */
+  classes: z.array(NamedClass).optional(),
   /** In it, whoever runs this Runtime for you looks whether it works. Nothing in it is work of yours, and it stands last. */
   isCheck: z.literal(true).optional(),
 })
@@ -119,6 +128,23 @@ const Content = z.object({
     /** The most for one text. */
     most: z.object({ usd: z.string(), seconds: z.int() }),
   }).nullable(),
+  /** What holds for texts, files and cases of a class such as PROTECTED (GRD-3). Null: nothing, or the area does not have the part `organization_rules`. */
+  classes: z.object({
+    /** What a new case counts as when nothing in it says a class. Null: it has none. */
+    unmarked: NamedClass.nullable(),
+    /** For each class for which something is asked, everything that holds for it, the lowest first. */
+    rules: z.array(z.object({
+      of: NamedClass,
+      /** The connections whose models may read it. Null: each one of the area. */
+      connections: z.array(z.string()).nullable(),
+      /** Which labels the connection of a model needs. */
+      labels: z.array(z.string()),
+      /** The connections and services to which it may go. Null: each one of the area. */
+      systems: z.array(z.string()).nullable(),
+      /** The roles whose people see it. Null: everybody who sees the case. */
+      roles: z.array(z.string()).nullable(),
+    })),
+  }).nullable(),
   /** Who says here what a text is about: the model with the role `judge`, or the search by meaning, which is less exact. Null: nobody can. */
   topicsBy: z.enum(['model', 'meaning']).nullable(),
   /** Why names and addresses cannot be looked for here now, so that the area takes nothing in. Null: they can, or the area does not ask for it. */
@@ -159,7 +185,7 @@ const Content = z.object({
     number: z.int(),
     /**
      * Which of the lines above are as they are because the organisation asks for it: `places.input.email`, `marks.<mark>`, `checks.<id>`, `notKept.<kind>`, `sources`,
-     * `sense`, `severity.then.high`, `severity.of.email`, and `own.0`, `topics.2`, `onlyTopics.0`, `judged.questions.3` or `judged.own.1` for their place in the list. Every other line is the area's own.
+     * `sense`, `severity.then.high`, `severity.of.email`, and `own.0`, `topics.2`, `onlyTopics.0`, `judged.questions.3` or `judged.own.1` for their place in the list, and `classes.protected`. Every other line is the area's own.
      */
     from: z.array(z.string()),
     /** What it asks for about harmful content, whatever the area says. Null: nothing. */
@@ -230,6 +256,15 @@ function judgedHere({ settings, areaSettings }: Runtime, area: string, { judged,
   const model = judged.model ?? JUDGE_ROLE
   return { ...judgedOf(judged, severity?.of), model, hasModel: model in areaSettings.of(area, 'models'), away: judged.away, most: { ...judged.most } }
 }
+function classesOf({ classes }: ContentPolicy): z.input<typeof Content>['classes'] {
+  if (classes.length === 0) return null
+  const unmarked = unmarkedClass(classes)
+  const rules = INFORMATION_CLASSES.flatMap((one) => {
+    const needs = needsOf(classes, one)
+    return isRestricted(needs) ? [{ of: namedClass(one), connections: needs.connections && [...needs.connections], labels: [...needs.labels], systems: needs.systems && [...needs.systems], roles: needs.roles && [...needs.roles] }] : []
+  })
+  return { unmarked: unmarked && namedClass(unmarked), rules }
+}
 const whoSortsTopics = (models: object): 'model' | 'meaning' | null => (JUDGE_ROLE in models ? 'model' : EMBEDDING_ROLE in models ? 'meaning' : null)
 
 const packagesIn = async (runtime: Runtime, area: string): Promise<z.input<typeof Content>['packages']> =>
@@ -245,11 +280,11 @@ export const meRoutes = [
     answer: z.object({ kind: z.enum(['person', 'access_key']), id: Id, name: z.string(), email: z.string().nullable(), areas: z.array(Area), version: z.string(), /** It runs on the machine of a developer, with made-up people, and every run is a test. */ development: z.boolean() }),
     handle: async ({ runtime, caller }) => {
       const { store, version, settings } = runtime
-      await runtime.areaSettings.look()
+      await Promise.all([runtime.organizationRules.look(), runtime.areaSettings.look()])
       const development = settings.development !== null
       if (caller.kind === 'access_key') {
         const area = await store.inArea(caller.area, (tx) => getArea(tx))
-        return { kind: 'access_key' as const, id: caller.id, name: caller.name, email: null, areas: area ? [{ id: area.id, name: area.name, roles: [caller.role], sees: { starts: true, runs: true }, ...featuresOf(runtime, area.id) }] : [], version, development }
+        return { kind: 'access_key' as const, id: caller.id, name: caller.name, email: null, areas: area ? [{ id: area.id, name: area.name, roles: [caller.role], sees: { starts: true, runs: true }, ...featuresOf(runtime, area.id), ...choicesOf(runtime, area.id) }] : [], version, development }
       }
       if (caller.kind !== 'person') throw new HttpError('not_signed_in', 'Sign in first.')
       const isCheck = (id: string): boolean => runtime.whole?.places.without.includes(id) ?? false
@@ -259,7 +294,7 @@ export const meRoutes = [
         entry.roles.push(role)
         areas.set(area, entry)
       }
-      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: await Promise.all([...areas.values()].toSorted((a, b) => Number(isCheck(a.id)) - Number(isCheck(b.id))).map(async (one) => ({ ...one, ...(isCheck(one.id) && { isCheck: true as const }), sees: await whatTheySee(runtime, one.id, one.roles, caller.id), ...featuresOf(runtime, one.id) }))), version, development }
+      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: await Promise.all([...areas.values()].toSorted((a, b) => Number(isCheck(a.id)) - Number(isCheck(b.id))).map(async (one) => ({ ...one, ...(isCheck(one.id) && { isCheck: true as const }), sees: await whatTheySee(runtime, one.id, one.roles, caller.id), ...featuresOf(runtime, one.id), ...choicesOf(runtime, one.id) }))), version, development }
     },
   }),
   route({
@@ -279,7 +314,7 @@ export const meRoutes = [
       const content = holdsRules ? ofArea : withoutChosen(ofArea)
       const { places, marks, own, topics, readable, shownToPeople, notKept, hiddenAs, harm, sources } = content
       const why = asksForMeanings(content) || asksForHarm(content) ? await runtime.meanings.whyNot() : null
-      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], notKept: [...notKept], hiddenAs: { ...hiddenAs }, sources: sources && hasFeature(runtime.settings, area, 'answer_sources') ? { ...sources } : null, ...fitOf(holdsRules ? content : { onlyTopics: [], sense: null }), severity: severityOf(content), judged: judgedHere(runtime, area, content), topicsBy: whoSortsTopics(runtime.areaSettings.of(area, 'models')), namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
+      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], notKept: [...notKept], hiddenAs: { ...hiddenAs }, sources: sources && hasFeature(runtime.settings, area, 'answer_sources') ? { ...sources } : null, ...fitOf(holdsRules ? content : { onlyTopics: [], sense: null }), severity: severityOf(content), judged: judgedHere(runtime, area, content), classes: classesOf(content), topicsBy: whoSortsTopics(runtime.areaSettings.of(area, 'models')), namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
     },
   }),
 ]

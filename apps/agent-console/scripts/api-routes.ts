@@ -84,12 +84,12 @@ export function typeOf(schema: Schema, depth = 1): string {
  * one does not compile until its name is taken out here.
  */
 const NO_PAGE_ASKS = new Set(
-  `api.describe channels.remove_secret channels.take connections.remove_secret conversations.all conversations.read conversations.read_sheet
+  `api.describe channels.remove_secret channels.take connections.remove_secret conversations.all conversations.read_sheet
   conversations.read_sheet_file conversations.read_sheet_shown conversations.read_sheets conversations.read_summary door.mcp events.take
   events.take_of_connection events.tell file_links.open guard.restore health.live health.ready knowledge_bases.compare_settings
   knowledge_bases.put_document knowledge_bases.source memory_entries.change memory_entries.delete memory_entries.find memory_entries.get
   memory_entries.list memory_entries.put my_channel_links.claim my_channel_links.page my_connections.complete my_connections.page
-  notices.drive notices.sharepoint oauth_client.document other_agents.called outside_places.try run_files.get runs.decision
+  notices.drive notices.sharepoint oauth_client.document other_agents.called run_files.get runs.decision
   runs.start_with_files schedules.keep_call schedules.remove_call sign_in.begin sign_in.complete worker.alive worker.file worker.hand_over
   worker.next worker.result workers.list`.split(/\s+/),
 )

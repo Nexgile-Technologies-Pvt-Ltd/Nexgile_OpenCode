@@ -1,7 +1,7 @@
 package com.nexgile.runtime;
 
 import java.time.OffsetDateTime;
-import java.util.*;
+import java.util.Map;
 
 /**
  * Something worth knowing in the next case, as {@link Memory#put} takes it: {@code Remembered.about("customer", "cus-1001").kind("agreement").text("30 days to pay").key("crm-8817").source("CRM")}.
@@ -28,16 +28,5 @@ public record Remembered(Map<String, ?> owner, String kind, String text, String 
     public Remembered until(OffsetDateTime until) { return new Remembered(owner, kind, text, key, source, at, until); }
 
     /** What is null is left out. */
-    Map<String, Object> sent() {
-        var all = new LinkedHashMap<String, Object>();
-        all.put("owner", owner);
-        all.put("kind", kind);
-        all.put("text", text);
-        all.put("key", key);
-        all.put("source", source);
-        all.put("at", at);
-        all.put("until", until);
-        all.values().removeIf(Objects::isNull);
-        return all;
-    }
+    Map<String, Object> sent() { return Json.of("owner", owner, "kind", kind, "text", text, "key", key, "source", source, "at", at, "until", until); }
 }

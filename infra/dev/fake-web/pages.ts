@@ -102,8 +102,10 @@ const words = (body: string): string => body.replace(/<!--[\s\S]*?-->|<(script|s
 /** What a search knows. */
 export const listed = (): Listed[] => Object.entries(PAGES).flatMap(([place, { title, body, changed, language = 'en', isHidden }]) => (isHidden ? [] : [{ address: `https://${place}`, title, text: words(body), changed: changed ?? null, language }]))
 
+/** The site for examples of the real web, which a trial of a browser outside opens: https://www.iana.org/help/example-domains */
+export const EXAMPLES = 'example.com'
 /** The hosts that exist in the made-up web. */
-export const isHere = (host: string): boolean => /(?:^|\.)example\.test$/.test(host)
+export const isHere = (host: string): boolean => /(?:^|\.)example\.test$/.test(host) || host === EXAMPLES
 
 const pageOf = ({ title, body, changed, language = 'en', head = '' }: Page): WebAnswer =>
   html(`<!doctype html><html lang="${language}"><head><title>${escaped(title)}</title>${changed ? `<meta property="article:modified_time" content="${changed}">` : ''}${head}</head><body>${body}</body></html>`)
@@ -143,6 +145,7 @@ export function answerOfPage({ method, host, path, body, headers }: WebRequest):
   const place = `${host}${pathname}`
   const page = PAGES[place]
   if (page && (method === 'GET' || method === 'HEAD')) return pageOf(page)
+  if (host === EXAMPLES) return html('<!doctype html><title>Example Domain</title><h1>Example Domain</h1><p>This domain is for use in documentation examples without needing permission.</p>')
   switch (`${method} ${place}`) {
     case `GET ${CUSTOMS}/moved`: return moved('/offices/hamburg', 301)
     case `GET ${CUSTOMS}/moved-out`: return moved(`https://${OUTSIDE}/page`)

@@ -13,8 +13,8 @@ import { numberedName } from './names.ts'
 export const ARCHIVE_LIMITS = {
   /** Lines of the list, folders too. */
   lines: 10_000,
-  /** All files together, unpacked. */
-  allBytes: 500 * 1024 * 1024,
+  /** So much more than the archive itself all files together may have when they are unpacked. A film or a photo is hardly smaller in an archive, and 50 GB in one of 100 MB are there to do harm. */
+  allBytes: 1024 * 1024 * 1024,
   /** One of them. A larger one is named, and the others are read. */
   fileBytes: 100 * 1024 * 1024,
   /** An archive in an archive is taken, and no third one in it. */
@@ -98,7 +98,7 @@ function listOf(bytes: FileBytes): ListPlace {
 }
 
 /** The files in the archive, in the order of its list. Throws `ArchiveRefused`, or another error when it is damaged. `left`: bytes that may still come out. */
-export function filesOfArchive(bytes: FileBytes, left: number = ARCHIVE_LIMITS.allBytes): ArchiveFile[] {
+export function filesOfArchive(bytes: FileBytes, left: number = bytes.length + ARCHIVE_LIMITS.allBytes): ArchiveFile[] {
   const { count, start, end: behind, before } = listOf(bytes)
   if (count > ARCHIVE_LIMITS.lines) throw new ArchiveRefused('archive_size')
   const lines = bytes.subarray(start, behind)

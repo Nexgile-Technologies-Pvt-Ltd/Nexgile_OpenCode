@@ -4,6 +4,7 @@
  */
 import type { VectorSupport } from '@nexgile/db/src/vector.ts'
 import { readVectorSupport } from '@nexgile/db/src/vector.ts'
+import type { InformationClass } from '@nexgile/agent-spec/classes'
 import type { JsonObject } from '../contracts/json.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { ReleaseRow } from './releases.ts'
@@ -54,6 +55,8 @@ export interface NewSearchDocument {
   cut?: string
   /** Nobody waits for it: its vectors are made when no other document waits. */
   isLast?: boolean
+  /** By its head and its markings, or that of its file (GRD-3). */
+  class?: InformationClass | null
 }
 
 /** One part, by the document and its number there. */
@@ -111,11 +114,11 @@ const PARTS_AT_ONCE = 200
 /** Puts a document on a shelf, with all its parts. Each model of the shelf has it to do from now on. */
 export async function addSearchDocument(tx: AreaTx, shelf: string, document: NewSearchDocument, at: Date): Promise<void> {
   const sql = sqlOf(tx)
-  const { id, name, title, digest, about, parts, fromEdition = 1, fields = {}, cut = null, isLast = false } = document
+  const { id, name, title, digest, about, parts, fromEdition = 1, fields = {}, cut = null, isLast = false, class: ofClass = null } = document
   await sql`
-    insert into search_documents (area_id, id, shelf_id, name, title, digest, about, parts, words, editions, fields, cut, reading)
+    insert into search_documents (area_id, id, shelf_id, name, title, digest, about, parts, words, editions, fields, cut, reading, class)
     values (${tx.area}, ${id}::uuid, ${shelf}::uuid, ${name}, ${madeSaveable(title)}, ${digest}, ${JSON.stringify(about)}::text::jsonb, ${parts.length}, ${parts.reduce((sum, part) => sum + part.length, 0)}, case when ${fromEdition}::int is null then '{}'::int4multirange else int4multirange(int4range(${fromEdition}::int, null)) end,
-      ${saveableJson(fields)}::text::jsonb, coalesce(${cut}, '1600/0'), ${READING})`
+      ${saveableJson(fields)}::text::jsonb, coalesce(${cut}, '1600/0'), ${READING}, ${ofClass})`
   const word = shelfWord(shelf)
   for (let from = 0; from < parts.length; from += PARTS_AT_ONCE) {
     const rows = parts.slice(from, from + PARTS_AT_ONCE).map(({ place, text, length, words }, i) => ({ number: from + i + 1, place: madeSaveable(place), text: madeSaveable(text), length, words: [...words, word] }))
@@ -211,6 +214,8 @@ export interface SearchWork {
   title: string
   digest: string
   parts: number
+  /** Such as `protected`, when the document has a class of information. */
+  class: InformationClass | null
 }
 
 /** A shelf on which fewer documents wait goes before every larger one. A change of a knowledge base (200) and the documents of a package fit. */
@@ -242,7 +247,7 @@ export async function takeSearchWork(tx: AreaTx, model: string, holder: string, 
   return one(await sql<SearchWork>`
     update search_work w set held_by = ${holder}, held_until = ${until} from search_documents d
     where w.area_id = ${tx.area} and w.document_id = ${next.document}::uuid and w.model = ${model} and d.area_id = w.area_id and d.id = w.document_id
-    returning w.document_id::text as document, w.shelf_id::text as shelf, w.model, d.title, d.digest, d.parts`)
+    returning w.document_id::text as document, w.shelf_id::text as shelf, w.model, d.title, d.digest, d.parts, d.class`)
 }
 
 /** False: it is gone, such as one that somebody has erased while a model read it. */
@@ -472,6 +477,8 @@ export interface FoundDocumentRow {
   about: JsonObject
   parts: number
   words: number
+  /** Left out for a document of an index of the company: what stands in its text says it. */
+  class?: InformationClass | null
 }
 
 /** The texts of these parts, in no order. Each one by itself, as in `readSearchDocuments`. */
@@ -491,8 +498,8 @@ export async function readSearchDocuments(tx: AreaTx, ids: readonly string[]): P
   if (ids.length === 0) return []
   // each one by itself, whatever PostgreSQL believes about the size of the table: right after thousands came, it would read all of them
   const rows = await sqlOf(tx)<Omit<FoundDocumentRow, 'about'> & { about: string }>`
-    select d.id, d.name, d.title, d.digest, d.about, d.parts, d.words from (select distinct value::uuid as id from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)) k cross join lateral (
-      select id::text as id, name, title, digest, about::text as about, parts, words from search_documents where area_id = ${tx.area} and id = k.id limit 1) d`
+    select d.id, d.name, d.title, d.digest, d.about, d.parts, d.words, d.class from (select distinct value::uuid as id from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)) k cross join lateral (
+      select id::text as id, name, title, digest, about::text as about, parts, words, class from search_documents where area_id = ${tx.area} and id = k.id limit 1) d`
   return all(rows).map((row) => ({ ...row, about: JSON.parse(row.about) as JsonObject }))
 }
 

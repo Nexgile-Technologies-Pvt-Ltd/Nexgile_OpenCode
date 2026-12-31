@@ -22,6 +22,18 @@ function notByCode(c: Calls, was: Found<SettingsValue<'members'>>, isAboutRole: 
   if ('userId' in principal && principal.userId === was.id) throw no('own_role', 'Nobody changes their own role or leaves through the API.')
 }
 
+/** What the page shows of the sign-in through the company, without the text that proves a domain and without what a test said about a person. */
+async function signOn(c: Calls): Promise<Found<SettingsValue<'single-sign-on'>>> {
+  const domains = (await c.call('sso.domains.list')).items.map(({ domain, state, verifiedAt, missingSince }) => ({ domain, state, verifiedAt, missingSince }))
+  const providers = (await c.call('sso.providers.list')).items.map(({ oidc, saml, ...p }) => ({
+    ...{ displayName: p.displayName, kind: p.kind, state: p.state, enforced: p.enforced, jitEnabled: p.jitEnabled, defaultRole: p.defaultRole, groupRoles: p.groupRoles, sessionMaxHours: p.sessionMaxHours },
+    ...{ attributeMap: p.attributeMap, testedAt: p.testedAt },
+    oidc: oidc && { issuer: oidc.issuer, clientId: oidc.clientId },
+    saml: saml && { idpEntityId: saml.idpEntityId, ssoUrl: saml.ssoUrl, certificates: saml.certificates },
+  }))
+  return { id: 'org', value: {}, about: { domains, providers } }
+}
+
 type Group = RouteResponse<Routes['studio.groups.get']>['group']
 /** A group with all its people, page by page. */
 async function group(c: Calls, g: Group): Promise<Found<SettingsValue<'groups'>>> {
@@ -175,5 +187,11 @@ export const people = [
     write: 'orgs.domainJoin.set',
     get: async (c) => ({ value: await c.call('orgs.domainJoin.get') }),
     set: (c, value) => c.call('orgs.domainJoin.set', { body: value }),
+  }),
+  // read only. The key that proves a domain, and what a test sign-in said about a person, stay on the page
+  driver('single-sign-on', {
+    routes: { read: ['sso.domains.list', 'sso.providers.list'] },
+    list: async (c) => ({ items: [await signOn(c)] }),
+    find: async (c, id) => (id === 'org' ? signOn(c) : null),
   }),
 ]

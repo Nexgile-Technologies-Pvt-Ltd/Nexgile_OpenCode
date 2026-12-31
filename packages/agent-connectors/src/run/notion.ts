@@ -14,7 +14,8 @@ import { BadInput, ChangedThere } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { type ChoicesOf, eachOnce, withinOne } from './choices.ts'
-import { attemptAt, CLOCKS_MS, isNotThere, isText } from './common.ts'
+import { attemptAt, CLOCKS_MS, filled, inAnswer, isNotThere, isText } from './common.ts'
+import { MOST_OF_A_FILE } from './files.ts'
 import { type FieldType, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
 import type { AppFunction, AskedAnswer, AskHow, FieldReader, FunctionParts } from './index.ts'
 import { fileNameIn, inlineFrom, type NotionThere, plainFrom, readNotion, richFrom, whoIn, withoutSignature, writeNotion } from './texts/notion.ts'
@@ -32,14 +33,18 @@ const MOST_NAMES = 25
 const MOST_REFERENCES = 25
 /** "20 MB" with one request, and more of them only for whoever pays for Notion. */
 const MOST_SENT = 20 * 1024 * 1024
-const MOST_BYTES = 50_000_000
 const MINUTE_MS = 60_000
 /** Files of a workspace lie in the first one, and those of other days in the second one. */
 const FILE_HOSTS = [['space-files', /^https:\/\/[a-z0-9-]+\.s3\.us-west-2\.amazonaws\.com\//], ['files', /^https:\/\/s3\.us-west-2\.amazonaws\.com\//]] as const
 
 const list = <T>(value: Json | undefined): T[] => (Array.isArray(value) ? (value as T[]) : [])
 const partOf = (one: Json | undefined, field: string): Json => (isObject(one) ? (one[field] ?? null) : null)
-const idOf = (one: Json | undefined): string => String(partOf(one, 'id'))
+/** Null: the answer comes without it. */
+const idOf = (one: Json | undefined): string | null => filled`${partOf(one, 'id')}`
+/** `what`: "the number of the page". */
+const itsId = (one: Json | undefined, what: string): string => inAnswer(idOf(one), what)
+const pageId = (page: JsonObject): string => itsId(page, 'the number of a page')
+const namesIn = (all: readonly JsonObject[]): string[] => all.map(({ name }) => name).filter(isText)
 const named = (names: readonly string[]): string => names.slice(0, 30).map((one) => `"${one}"`).join(', ') + (names.length > 30 ? ` and ${names.length - 30} more` : '')
 const isLike = (one: Json | undefined, name: string): boolean => isText(one) && one.trim().toLowerCase() === name.trim().toLowerCase()
 const msOf = (value: Json | undefined): number => Date.parse(String(value))
@@ -124,17 +129,17 @@ function databaseIn(input: JsonObject, field = 'database'): Named {
 async function sourceAt(parts: Asks, { id, isAddress }: Named, write: (id: string) => string = (same) => same): Promise<JsonObject> {
   const sources = isAddress ? list<JsonObject>(partOf((await get(parts, { path: '/databases/{database}', values: { database: write(id) } })).value, 'data_sources')) : [{ id }]
   if (sources.length === 0) throw new BadInput('This database shows the table of another one. Give the number or the address of that one.')
-  if (sources.length > 1) throw new BadInput(`This database has more than one table. Give the number of the one that you mean: ${sources.map((each) => `"${String(each.name)}" is ${idOf(each)}`).join(', ')}.`)
-  const found = one(await get(parts, { path: '/data_sources/{source}', values: { source: write(idOf(sources[0])) } }))
+  if (sources.length > 1) throw new BadInput(`This database has more than one table. Give the number of the one that you mean: ${sources.map((each) => filled`"${each.name}" is ${idOf(each)}` ?? idOf(each)).filter(isText).join(', ')}.`)
+  const found = one(await get(parts, { path: '/data_sources/{source}', values: { source: write(itsId(sources[0], 'the number of its table')) } }))
   if (!isText(found.id) || !isObject(found.properties)) throw new TypeError('Notion gave a database without fields.')
   return found
 }
 
 // ── People ────────────────────────────────────────────────────────────────────
 
-interface Person { id: string; name: string | null; mail: string | null }
+interface Person { id: string | null; name: string | null; mail: string | null }
 const personFrom = (user: JsonObject): Person => ({ id: idOf(user), name: isText(user.name) ? user.name : null, mail: isText(partOf(user.person, 'email')) ? String(partOf(user.person, 'email')) : null })
-const calledAs = ({ id, name, mail }: Person): string => mail ?? name ?? id
+const calledAs = ({ id, name, mail }: Person): string => mail ?? name ?? id ?? ''
 /** Whom an answer names only by number. Without the right to see people, the number has to do. */
 async function peopleBy(parts: Asks, ids: Iterable<string>): Promise<Map<string, Person>> {
   const known = new Map<string, Person>()
@@ -149,7 +154,7 @@ const namesOf = (people: ReadonlyMap<string, Person>): Map<string, string> => ne
 async function ourselves(parts: Asks): Promise<Set<string>> {
   const me = one(await get(parts, { path: '/users/me' }))
   const owner = partOf(partOf(me.bot, 'owner'), 'user')
-  return new Set([idOf(me), ...(isObject(owner) ? [idOf(owner)] : [])])
+  return new Set([inAnswer(idOf(me), 'the number of our own account'), idOf(owner)].filter(isText))
 }
 /** Finds people by what somebody calls them. Everybody is asked for once, and only when a number does not say it. */
 class Everybody {
@@ -170,7 +175,7 @@ class Everybody {
     const all = await (this.all ??= this.list())
     const same = all.filter(({ mail }) => isLike(mail, name))
     const found = same.length > 0 ? same : all.filter((each) => isLike(each.name, name))
-    if (found.length === 1) return found[0]!.id
+    if (found.length === 1) return inAnswer(found[0]!.id, 'the number of a person')
     if (found.length > 1) throw new BadInput(`There is more than one "${name}" in Notion. Give the mail address: ${named(found.map(calledAs))}.`)
     throw new BadInput(`Nobody "${name}" is in Notion. There is ${named(all.map(calledAs))}.`)
   }
@@ -200,15 +205,16 @@ const ABOUT: Readonly<Record<string, string>> = {
 }
 /** "URL: 2000 characters. Email: 200. Phone number: 200." */
 const LENGTHS: Readonly<Record<string, number>> = { url: 2_000, email: 200, phone_number: 200 }
-const optionsOf = (prop: JsonObject): string[] => list<JsonObject>(partOf(prop[String(prop.type)], 'options')).map((each) => String(each.name))
-/** What a field of ours is over there: its kind and its number. */
-const keyOf = (prop: JsonObject): string => `${String(prop.type)} ${idOf(prop)}`
+const optionsOf = (prop: JsonObject): string[] => namesIn(list(partOf(prop[String(prop.type)], 'options')))
+/** What a field of ours is over there: its kind and its number. What the answer comes without is empty in it. */
+const keyOf = (prop: JsonObject): string => `${isText(prop.type) ? prop.type : ''} ${idOf(prop) ?? ''}`
 const thereOf = (key: string): { type: string; id: string } => { const at = key.indexOf(' '); return { type: key.slice(0, at), id: key.slice(at + 1) } }
+const numberOf = ({ name, key }: Pick<RecordField, 'name' | 'key'>): string => inAnswer(thereOf(key!).id, `the number of the field "${name}"`)
 const titleOf = (source: JsonObject): string => plainFrom(source.title)
 
 function kindFrom(source: JsonObject): RecordKind {
   const taken = new Set<string>()
-  const props = Object.values(source.properties as Record<string, JsonObject>)
+  const props = Object.entries(source.properties as Record<string, JsonObject>).map(([name, prop]): JsonObject => ({ name, ...prop }))
   const fields = props.filter(({ type }) => type !== 'title').map((prop): RecordField => {
     const [type, plain] = [String(prop.type), fieldNameOf(String(prop.name))]
     let name = plain
@@ -221,7 +227,7 @@ function kindFrom(source: JsonObject): RecordKind {
       ...(LENGTHS[type] !== undefined && { most: LENGTHS[type] }), ...(!WRITTEN.has(type) && { isFixed: true as const }), ...(about !== '' && { about }),
     }
   })
-  return { kind: idOf(source), title: titleOf(source), called: String(props.find(({ type }) => type === 'title')?.name ?? 'title'), fields }
+  return { kind: itsId(source, 'the number of the database'), title: titleOf(source), called: String(props.find(({ type }) => type === 'title')?.name ?? 'title'), fields }
 }
 const DATABASES = { filter: { property: 'object', value: 'data_source' } } as const
 /** Notion takes a number with and without dashes. */
@@ -231,7 +237,7 @@ export const FIELDS: FieldReader = {
   async kinds({ ask }) {
     const parts = { ask: ask as FunctionParts['ask'] }
     const found = await foundBy(parts, { path: '/search' }, { ...DATABASES, sort: { timestamp: 'last_edited_time', direction: 'ascending' } })
-    return found.map((source) => ({ kind: idOf(source), title: titleOf(source) }))
+    return found.map((source) => ({ kind: itsId(source, 'the number of a database'), title: titleOf(source) }))
   },
   async of(kind, { ask }) {
     const named = databaseNamed(kind)
@@ -249,7 +255,7 @@ async function wholeOf(parts: Asks, page: string, prop: JsonObject): Promise<Jso
   const value = prop[type] ?? null
   const isCut = prop.has_more === true || (['people', 'rich_text', 'title'].includes(type) && list<JsonObject>(value).filter((each) => type === 'people' || each.type === 'mention').length >= MOST_REFERENCES)
   if (!isCut) return value
-  const items = await pagesOf(parts, { path: '/pages/{page}/properties/{field}', values: { page, field: decodedId(idOf(prop)) } })
+  const items = await pagesOf(parts, { path: '/pages/{page}/properties/{field}', values: { page, field: decodedId(itsId(prop, 'the number of a field')) } })
   return items.map((item) => item[type] ?? null)
 }
 /** The number of a field comes with signs such as "%3B", which stand for one sign each. */
@@ -268,14 +274,14 @@ function valueOf(type: string, value: Json, people: ReadonlyMap<string, Person>)
     case 'number': return String(value)
     case 'select':
     case 'status': return partOf(value, 'name')
-    case 'multi_select': return list<JsonObject>(value).map((each) => String(each.name))
+    case 'multi_select': return namesIn(list(value))
     case 'checkbox': return value === true
     case 'date': return dateFrom(value)
-    case 'people': return list<JsonObject>(value).map((each) => calledAs(people.get(idOf(each)) ?? personFrom(each))).join(', ') || null
+    case 'people': return list<JsonObject>(value).map((each) => calledAs(people.get(idOf(each) ?? '') ?? personFrom(each))).join(', ') || null
     case 'created_by':
-    case 'last_edited_by': return calledAs(people.get(idOf(value)) ?? personFrom(value as JsonObject))
-    case 'relation': return list<JsonObject>(value).map(idOf).join(', ') || null
-    case 'files': return list<JsonObject>(value).map((each) => String(each.name)).join(', ') || null
+    case 'last_edited_by': return calledAs(people.get(idOf(value) ?? '') ?? personFrom(value as JsonObject)) || null
+    case 'relation': return list<JsonObject>(value).map(idOf).filter(isText).join(', ') || null
+    case 'files': return namesIn(list(value)).join(', ') || null
     case 'unique_id': return partOf(value, 'number') === null ? null : `${isText(partOf(value, 'prefix')) ? `${String(partOf(value, 'prefix'))}-` : ''}${String(partOf(value, 'number'))}`
     case 'formula':
     case 'rollup': {
@@ -292,8 +298,8 @@ function valueOf(type: string, value: Json, people: ReadonlyMap<string, Person>)
 }
 const asWords = (value: Json): string => (value === null ? '' : Array.isArray(value) ? value.join(', ') : String(value))
 const idsIn = (type: string, value: Json): string[] =>
-  type === 'people' ? list<JsonObject>(value).filter((each) => !isText(each.name)).map(idOf) : type === 'created_by' || type === 'last_edited_by' ? (isText(partOf(value, 'name')) ? [] : [idOf(value)])
-    : type === 'rich_text' ? list<JsonObject>(value).flatMap((each) => (isObject(partOf(each.mention, 'user')) ? [idOf(partOf(each.mention, 'user'))] : [])) : []
+  type === 'people' ? list<JsonObject>(value).filter((each) => !isText(each.name)).map(idOf).filter(isText) : type === 'created_by' || type === 'last_edited_by' ? (isText(partOf(value, 'name')) ? [] : [idOf(value)].filter(isText))
+    : type === 'rich_text' ? list<JsonObject>(value).flatMap((each) => (isObject(partOf(each.mention, 'user')) ? [idOf(partOf(each.mention, 'user'))].filter(isText) : [])) : []
 const propOf = (page: JsonObject, id: string): JsonObject | undefined => Object.values(page.properties as Record<string, JsonObject>).find((prop) => idOf(prop) === id)
 
 /** The wanted fields of these pages, by our names. */
@@ -301,9 +307,10 @@ async function moreOf(parts: Asks, pages: readonly JsonObject[], own: readonly R
   const read: Array<Array<[name: string, type: string, value: Json]>> = []
   for (const page of pages) {
     const values: Array<[string, string, Json]> = []
-    for (const { name, key } of own) {
-      const prop = propOf(page, thereOf(key!).id)
-      if (prop) values.push([name, String(prop.type), await wholeOf(parts, idOf(page), prop)])
+    for (const field of own) {
+      const { name } = field
+      const prop = propOf(page, numberOf(field))
+      if (prop) values.push([name, String(prop.type), await wholeOf(parts, pageId(page), prop)])
     }
     read.push(values)
   }
@@ -337,7 +344,7 @@ function checkedMore({ input }: Pick<FunctionParts, 'input'>, kind: RecordKind, 
   const written = writtenFields(kind, more, { isNew })
   return Object.keys(more).flatMap((name) => {
     const field = kind.fields.find((each) => each.name === name)!
-    const { type, id } = thereOf(field.key!)
+    const { type, id } = { ...thereOf(field.key!), id: numberOf(field) }
     const value = written[field.key!]!
     // a state is never empty: Notion puts its first one there, and nobody would know which
     if (type === 'status' && isNothing(value)) {
@@ -401,7 +408,7 @@ function isAs(type: string, there: Json, asked: Json): boolean {
 async function areAs(parts: Asks, page: JsonObject, asked: JsonObject): Promise<boolean> {
   for (const [id, value] of Object.entries(asked)) {
     const prop = propOf(page, id)
-    if (!prop || !isAs(String(prop.type), await wholeOf(parts, idOf(page), prop), partOf(value, String(prop.type)))) return false
+    if (!prop || !isAs(String(prop.type), await wholeOf(parts, pageId(page), prop), partOf(value, String(prop.type)))) return false
   }
   return true
 }
@@ -425,12 +432,12 @@ const unsigned = (text: string): string => text.replace(/(https:\/\/[a-z0-9.-]+\
 function versionOf(page: JsonObject, { markdown }: Text): string {
   const values = Object.values(page.properties as Record<string, JsonObject>).filter(({ type }) => WRITTEN.has(String(type)) || type === 'title' || type === 'files').map((prop) => [idOf(prop), prop[String(prop.type)] ?? null])
   const said = JSON.stringify([values.sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)), page.parent ?? null, page.in_trash === true], (name, value: unknown) => (name === 'expiry_time' ? undefined : value))
-  return `${String(page.last_edited_time)} ${markOf('', unsigned(said)).id}${markOf('', unsigned(markdown)).id}`
+  return `${String(inAnswer(page.last_edited_time, 'the time of the last change'))} ${markOf('', unsigned(said)).id}${markOf('', unsigned(markdown)).id}`
 }
 /** The table that a row stands in. */
 const sourceOf = (page: JsonObject): string | null => (isText(partOf(page.parent, 'data_source_id')) ? String(partOf(page.parent, 'data_source_id')) : null)
 const placeOf = (page: JsonObject): JsonObject => ({ parent: partOf(page.parent, 'page_id'), database: sourceOf(page) })
-const pageFrom = (page: JsonObject): JsonObject => ({ page: idOf(page), title: pageTitle(page), ...placeOf(page), link: String(page.url), madeAt: page.created_time ?? null, changedAt: page.last_edited_time ?? null, by: isObject(page.created_by) ? idOf(page.created_by) : null })
+const pageFrom = (page: JsonObject): JsonObject => ({ page: idOf(page), title: pageTitle(page), ...placeOf(page), link: filled`${page.url}`, madeAt: page.created_time ?? null, changedAt: page.last_edited_time ?? null, by: isObject(page.created_by) ? idOf(page.created_by) : null })
 
 const storeOf = (link: string): string | null => FILE_HOSTS.find(([, pattern]) => pattern.test(link))?.[0] ?? null
 /** What stands in the address of a file before its signature. It stays the same. */
@@ -446,13 +453,13 @@ const pagesIn = (markdown: string): JsonObject[] => [...markdown.matchAll(/<page
 
 /** A page with everything that stands on it, and the people whom it names. */
 async function wholePage(parts: Asks & Pick<FunctionParts, 'note'>, page: JsonObject): Promise<JsonObject> {
-  const text = await textAt(parts, idOf(page))
+  const text = await textAt(parts, pageId(page))
   const [maker, changer] = [idOf(page.created_by), idOf(page.last_edited_by)]
-  const people = await peopleBy(parts, [maker, changer, ...whoIn(text.markdown)])
+  const people = await peopleBy(parts, [...[maker, changer].filter(isText), ...whoIn(text.markdown)])
   if (text.isCut) parts.note('Not everything on this page can be read: it is too long, or parts of it are not shared with the account of the connection.')
   const files = filesIn(page, text)
   return {
-    ...pageFrom(page), text: markdownOf(readNotion(text.markdown, namesOf(people)).blocks), byName: people.get(maker)?.name ?? null, changedBy: changer, changedByName: people.get(changer)?.name ?? null,
+    ...pageFrom(page), text: markdownOf(readNotion(text.markdown, namesOf(people)).blocks), byName: people.get(maker ?? '')?.name ?? null, changedBy: changer, changedByName: people.get(changer ?? '')?.name ?? null,
     isInTrash: page.in_trash === true, files: files.map(({ file, name }) => ({ file, name })), pages: pagesIn(text.markdown), version: versionOf(page, text),
   }
 }
@@ -467,7 +474,7 @@ const findPages: AppFunction = async (parts) => {
 }
 const readPage: AppFunction = async (parts) => wholePage(parts, await pageAt(parts, pageIn(parts.input)))
 
-const databaseFrom = (source: JsonObject): JsonObject => ({ database: idOf(source), name: titleOf(source), about: plainFrom(source.description) || null, link: String(source.url) })
+const databaseFrom = (source: JsonObject): JsonObject => ({ database: idOf(source), name: titleOf(source), about: plainFrom(source.description) || null, link: filled`${source.url}` })
 const findDatabases: AppFunction = async (parts) => {
   const found = await foundBy(parts, { path: '/search' }, { query: wordsIn(parts.input), ...DATABASES }, { most: parts.limit + 1 })
   return { databases: found.slice(0, parts.limit + 1).map(databaseFrom) }
@@ -475,7 +482,7 @@ const findDatabases: AppFunction = async (parts) => {
 const readDatabase: AppFunction = async (parts) => {
   const source = await sourceAt(parts, databaseIn(parts.input))
   const { fields, called } = kindFrom(source)
-  return { ...databaseFrom(source), titleField: called!, fields: fields.map(({ name, title, key, choices = [], isFixed }) => ({ field: name, name: title, kind: thereOf(key!).type.replaceAll('_', ' '), choices: choices.map(({ value }) => value), isFixed: isFixed === true })) }
+  return { ...databaseFrom(source), titleField: called!, fields: fields.map(({ name, title, key, choices = [], isFixed }) => ({ field: name, name: title, kind: (thereOf(key!).type || 'other').replaceAll('_', ' '), choices: choices.map(({ value }) => value), isFixed: isFixed === true })) }
 }
 
 const HOW: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -493,7 +500,7 @@ interface Condition { field: string; is: string; value?: Json }
 async function conditionFor(everybody: Everybody, kind: RecordKind, { field: name, is, value = null }: Condition): Promise<JsonObject> {
   const isTitle = name === 'title' || name === kind.called
   const field = isTitle ? null : fieldIn(kind, name)
-  const { type, id } = field ? thereOf(field.key!) : { type: 'title', id: 'title' }
+  const { type, id } = field ? { ...thereOf(field.key!), id: numberOf(field) } : { type: 'title', id: 'title' }
   const by = (condition: JsonObject): JsonObject => ({ property: id, [type]: condition })
   if (is === 'empty' || is === 'not_empty') {
     if (type === 'checkbox') throw new BadInput(`"${name}" is never empty: it is true or false.`)
@@ -534,7 +541,7 @@ function fieldIn(kind: RecordKind, name: string): RecordField {
 /** The rows that fit, and of each only its title and the fields that somebody wants. */
 async function rowsOf(parts: Asks & Pick<FunctionParts, 'note'>, kind: RecordKind, { filters, sorts, own = [], most }: { filters: readonly JsonObject[]; sorts: readonly JsonObject[]; own?: readonly RecordField[]; most?: number }): Promise<JsonObject[]> {
   return foundBy(parts, { path: '/data_sources/{source}/query', values: { source: kind.kind } }, { ...(filters.length > 0 && { filter: filters.length === 1 ? filters[0]! : { and: [...filters] } }), sorts: [...sorts] }, { ...(most !== undefined && { most }), onCut: () => parts.note(`Only the first ${MOST_PAGES * PER_PAGE} rows were read.`) },
-    { filter_properties: ['title', ...own.map(({ key }) => thereOf(key!).id)] })
+    { filter_properties: ['title', ...own.map(numberOf)] })
 }
 const findRows: AppFunction = async (parts) => {
   const { input, limit } = parts
@@ -546,7 +553,7 @@ const findRows: AppFunction = async (parts) => {
   for (const [name, time] of [['madeSince', 'created_time'], ['changedSince', 'last_edited_time']] as const) if (isText(input[name])) filters.push({ timestamp: time, [time]: { on_or_after: new Date(minuteOf(msOf(input[name]))).toISOString() } })
   const by = isText(input.sortBy) ? input.sortBy.trim() : null
   const direction = input.descending === false || (by !== null && input.descending !== true) ? 'ascending' : 'descending'
-  const sort: JsonObject = by === null || by === 'madeAt' ? { timestamp: 'created_time', direction } : by === 'changedAt' ? { timestamp: 'last_edited_time', direction } : { property: by === 'title' || by === kind.called ? 'title' : thereOf(fieldIn(kind, by).key!).id, direction }
+  const sort: JsonObject = by === null || by === 'madeAt' ? { timestamp: 'created_time', direction } : by === 'changedAt' ? { timestamp: 'last_edited_time', direction } : { property: by === 'title' || by === kind.called ? 'title' : numberOf(fieldIn(kind, by)), direction }
   const rows = (await rowsOf(parts, kind, { filters, sorts: [sort], own, most: limit + 1 })).slice(0, limit + 1)
   const more = own.length > 0 ? await moreOf(parts, rows, own) : []
   return { rows: rows.map((row, index) => ({ ...pageFrom(row), ...(own.length > 0 && { more: more[index]! }) })) }
@@ -582,21 +589,21 @@ async function markdownFor(everybody: Everybody, text: Json | undefined, there: 
 }
 /** The letters and digits of a text. Notion writes the signs around them in its own way, and a name can be another one than the one that somebody wrote. */
 const lettersOf = (blocks: readonly Block[]): string => plainOf(inlineOf(blocks).filter(({ kind }) => kind !== 'mention')).replaceAll(/[^\p{L}\p{N}]+/gu, '').toLowerCase()
-const linked = (page: JsonObject): JsonObject => ({ page: idOf(page), link: String(page.url) })
+const linked = (page: JsonObject): JsonObject => ({ page: idOf(page), link: filled`${page.url}` })
 
 /** The pages with this title that our account has made since our attempt. */
 interface Made { title: string; text: Json | undefined; made(): Promise<JsonObject[]> }
 async function newOnes(parts: Asks & Pick<FunctionParts, 'run'>, { title, made }: Made): Promise<JsonObject[]> {
   const [us, since] = [await ourselves(parts), sinceAttempt(parts.run)]
-  return (await made()).filter((each) => us.has(idOf(each.created_by)) && msOf(each.created_time) >= since && titleThere(each) === title)
+  return (await made()).filter((each) => us.has(idOf(each.created_by) ?? '') && msOf(each.created_time) >= since && titleThere(each) === title)
 }
 const titleThere = (each: JsonObject): string => (isObject(each.child_page) ? String(each.child_page.title ?? '') : pageTitle(each)).replace(/\s+/g, ' ').trim()
 async function madeBefore(parts: Asks & Pick<FunctionParts, 'run' | 'known'>, wanted: Made): Promise<JsonObject> {
   const [before, letters] = [beforeIn(parts.known), lettersOf(treeOf(isText(wanted.text) ? wanted.text : ''))]
   const found: JsonObject[] = []
   for (const each of await newOnes(parts, wanted)) {
-    const page = before.has(idOf(each)) ? null : await maybe(() => pageAt(parts, idOf(each)))
-    if (page && page.in_trash !== true && lettersOf(readNotion((await textAt(parts, idOf(page))).markdown).blocks) === letters) found.push(linked(page))
+    const page = before.has(pageId(each)) ? null : await maybe(() => pageAt(parts, pageId(each)))
+    if (page && page.in_trash !== true && lettersOf(readNotion((await textAt(parts, pageId(page))).markdown).blocks) === letters) found.push(linked(page))
   }
   return { found }
 }
@@ -711,18 +718,18 @@ const movePage: AppFunction = async (parts) => {
   const { page } = await pageNow(parts, id)
   const was = { page: id, parentBefore: partOf(page.parent, 'page_id'), databaseBefore: sourceOf(page) }
   if (target) {
-    const kept = kindFrom(target).fields.map(({ title, key }) => `${title} ${thereOf(key!).type}`)
+    const kept = kindFrom(target).fields.map((field) => `${field.title} ${thereOf(field.key!).type}`)
     const lost = Object.entries(page.properties as Record<string, JsonObject>).filter(([name, prop]) => WRITTEN.has(String(prop.type)) && !isNothing(prop[String(prop.type)] ?? null) && prop.checkbox !== false && !kept.includes(`${name} ${String(prop.type)}`)).map(([name]) => name)
     if (lost.length > 0) parts.note(`The database does not have these fields of the page, and their values are gone: ${named(lost)}.`)
   }
   await parts.writeDown({ was })
   // "add" would give the database of others new fields
-  await post(parts, { path: '/pages/{page}/move', values: { page: id } }, { parent: target ? { type: 'data_source_id', data_source_id: idOf(target) } : { type: 'page_id', page_id: (to as { page: string }).page }, ...(target && { missing_properties: 'omit' }) })
+  await post(parts, { path: '/pages/{page}/move', values: { page: id } }, { parent: target ? { type: 'data_source_id', data_source_id: itsId(target, 'the number of the database') } : { type: 'page_id', page_id: (to as { page: string }).page }, ...(target && { missing_properties: 'omit' }) })
   return was
 }
 const movedPage: AppFunction = async (parts) => {
   const to = toWhere(parts)
-  const target = 'database' in to ? idOf(await sourceAt(parts, to.database)) : to.page
+  const target = 'database' in to ? itsId(await sourceAt(parts, to.database), 'the number of the database') : to.page
   const page = await pageAt(parts, pageIn(parts.input))
   return { found: ('database' in to ? sourceOf(page) : partOf(page.parent, 'page_id')) === target && isObject(parts.known?.was) ? [parts.known.was] : [] }
 }
@@ -749,9 +756,9 @@ const commentIn = (input: JsonObject, field = 'comment'): string => {
   return dashed(given)
 }
 const byName = (comment: JsonObject): Json => partOf(comment.display_name, 'resolved_name')
-const commentFrom = (comment: JsonObject, names: ReadonlyMap<string, string>): JsonObject => ({ comment: idOf(comment), thread: String(comment.discussion_id), by: isObject(comment.created_by) ? idOf(comment.created_by) : null, byName: byName(comment), text: markdownOf([{ kind: 'paragraph', inside: inlineFrom(comment.rich_text, names) }]), at: comment.created_time! })
+const commentFrom = (comment: JsonObject, names: ReadonlyMap<string, string>): JsonObject => ({ comment: idOf(comment), thread: filled`${comment.discussion_id}`, by: isObject(comment.created_by) ? idOf(comment.created_by) : null, byName: byName(comment), text: markdownOf([{ kind: 'paragraph', inside: inlineFrom(comment.rich_text, names) }]), at: comment.created_time! })
 async function commentsFrom(parts: Asks, comments: readonly JsonObject[]): Promise<JsonObject[]> {
-  const known = new Map(comments.flatMap((each) => (isText(byName(each)) ? [[idOf(each.created_by), String(byName(each))] as const] : [])))
+  const known = new Map(comments.flatMap((each) => (isText(byName(each)) && idOf(each.created_by) !== null ? [[idOf(each.created_by)!, String(byName(each))] as const] : [])))
   const others = comments.flatMap(({ rich_text: text }) => idsIn('rich_text', text ?? null)).filter((id) => !known.has(id))
   const names = new Map([...known, ...namesOf(await peopleBy(parts, others))])
   return comments.map((each) => commentFrom(each, names))
@@ -779,14 +786,14 @@ async function richOf(parts: Pick<FunctionParts, 'input' | 'ask'>): Promise<Json
 /** The comments that our account has written at this page since our attempt, with the same words. */
 async function sameComments(parts: Asks & Pick<FunctionParts, 'run'>, page: string, rich: JsonObject[]): Promise<string[]> {
   const [us, since] = [await ourselves(parts), sinceAttempt(parts.run)]
-  return (await commentsOf(parts, page)).filter((each) => us.has(idOf(each.created_by)) && msOf(each.created_time) >= since && lettersIn(each.rich_text ?? null) === lettersIn(rich)).map(idOf)
+  return (await commentsOf(parts, page)).filter((each) => us.has(idOf(each.created_by) ?? '') && msOf(each.created_time) >= since && lettersIn(each.rich_text ?? null) === lettersIn(rich)).map((each) => itsId(each, 'the number of a comment'))
 }
 const writeComment: AppFunction = async (parts) => {
   const page = pageIn(parts.input)
   const answerTo = isText(parts.input.answerTo) ? commentIn(parts.input, 'answerTo') : null
   const rich = await richOf(parts)
   await parts.writeDown({ before: await sameComments(parts, page, rich) })
-  const thread = answerTo === null ? null : (await commentAt(parts, page, answerTo)).discussion_id!
+  const thread = answerTo === null ? null : inAnswer((await commentAt(parts, page, answerTo)).discussion_id, 'the number of the talk that the comment is in')
   return { page, comment: idOf(one(await post(parts, { path: '/comments' }, { ...(thread === null ? { parent: { page_id: page } } : { discussion_id: thread }), rich_text: rich }))) }
 }
 const commented: AppFunction = async (parts) => {
@@ -797,7 +804,7 @@ const deleteComment: AppFunction = async (parts) => {
   const [page, comment] = [pageIn(parts.input), commentIn(parts.input)]
   const found = await commentAt(parts, page, comment)
   // "a comment created by another user or connection": it would say that there is none
-  if (!(await ourselves(parts)).has(idOf(found.created_by))) throw new BadInput('Notion lets an account take away only its own comments, and this one is by somebody else.')
+  if (!(await ourselves(parts)).has(itsId(found.created_by, 'the number of who has written this comment'))) throw new BadInput('Notion lets an account take away only its own comments, and this one is by somebody else.')
   await parts.ask({ method: 'DELETE', path: COMMENT.path }, { comment })
   return {}
 }
@@ -814,19 +821,19 @@ const readFile: AppFunction = async (parts) => {
   const [id, wanted] = [pageIn(input), fileIn(input)]
   const found = filesIn(await pageAt(parts, id), await textAt(parts, id)).find(({ file }) => file === wanted)
   if (!found) throw new BadInput('The page has no file with this number, or it is only a link to something elsewhere.')
-  const { file } = await ask({ at: storeOf(found.link)!, method: 'GET', path: '/' }, {}, { link: found.link, asFile: MOST_BYTES })
-  return { file: wanted, name: found.name, content: keep({ name: found.name, type: file!.type, bytes: file!.bytes }) }
+  const { file } = await ask({ at: storeOf(found.link)!, method: 'GET', path: '/' }, {}, { link: found.link, asFile: MOST_OF_A_FILE, goesOn: () => ({ name: found.name }) })
+  return { file: wanted, name: found.name, content: keep(file!) }
 }
 const kindOfFile = (type: string): string => (/^image\/(?:png|jpe?g|gif|webp|svg\+xml|heic|tiff|bmp)$/.test(type) ? 'image' : type === 'application/pdf' ? 'pdf' : /^(?:audio|video)\//.test(type) ? type.slice(0, 5) : 'file')
 const FILE_BLOCKS: ReadonlySet<Json> = new Set(['image', 'pdf', 'audio', 'video', 'file'])
-interface FileBlock { block: string; file: string; name: string; by: string; at: number }
+interface FileBlock { block: string; file: string; name: string; by: string | null; at: number }
 /** The files that stand in the text of a page by themselves, with whoever has put them there. */
 async function fileBlocks(parts: Asks, page: string): Promise<FileBlock[]> {
   const found = await pagesOf(parts, { path: '/blocks/{page}/children', values: { page } }, {}, { isWanted: ({ type }) => FILE_BLOCKS.has(type ?? null) })
   return found.flatMap((each) => {
     const about = each[String(each.type)]
     const link = String(partOf(partOf(about, 'file'), 'url') ?? '')
-    return storeOf(link) === null ? [] : [{ block: idOf(each), file: fileOf(link), name: isText(partOf(about, 'name')) ? String(partOf(about, 'name')) : fileNameIn(link), by: idOf(each.created_by), at: msOf(each.created_time) }]
+    return storeOf(link) === null ? [] : [{ block: itsId(each, 'the number of a part of the page'), file: fileOf(link), name: isText(partOf(about, 'name')) ? String(partOf(about, 'name')) : fileNameIn(link), by: idOf(each.created_by), at: msOf(each.created_time) }]
   })
 }
 const addFile: AppFunction = async (parts) => {
@@ -835,7 +842,7 @@ const addFile: AppFunction = async (parts) => {
   if (size > MOST_SENT) throw new BadInput('The file is larger than 20 MB, and Notion takes no larger one at once.')
   await writeDown({ before: (await fileBlocks(parts, page)).map(({ block }) => block) })
   // two requests that put it nowhere, and what stands nowhere goes away after an hour
-  const upload = idOf(one(await post(parts, { path: '/file_uploads' }, { mode: 'single_part', filename: name, content_type: type }, undefined, { prepares: true })))
+  const upload = itsId(one(await post(parts, { path: '/file_uploads' }, { mode: 'single_part', filename: name, content_type: type }, undefined, { prepares: true })), 'the number of the place for the file')
   await ask({ method: 'POST', path: '/file_uploads/{upload}/send', as: 'multipart', body: { file: { file: '${input.file}' } } }, { upload, file: input.file! }, { prepares: true })
   const kind = kindOfFile(type)
   const made = list<JsonObject>((await patch(parts, { path: '/blocks/{page}/children', values: { page } }, { children: [{ object: 'block', type: kind, [kind]: { type: 'file_upload', file_upload: { id: upload } } }] })).results)[0]
@@ -843,7 +850,7 @@ const addFile: AppFunction = async (parts) => {
 }
 const addedFile: AppFunction = async (parts) => {
   const [page, before, { name }, us, since] = [pageIn(parts.input), beforeIn(parts.known), parts.file(parts.input.file), await ourselves(parts), sinceAttempt(parts.run)]
-  return { found: (await fileBlocks(parts, page)).filter((each) => !before.has(each.block) && us.has(each.by) && each.at >= since && each.name === name).map(({ file }) => ({ page, file })) }
+  return { found: (await fileBlocks(parts, page)).filter((each) => !before.has(each.block) && us.has(each.by ?? '') && each.at >= since && each.name === name).map(({ file }) => ({ page, file })) }
 }
 const removeFile: AppFunction = async (parts) => {
   const [page, wanted] = [pageIn(parts.input), fileIn(parts.input)]
@@ -877,21 +884,21 @@ async function newRows(parts: FunctionParts, time: 'created_time' | 'last_edited
 async function byOthers(parts: FunctionParts, all: JsonObject[], field: 'created_by' | 'last_edited_by'): Promise<JsonObject[]> {
   if (parts.input.alsoOwn === true || all.length === 0) return all
   const us = await ourselves(parts)
-  return all.filter((each) => !us.has(idOf(each[field])))
+  return all.filter((each) => !us.has(idOf(each[field]) ?? ''))
 }
 const rowsMade: AppFunction = async (parts) => ({ rows: (await byOthers(parts, await newRows(parts, 'created_time'), 'created_by')).map(pageFrom) })
 /** A minute that is not over yet can bring another change, and that one would look the same. The next question finds it. */
 const rowsChanged: AppFunction = async (parts) => {
   const over = minuteOf(Math.min(parts.now().getTime(), msOf(parts.run.until)))
   const rows = (await newRows(parts, 'last_edited_time')).filter((row) => msOf(row.last_edited_time) < over && msOf(row.last_edited_time) > msOf(row.created_time))
-  return { changes: (await byOthers(parts, rows, 'last_edited_by')).map((row) => ({ ...pageFrom(row), change: `${idOf(row)} ${String(row.last_edited_time)}`, changedBy: idOf(row.last_edited_by) })) }
+  return { changes: (await byOthers(parts, rows, 'last_edited_by')).map((row) => ({ ...pageFrom(row), change: filled`${idOf(row)} ${row.last_edited_time}`, changedBy: idOf(row.last_edited_by) })) }
 }
 const newComments: AppFunction = async (parts) => {
   const id = pageIn(parts.input)
   const found = await byOthers(parts, await commentsOf(parts, id, { isWanted: (each) => msOf(each.created_time) >= minuteOf(msOf(parts.run.since)) }), 'created_by')
   if (found.length === 0) return { comments: [] }
   const page = await pageAt(parts, id)
-  return { comments: (await commentsFrom(parts, found)).map((comment) => ({ ...comment, page: id, title: pageTitle(page), link: String(page.url) })) }
+  return { comments: (await commentsFrom(parts, found)).map((comment) => ({ ...comment, page: id, title: pageTitle(page), link: filled`${page.url}` })) }
 }
 
 /** What a company has set up: its databases, and what stands in the field of one that holds a choice. */

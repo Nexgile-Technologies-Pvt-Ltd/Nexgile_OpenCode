@@ -7,8 +7,8 @@
  *   to take along.
  * - **One key signs at a time.** A new one takes the place of the old one in a moment that is chosen: until then the old one signs, and
  *   the new one can be entered at the Git servers and checked. No job has to run in that moment: `signs_from` and `ends_at` decide.
- * - A key that ended by a change signs for ten minutes more what a workspace began under it, with its committer. One that was taken
- *   away signs nothing from that moment on. The private half of both is deleted, by the daily sweep at the latest (jobs.ts).
+ * - A key that ended by a change signs for ten minutes more what a workspace began under it, with its committer. When the one that signs
+ *   is taken away, neither it nor one of before signs anything from that moment on. The private half of both is deleted, by the daily sweep at the latest (jobs.ts).
  */
 import type { OrgTx } from '@nexgile/db'
 import { SIGNING_CHANGE_DAYS_MAX, SIGNING_KEYS_ENDED_MAX, type AddSigningKeyBody, type SigningAccount, type SigningCheck, type SigningKey, type SigningKeyKind, type SigningKeys } from '@nexgile/platform-client'
@@ -195,7 +195,10 @@ export class CommitSigning {
       return true
     }
     if (key?.id !== keyId) return false
-    await tx.named('git.signing.stop')`update commit_signing_keys set ends_at = ${at}, private_key_encrypted = null, updated_at = ${at} where org_id = ${tx.orgId} and id = ${key.id}`
+    // also the ones of before it, which had some minutes left
+    await tx.named('git.signing.stop')`
+      update commit_signing_keys set ends_at = least(coalesce(ends_at, ${at}), ${at}), private_key_encrypted = null, updated_at = ${at}
+      where org_id = ${tx.orgId} and user_id is not distinct from ${owner}::uuid and private_key_encrypted is not null and id is distinct from ${next?.id ?? null}::uuid`
     if (next) await tx.named('git.signing.next_now')`update commit_signing_keys set signs_from = ${at}, updated_at = ${at} where org_id = ${tx.orgId} and id = ${next.id}`
     await this.recordChange(tx, who, owner, key, 'removed', meta)
     return true

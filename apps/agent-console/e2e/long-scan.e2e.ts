@@ -21,6 +21,8 @@ for (const { width, area, locale, words } of [
   { width: 390, area: 'desk-four', locale: 'de-DE', words: { field: /^An .* schreiben/, title: '„plans-hall-2.pdf“ wird gelesen', far: /^Seite \d+ von 12\. Die Antwort kommt, wenn alle Seiten gelesen sind\.$/, send: 'Senden', run: /^Seite \d+ von 12\. Der Lauf wartet und belegt keinen Worker\.$/, files: 'We are open until six.' } },
 ]) {
   test(`with ${width} pixels, in ${locale}: the chat and the page of the run say how far a scan of 12 pages is read, and then the answer comes`, async ({ bench, browser }) => {
+    // the answer alone may take 90 seconds: the pages are really read, one after the other
+    test.setTimeout(180_000)
     const context = await browser.newContext({ viewport: { width, height: heightOf(width) }, locale })
     const { page, get } = await atWork(bench, context, { area })
     await page.locator('input[type=file]').setInputFiles({ name: 'plans-hall-2.pdf', mimeType: 'application/pdf', buffer: Buffer.from((await bench.tell('longScan', { pages: PAGES })).base64, 'base64') })

@@ -6,8 +6,7 @@
  */
 import { BadInput, NotDone, NotReady } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
-import { attemptAt, CLOCKS_MS, isText, isTooEarly } from './common.ts'
-import { wholeOf } from './files.ts'
+import { attemptAt, CLOCKS_MS, isText, isTooEarly, textOrNull } from './common.ts'
 import type { AppFile, AppFunctions, AskedAnswer, FunctionParts } from './index.ts'
 import type { AppShows, ShownBefore, ShownPart, ShowParts } from './shown.ts'
 
@@ -247,13 +246,12 @@ async function postToCome(parts: Pick<ShowParts, 'input' | 'ask' | 'me' | 'file'
 
 /** The number of the file at LinkedIn. It is written down, so that a second try does not send it again. Nobody sees it before a post has it. */
 async function broughtOver({ ask, file, wait }: Pick<FunctionParts, 'ask' | 'file' | 'wait'>, kind: Kind, id: Json, owner: string, sent: { known?: Json; keep(urn: string): Promise<void> }): Promise<string> {
-  const { most, is } = FILES[kind]
+  const { is } = FILES[kind]
   let urn = isText(sent.known) ? sent.known : null
   if (urn === null) {
     const one = fits(file(id), kind)
-    const data = await wholeOf(one, most)
     const { value } = said<{ value: { uploadUrl: string } & Record<string, string> }>(await ask({ method: 'POST', path: `/${kind}`, query: { action: 'initializeUpload' }, body: { initializeUploadRequest: { owner: '${input.owner}' } } }, { owner }, { prepares: true, mayRepeat: true }), (answer) => isText(answer.value?.uploadUrl) && isText(answer.value[is]))
-    await ask({ method: 'PUT', at: 'uploads', path: '/' }, {}, { link: value.uploadUrl, bytes: { data, type: one.type }, prepares: true, mayRepeat: true })
+    await ask({ method: 'PUT', at: 'uploads', path: '/' }, {}, { link: value.uploadUrl, bytes: { data: one, type: one.type }, prepares: true, mayRepeat: true })
     urn = value[is]!
     await sent.keep(urn)
   }
@@ -457,7 +455,7 @@ export const RUN: AppFunctions[string] = {
       for (const one of all) if (one[field] !== undefined) numbers.set(one[field], one.totalShareStatistics ?? {})
     }
     // "Shares that are not returned can be assumed to have counts of 0"
-    return { ...made, posts: posts.map(({ id, commentary = '', publishedAt, createdAt }) => ({ post: id, text: plainOf(commentary), writtenAt: timeOf((publishedAt ?? createdAt)!), link: linkOf(id), ...sharesFrom([numbers.get(id) ?? {}]) })) }
+    return { ...made, posts: posts.map(({ id, commentary = '', publishedAt, createdAt }) => ({ post: id, text: plainOf(commentary), writtenAt: timeOf((publishedAt ?? createdAt)!), link: isText(id) ? linkOf(id) : null, ...sharesFrom([numbers.get(id) ?? {}]) })) }
   },
 
   'write-post': writePost,
@@ -468,7 +466,7 @@ export const RUN: AppFunctions[string] = {
     const { all } = await postsOf(ask, pageUrn(input.page), 50)
     const ours = [known?.picture, known?.document, known?.linkPicture].find(isText)
     const isOurs = ({ commentary = '', createdAt = 0, content }: Post) => createdAt >= from && plainOf(commentary) === String(input.text) && (ours === undefined || JSON.stringify(content ?? null).includes(ours)) && (!isText(input.link) || content?.article?.source === input.link)
-    return foundOf(parts, all.filter(isOurs).map(({ id }) => ({ post: id, link: linkOf(id) })))
+    return foundOf(parts, all.filter(isOurs).map(({ id }) => ({ post: textOrNull(id), link: isText(id) ? linkOf(id) : null })))
   },
   async 'change-post'(parts) {
     const { ask, agreed, known, writeDown } = parts

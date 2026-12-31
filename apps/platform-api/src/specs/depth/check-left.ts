@@ -12,6 +12,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { FindingKind } from '@nexgile/platform-client'
 import type { RequirementCourse } from '@nexgile/spec-model/depth-course'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
+import { isOpenFlag, type ProposalFlag } from '../flags/stored.ts'
 import { casesFor } from '../requirement-cases/list.ts'
 import { FINDING_FLAGS } from './check-place.ts'
 import { questionsOf } from './check-store.ts'
@@ -85,6 +86,34 @@ export async function unlookedOfRun(tx: OrgTx, runId: string): Promise<string[]>
     where c.ended_at is not null and exists (select 1 from jsonb_array_elements(c.pages) p where p ->> 'key' = d.proposal_id) and (r.is_open or (r.n = 0 and c.state <> 'done'))
     order by d.created_at, d.id`
   return rows.map((r) => r.title)
+}
+
+/** The words of a question alone, to see whether two are one. */
+const plain = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+
+/** WLK-1: a question that the page asks itself is one, also when the second agent found the case that it leaves open. `asks`: what the page asks. */
+export function besideOwn(left: readonly LeftFlag[], asks: readonly string[]): LeftFlag[] {
+  const own = asks.map(plain).filter((q) => q !== '')
+  const isAsked = (text: string) => own.some((q) => q === text || (text.split(' ').length >= 3 && ` ${q} `.includes(` ${text} `)))
+  return left.filter((f) => f.reason !== 'asked' || !isAsked(plain(f.text)))
+}
+
+/**
+ * WLK-6: the titles of the pages of a run that nobody took over yet and that have more flags than the ones that their writer set: what the second agent
+ * asks, and what it could not settle. For the report, which has a line for each flag of a writer; taken over, each of these is one, too (check-place.ts).
+ */
+export async function flaggedByChecks(tx: OrgTx, projectId: string, runId: string): Promise<string[]> {
+  const pages = await tx.named('specs.depth_check.pages_of_run')<{ messageId: string; proposalId: string; title: string; flags: Array<Pick<ProposalFlag, 'question' | 'settled'>> }>`
+    select d.message_id as "messageId", d.proposal_id as "proposalId", d.title, case when jsonb_typeof(x -> 'flags') = 'array' then x -> 'flags' else '[]'::jsonb end as flags
+    from recovery_documents d join spec_agent_chat_messages m on m.org_id = d.org_id and m.id = d.message_id
+      cross join lateral jsonb_array_elements(case when jsonb_typeof(m.proposals) = 'array' then m.proposals else '[]'::jsonb end) x
+    where d.org_id = ${tx.orgId} and d.run_id = ${runId} and d.document_id is null and x ->> 'id' = d.proposal_id order by d.created_at, d.id`
+  const left = await leftByChecks(tx, projectId, [...new Set(pages.map((p) => p.messageId))])
+  return pages.flatMap(({ messageId, proposalId, title, flags }) => {
+    const found = besideOwn(left.get(leftKey(messageId, proposalId))?.flags ?? [], flags.filter(isOpenFlag).map((f) => f.question))
+    // what nobody looked at is said apart (`unlookedOfRun`)
+    return found.some((f) => f.reason !== 'unlooked') ? [title] : []
+  })
 }
 
 /** The flags of one page, in the order of its requirements. `names`: the cases that are on; one that was switched off since is asked of nobody. */

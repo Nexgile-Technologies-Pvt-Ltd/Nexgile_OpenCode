@@ -55,10 +55,13 @@ const MOST_LISTS = 3
 
 /**
  * The first value that came back and that nobody had written in the form: the number of a commit, the key of an issue. Of a list, how many entries it has. An
- * answer that begins with a list of records says of each such list how many are in it: two were handed over, and one was refused. Null: the answer says nothing new.
+ * answer that begins with a list of records says of each such list how many are in it: two were handed over, and one was refused. One that begins with several
+ * counts says each that is not zero. Null: the answer says nothing new.
  */
 export function headOf(schema: DataSchema, output: unknown, input: Told[]): Told[] | { count: number } | null {
   if (Array.isArray(output)) return { count: output.length }
+  const counts = countsOf(schema, output)
+  if (counts.length > 0) return counts
   const written = new Set(input.map(({ value }) => value))
   const first = leavesOf(schema, output, '').find(({ value }) => !written.has(value))
   if (!first) return null
@@ -76,6 +79,13 @@ export function inputOfUndo(schema: ObjectData, input: Readonly<Record<string, u
   return (schema.required ?? []).every((name) => Object.hasOwn(found, name)) ? found : null
 }
 
+/** What stands in front of all else in an answer when there is more than one: 409 were changed, 2 refused and 1 was not found. */
+function countsOf(schema: DataSchema, output: unknown): Told[] {
+  const all = schema.type === 'object' ? Object.entries(schema.properties) : []
+  const other = all.findIndex(([, { type }]) => type !== 'integer')
+  const counts = other < 0 ? all : all.slice(0, other)
+  return counts.length < 2 ? [] : leavesOf({ type: 'object', properties: Object.fromEntries(counts) }, output, '').flatMap(({ name, value }) => (value === '0' ? [] : [{ name, value }])).slice(0, MOST_LISTS)
+}
 const listsOf = (properties: ObjectData['properties'], output: Record<string, unknown>): Told[] =>
   Object.entries(properties)
     .flatMap(([key, { type, title }]) => {

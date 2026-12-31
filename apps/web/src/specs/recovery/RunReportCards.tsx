@@ -83,6 +83,7 @@ export function WhatIsMissing({ report, place }: { report: RecoveryReport; place
     files: knowledgePath(place.orgSlug, place.projectKey),
     rules: run,
     cases: pagesHref(report, place),
+    flags: pagesHref(report, place),
     sections: pagesHref(report, place),
   }
   return (

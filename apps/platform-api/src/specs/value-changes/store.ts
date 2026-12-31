@@ -100,7 +100,10 @@ export interface SavedPart {
   line: SavedLine | null
 }
 /** A place before it is kept. */
-export type FoundPlace = Omit<PlaceRow, 'id' | 'changeId' | 'projectId' | 'place' | 'means' | 'why' | 'judgedBy' | 'state' | 'wanted' | 'reason' | 'parts' | 'suggestionId' | 'flagId'>
+export type FoundPlace = Omit<PlaceRow, 'id' | 'changeId' | 'projectId' | 'place' | 'means' | 'why' | 'judgedBy' | 'state' | 'wanted' | 'reason' | 'parts' | 'suggestionId' | 'flagId'> & {
+  /** Of a sentence that an agent is asked about: the one before it in its paragraph. It is not kept. */
+  before?: string
+}
 
 // ---- the text before a change ----
 

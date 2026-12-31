@@ -22,7 +22,7 @@ export const METHODS = {
   'chat.postMessage': 'chat:write',
   'chat.update': 'chat:write',
   'conversations.open': 'im:write',
-  /** Of the place: `im:history` in a chat with one person, and else that of the channel. */
+  /** Of the place: `im:history` in a chat with one person, and else that of the channel. In a private channel: `groups:history`. */
   'conversations.history': 'im:history',
   'conversations.replies': 'channels:history',
   'files.info': 'files:read',

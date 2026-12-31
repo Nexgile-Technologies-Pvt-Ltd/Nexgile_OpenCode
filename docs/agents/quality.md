@@ -190,7 +190,7 @@ The daily sample answers "how good is the work". Another question comes in the m
 
 1. On the page **Runs**, filter the list, or tick up to 100 runs of it, and press **Judge these runs**. The page has them with the part [`runs`](runtime.md) of the area. **Choose runs to judge** on the page **Quality** leads there too, and without that part to all runs of the last seven days.
 2. The next page says how many of the runs can be judged. **As many as you like, up to 500.** Of more, a lot draws as many as you say, and the same filter over the same time draws the same runs again.
-3. Switch the judges on that shall look at them: those of the daily sample are on already. Each says before what it costs with the model that it asks now, about how long it takes, and what is left of the money of the day.
+3. Switch the judges on that shall look at them: those of the daily sample are on already. Each says before what it costs with the model that it asks now, about how long it takes, and what is left of the money of the day. A judge of the package is the one of the release in use, and it looks at the runs of older releases too, also when it is a program.
 4. **Judge them.** You can close the page: the round goes on by itself, and you are told by email when it is over.
 
 | Not judged | Why |

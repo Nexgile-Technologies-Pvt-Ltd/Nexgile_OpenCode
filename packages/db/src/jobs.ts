@@ -7,6 +7,8 @@
  * with the fewest running; only then the one due first. So the ten thousand jobs that an import of one organisation queues
  * hold up neither another organisation's jobs nor its own of another kind (an email, an agent that starts). The jobs
  * without an organisation (the platform's own) take their turn like one.
+ * A job of some milliseconds is over before the next claim could see it running: a worker says which jobs it has just run
+ * (`ran`), and among those with equally many running the one with the fewest of them is next.
  */
 import { redactSecretsInText } from '@nexgile/redaction'
 import type { Db, Tx } from './db.ts'
@@ -55,6 +57,16 @@ export interface ClaimedJob {
   attempt: number
   maxAttempts: number
 }
+
+/** So many jobs of one kind and organisation a worker has just run. */
+export interface JobsRan {
+  orgId: string | null
+  kind: string
+  jobs: number
+}
+
+/** The organisation of the jobs that have none. */
+const PLATFORM = '00000000-0000-0000-0000-000000000000'
 
 export interface Schedule {
   kind: string
@@ -130,7 +142,7 @@ export interface JobQueue {
   /** Enqueue every scheduled kind due in the period that contains `now`. Returns the kinds enqueued. */
   enqueueDue(now?: Date): Promise<void>
   /** Take up to `limit` due jobs of these kinds; marks them running with a lock of `lockSeconds`. */
-  claim(workerId: string, kinds: readonly string[], limit: number, lockSeconds: number): Promise<ClaimedJob[]>
+  claim(workerId: string, kinds: readonly string[], limit: number, lockSeconds: number, ran?: readonly JobsRan[]): Promise<ClaimedJob[]>
   /** Push the lock of a running job `lockSeconds` forward (a heartbeat); false when this worker no longer holds it. */
   extendLock(id: string, workerId: string, lockSeconds: number): Promise<boolean>
   /**
@@ -184,7 +196,7 @@ export function createJobQueue(db: Db): JobQueue {
         await queue.enqueue({ kind: s.kind, payload: s.payload ?? {}, dedupeKey: scheduleKey(s.kind, s.everySeconds, now.getTime()) })
       }
     },
-    async claim(workerId, kinds, limit, lockSeconds) {
+    async claim(workerId, kinds, limit, lockSeconds, ran = []) {
       if (kinds.length === 0 || limit < 1) return []
       return db.system(
         'jobs.claim',
@@ -196,23 +208,30 @@ export function createJobQueue(db: Db): JobQueue {
             where status = 'running' and locked_until < now() and attempts >= max_attempts`
           const rows = await tx.sql`
             with held as materialized (
-              select coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid) as org, kind, count(*) as jobs from jobs
+              select coalesce(org_id, ${PLATFORM}::uuid) as org, kind, count(*) as jobs from jobs
               where status = 'running' and locked_until >= now() group by 1, 2),
             held_by_org as (select org, sum(jobs) as jobs from held group by org),
+            ran as materialized (
+              select org, kind, sum(jobs) as jobs
+              from unnest(${ran.map((one) => one.orgId ?? PLATFORM)}::uuid[], ${ran.map((one) => one.kind)}::text[], ${ran.map((one) => one.jobs)}::int[]) as r (org, kind, jobs) group by 1, 2),
+            ran_by_org as (select org, sum(jobs) as jobs from ran group by org),
             -- no lock yet: a sort of what is due that keeps only the first few is cheap, however many jobs wait
             due as (
-              select j.id, j.run_at + j.turn * make_interval(secs => ${TURN_SECONDS}) as run_at, coalesce(o.jobs, 0) as of_org, coalesce(k.jobs, 0) as of_kind
-              from (select id, run_at, turn, kind, coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid) as org from jobs
+              select j.id, j.run_at + j.turn * make_interval(secs => ${TURN_SECONDS}) as run_at, coalesce(o.jobs, 0) as of_org, coalesce(k.jobs, 0) as of_kind,
+                coalesce(ro.jobs, 0) as ran_of_org, coalesce(rk.jobs, 0) as ran_of_kind
+              from (select id, run_at, turn, kind, coalesce(org_id, ${PLATFORM}::uuid) as org from jobs
                     where kind in ${tx.sql([...kinds])}
                       and ((status in ('queued', 'failed') and run_at <= now()) or (status = 'running' and locked_until < now()))) j
               left join held_by_org o on o.org = j.org
               left join held k on k.org = j.org and k.kind = j.kind
-              order by of_org, of_kind, run_at, j.id
+              left join ran_by_org ro on ro.org = j.org
+              left join ran rk on rk.org = j.org and rk.kind = j.kind
+              order by of_org, ran_of_org, of_kind, ran_of_kind, run_at, j.id
               limit ${limit + SEEN_BY_OTHERS}),
             picked as (
               select j.id from jobs j join due on due.id = j.id
               where (j.status in ('queued', 'failed') and j.run_at <= now()) or (j.status = 'running' and j.locked_until < now())
-              order by due.of_org, due.of_kind, due.run_at, due.id
+              order by due.of_org, due.ran_of_org, due.of_kind, due.ran_of_kind, due.run_at, due.id
               limit ${limit}
               for update of j skip locked),
             claimed as (

@@ -11,6 +11,8 @@ const inProject = { projectId: SOURCE }
 const inTracker = { trackerId: SOURCE, types: ['Bug'], words: ['checkout', 'pay'] }
 
 export const FULL: Readonly<Record<TaskTriggerType, TaskTrigger>> = {
+  chat_message: { type: 'chat_message', roomId: SOURCE, words: ['error', 'broken'], programs: true, replies: true },
+  chat_marked: { type: 'chat_marked', roomId: SOURCE, marks: ['bug', 'eyes'], words: ['checkout'] },
   alarm: { type: 'alarm', ...inProject, tools: ['grafana', 'sentry'], severities: ['critical'], services: ['checkout'], environments: ['production'], words: ['500'], onlyNew: true },
   ticket_labeled: { type: 'ticket_labeled', labels: ['error', 'urgent'], ...inTracker },
   ticket_assigned: { type: 'ticket_assigned', people: ['Mia Member'], ...inTracker },

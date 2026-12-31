@@ -114,6 +114,7 @@ import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
 import { getSessionPath } from '../../sessions/storage.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
 import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal } from './cloud-path-guard.ts';
+import { engineFolderRefusal } from './engine-folder-guard.ts';
 import { ownerSettingsRefusal } from './owner-settings-guard.ts';
 import { personToolRefusal } from './person-rights.ts';
 import { approvalByRules, approvalWords, refusedByRules, type RuledCall } from './rule-checks.ts';
@@ -1209,6 +1210,9 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (cloudFileToolRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, sessionId, sessionPath: getSessionPath(workspaceRootPath, sessionId) })) {
     return { type: 'block', reason: CLOUD_PATH_REFUSAL };
   }
+  // CLI-1: whoever has the engine's token answers approvals, so the agent never sees it
+  const engineOnly = engineFolderRefusal(toolName, input, workingDirectory ?? workspaceRootPath);
+  if (engineOnly) return { type: 'block', reason: engineOnly };
   // What only the workspace's owner may change (its sources, scheduled tasks, permissions) stays theirs
   // when somebody else asks the agent for it (#1116)
   const ownersOnly = ownerSettingsRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, workspaceRootPath, sessionId });

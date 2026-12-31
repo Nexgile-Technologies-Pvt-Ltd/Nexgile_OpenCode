@@ -1697,7 +1697,7 @@
     },
     {
      "route": "specs.projectDocs.list",
-     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=system_design",
+     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=system_design&retired=include&called={designName}",
      "after": 8
     },
     {
@@ -1822,7 +1822,7 @@
     },
     {
      "route": "specs.projectDocs.list",
-     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=system_design",
+     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=system_design&retired=include&called={designName}",
      "after": 10
     },
     {
@@ -1874,7 +1874,7 @@
     },
     {
      "route": "specs.projectDocs.list",
-     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=system_design",
+     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=system_design&retired=include&called={designName}",
      "after": 2
     },
     {
@@ -2006,7 +2006,7 @@
    "again": [
     {
      "route": "specs.projectDocs.list",
-     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=system_design"
+     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=system_design&retired=include&called={designName}"
     },
     {
      "route": "specs.designDocs.components",
@@ -2542,7 +2542,7 @@
     },
     {
      "route": "specs.projectDocs.list",
-     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=feature&retired=include",
+     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=feature&retired=include&called={featureName}",
      "after": 7
     },
     {
@@ -2744,7 +2744,7 @@
     },
     {
      "route": "specs.projectDocs.list",
-     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=feature&retired=include",
+     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=feature&retired=include&called={featureName}",
      "after": 2
     },
     {
@@ -2916,7 +2916,7 @@
    "again": [
     {
      "route": "specs.projectDocs.list",
-     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=feature&retired=include"
+     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=feature&retired=include&called={featureName}"
     },
     {
      "route": "specs.documentMarks.get",
@@ -14240,7 +14240,7 @@
     },
     {
      "route": "specs.projectDocs.list",
-     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=skill",
+     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=skill&called=find-contradictions",
      "after": 7
     },
     {
@@ -14292,7 +14292,7 @@
     },
     {
      "route": "specs.projectDocs.list",
-     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=skill",
+     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=skill&called=find-contradictions",
      "after": 2
     },
     {
@@ -14318,7 +14318,7 @@
     },
     {
      "route": "specs.projectDocs.list",
-     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=skill"
+     "path": "/api/v1/orgs/{org}/spec-projects/{project}/documents?kind=skill&called=find-contradictions"
     },
     {
      "route": "specs.designDocs.components",

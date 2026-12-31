@@ -9,6 +9,7 @@
  */
 
 import { WAY_ONLY } from '@nexgile/agent-ontology/questions'
+import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
 import { FIT_BY, FIT_RULES, FOLLOWS, SENSELESS, SEVERITIES, TOPIC_FITS } from '@nexgile/agent-spec/content-rules'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
@@ -140,6 +141,19 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       // whoever has the file finds the case by it
       digest: personal(name),
       lookedBy: name.nullable(),
+    }),
+    2: z.strictObject({
+      type: z.literal('file.given'),
+      v: v2,
+      file: name,
+      field: name,
+      name: personal(words),
+      mediaType: name,
+      size: count,
+      digest: personal(name.nullable()),
+      lookedBy: name.nullable(),
+      // the names of folders say whose papers lie there
+      link: z.strictObject({ place: name, title: name, connection: name, path: personal(words), version: name, stays: z.boolean(), looksItself: z.boolean() }).nullable(),
     }),
   },
   'file.came': {
@@ -397,7 +411,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       found: z.strictObject({ words: count, meaning: count, both: count }).optional(),
       only_words: name.optional(),
       model: name.optional(),
-      refused: z.enum(['known', 'not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person', 'changed', 'objected']).nullable(),
+      refused: z.enum(['known', 'not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person', 'classed', 'changed', 'objected']).nullable(),
       input: personal(jsonObject),
       output: personal(jsonObject),
     }),
@@ -510,7 +524,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     }),
   },
   'code.kept': { 1: z.strictObject({ type: z.literal('code.kept'), v: v1, step: name, requestKey: name, receipt: name }) },
-  'computer.opened': { 1: z.strictObject({ type: z.literal('computer.opened'), v: v1, step: name, times: count, sites: hosts, never: hosts, forms: hosts, ms: milliseconds }) },
+  'computer.opened': { 1: z.strictObject({ type: z.literal('computer.opened'), v: v1, step: name, times: count, sites: hosts, never: hosts, forms: hosts, ms: milliseconds, place: name.optional() }) },
   'computer.acted': {
     1: z.strictObject({
       type: z.literal('computer.acted'), v: v1, step: name, number: count, act: z.enum(COMPUTER_DOES),
@@ -1020,9 +1034,25 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       // whoever has the file finds the case by it
       digest: personal(name),
       file: personal(z.string().max(MOST_GIVEN_OUT)),
+      note: personal(z.string().max(MOST_GIVEN_OUT).optional()),
     }),
   },
   'case.kept_back': { 1: z.strictObject({ type: z.literal('case.kept_back'), v: v1, test: name, mayHaveLeft: z.boolean() }) },
+  'case.classed': {
+    1: z.strictObject({
+      type: z.literal('case.classed'), v: v1, class: z.enum(INFORMATION_CLASSES), before: z.enum(INFORMATION_CLASSES).nullable(),
+      because: z.enum(['text', 'file', 'not_read', 'document', 'workflow', 'person', 'run', 'kept']), source: name.nullable(),
+    }),
+  },
+  'case.class_asked': {
+    1: z.strictObject({ type: z.literal('case.class_asked'), v: v1, change: name, file: name.nullable(), before: z.enum(INFORMATION_CLASSES), class: z.enum(INFORMATION_CLASSES).nullable(), person: name, reason: personal(words) }),
+  },
+  'case.class_decided': {
+    1: z.strictObject({
+      type: z.literal('case.class_decided'), v: v1, change: name, file: name.nullable(), before: z.enum(INFORMATION_CLASSES), class: z.enum(INFORMATION_CLASSES).nullable(),
+      decision: z.enum(['approved', 'rejected', 'withdrawn', 'outdated']), askedBy: name, person: name.nullable(), note: personal(words.nullable()),
+    }),
+  },
   'run.stopped': {
     1: z.strictObject({
       type: z.literal('run.stopped'),

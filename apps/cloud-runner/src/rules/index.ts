@@ -37,6 +37,8 @@ export interface WorkspaceRulesOptions extends AnswerContext {
   changed: () => void | Promise<void>
   /** How long a start waits for the platform before it goes on with what is kept. */
   startWaitMs?: number
+  /** Only for tests: a disk that is full. */
+  write?: typeof atomicWriteJson
   now?: () => number
 }
 
@@ -70,6 +72,8 @@ export class WorkspaceRules {
   private isComingSince: number | null = null
   private held: GenuineAnswer | null = null
   private isRefused = false
+  /** The answer that holds and that could not be written down. */
+  private notKept: string | null = null
   /** The version and unknown kinds that the platform heard of. */
   private told = ''
   private following: Promise<void> | null = null
@@ -136,6 +140,7 @@ export class WorkspaceRules {
     if (version === undefined) return this.off()
     this.isComingSince ??= this.now()
     if (this.held?.version !== version || this.isRefused || this.ageSeconds() > RULES_FRESH_SECONDS) await this.fetch()
+    else if (this.notKept !== null) this.keep(this.notKept)
     if (this.held?.version === version && !this.isRefused) await this.tell({ version, ...(this.held.unknown.length > 0 && { unknown: this.held.unknown.slice(0, 50) }), ...(this.held.messages && !this.held.messages.isPart && this.o.looksAtMessages?.() && { messages: true as const }) })
     if (this.isOn || this.now() - this.isComingSince < FIRST_ANSWER_MS) return
     this.isOn = true
@@ -147,6 +152,7 @@ export class WorkspaceRules {
     if (!this.isOn) return
     this.isOn = false
     this.held = null
+    this.notKept = null
     this.isRefused = false
     this.told = ''
     this.stop()
@@ -160,7 +166,7 @@ export class WorkspaceRules {
       const answer = await readAnswer(signed, this.o)
       if (!answer) return
       if (answer.iat + RULES_ANSWER_SECONDS < this.now() / 1000 || (this.held && answer.iat + CLOCKS_DIFFER_SECONDS < this.held.iat)) throw new AnswerRefused('too_old')
-      atomicWriteJson(this.o.file, { answer: signed })
+      this.keep(signed)
       this.take(answer)
     } catch (error) {
       if (!(error instanceof AnswerRefused)) {
@@ -173,6 +179,21 @@ export class WorkspaceRules {
         this.isOther('refused')
       }
       await this.tell({ version: this.held?.version ?? 'none', refused: error.refusal })
+    }
+  }
+
+  /**
+   * For the next start. On a full disk the new rules hold all the same, else filling the disk would be a way around them; the ones before go, so that a start
+   * without the platform begins with nothing allowed instead of with them. Each heartbeat tries again.
+   */
+  private keep(signed: string): void {
+    try {
+      (this.o.write ?? atomicWriteJson)(this.o.file, { answer: signed })
+      this.notKept = null
+    } catch (error) {
+      if (this.notKept === null) logEvent('rules.held', { result: 'not_kept', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'error')
+      this.notKept = signed
+      rmSync(this.o.file, { force: true })
     }
   }
 

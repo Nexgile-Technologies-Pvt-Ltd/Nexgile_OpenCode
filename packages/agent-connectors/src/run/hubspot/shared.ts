@@ -1,7 +1,7 @@
 /** What all parts of HubSpot need: the kinds of records, a search page by page, and the values of properties as HubSpot takes them. */
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import { writtenFields } from '../fields.ts'
 import type { PrepareParts } from '../index.ts'
 
@@ -85,7 +85,7 @@ export async function searched({ ask, note }: Pick<PrepareParts, 'ask' | 'note'>
     after = paging?.next?.after
     if (after === undefined) return found
     if (found.length >= most) {
-      if (most === MOST_FOUND) note(`HubSpot shows at most ${MOST_FOUND} results of one search. There are more: narrow it, such as by the time when a record was made.`)
+      if (most === MOST_FOUND) note(`HubSpot shows at most 10,000 results of one search. There are more: narrow it, such as by the time when a record was made.`)
       return found
     }
   }
@@ -118,7 +118,7 @@ export async function joinedTo({ ask }: Asks, object: string, id: string, to: st
   for (let after: string | undefined; ;) {
     const { value } = await ask({ method: 'GET', path: `${CRM}/{object}/{id}/associations/{to}`, query: { limit: 500, after: '${input.after}' } }, { object, id, to, ...(after !== undefined && { after }) })
     const { results, paging } = value as unknown as { results: Array<{ toObjectId: string | number; associationTypes: Array<{ category: string; typeId: number; label: string | null }> }>; paging?: { next?: { after?: string } } }
-    found.push(...results.map(({ toObjectId, associationTypes: types }) => ({ id: String(toObjectId), types })))
+    found.push(...results.map(({ toObjectId, associationTypes: types }) => ({ id: String(inAnswer(toObjectId, 'the number of a record')), types })))
     after = paging?.next?.after
     if (after === undefined) return found
   }

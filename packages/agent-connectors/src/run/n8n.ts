@@ -9,7 +9,7 @@
 import { BadInput, NotDone, NotYet, StillAtWork, TookLonger } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type Asks, each, got, sent } from './asking.ts'
-import { isNotThere, isText, mostOf } from './common.ts'
+import { filled, inAnswer, isNotThere, isText, mostOf, textOrNull } from './common.ts'
 import type { AppFunction, AppFunctions, ChoiceReader, FunctionParts, PrepareParts } from './index.ts'
 import { type AppShows, beforeItGoes } from './shown.ts'
 
@@ -75,7 +75,7 @@ const STARTED_BY: Readonly<Record<string, string>> = { webhook: 'address', trigg
 
 /** An older n8n says only whether it is on. */
 const isOn = ({ activeVersionId, active }: Workflow): boolean => (activeVersionId === undefined ? active === true : activeVersionId !== null)
-const pageOf = (parts: Pick<FunctionParts, 'settings'>, { id }: Workflow): string => `${siteOf(parts)}/workflow/${id}`
+const pageOf = (parts: Pick<FunctionParts, 'settings'>, { id }: Workflow): string | null => filled`${siteOf(parts)}/workflow/${id}`
 
 /** A page of a list, one after the other, until `isEnough`. */
 async function* pagesOf<One>(asks: Asks, path: string, query: Record<string, string | number | undefined>): AsyncGenerator<One[]> {
@@ -101,7 +101,7 @@ async function workflowBy(asks: Asks, id: string): Promise<Workflow | null> {
   const { status, value } = await asks.ask({ method: 'GET', path: '/workflows/{id}', query: { excludePinnedData: true } }, { id }, { takes: [404] })
   if (status === 404) return null
   if (!isObject(value) || typeof value.name !== 'string' || !Array.isArray(value.nodes)) throw half()
-  return value as unknown as Workflow
+  return { ...value, id: value.id ?? id } as unknown as Workflow
 }
 const same = (one: string, other: string): boolean => one.trim().toLowerCase() === other.trim().toLowerCase()
 /** The one that the input names: by its page, by its number, or by its name. */
@@ -114,9 +114,9 @@ async function workflowIn(asks: Asks, input: JsonObject): Promise<Workflow> {
   if (linked !== undefined) throw new BadInput(`This n8n has no workflow with the number "${linked}", or its key may not see it.`)
   const { all } = await workflowsBy(asks, ({ name }) => same(name, named), 5)
   if (all.length === 0) throw new BadInput(`This n8n has no workflow with the name or the number "${named.slice(0, 200)}", or its key may not see it. "list-workflows" shows those that there are.`)
-  if (all.length > 1) throw new BadInput(`${all.length} workflows have this name. Take the number of one: ${all.map((one) => one.id).join(', ')}.`)
+  if (all.length > 1) throw new BadInput(`${all.length} workflows have this name. Take the number of one: ${all.map((one) => one.id).filter(isText).join(', ')}.`)
   // a list can leave out parts of a workflow
-  return (await workflowBy(asks, all[0]!.id)) ?? all[0]!
+  return (await workflowBy(asks, inAnswer(all[0]!.id, 'the number of the workflow'))) ?? all[0]!
 }
 
 interface Way {
@@ -212,7 +212,7 @@ async function runOf(asks: Asks, { workflow, mark, after }: Began): Promise<{ on
   const seen = newest.findIndex(({ id }) => String(id) === after || (after !== null && Number(id) < Number(after)))
   const since = (seen === -1 ? newest : newest.slice(0, seen)).filter(({ mode }) => mode === undefined || mode === 'webhook')
   // n8n can take one away at its end, a moment after it was in the list
-  const read = (await each(since, ({ id }) => runBy(asks, String(id)).catch((error: unknown) => { if (isNotThere(error)) return null; throw error }))).flatMap((one) => (one ? [one] : []))
+  const read = (await each(since, ({ id }) => runBy(asks, String(inAnswer(id, 'the number of a run'))).catch((error: unknown) => { if (isNotThere(error)) return null; throw error }))).flatMap((one) => (one ? [one] : []))
   const one = read.find((each) => headersIn(each).some((headers) => headers[MARK] === mark))
   if (one) return { one, isUnsure: false }
   const hidden = read.filter(isHidden)
@@ -222,20 +222,20 @@ async function runOf(asks: Asks, { workflow, mark, after }: Began): Promise<{ on
 }
 
 const stateOf = ({ status, finished, stoppedAt }: Run): string => (status === undefined ? (finished ? 'done' : stoppedAt ? 'failed' : 'at_work') : (STATES[status] ?? 'not_known'))
-const linkOf = (parts: Pick<FunctionParts, 'settings'>, workflow: string, run: string | number): string => `${siteOf(parts)}/workflow/${workflow}/executions/${run}`
+const linkOf = (parts: Pick<FunctionParts, 'settings'>, workflow: string, run: string | number): string | null => filled`${siteOf(parts)}/workflow/${workflow}/executions/${run}`
 function runFrom(parts: Pick<FunctionParts, 'settings'>, one: Run): JsonObject {
   if (!hasNumber(one)) throw half()
   const workflow = String(one.workflowId ?? '')
   const state = stateOf(one)
   const isOver = !GOES_ON.has(state)
   return {
-    run: String(one.id), workflow, state, startedBy: STARTED_BY[one.mode ?? ''] ?? 'other',
+    run: textOrNull(one.id), workflow, state, startedBy: STARTED_BY[one.mode ?? ''] ?? 'other',
     ...(isText(one.startedAt) && { startedAt: one.startedAt }),
     ...(isOver && isText(one.stoppedAt) && { endedAt: one.stoppedAt, ...(isText(one.startedAt) && { seconds: Math.max(0, Math.round((Date.parse(one.stoppedAt) - Date.parse(one.startedAt)) / 1_000)) }) }),
     link: linkOf(parts, workflow, one.id),
   }
 }
-const startedFrom = (parts: Pick<FunctionParts, 'settings'>, workflow: string, one: Run, answer?: string): JsonObject => ({ run: String(one.id), state: stateOf(one), ...(answer !== undefined && { answer }), link: linkOf(parts, workflow, one.id) })
+const startedFrom = (parts: Pick<FunctionParts, 'settings'>, workflow: string, one: Run, answer?: string): JsonObject => ({ run: textOrNull(one.id), state: stateOf(one), ...(answer !== undefined && { answer }), link: linkOf(parts, workflow, one.id) })
 
 const textIn = (value: Json | undefined): string => (value === undefined || value === null ? '' : typeof value === 'string' ? value : JSON.stringify(value))
 /** A workflow with nothing behind its Webhook node gives back what it got, with what somebody signed in with. */
@@ -302,7 +302,7 @@ const start: AppFunction = async (parts) => {
     if (one) return startedFrom(parts, workflow.id, one)
   }
   const [before] = isAgain ? [] : await newestOf(parts, workflow.id, 1)
-  const began: Began = isAgain ? beganFrom(known) : { workflow: workflow.id, mark: String(run.attempt), after: before ? String(before.id) : null }
+  const began: Began = isAgain ? beganFrom(known) : { workflow: workflow.id, mark: String(run.attempt), after: before ? String(inAnswer(before.id, 'the number of the run before')) : null }
   const keeps = workflow.settings?.saveDataSuccessExecution !== 'none'
   await writeDown({ ...began, keeps })
   const method = WITH_A_BODY.find((one) => way.takes.includes(one)) as 'POST' | 'PUT' | 'PATCH'
@@ -366,7 +366,7 @@ const readRun: AppFunction = async (parts) => {
     ...runFrom(parts, one),
     // it waits for somebody and for no time: n8n writes the year 3000 then
     ...(state === 'waits' && isText(one.waitTill) && Date.parse(one.waitTill) < Date.parse('2999-01-01') && { goesOnAt: one.waitTill }),
-    ...(one.retryOf !== undefined && one.retryOf !== null && { repeats: String(one.retryOf) }),
+    ...(one.retryOf !== undefined && one.retryOf !== null && { repeats: textOrNull(one.retryOf) }),
     ...(redaction && !('problem' in end) ? {} : end),
   }
 }
@@ -469,14 +469,14 @@ export const SHOW: AppShows[string] = {
     wayIn(workflow, parts.input)
     const body = bodyIn(parts.input)
     const text = isObject(body) && Object.values(body).every((one) => !isObject(one) && !Array.isArray(one)) ? Object.entries(body).map(([name, value]) => `${name}: ${textIn(value)}`).join('\n') : JSON.stringify(body, null, 2)
-    return { parts: [{ title: workflow.name, ...(text !== '' && { text }) }], facts: [{ kind: 'stands_in', value: pageOf(parts, workflow) }] }
+    return { parts: [{ title: workflow.name, ...(text !== '' && { text }) }], facts: [{ kind: 'stands_in', value: pageOf(parts, workflow)! }] }
   }),
   'what-goes-on': beforeItGoes(async (parts) => {
     const workflow = await workflowIn(parts, parts.input)
     if (isOn(workflow)) throw new BadInput(`"${workflow.name}" is on already.`)
     // what it is for, and what it does step by step: that is all that can be known before
-    const text = [isText(workflow.description) ? workflow.description : '', stepsOf(workflow).map(({ name }) => `- ${name}`).join('\n')].filter((one) => one !== '').join('\n\n')
-    return { parts: [{ title: workflow.name, ...(text !== '' && { text }) }], facts: [{ kind: 'stands_in', value: pageOf(parts, workflow) }] }
+    const text = [isText(workflow.description) ? workflow.description : '', stepsOf(workflow).flatMap(({ name }) => (isText(name) ? [`- ${name}`] : [])).join('\n')].filter((one) => one !== '').join('\n\n')
+    return { parts: [{ title: workflow.name, ...(text !== '' && { text }) }], facts: [{ kind: 'stands_in', value: pageOf(parts, workflow)! }] }
   }),
 }
 

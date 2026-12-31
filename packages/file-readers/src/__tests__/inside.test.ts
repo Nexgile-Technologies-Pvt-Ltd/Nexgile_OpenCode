@@ -87,7 +87,7 @@ describe('how deep, and how much', () => {
   })
 
   test('all archives in it together have one limit, and so have their files', async () => {
-    // 200 MB each, of which nothing is unpacked: a file has at most 100 MB
+    // 400 MB each, of which nothing is unpacked: a file has at most 100 MB
     const large = (name: string) => zip({ name, says: { size: ARCHIVE_LIMITS.allBytes * 0.4 } })
     expect((await inside(zip({ name: '1.zip', bytes: large('a') }, { name: '2.zip', bytes: large('b') })).list()).map(({ name, why }) => [name, why])).toEqual([['1.zip/a', 'too_large'], ['2.zip/b', 'too_large']])
     expect(await refusal(inside(zip(...['1', '2', '3'].map((name) => ({ name: `${name}.zip`, bytes: large(name) })))).list())).toBe('archive_size')

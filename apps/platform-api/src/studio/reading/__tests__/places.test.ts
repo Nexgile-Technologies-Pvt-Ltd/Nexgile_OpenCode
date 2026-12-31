@@ -139,7 +139,7 @@ describe('places for requests that read whole packages', () => {
 
   test('the browser waits for the longest wait and the longest work of each of these routes, and gives up after 15 seconds on every other one (#1673)', () => {
     const studio = Object.entries(ROUTES as Record<string, AnyRouteDef>).filter(([id]) => id.startsWith('studio.'))
-    // these wait for a server outside (CNX-12), for the program that reads a file (FIL-1), for tests and people when somebody asks for that (OPN-1), or for the checks of a text (SAF-2), and have limits of their own
+    // these wait for a server outside (CNX-12), for the program that reads a file (FIL-1), for tests and people when somebody asks for that (OPN-1), for the checks of a text (SAF-2), or for the server of a pull request (BLD-9), and have limits of their own
     const waitsOutside = {
       'studio.map.serviceFile': STUDIO_MAP_LIMITS.serviceFileSeconds + 5, 'studio.tryFiles.text': 100,
       'studio.pipeline.tests': STUDIO_PIPELINE_LIMITS.waitSeconds + 10, 'studio.pipeline.release': STUDIO_PIPELINE_LIMITS.waitSeconds + 10,
@@ -147,6 +147,7 @@ describe('places for requests that read whole packages', () => {
       'studio.contentRules.measure': STUDIO_RULE_TRY_LIMITS.runtimeSeconds + 15, 'studio.contentRules.compare': STUDIO_RULE_TRY_LIMITS.runtimeSeconds + 15,
       'studio.contentRules.setReport': STUDIO_RULE_SETS_LIMITS.reportSeconds,
       'studio.contentRules.timeReport': STUDIO_RULES_PERIOD_LIMITS.reportSeconds, 'studio.contentRules.timeFile': STUDIO_RULES_PERIOD_LIMITS.reportSeconds,
+      'studio.promotions.request': 60, 'studio.promotions.merge': 60,
     }
     // these take their place themselves, for a transaction of their own after the one of the request
     const inTheirOwn = ['studio.testReports.file', 'studio.tests.saved']

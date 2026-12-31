@@ -19,6 +19,9 @@ export const notRead = (why: Unreadable): RowsRead => not(WHY_UNREADABLE[why], w
 export const NO_TABLE = not('Rows are read from Excel workbooks and from tables that are written as text (CSV).')
 export const NO_FILES_HERE = not('This area does not read such files. An administrator can switch it on: "features: [files]" in the settings of the area.')
 export const LOST = not('The file is not there any more.')
+/** Of a file that lies in another system (STP-7). */
+export const CHANGED_THERE = not('It lies in another system, and somebody has changed it there since it was handed in, so it is not the file that was meant. Hand it in again.')
+export const NOT_GIVEN = not('It lies in another system, which does not give it any more.')
 
 /**
  * Of a file that somebody made up for a try or a test: the text of the sheet that is wanted. A line such as "## Prices" begins a sheet with this

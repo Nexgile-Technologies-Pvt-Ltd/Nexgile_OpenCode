@@ -452,7 +452,7 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
         {list.mayTake && maySend(page) && <SecondaryButton className="px-3 pointer-coarse:min-h-11" onClick={() => onAsk([page])} data-page-send="">{t('specs.takeOver.send.button')}</SecondaryButton>}
         {list.mayTake && waits(page) && (
           <PrimaryButton className="pointer-coarse:min-h-11" disabled={isBusy} onClick={() => void press()} data-page-accept="">
-            {t(isBusy ? 'specs.takeOver.accepting' : page.flags > 0 ? 'specs.takeOver.acceptFlag' : page.change ? 'specs.takeOver.change.accept' : 'specs.takeOver.acceptPage')}
+            {t(isBusy ? 'specs.takeOver.accepting' : page.flags > 0 ? 'specs.takeOver.acceptFlag' : page.change ? 'specs.takeOver.change.accept' : 'specs.takeOver.acceptPage', { count: page.flags })}
           </PrimaryButton>
         )}
       </Foot>

@@ -26,11 +26,10 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
+import { DESIGN_MAP_LIMITS, TRACKER_CONNECTION_KINDS } from './limits-and-names.ts'
 import { CODE_COVERAGE_ERRORS, COVERAGE_LEFT_OUT_REASONS, LinksElsewhere } from './specs-design-docs.ts'
 import { LONG_WORK_KINDS, LONG_WORK_STEPS } from './long-work.ts'
 import { ModelWordChoice } from './model-words.ts'
-import { DESIGN_MAP_LIMITS } from './specs-design-map.ts'
 import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
 
 export const RECOVERY_LIMITS = {
@@ -269,7 +268,7 @@ export const RecoveryArea = z.strictObject({
   /** What it cost until now, tries that failed included. */
   costUsd: Usd,
   tries: Count,
-  /** Why the last try failed: a code. */
+  /** Why the last try failed: a code. Of a page that is left out `unchanged`: nobody left it out, its code is as the last run read it (WLK-3). */
   lastError: z.string().nullable(),
   /** The documents it proposed, how many of them a person created, and the questions it asked. */
   documents: Count,

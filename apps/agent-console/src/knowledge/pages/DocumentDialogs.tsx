@@ -83,7 +83,7 @@ export function AboutDocument({ area, base, document, at, refresh, onOpen, onClo
                 <input value={one.values} maxLength={LONGEST_LIST} onChange={(event) => change(index, { values: event.target.value })} className={FIELD} />
               </label>
               <Button aria-label={t('bases.about.remove', { number: index + 1 })} onClick={() => setWritten(written.filter((_, at) => at !== index))}>
-                {t('starts.form.takeOut')}
+                {t('sending.takeOut')}
               </Button>
             </div>
           ))}
@@ -203,8 +203,8 @@ function People({ area, mayFind, people, onChange }: { area: string; mayFind: bo
           {people.map(({ id: person, name }) => (
             <li key={person} className="flex items-center justify-between gap-2 text-label">
               <span className="min-w-0 wrap-anywhere">{visible(name ?? t('bases.reader.person', { id: person }))}</span>
-              <Button aria-label={t('starts.form.takeOut.of', { title: visible(name ?? person) })} onClick={() => onChange(people.filter((one) => one.id !== person))}>
-                {t('starts.form.takeOut')}
+              <Button aria-label={t('sending.takeOut.of', { title: visible(name ?? person) })} onClick={() => onChange(people.filter((one) => one.id !== person))}>
+                {t('sending.takeOut')}
               </Button>
             </li>
           ))}

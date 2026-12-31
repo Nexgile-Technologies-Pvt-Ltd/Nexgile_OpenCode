@@ -58,7 +58,7 @@ test('a requirement written by hand gets its number, its criteria have theirs, a
   await page.keyboard.press('Enter')
   await page.keyboard.type('THE order SHALL stay as it is')
 
-  const written = await untilStored(team, at.id, (markdown) => /^### REQ-[A-Z]+-001: A paid order cannot be cancelled$/m.test(markdown), 'the requirement has its number')
+  const written = await untilStored(team, at.id, (markdown) => /^### REQ-[A-Z]+-001: A paid order cannot be cancelled$/m.test(markdown) && markdown.includes('THE order SHALL stay as it is'), 'the requirement has its number, and all that was typed is stored')
   const ref = /REQ-[A-Z]+-001/.exec(written)![0]
   expect(written).toContain('\n1. WHEN the clerk cancels a paid order THEN THE shop SHALL refuse it\n2. THE shop SHALL say who can pay the money back\n3. THE order SHALL stay as it is')
   // the caret never left the place where the person writes

@@ -16,7 +16,7 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { steady } from '../support/waits.ts'
 import { projectTabs } from './support/project-tabs.ts'
-import { editorContent, pasteHtml } from './support/spec-editor.ts'
+import { editorContent, pasteHtml, selectWholeText } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, KEY_IS_FREE, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const VICTOR = 'viewer@acme.test'
@@ -63,8 +63,7 @@ async function firstChange(page: Page, team: SpecsTeam, github: FakeGithubHelper
     await expect(text(page)).toBeVisible({ timeout: 45_000 })
     await hand.press(editorContent(page))
     // Playwright's finger marks a word of the text in WebKit and gives it no focus, which a person's does
-    await editorContent(page).focus()
-    await page.keyboard.press('ControlOrMeta+a')
+    await selectWholeText(page)
     await pasteHtml(page, html, plain)
   }
 

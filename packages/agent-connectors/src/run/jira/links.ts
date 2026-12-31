@@ -12,10 +12,10 @@
 import { BadInput } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { eachOnce, folded } from '../choices.ts'
-import { isText, NOTHING_BEGUN } from '../common.ts'
+import { filled, isText, NOTHING_BEGUN, textOrNull } from '../common.ts'
 import type { AppFunction, Choice, FunctionParts } from '../index.ts'
 import type { AppShows } from '../shown.ts'
-import { eachPage, get, type Held, type Issue, issueIn, isWithin, type Many, named, opened, personIn, placed, projectOf, send, sendAllowed, type Way, wordOf } from './shared.ts'
+import { eachPage, get, type Held, type Issue, issueIn, isWithin, keyOf, type Many, named, opened, personIn, placed, projectOf, send, sendAllowed, type Way, wordOf } from './shared.ts'
 
 // ── Links between issues ──────────────────────────────────────────────────────
 
@@ -30,8 +30,8 @@ function relationIn(all: readonly LinkType[], value: string): Relation {
   const found = [...all.filter(({ outward }) => isSame(outward, value)).map((type) => ({ type, isTurned: false })), ...all.filter(({ inward, outward }) => isSame(inward, value) && !isSame(inward, outward)).map((type) => ({ type, isTurned: true }))]
   const fits = found.length > 0 ? found : all.filter(({ name }) => isSame(name, value)).map((type) => ({ type, isTurned: false }))
   if (fits.length === 1) return fits[0]!
-  if (fits.length > 1) throw new BadInput(`More than one kind of link says "${value}" here: ${named(fits.map(({ type }) => type.name))}. Take the name of the kind.`)
-  throw new BadInput(`Jira has no link "${value}" here. It has: ${named(all.flatMap(({ inward, outward }) => (isSame(inward, outward) ? [outward] : [outward, inward])))}.`)
+  if (fits.length > 1) throw new BadInput(`More than one kind of link says "${value}" here: ${named(fits.map(({ type }) => type.name).filter(isText))}. Take the name of the kind.`)
+  throw new BadInput(`Jira has no link "${value}" here. It has: ${named(all.flatMap(({ inward, outward }) => (isSame(inward, outward) ? [outward] : [outward, inward])).filter(isText))}.`)
 }
 const linksIn = ({ fields }: Issue): Link[] => (fields.issuelinks ?? []) as unknown as Link[]
 /** This side of a link: which words stand between the issue and the other one. */
@@ -47,15 +47,16 @@ const linkIssues: AppFunction = async (parts) => {
   const relation = relationIn(await linkTypes(parts), String(input.relation))
   const [first, other] = [await withLinks(parts, issueIn(input)), await withLinks(parts, issueIn(input, 'other'))]
   for (const { fields } of [first, other]) placed(parts, fields)
-  if (first.key === other.key) throw new BadInput('An issue cannot be linked with itself.')
-  await turn(`links/${[first.key, other.key].sort().join('/')}`)
-  const answer = (one: Link, isNew: boolean): JsonObject => ({ link: String(one.id), issue: first.key, relation: relation.isTurned ? relation.type.inward : relation.type.outward, other: other.key, isNew })
-  const there = linkBetween(await withLinks(parts, first.key), relation, other.key)
+  const [firstKey, otherKey] = [keyOf(first), keyOf(other)]
+  if (firstKey === otherKey) throw new BadInput('An issue cannot be linked with itself.')
+  await turn(`links/${[firstKey, otherKey].sort().join('/')}`)
+  const answer = (one: Link, isNew: boolean): JsonObject => ({ link: textOrNull(one.id), issue: first.key, relation: relation.isTurned ? relation.type.inward : relation.type.outward, other: other.key, isNew })
+  const there = linkBetween(await withLinks(parts, firstKey), relation, otherKey)
   if (there) return answer(there, known !== null)
   if (known === null) await writeDown({ isNew: true })
   const [from, to] = relation.isTurned ? [other, first] : [first, other]
   await sendAllowed('Link Issues', parts, 'POST', '/issueLink', {}, { type: { name: relation.type.name }, inwardIssue: { key: from.key }, outwardIssue: { key: to.key } })
-  const made = linkBetween(await withLinks(parts, first.key), relation, other.key)
+  const made = linkBetween(await withLinks(parts, firstKey), relation, otherKey)
   if (!made) throw new TypeError('a link that is not there')
   return answer(made, true)
 }
@@ -65,8 +66,8 @@ const linkedIssues: AppFunction = async (parts) => {
   if (known === null) return NOTHING_BEGUN
   const relation = relationIn(await linkTypes(parts), String(input.relation))
   const [first, other] = [await withLinks(parts, issueIn(input)), await withLinks(parts, issueIn(input, 'other'))]
-  const there = linkBetween(first, relation, other.key)
-  return there ? { found: [{ link: String(there.id), issue: first.key, relation: relation.isTurned ? relation.type.inward : relation.type.outward, other: other.key, isNew: true }] } : NOTHING_BEGUN
+  const there = linkBetween(first, relation, keyOf(other))
+  return there ? { found: [{ link: textOrNull(there.id), issue: first.key, relation: relation.isTurned ? relation.type.inward : relation.type.outward, other: other.key, isNew: true }] } : NOTHING_BEGUN
 }
 const PAGE = 'page-'
 interface Outside { id: number; globalId?: string; application?: JsonObject; relationship?: string; object: JsonObject & { url: string; title: string; summary?: string } }
@@ -78,9 +79,9 @@ const readLinks: AppFunction = async (parts) => {
   return {
     links: linksIn(issue).flatMap((one) => {
       const side = sideOf(one)
-      return side && isWithin(parts, projectOf(side.other.key)) ? [{ link: String(one.id), relation: side.relation, issue: side.other.key, title: side.other.fields.summary ?? '', state: wordOf(side.other.fields.status) }] : []
+      return side && isWithin(parts, projectOf(side.other.key)) ? [{ link: textOrNull(one.id), relation: side.relation, issue: side.other.key, title: side.other.fields.summary ?? '', state: wordOf(side.other.fields.status) }] : []
     }),
-    pages: (await pagesOf(parts, issue.key)).map(({ id, relationship, object }) => ({ link: `${PAGE}${id}`, relation: relationship ?? null, title: object.title, url: object.url, about: isText(object.summary) ? object.summary : null })),
+    pages: (await pagesOf(parts, keyOf(issue))).map(({ id, relationship, object }) => ({ link: filled`${PAGE}${id}`, relation: relationship ?? null, title: object.title, url: object.url, about: isText(object.summary) ? object.summary : null })),
   }
 }
 /** The number of ours for a page: the same address is one page. */
@@ -96,7 +97,7 @@ const linkPage: AppFunction = async (parts) => {
   const there = (await pagesOf(parts, issue)).find(({ object }) => object.url === url)
   // one that people have made keeps its number, or it would stand there twice
   const globalId = there ? there.globalId : await numberOf(url)
-  const answer = (id: number, isNew: boolean): JsonObject => ({ link: `${PAGE}${id}`, issue, url, title: input.title!, isNew })
+  const answer = (id: number, isNew: boolean): JsonObject => ({ link: filled`${PAGE}${id}`, issue, url, title: input.title!, isNew })
   if (there && globalId === undefined) return answer(there.id, false)
   const isNew = known === null ? there === undefined : known.isNew === true
   if (known === null) await writeDown({ isNew })
@@ -110,7 +111,7 @@ const linkedPage: AppFunction = async (parts) => {
   if (known === null) return NOTHING_BEGUN
   const [issue, url] = [issueIn(input), String(input.url).trim()]
   const there = (await pagesOf(parts, issue)).find(({ object }) => object.url === url && object.title === input.title)
-  return there ? { found: [{ link: `${PAGE}${there.id}`, issue, url, title: input.title!, isNew: known.isNew === true }] } : NOTHING_BEGUN
+  return there ? { found: [{ link: filled`${PAGE}${there.id}`, issue, url, title: input.title!, isNew: known.isNew === true }] } : NOTHING_BEGUN
 }
 const removeLink: AppFunction = async (parts) => {
   const { input } = parts
@@ -118,11 +119,11 @@ const removeLink: AppFunction = async (parts) => {
   placed(parts, issue.fields)
   if (!/^(page-)?\d+$/.test(value)) throw new BadInput('"link" has to be the number of a link, as "Read the links of an issue" names it.')
   if (value.startsWith(PAGE)) {
-    await send(parts, 'DELETE', '/issue/{issue}/remotelink/{link}', { issue: issue.key, link: value.slice(PAGE.length) })
+    await send(parts, 'DELETE', '/issue/{issue}/remotelink/{link}', { issue: keyOf(issue), link: value.slice(PAGE.length) })
     return {}
   }
   const side = linksIn(issue).filter(({ id }) => String(id) === value).map(sideOf)[0]
-  if (!side || !isWithin(parts, projectOf(side.other.key))) throw new BadInput(`The issue ${issue.key} has no link ${value}.`)
+  if (!side || !isWithin(parts, projectOf(side.other.key))) throw new BadInput(`The issue ${issueIn(input)} has no link ${value}.`)
   await sendAllowed('Link Issues', parts, 'DELETE', '/issueLink/{link}', { link: value })
   return {}
 }
@@ -135,7 +136,7 @@ const goneLink: AppFunction = async (parts) => {
 // ── Who watches it ────────────────────────────────────────────────────────────
 
 type Person = JsonObject
-const people = (way: Way, all: readonly Person[] = []): JsonObject[] => all.map((one) => ({ person: String(one[way.person]), name: (one.displayName ?? '') as Json }))
+const people = (way: Way, all: readonly Person[] = []): JsonObject[] => all.map((one) => ({ person: textOrNull(one[way.person]), name: (one.displayName ?? '') as Json }))
 const watchersOf = (parts: Held, issue: string): Promise<{ watchCount: number; isWatching: boolean; watchers?: Person[] }> => get(parts, '/issue/{issue}/watchers', { issue })
 const votersOf = (parts: Held, issue: string): Promise<{ votes: number; voters?: Person[] }> => get(parts, '/issue/{issue}/votes', { issue })
 const listWatchers = (way: Way): AppFunction => async (parts) => {
@@ -173,7 +174,8 @@ async function toldIn(way: Way, parts: Held & Pick<FunctionParts, 'input'>): Pro
   const persons: string[] = []
   for (const one of (input.people ?? []) as string[]) persons.push(await personIn(way, one.trim(), parts))
   if (groups.length + persons.length === 0) throw new BadInput('Say in "to" or in "people" who hears of it.')
-  const { key, fields } = await get<Issue>(parts, '/issue/{issue}', { issue: issueIn(input) }, { fields: 'summary,project,assignee,reporter' })
+  const one = await get<Issue>(parts, '/issue/{issue}', { issue: issueIn(input) }, { fields: 'summary,project,assignee,reporter' })
+  const [key, { fields }] = [keyOf(one), one]
   placed(parts, fields)
   const byNumber = new Map<string, string>()
   const add = (all: ReadonlyArray<Json | undefined> = []) => all.forEach((one) => { if (isObject(one) && isText(one[way.person])) byNumber.set(one[way.person] as string, isText(one.displayName) ? one.displayName : (one[way.person] as string)) })

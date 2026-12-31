@@ -1223,7 +1223,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCallbackJob(registry)
     // AUT-1: cowork.start_tasks (what came in for the tasks of a workspace goes to its runner), its sweep and the daily cleanup
     registerTaskStartJobs(registry, () => taskStartsEnvOf(deps))
-    // AUT-2: cowork.task_edit, .task_push_files, .task_alarms and .task_tickets (what a trigger of a task waited for)
+    // AUT-2: cowork.task_edit, .task_push_files, .task_alarms, .task_tickets and .task_chats (what a trigger of a task waited for)
     registerTaskTriggerJobs(registry, () => deps)
     // CWK-5: the videos of the runs whose days are over, once a day
     registerFilmJobs(registry, () => deps)

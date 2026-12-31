@@ -2,7 +2,7 @@
 import { BadInput, NotAllowed } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
-import { isText } from '../common.ts'
+import { filled, inAnswer, isText, textOrNull } from '../common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind, writtenFields } from '../fields.ts'
 import type { FieldReader, Prepare } from '../index.ts'
 import { MOST_PROJECTS, projectsOf } from './projects.ts'
@@ -18,10 +18,10 @@ export const INPUTS: Readonly<Record<string, string>> = { summary: 'title', desc
 /** What Jira fills in by itself, or what is said in another way. */
 export const NOT_ASKED: ReadonlySet<string> = new Set(['project', 'issuetype', 'reporter', 'attachment', 'issuelinks', 'comment', 'worklog', 'status'])
 
-export const wordsOfChoice = (one: JsonObject): string => String(one.value ?? one.name ?? one.key ?? one.id)
+export const wordsOfChoice = (one: JsonObject): string | null => textOrNull(one.value ?? one.name ?? one.key ?? one.id)
 /** The choices of a field, and those that stand below one of them. */
 export const choicesOf = ({ allowedValues = [], schema }: Meta): string[] =>
-  allowedValues.flatMap((one) => [wordsOfChoice(one), ...(schema.type === 'option-with-child' ? ((one.children as JsonObject[] | undefined) ?? []).map((below) => `${wordsOfChoice(one)}${BELOW}${wordsOfChoice(below)}`) : [])])
+  allowedValues.flatMap((one) => [wordsOfChoice(one), ...(schema.type === 'option-with-child' ? ((one.children as JsonObject[] | undefined) ?? []).map((below) => filled`${wordsOfChoice(one)}${BELOW}${wordsOfChoice(below)}`) : [])]).filter(isText)
 
 /** How Jira takes the value of a field. */
 export type Form = 'text' | 'long' | 'number' | 'day' | 'moment' | 'choice' | 'below' | 'choices' | 'named' | 'nameds' | 'person' | 'people' | 'words' | 'raw' | 'none'
@@ -174,10 +174,10 @@ export async function screenOf(parts: Asks, project: string, kind: string): Prom
     await parts.ask({ method: 'GET', path: '/project/{project}' }, { project })
     throw new NotAllowed(`The account may not make an issue in the project "${project}".`)
   })
-  const type = types.find(({ id, name }) => name.toLowerCase() === kind.toLowerCase() || id === kind)
-  if (!type) throw new BadInput(`The project "${project}" has no type "${kind}". It has: ${types.map(({ name }) => `"${name}"`).join(', ')}.`)
-  const metas = await pagesOf<Meta>(parts, '/issue/createmeta/{project}/issuetypes/{type}', { project, type: type.id }, ['fields', 'values'])
-  return { type, metas: Object.fromEntries(metas.map((one) => [(one.fieldId ?? one.key)!, one])) }
+  const type = types.find(({ id, name }) => (isText(name) && name.toLowerCase() === kind.toLowerCase()) || id === kind)
+  if (!type) throw new BadInput(`The project "${project}" has no type "${kind}". It has: ${types.filter(({ name }) => isText(name)).map(({ name }) => `"${name}"`).join(', ')}.`)
+  const metas = await pagesOf<Meta>(parts, '/issue/createmeta/{project}/issuetypes/{type}', { project, type: inAnswer(type.id, `the number of the type "${type.name}"`) }, ['fields', 'values'])
+  return { type, metas: Object.fromEntries(metas.flatMap((one) => { const id = one.fieldId ?? one.key; return id === undefined ? [] : [[id, one]] })) }
 }
 
 export const fieldReader = (way: Way): FieldReader => ({
@@ -187,8 +187,9 @@ export const fieldReader = (way: Way): FieldReader => ({
     const projects = await projectsOf(way, parts, null, MOST_PROJECTS)
     if (projects.length === 0) throw new NotAllowed(`The account of the connection sees no project in ${way.system}.`)
     for (const { key, name, issueTypes } of projects) {
+      if (!isText(key)) continue
       const types = issueTypes ?? ((await ask({ method: 'GET', path: '/project/{project}' }, { project: key })).value as { issueTypes?: Array<{ name: string }> }).issueTypes ?? []
-      all.push(...types.map((type) => ({ kind: `${key}/${type.name}`, title: `${type.name} (${name})` })))
+      all.push(...types.filter((type) => isText(type.name)).map((type) => ({ kind: `${key}/${type.name}`, title: `${type.name} (${isText(name) ? name : key})` })))
     }
     return all
   },
@@ -200,7 +201,7 @@ export const fieldReader = (way: Way): FieldReader => ({
       // it has fields of its own, whatever a company has made
       if (all.length === 0) throw new TypeError('no field at all')
       // which choices one has is said for each project
-      return { kind, title: 'Issue', fields: all.filter(({ custom, schema }) => custom && schema).map((one) => fieldFrom(one.id, one)) }
+      return { kind, title: 'Issue', fields: all.filter(({ id, custom, schema }) => isText(id) && custom && schema).map((one) => fieldFrom(one.id, one)) }
     }
     const [project, type] = partedKind(kind) ?? []
     if (project === undefined) throw noKind(way.system, kind)

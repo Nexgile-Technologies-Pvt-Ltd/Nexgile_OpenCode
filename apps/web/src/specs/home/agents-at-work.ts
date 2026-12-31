@@ -112,6 +112,9 @@ function jobParts(work: Of<'document_job'>, t: Translate): WorkPart[] {
   return filled((slots) => t(work.state === 'done' ? keys.did : keys.doing, slots), { what: label ? name(label) : plain(t('specs.project.atWork.job.document')) })
 }
 
+/** A run over a whole product has families of features from the moment when its tree was approved, also once it was stopped and where the switch is off. */
+const hasBegunToWrite = (work: Of<'recovery_run'>): boolean => work.isWhole === true && work.progress !== null && work.step !== 'planning' && work.step !== 'reading'
+
 /** What a line says, in its parts. */
 export function workParts(work: AgentWork, t: Translate, locale: string): WorkPart[] {
   switch (work.kind) {
@@ -125,7 +128,7 @@ export function workParts(work: AgentWork, t: Translate, locale: string): WorkPa
       const words = RECOVERY_WORDS[work.of === 'check' ? 'check' : work.isWhole ? 'whole' : 'write']
       if (work.waitsFor === 'start') return plain(t(words.plan))
       if (work.state === 'done') return plain(t(words.done))
-      return plain(t(work.writing ? 'specs.project.atWork.recovery.writing' : words.doing))
+      return plain(t(work.writing || hasBegunToWrite(work) ? 'specs.project.atWork.recovery.writing' : words.doing))
     }
     case 'document_job':
       return jobParts(work, t)

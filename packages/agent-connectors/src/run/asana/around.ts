@@ -8,7 +8,7 @@ import { isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { type AppShows, beforeItGoes } from '../shown.ts'
 import { isMade, madeOnce, teamIn } from './projects.ts'
-import { type Asks, get, gidOf, GID, isLike, isTaskWithin, isWithin, type Kind, list, named, nameIn, numbersIn, one, onlyOpen, optionsOf, ownNumber, PAGE, pagesOf, paidFor, PAID, partOf, personIn, PLACES, projectIn, remove, send, suggested, tagIn, taskIn, textsIn, numberIn, theOne, WORKSPACE, WRITTEN } from './shared.ts'
+import { type Asks, get, gidOf, GID, isLike, isTaskWithin, isWithin, itsGid, type Kind, list, named, nameIn, numbersIn, one, onlyOpen, optionsOf, ownNumber, PAGE, pagesOf, paidFor, PAID, partOf, personIn, PLACES, projectIn, remove, send, suggested, tagIn, taskIn, textsIn, numberIn, theOne, WORKSPACE, WRITTEN } from './shared.ts'
 
 const FIELDS_OF = 'Fields of your own'
 const nameOf = (value: Json | undefined, most: number): string => {
@@ -73,7 +73,7 @@ const copyTask: AppFunction = async (parts) => {
     onlyOpen(parts, 'a copy outside of a project is in none of them')
     if (!takes.includes('assignee')) throw new BadInput('The copy would be in no project, below no task and with nobody, so nobody would find it. Let it take "projects", "parent" or "assignee" along.')
   }
-  const order = async () => ({ job: gidOf(await send(parts, 'POST', '/tasks/{task}/duplicate', { task }, { name, include: takes.map((each) => TAKES[each]!).join(',') }))! })
+  const order = async () => ({ job: itsGid(await send(parts, 'POST', '/tasks/{task}/duplicate', { task }, { name, include: takes.map((each) => TAKES[each]!).join(',') })) })
   return madeOnce(parts, 'task', name, order, async (copy) => ({ task: copy, link: one(await get(parts, { path: '/tasks/{task}', values: { task: copy } }, { opt_fields: 'permalink_url' })).permalink_url! }))
 }
 
@@ -83,7 +83,7 @@ const findTags: AppFunction = async (parts) => {
   const { input, limit } = parts
   const words = isText(input.words) ? input.words.trim().toLowerCase() : null
   const all = await pagesOf(parts, { path: '/tags' }, { workspace: WORKSPACE, opt_fields: 'name,color,permalink_url' }, { most: limit + 1, isWanted: (each) => words === null || String(each.name).toLowerCase().includes(words) })
-  return { tags: all.slice(0, limit + 1).map((each) => ({ tag: gidOf(each)!, name: nameIn(each) ?? '', color: isText(each.color) && each.color !== 'none' ? each.color : null, link: each.permalink_url ?? null })) }
+  return { tags: all.slice(0, limit + 1).map((each) => ({ tag: gidOf(each), name: nameIn(each) ?? '', color: isText(each.color) && each.color !== 'none' ? each.color : null, link: each.permalink_url ?? null })) }
 }
 const NO_TAG = 'a tag belongs to all projects'
 const tagsNamed = async (parts: Asks, name: string): Promise<JsonObject[]> => (await suggested(parts, 'tag', name)).filter((each) => isLike(nameIn(each), name))
@@ -96,10 +96,10 @@ const makeTag: AppFunction = async (parts) => {
   await writeDown({ begun: true })
   const data: JsonObject = { name, ...(isText(input.color) && { color: input.color }) }
   const made = one(await parts.ask({ method: 'POST', path: '/tags', body: { data: { ...Object.fromEntries(Object.keys(data).map((key) => [key, `\${input.${key}}`])), workspace: WRITTEN } } }, data))
-  return { tag: gidOf(made)! }
+  return { tag: gidOf(made) }
 }
 // there was none of this name when we began, so whichever is there is ours
-const madeTag: AppFunction = async (parts) => ({ found: parts.known === null ? [] : (await tagsNamed(parts, nameOf(parts.input.name, 1_024))).map((each) => ({ tag: gidOf(each)! })) })
+const madeTag: AppFunction = async (parts) => ({ found: parts.known === null ? [] : (await tagsNamed(parts, nameOf(parts.input.name, 1_024))).map((each) => ({ tag: gidOf(each) })) })
 const tagThatGoes = beforeItGoes(async (parts) => {
   onlyOpen(parts, NO_TAG)
   const tag = await tagIn(parts, parts.input.tag)
@@ -123,8 +123,8 @@ const OUR_KIND = Object.fromEntries(Object.entries(KINDS).map(([ours, theirs]) =
 const FIELD = 'name,resource_subtype,description,enum_options.name,enum_options.enabled,enum_options.color'
 const NO_FIELD = 'a field belongs to the whole company'
 const fieldFrom = (field: JsonObject): JsonObject => ({
-  field: gidOf(field)!, name: nameIn(field) ?? '', kind: OUR_KIND[String(field.resource_subtype)] ?? 'other', about: isText(field.description) ? field.description : null,
-  choices: list<JsonObject>(field.enum_options).map((each) => ({ choice: gidOf(each)!, name: nameIn(each) ?? '', isOffered: each.enabled !== false })),
+  field: gidOf(field), name: nameIn(field) ?? '', kind: OUR_KIND[String(field.resource_subtype)] ?? 'other', about: isText(field.description) ? field.description : null,
+  choices: list<JsonObject>(field.enum_options).map((each) => ({ choice: gidOf(each), name: nameIn(each) ?? '', isOffered: each.enabled !== false })),
 })
 const allFields = async (parts: Asks, paging: Parameters<typeof pagesOf>[3] = {}): Promise<JsonObject[]> => {
   paidFor(await get(parts, { at: 'workspace', path: '/custom_fields' }, { limit: 1, opt_fields: 'name' }, PAID), FIELDS_OF)
@@ -157,10 +157,10 @@ const makeField: AppFunction = async (parts) => {
     name, resource_subtype: KINDS[String(input.kind)]!, ...(isText(input.about) && { description: input.about.trim() }), ...(isChoice && { enum_options: choices.map((each) => ({ name: each })) }), ...(input.kind === 'number' && { precision: input.decimals ?? 0 }),
   }
   const made = one(paidFor(await parts.ask({ method: 'POST', path: '/custom_fields', body: { data: { ...Object.fromEntries(Object.keys(data).map((key) => [key, `\${input.${key}}`])), workspace: WRITTEN } } }, data, PAID), FIELDS_OF))
-  return { field: gidOf(made)!, choices: optionsOf(made).map((each) => ({ choice: gidOf(each)!, name: nameIn(each) ?? '' })) }
+  return { field: gidOf(made), choices: optionsOf(made).map((each) => ({ choice: gidOf(each), name: nameIn(each) ?? '' })) }
 }
 const madeField: AppFunction = async (parts) => ({
-  found: parts.known === null ? [] : (await allFields(parts)).filter((each) => isLike(nameIn(each), nameOf(parts.input.name, 250))).map((each) => ({ field: gidOf(each)!, choices: optionsOf(each).map((one) => ({ choice: gidOf(one)!, name: nameIn(one) ?? '' })) })),
+  found: parts.known === null ? [] : (await allFields(parts)).filter((each) => isLike(nameIn(each), nameOf(parts.input.name, 250))).map((each) => ({ field: gidOf(each), choices: optionsOf(each).map((one) => ({ choice: gidOf(one), name: nameIn(one) ?? '' })) })),
 })
 const fieldThatGoes = beforeItGoes(async (parts) => {
   onlyOpen(parts, NO_FIELD)
@@ -170,7 +170,7 @@ const fieldThatGoes = beforeItGoes(async (parts) => {
 })
 const deleteField: AppFunction = async (parts) => {
   onlyOpen(parts, NO_FIELD)
-  const field = gidOf(await fieldAt(parts, parts.input.field))!
+  const field = itsGid(await fieldAt(parts, parts.input.field))
   await parts.writeDown({ field })
   await remove(parts, '/custom_fields/{field}', { field })
   return {}
@@ -182,7 +182,7 @@ const goneField: AppFunction = async (parts) => {
 const fieldsOf = async (parts: Asks, project: string): Promise<Array<string | null>> => (await pagesOf(parts, { path: '/projects/{project}/custom_field_settings', values: { project } }, { opt_fields: 'custom_field.name' })).map((each) => gidOf(each.custom_field))
 const fieldInProject = (isOn: boolean, isLook = false): AppFunction => async (parts): Promise<JsonObject> => {
   const { input } = parts
-  const [project, field] = [await projectIn(parts, input.project), gidOf(await fieldAt(parts, input.field))!]
+  const [project, field] = [await projectIn(parts, input.project), gidOf(await fieldAt(parts, input.field))]
   const isThere = (await fieldsOf(parts, project)).includes(field)
   if (isLook) return { found: isThere === isOn ? [{ project, field }] : [] }
   if (isThere !== isOn) await parts.ask({ method: 'POST', path: `/projects/{project}/${isOn ? 'addCustomFieldSetting' : 'removeCustomFieldSetting'}`, body: { data: '${input.data}' } }, { project, data: { custom_field: field, ...(isOn && typeof input.isShown === 'boolean' && { is_important: input.isShown }) } })
@@ -191,7 +191,7 @@ const fieldInProject = (isOn: boolean, isLook = false): AppFunction => async (pa
 const choiceIn = (field: JsonObject, value: Json | undefined): JsonObject => {
   const [name, all] = [String(value).trim(), list<JsonObject>(field.enum_options)]
   const found = all.find((each) => gidOf(each) === name) ?? all.find((each) => each.enabled !== false && isLike(nameIn(each), name)) ?? all.find((each) => isLike(nameIn(each), name))
-  if (!found) throw new BadInput(`The field "${nameIn(field)}" has no choice "${name}". There is ${named(all.map((each) => nameIn(each) ?? ''))}.`)
+  if (!found) throw new BadInput(`The field "${nameIn(field)}" has no choice "${name}". There is ${named(all.flatMap((each) => nameIn(each) ?? []))}.`)
   return found
 }
 const addChoice = (isLook: boolean): AppFunction => async (parts): Promise<JsonObject> => {
@@ -200,12 +200,12 @@ const addChoice = (isLook: boolean): AppFunction => async (parts): Promise<JsonO
   const [field, name] = [await fieldAt(parts, input.field), nameOf(input.name, 250)]
   if (field.resource_subtype !== 'enum' && field.resource_subtype !== 'multi_enum') throw new BadInput(`The field "${nameIn(field)}" has no choices.`)
   const same = list<JsonObject>(field.enum_options).filter((each) => isLike(nameIn(each), name))
-  const answer = (choice: string): JsonObject => ({ field: gidOf(field)!, choice, isOffered: false })
-  if (isLook) return { found: known === null ? [] : same.filter((each) => !numbersIn(known).includes(gidOf(each)!)).map((each) => answer(gidOf(each)!)) }
+  const answer = (choice: string | null): JsonObject => ({ field: gidOf(field), choice, isOffered: false })
+  if (isLook) return { found: known === null ? [] : same.filter((each) => !numbersIn(known).includes(gidOf(each) ?? '')).map((each) => answer(gidOf(each))) }
   if (known === null && same.some((each) => each.enabled !== false)) throw new BadInput(`The field "${nameIn(field)}" has the choice "${name}" already.`)
-  await writeDown({ before: known === null ? same.map((each) => gidOf(each)!) : numbersIn(known) })
-  const made = await send(parts, 'POST', '/custom_fields/{field}/enum_options', { field: gidOf(field)! }, { name, ...(isText(input.color) && { color: input.color }), ...(isText(input.after) && { insert_after: gidOf(choiceIn(field, input.after))! }) })
-  return answer(gidOf(made)!)
+  await writeDown({ before: known === null ? same.map((each) => itsGid(each)) : numbersIn(known) })
+  const made = await send(parts, 'POST', '/custom_fields/{field}/enum_options', { field: itsGid(field) }, { name, ...(isText(input.color) && { color: input.color }), ...(isText(input.after) && { insert_after: itsGid(choiceIn(field, input.after)) }) })
+  return answer(gidOf(made))
 }
 const changeChoice = (isLook: boolean): AppFunction => async (parts): Promise<JsonObject> => {
   const { input, known, writeDown } = parts
@@ -217,10 +217,10 @@ const changeChoice = (isLook: boolean): AppFunction => async (parts): Promise<Js
   if (Object.keys(data).length === 0) throw new BadInput('Say what should change: "name", "color" or "isOffered".')
   const isSo = Object.entries(data).every(([key, value]) => (key === 'enabled' ? (choice.enabled !== false) === value : choice[key] === value))
   const was = isObject(known?.was) ? known.was : { name: nameIn(choice) ?? '', isOffered: choice.enabled !== false }
-  const output = { field: gidOf(field)!, choice: gidOf(choice)!, before: was }
+  const output = { field: gidOf(field), choice: gidOf(choice), before: was }
   if (isLook) return { found: known !== null && isSo ? [output] : [] }
-  await writeDown({ choice: gidOf(choice)!, was }, 'before')
-  if (!isSo) await parts.ask({ method: 'PUT', path: '/enum_options/{choice}', body: { data: '${input.data}' } }, { choice: gidOf(choice)!, data }, { mayRepeat: true })
+  await writeDown({ choice: itsGid(choice), was }, 'before')
+  if (!isSo) await parts.ask({ method: 'PUT', path: '/enum_options/{choice}', body: { data: '${input.data}' } }, { choice: itsGid(choice), data }, { mayRepeat: true })
   return output
 }
 
@@ -230,13 +230,13 @@ const listTeams: AppFunction = async (parts) => {
   const { input, limit } = parts
   const words = isText(input.words) ? input.words.trim().toLowerCase() : null
   const all = await pagesOf(parts, { at: 'workspace', path: '/teams' }, { opt_fields: 'name,description,permalink_url' }, { most: limit + 1, isWanted: (each) => words === null || String(each.name).toLowerCase().includes(words) })
-  return { teams: all.slice(0, limit + 1).map((each) => ({ team: gidOf(each)!, name: nameIn(each) ?? '', about: isText(each.description) ? each.description : null, link: each.permalink_url ?? null })) }
+  return { teams: all.slice(0, limit + 1).map((each) => ({ team: gidOf(each), name: nameIn(each) ?? '', about: isText(each.description) ? each.description : null, link: each.permalink_url ?? null })) }
 }
 const peopleOfTeam: AppFunction = async (parts) => {
   const { input, limit } = parts
   const team = await teamIn(parts, input.team)
   const all = await pagesOf(parts, { path: '/teams/{team}/team_memberships', values: { team } }, { opt_fields: 'user.name,is_guest,is_admin,is_limited_access' }, { most: limit + 1 })
-  return { people: all.slice(0, limit + 1).map((each) => ({ person: gidOf(each.user)!, name: nameIn(each.user) ?? '', isGuest: each.is_guest === true, leads: each.is_admin === true })) }
+  return { people: all.slice(0, limit + 1).map((each) => ({ person: gidOf(each.user), name: nameIn(each.user) ?? '', isGuest: each.is_guest === true, leads: each.is_admin === true })) }
 }
 
 // ── Everything ────────────────────────────────────────────────────────────────
@@ -250,7 +250,7 @@ const findAnything: AppFunction = async (parts) => {
   const [found, each]: [JsonObject[], number] = [[], Math.min(PAGE, limit + 1)]
   for (const kind of kinds) {
     const all = await suggested(parts, WHAT[kind]!, words, kind === 'task' ? `name,permalink_url,${PLACES}` : kind === 'person' || kind === 'field' ? 'name' : 'name,permalink_url', each)
-    for (const one of all) if (kind === 'task' ? await isTaskWithin(parts, one) : kind === 'project' ? await isWithin(parts, gidOf(one)!) : true) found.push({ kind, number: gidOf(one)!, name: nameIn(one) ?? '', link: one.permalink_url ?? null })
+    for (const one of all) if (kind === 'task' ? await isTaskWithin(parts, one) : kind === 'project' ? await isWithin(parts, gidOf(one)) : true) found.push({ kind, number: itsGid(one), name: nameIn(one) ?? '', link: one.permalink_url ?? null })
   }
   note('Asana suggests what fits best by its name. It does not look into texts and comments: the action that finds tasks does.')
   return { found }
@@ -275,7 +275,7 @@ export const readHistory = (told: Readonly<Record<string, (story: JsonObject) =>
     history: all.slice(0, limit + 1).map((story) => {
       const kind = String(story.resource_subtype)
       const tells = Object.hasOwn(told, kind) ? told[kind]! : Object.hasOwn(TELLS, kind) ? TELLS[kind]! : isObject(story.follower) ? ofFollower : null
-      return { change: gidOf(story)!, at: story.created_at!, by: gidOf(story.created_by), byName: nameIn(story.created_by), ...(tells === null ? { field: 'other', from: null, to: null } : tells(story)), text: isText(story.text) ? story.text : null }
+      return { change: gidOf(story), at: story.created_at!, by: gidOf(story.created_by), byName: nameIn(story.created_by), ...(tells === null ? { field: 'other', from: null, to: null } : tells(story)), text: isText(story.text) ? story.text : null }
     }),
   }
 }

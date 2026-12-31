@@ -67,7 +67,7 @@ import { modelsOfAreas, runModelJson } from './run-models.ts'
 import { moveSources } from './source-store.ts'
 import { areaWords, wordsTogether } from './source-words.ts'
 import { countNewPages, hasOpenFeatures } from './tree-store.ts'
-import { readReadingHeads, type ReadingRow } from './reading-store.ts'
+import { readReadingHeads, waitsUntil, type ReadingRow } from './reading-store.ts'
 import { answersInLine, countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readJobs, readMerges, restsUntil, sumDocuments, withoutMachine, type DocumentRow } from './work-store.ts'
 import { countAreas, countDesignsToCome, deleteArea, insertAreas, insertRun, isReading, readActiveRun, readArea, readAreas, readCosts, readOrder, readPageCosts, readRepositories, readRun, readRunMapHead, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunMapHead, type RunRow } from './store.ts'
 
@@ -246,7 +246,11 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
   const nobodyWorks = run.state === 'running' && areas.running + (pages?.running ?? 0) === 0
   const jobs = nobodyWorks ? await readJobs(tx, run.id) : []
   const least = await leastToGoOn(tx, run, day)
-  const rests = nobodyWorks && !jobs.some((j) => j.state === 'running') ? restsUntil(run.failures, jobs) : 0
+  const readings = isReading(run) ? await readReadingHeads(tx, run.id) : null
+  // the reading before there is a tree waits after a try that failed too
+  const waits = readings && run.state === 'reading' && !readings.some((r) => r.state === 'running') ? waitsUntil(readings, run.failures) : null
+  const stillWaits = waits !== null && waits.until > at.getTime()
+  const rests = nobodyWorks && !jobs.some((j) => j.state === 'running') ? restsUntil(run.failures, jobs) : waits && !waits.noMachine ? waits.until : 0
   return {
     ...summary!,
     filesPerArea: run.filesPerArea,
@@ -258,14 +262,14 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
     merges: run.state === 'done' ? await shownMerges(tx, run.id) : [],
     estimate,
     timeLeft: estimate && run.state !== 'planned' && (left + pagesLeft > 0 || checksMs > 0) ? await timeLeft(tx, run, estimate, left + pagesLeft, at, await day(), { atOnce: atOnce?.now, checksMs }) : null,
-    noMachine: nobodyWorks && withoutMachine(jobs) !== null,
+    noMachine: (nobodyWorks && withoutMachine(jobs) !== null) || (stillWaits && waits.noMachine),
     ...(rests > at.getTime() ? { restsUntil: new Date(rests).toISOString() } : {}),
     ...(least !== null ? { leastBudgetUsd: least } : {}),
     ...proposed,
     questions,
     ...(map ? { map: mapJson(map) } : {}),
     ...(viewer.hasWords ? { model: { ...(await runModelJson(tx, run, run.endedAt === null, at)), ...(byWord && ACTIONS.model.includes(run.state) ? { estimates: { recommended: rangeOf(byWord('recommended')), strong: rangeOf(byWord('strong')), quick: rangeOf(byWord('quick')) } } : {}) } } : {}),
-    ...(isReading(run) ? { reading: readingJson(await readReadingHeads(tx, run.id)) } : {}),
+    ...(readings ? { reading: readingJson(readings) } : {}),
     ...(atOnce ? { atOnce } : {}),
     areasMark: `${mark}.${proposed.created}${run.treeVersion > 0 ? `.${proposed.documents}` : ''}`,
     room: checks.only ? null : await runRoom(tx, run.projectId, { areas: (going ? left : 0) + inTree, uncreated }, at.getTime()),

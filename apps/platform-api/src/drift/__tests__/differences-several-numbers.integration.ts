@@ -135,6 +135,49 @@ describe('the documents are wrong', () => {
     expect([after.state, after.places.map((p) => p.value)]).toEqual(['gone', ['60 days', '2 letters, then more than 60 days', '60 days']])
   })
 
+  test('a table has another name: each place gets the new one, the longer name counts as another one, and it ends when both are accepted', async () => {
+    const table = (name: string) => `# Design
+
+## How it works
+
+It inserts one row into \`${name}\` with the card as given and \`floor($sum_paid / 1000)\` points.
+
+## Data it owns
+
+- \`${name}\`, one row per \`give_points\` call; rows older than 24 months are ignored and never deleted, whoever asks for it and however old the card is.
+`
+    const s = await scene({ live: true, markdown: { requirements: REQ, design: table('points') } })
+    const sql = 'create table card_points (card varchar(12) not null, points int not null, given_at datetime not null);'
+    const at = await push(s, { [s.file]: `${CODE()}\n// ${sql}\nconst TABLE = '${sql}'\n` })
+    const passages = [
+      design(s, { anchor: 'How it works', says: 'It inserts one row into `points` with the card as given and `floor($sum_paid / 1000)` points.', value: 'points' }),
+      design(s, { anchor: 'Data it owns', says: '`points`, one row per `give_points` call', value: 'points' }),
+    ]
+    const found = basket(s, { question: 'What is the table of the points called?', passages, code: [code(s, { commit: at, name: 'TABLE', value: 'card_points' })] })
+    expect(await record(s, byAutomation(s, { commit: at }), found)).toMatchObject([{ is: 'new', number: 1 }])
+    await follows()
+    await answer(s, { answer: 'text_wrong' })
+    await agentWorks((req) =>
+      answered({
+        places: [
+          { place: placeIn(req.prompt, 'It inserts'), text: 'It inserts one row into `card_points` with the card as given and `floor($sum_paid / 1000)` points.' },
+          { place: placeIn(req.prompt, 'one row per'), text: '- `card_points`, one row per `give_points` call; rows older than 24 months are ignored and never deleted, whoever asks for it and however old the card is.' },
+        ],
+        left: [],
+      }),
+    )
+    const made = await suggestions(s)
+    expect(made).toHaveLength(2)
+    await settleSuggestion(P.owner, made[0]!.id, 'accept')
+    await stored()
+    expect((await one(s)).state).toBe('text_wrong')
+    await settleSuggestion(P.owner, made[1]!.id, 'accept')
+    await stored()
+    const after = await one(s)
+    expect([after.state, after.places.map((p) => p.value)]).toEqual(['gone', ['card_points', 'card_points', 'card_points']])
+    expect(after.places.map((p) => ('says' in p ? p.says : null))[1]).toBe('`card_points`, one row per `give_points` call')
+  })
+
   test('taken back: the two documents are one side again, and both have their marks', async () => {
     const s = await three()
     await answer(s, { answer: 'code_wrong' })

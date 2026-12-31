@@ -1,7 +1,8 @@
 /** Who calls: a person with a session, a program with an access key, or nobody. And whether they may call a route. */
 import { RESTED_DAYS } from '@nexgile/agent-runtime/changes'
 import { addAreaEventIn } from '@nexgile/agent-runtime/record'
-import { type DoorGrant, findAccessKey, type KeyMemory, type GuardGrant, type KeyRole, type ProgramGrant, type ProgramMay, sha256, touchAccessKey, type WorkerGrant } from '@nexgile/agent-runtime/store'
+import { type DoorGrant, findAccessKey, type KeyMemory, type GuardGrant, hiddenClasses, type KeyRole, ownFiles, type ProgramGrant, type ProgramMay, sha256, touchAccessKey, type WorkerGrant } from '@nexgile/agent-runtime/store'
+import { VISITORS_ROLE } from '@nexgile/agent-runtime/people'
 import { hasFeature } from '../features.ts'
 import type { Runtime } from '../runtime.ts'
 import { HttpError } from './errors.ts'
@@ -46,9 +47,28 @@ export interface KeyCaller {
 export type Caller = PersonCaller | KeyCaller | { kind: 'nobody' }
 
 const proven = new WeakMap<Request, Caller>()
-/** For a door that anyone may knock at, and that finds out by itself who it is: so the log says who that was. */
-export const noteCaller = (request: Request, caller: Caller): void => void proven.set(request, caller)
+/** For whom the database reads: whoever asks, or somebody without an account who talks with an agent that an administrator has opened for them (#2177). */
+export type Reader = Caller | { kind: 'visitor'; area: string }
+const hears = new WeakMap<Request, (reader: Reader) => void>()
+/** For a door that anyone may knock at, and that finds out by itself who it is: so the log says who that was, and the database shows only what they may see. `inWhoseName`: the person for whom a program asks. */
+export function noteCaller(request: Request, caller: Caller, inWhoseName: Caller = caller): void {
+  proven.set(request, caller)
+  hears.get(request)?.(inWhoseName)
+}
+/** The same door for people without an account: they have the role of a visitor in this area and are nobody else. */
+export const noteVisitor = (request: Request, area: string): void => void hears.get(request)?.({ kind: 'visitor', area })
+/** `hear` is called as soon as such a door knows it, before it reads anything for them. */
+export const onCaller = (request: Request, hear: (reader: Reader) => void): void => void hears.set(request, hear)
 export const notedCaller = (request: Request): Caller | undefined => proven.get(request)
+
+/** The classes of cases that the database shows this caller nothing of (GRD-3), in each area of theirs. A door for everybody works as the Runtime, until it knows who knocks. */
+export function hiddenFrom({ classes }: Pick<Runtime, 'classes'>, caller: Reader): string {
+  if (caller.kind === 'nobody') return ''
+  // no file of theirs is known by who has handed it in: a visitor hands in none
+  if (caller.kind === 'visitor') return hiddenClasses([[caller.area, classes.hiddenFrom(caller.area, new Set([VISITORS_ROLE]))]])
+  const hidden = hiddenClasses(caller.kind === 'person' ? [...caller.areas].map(([area, roles]) => [area, classes.hiddenFrom(area, roles)] as const) : [[caller.area, classes.hiddenFrom(caller.area, new Set([caller.role]))]])
+  return hidden && `${hidden}${ownFiles({ kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id })}`
+}
 
 /** Who did it, for the record of an area. */
 export function actorOf(caller: Caller): { kind: 'person' | 'access_key'; id: string } {

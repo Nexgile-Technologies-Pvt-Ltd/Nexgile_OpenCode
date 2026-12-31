@@ -57,7 +57,7 @@ The same answer has two lists for whoever asks:
   number of `versions` since the last release that they changed. Whoever has 0 can approve it. The page lists the others too, with a lock and the reason, so that nobody waits for somebody who may not decide. It is empty in a
   personal space, where nobody approves.
 - `places`: the areas of the connected Runtimes that can take the release for the real work. Without one, somebody can still ask, and the
-  page says that a release would wait.
+  page says that a release would wait. When the branch is a step of the [way of the organisation](ways.md#where-the-releases-go) with areas of its own, only those count, and the release keeps them.
 
 **Ask everybody who can approve, or one person by name.** `POST …/releases` takes `to`, the id of one of the `approvers` with 0 versions.
 Then only this person gets the notice. Everybody else who can approve it still sees the request on the page and can decide, because the

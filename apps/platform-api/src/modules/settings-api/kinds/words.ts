@@ -17,6 +17,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   'role-holders': { title: 'Who has such a role: a person, a group, a group of the directory or a service token', why: 'who has it does not change: take it away and give it to somebody else' },
   guests: { title: 'Whether people from outside may be let in, from where, for how long, and what they may do' },
   'company-domain': { title: 'With which role people of the company’s own domain come in' },
+  'single-sign-on': { title: 'The domains of the organisation and the identity provider at which people sign in', why: 'it can only be read: it could lock everybody out, so an owner sets it on the page' },
   git: { title: 'With whose name agents commit, and what they may read with the access of a person' },
   'git-connections': { title: 'Git servers that are connected with an access token or through a relay', why: 'GitHub is connected by a person who installs the app there' },
   'git-sign-ins': { title: 'The apps with which people sign in to a Git server of their own' },
@@ -96,6 +97,8 @@ export interface NotByCode {
   /** The settings page where a person does it. */
   page: string | null
   why: string
+  /** The kind in which a token can read it nevertheless. */
+  readAs?: SettingsKind
   routes: readonly RouteId[]
   /** Every route whose id begins like this. */
   starts?: readonly string[]
@@ -106,7 +109,8 @@ export const NOT: readonly NotByCode[] = [
   {
     name: 'Single sign-on, the domains of the organisation and the link to its directory',
     page: 'sso',
-    why: 'it could lock everybody out: an owner who has just signed in does it and tries it before it holds. Reading it needs a person too',
+    why: 'it could lock everybody out: an owner who has just signed in does it and tries it before it holds',
+    readAs: 'single-sign-on',
     routes: ['sso.domains.create', 'sso.domains.verify', 'sso.domains.delete', 'sso.providers.create', 'sso.providers.update', 'sso.providers.delete', 'sso.providers.test', 'sso.providers.activate', 'sso.providers.disable', 'sso.settings.update', 'sso.directory.token', 'sso.directory.forget'],
   },
   { name: 'Closing, restoring and handing over the organisation', page: 'general', why: 'an owner who has just signed in does it, and types the name of the organisation: it cannot be taken back by a program', routes: ['orgs.delete', 'orgs.restore', 'orgs.transfer'] },
@@ -123,11 +127,11 @@ export const NOT: readonly NotByCode[] = [
   { name: 'Plan and payment', page: 'billing', why: 'it is a purchase: a person makes it at the payment provider, and says where the invoices go', routes: ['billing.checkout', 'billing.portal', 'billing.email.update'] },
   { name: 'Opening a new part of Studio, and who is in charge of Studio', page: 'new-parts', why: 'whoever opens a part says why, and that stands beside it', routes: ['studio.parts.turn', 'studio.parts.ask', 'studio.access.updateSettings', 'studio.access.letIn', 'orgs.people.setShown'] },
   {
-    name: 'What Studio keeps for itself: its units, Runtimes, content rules, signatures and the hosted Runtime',
+    name: 'What Studio keeps for itself: its units, Runtimes, content rules, ways from development to live, signatures and the hosted Runtime',
     page: null,
     why: 'the people in charge of Studio set it there, and for much of it a second person signs. A program works in Studio with the scopes studio:read and studio:write',
     routes: [],
-    starts: ['studio.units.', 'studio.runtimes.', 'studio.hosted.', 'studio.trial.', 'studio.contentRules.', 'studio.signing.', 'studio.giving.', 'studio.given.', 'studio.builders.', 'studio.findings.', 'studio.registry.', 'studio.skills.', 'studio.readySkills.', 'studio.judges.', 'studio.decisionTables.', 'studio.store.', 'studio.texts.'],
+    starts: ['studio.units.', 'studio.runtimes.', 'studio.hosted.', 'studio.trial.', 'studio.contentRules.', 'studio.ways.', 'studio.signing.', 'studio.giving.', 'studio.given.', 'studio.builders.', 'studio.findings.', 'studio.registry.', 'studio.skills.', 'studio.readySkills.', 'studio.judges.', 'studio.decisionTables.', 'studio.store.', 'studio.texts.'],
   },
   { name: 'How the emails of Studio look', page: 'mail-designs', why: 'a second person signs a design before it is used', routes: ['studio.mailDesigns.create', 'studio.mailDesigns.delete', 'studio.mailDesigns.save', 'studio.mailDesigns.discard', 'studio.mailDesigns.goBack', 'studio.mailDesigns.test', 'studio.mailDesigns.use', 'studio.mailDesigns.sign', 'studio.mailDesigns.withdraw', 'studio.mailDesigns.allowFront', 'studio.mailDesigns.removeFront'] },
   {

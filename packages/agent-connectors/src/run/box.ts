@@ -5,12 +5,12 @@
  * against repeats, but it never has two things with the same name in one folder. So the name is written down before something is made, and what has
  * it in the next try is ours when this account has made it since then, with the same content.
  */
-import { BadInput, ChangedThere } from '../calls/fill.ts'
+import { BadInput, ChangedThere, NotYet } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import type { AppFile, AppFunction, AskedAnswer, FunctionParts } from './index.ts'
 import { type Asks, got, instant, isAddress, refusalIn, sent, timeIn } from './asking.ts'
-import { CLOCKS_MS, isText, squeezed } from './common.ts'
-import { wholeOf } from './files.ts'
+import { CLOCKS_MS, filled, inAnswer, isText, squeezed } from './common.ts'
+import { base64Of, fits, goingOut, inParts, MOST_OF_A_FILE } from './files.ts'
 
 type Kind = 'file' | 'folder'
 interface User { id?: string; name?: string; login?: string }
@@ -34,8 +34,8 @@ interface Link { url: string; access: string; effective_access?: string }
 interface Share { id: string; role: string; status?: string; accessible_by?: (User & { type?: string }) | null; invite_email?: string | null; item?: { id: string; type: string } | null }
 
 const MB = 1024 * 1024
-/** As much as one file of a case can have, and as much as Box takes in one request: https://developer.box.com/guides/uploads/direct/file */
-const MOST = 50 * MB
+/** As much as Box takes in one request. A larger one goes there in parts: https://developer.box.com/guides/uploads */
+const MOST_AT_ONCE = 50 * MB
 /** Without them, the entries of a list are only a name and a number. */
 const FIELDS = 'name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by'
 /** Folders and files are numbered by themselves. Everything that a person signs in to lies below this one. */
@@ -76,7 +76,7 @@ function shown({ type, id, name = '', size, parent, path_collection: way, modifi
   const above = (way?.entries ?? []).filter((one) => one.id !== ALL_FILES).map((one) => one.name)
   return {
     file: id, name, kind: SHOWN[type] ?? 'link', size: type === 'file' && size !== undefined ? size : null, path: way === undefined ? null : [...above, name].join('/'), folder: parent?.id ?? null, changedAt: isText(at ?? undefined) ? instant(at!) : null, changedBy: nameOfWho(by),
-    link: `https://app.box.com/${type === 'web_link' ? 'web_link' : type}/${id}`,
+    link: filled`https://app.box.com/${type}/${id}`,
   }
 }
 
@@ -177,14 +177,14 @@ const readFacts: AppFunction = async (parts) => {
 const readFile: AppFunction = async (parts) => {
   const item = await itemIn(parts, 'file', numberIn(parts.input.file, 'file'))
   const name = item.name ?? ''
-  if ((item.size ?? 0) > MOST) throw new BadInput(`"${name}" has ${Math.ceil(item.size! / MB)} MB, and a case takes at most ${MOST / MB} MB. Its link leads to it.`)
+  fits(item.size, `"${name}"`, ' Its link leads to it.')
   const { status, headerOf } = await parts.ask({ method: 'GET', path: '/files/{id}/content' }, { id: item.id }, { takes: [302] })
   if (status === 202) throw new BadInput(`Box has just got "${name}" and is still working on it. Try it again in a minute.`)
   // the address holds the right to this one file, and it ends soon
   const link = headerOf('location')
   if (link === null) throw new TypeError('Box did not say where the file lies.')
-  const { file } = await parts.ask({ method: 'GET', at: 'files', path: '/' }, {}, { link, asFile: MOST })
-  return { ...shown(item), version: item.etag ?? null, content: parts.keep({ name, type: null, bytes: file!.bytes }) }
+  const { file } = await parts.ask({ method: 'GET', at: 'files', path: '/' }, {}, { link, asFile: MOST_OF_A_FILE, goesOn: () => ({ name, type: null }) })
+  return { ...shown(item), version: item.etag ?? null, content: parts.keep(file!) }
 }
 
 // ── Making ────────────────────────────────────────────────────────────────────────────
@@ -242,28 +242,70 @@ async function conflictIn(parts: Asks, refusal: Json | undefined): Promise<Item 
 
 const makeFolder: AppFunction = async (parts) => shown(await made(parts, nameIn(parts.input.name), (name, folder) => sent(parts, 'POST', '/folders', { query: { fields: FIELDS }, body: { name, parent: { id: folder } }, how: { takes: [409] } }), ({ type }) => type === 'folder'))
 
+const sumOf = async (bytes: Uint8Array): Promise<Uint8Array> => new Uint8Array(await crypto.subtle.digest('SHA-1', bytes as Uint8Array<ArrayBuffer>))
 const hexOf = (bytes: Uint8Array): string => [...bytes].map((one) => one.toString(16).padStart(2, '0')).join('')
+interface About { name: string; parent?: { id: string } }
+interface Session { id: string; part_size: number }
+/** So often Box is asked whether it has put the parts together. */
+const LOOKS = 60
+/**
+ * A larger file goes there in parts of the size that Box says, each with its sum. Nobody sees anything of it before the last request, which makes the file, or its new version, out of
+ * them: https://developer.box.com/guides/uploads/chunked
+ */
+async function sentInParts(parts: Asks & Pick<FunctionParts, 'wait'>, path: string, { name, parent }: About, content: AppFile, digest: Uint8Array, { id, ifVersion, takes = [] }: { id?: string; ifVersion?: string; takes?: number[] } = {}): Promise<AskedAnswer> {
+  const place: JsonObject = id === undefined ? {} : { id }
+  const begun = await parts.ask(
+    { method: 'POST', at: 'upload', path: path.replace(/content$/, 'upload_sessions'), body: '${input.about}' }, { ...place, about: { file_name: name, file_size: content.size, ...(parent && { folder_id: parent.id }) } }, { prepares: true, mayRepeat: true, takes },
+  )
+  if (begun.status >= 400) return begun
+  const { id: session, part_size: size } = (begun.value ?? {}) as unknown as Partial<Session>
+  if (!isText(session) || typeof size !== 'number' || size < 1) throw new TypeError('Box does not say how the parts of the file have to be.')
+  const there: Json[] = []
+  for await (const { from, data } of inParts(content, size)) {
+    const { value } = await parts.ask(
+      { method: 'PUT', at: 'upload', path: '/files/upload_sessions/{session}', headers: { Digest: `sha=${base64Of(await sumOf(data))}`, 'Content-Range': `bytes ${from}-${from + data.length - 1}/${content.size}` } },
+      { session }, { bytes: { data, type: 'application/octet-stream' }, prepares: true, mayRepeat: true },
+    )
+    const { part } = (value ?? {}) as { part?: JsonObject }
+    if (!isText(part?.part_id)) throw new TypeError('Box does not say which part it has.')
+    there.push(part)
+  }
+  for (let looks = 1; ; looks++) {
+    const answer = await parts.ask(
+      { method: 'POST', at: 'upload', path: '/files/upload_sessions/{session}/commit', query: { fields: FIELDS }, headers: { Digest: `sha=${base64Of(digest)}` }, body: '${input.about}' }, { session, about: { parts: there } },
+      { takes, ...(ifVersion !== undefined && { ifVersion }) },
+    )
+    if (answer.status >= 400) return answer
+    // 202: "all chunks have been uploaded but not yet processed". The file comes by itself, and only the same request again says which one it is
+    if (answer.status !== 202) return { ...answer, value: firstOf(answer.value) as unknown as Json }
+    if (looks === LOOKS) throw new NotYet('Box is still putting the parts of the file together.', 60_000)
+    await parts.wait(Math.max(1, Number(answer.headerOf('retry-after')) || 1) * 1_000)
+  }
+}
+/** The file that an upload has made. */
+function firstOf(value: Json | undefined): Item {
+  const [file] = (value as unknown as { entries?: Item[] } | undefined)?.entries ?? []
+  if (!isText(file?.id)) throw new TypeError('Box does not say which file it has made.')
+  return file
+}
 /**
  * An upload has two parts, and the one about the file stands in front of its bytes. The sum of the bytes lets Box see that they came whole, and it says
  * later whether a file there is this one.
  */
-async function uploadOf(content: AppFile): Promise<{ sum: string; send(parts: Asks, path: string, about: Json, more?: { id?: string; ifVersion?: string; takes?: number[] }): Promise<AskedAnswer> }> {
-  const bytes = await wholeOf(content, MOST)
-  const sum = hexOf(new Uint8Array(await crypto.subtle.digest('SHA-1', bytes as Uint8Array<ArrayBuffer>)))
+async function uploadOf(content: AppFile): Promise<{ sum: string; send(parts: Asks & Pick<FunctionParts, 'wait'>, path: string, about: Json, more?: { id?: string; ifVersion?: string; takes?: number[] }): Promise<AskedAnswer> }> {
+  const digest = await goingOut(content, MOST_OF_A_FILE).sha1()
+  const sum = hexOf(digest)
+  if (content.size > MOST_AT_ONCE) return { sum, send: (parts, path, about, more) => sentInParts(parts, path, about as unknown as About, content, digest, more) }
   const border = `nexgile-${sum}`
   const type = /^[\w.+-]+\/[\w.+-]+$/.test(content.type) ? content.type : 'application/octet-stream'
   return {
     sum,
     async send(parts, path, about, { id, ifVersion, takes = [] } = {}) {
       const text = new TextEncoder()
-      const all = [text.encode(`--${border}\r\nContent-Disposition: form-data; name="attributes"\r\n\r\n${JSON.stringify(about)}\r\n--${border}\r\nContent-Disposition: form-data; name="file"; filename="file"\r\nContent-Type: ${type}\r\n\r\n`), bytes, text.encode(`\r\n--${border}--\r\n`)]
-      const data = new Uint8Array(all.reduce((size, one) => size + one.length, 0))
-      all.reduce((at, one) => (data.set(one, at), at + one.length), 0)
+      const data = [text.encode(`--${border}\r\nContent-Disposition: form-data; name="attributes"\r\n\r\n${JSON.stringify(about)}\r\n--${border}\r\nContent-Disposition: form-data; name="file"; filename="file"\r\nContent-Type: ${type}\r\n\r\n`), content, text.encode(`\r\n--${border}--\r\n`)]
       const answer = await parts.ask({ method: 'POST', at: 'upload', path, query: { fields: FIELDS }, headers: { 'Content-MD5': sum } }, { ...(id !== undefined && { id }) }, { bytes: { data, type: `multipart/form-data; boundary=${border}` }, takes, ...(ifVersion !== undefined && { ifVersion }) })
       if (answer.status >= 400) return answer
-      const [file] = (answer.value as unknown as { entries?: Item[] } | undefined)?.entries ?? []
-      if (!isText(file?.id)) throw new TypeError('Box does not say which file it has made.')
-      return { ...answer, value: file as unknown as Json }
+      return { ...answer, value: firstOf(answer.value) as unknown as Json }
     },
   }
 }
@@ -424,7 +466,7 @@ const unshareFile: AppFunction = async (parts) => {
       return done
     }
     if (!found) throw new BadInput('This person has no right of their own here. They may see it through a folder above, a group or a link.')
-    permission = found.id
+    permission = inAnswer(found.id, 'the number of this right')
     await writeDown({ permission })
   }
   await sent(parts, 'DELETE', '/collaborations/{permission}', { values: { permission }, how: { mayRepeat: true, takes: [404] } })

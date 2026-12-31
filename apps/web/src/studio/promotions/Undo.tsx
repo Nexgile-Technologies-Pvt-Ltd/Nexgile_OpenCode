@@ -9,7 +9,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ShellLink } from '../../shell/ShellLink'
 import { comparisonPath } from '../changes/comparison'
-import { LINK } from '../changes/parts'
+import { LINK, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { usePress, type ProblemOf } from '../meanwhile'
 import { useOnce } from '../once'
@@ -78,12 +78,14 @@ export function Undo({ client, params, orgSlug, promotion, newest, around, files
       description={<><p>{t('studio.promotions.undo.about', { target: target.name, time: ended ? formatDateTime(ended.at) : '' })}</p>{target.id && target.before !== null && target.version !== null && <p><ShellLink href={comparisonPath(orgSlug, target.id, { from: target.before, to: target.version })} className={LINK}>{t('studio.promotions.undo.what')}</ShellLink></p>}</>}
       actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy || left > 0} data-undo-now="">{t(busy ? 'studio.promotions.undo.busy' : 'studio.promotions.undo.button')}</PrimaryButton></>}
     >
-      {open && (
-        <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-border bg-sunken px-3 py-2 text-label-sm" role="status" data-undo-both={left}>
-          <p className="min-w-0 flex-1 basis-60">{left > 0 ? t('studio.promotions.undo.both', { count: left, number: formatNumber(left) }) : t('studio.promotions.undo.decided')}</p>
-          <SecondaryButton onClick={() => setThrough(true)} data-go-through="">{left > 0 ? t('studio.promotions.both.go', { count: left, number: formatNumber(left) }) : t('studio.promotions.both.again')}</SecondaryButton>
-        </div>
-      )}
+      <SaidHere>
+        {open && (
+          <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-border bg-sunken px-3 py-2 text-label-sm" data-undo-both={left}>
+            <p className="min-w-0 flex-1 basis-60">{left > 0 ? t('studio.promotions.undo.both', { count: left, number: formatNumber(left) }) : t('studio.promotions.undo.decided')}</p>
+            <SecondaryButton onClick={() => setThrough(true)} data-go-through="">{left > 0 ? t('studio.promotions.both.go', { count: left, number: formatNumber(left) }) : t('studio.promotions.both.again')}</SecondaryButton>
+          </div>
+        )}
+      </SaidHere>
       <div className="flex min-w-0 flex-col gap-1.5">
         <label htmlFor={`${id}-message`} className="text-label-sm font-medium">{t('studio.promotions.undo.message')}</label>
         <textarea id={`${id}-message`} dir="auto" rows={2} maxLength={L.message} value={message} disabled={busy} onChange={(event) => setMessage(event.target.value)} className={TEXTAREA} data-undo-message="" />

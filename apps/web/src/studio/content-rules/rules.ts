@@ -6,6 +6,7 @@ import {
   type AwayRule, CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, type FoundRule, HARM_AT_FIRST, HARM_LEVELS, harmIn, type HarmLevels, type HarmRule, type HarmSetting, isSameHarm,
   looksForAnyHarm, NO_HARM_PLACES, PERSONAL_SHAPES, SHAPES_BY_CHOICE, writtenSays,
 } from '@nexgile/agent-spec/content'
+import { type ClassRule, type ClassRules, INFORMATION_CLASSES, type InformationClass, rankOfClass } from '@nexgile/agent-spec/classes'
 import { findLawSet, isSameWritten, KNOWN_CLOUD_CHECKS, KNOWN_MEMORY_SERVICES, KNOWN_OUTSIDE_PLACES, type LawSetId, type SetAnswer, type SetInUse, type SetLawyer, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { DATA_PLACES, MAKERS_OF_RULES } from '@nexgile/agent-spec/model-makers'
 import type { StudioContentRulesAt } from '@nexgile/platform-client'
@@ -194,6 +195,40 @@ export const withModels = ({ names, labels, notFrom = NOTHING_CAME, notIn = NOTH
       notFrom: MAKERS_OF_RULES.filter((one) => withWords(models?.notFrom, notFrom).includes(one)), notIn: DATA_PLACES.filter((one) => withWords(models?.notIn, notIn).includes(one)),
     }),
   })
+
+// ── classes of information ───────────────────────────────────────────────────
+
+export const classRulesOf = ({ content }: Rules): ClassRules | null => (content?.classes ?? null) as ClassRules | null
+/** One class has one rule, from the lowest on. Without the last one nothing is said about classes any more. */
+const withClassRules = (rules: Rules, classes: ClassRules): Rules =>
+  withContent(rules, { classes: classes.rules.length === 0 ? undefined : { ...classes, rules: classes.rules.toSorted((a, b) => rankOfClass(a.from) - rankOfClass(b.from)) } as Content['classes'] })
+
+/** The names that came and went go in, and not those that somebody else has written meanwhile. `undefined`: nothing is said of it any more. */
+function changedNames(now: readonly string[] | undefined, was: readonly string[] | undefined, is: readonly string[] | undefined): string[] | undefined {
+  if (isSame(was, is)) return now && [...now]
+  return is === undefined || is.length === 0 ? is && [] : withWords(now, differenceOf(was ?? [], is))
+}
+/** `was`: the rule as the person saw it. Null: a new one. `is` null: it goes. */
+export const withClassRule = (was: ClassRule | null, is: ClassRule | null): Change => (rules) => {
+  const classes = classRulesOf(rules) ?? { scheme: 'pspf', rules: [] }
+  if (is === null) return withClassRules(rules, { ...classes, rules: classes.rules.filter(({ from }) => from !== was?.from) })
+  const now = was && classes.rules.find(({ from }) => from === was.from)
+  const names = (of: 'connections' | 'labels') => (now ? changedNames(now.models?.[of], was.models?.[of], is.models?.[of]) : is.models?.[of])
+  const [connections, labels] = [names('connections'), names('labels')]
+  const [systems, roles] = now ? [changedNames(now.systems, was.systems, is.systems), changedNames(now.roles, was.roles, is.roles)] : [is.systems, is.roles]
+  const models = said({ connections, labels })
+  const rule = { from: is.from, ...(Object.keys(models).length > 0 && { models }), ...(systems && { systems }), ...(roles && { roles }) } as ClassRule
+  return withClassRules(rules, { ...classes, rules: [...classes.rules.filter(({ from }) => from !== was?.from && from !== is.from), rule] })
+}
+/** What a new case counts as when nothing in it says a class. Null: it has none. */
+export const withUnmarked = (unmarked: InformationClass | null): Change => (rules) => {
+  const classes = classRulesOf(rules)
+  if (classes === null) return rules
+  const { unmarked: _, ...others } = classes
+  return withClassRules(rules, { ...others, ...(unmarked && { unmarked }) })
+}
+/** Those that have no rule yet. */
+export const classesLeft = (rules: Rules): InformationClass[] => INFORMATION_CLASSES.filter((one) => !classRulesOf(rules)?.rules.some(({ from }) => from === one))
 
 // ── what of other companies may be used ──────────────────────────────────────
 

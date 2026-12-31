@@ -5,7 +5,8 @@
 import type { RunConnections } from '../connection-choices/choose.ts'
 import type { PublicProof } from '@nexgile/agent-spec/public-agents'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, Json, JsonObject, Observations, PolicyDecider, RunRecord, RunScope, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
+import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, Json, JsonObject, Observations, PolicyDecider, RunRecord, RunScope, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef, WhyNotTo } from '../contracts/index.ts'
+import type { ClassDesk } from '../classes/index.ts'
 import type { RulesForFiles } from '../content-checks/index.ts'
 import type { Connectors } from '../connectors/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
@@ -203,6 +204,8 @@ export interface CameAlongFiles {
 export interface FilesToSend {
   /** Those of these that the case has. One that somebody still looks into, or that was refused, is not among them. */
   of(scope: ActionRequest['scope'], ids: readonly string[]): Promise<ReadonlyMap<string, SentFile>>
+  /** Why one of these is not among them although the case has it: the Runtime has only a link to it (STP-7), and its bytes go nowhere from here. In words. Null: that is not why. */
+  elsewhere?(scope: ActionRequest['scope'], ids: readonly string[]): Promise<string | null>
   /** What stands in it, for the checks of the content. Null: nobody can read it. */
   textsOf(scope: ActionRequest['scope'], id: string, signal?: AbortSignal): Promise<string[] | null>
   /** What the rules of the area and of the package do to a file that goes to a system. */
@@ -286,6 +289,10 @@ export interface GatewayParts {
   aroundCalls?: AroundCalls
   /** Why no agent of this package may use this system of the catalogue, in a sentence, or null. Left out: nobody says anything about it. */
   whyNotApp?(packageName: string, app: string): string | null
+  /** Why nothing of a case may go to this connection, because of the class of the case (GRD-3). Without it, no case has a class. */
+  whyNotTo?: WhyNotTo
+  /** What of the documents of a package a work may not find because of their class, and what follows from those that it finds. */
+  classes?: Pick<ClassDesk, 'forWork' | 'tookClasses'>
   /** Without it, only the step that made the call says it. */
   signIns?: RefusedSignIns
   uses?: ConnectionUses

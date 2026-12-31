@@ -13,7 +13,7 @@
  */
 import { BadInput, ChangedThere, NotReady, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { isSameText, isText, NOTHING_BEGUN, stillComing, versionOf } from '../common.ts'
+import { inAnswer, isSameText, isText, NOTHING_BEGUN, stillComing, textOrNull, versionOf } from '../common.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index.ts'
 import { amountFrom, compared, quantityFrom, quantityOf } from '../money.ts'
 import type { Show, ShownPart } from '../shown.ts'
@@ -56,6 +56,8 @@ async function checkRates(parts: Asks, wanted: ReadonlyArray<Json | undefined>, 
   const rates = new Set((await taxRates(parts)).filter(({ active }) => active).map(({ id }) => String(id)))
   for (const [at, one] of wanted.entries()) if (isText(one) && !rates.has(one)) throw bad(at, `HubSpot has no tax rate ${one} that can be used. "list-tax-rates" says which there are.`)
 }
+/** The company's own fields of an input. None of them is one that the input fills by itself, which is said before anything is asked. */
+const ownFields = (kind: Kind, input: JsonObject): JsonObject => (withOwn(usualOf(kind, input), input.more), isObject(input.more) ? input.more : {})
 const valuesOf = (kind: Kind, parts: PrepareParts, isNew: boolean): Promise<Record<string, string>> => written(parts, kind.many, withOwn(usualOf(kind, isNew ? withoutNothing(amounts(parts.input)) : amounts(parts.input)), parts.input.more), { isNew })
 const withoutNothing = (input: JsonObject): JsonObject => Object.fromEntries(Object.entries(input).filter(([, value]) => value !== null))
 
@@ -93,7 +95,7 @@ export const taxRates = once(async ({ ask }): Promise<Rate[]> => {
   if (!Array.isArray(rates)) throw new TypeError('an answer without the tax rates')
   return rates as unknown as Rate[]
 })
-const listTaxRates: AppFunction = async (parts) => ({ rates: (await taxRates(parts)).map(({ id, name, label, percentageRate, active }) => ({ taxRate: String(id), name, label, percent: quantityFrom(percentageRate) ?? '0', isUsed: active })) })
+const listTaxRates: AppFunction = async (parts) => ({ rates: (await taxRates(parts)).map(({ id, name, label, percentageRate, active }) => ({ taxRate: textOrNull(id), name, label, percent: quantityFrom(percentageRate) ?? '0', isUsed: active })) })
 
 /** What HubSpot counts for a line by itself. It is empty while a line is new. */
 const COUNTED = ['amount', 'hs_tax_amount', 'hs_post_tax_amount']
@@ -107,7 +109,7 @@ async function counted(parts: Pick<PrepareParts, 'ask' | 'note'>, rows: readonly
   const lines = rows.map((row): Shown => {
     const { properties: at } = row
     const rate = textOr(at.hs_tax_rate_group_id)
-    if (rate !== null && !rates.has(rate)) throw new BadInput(`The line "${at.name ?? row.id}" has a tax rate that HubSpot does not know any more. Give it another one.`)
+    if (rate !== null && !rates.has(rate)) throw new BadInput(`The line "${at.name ?? row.id ?? ''}" has a tax rate that HubSpot does not know any more. Give it another one.`)
     const line: Line = { quantity: quantityFrom(at.quantity) ?? '1', price: quantityFrom(at.price) ?? '0', discountPercent: quantityFrom(at.hs_discount_percentage), discountEach: quantityFrom(at.discount), taxPercent: rate === null ? null : rates.get(rate)! }
     const its = textOr(at[LINE_CURRENCY]) ?? currency
     const sum = sumOf(line, its)
@@ -155,6 +157,7 @@ async function isOpenStill(parts: Asks, quote: string): Promise<void> {
 }
 const makeLine: Prepare = async (parts) => {
   const { input, run } = parts
+  ownFields(LINE, input)
   const belongs = (['deal', 'quote'] as const).filter((name) => isText(input[name]))
   if (belongs.length !== 1) throw new BadInput('A line belongs to one deal or to one quote: name one of the two.')
   if (!isText(input.product) && !(isText(input.name) && isText(input.price))) throw new BadInput('A line needs a product, or a name and a price.')
@@ -166,6 +169,7 @@ const makeLine: Prepare = async (parts) => {
 /** Neither a change nor an end for a line of a quote that is shared. */
 const lineStillOpen = async (parts: PrepareParts): Promise<string> => {
   const id = numberOf(parts.input.lineItem, 'lineItem')
+  ownFields(LINE, parts.input)
   const [quote] = beside(await recordOf(parts, LINE.many, id, ['hs_object_id'], ['quotes']), 'quotes')
   if (quote !== undefined) await isOpenStill(parts, quote)
   return id
@@ -253,8 +257,8 @@ async function linesFor(parts: FunctionParts, deal: Row, currency: string): Prom
 
 const makeQuote: AppFunction = async (parts) => {
   const { input, run, known, now, ask, writeDown } = parts
-  // a field that is not there is said before anything is asked
-  if (isObject(input.more)) await written(parts, QUOTE.many, input.more)
+  // a field that stands there twice or is not there is said before anything is asked
+  if (isObject(input.more)) await written(parts, QUOTE.many, ownFields(QUOTE, input))
   if (isObject(known) && isText(known.done)) return quoteOf(await wholeQuote(parts, known.done))
   const deal = await recordOf(parts, 'deals', numberOf(input.deal, 'deal'), ['dealname', 'deal_currency_code'], ['contacts', 'companies', 'line_items'])
   const currency = textOr(deal.properties.deal_currency_code) ?? (await currencyHere(parts))
@@ -280,7 +284,7 @@ const makeQuote: AppFunction = async (parts) => {
     await writeDown({ attempt: begun.attempt, begunAt: now().toISOString() })
     const associations = [link(deal.id, QUOTE.belongsTo.deal!), ...contacts.map((id) => link(id, QUOTE.belongsTo.contact!)), ...signers.map((id) => link(id, SIGNER)), ...(company === undefined ? [] : [link(company, QUOTE.belongsTo.company!)]), ...(isText(input.template) ? [link(numberOf(input.template, 'template'), TEMPLATE)] : [])]
     // without a line nobody can share it, so it counts as nothing until they are in it
-    quote = String(((await ask({ method: 'POST', path: `${CRM}/quotes`, body: { properties: '${input.properties}', associations: '${input.associations}' } }, { properties: { ...values, [HUBSPOT_MARK]: begun.attempt }, associations }, { prepares: true })).value as JsonObject).id)
+    quote = String(inAnswer(((await ask({ method: 'POST', path: `${CRM}/quotes`, body: { properties: '${input.properties}', associations: '${input.associations}' } }, { properties: { ...values, [HUBSPOT_MARK]: begun.attempt }, associations }, { prepares: true })).value as JsonObject).id, 'the number of the quote'))
   }
   await addLines(parts, { quote, attempt: begun.attempt, isAnew: known !== null }, lines)
   await writeDown({ done: quote })
@@ -351,7 +355,7 @@ const quoteToShare: Show = async (parts) => {
   const shown = lines.map((line): ShownPart => {
     const { quantity, price, discountPercent, discountEach, taxPercent } = line
     const way = [`${quantity} × ${amountFrom(price, line.currency)} ${line.currency}`, sign(discountPercent) && `− ${discountPercent} %`, sign(discountEach) && `− ${quantity} × ${amountFrom(discountEach!, line.currency)}`, sign(taxPercent) && `+ ${taxPercent} %`].filter(Boolean).join(' ')
-    return { to: line.name, title: `${way} = ${line.sum.total} ${line.currency}`, ...(isText(billing(line)) && { text: billing(line) }) }
+    return { title: line.name, text: [`${way} = ${line.sum.total} ${line.currency}`, billing(line)].filter(isText).join('\n') }
   })
   return {
     parts: [{ title: title ?? '', text: [letter, comments, terms].filter(isText).join('\n\n'), raw: { quote: id, version: await stateOf(whole) } }, ...shown],
@@ -417,6 +421,7 @@ const stands = (kind: Kind, id: string, wanted: (parts: PrepareParts) => Promise
 }
 const quoteValues = async (parts: PrepareParts): Promise<Record<string, string>> => {
   const { input } = parts
+  ownFields(QUOTE, input)
   const { hs_expiration_date: until, ...usual } = usualOf(QUOTE, input)
   return { ...(await written(parts, QUOTE.many, withOwn(usual, input.more))), ...(isText(until) && { hs_expiration_date: until }) }
 }

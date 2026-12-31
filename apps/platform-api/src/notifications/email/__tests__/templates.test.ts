@@ -272,6 +272,9 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const detail of ['full', 'minimal'] as const) {
     one('studio.release.waits', { ...SAMPLE_PAYLOADS['studio.release.waits'], actorName: null }, { ...ctx, detail })
     for (const what of ['approved', 'refused', 'signed', 'taken_back'] as const) one('studio.release.decided', { ...SAMPLE_PAYLOADS['studio.release.decided'], what }, { ...ctx, detail })
+    // BLD-9: a branch that comes into another one. Without a name it happened at the host
+    one('studio.promotion.waits', { ...SAMPLE_PAYLOADS['studio.promotion.waits'], actorName: null }, { ...ctx, detail })
+    for (const what of ['yes', 'no', 'came_in', 'closed', 'withdrawn', 'undone'] as const) for (const actorName of ['Ada Admin', null]) one('studio.promotion.decided', { ...SAMPLE_PAYLOADS['studio.promotion.decided'], what, actorName }, { ...ctx, detail })
     one('studio.rules.waits', { ...SAMPLE_PAYLOADS['studio.rules.waits'], actorName: null }, { ...ctx, detail })
     for (const what of ['approved', 'refused', 'signed'] as const) one('studio.rules.decided', { ...SAMPLE_PAYLOADS['studio.rules.decided'], what }, { ...ctx, detail })
     for (const what of ['number', 'time', 'rows'] as const) one('studio.answer.not_right', { ...SAMPLE_PAYLOADS['studio.answer.not_right'], what, actorName: what === 'rows' ? null : 'Eddie Editor' }, { ...ctx, detail })
@@ -434,6 +437,13 @@ test('an automation that nobody watches: the email names it, says what to do by 
   }
   for (const e of [of('automations.run_waits', {}, 'minimal'), of('automations.run_waits', { kind: 'last_day' }, 'minimal'), of('automations.needs_look', {}, 'minimal'), of('automations.needs_look', { reason: 'month_limit', date: '2027-01-01' }, 'minimal')]) {
     expect(`${e.subject}${e.text}${e.html}`).not.toContain(automationName)
+  }
+})
+
+test('a finding whose kind is none of the others says no kind, because "something else" tells nobody anything (EVA-8)', () => {
+  for (const type of ['studio.finding.critical', 'studio.finding.back', 'studio.finding.given'] as const) {
+    const said = (kind: 'value' | 'other') => renderEmail(type, { ...SAMPLE_PAYLOADS[type], kind } as never, ctxRecording().ctx).text
+    expect([type, said('value').includes('What is wrong: wrong value'), said('other').includes('What is wrong')]).toEqual([type, true, false])
   }
 })
 

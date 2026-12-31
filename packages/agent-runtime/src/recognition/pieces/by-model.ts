@@ -136,7 +136,7 @@ const question = (jpeg: string | null, knowsPrint: boolean): ModelMessage => ({ 
 
 /** What one page can cost at the most, with the second try. Null: nobody has set a price for this model, so no limit of money can hold. */
 export async function mostOfPage({ models, labelsOf }: Pick<ModelReaderParts, 'models' | 'labelsOf'>, areaId: string, role: string): Promise<Decimal | null> {
-  const most = await models.highestCost(requestOf(areaId, role, await labelsOf(areaId), [question('', false)]))
+  const most = await models.highestCost({ ...requestOf(areaId, role, await labelsOf(areaId), [question('', false)]), textsOf: [] })
   // the first answer goes along with the second question
   if (most.kind === 'price_unknown') return null
   const usd = most.usdOfTwo ?? most.usd

@@ -4,7 +4,8 @@
  *
  * Log events: `db_slow_query` (a query over 500 ms, with its name only), `db_system` (debug, each `Db.system()`
  * call), `db_pool_timeout` and `db_statement_timeout` (answered 503 by the error handler in http/app.ts),
- * `db_pool_replaced` (the database was silent for longer than a statement may take, or takes no changes).
+ * `db_pool_replaced` (the database was silent for longer than a statement may take, or takes no changes), `db_plans_anew` (a statement of
+ * Specs took far too long with a kept plan, packages/db/src/kept-plans.ts).
  * Metrics: `db_query_duration_seconds{name}`, `db_pool_in_use{pool}`, `db_pool_waiting{pool}`,
  * `db_system_access_total{task}`. OPS-04: the server's own numbers, sampled every 30 s (`startDbServerSampler`):
  * `db_server_connections`, `db_server_max_connections`, `db_server_database_size_bytes`,
@@ -129,6 +130,9 @@ export function createDbObserver(metrics: DbMetrics, logger: Logger): DbObserver
     onPoolReplaced(pool, why) {
       const what = why === 'silent' ? 'The database went silent on an open connection' : 'The database takes no changes, as the copy of another server does'
       logger.error(`${what}; the pool has new connections`, { event: 'db_pool_replaced', pool, why })
+    },
+    onPlansAnew(name, durationMs) {
+      logger.warn('A statement took far too long with the plan that was kept for it; the statements of Specs are planned anew for a while', { event: 'db_plans_anew', query: name, duration_ms: Math.round(durationMs) })
     },
   }
 }

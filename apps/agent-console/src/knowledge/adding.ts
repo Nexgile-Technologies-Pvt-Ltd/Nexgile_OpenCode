@@ -5,6 +5,7 @@
  */
 import { ApiError, type Answer, type Client, DISK_FULL } from '../api/client.ts'
 import { type FileLimits, type FileProblem, FilesOnTheirWay, isOnItsWay } from '../files/sending.ts'
+import type { NamedClass } from '../classes/words.ts'
 import type { Connection } from '../state/connection.ts'
 import type { Choice, Chosen } from './choosing.ts'
 
@@ -99,6 +100,8 @@ const [FIRST_LOOK_MS, LONGEST_LOOK_MS] = [300, 4_000]
 const MOST_MISTAKES = 5
 
 export class BaseDesk {
+  /** What somebody says of the files that they choose from now on. */
+  ofClass: NamedClass['id'] | null = null
   private entries: readonly Entry[] = []
   private leftOut = 0
   private lost = 0
@@ -125,7 +128,7 @@ export class BaseDesk {
     this.files = new FilesOnTheirWay({
       client, connection, area, isReadyWhenWhole: true, ...(options.pause && { pause: options.pause }),
       ways: {
-        begin: (query) => client('knowledge_bases.begin_file', { params, query, body: new Blob([]) }),
+        begin: (query) => client('knowledge_bases.begin_file', { params, query: { ...query, ...(this.ofClass !== null && { class: this.ofClass }) }, body: new Blob([]) }),
         goOn: (file, from, body, more) => client('knowledge_bases.go_on_with_file', { params: { ...params, file }, query: { from }, body }, more),
         get: (file, more) => client('files.get', { params: { area, file } }, more),
         drop: (file) => client('knowledge_bases.drop_file', { params: { ...params, file } }),

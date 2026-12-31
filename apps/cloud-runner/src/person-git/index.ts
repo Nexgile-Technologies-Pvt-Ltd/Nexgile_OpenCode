@@ -26,6 +26,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { RunnerCommitSigning, RunnerPersonGit, RunnerPersonGitServer, RunnerPersonPull } from '@nexgile/platform-client/internal'
 import type { PullRequestBy } from '@nexgile/server-core/github-host-hooks'
+import { verifySshSignature } from '@nexgile/shared/git/ssh-signature'
 import { isAccountNeed, type AccountAsk, type ActingAt, type GitTurnPerson, type PersonGitHost, type PersonGitSession, type PullRequestName } from '@nexgile/shared/git/person-git'
 import { gitSettingsEnv, OTHER_COMMANDS, SESSION_GIT_FILES, sessionGitEnv, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
 import type { GitHubHost } from '../github/host.ts'
@@ -499,18 +500,28 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
 
   // ── signatures ─────────────────────────────────────────────────────────────
 
+  /** The keys that signed here: for each of them it is asked once at most. */
+  const seen = new Set<string>()
+  async function asksAgain(userId: string | null, again: () => Promise<unknown>): Promise<void> {
+    signing.connection.forget(userId)
+    await again().catch(() => undefined)
+  }
   const signingSocketOf = (folder: string, who: () => Who, again: () => Promise<unknown>): Promise<LineSocket> => startSigningSocket({
     path: join(folder, SESSION_GIT_FILES.signing),
     async sign({ repository, commit }) {
       const userId = signerId(who())
       try {
-        return await signing.connection.sign({ userId, repositoryId: repository, commit })
+        const signature = await signing.connection.sign({ userId, repositoryId: repository, commit })
+        // another key signs since the settings were asked: from here on Git knows its signatures as good
+        const by = verifySshSignature(signature, Buffer.from(commit, 'base64'))?.publicKey.split(' ')[1]
+        if (by && !seen.has(by)) {
+          seen.add(by)
+          if (!signs.signers.some(({ publicKey }) => publicKey.split(' ')[1] === by)) await asksAgain(userId, again)
+        }
+        return signature
       } catch (error) {
         // the key is another one, or it is gone: with the settings of now the next try goes well
-        if (error instanceof SigningRefusal && (error.reason === 'committer' || error.reason === 'no_key')) {
-          signing.connection.forget(userId)
-          await again().catch(() => undefined)
-        }
+        if (error instanceof SigningRefusal && (error.reason === 'committer' || error.reason === 'no_key')) await asksAgain(userId, again)
         throw error
       }
     },

@@ -39,6 +39,8 @@ describe('the places that use one', () => {
       // they stand in the settings file alone
       start: null, check: null, page_service: null,
     })
+    // the page of the places outside is there with either of the two parts that use one
+    expect(['sealed_box', 'computers', 'web'].map((one) => pageOf({ ...area, features: [one] } as unknown as typeof area, use('outside_place')))).toEqual(['areas/finance/sealed-box', 'areas/finance/sealed-box', null])
     for (const of of USES_OF) {
       expect(pageOf({ ...area, roles: ['employee'] }, use(of))).toBeNull()
       expect(pageOf({ ...area, features: [] }, use(of))).toBeNull()

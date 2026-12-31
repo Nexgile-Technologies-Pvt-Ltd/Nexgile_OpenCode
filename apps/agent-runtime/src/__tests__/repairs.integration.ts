@@ -119,7 +119,7 @@ describe.skipIf(!hasOwnBenches || !hasGitServer)('an agent in the repositories o
     await until('it waits for the checks', () => waits(run))
     await until('the box has gone', async () => desk.benches.count() === 0)
     expect(await repositoriesOf(run)).toEqual([{
-      connection: 'code', repository: name, folder, state: 'open', checks: 'running', branch, into: 'main', pullRequest: '215', address: `${desk.git.url}/${name}/pull/215`, tries: 0, mostTries: 3, waitsSince: expect.any(String), why: null,
+      connection: 'code', repository: name, folder, state: 'open', checks: 'running', branch, into: 'main', pullRequest: '215', address: `${desk.git.url}/${name}/pull/215`, tries: 0, mostTries: 3, waitsSince: expect.any(String), why: null, unsent: null,
     }])
 
     const { state, output, problem } = await ended(run)
@@ -407,6 +407,29 @@ describe.skipIf(!hasOwnBenches || !hasGitServer)('an agent in the repositories o
     const tip = at.git.commit(at.tipOf(at.pulls[0]!.branch)!)
     expect([state, tip.message.trim(), at.pushes.length]).toEqual(['done', 'By hand', 1])
     expect(at.git.commit(tip.parents[0]!).message).toContain('The price of a lamp has the right tax')
+  })
+
+  test('a person commits by hand while the pull request waits for a yes: exactly what was asked goes out, the page says that there is more, and the agent sends that after it', async () => {
+    const { at, run, folder } = await repair((folder) => [...repairs(folder), OPENS, uses('push'), READS], { checks: [] })
+    const asked = await runs.approval(run, who.sam)
+    const unsent = async () => (await repositoriesOf(run))[0].unsent
+    expect(await unsent()).toBe(asked.input.commit)
+    const by = (what: string, body: JsonObject = {}) => runs.post(run, what, { step: 'repair', ...body })
+    expect((await by('take')).status).toBe(204)
+    expect(await runs.bench(run)).toMatchObject({ state: 'taken', place: `/work/${folder}` })
+    expect((await by('hand', { act: { do: 'run', command: "cd src && echo 'By hand.' >> ../README.md && git commit -qam 'By hand'" } })).status).toBe(204)
+    await until('the page knows the new commit', async () => (await unsent()) !== asked.input.commit)
+    const newer = await unsent()
+    // the line that waits for the next command stands where that one begins
+    expect(await runs.bench(run)).toMatchObject({ state: 'taken', place: `/work/${folder}/src` })
+    expect((await by('give-back')).status).toBe(204)
+    // the question is the same one as before
+    expect((await runs.approval(run, who.sam)).input.commit).toBe(asked.input.commit)
+    const { state } = await ended(run)
+    expect([state, at.pushes.map(({ commit }) => commit), at.pulls.length, await unsent()]).toEqual(['done', [asked.input.commit, newer], 1, null])
+    const [opened] = told().filter((text) => text.includes('The folder has newer commits that did not go out. Look at them, and send them with "push" when they belong to this work.'))
+    expect(opened).toContain('The server checks it now.')
+    expect(told().filter((text) => text.includes('The folder has newer commits'))).toHaveLength(1)
   })
 
   test('the area calls the connection otherwise than the package', async () => {

@@ -37,6 +37,13 @@ describe('why a file is not taken', () => {
     expect(problemOfFile(en, { problem: 'kind', size: 5 }, { types: null, most: 5 })).toBe('This file holds a program, and none is taken here.')
     expect(problemOfFile(en, { problem: 'too_large', size: 31_400_000 }, INVOICE)).toBe('This file has 31.4 MB. At most 25 MB are taken here.')
     expect(problemOfFile(de, { problem: 'too_large', size: 31_400_000 }, INVOICE)).toContain('31,4 MB')
+    // as a link it would come: only then somebody hears of the other way
+    const byLink = 'Hand in a link to it instead.'
+    expect(problemOfFile(en, { problem: 'too_large', size: 412_000_000 }, { ...INVOICE, mostOfLink: Infinity })).toBe(`This file has 412.0 MB. At most 25 MB are taken here. ${byLink}`)
+    expect(problemOfFile(en, { problem: 'too_large', size: 31_400_000 }, { ...INVOICE, mostOfLink: 25 * MB })).not.toContain(byLink)
+    const linked = { place: 'Store · Plans', path: 'Hall 2/plans.pdf', stays: true }
+    expect(problemOfFile(en, { problem: 'too_large', size: 412_000_000, linked }, { ...INVOICE, mostOfLink: 25 * MB })).toBe('This file has 412.0 MB. At most 25 MB are taken here.')
+    expect(problemOfFile(en, { problem: 'too_large', size: 3e9, linked }, { ...INVOICE, mostOfLink: Infinity })).toBe('This file is too large, also as a link.')
     const area = { types: null, most: 100 * 1024 * 1024, isOfArea: true, together: 500 * 1024 * 1024 }
     expect(problemOfFile(en, { problem: 'too_large', size: 412_000_000 }, area)).toBe('This file has 412.0 MB. This area takes up to 100 MB for a file.')
     expect(problemOfFile(en, { problem: 'together', size: 12_000_000 }, area)).toBe('With this file, all of them together have more than 500 MB, and that is the most that can come at once here.')

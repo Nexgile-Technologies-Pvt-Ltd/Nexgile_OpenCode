@@ -9,7 +9,7 @@ import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { instant, jsonIn, sent, timeIn } from '../asking.ts'
-import { isText } from '../common.ts'
+import { filled, isText } from '../common.ts'
 import type { AppFunction, AskHow, FunctionParts } from '../index.ts'
 import { readTeams, type TeamsAttachment, type TeamsBody, type TeamsMention } from '../texts/teams-read.ts'
 import { listed, timeOf } from './common.ts'
@@ -257,6 +257,6 @@ const findMessages: AppFunction = async (parts) => {
 /** The search marks what it has found: "<c0>invoice</c0> 4711<ddd/>". */
 const plain = (summary: string): string => summary.replaceAll(/<\/?c\d+>/g, '').replaceAll(/<ddd\/>/g, '…').replaceAll(/\s+/g, ' ').trim()
 /** `https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/build-and-test/deep-link-teams`: the search gives an address of Outlook in place of this one. */
-const linkInChannel = ({ team, channel }: Channel, { id, replyToId }: Message): string => `https://teams.microsoft.com/l/message/${encodeURIComponent(channel)}/${id}?groupId=${team}&parentMessageId=${isText(replyToId) ? replyToId : id}`
+const linkInChannel = ({ team, channel }: Channel, { id, replyToId }: Message): string | null => filled`https://teams.microsoft.com/l/message/${encodeURIComponent(channel)}/${id}?groupId=${team}&parentMessageId=${isText(replyToId) ? replyToId : id}`
 
 export const RUN: Readonly<Record<string, AppFunction>> = { 'read-channel-messages': readChannel, 'read-answers': readAnswers, 'read-chat-messages': readChat, 'read-message': readMessage, 'read-message-picture': readPicture, 'find-messages': findMessages }

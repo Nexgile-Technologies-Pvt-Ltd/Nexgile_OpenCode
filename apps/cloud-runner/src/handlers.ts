@@ -13,6 +13,7 @@ import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost, IContainersH
 import { cleanupRpcClientResources, registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
 import { registerCodeGraphHandlers, type CodeUsesSource } from '@nexgile/server-core/handlers/rpc/code-graph'
 import { registerCodeHistoryHandlers, type CodeHistorySource } from '@nexgile/server-core/handlers/rpc/code-history'
+import type { CodePackSource } from '@nexgile/server-core/services/code-index'
 import { registerCodebaseIndexHandlers, type CodebaseIndexes } from '@nexgile/server-core/handlers/rpc/codebase-index'
 import { registerCodeReadingHandlers, type CodeReading } from '@nexgile/server-core/handlers/rpc/code-reading'
 import { registerCodeReleaseHandlers, type CodeReleases } from '@nexgile/server-core/handlers/rpc/code-releases'
@@ -98,6 +99,8 @@ export interface RunnerHandlerOptions {
    * access) the status is empty and every refresh or search is `unknown_repository`.
    */
   codeIndex?: CodebaseIndexes | null
+  /** WIS-1: those indexes as files that platform-api keeps; without them every one is `unknown_repository`. */
+  codePacks?: CodePackSource | null
   /** DBR-4: what uses a piece of code or data, from the same repositories' code graphs, for the same service. */
   codeUses?: CodeUsesSource | null
   /** RPO-5.1: the repositories a Specs agent opens on demand; without them every opening is `unknown_repository`. */
@@ -194,7 +197,7 @@ export function registerRunnerHandlers(
   // WEB-14: file:importTransfer (editor) and file:exportTransfer (viewer, its path confined by the override above)
   registerFileTransferHandlers(guarded, deps, options.fileTransfers ?? null)
   // SAG-07: codebaseIndex:status, refresh and search (platform-api's code-index service only)
-  registerCodebaseIndexHandlers(guarded, options.codeIndex ?? null)
+  registerCodebaseIndexHandlers(guarded, options.codeIndex ?? null, options.codePacks ?? null)
   // DBR-4: codeGraph:uses, IMP-1: codeGraph:reach, DBR-2: codeGraph:settingTables, DBR-5: codeGraph:flagReads, DBR-8: codeGraph:unused, DBR-6: codeGraph:jobs (the same service)
   registerCodeGraphHandlers(guarded, options.codeUses ?? null)
   // RPO-5.1: codeReading:open and status (platform-api's specs-agent service only)

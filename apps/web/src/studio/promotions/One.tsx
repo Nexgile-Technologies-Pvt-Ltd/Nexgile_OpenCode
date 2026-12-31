@@ -13,7 +13,7 @@ import { statusOf } from '../../shell/errors'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { comparisonPath, type Form } from '../changes/comparison'
-import { LINK, Problem } from '../changes/parts'
+import { LINK, Problem, SaidHere } from '../changes/parts'
 import { CARD } from '../layout'
 import { usePress, type ProblemOf } from '../meanwhile'
 import { useOnce } from '../once'
@@ -161,20 +161,22 @@ function Waits({ details, again, ...props }: PanelProps & { details: StudioPromo
   const chosen = look?.chosen ?? []
   return (
     <>
-      {request && (
-        <div className="flex min-w-0 flex-col gap-1.5 text-label-sm" role="status" data-request-at={request.at}>
-          {request.at === 'making' && !request.problem && <p>{t(request.number === null ? 'studio.promotions.request.making' : 'studio.promotions.request.renewing', { host })}</p>}
-          {request.at === 'merged' && !request.problem && <p>{t(yes ? 'studio.promotions.request.mergedWaits' : 'studio.promotions.request.merged', { target: p.target.name })}</p>}
-          {request.changedThere && <p>{t('studio.promotions.request.changedThere')}</p>}
-          {request.problem && (
-            <Notice>
-              <p data-request-problem={request.problem.code}>{t(REQUEST_PROBLEMS[request.problem.code], { host, target: p.target.name })}</p>
-              {request.problem.said && <p dir="auto" className="wrap-anywhere">{t('studio.promotions.request.said', { host, words: written(request.problem.said) })}</p>}
-              {request.problem.files.length > 0 && <ul role="list" className="ms-4 list-disc">{request.problem.files.map(({ path, line }) => <li key={`${path} ${line}`} dir="ltr" className="font-mono wrap-anywhere">{t('studio.canvas.place', { file: path, line })}</li>)}</ul>}
-            </Notice>
-          )}
-        </div>
-      )}
+      <SaidHere>
+        {request && (
+          <div className="flex min-w-0 flex-col gap-1.5 text-label-sm" data-request-at={request.at}>
+            {request.at === 'making' && !request.problem && <p>{t(request.number === null ? 'studio.promotions.request.making' : 'studio.promotions.request.renewing', { host })}</p>}
+            {request.at === 'merged' && !request.problem && <p>{t(yes ? 'studio.promotions.request.mergedWaits' : 'studio.promotions.request.merged', { target: p.target.name })}</p>}
+            {request.changedThere && <p>{t('studio.promotions.request.changedThere')}</p>}
+            {request.problem && (
+              <Notice>
+                <p data-request-problem={request.problem.code}>{t(REQUEST_PROBLEMS[request.problem.code], { host, target: p.target.name })}</p>
+                {request.problem.said && <p dir="auto" className="wrap-anywhere">{t('studio.promotions.request.said', { host, words: written(request.problem.said) })}</p>}
+                {request.problem.files.length > 0 && <ul role="list" className="ms-4 list-disc">{request.problem.files.map(({ path, line }) => <li key={`${path} ${line}`} dir="ltr" className="font-mono wrap-anywhere">{t('studio.canvas.place', { file: path, line })}</li>)}</ul>}
+              </Notice>
+            )}
+          </div>
+        )}
+      </SaidHere>
       {!isThere && <Notice>{t('studio.promotions.branchGone')}</Notice>}
       {isThere && lookError !== null && <Problem error={lookError} onRetry={lookAgain} reading={reading} />}
       {isThere && !look && lookError === null && <LoadingRows label={t('studio.promotions.reading')} />}

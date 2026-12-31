@@ -1,7 +1,7 @@
 /** Contacts and leads: the people who can be in a campaign and get a mail. The first three signs of a number say which of the two it is. */
 import { BadInput, NotAllowed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import type { FunctionParts } from '../index.ts'
 import { idsIn } from './many.ts'
 import { among, rowsOf } from './records.ts'
@@ -36,7 +36,7 @@ export async function peopleIn(parts: Pick<FunctionParts, 'ask' | 'fields'>, val
     // without this field nobody knows who wants no mail, and a mail to one of them cannot be taken back
     if (forMail) for (const name of ['Email', 'HasOptedOutOfEmail']) if (!seen.has(name)) throw new NotAllowed(`The account of the connection may not see the field "${name}" of "${kind}" in Salesforce, so nobody knows who wants no mail. An administrator there lets it read this field.`)
     const columns = ['Id', ...['Name', 'Email', 'HasOptedOutOfEmail', 'EmailBouncedReason', ...(kind === 'Lead' ? ['IsConverted'] : [])].filter((name) => seen.has(name))]
-    for (const row of await rowsOf(parts, `SELECT ${columns.join(', ')} FROM ${kind} WHERE ${among('Id', some)}`)) known.set(String(row.Id).slice(0, 15), somebody(kind, row))
+    for (const row of await rowsOf(parts, `SELECT ${columns.join(', ')} FROM ${kind} WHERE ${among('Id', some)}`)) known.set(String(inAnswer(row.Id, 'the number of a person')).slice(0, 15), somebody(kind, row))
   }
   return { ids: ids.map((id) => known.get(id.slice(0, 15))?.id ?? id), there: ids.flatMap((id) => known.get(id.slice(0, 15)) ?? []), missing: ids.filter((id) => !known.has(id.slice(0, 15))) }
 }

@@ -11761,6 +11761,7 @@
                               "role-holders",
                               "guests",
                               "company-domain",
+                              "single-sign-on",
                               "git",
                               "git-connections",
                               "git-sign-ins",
@@ -11997,12 +11998,108 @@
                           "why": {
                             "type": "string",
                             "maxLength": 400
+                          },
+                          "readAs": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "organization",
+                                  "time-zone",
+                                  "messages",
+                                  "invitations",
+                                  "members",
+                                  "groups",
+                                  "roles",
+                                  "role-holders",
+                                  "guests",
+                                  "company-domain",
+                                  "single-sign-on",
+                                  "git",
+                                  "git-connections",
+                                  "git-sign-ins",
+                                  "repositories",
+                                  "signing-keys",
+                                  "comment-commands",
+                                  "reviews",
+                                  "approval-rules",
+                                  "wiki",
+                                  "repository-wikis",
+                                  "repository-templates",
+                                  "repository-names",
+                                  "secrets",
+                                  "network",
+                                  "network-systems",
+                                  "containers",
+                                  "previews",
+                                  "addresses",
+                                  "ai-connections",
+                                  "ai-use",
+                                  "ai-policy",
+                                  "ai-models",
+                                  "ai-hosted-model",
+                                  "dictation",
+                                  "helpers",
+                                  "cowork-specs",
+                                  "web-search",
+                                  "pictures",
+                                  "skills-library",
+                                  "knowledge-connections",
+                                  "knowledge-sources",
+                                  "person-sources",
+                                  "outside-actions",
+                                  "publish-targets",
+                                  "data-connections",
+                                  "chat-programs",
+                                  "chat-rooms",
+                                  "ticket-answers",
+                                  "ticket-starts",
+                                  "budgets",
+                                  "group-budgets",
+                                  "budget-raises",
+                                  "group-choices",
+                                  "agent-limits",
+                                  "rule-sets",
+                                  "rule-places",
+                                  "message-rules",
+                                  "message-rules-for-all",
+                                  "personal-data",
+                                  "secret-files",
+                                  "recordings",
+                                  "real-test-data",
+                                  "accept-one-by-one",
+                                  "labels",
+                                  "label-defaults",
+                                  "approval-templates",
+                                  "spec-templates",
+                                  "requirement-cases",
+                                  "spec-terms",
+                                  "spec-topics",
+                                  "quality-entries",
+                                  "standards",
+                                  "security",
+                                  "security-sources",
+                                  "security-projects",
+                                  "public-code",
+                                  "security-searches",
+                                  "environments",
+                                  "machine-pools",
+                                  "automation-pause",
+                                  "automations",
+                                  "incident-agents"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
                           "name",
                           "page",
-                          "why"
+                          "why",
+                          "readAs"
                         ],
                         "additionalProperties": false
                       }
@@ -12125,6 +12222,7 @@
                               "role-holders",
                               "guests",
                               "company-domain",
+                              "single-sign-on",
                               "git",
                               "git-connections",
                               "git-sign-ins",
@@ -12367,6 +12465,7 @@
                             "role-holders",
                             "guests",
                             "company-domain",
+                            "single-sign-on",
                             "git",
                             "git-connections",
                             "git-sign-ins",
@@ -12472,7 +12571,7 @@
                   },
                   "whole": {
                     "default": [],
-                    "maxItems": 82,
+                    "maxItems": 83,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -12487,6 +12586,7 @@
                         "role-holders",
                         "guests",
                         "company-domain",
+                        "single-sign-on",
                         "git",
                         "git-connections",
                         "git-sign-ins",
@@ -12639,6 +12739,99 @@
               "type": "string",
               "maxLength": 60
             }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "organization",
+                "time-zone",
+                "messages",
+                "invitations",
+                "members",
+                "groups",
+                "roles",
+                "role-holders",
+                "guests",
+                "company-domain",
+                "single-sign-on",
+                "git",
+                "git-connections",
+                "git-sign-ins",
+                "repositories",
+                "signing-keys",
+                "comment-commands",
+                "reviews",
+                "approval-rules",
+                "wiki",
+                "repository-wikis",
+                "repository-templates",
+                "repository-names",
+                "secrets",
+                "network",
+                "network-systems",
+                "containers",
+                "previews",
+                "addresses",
+                "ai-connections",
+                "ai-use",
+                "ai-policy",
+                "ai-models",
+                "ai-hosted-model",
+                "dictation",
+                "helpers",
+                "cowork-specs",
+                "web-search",
+                "pictures",
+                "skills-library",
+                "knowledge-connections",
+                "knowledge-sources",
+                "person-sources",
+                "outside-actions",
+                "publish-targets",
+                "data-connections",
+                "chat-programs",
+                "chat-rooms",
+                "ticket-answers",
+                "ticket-starts",
+                "budgets",
+                "group-budgets",
+                "budget-raises",
+                "group-choices",
+                "agent-limits",
+                "rule-sets",
+                "rule-places",
+                "message-rules",
+                "message-rules-for-all",
+                "personal-data",
+                "secret-files",
+                "recordings",
+                "real-test-data",
+                "accept-one-by-one",
+                "labels",
+                "label-defaults",
+                "approval-templates",
+                "spec-templates",
+                "requirement-cases",
+                "spec-terms",
+                "spec-topics",
+                "quality-entries",
+                "standards",
+                "security",
+                "security-sources",
+                "security-projects",
+                "public-code",
+                "security-searches",
+                "environments",
+                "machine-pools",
+                "automation-pause",
+                "automations",
+                "incident-agents"
+              ]
+            }
           }
         ],
         "responses": {
@@ -12667,6 +12860,7 @@
                               "role-holders",
                               "guests",
                               "company-domain",
+                              "single-sign-on",
                               "git",
                               "git-connections",
                               "git-sign-ins",
@@ -12751,6 +12945,10 @@
                             "type": "string",
                             "maxLength": 60
                           },
+                          "title": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
                           "name": {
                             "anyOf": [
                               {
@@ -12795,14 +12993,19 @@
                               "at"
                             ],
                             "additionalProperties": false
+                          },
+                          "mayChange": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "kind",
                           "id",
                           "page",
+                          "title",
                           "name",
-                          "mark"
+                          "mark",
+                          "mayChange"
                         ],
                         "additionalProperties": false
                       }
@@ -12914,6 +13117,7 @@
                 "role-holders",
                 "guests",
                 "company-domain",
+                "single-sign-on",
                 "git",
                 "git-connections",
                 "git-sign-ins",
@@ -196084,6 +196288,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/promotions": {
       "get": {
         "operationId": "studio.promotions.list",
+        "summary": "What was brought from one branch of a project into another one, and what waits, the newest first.",
         "security": [
           {
             "bearerAuth": [
@@ -196790,6 +196995,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/promotions/{promotionId}": {
       "get": {
         "operationId": "studio.promotions.get",
+        "summary": "One of them: how far it is, what was decided, who said yes, and what it still needs.",
         "security": [
           {
             "bearerAuth": [
@@ -197869,6 +198075,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/promotions/{promotionId}/request": {
       "get": {
         "operationId": "studio.promotions.request",
+        "summary": "Its pull request as the Git host has it now: the checks, the people who look at it, and what they said.",
         "security": [
           {
             "bearerAuth": [
@@ -198263,6 +198470,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/promotions/compare": {
       "post": {
         "operationId": "studio.promotions.compare",
+        "summary": "The whole comparison of what would become different: files, steps of the workflow and settings.",
         "security": [
           {
             "bearerAuth": [
@@ -199326,7 +199534,7 @@
                 "additionalProperties": false
               },
               "example": {
-                "into": "01a2b3c4-7a10-7003-8166-600031666000"
+                "into": "01a2b3c4-1a2b-7c6d-8b7a-5f4e3d2c1b0a"
               }
             }
           }
@@ -199336,6 +199544,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/promotions/files": {
       "post": {
         "operationId": "studio.promotions.files",
+        "summary": "The words of files as they are in the branch into which it goes, and as they would be.",
         "security": [
           {
             "bearerAuth": [
@@ -199599,9 +199808,9 @@
                 "additionalProperties": false
               },
               "example": {
-                "into": "01a2b3c4-7a10-7003-8166-600031666000",
+                "into": "01a2b3c4-1a2b-7c6d-8b7a-5f4e3d2c1b0a",
                 "paths": [
-                  "refund"
+                  "agents/letter-reader.yaml"
                 ]
               }
             }
@@ -199612,6 +199821,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/promotions/look": {
       "post": {
         "operationId": "studio.promotions.look",
+        "summary": "What would become different when one branch is brought into another one, what both changed, and what it still needs. Nothing is kept. A person brings it.",
         "security": [
           {
             "bearerAuth": [
@@ -200321,6 +200531,65 @@
                     "ways"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "source": {
+                    "id": "01a2b3c4-5d6e-7f80-9a1b-2c3d4e5f6071",
+                    "name": "fix/limits",
+                    "version": 4
+                  },
+                  "target": {
+                    "id": "01a2b3c4-1a2b-7c6d-8b7a-5f4e3d2c1b0a",
+                    "name": "main",
+                    "version": 13,
+                    "protected": true
+                  },
+                  "files": {
+                    "total": 1,
+                    "first": [
+                      {
+                        "path": "agents/letter-reader.yaml",
+                        "change": "changed"
+                      }
+                    ]
+                  },
+                  "more": 0,
+                  "comes": 2,
+                  "conflicts": [],
+                  "open": 0,
+                  "decided": 0,
+                  "chosen": [],
+                  "kept": {
+                    "total": 0,
+                    "first": []
+                  },
+                  "tests": {
+                    "state": "passed",
+                    "cases": 24,
+                    "notPassed": 0,
+                    "at": "2026-12-28T09:30:00.000Z"
+                  },
+                  "needs": {
+                    "yes": {
+                      "because": [
+                        "protected"
+                      ],
+                      "title": null,
+                      "who": [
+                        {
+                          "id": "01a2b3c4-0b20-7d2a-8f31-1c9e4a6b5d80",
+                          "name": "Eddie Editor"
+                        }
+                      ],
+                      "more": 0
+                    },
+                    "step": null
+                  },
+                  "waits": null,
+                  "ways": {
+                    "direct": null,
+                    "pull_request": "no_repository"
+                  }
                 }
               }
             }
@@ -200433,7 +200702,7 @@
                 "additionalProperties": false
               },
               "example": {
-                "into": "01a2b3c4-7a10-7003-8166-600031666000"
+                "into": "01a2b3c4-1a2b-7c6d-8b7a-5f4e3d2c1b0a"
               }
             }
           }
@@ -236729,6 +236998,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/way": {
       "get": {
         "operationId": "studio.ways.get",
+        "summary": "The way that a project goes, and where each of its branches stands.",
         "security": [
           {
             "bearerAuth": [
@@ -237227,6 +237497,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/way/settings": {
       "get": {
         "operationId": "studio.ways.settings",
+        "summary": "The settings of a file that can be such a value.",
         "security": [
           {
             "bearerAuth": [
@@ -237386,6 +237657,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/way/values": {
       "get": {
         "operationId": "studio.ways.values",
+        "summary": "The values that each step keeps for itself, as each branch has them. What looks like a secret is never shown.",
         "security": [
           {
             "bearerAuth": [
@@ -275890,6 +276162,7 @@
     "/api/v1/orgs/{orgId}/studio/ways": {
       "get": {
         "operationId": "studio.ways.list",
+        "summary": "The ways of the organisation from development to live: which branch is which step, and what each step asks for.",
         "security": [
           {
             "bearerAuth": [
@@ -307532,6 +307805,8 @@
                           "type": {
                             "type": "string",
                             "enum": [
+                              "chat_message",
+                              "chat_marked",
                               "alarm",
                               "ticket_labeled",
                               "ticket_assigned",
@@ -308115,6 +308390,82 @@
                                     "properties": {
                                       "type": {
                                         "type": "string",
+                                        "const": "chat_message"
+                                      },
+                                      "roomId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "words": {
+                                        "minItems": 1,
+                                        "maxItems": 20,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        }
+                                      },
+                                      "programs": {
+                                        "type": "boolean"
+                                      },
+                                      "replies": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "roomId",
+                                      "words"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "const": "chat_marked"
+                                      },
+                                      "roomId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "marks": {
+                                        "minItems": 1,
+                                        "maxItems": 20,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        }
+                                      },
+                                      "words": {
+                                        "minItems": 1,
+                                        "maxItems": 20,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "roomId",
+                                      "marks"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
                                         "const": "alarm"
                                       },
                                       "projectId": {
@@ -308393,7 +308744,9 @@
                                           "github",
                                           "gitlab",
                                           "azure_devops",
-                                          "bitbucket"
+                                          "bitbucket",
+                                          "slack",
+                                          "teams"
                                         ]
                                       },
                                       {
@@ -308435,7 +308788,9 @@
                                   "maker_left",
                                   "not_connected",
                                   "paused",
-                                  "off"
+                                  "off",
+                                  "not_linked",
+                                  "missing_right"
                                 ]
                               },
                               {
@@ -310974,6 +311329,8 @@
                         "type": {
                           "type": "string",
                           "enum": [
+                            "chat_message",
+                            "chat_marked",
                             "alarm",
                             "ticket_labeled",
                             "ticket_assigned",
@@ -311557,6 +311914,82 @@
                                   "properties": {
                                     "type": {
                                       "type": "string",
+                                      "const": "chat_message"
+                                    },
+                                    "roomId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "words": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "programs": {
+                                      "type": "boolean"
+                                    },
+                                    "replies": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "roomId",
+                                    "words"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "const": "chat_marked"
+                                    },
+                                    "roomId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "marks": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "words": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "roomId",
+                                    "marks"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
                                       "const": "alarm"
                                     },
                                     "projectId": {
@@ -311835,7 +312268,9 @@
                                         "github",
                                         "gitlab",
                                         "azure_devops",
-                                        "bitbucket"
+                                        "bitbucket",
+                                        "slack",
+                                        "teams"
                                       ]
                                     },
                                     {
@@ -311877,7 +312312,9 @@
                                 "maker_left",
                                 "not_connected",
                                 "paused",
-                                "off"
+                                "off",
+                                "not_linked",
+                                "missing_right"
                               ]
                             },
                             {
@@ -312540,6 +312977,82 @@
                         "properties": {
                           "type": {
                             "type": "string",
+                            "const": "chat_message"
+                          },
+                          "roomId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "words": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "programs": {
+                            "type": "boolean"
+                          },
+                          "replies": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "roomId",
+                          "words"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "chat_marked"
+                          },
+                          "roomId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "marks": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "words": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "roomId",
+                          "marks"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
                             "const": "alarm"
                           },
                           "projectId": {
@@ -312957,6 +313470,8 @@
                         "type": {
                           "type": "string",
                           "enum": [
+                            "chat_message",
+                            "chat_marked",
                             "alarm",
                             "ticket_labeled",
                             "ticket_assigned",
@@ -313540,6 +314055,82 @@
                                   "properties": {
                                     "type": {
                                       "type": "string",
+                                      "const": "chat_message"
+                                    },
+                                    "roomId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "words": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "programs": {
+                                      "type": "boolean"
+                                    },
+                                    "replies": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "roomId",
+                                    "words"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "const": "chat_marked"
+                                    },
+                                    "roomId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "marks": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "words": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "roomId",
+                                    "marks"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
                                       "const": "alarm"
                                     },
                                     "projectId": {
@@ -313818,7 +314409,9 @@
                                         "github",
                                         "gitlab",
                                         "azure_devops",
-                                        "bitbucket"
+                                        "bitbucket",
+                                        "slack",
+                                        "teams"
                                       ]
                                     },
                                     {
@@ -313860,7 +314453,9 @@
                                 "maker_left",
                                 "not_connected",
                                 "paused",
-                                "off"
+                                "off",
+                                "not_linked",
+                                "missing_right"
                               ]
                             },
                             {
@@ -314528,6 +315123,82 @@
                         "properties": {
                           "type": {
                             "type": "string",
+                            "const": "chat_message"
+                          },
+                          "roomId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "words": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "programs": {
+                            "type": "boolean"
+                          },
+                          "replies": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "roomId",
+                          "words"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "chat_marked"
+                          },
+                          "roomId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "marks": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "words": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "roomId",
+                          "marks"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
                             "const": "alarm"
                           },
                           "projectId": {
@@ -314831,6 +315502,8 @@
                 "alarms",
                 "repositories",
                 "trackers",
+                "chat_rooms",
+                "chat_rooms_marks",
                 "specs",
                 "phases",
                 "labels",
@@ -314914,7 +315587,9 @@
                                   "github",
                                   "gitlab",
                                   "azure_devops",
-                                  "bitbucket"
+                                  "bitbucket",
+                                  "slack",
+                                  "teams"
                                 ]
                               },
                               {
@@ -315030,6 +315705,8 @@
                           "type": {
                             "type": "string",
                             "enum": [
+                              "chat_message",
+                              "chat_marked",
                               "alarm",
                               "ticket_labeled",
                               "ticket_assigned",
@@ -315058,11 +315735,12 @@
                             "enum": [
                               "ready",
                               "connect",
-                              "ask"
+                              "ask",
+                              "link"
                             ]
                           },
                           "connected": {
-                            "maxItems": 12,
+                            "maxItems": 14,
                             "type": "array",
                             "items": {
                               "type": "string",
@@ -315078,7 +315756,9 @@
                                 "github",
                                 "gitlab",
                                 "azure_devops",
-                                "bitbucket"
+                                "bitbucket",
+                                "slack",
+                                "teams"
                               ]
                             }
                           }
@@ -315872,6 +316552,82 @@
                         "required": [
                           "type",
                           "projectId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "chat_message"
+                          },
+                          "roomId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "words": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "programs": {
+                            "type": "boolean"
+                          },
+                          "replies": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "roomId",
+                          "words"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "chat_marked"
+                          },
+                          "roomId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "marks": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "words": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "roomId",
+                          "marks"
                         ],
                         "additionalProperties": false
                       },
@@ -322367,6 +323123,192 @@
           }
         },
         "x-all-scopes": true
+      }
+    },
+    "/api/v1/orgs/{orgId}/config/single-sign-on": {
+      "get": {
+        "operationId": "settingsApi.list.single-sign-on",
+        "summary": "The domains of the organisation and the identity provider at which people sign in: read page by page",
+        "description": "Not here: it can only be read: it could lock everybody out, so an owner sets it on the page.",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_people:read",
+              "settings_people:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_people:read",
+          "settings_people:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "$ref": "#/components/schemas/Setting.single-sign-on"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/config/single-sign-on/{id}": {
+      "get": {
+        "operationId": "settingsApi.get.single-sign-on",
+        "summary": "The domains of the organisation and the identity provider at which people sign in: read one",
+        "description": "Not here: it can only be read: it could lock everybody out, so an owner sets it on the page.",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_people:read",
+              "settings_people:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_people:read",
+          "settings_people:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.single-sign-on"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/orgs/{orgId}/config/git": {
@@ -336419,7 +337361,7 @@
       "get": {
         "operationId": "settingsApi.list.data-connections",
         "summary": "Databases that can be asked, and for whom they are open: read page by page",
-        "description": "Written and never read back: way, secret. Set when it is made, and never changed: system.",
+        "description": "Written and never read back: secret. Set when it is made, and never changed: system.",
         "security": [
           {
             "bearerAuth": [
@@ -336525,7 +337467,7 @@
       "post": {
         "operationId": "settingsApi.create.data-connections",
         "summary": "Databases that can be asked, and for whom they are open: make one; what is there already answers 409 with its id",
-        "description": "Written and never read back: way, secret. Set when it is made, and never changed: system.",
+        "description": "Written and never read back: secret. Set when it is made, and never changed: system.",
         "security": [
           {
             "bearerAuth": [
@@ -336588,8 +337530,7 @@
                           "oauth",
                           "access_key",
                           "certificate"
-                        ],
-                        "writeOnly": true
+                        ]
                       },
                       "settings": {
                         "type": "object",
@@ -336917,7 +337858,7 @@
       "get": {
         "operationId": "settingsApi.get.data-connections",
         "summary": "Databases that can be asked, and for whom they are open: read one",
-        "description": "Written and never read back: way, secret. Set when it is made, and never changed: system.",
+        "description": "Written and never read back: secret. Set when it is made, and never changed: system.",
         "security": [
           {
             "bearerAuth": [
@@ -336992,7 +337933,7 @@
       "patch": {
         "operationId": "settingsApi.change.data-connections",
         "summary": "Databases that can be asked, and for whom they are open: change the fields that are given",
-        "description": "Written and never read back: way, secret. Set when it is made, and never changed: system.",
+        "description": "Written and never read back: secret. Set when it is made, and never changed: system.",
         "security": [
           {
             "bearerAuth": [
@@ -337072,8 +338013,7 @@
                           "oauth",
                           "access_key",
                           "certificate"
-                        ],
-                        "writeOnly": true
+                        ]
                       },
                       "settings": {
                         "type": "object",
@@ -337392,7 +338332,7 @@
       "delete": {
         "operationId": "settingsApi.delete.data-connections",
         "summary": "Databases that can be asked, and for whom they are open: delete one",
-        "description": "Written and never read back: way, secret. Set when it is made, and never changed: system.",
+        "description": "Written and never read back: secret. Set when it is made, and never changed: system.",
         "security": [
           {
             "bearerAuth": [
@@ -357687,6 +358627,52 @@
           }
         }
       },
+      "Setting.single-sign-on": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id",
+          "value",
+          "about",
+          "etag",
+          "managedByCode"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "single-sign-on"
+          },
+          "id": {
+            "type": "string",
+            "const": "org"
+          },
+          "value": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false,
+            "required": []
+          },
+          "about": {
+            "type": "object",
+            "description": "What the page says about it besides, and nobody sets."
+          },
+          "etag": {
+            "type": "string",
+            "description": "For If-Match: another one as soon as the value is another one."
+          },
+          "managedByCode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingKeptInCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "Setting.git": {
         "type": "object",
         "additionalProperties": false,
@@ -360712,6 +361698,17 @@
                   "sqlserver"
                 ]
               },
+              "way": {
+                "type": "string",
+                "enum": [
+                  "password",
+                  "key_pair",
+                  "key",
+                  "oauth",
+                  "access_key",
+                  "certificate"
+                ]
+              },
               "settings": {
                 "type": "object",
                 "propertyNames": {
@@ -360967,6 +361964,7 @@
               "name",
               "about",
               "system",
+              "way",
               "settings",
               "relaySystemId",
               "seen",

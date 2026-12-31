@@ -169,6 +169,7 @@ A run that is over with a result such as "refused by the rule" has not failed. T
 | What can be started | `area.starts()` | `area.starts()` | `area.starts()` | `area.StartsAsync()` |
 | Tell a run what it waits for | `area.tell(event, key, value)` | `area.tell(event, key, value)` | `area.tell(event, key, value)` | `area.TellAsync(event, key, value)` |
 | [Hand in a file](#files) | `area.send_file(path)` | `area.sendFile(blob, name)` | `area.sendFile(path)` | `area.SendFileAsync(path)` |
+| [Hand in a link](files.md#a-link-to-a-larger-file) to one that is larger | `area.link_file(place, path)` | `area.linkFile(place, path)` | `area.linkFile(place, path)` | `area.LinkFileAsync(place, path)` |
 | Fetch one | `area.fetch_file(file)` | `area.fetchFile(file)` | `area.fetchFile(id)` | `area.FetchFileAsync(id)` |
 | Ask an agent | `area.agent(name).send(…)` | `area.agent(name).send(…)` | `area.agent(name).send(…)` | `area.Agent(name).SendAsync(…)` |
 | Talk with one | `area.agent(name).talk()` | `area.agent(name).talk()` | `area.agent(name).talk()` | `area.Agent(name).Talk()` |
@@ -212,6 +213,8 @@ note.unlink(missing_ok=True)
 ```
 
 What is there is not sent again: at most one piece goes twice. Only the access key that began a file goes on with it, another file is refused, and one that nobody finishes is deleted after a day.
+
+A file that is larger than the area takes stays where it is. `area.link_file("plans", "Hall 2/measurements.csv")` hands in [a link to it](files.md#a-link-to-a-larger-file), and what comes back stands in the input as every other file. `"plans"` is the name that the area has for the system. `info["linked"]["stays"]` says whether the file stays there; one that is small enough comes in as a copy.
 
 ### What agents remember
 

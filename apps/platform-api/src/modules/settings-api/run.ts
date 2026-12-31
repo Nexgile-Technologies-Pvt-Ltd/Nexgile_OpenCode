@@ -15,8 +15,9 @@ import { insufficientScope } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
-import { gatesOf, type Asking, type PageRoutes } from './call.ts'
+import { gatesOf, NotAsked, type Asking, type PageRoutes } from './call.ts'
 import type { Calls, Found, SettingsDriver } from './driver.ts'
+import { KIND_WORDS } from './kinds/words.ts'
 import { dropMark, readMarks, setMark } from './marks.ts'
 import { afterOf, changedValue, cursorOf, isTwin, nameOf, tagOf, wholeValue, type Json } from './value.ts'
 
@@ -260,8 +261,8 @@ export class Settings {
   }
 
   /** What the pages say about code: the marks of what the caller sees, with the names that people know. */
-  async managed(ctx: RequestContext, page: string | undefined): Promise<ManagedSetting[]> {
-    const kinds = SETTINGS_KIND_NAMES.filter((k) => (page === undefined || settingsKind(k).page === page) && this.isOn(k, ctx))
+  async managed(ctx: RequestContext, { page, kind: only }: { page?: string | undefined; kind?: SettingsKind | undefined }): Promise<ManagedSetting[]> {
+    const kinds = SETTINGS_KIND_NAMES.filter((k) => (page === undefined || settingsKind(k).page === page) && (only === undefined || k === only) && this.isOn(k, ctx))
     const marks = await this.withMarks(ctx, undefined, (tx) => readMarks(tx, kinds))
     const out: ManagedSetting[] = []
     for (const kind of kinds) {
@@ -275,19 +276,35 @@ export class Settings {
         if (err instanceof ApiError && (err.code === 'forbidden' || err.code === 'feature_disabled' || err.code === 'not_found')) continue
         throw err
       }
+      const mayChange = await this.mayUnmark(kind, ctx)
       for (const { id, mark } of mine) {
         const f = found.get(id)
-        if (f) out.push({ kind, id, page: settingsKind(kind).page, name: id === SETTINGS_ONE ? null : (nameOf(kind, f)?.slice(0, 400) ?? null), mark })
+        if (!f) continue
+        out.push({ kind, id, page: settingsKind(kind).page, title: KIND_WORDS[kind].title, name: id === SETTINGS_ONE ? null : (nameOf(kind, f)?.slice(0, 400) ?? null), mark, mayChange })
       }
     }
     return out
   }
 
+  /** Throws unless the caller may write the kind, and so may say that it is not kept in code any more. */
+  private async writes(kind: SettingsKind, ctx: RequestContext, tx: OrgTx): Promise<void> {
+    this.scoped(kind, ctx, 'write')
+    for (const route of this.named(kind, settingsKind(kind).may.includes('change') ? 'change' : 'delete')) await this.routes.mayCall(route, { ctx, tx }, {})
+  }
+  private async mayUnmark(kind: SettingsKind, ctx: RequestContext): Promise<boolean> {
+    try {
+      await this.withMarks(ctx, undefined, (tx) => this.writes(kind, ctx, tx))
+      return true
+    } catch (err) {
+      if (err instanceof ApiError && (err.code === 'forbidden' || err.code === 'feature_disabled')) return false
+      throw err
+    }
+  }
+
   /** A person says that it is not kept in code any more; whoever may write it may say so. */
   async unmark(kind: SettingsKind, ctx: RequestContext, id: string): Promise<void> {
-    this.scoped(kind, ctx, 'write')
     await this.inOne(ctx, 'settings_api.unmark', async (tx) => {
-      for (const route of this.named(kind, settingsKind(kind).may.includes('change') ? 'change' : 'delete')) await this.routes.mayCall(route, { ctx, tx }, {})
+      await this.writes(kind, ctx, tx)
       if (!(await dropMark(tx, kind, id))) throw missing()
       await this.recordMark(ctx, tx, kind, id, false)
     })
@@ -350,7 +367,7 @@ export class Settings {
       return { isOne, c: this.calls(kind, { ctx, isTry: true, ...(this.isOne(kind) && { tx }) }, ...whats) }
     }
     const { c } = reads([])
-    const given = one.value && { ...one.value, ...resolved(one.value, info.refs, names) }
+    const given = one.value && resolved(one.value, info.refs, names)
     let was: Found<Json> | null = null
     const id = one.id ?? (info.one ? SETTINGS_ONE : null)
     if (id) {
@@ -367,7 +384,15 @@ export class Settings {
     answer.id = was?.id ?? null
     if (one.as && was) names.set(one.as, was.id)
     const isTried = this.isOne(kind, what) && this.mayWrite(kind, ctx)
-    const writes = this.calls(kind, { ctx, isTry: true, ...(isTried && { tx }) }, what)
+    const writes = this.calls(kind, { ctx, isTry: true, ...(isTried ? { tx } : { isDry: true }) }, what)
+    /** Does it, or, where it cannot be tried, looks at what is sent as far as nobody is asked. */
+    const tries = async (work: () => Promise<unknown>) => {
+      try {
+        return await work()
+      } catch (err) {
+        if (!(err instanceof NotAsked)) throw err
+      }
+    }
     const may = async () => {
       if (!info.may.includes(what)) throw cannot(kind, what)
       if (this.mayWrite(kind, ctx)) for (const route of this.named(kind, what)) await this.routes.mayCall(route, { ctx, tx }, {})
@@ -375,7 +400,7 @@ export class Settings {
     if (what === 'delete') {
       await may()
       answer.isTried = isTried
-      if (isTried) await this.drivers[kind].delete!(writes, was!)
+      await tries(() => this.drivers[kind].delete!(writes, was!))
       return
     }
     if (!given) throw needsValue()
@@ -385,8 +410,8 @@ export class Settings {
       answer.differences = Object.keys(value).filter((f) => value[f] !== undefined).map((field) => difference(info.writeOnly, field, null, one.value![field] ?? value[field]))
       await may()
       answer.isTried = isTried
-      const made = isTried ? await this.drivers[kind].create!(writes, value) : randomUUID()
-      if (one.as) names.set(one.as, made)
+      const made = await tries(() => this.drivers[kind].create!(writes, value))
+      if (one.as) names.set(one.as, typeof made === 'string' ? made : randomUUID())
       return
     }
     const { value, changed } = changedValue(kind, was!, given)
@@ -395,8 +420,8 @@ export class Settings {
     answer.isTried = isTried || changed.size === 0
     if (changed.size === 0) return
     await may()
+    await tries(() => this.drivers[kind].change!(writes, was!, value, changed))
     if (isTried) {
-      await this.drivers[kind].change!(writes, was!, value, changed)
       // what the platform made of it, such as a host in small letters
       const now = await this.again(kind, writes, was!.id)
       answer.differences = [...changed].map((field) => difference(info.writeOnly, field, was!.value[field], now.value[field]))
@@ -415,15 +440,22 @@ export class Settings {
 
 const difference = (writeOnly: readonly string[] | undefined, field: string, from: unknown, to: unknown) => (writeOnly?.includes(field) ? { field, from: null, to: null, isSecret: true } : { field, from: from ?? null, to: to ?? null, isSecret: false })
 
-/** `@name` in a field that holds the id of something else stands for the one of that name in the same question. */
+/** Every text at `path` of a value (`triggers[].people`: in each entry of a list, and a list at the end is one of texts), through `to`. */
+function mapAt(value: unknown, path: string, to: (text: string) => string): unknown {
+  if (path === '') return Array.isArray(value) ? value.map((v) => (typeof v === 'string' ? to(v) : v)) : typeof value === 'string' ? to(value) : value
+  const [, name = '', isList, rest = ''] = /^([^.[]+)(\[\])?\.?(.*)$/.exec(path) ?? []
+  if (!value || typeof value !== 'object' || !Object.hasOwn(value, name)) return value
+  const at = (value as Json)[name]
+  return { ...value, [name]: isList ? (Array.isArray(at) ? at.map((v) => mapAt(v, rest, to)) : at) : mapAt(at, rest, to) }
+}
+/** `@name` where the id of something else stands is the one of that name in the same question. */
 function resolved(value: Json, refs: Readonly<Record<string, string>> | undefined, names: ReadonlyMap<string, string>): Json {
-  const one = (field: string, v: unknown): unknown => {
-    if (typeof v !== 'string' || !v.startsWith('@')) return v
-    const id = names.get(v.slice(1))
-    if (id === undefined) throw new ApiError('validation_failed', undefined, { details: [{ path: `body.value.${field}`, message: `names ${v}, which stands nowhere before it` }] })
+  return Object.keys(refs ?? {}).reduce((out, path) => mapAt(out, path, (text) => {
+    if (!text.startsWith('@')) return text
+    const id = names.get(text.slice(1))
+    if (id === undefined) throw new ApiError('validation_failed', undefined, { details: [{ path: `body.value.${path}`, message: `names ${text}, which stands nowhere before it` }] })
     return id
-  }
-  return Object.fromEntries(Object.keys(refs ?? {}).flatMap((field) => (Object.hasOwn(value, field) ? [[field, Array.isArray(value[field]) ? value[field].map((v) => one(field, v)) : one(field, value[field])]] : [])))
+  }) as Json, value)
 }
 
 function needsTag(ifMatch: string | null): string {

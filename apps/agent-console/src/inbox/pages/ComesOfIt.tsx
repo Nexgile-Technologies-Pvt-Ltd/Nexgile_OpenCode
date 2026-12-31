@@ -4,7 +4,7 @@
  */
 import { useState } from 'react'
 import { addressOf } from '../../api/client.ts'
-import type { Times } from '../../runs/times.ts'
+import { isDay, type Times } from '../../runs/times.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Icon } from '../../ui/Icon.tsx'
@@ -236,7 +236,7 @@ function Facts({ shows, times }: { shows: Comes; times: Times }) {
     <dl className="@container divide-y divide-subtle text-label">
       {facts.map(({ kind, value }, index) => (
         <RuledRow key={index} name={t(`inbox.comes.fact.${kind}`)}>
-          {TIMES.includes(kind) && !Number.isNaN(Date.parse(value)) ? <time dateTime={value}>{times.moment(value)}</time> : <bdi className="wrap-anywhere">{visible(value)}</bdi>}
+          {TIMES.includes(kind) && !Number.isNaN(Date.parse(value)) ? <time dateTime={value}>{isDay(value) ? times.asOf(value) : times.moment(value)}</time> : <bdi className="wrap-anywhere">{visible(value)}</bdi>}
         </RuledRow>
       ))}
     </dl>

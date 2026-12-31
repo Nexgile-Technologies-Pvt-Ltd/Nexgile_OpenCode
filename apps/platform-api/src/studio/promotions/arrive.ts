@@ -9,7 +9,8 @@ import { keepVersions } from '../projects/sittings.ts'
 import { bringApprovals, bringTheRest, type ApprovedWords } from './along.ts'
 import { Branches, countAgain } from './branches.ts'
 import type { Point } from './history.ts'
-import { endPromotion, putRequest, type PromotionRequest, type PromotionRow } from './store.ts'
+import { tellWhoeverAsked } from './notices.ts'
+import { endPromotion, findPromotion, putRequest, type PromotionRequest, type PromotionRow } from './store.ts'
 
 export type RecordActor = Pick<BranchActor, 'audit' | 'meta'>
 
@@ -36,6 +37,7 @@ export async function settle(env: BranchEnv, tx: OrgTx, by: RecordActor & { user
   await keepVersions(tx, source.branch, [source.version], 'branch')
   await keepVersions(tx, target, [before, version], 'branch')
   await endPromotion(tx, id, { state: 'done', before, version, changedCount: paths.length, approvedBefore }, { userId: by.userId, at: now })
+  await tellWhoeverAsked(env, tx, by.userId, (await findPromotion(tx, mainId, id))!, 'came_in')
   const approvals = await bringApprovals(tx, source.branch, { id: target, version }, paths, now)
   const { cases } = await bringTheRest(env, tx, source.branch, target, since, now)
   await countAgain(tx, mainId, target)
@@ -48,6 +50,7 @@ export const yesOf = ({ answers }: Pick<PromotionRow, 'answers'>): string[] => a
 /** It ended without coming in. What the host still has of it is closed by the job. */
 export async function endWithout(env: BranchEnv, tx: OrgTx, by: RecordActor & { userId: string | null }, row: PromotionRow, state: 'closed' | 'withdrawn', request: PromotionRequest | null = row.request): Promise<void> {
   await endPromotion(tx, row.id, { state }, { userId: by.userId, at: new Date(env.now()) })
+  await tellWhoeverAsked(env, tx, by.userId, row, state)
   if (request) await putRequest(tx, row.id, request)
   await record(env, tx, by, 'studio.promotion.ended', row.projectId, { promotionId: row.id, state })
 }

@@ -155,7 +155,7 @@ test('the head: the worst agents first, the worst finding goes to a person until
     await expect(months.getByRole('heading')).toHaveText('Last 6 months')
     await expect(months.locator('[data-sum="found"]')).toContainText('7')
     await expect(months.locator('[data-sum="repaired"]')).toContainText('1')
-    await expect(months.locator('[data-report-says]')).toContainText(/^Cost of the looks: \$0\.\d\d\. Runs that would have gone wrong: about 0\.$/)
+    await expect(months.locator('[data-report-says]')).toContainText(/^Cost of the looks: \$0\.\d\d\.$/)
   })
 })
 

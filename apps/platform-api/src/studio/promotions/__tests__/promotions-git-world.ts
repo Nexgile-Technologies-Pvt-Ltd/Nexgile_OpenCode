@@ -137,6 +137,10 @@ export async function promotionsGitWorld(tag: string, name: TalkingName) {
       return (await p.get(into, id)).promotion
     },
     read: async (id: string, of: StudioPromotion): Promise<StudioPromotion> => (await p.get(id, of.id)).promotion,
+    /** Who heard what became of it since the last look, and by whom. */
+    told: async (of: StudioPromotion): Promise<Array<[string, string, string | null]>> =>
+      ((await g.w.t.admin`delete from notifications where type = 'studio.promotion.decided' and payload->>'promotionId' = ${of.id} returning user_id, actor_id, payload->>'what' as what`) as Array<{ user_id: string; actor_id: string | null; what: string }>)
+        .map(({ user_id, what, actor_id }) => [user_id, what, actor_id]),
     async close() {
       await host.stop()
       await g.close()

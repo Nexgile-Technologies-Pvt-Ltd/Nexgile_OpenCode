@@ -6,6 +6,7 @@ import { formatNumber, typedNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SettingsSwitch } from '../../settings/components/SettingsSwitch'
+import { KeptInCode } from '../../settings/kept-in-code/KeptInCode'
 import { FIELD, Refused } from './parts'
 import { securityProblem } from './problems'
 import { Labelled, saidOf } from '../Labelled'
@@ -46,6 +47,7 @@ export function FindingSettings({ client, orgId, isPersonal, onClose, onSaved }:
       }}
       actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={isLocked} data-save="">{t('web.security.say.save')}</PrimaryButton></>}
     >
+      <KeptInCode page="security" kinds={['security']} />
       {!isPersonal && <label className="flex cursor-pointer items-start justify-between gap-4 text-label">
         <span className="min-w-0">{t('web.security.settings.acceptNeedsAdmin')}<span className="block text-label-sm text-secondary">{t('web.security.settings.acceptNeedsAdminHint')}</span></span>
         <SettingsSwitch checked={acceptNeedsAdmin} disabled={isLocked} onChange={({ target }) => setTyped({ ...typed, acceptNeedsAdmin: target.checked })} data-accept-needs-admin="" />

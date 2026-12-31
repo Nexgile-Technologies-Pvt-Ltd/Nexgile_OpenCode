@@ -80,6 +80,18 @@ export type BuildMessage =
   /** `files`: how many the repository has, with `too_large`. */
   | { type: 'failed'; code: BuildFailure; files?: number }
 
+/** `host.cjs pack <this as JSON>`: writes the portable form of a graph (`../host/portable.cjs`). It answers with one `PackMessage`. */
+export interface PackRequest {
+  /** The graph's database (absolute). */
+  database: string
+  /** The file to write (absolute). */
+  out: string
+  /** A file with the paths to leave out, as a JSON array: those the agent may not see. */
+  hidden?: string
+}
+
+export type PackMessage = { type: 'done'; version: number; files: number; bytes: number } | { type: 'failed'; code: BuildFailure }
+
 /** One question for `host.cjs serve`, on its stdin. */
 export interface AskRequest {
   id: number

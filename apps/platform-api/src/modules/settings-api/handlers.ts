@@ -83,7 +83,7 @@ export function settingsApiHandlers(deps: AppDeps, pages: Record<string, Handler
               isOn: settings.isOn(kind, ctx),
             }
           }),
-          not: NOT.map(({ name, page, why }) => ({ name, page, why })),
+          not: NOT.map(({ name, page, why, readAs = null }) => ({ name, page, why, readAs })),
         }
       },
     },
@@ -93,7 +93,7 @@ export function settingsApiHandlers(deps: AppDeps, pages: Record<string, Handler
       audit: null,
       async handle(ctx, { query }) {
         noStore(ctx)
-        return { items: await settings.managed(ctx, query.page) }
+        return { items: await settings.managed(ctx, query) }
       },
     },
     'settingsApi.unmark': {

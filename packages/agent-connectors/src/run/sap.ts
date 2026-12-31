@@ -19,7 +19,7 @@
 import { BadInput, ChangedThere, NotDone } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { got, jsonIn, sent, textsIn, valuesFor } from './asking.ts'
-import { isText } from './common.ts'
+import { inAnswer, isText, textOrNull } from './common.ts'
 import { bytesOfBase64 } from './files.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { amountOf, compared, currencyOf, quantityOf } from './money.ts'
@@ -80,7 +80,7 @@ const findPartners: AppFunction = async (parts) => {
   if (isText(input.taxNumber)) {
     // people write it with spaces and points, and SAP keeps it without
     const rows = await rowsOf(parts, { set: 'A_BusinessPartnerTaxNumber', select: ['BusinessPartner'], filter: [`BPTaxNumber eq ${quoted(input.taxNumber.replace(/[\s.-]/g, ''))}`] }, AT_ONCE)
-    const numbers = [...new Set(rows.map((one) => String(one.BusinessPartner)))].slice(0, AT_ONCE)
+    const numbers = [...new Set(rows.map((one) => String(inAnswer(one.BusinessPartner, 'the number of a partner'))))].slice(0, AT_ONCE)
     if (numbers.length === 0) return { partners: [] }
     filter.push(some('BusinessPartner', numbers))
   }
@@ -321,7 +321,7 @@ const post = (isParked: boolean): AppFunction => async (parts) => {
     ...Object.fromEntries(Object.entries({ text: 'DocumentHeaderText', paymentTerms: 'PaymentTerms', paymentBlock: 'PaymentBlockingReason', paymentReference: 'PaymentReference' }).flatMap(([ours, theirs]) => (isText(input[ours]) ? [[theirs, input[ours]]] : []))),
     ...(isText(input.dueFrom) && { DueCalculationBaseDate: asDay(dayIn(input.dueFrom, 'dueFrom')) }),
     // who names no tax wants SAP to work it out from the codes
-    ...(taxes.length === 0 ? { TaxIsCalculatedAutomatically: true } : { to_SupplierInvoiceTax: taxes.map((one) => ({ TaxCode: String(one.taxCode), DocumentCurrency: currency, TaxAmount: amountOf(one.amount, currency, 'taxes.amount') })) }),
+    ...(taxes.length === 0 ? { TaxIsCalculatedAutomatically: true } : { to_SupplierInvoiceTax: taxes.map((one) => ({ TaxCode: textOrNull(one.taxCode), DocumentCurrency: currency, TaxAmount: amountOf(one.amount, currency, 'taxes.amount') })) }),
     ...(lines.length > 0 && { to_SuplrInvcItemPurOrdRef: lines.map((one, at) => ({ ...common(one, at), PurchaseOrder: numberOf(one.order, 'lines.order'), PurchaseOrderItem: numberOf(one.orderItem, 'lines.orderItem', 5), QuantityInPurchaseOrderUnit: quantityOf(one.quantity, 'lines.quantity'), PurchaseOrderQuantityUnit: one.unit, ...money(one.amount, 'lines.amount') })) }),
     ...(accounts.length > 0 && { to_SupplierInvoiceItemGLAcct: accounts.map((one, at) => ({ ...common(one, at), CompanyCode: company, GLAccount: numberOf(one.account, 'accounts.account'), ...(isText(one.costCenter) && { CostCenter: one.costCenter }), DebitCreditCode: input.isCreditNote === true ? 'H' : 'S', ...money(one.amount, 'accounts.amount') })) }),
   }

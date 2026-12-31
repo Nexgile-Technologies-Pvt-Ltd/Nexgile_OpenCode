@@ -1,21 +1,20 @@
 /** Connects a service of another company that reads pages, changes how it is connected, and takes it away: the setting `pageServices.<service>`. */
 import { useRef, useState } from 'react'
-import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
+import type { AreaOfMe } from '../../pages/index.ts'
 import { type SettingButtonProps, useSending, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
-import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
 import { dollarsIn } from '../../ui/dollars.ts'
-import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Tick } from '../../ui/Tick.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { type KeyIn, KEY_SERVICES, missingIn, placesOf, type ServiceDraft, serviceDraft, type ServiceField, serviceValue, type SignIn } from './draft.ts'
+import { missingIn, placesOf, type ServiceDraft, serviceDraft, type ServiceField, serviceValue, type SignIn } from './draft.ts'
 import type { PageReading, Service } from './known.ts'
 import { TryReader } from './TryReader.tsx'
+import { Outside, PLAIN, WhereKey } from './WhereKey.tsx'
 
 const WRONG = '[aria-invalid="true"]:is(input, select)'
-const PLAIN = { spellCheck: false, autoComplete: 'off', autoCapitalize: 'none', dir: 'ltr' } as const
 
 interface ServiceProps {
   area: AreaOfMe
@@ -186,56 +185,6 @@ function Fields({ area, service, draft, set, say }: FieldsProps) {
     </>
   )
 }
-
-/** A secret of the area by its name, or a place in a key service. The key itself is typed on the page of the secrets. */
-function WhereKey({ area, draft: { keyIn, keyAt }, set, error, keyAt: where, keyForm }: Pick<FieldsProps, 'area' | 'draft' | 'set'> & { error: string | null } & Pick<Service, 'keyAt' | 'keyForm'>) {
-  const { t } = useTexts()
-  const isPossible = isHere({ feature: 'connections' }, area) && maySee({ needs: 'secrets.choices' }, area.roles)
-  const { data } = useAnswer('secrets.choices', { params: { area: area.id } }, { waits: !isPossible })
-  const secrets = data?.secrets.filter(({ name, hasValue }) => hasValue || (keyIn === 'named' && name === keyAt)) ?? []
-  const chosen = keyIn === null ? '' : keyIn === 'named' ? `named ${keyAt}` : keyIn
-  const isElsewhere = keyIn !== null && keyIn !== 'named'
-  return (
-    <div className="space-y-4">
-      <div>
-        <Field field="key" label={t('reads.key')} hint={[t(secrets.length === 0 ? 'reads.key.hint.none' : 'reads.key.hint'), keyForm && t(`memoryService.key.${keyForm}`)].filter(Boolean).join(' ')} error={isElsewhere ? null : error}>
-          {(shared) => (
-            <select
-              {...shared}
-              aria-required
-              value={chosen}
-              onChange={({ target: { value } }) => set(value.startsWith('named ') ? { keyIn: 'named', keyAt: value.slice(6) } : { keyIn: value === '' ? null : (value as KeyIn), keyAt: '' }, 'key')}
-            >
-              <option value="">{t('reads.key.choose')}</option>
-              {secrets.map(({ name, title }) => (
-                <option key={name} value={`named ${name}`}>
-                  {t('secrets.choice.shared', { name: visible(title ?? name) })}
-                </option>
-              ))}
-              {KEY_SERVICES.map((one) => (
-                <option key={one} value={one}>
-                  {t(`memoryService.keyWay.${one}`)}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Outside href={where}>{t('memoryService.key.where')}</Outside>
-      </div>
-      {isElsewhere && (
-        <Field key={keyIn} field="keyAt" label={t('memoryService.place')} hint={t(keyIn === 'vault' ? 'memoryService.place.vault' : keyIn === 'google' ? 'memoryService.place.google' : 'memoryService.place.name')} error={error}>
-          {(shared) => <input {...shared} {...PLAIN} value={keyAt} maxLength={1000} aria-required onChange={(event) => set({ keyAt: event.target.value }, 'key')} />}
-        </Field>
-      )}
-    </div>
-  )
-}
-
-const Outside = ({ href, children }: { href: string; children: string }) => (
-  <a href={href} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-6 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">
-    {children}
-  </a>
-)
 
 function TakeAway({ area, service: { id, title }, forSending }: ButtonProps) {
   const { t } = useTexts()

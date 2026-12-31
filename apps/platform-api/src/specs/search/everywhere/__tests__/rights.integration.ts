@@ -1,9 +1,10 @@
 /**
- * EAS-5: nobody finds, counts or reads a word of something that they may not open. 40 people of every kind and 52 things in 10 projects are
- * 2,080 pairs; whether a person may open a thing is asked at the route that opens it, not worked out here.
+ * EAS-5: nobody finds, counts or reads a word of something that they may not open. 43 people of every kind, guests of a project too, and 52 things in 10 projects are
+ * 2,236 pairs; whether a person may open a thing is asked at the route that opens it, not worked out here.
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import type { SearchTab } from '@nexgile/platform-client'
+import { guestRows } from '../../../../../test/helpers/guests.ts'
 import { readByOnly } from '../../../../../test/helpers/knowledge-file.ts'
 import { addMember, type Person } from '../../../../../test/helpers/two-orgs.ts'
 import { indexWorkItem } from '../../indexer.ts'
@@ -25,7 +26,7 @@ interface Thing {
   opened: string
 }
 
-test('2,080 pairs of a person and a thing: found and counted exactly when it can be opened', async () => {
+test('2,236 pairs of a person and a thing: found and counted exactly when it can be opened', async () => {
   const { A, owner } = s
   const sql = s.w.t.admin
   const at = `/api/v1/orgs/${A}`
@@ -49,6 +50,7 @@ test('2,080 pairs of a person and a thing: found and counted exactly when it can
   const partners = await group('part', 6, 'editor')
   for (let i = 0; i < 2; i++) await person(`nobody${i}`)
   for (const [name, who] of Object.entries(s.c.members.B)) people.push({ name: `B ${name}`, who })
+  const guests = [await person('guest0'), await person('guest1'), await person('guest2')]
   while (people.length < 40) await person(`more${people.length}`, 'viewer')
 
   const things: Thing[] = []
@@ -62,6 +64,10 @@ test('2,080 pairs of a person and a thing: found and counted exactly when it can
     }
     const part = partners[i % 6]!
     await sql`insert into spec_project_area_members (org_id, project_id, user_id, role, created_at, updated_at) values (${A}, ${p.projectId}, ${part.userId}, 'editor', now(), now()) on conflict do nothing`
+
+    // three guests, each of one project with one role
+    const guest = guests[i]
+    if (guest) await guestRows(sql, { orgId: A, projectId: p.projectId, by: owner.userId, userId: guest.userId, email: `evs-guest${i}@a.test`, role: (['viewer', 'commenter', 'editor'] as const)[i]!, now: s.w.clock.now })
 
     const [inPage, inFile, inClosed, inMessage, inItem] = [word(), word(), word(), word(), word()]
     await s.write(p.docs.requirements!, `# Requirements\n\n## Requirements\n\n### Requirement 1: One\n\n#### Acceptance Criteria\n\n1. WHEN the zircon ${inPage} comes THE SYSTEM SHALL keep it.\n`)
@@ -84,7 +90,7 @@ test('2,080 pairs of a person and a thing: found and counted exactly when it can
     if (closedTo) await readByOnly(sql, { orgId: A, projectId: null, fileId: file, people: closedTo })
     things.push({ id: file, tab: 'knowledge', word: own, opened: `${at}/knowledge/${file}` })
   }
-  expect([people.length, things.length, people.length * things.length]).toEqual([40, 52, 2_080])
+  expect([people.length, things.length, people.length * things.length]).toEqual([43, 52, 2_236])
 
   const wrong: string[] = []
   let opened = 0
@@ -118,5 +124,5 @@ test('2,080 pairs of a person and a thing: found and counted exactly when it can
   expect(wrong).toEqual([])
   // most pairs are not to be seen, and many are
   expect([opened > 300, opened < 1_600]).toEqual([true, true])
-  console.log(`2,080 pairs, ${opened} of them can be opened`)
+  console.log(`2,236 pairs, ${opened} of them can be opened`)
 })

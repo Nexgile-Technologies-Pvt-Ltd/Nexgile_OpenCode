@@ -116,7 +116,7 @@ export function WhereToEnterDialog({ signingKey, account, places, onClose, onChe
       wide="lg"
       scrollBody
       title={t('web.settings.git.signing.whereTitle')}
-      description={<p>{account ? t('web.settings.git.signing.whereAccount', { name: apart(account.name), email: account.email }) : t('web.settings.git.signing.whereOwn')}</p>}
+      description={<p className="wrap-anywhere">{account ? t('web.settings.git.signing.whereAccount', { name: apart(account.name), email: account.email }) : t('web.settings.git.signing.whereOwn')}</p>}
       onClose={onClose}
       onSubmit={onCheck ?? onClose}
       actions={onCheck

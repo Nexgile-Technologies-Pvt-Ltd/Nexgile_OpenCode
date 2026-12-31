@@ -96,8 +96,8 @@ function StepFields({ step, at, count, form, faults, isAsked, busy, page, onStep
               <div className="grid min-w-0 gap-2 sm:grid-cols-2">
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <label htmlFor={`${id}-branch`} className="text-label-sm font-medium">{t('studio.ways.step.branch')}</label>
-                  <select id={`${id}-branch`} value={step.branch} onChange={(event) => onStep({ branch: event.target.value as StepForm['branch'] })} className={`${SELECT} h-9`} aria-invalid={faultOf('branch') !== null || undefined} data-step-branch-kind=""><option value="main">{t('studio.ways.branch.main')}</option><option value="named">{t('studio.ways.branch.named')}</option></select>
-                  {step.branch === 'main' && faultOf('branch') && <p role="alert" className="text-label-sm text-destructive">{faultOf('branch')}</p>}
+                  <select id={`${id}-branch`} value={step.branch} onChange={(event) => onStep({ branch: event.target.value as StepForm['branch'] })} className={`${SELECT} h-9`} aria-invalid={(step.branch === 'main' && faultOf('branch') !== null) || undefined} aria-describedby={step.branch === 'main' && faultOf('branch') !== null ? `${id}-branch-wrong` : undefined} data-step-branch-kind=""><option value="main">{t('studio.ways.branch.main')}</option><option value="named">{t('studio.ways.branch.named')}</option></select>
+                  {step.branch === 'main' && faultOf('branch') && <p id={`${id}-branch-wrong`} role="alert" className="text-label-sm text-destructive">{faultOf('branch')}</p>}
                 </div>
                 {step.branch === 'named' && <TextField id={`${id}-branch-name`} label={t('studio.branches.name.label')} value={step.branchName} maxLength={150} dir="ltr" autoComplete="off" autoCapitalize="none" spellCheck={false} className="min-w-0 font-mono" error={faultOf('branch')} onChange={(event) => onStep({ branchName: event.target.value })} data-step-branch-name="" />}
               </div>
@@ -189,7 +189,7 @@ function OneWay({ way, mayChange, onEdit, onDelete }: { way: StudioWay; mayChang
           <h2 dir="auto" className={`${SECTION_TITLE} flex min-w-0 flex-wrap items-center gap-2`}><span className="min-w-0 wrap-anywhere">{way.name}</span>{way.isDefault && <span className={`${BADGE} bg-accent-tint text-accent`} data-is-default="">{t('studio.ways.standard')}</span>}</h2>
           <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t('studio.ways.projects', { count: way.projects, number: formatNumber(way.projects) })} {t('studio.ways.changed', { name: whoWords(t, way.changed.by, t('studio.releases.somebody')), time: formatDateTime(way.changed.at) })}</p>
         </div>
-        {mayChange && <div className="flex gap-2"><SecondaryButton onClick={onEdit} aria-label={t('studio.ways.changeOf', { name: way.name })} data-edit-way="">{t('studio.ways.change')}</SecondaryButton><DangerButton onClick={onDelete} aria-label={t('studio.ways.deleteOf', { name: way.name })} data-delete-way="">{t('studio.ways.delete')}</DangerButton></div>}
+        {mayChange && <div className="flex gap-2"><SecondaryButton onClick={onEdit} aria-label={t('studio.ways.changeOf', { name: way.name })} data-edit-way="">{t('studio.ways.changeIt')}</SecondaryButton><DangerButton onClick={onDelete} aria-label={t('studio.ways.deleteOf', { name: way.name })} data-delete-way="">{t('studio.ways.deleteIt')}</DangerButton></div>}
       </div>
       <ol className="flex min-w-0 flex-col">
         {way.steps.map((step, at) => {
@@ -211,7 +211,7 @@ function OneWay({ way, mayChange, onEdit, onDelete }: { way: StudioWay; mayChang
 export function Ways({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
-  useShellTitle(t('studio.ways.page.title'))
+  useShellTitle('studio.ways.page.title')
   const { value: page, error, again, reading } = useKeptFresh(useCallback((signal: AbortSignal) => client.call('studio.ways.list', { params: { orgId } }, { signal }), [client, orgId]))
   const [editing, setEditing] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<StudioWay | null>(null)
@@ -245,7 +245,7 @@ export function Ways({ client, orgId, orgSlug }: { client: StudioClient; orgId: 
       {deleting && (
         <ConfirmDialog
           name="delete-way" danger title={t('studio.ways.deleteTitle', { name: deleting.name })} description={<p>{t('studio.ways.deleteAbout', { count: deleting.projects, number: formatNumber(deleting.projects) })}</p>}
-          confirmLabel={t('studio.ways.delete')} busyLabel={t('studio.ways.deleting')} describe={wayProblem} onClose={() => setDeleting(null)}
+          confirmLabel={t('studio.ways.deleteIt')} busyLabel={t('studio.ways.deleting')} describe={wayProblem} onClose={() => setDeleting(null)}
           onConfirm={async () => {
             await press().watch(untilGone(client.call('studio.ways.delete', { params: { orgId, wayId: deleting.id }, query: { version: deleting.version } })))
             done(t('studio.ways.said.deleted', { name: deleting.name }))

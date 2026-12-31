@@ -5,7 +5,7 @@
  * Run by `bun run test:platform studio/promotions` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { StudioComparison, StudioPromotion, StudioPromotionFiles, StudioReleasePage } from '@nexgile/platform-client'
+import { StudioComparison, StudioLocks, StudioPromotion, StudioPromotionFiles, StudioReleasePage } from '@nexgile/platform-client'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import type { ExportPartContext } from '../../../privacy/index.ts'
@@ -283,6 +283,45 @@ describe('a protected branch', () => {
   })
 })
 
+describe('a locked branch', () => {
+  const lock = async (id: string, path = ''): Promise<string> =>
+    StudioLocks.parse(await s.ok(olivia, 'POST', `/projects/${id}/locks`, { path, reason: 'The audit looks at it.' })).open.find((one) => one.path === path)!.id
+  const unlock = (id: string, lockId: string) => s.ok(olivia, 'POST', `/projects/${id}/locks/${lockId}/unlock`)
+
+  test('takes nothing in: not by bringing, not by a yes, not by bringing back. What waits stays as it was, and one may bring from it', async () => {
+    const { main, form } = await start('Locked')
+    const other = await p.branch(main, 'other-form')
+    await p.save(form, [AGENT({ title: 'New', model: 'main' })])
+    const [byProject, byFile] = [await lock(main), await lock(main, AGENT({}).path)]
+    const before = await p.files(main)
+    for (const held of [byProject, byFile]) {
+      const { reason, lock: by } = refused(await p.ask(form, main), 409, 'conflict')
+      expect([reason, by.id]).toEqual(['locked', held])
+      await unlock(main, held)
+    }
+    expect((await s.ok(eddie, 'GET', `/projects/${main}/promotions`)).promotions).toEqual([])
+    const done = await p.bring(form, main)
+
+    const again = await lock(main)
+    expect(refused(await p.step(main, done.id, 'undo', eddie, { target: 2 }), 409, 'conflict').reason).toBe('locked')
+    // the other way nothing of the locked one changes
+    await p.bring(main, other)
+    await unlock(main, again)
+    await p.undo(done)
+    expect(await p.files(main)).toEqual(before)
+
+    await p.protect(main, main, olivia)
+    await p.save(form, [AGENT({ title: 'Newer', model: 'main' })])
+    const asked = await p.bring(form, main)
+    const last = await lock(main)
+    expect(refused(await p.step(main, asked.id, 'answer', adam, { said: 'yes', target: 3 }), 409, 'conflict').reason).toBe('locked')
+    expect((await p.get(main, asked.id)).promotion).toMatchObject({ state: 'asked', answers: [] })
+    expect(await p.files(main)).toEqual(before)
+    await unlock(main, last)
+    expect(StudioPromotion.parse((await p.step(main, asked.id, 'answer', adam, { said: 'yes', target: 3 })).body)).toMatchObject({ state: 'done', target: { before: 3, version: 4 } })
+  })
+})
+
 describe('who may, and what is no request', () => {
   test('a viewer looks and changes nothing, somebody of another organisation finds nothing', async () => {
     const { main, form } = await start('Roles')
@@ -326,6 +365,42 @@ describe('what went where', () => {
     for (const [search, found] of [['100%25', 1], ['one_x', 1], ['number', 4], ['new-form', 5], ['100%25%25', 0], ['%25', 1]] as const) expect([search, (await p.list(main, `?search=${search}`)).total]).toEqual([search, found])
     await p.undo(all.promotions[0]!)
     expect([(await p.list(main, '?state=undone')).total, (await p.list(main, '?state=done')).total, (await p.list(main, '?state=waits')).total]).toEqual([1, 4, 0])
+  })
+
+  test('1,000 of them: a page, the last page and a search in less than a second, and what changes for 200 files in less than two', async () => {
+    const letters = (words: string) => Array.from({ length: 200 }, (_, at) => doc(`letter-${at}`, `${words} ${at}. `.repeat(40)))
+    const { main, form } = await start('Years', [FILE, ...letters('Before')])
+    for (let n = 1; n <= 4; n++) {
+      await p.save(form, [doc(`note-${n}`, `Note ${n}`)])
+      await p.bring(form, main, eddie, { message: `Number ${n}` })
+      s.w.clock.now += 1_000
+    }
+    // each of the four once more for every month and day of years
+    await s.w.t.admin`
+      insert into studio_promotions (org_id, id, project_id, source_id, source_name, source_version, target_id, target_name, target_before, target_version, way, state, message, changed_count, asked_by, asked_at, ended_by, ended_at)
+      select r.org_id, gen_random_uuid(), r.project_id, r.source_id, r.source_name, r.source_version, r.target_id, r.target_name, r.target_before, r.target_version, r.way, r.state, r.message || ' of ' || n, r.changed_count,
+        r.asked_by, r.asked_at + n * interval '1 millisecond', r.ended_by, r.ended_at + n * interval '1 millisecond'
+      from studio_promotions r cross join generate_series(1, 249) n where r.project_id = ${main}`
+    await p.save(form, letters('After'))
+    const [pages, looks]: [number[], number[]] = [[], []]
+    const timed = async <T>(into: number[], work: () => Promise<T>): Promise<T> => {
+      const from = performance.now()
+      const value = await work()
+      into.push(performance.now() - from)
+      return value
+    }
+    let before = ''
+    for (let nr = 0; nr < 20; nr++) {
+      const page = await timed(pages, () => p.list(main, `?limit=50${before}`, victor))
+      expect([page.total, page.promotions.length]).toEqual([1_000, 50])
+      before = `&before=${encodeURIComponent(page.next ?? '')}`
+    }
+    for (const search of ['of 249', 'Number 3', 'nobody wrote this']) await timed(pages, () => p.list(main, `?search=${encodeURIComponent(search)}`, victor))
+    for (let nr = 0; nr < 5; nr++) expect((await timed(looks, () => p.look(form, main))).files.total).toBe(200)
+    const [p95, look] = [pages.toSorted((a, b) => a - b)[Math.ceil(pages.length * 0.95) - 1]!, Math.max(...looks)]
+    console.log(`1,000 entries: p95 of a page ${Math.round(p95)} ms. 200 files: ${looks.map(Math.round).join(', ')} ms`)
+    expect(p95).toBeLessThan(1_000)
+    expect(look).toBeLessThan(2_000)
   })
 
   test('the branch that came is deleted: the list still names it, and what it brought is there', async () => {

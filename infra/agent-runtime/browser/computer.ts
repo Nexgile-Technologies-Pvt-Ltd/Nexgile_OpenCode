@@ -15,13 +15,13 @@
  *   in no picture.
  */
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { BrowserContext, Download, ElementHandle, Frame, Locator, Page, Request, Route } from 'playwright-core'
 import {
-  aboutField, answered, choose, type Control, EMPTY, find, framesOf, hear, hostOf, isAllowed, isOf, isOfPage, isThere, launch, leadsTo, lists, NOT_WHOLE, notEncrypted, PAGE_MS, type Part, plain, quoted, see, SEE_MS, settle, Silent, STEP_MS, Stopped,
+  aboutField, answered, choose, type Control, ELSEWHERE, EMPTY, find, framesOf, hear, hostOf, isAllowed, isOf, isOfPage, isThere, launch, leadsTo, lists, NOT_WHOLE, notEncrypted, PAGE_MS, type Part, plain, quoted, see, SEE_MS, settle, Silent, STEP_MS, Stopped,
   time, wantsProof, whyElsewhere, within,
 } from './page.ts'
 import { DELETES, DOES, ORDERS, PAYS, SENDS, TERMS } from './words.ts'
@@ -108,7 +108,17 @@ const MOST_FIELDS = 40
 const NEXT_FIELD_MS = 10_000
 const HIDDEN = '•••'
 
-const task = JSON.parse(readFileSync(process.argv[2]!, 'utf8')) as ComputerTask
+const { NEXGILE_BROWSER_FOLDER: FOLDER } = process.env
+const lines = createInterface({ input: process.stdin, crlfDelay: Infinity })[Symbol.asyncIterator]()
+/** Beside the Runtime it comes as the first line. A box has it as a file, and goes with all that is in it. */
+async function given(): Promise<string> {
+  if (ELSEWHERE === null) return readFileSync(process.argv[2]!, 'utf8')
+  const { value, done } = await lines.next()
+  // whoever began this program is gone already
+  if (done) process.exit(0)
+  return value
+}
+const task = JSON.parse(await given()) as ComputerTask
 Object.assign(lists, { sites: task.sites, never: task.never, forms: task.forms })
 
 /** What the last act may do. What a page sends until the next act belongs to it. */
@@ -125,8 +135,12 @@ const written: string[] = []
 const away: string[] = []
 let here: Page | null = null
 let coming: Download[] = []
+// beside the Runtime this folder is on its disk. A Runtime that was killed takes nothing away, so this program makes the folder itself and takes it away again
+if (ELSEWHERE !== null && FOLDER) {
+  mkdirSync(FOLDER, { recursive: true, mode: 0o700 })
+  process.on('exit', () => rmSync(FOLDER, { recursive: true, force: true }))
+}
 const DOWNLOADS = mkdtempSync(join(tmpdir(), 'downloads-'))
-
 
 const isFree = (name: string): boolean => task.free.some((one) => one.trim().toLowerCase() === name.replace(/ \(\d{1,3}\)$/, '').trim().toLowerCase())
 const hide = (text: string): string => [...secrets].reduce((said, secret) => said.replaceAll(secret, HIDDEN), text)
@@ -690,11 +704,16 @@ async function fileOf(download: Download): Promise<Said['file']> {
     notes.push(`The file ${quoted(name)} did not come: ${(await download.failure().catch(() => null)) ?? 'the site broke off'}.`)
     return null
   }
-  if (statSync(path).size > MOST_FILE) {
-    notes.push(`The file ${quoted(name)} is larger than ${MOST_FILE / 1024 / 1024} MB, so it was not kept.`)
-    return null
-  }
-  return { name, bytes: readFileSync(path).toString('base64') }
+  const bytes = ELSEWHERE === null ? (statSync(path).size > MOST_FILE ? 'large' : readFileSync(path)) : await fetched(ELSEWHERE, name)
+  if (bytes === 'large') notes.push(`The file ${quoted(name)} is larger than ${MOST_FILE / 1024 / 1024} MB, so it was not kept.`)
+  else if (bytes === null) notes.push(`The file ${quoted(name)} came to the browser, and it could not be fetched from there.`)
+  else return { name, bytes: bytes.toString('base64') }
+  return null
+}
+/** A file that came to a browser elsewhere lies there, and not on this machine. */
+async function fetched(line: string, name: string): Promise<Buffer | 'large' | null> {
+  const answer = await fetch(`${line.replace(/^ws/, 'http')}/file?name=${encodeURIComponent(name)}`, { signal: AbortSignal.timeout(within(FILE_MS)) }).catch(() => null)
+  return answer?.status === 200 ? Buffer.from(await answer.arrayBuffer()) : answer?.status === 413 ? 'large' : null
 }
 
 async function savedOf(context: BrowserContext): Promise<Saved | null> {
@@ -826,11 +845,20 @@ async function begin(saved: Saved | null): Promise<BrowserContext> {
     refused.add(host)
     if (isOfPage(request)) away.push(host)
   })
+  if (ELSEWHERE !== null) await withoutCalls(context)
   // whatever could not be looked at stays here
   await context.route(() => true, (route) => look(route).catch(() => route.abort().catch(() => {})))
   if (saved) await again(context, saved)
   if (context.pages().length === 0) await context.newPage()
   return context
+}
+
+/** What speaks past a proxy is taken out of every page of a browser elsewhere, at the other end of its line. This program does not begin when it is still there. */
+async function withoutCalls(context: BrowserContext): Promise<void> {
+  const page = await context.newPage()
+  if (await page.evaluate(() => ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport', 'SharedWorker'].some((name) => name in globalThis))) process.exit(3)
+  await page.close()
+  here = null
 }
 
 /** The pages of an earlier box, and what was filled in on them. */
@@ -865,7 +893,7 @@ const say = (what: object): boolean => process.stdout.write(`${JSON.stringify(wh
 // a window that a page closes at once must not end the work in the others
 process.on('unhandledRejection', (error) => console.error(error))
 let context: BrowserContext | null = null
-for await (const text of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
+for await (const text of { [Symbol.asyncIterator]: () => lines }) {
   if (text === '') continue
   if (context === null) {
     context = await begin((JSON.parse(text) as First).saved)

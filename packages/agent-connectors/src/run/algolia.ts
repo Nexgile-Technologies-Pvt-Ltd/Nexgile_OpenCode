@@ -8,7 +8,7 @@
 import { BadInput, ChangedThere } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type Asks, each, got, isSameJson, sent, textsIn } from './asking.ts'
-import { isNotThere, isText, mostOf, NOTHING_BEGUN, versionOf } from './common.ts'
+import { inAnswer, isNotThere, isText, mostOf, NOTHING_BEGUN, versionOf } from './common.ts'
 import type { AppFunction, AppFunctions, AskHow, ChoiceReader, FunctionParts, PrepareParts } from './index.ts'
 import { type AppShows, beforeItGoes, type ShownPart } from './shown.ts'
 
@@ -114,7 +114,8 @@ async function rowsOf(parts: Asks, index: string, ids: readonly string[], only: 
     if (!isObject(value) || !Array.isArray(value.results) || value.results.length !== some.length) throw half()
     // a record that is not there and an index that is not there have the same answer, and only the words beside it tell which
     if (isText(value.message) && value.message.includes(`Index ${index} does not exist`)) throw new BadInput(`Algolia has no index "${index}". "list-indexes" shows those that there are.`)
-    return value.results as unknown as Array<Row | null>
+    // they come in the order in which they were asked for
+    return (value.results as unknown as Array<Row | null>).map((row, at) => row && { ...row, objectID: row.objectID ?? some[at]! })
   }, 3)
   return found.flat()
 }
@@ -250,7 +251,7 @@ const readNumbers: AppFunction = async (parts) => {
   }
   const [top, none] = all.count === 0 ? [[], []] : await Promise.all([listOf<{ search: string; count: number; nbHits: number }>('/2/searches'), listOf<{ search: string; count: number; withFilterCount?: number }>('/2/searches/noResults')])
   return {
-    index: query.index, from, until, searches: all.count, withoutResult: all.noResultCount, percentWithoutResult: (all.count === 0 ? 0 : (all.noResultCount / all.count) * 100).toFixed(2),
+    index: query.index, from, until, searches: all.count, withoutResult: all.noResultCount, percentWithoutResult: (all.count === 0 ? 0 : (inAnswer(all.noResultCount, 'the number of searches without a result') / all.count) * 100).toFixed(2),
     days: all.dates.map(({ date, count, noResultCount }) => ({ day: date, searches: count, withoutResult: noResultCount })),
     mostSearched: top.map(({ search, count, nbHits }) => ({ words: search, searches: count, results: nbHits })),
     foundNothing: none.map(({ search, count, withFilterCount }) => ({ words: search, searches: count, ...(withFilterCount !== undefined && { withFilter: withFilterCount }) })),

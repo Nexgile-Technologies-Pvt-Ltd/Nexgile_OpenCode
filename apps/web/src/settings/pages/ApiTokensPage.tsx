@@ -10,6 +10,7 @@
  * - While `cloud.start_outside` is on (DOR-2): a service token with a right for threads gets **Workspaces**, the ones in which it may use it
  *   (`TokenWorkspacesDialog`), which opens by itself after such a token was made; and below stand the hosts that hear of changes
  *   (`CallbackHostsCard`).
+ * - While `cloud.settings_api` is on (CLI-10): what a token can set, and what only a person does (`WhatATokenCanSet`).
  * - Refusals (`api-tokens-model.ts`): `role_above_creator` under the Role select, `name_taken` under Name, the
  *   service-token limit with a link to Usage; `reauth_required` sends the person to sign in again and back here.
  */
@@ -37,6 +38,7 @@ import { formatDate } from '../format'
 import { settingsPath } from '../registry'
 import { CallbackHostsCard } from './CallbackHostsCard'
 import { TokenWorkspacesDialog } from './TokenWorkspacesDialog'
+import { WhatATokenCanSet } from './WhatATokenCanSet'
 import { defaultTokenRole, listOrgTokens, namelessKey, personName, revokeOrgToken, serviceTokenProblem, TOKEN_ROLE_KEYS, tokenRolesFor, type ServiceTokenRole, type TokenListKind } from './api-tokens-model'
 
 const TABS: readonly TokenListKind[] = ['service', 'personal']
@@ -60,6 +62,7 @@ export default function ApiTokensPage() {
   const [revoking, setRevoking] = useState<ApiToken | null>(null)
   const [naming, setNaming] = useState<ApiToken | null>(null)
   const threads = useSetFlag('cloud.start_outside', org.orgId)
+  const settings = useSetFlag('cloud.settings_api', org.orgId)
   const createButton = useRef<HTMLButtonElement>(null)
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
 
@@ -243,6 +246,7 @@ export default function ApiTokensPage() {
       </SettingsCard>
 
       {threads && <CallbackHostsCard />}
+      {settings && <WhatATokenCanSet />}
 
       {naming && <TokenWorkspacesDialog token={naming} onClose={() => setNaming(null)} />}
       {creating && (

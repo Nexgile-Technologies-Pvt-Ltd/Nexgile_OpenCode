@@ -512,6 +512,10 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.allWork.AGAIN,
   RPC_CHANNELS.allWork.CHANGED,
 
+  // terminalProgram — the program for the terminal at the engine of this computer (CLI-1)
+  RPC_CHANNELS.terminalProgram.SHELL,
+  RPC_CHANNELS.terminalProgram.HAND_OVER,
+
   // chatToComputer — a chat of a cloud workspace comes into a folder of this computer, with this computer's Nexgile Cloud account (CLI-6)
   RPC_CHANNELS.chatToComputer.GET_OVERVIEW,
   RPC_CHANNELS.chatToComputer.LOOK,
@@ -1197,6 +1201,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codebaseIndex.REFRESH,
   RPC_CHANNELS.codebaseIndex.SEARCH,
   RPC_CHANNELS.codebaseIndex.API_CALLS,
+  RPC_CHANNELS.codebaseIndex.PACK,
+  RPC_CHANNELS.codebaseIndex.PACK_READ,
   // codeGraph — DBR-4: what uses a piece of code or data; IMP-1: what a change reaches; DBR-2: tables that look like settings; on the cloud runner, for the same service
   RPC_CHANNELS.codeGraph.USES,
   RPC_CHANNELS.codeGraph.REACH,

@@ -367,6 +367,7 @@ export const knowledgeFactRoutes = [
   // ── Asking ─────────────────────────────────────────────────────────────────
   route({
     id: 'knowledge_facts.ask',
+    asks: true,
     method: 'POST',
     path: `${FACTS}/questions`,
     who,

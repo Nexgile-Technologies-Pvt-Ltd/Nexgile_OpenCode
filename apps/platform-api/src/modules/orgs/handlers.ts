@@ -133,6 +133,8 @@ export function orgHandlers(
   'orgs.members.list': HandlerDef<Routes['orgs.members.list']>
   'orgs.members.update': HandlerDef<Routes['orgs.members.update']>
   'orgs.members.remove': HandlerDef<Routes['orgs.members.remove']>
+  'orgs.members.createdAccess': HandlerDef<Routes['orgs.members.createdAccess']>
+  'orgs.members.withdrawAccess': HandlerDef<Routes['orgs.members.withdrawAccess']>
   'orgs.invitations.create': HandlerDef<Routes['orgs.invitations.create']>
   'orgs.invitations.list': HandlerDef<Routes['orgs.invitations.list']>
   'orgs.invitations.starts': HandlerDef<Routes['orgs.invitations.starts']>
@@ -508,6 +510,28 @@ export function orgHandlers(
       async handle(ctx, { params }) {
         await store.removeMember(orgScope(ctx).tx, actorOf(ctx), orgScope(ctx).standing, params.userId)
         return undefined
+      },
+    },
+
+    'orgs.members.createdAccess': {
+      authz: { action: 'member.remove', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return store.listMemberCreatedAccess(orgScope(ctx).tx, params.userId)
+      },
+    },
+
+    'orgs.members.withdrawAccess': {
+      authz: { action: 'member.remove', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        await store.withdrawMemberCreatedAccess(tx, actorOf(ctx), params.userId, body)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return store.listMemberCreatedAccess(tx, params.userId)
       },
     },
 

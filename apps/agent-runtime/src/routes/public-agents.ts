@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id, reason, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
-import { personOf } from './people.ts'
+import { ChangedBy, namesIn, personOf } from './people.ts'
 
 const FEATURE = { feature: 'public_agents' } as const
 const ADMINISTRATOR = { kind: 'roles', roles: ['administrator'], people: true } as const
@@ -65,9 +65,9 @@ const Agent = z.object({
   version: z.int(),
   /** Of the last change. */
   reason: z.string(),
-  openedBy: z.string(),
+  openedBy: ChangedBy,
   openedAt: Time,
-  changedBy: z.string(),
+  changedBy: ChangedBy,
   changedAt: Time,
   /** What the active release says. Null: none has this agent for people without an account. */
   release: Release.nullable(),
@@ -81,7 +81,7 @@ const Agent = z.object({
   today: z.object({ talks: z.int(), /** Talks with a question that had no answer, or none that helped. */ unanswered: z.int(), usd: z.string(), counts: z.partialRecord(z.enum(PUBLIC_COUNTS), Count) }),
   refusedSites: z.array(z.object({ site: z.string(), times: z.int() })),
 })
-const agentOf = (one: PublicToSee): z.input<typeof Agent> => one
+const agentOf = (one: PublicToSee, names: ReadonlyMap<string, string>): z.input<typeof Agent> => ({ ...one, openedBy: { id: one.openedBy, name: names.get(one.openedBy) ?? null }, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })
 
 const WORDS: Record<`${WrongTerm['field']}.${WrongTerm['code']}` & string, string> | Record<string, string> = {
   'name.missing': 'say how it is called in its address',
@@ -135,7 +135,8 @@ export const publicAgentRoutes = [
       const [agents, choices] = await Promise.all([desk.list(area), desk.choices(area)])
       const { origin, path } = runtime.settings.address
       const { perVisitor, perNetwork, dayUsd, keepDays } = USUAL_TERMS
-      return { agents: agents.map(agentOf), choices, address: `${origin}${path}`, usual: { perVisitor, perNetwork, dayUsd, keepDays } }
+      const names = await namesIn(runtime, area, agents.flatMap(({ openedBy, changedBy }) => [openedBy, changedBy]))
+      return { agents: agents.map((one) => agentOf(one, names)), choices, address: `${origin}${path}`, usual: { perVisitor, perNetwork, dayUsd, keepDays } }
     },
   }),
   route({

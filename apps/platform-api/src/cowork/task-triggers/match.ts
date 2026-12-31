@@ -63,6 +63,25 @@ export function matchAlarm(trigger: Omit<TaskTriggerOf<'alarm'>, 'projectId'>, a
   return checks
 }
 
+/** A message of a channel, and the sign that somebody has put on it. */
+export interface MessageFacts {
+  text: string
+  /** The name of another program that wrote it; null: a person did. */
+  program: string | null
+  isReply: boolean
+  mark: string | null
+}
+export function matchMessage(trigger: Omit<TaskTriggerOf<'chat_message'>, 'roomId'> | Omit<TaskTriggerOf<'chat_marked'>, 'roomId'>, message: MessageFacts): Checks {
+  const checks = new Checking()
+  if (trigger.type === 'chat_marked') checks.add('marks', true, oneOf(trigger.marks, message.mark), [message.mark])
+  checks.add('words', !!trigger.words, wordsIn(trigger.words, [message.text]), [message.text])
+  if (trigger.type === 'chat_marked') return checks
+  // both say what else may come in: they matter only for a message that needs them
+  checks.add('programs', message.program !== null, trigger.programs ? [message.program] : [], [message.program])
+  checks.add('replies', message.isReply, trigger.replies ? ['reply'] : [], ['reply'])
+  return checks
+}
+
 /** A ticket after a change of it, with what the change was. */
 export interface TicketFacts {
   title: string

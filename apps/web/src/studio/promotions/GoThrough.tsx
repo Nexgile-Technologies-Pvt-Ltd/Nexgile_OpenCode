@@ -167,7 +167,7 @@ export function OnePlace({ conflict, chosen, onTake, names, around, files, texts
   const isInFiles = shown.form === 'files' || shown.form === 'gone'
   return (
     <>
-      <fieldset className="m-0 min-w-0 border-0 p-0">
+      <fieldset className="m-0 min-w-0 border-0 p-0" data-shown={shown.form}>
         <legend className="sr-only">{t('studio.promotions.through.question')}</legend>
         {shown.form === 'gone' && <p className="mb-3 text-label" data-gone={shown.by}>{t('studio.promotions.through.gone', { by: names[shown.by], other: names[shown.by === 'theirs' ? 'mine' : 'theirs'] })}</p>}
         {shown.form === 'row' ? <RowOfBoth shown={shown} take={take} />

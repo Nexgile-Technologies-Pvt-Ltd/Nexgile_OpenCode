@@ -35,24 +35,30 @@ interface Found {
   checks: Checks
 }
 
-const answer = (from: 'event' | 'example', at: Date | null, title: string, checks: Checks, content: ReturnType<typeof contentOf>): TaskTriggerTried => ({
+export const answerOf = (from: 'event' | 'example', at: Date | null, title: string, checks: Checks, event: Pick<Happened, 'type' | 'fields'>): TaskTriggerTried => ({
   from,
   at: at && iso(at),
   title: cutTo(title.replace(/\s+/g, ' ').trim(), 300),
   starts: starts(checks),
   matched: checks.matched.slice(0, 12),
   missed: checks.missed.slice(0, 12),
-  fields: fieldsOf(content, FIELDS).fields.map(({ name, value }) => ({ name, value: cutTo(value, VALUE) })),
+  fields: fieldsOf(contentOf(event), FIELDS).fields.map(({ name, value }) => ({ name, value: cutTo(value, VALUE) })),
 })
 
-export async function tryTrigger(tx: OrgTx, env: TaskTriggersEnv, access: Access, trigger: TaskTrigger): Promise<TaskTriggerTried> {
+/** A message is asked of its chat program (`chat-rooms.ts`), with no transaction open. */
+type Known = Exclude<TaskTrigger, { type: 'chat_message' | 'chat_marked' }>
+
+export async function tryTrigger(tx: OrgTx, env: TaskTriggersEnv, access: Access, trigger: Known): Promise<TaskTriggerTried> {
   const found = await lastOf(tx, env, access, trigger)
-  if (found) return answer('event', found.at, found.event.title, found.checks, contentOf(found.event))
+  return found ? answerOf('event', found.at, found.event.title, found.checks, found.event) : exampleTried(trigger)
+}
+/** Nothing of the kind happened yet. */
+export function exampleTried(trigger: TaskTrigger): TaskTriggerTried {
   const fields = exampleOf(trigger)
-  return answer('example', null, String(fields.title ?? TRIGGER_CATALOGUE[trigger.type].words), { matched: [], missed: [] }, contentOf({ type: trigger.type, fields }))
+  return answerOf('example', null, String(fields.title ?? TRIGGER_CATALOGUE[trigger.type].words), { matched: [], missed: [] }, { type: trigger.type, fields })
 }
 
-async function lastOf(tx: OrgTx, env: TaskTriggersEnv, access: Access, trigger: TaskTrigger): Promise<Found | null> {
+async function lastOf(tx: OrgTx, env: TaskTriggersEnv, access: Access, trigger: Known): Promise<Found | null> {
   if (trigger.type === 'code_push') return lastPush(tx, env, access, trigger)
   if ('trackerId' in trigger) {
     const tracker = await access.tracker(trigger.trackerId)
@@ -63,7 +69,7 @@ async function lastOf(tx: OrgTx, env: TaskTriggersEnv, access: Access, trigger: 
   return trigger.type === 'alarm' ? lastAlarm(tx, env, project, trigger) : lastOfProject(tx, env, access, project, trigger)
 }
 
-async function lastOfProject(tx: OrgTx, env: TaskTriggersEnv, access: Access, project: OpenProject, trigger: Exclude<TaskTrigger, { type: 'code_push' | 'alarm' } | { trackerId: string }>): Promise<Found | null> {
+async function lastOfProject(tx: OrgTx, env: TaskTriggersEnv, access: Access, project: OpenProject, trigger: Exclude<Known, { type: 'code_push' | 'alarm' } | { trackerId: string }>): Promise<Found | null> {
   const rows = await tx.named('cowork.trigger_last')<EventActivity>`
     select id::text as id, project_id as "projectId", verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", actor_user_id as "actorUserId", source,
       source_ref as "sourceRef", chain_depth as "chainDepth", data, at
@@ -115,7 +121,7 @@ async function lastPush(tx: OrgTx, env: TaskTriggersEnv, access: Access, trigger
 
 /** The filter whose value stands in a field of the event. */
 const FIELD_OF: Readonly<Record<string, string>> = {
-  tools: 'tool', severities: 'severity', services: 'service', environments: 'environment', labels: 'label', people: 'assignee', types: 'type', itemTypes: 'type', kinds: 'kind', phases: 'phase', branches: 'branch',
+  tools: 'tool', severities: 'severity', services: 'service', environments: 'environment', labels: 'label', people: 'assignee', types: 'type', itemTypes: 'type', kinds: 'kind', phases: 'phase', branches: 'branch', marks: 'mark',
 }
 /** The made-up event with what the person asks for. */
 export function exampleOf(trigger: TaskTrigger): Record<string, string | number | boolean> {

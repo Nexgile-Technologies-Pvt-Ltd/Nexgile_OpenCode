@@ -19,7 +19,7 @@ const PAGE = 'docs/security/agents-threat-model.md'
 const PLAN: Record<string, number> = {
   ...{ AFD: 5, PKG: 6, RTM: 10, GTW: 8, ONT: 8, KDL: 5, STU: 12, ADK: 7, EVL: 4, TMS: 2, CNS: 5, SHP: 6 },
   ...{ ORG: 4, CHN: 5, MEM: 4, BAS: 3, SBX: 4, OBS: 6, DAT: 6, FIL: 9, CNX: 13, QUA: 6, OPN: 5, MDL: 4, KBS: 10, CHT: 6, SAF: 8, LIB: 5, FIN: 5, FLW: 10, HST: 2 },
-  ...{ TOL: 5, REM: 4 },
+  ...{ TOL: 5, REM: 4, STP: 7, TLK: 3, GRD: 7, BLD: 11, END: 5 },
 }
 const FIELDS = ['Who', 'Holds it back', 'Tested by', 'Not there yet', 'Left', 'Owner']
 const PROOF = /\[[a-z-]+\]\(([^)]+)\) "([^"]*(?:"[^";]*"[^";]*)*)"/g

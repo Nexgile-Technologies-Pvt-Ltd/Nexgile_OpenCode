@@ -196,6 +196,8 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('skills.version.decided', 'organization', true, false, false),
   entry('studio.release.waits', 'agents', true, true, false, 'waits'),
   entry('studio.release.decided', 'agents', true, true, false),
+  entry('studio.promotion.waits', 'agents', true, true, false, 'waits'),
+  entry('studio.promotion.decided', 'agents', true, true, false),
   entry('studio.access.let_in', 'agents', true, true, false, 'named'),
   entry('studio.lock.asked', 'agents', true, true, false, 'waits'),
   entry('studio.lock.ended', 'agents', true, true, false),

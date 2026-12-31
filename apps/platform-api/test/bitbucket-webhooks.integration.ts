@@ -205,7 +205,7 @@ describe('events', () => {
     expect([await row(), await syncs()]).toEqual([{ full_name: s.repository.fullName, html_url: url, clone_url: `${url}.git` }, 1])
   })
 
-  test('a pull request: its number, its state, its branch and the whole ids of its commits, and nothing that a person wrote', async () => {
+  test('a pull request: its number, its state, its branch and the one it goes into, the whole ids of its commits, and nothing that a person wrote', async () => {
     const s = await setup()
     const secret = await secretOf(s)
     const head = s.repository.write('feature/returns', { 'a.txt': 'two\n' })

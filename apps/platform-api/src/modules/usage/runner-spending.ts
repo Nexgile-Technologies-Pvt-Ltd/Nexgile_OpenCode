@@ -60,6 +60,8 @@ export const SPENDING: SpendingTable = {
     'codebaseIndex:refresh': null,
     'codebaseIndex:search': null,
     'codebaseIndex:apiCalls': null,
+    'codebaseIndex:pack': null,
+    'codebaseIndex:packRead': null,
     'codeGraph:uses': null,
     'codeGraph:reach': null,
     'codeGraph:settingTables': null,

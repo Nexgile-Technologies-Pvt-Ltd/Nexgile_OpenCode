@@ -25,7 +25,7 @@ export interface AroundNeeds {
   outside?(areaId: string, place: PlaceName): 'connected' | 'possible' | null
 }
 /** Where else the work of a box can be done. */
-const PLACE_FOR: Readonly<Partial<Record<PartNeed['kind'], PlaceName>>> = { box: 'e2b' }
+const PLACE_FOR: Readonly<Partial<Record<PartNeed['kind'], PlaceName>>> = { box: 'e2b', computer_box: 'browserbase' }
 
 const SILENT = 'The service of the sealed boxes does not answer.'
 

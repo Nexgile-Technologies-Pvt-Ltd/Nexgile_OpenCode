@@ -2,7 +2,7 @@
 import { BadInput, KeptClosed, NotAllowed, NotDone } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { ADF, minutesSince, oneOrMore, plainWords, quoted, type TextWay, WIKI } from '../atlassian.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import { type RecordField, type RecordKind, seenFields } from '../fields.ts'
 import type { AppFunction, AskedAnswer, AskHow, FunctionParts, PrepareParts } from '../index.ts'
 
@@ -68,7 +68,7 @@ export function issueFrom(way: Way, { key, fields: f }: Issue, { own, epic }: Wa
   return {
     issue: key, project: (f.project as JsonObject).key!, title: f.summary ?? '', kind: wordOf(f.issuetype), state: wordOf(state), stage: stageOf(state),
     ...has('description', { text: f.description === null ? null : way.texts.read(f.description) }),
-    ...has('priority', { priority: wordOf(f.priority) }), ...has('labels', { labels: f.labels! }), ...has('components', { components: (f.components as Json[] | null ?? []).map((one) => wordOf(one)!) }),
+    ...has('priority', { priority: wordOf(f.priority) }), ...has('labels', { labels: f.labels! }), ...has('components', { components: (f.components as Json[] | null ?? []).flatMap((one) => wordOf(one) ?? []) }),
     ...has('assignee', { assignee: person(f.assignee), assigneeName: named(f.assignee) }), ...has('reporter', { reporter: person(f.reporter), reporterName: named(f.reporter) }),
     // Jira leaves it out when there is none
     parent: isObject(f.parent) ? f.parent.key! : epic !== null && isText(f[epic]) ? f[epic] : null,
@@ -106,6 +106,11 @@ export function issueIn(input: JsonObject, name = 'issue'): string {
 }
 export const CATEGORIES: Readonly<Record<string, number>> = { open: 2, doing: 4, done: 3 }
 
+/** The key that Jira gives with an issue, where the next question or a change needs it. */
+export const keyOf = ({ key }: Pick<Issue, 'key'>): string => inAnswer(key, 'the key of an issue')
+/** The number of a board, a sprint, a version or a work log. */
+export const idOf = ({ id }: { id: number | string | null }): string => String(inAnswer(id, 'the number of what was asked for'))
+
 /** Somebody by their number, or by their mail address when exactly one person has it. */
 export async function personIn(way: Way, value: string, { ask }: Asks): Promise<string> {
   if (!value.includes('@')) return value
@@ -114,7 +119,7 @@ export async function personIn(way: Way, value: string, { ask }: Asks): Promise<
   // who hides their address is found by it all the same, and the answer does not show it
   const all = exact.length > 0 ? exact : found.filter((one) => typeof one.emailAddress !== 'string' || one.emailAddress === '')
   if (all.length !== 1) throw new BadInput(all.length === 0 ? `${way.system} knows nobody with this mail address, or the account may not see them.` : `${way.system} knows more than one person with this mail address. Take the number of the right one.`)
-  return String(all[0]![way.person])
+  return inAnswer(all[0]![way.person], 'the number of the person') as string
 }
 export async function peopleBy(way: Way, words: string, { ask }: Asks, most = 50): Promise<JsonObject[]> {
   const all: JsonObject[] = []
@@ -267,7 +272,7 @@ export async function placedAll(way: Way, parts: Held, issues: readonly string[]
   for (const issue of issues) if (!all.some(({ id, key }) => id === issue || key.toUpperCase() === issue.toUpperCase())) await opened(parts, issue)
 }
 /** The same when the fields of the issue are there. */
-export const placed = (parts: Pick<Held, 'settings'>, { project }: JsonObject): string => within(parts, String((project as JsonObject).key))
+export const placed = (parts: Pick<Held, 'settings'>, { project }: JsonObject): void => { if (keptTo(parts) !== null) within(parts, inAnswer((project as JsonObject).key, 'the project of an issue') as string) }
 
 // ── Small things ──────────────────────────────────────────────────────────────
 
@@ -277,11 +282,11 @@ export const named = (names: readonly string[]): string => names.slice(0, 30).ma
 /** The account of the connection: its number, and the time zone in which its person reads a day. */
 export async function myself(way: Way, parts: Asks): Promise<{ me: string; zone: string }> {
   const found = await get<JsonObject>(parts, '/myself')
-  return { me: String(found[way.person]), zone: isText(found.timeZone) ? found.timeZone : 'UTC' }
+  return { me: inAnswer(found[way.person], 'the number of our own account') as string, zone: isText(found.timeZone) ? found.timeZone : 'UTC' }
 }
 /** Issues, as a person reads them before a yes. */
 const MOST_LINES = 50
-export const inLines = (issues: ReadonlyArray<Pick<Issue, 'key' | 'fields'>>): { text?: string } => (issues.length === 0 ? {} : { text: [...issues.slice(0, MOST_LINES).map(({ key, fields }) => `- ${key} ${String(fields.summary ?? '')}${fields.status === undefined ? '' : ` (${wordOf(fields.status) ?? ''})`}`), ...(issues.length > MOST_LINES ? [`- … (${issues.length - MOST_LINES})`] : [])].join('\n') })
+export const inLines = (issues: ReadonlyArray<Pick<Issue, 'key' | 'fields'>>): { text?: string } => (issues.length === 0 ? {} : { text: [...issues.slice(0, MOST_LINES).map(({ key, fields }) => `- ${[key, fields.summary].filter(isText).join(' ')}${fields.status === undefined ? '' : ` (${wordOf(fields.status) ?? ''})`}`), ...(issues.length > MOST_LINES ? [`- … (${issues.length - MOST_LINES})`] : [])].join('\n') })
 /** The page on which people see an issue. */
 export const linkTo = ({ isCloud }: Way, { site, host }: Held['settings'], issue: string): string => `https://${isCloud ? `${site}.atlassian.net` : host}/browse/${issue}`
 /** What Jira says is wrong, in its own words. */

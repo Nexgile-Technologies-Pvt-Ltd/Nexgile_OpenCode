@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { claimsOf, concludedOn, codeNameIn, countByRules, runKeys } from '../specs-depth/count.ts'
+import { claimsOf, concludedOn, codeNameIn, countByRules, pagesWithClaims, runKeys } from '../specs-depth/count.ts'
 import { speaksToJudge } from '../specs-depth/orders.ts'
 import { openMarksOf, requirementsOf, statementsOf } from '../specs-depth/read-page.ts'
 import { parseExport, parseSheet, readExport, readSheet, ShapeError, type RunExport } from '../specs-depth/shape.ts'
@@ -253,6 +253,53 @@ describe('the sentences that a source has to support', () => {
       { text: 'A second letter costs 8 euros.', line: 10 },
       { text: 'Austria | 14 days', line: 14 },
     ])
+  })
+})
+
+describe('what is no statement about the sources', () => {
+  test('a question, and what the page says that nobody knows', () => {
+    const markdown = [
+      '## Decisions',
+      '',
+      '- Letters wait in the table `messages` for 14 days. Reason not known.',
+      '- One account for each address. Why they are kept for ten years is not said.',
+      '- The cookie is signed. Reason not known; it came with the first commit.',
+      '',
+      '**Who decides that a letter is signed?** Finance signs every letter.',
+      '',
+      '## Not known',
+      '',
+      '- Whether compose is meant to start the shop first. The person who keeps the file may know.',
+      '',
+      '### About the letters',
+      '',
+      'Nobody says why there are two of them.',
+      '',
+      '## Running it',
+      '',
+      'It starts with one command.',
+    ].join('\n')
+    expect(statementsOf(markdown).map((s) => s.text)).toEqual(['Letters wait in the table messages for 14 days.', 'One account for each address.', 'The cookie is signed.', 'Finance signs every letter.', 'It starts with one command.'])
+  })
+
+  test.each([['## Nicht bekannt', 'Warum es zwei Briefe gibt, sagt niemand.'], ['## Pas connu', 'Personne ne dit pourquoi il y a deux lettres.']])('below "%s" too', (heading, words) => {
+    expect(statementsOf(`Ein Satz über die Rechnung.\n\n${heading}\n\n${words}`).map((s) => s.text)).toEqual(['Ein Satz über die Rechnung.'])
+  })
+
+  test('a story among the criteria, without the words "User Story", is neither a statement nor a criterion', () => {
+    const story = "As the ledger's keeper, I want the file to hold each invoice once, so that the ledger can book it."
+    const markdown = `## Requirements\n### REQ-A-001: Send\n#### Acceptance Criteria\n1. WHEN an invoice is approved THEN THE system SHALL send it.\n2. ${story}\n`
+    expect(statementsOf(markdown).map((s) => s.line)).toEqual([4])
+    expect(requirementsOf({ kind: 'feature', markdown }).map((r) => r.criteria.length)).toEqual([1])
+    // a sentence that only begins like one stays
+    expect(statementsOf('As a rule, a letter goes out within two days.')).toHaveLength(1)
+  })
+
+  test('the design of something that is not built yet decides, and a design beside code says what is there', () => {
+    const pages = [{ kind: 'feature' }, { kind: 'system_design' }, { kind: 'design' }, { kind: 'product' }]
+    const kinds = (names: string[]) => pagesWithClaims({ pages, material: names.map((name) => ({ name })) }).map((p) => p.kind)
+    expect(kinds(['brief.md', 'limits.xlsx', 'meeting-10-december.vtt', 'what the person answered'])).toEqual(['feature', 'product'])
+    expect(kinds(['handbook/01-welcome.md', 'services/basket/src/limits.ts'])).toEqual(['feature', 'system_design', 'product'])
   })
 })
 

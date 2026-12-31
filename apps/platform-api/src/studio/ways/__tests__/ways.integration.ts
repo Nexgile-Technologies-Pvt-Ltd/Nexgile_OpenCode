@@ -118,6 +118,13 @@ describe('the way of a project', () => {
     refused(await s.call(olivia, 'PUT', `/projects/${id}/way`, { choice: 'own', wayId: Bun.randomUUIDv7() }), 404, 'not_found')
     refused(await s.call(grace, 'GET', `/projects/${id}/way`), 404, 'not_found')
     refused(await s.call(grace, 'GET', `/projects/${id}/way`, undefined, s.r.m.c.orgB.id), 404, 'not_found')
+    // an Admin who only looks at this project chooses nothing for it, and is not told that they may
+    const { admin } = s.r.m.w.t
+    await admin`update studio_projects set access = 'people' where id = ${id}`
+    await admin`insert into studio_project_people (id, org_id, project_id, user_id, may, how) values (gen_random_uuid(), ${s.r.m.c.orgA.id}, ${id}, ${adam.userId}, 'look', 'added')`
+    expect((await s.of(id, adam)).may).toEqual({ choose: false, change: true })
+    refused(await s.call(adam, 'PUT', `/projects/${id}/way`, { choice: 'own', wayId: own.id }), 403, 'forbidden')
+    await admin`update studio_projects set access = 'everyone' where id = ${id}`
     // a way that is deleted is no choice any more
     await s.choose(id, { choice: 'own', wayId: own.id })
     expect((await s.call(olivia, 'DELETE', `/ways/${own.id}?version=1`)).status).toBe(204)
@@ -218,6 +225,7 @@ describe('what a step asks for', () => {
     const { main, test } = await s.project(three({}, { people: [ada.userId], title: 'Head of finance' }))
     await s.p.save(test, [doc('one')], adam)
     const promotion = await s.p.bring(test, main, adam)
+    expect(await told(promotion.id)).toEqual([ada.userId])
     const { needs } = await s.p.get(test, promotion.id, olivia)
     expect(needs).toEqual({ yes: { because: ['people'], title: 'Head of finance', who: [expect.objectContaining({ id: ada.userId })], more: 0 }, step: expect.objectContaining({ people: { ok: false, title: 'Head of finance' } }) })
     expect(refused(await s.p.step(test, promotion.id, 'answer', olivia, { said: 'yes', note: '', target: 1 }), 409, 'conflict')).toMatchObject({ reason: 'not_yours' })
@@ -227,6 +235,25 @@ describe('what a step asks for', () => {
     await s.p.save(test, [doc('two')], ada)
     // without a second person, one of them brings it alone
     expect((await s.p.bring(test, main, ada)).state).toBe('done')
+  })
+
+  /** Who hears that it waits for them, since the last look (BLD-9). */
+  const told = async (promotionId: string): Promise<string[]> => {
+    const rows = (await s.r.m.w.t.admin`delete from notifications where type = 'studio.promotion.waits' and payload->>'promotionId' = ${promotionId} returning user_id as id`) as Array<{ id: string }>
+    return rows.map(({ id }) => id).sort()
+  }
+  test('a yes that is not all: whoever can say the rest hears of it then', async () => {
+    const { main, test } = await s.project(three({}, { second: true, people: [adam.userId], title: null }))
+    await s.p.save(test, [doc('one')], adam)
+    await s.p.save(test, [doc('two')], olivia)
+    // the named one wrote a part of it, so their yes is not the one of a second person
+    const promotion = await s.p.bring(test, main, olivia)
+    expect(await s.p.get(test, promotion.id, ada)).toMatchObject({ needs: { yes: { because: ['second', 'people'] } } })
+    expect(await told(promotion.id)).toEqual([adam.userId])
+    expect(await s.good(s.p.step(test, promotion.id, 'answer', adam, { said: 'yes', note: '', target: 1 }))).toMatchObject({ state: 'asked' })
+    expect(await told(promotion.id)).toEqual([ada.userId])
+    expect(await s.good(s.p.step(test, promotion.id, 'answer', ada, { said: 'yes', note: '', target: 1 }))).toMatchObject({ state: 'done' })
+    expect(await told(promotion.id)).toEqual([])
   })
 
   test('a second person and a named one: each yes counts for what it can', async () => {
@@ -290,7 +317,11 @@ describe('which areas get a release', () => {
     const way = await s.make([step('Development', { kind: 'others' }), step('Live', { kind: 'main' }, { places: at(one, REAL_AREA.id, TEST_AREA.id) })])
     expect(way.steps[1]!.places).toEqual([{ runtimeId: one.id, area: REAL_AREA.id, name: 'Plant one', isTest: false, isThere: true }, { runtimeId: one.id, area: TEST_AREA.id, name: 'Plant one', isTest: true, isThere: true }])
     expect((await s.list(olivia)).places.map(({ name, area }) => [name, area])).toEqual([['Plant one', 'finance'], ['Plant one', 'try-out'], ['Plant two', 'finance'], ['Plant two', 'try-out']])
+    // the page before a release counts only the areas to which it would go
+    const goesTo = async () => (await s.r.page(id)).places.map(({ name, area }) => [name, area])
+    expect(await goesTo()).toEqual([['Plant one', 'finance'], ['Plant two', 'finance']])
     await s.choose(id, { choice: 'own', wayId: way.id })
+    expect(await goesTo()).toEqual([['Plant one', 'finance'], ['Plant one', 'try-out']])
     await s.r.haveKey()
     const release = async (version: string) => {
       await s.r.number(id, version, adam)

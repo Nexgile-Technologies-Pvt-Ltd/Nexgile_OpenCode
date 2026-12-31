@@ -53,6 +53,7 @@ import { useNow } from '../../shell/use-now'
 import { ActivityList, type ActivityLookup } from '../components/ActivityList'
 import { linkedSettings } from '../components/activity-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { useKeptRoom } from '../components/kept-room'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { RightsNote } from '../components/RightsNote'
 import { documentLoading, ProjectPlaceholder, PublishFrame, type DocumentLoadingProps } from '../components/project-frame-context'
@@ -70,6 +71,7 @@ import { useMayAsk } from '../agent/may-ask'
 import { GET_STARTED_SOURCE, runUnderWay, startGetStarted } from '../agent/chat/get-started'
 import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
+import { WritesIn } from '../agent/chat/WritesIn'
 import { HomeOffers } from '../automations/OfferCards'
 import { WaitingLine } from '../differences/WaitingLinks'
 import { peopleAsKnown } from '../areas/model'
@@ -192,6 +194,9 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
   const asksFirst = lacksPages && !home.home.checklist.some(c => c.step === 'repository' && c.done) && getStarted?.offer === true && !areasShown(areas)
   // while the home is on its way nobody knows which of the two stands there: a button that changes its words under the hand helps nobody
   const holdsBack = (lacksPages && !asksFirst) || (hasDepth && home.status === 'loading')
+  // what comes instead has its room already (QAL-4)
+  const offers = useRef<HTMLDivElement>(null)
+  useKeptRoom(offers, `offers:${org.slug}/${project.key}`, home.status === 'loading', true)
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="home">
@@ -229,26 +234,29 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
           </div>
         </div>
       </div>
-      {lacksPages && !asksFirst && <WholeProductBlock place={place} />}
-      {(!areasShown(areas) || isPlanned) && (!holdsBack || isPlanned) && (
-        <GetStartedBlock
-          view={getStarted}
-          onStart={from => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), from })}
+      <div ref={offers} className="flex min-w-0 flex-col [gap:inherit] [&:empty:not([data-kept-room])]:hidden">
+        {lacksPages && !asksFirst && <WholeProductBlock place={place} />}
+        {(!areasShown(areas) || isPlanned) && (!holdsBack || isPlanned) && (
+          <GetStartedBlock
+            view={getStarted}
+            onStart={from => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), asks: getStarted?.asks, from })}
+            note={<WritesIn client={client} orgId={org.orgId} project={project} language={getStarted?.language} onChanged={refreshGetStarted} />}
+          />
+        )}
+        {asksFirst && <WholeProductBlock place={place} isSecond />}
+        <AreaSteps
+          areas={areas}
+          place={place}
+          mayDismiss={projectAllows(project, 'document.edit')}
+          onStart={(step, from) => void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: areaRequest(step, t), source: AREA_WORDS[step.answer].skill, from })}
+          onChange={from => void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: t('specs.project.areas.changePrompt'), source: GET_STARTED_SOURCE, from })}
+          onDismiss={async (step, dismissed) => {
+            await client.call('specs.projects.areaStep', { params: { orgId: org.orgId, projectId: project.id }, body: { area: step.name, answer: step.answer, dismissed } })
+            await refreshHome()
+          }}
+          onRefresh={() => void refreshHome()}
         />
-      )}
-      {asksFirst && <WholeProductBlock place={place} isSecond />}
-      <AreaSteps
-        areas={areas}
-        place={place}
-        mayDismiss={projectAllows(project, 'document.edit')}
-        onStart={(step, from) => void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: areaRequest(step, t), source: AREA_WORDS[step.answer].skill, from })}
-        onChange={from => void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: t('specs.project.areas.changePrompt'), source: GET_STARTED_SOURCE, from })}
-        onDismiss={async (step, dismissed) => {
-          await client.call('specs.projects.areaStep', { params: { orgId: org.orgId, projectId: project.id }, body: { area: step.name, answer: step.answer, dismissed } })
-          await refreshHome()
-        }}
-        onRefresh={() => void refreshHome()}
-      />
+      </div>
       <LeftBehindBlock
         client={client}
         orgId={org.orgId}

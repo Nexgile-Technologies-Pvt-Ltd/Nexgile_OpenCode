@@ -20,8 +20,10 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellHash } from '../../shell/router'
+import { useSetFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { DRAWER_BESIDE_MIN_PX, DRAWER_WITH_STEPS_MIN_PX, makeRoomForSteps, useAgentDrawer, whenDocumentOpens } from '../agent/chat/drawer-state'
+import { useWorkflowView } from '../agent/chat/GetStarted'
 import { useMayAsk } from '../agent/may-ask'
 import { holdPanel, isRoomForSteps, useFrameChoice, usePanelRoom, type PanelOfPage } from '../editor/document-frame'
 import { useMedia } from '../hooks/use-media'
@@ -51,6 +53,8 @@ export interface FirstSteps {
   /** The side menu has the entry. */
   hasEntry: boolean
   isShown: boolean
+  /** WLK-1: the agent plans a product here that is new. */
+  isNew: boolean
   retry(): void
   /** `from`: what gets the focus back. */
   open(from?: Element | null): void
@@ -117,6 +121,11 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   // Their rights changed while the page was open: the server gives them no step any more
   const hasSteps = now?.steps.length !== 0
   const isShown = isOpen && hasSteps
+  // ── a product that is new ───────────────────────────────────────────────────
+  const inDepth = useSetFlag('specs.full_depth', orgId)
+  const hasNoCode = now?.steps.some((one) => one.step === 'code' && !one.done) === true
+  const { view: plan } = useWorkflowView(client, orgId, projectId ?? '', inDepth && isShown && hasNoCode)
+  const isNew = hasNoCode && plan !== null && (plan.offer || plan.run !== null)
 
   // ── the end ─────────────────────────────────────────────────────────────────
   const isDone = now !== null && isAllDone(now.steps)
@@ -157,7 +166,7 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   const leave = useCallback(() => choose('closed'), [choose])
   const goOn = (step: ProjectFirstStep, from: Element | null) => {
     if (!mine || !now) return
-    const to = stepPlace(step, now.next, { orgSlug: mine.org.slug, projectKey: mine.project.key, mayConnect: projectAllows(mine.project, 'repositories.manage'), mayAsk })
+    const to = stepPlace(step, now.next, { orgSlug: mine.org.slug, projectKey: mine.project.key, mayConnect: projectAllows(mine.project, 'repositories.manage'), mayAsk, plansProduct: isNew && plan?.offer === true })
     if (!to) return
     // Over the page it would hide what it leads to
     if (roomInWindow() < DRAWER_BESIDE_MIN_PX) choose('closed')
@@ -181,5 +190,5 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   }, [isAskedFor, open])
 
   if (!mine) return null
-  return { now, isFailed: known?.isFailed ?? false, hasEntry: hasSteps && choice !== 'finished' && !(isOver && choice === 'closed'), isShown, retry: ask, open, close, leave, goOn }
+  return { now, isFailed: known?.isFailed ?? false, hasEntry: hasSteps && choice !== 'finished' && !(isOver && choice === 'closed'), isShown, isNew, retry: ask, open, close, leave, goOn }
 }

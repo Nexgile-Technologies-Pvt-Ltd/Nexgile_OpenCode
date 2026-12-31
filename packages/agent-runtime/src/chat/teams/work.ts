@@ -18,7 +18,7 @@
 import { createHash } from 'node:crypto'
 import { newestOf, saidAbove } from '../above.ts'
 import { addressOf, fieldName, type Json, listIn, objectIn, wordIn } from '../calls.ts'
-import { type ChannelEvent, ChannelProblem, type Message, type Place, type RawEvent, type Read, type ReceivedFile, type Room, type SaidBefore } from '../channel.ts'
+import { type ChannelEvent, ChannelProblem, type Message, type Place, type RawEvent, type Read, type ReceivedFile, type Room, type SaidBefore, type StandingMessage } from '../channel.ts'
 import { type Card, workCard } from './cards.ts'
 import { type GivenMessage, givenMessage, type Page, readPage } from './page.ts'
 import { activityIn, ANYWHERE, FILE_SENT, json, personIn, PLACE_OF_FILE, TeamsChannel, textOf } from './teams.ts'
@@ -35,6 +35,8 @@ const MOST_KEPT = 5000
 const MOST_PAGES = 6
 /** Teams whose consent is asked when somebody looks whether all is well. */
 const MOST_TEAMS = 50
+/** Of the newest messages of a channel. */
+const NEWEST = 20
 
 export const TEAMS_ACTION = 'work_on_this'
 /** Reads messages of the channels of a team in which an owner has agreed to it. */
@@ -507,6 +509,59 @@ export class TeamsWorkChannel extends TeamsChannel {
       if (team) found.push(...[...team.channels.keys()].map((channel) => this.roomIn(id, team, channel)))
     }
     return found
+  }
+
+  // ── a channel as it stands now ──────────────────────────────────────────────────────────
+
+  /** What stands in a channel is for the members of its team, and in a private or a shared one for its own. */
+  async readsRoom(room: string, personId: string): Promise<boolean> {
+    const found = await this.personIn(room, personId)
+    return found !== null && found.stranger === undefined
+  }
+
+  async personIn(room: string, personId: string): Promise<{ name: string; stranger?: ChannelEvent['stranger'] } | null> {
+    const at = placeIn(placeOfRoom(room))
+    if (at.team !== null && (await this.teamOf(at.team))?.channels.has(at.channel) !== true) return null
+    const person = await this.whoIs(at.channel, personId.split('/').slice(2).join('/'))
+    if (person === null) return null
+    const stranger = await this.strangerOf(person)
+    return { name: person.name, ...(stranger && { stranger }) }
+  }
+
+  private async strangerOf({ tenant, isGuest }: Known): Promise<ChannelEvent['stranger']> {
+    return tenant !== (await this.service.tenant()).tenantId ? 'other_company' : isGuest ? 'guest' : undefined
+  }
+
+  async messageNow(place: string, key: string): Promise<StandingMessage | null> {
+    const at = placeIn(place)
+    const [id, path] = [idIn(key), (await this.pathOf(at))?.path]
+    if (at.team === null || !path || !/^\d+$/.test(id)) return null
+    try {
+      const message = givenMessage(await this.service.graph(`${path}/messages/${at.root === null || at.root === id ? id : `${at.root}/replies/${id}`}`, this.rightIn(at.team)), this.appId)
+      return message && (await this.standing({ ...at, root: at.root ?? id }, message))
+    } catch (error) {
+      if (isGone(error)) return null
+      throw error
+    }
+  }
+
+  /** Those with which its threads begin: Microsoft Graph gives the newest ones first. */
+  async newestIn(room: string): Promise<StandingMessage[]> {
+    const at = placeIn(placeOfRoom(room))
+    const path = (await this.pathOf(at))?.path
+    if (at.team === null || !path) return []
+    const said = await this.service.graph(`${path}/messages?$top=${NEWEST}`, this.rightIn(at.team))
+    const found = listIn(said.value).flatMap((one) => givenMessage(one, this.appId) ?? [])
+    return Promise.all(found.toSorted((a, b) => Number(b.id) - Number(a.id)).map((one) => this.standing({ ...at, root: one.id }, one)))
+  }
+
+  private async standing(at: At, one: GivenMessage): Promise<StandingMessage> {
+    const person = one.by.person === '' ? null : await this.whoIs(at.channel, one.by.person)
+    const stranger = person === null ? ('bot' as const) : await this.strangerOf(person)
+    return {
+      key: `${at.channel}/${one.id}`, place: placeOf(at), by: person?.name ?? one.by.name, ...(stranger && { stranger }), isOwn: one.by.app === this.appId, callsBot: one.namesBot,
+      isReply: at.root !== one.id, text: one.text, files: this.givenFiles(at, one), at: one.at, marks: [],
+    }
   }
 
   override async about(known: readonly string[] = []): Promise<{ bot: string; place: string | null; missing: readonly string[] }> {

@@ -49,7 +49,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id, noBidiControls, SpreadsheetQuery, Timestamp } from './common.ts'
-import { KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowledge.ts'
+import { KNOWLEDGE_NAME_MAX_CHARS } from './limits-and-names.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
 
 export const DEMAND_LIST_KINDS = ['tender', 'contract', 'regulation', 'other'] as const

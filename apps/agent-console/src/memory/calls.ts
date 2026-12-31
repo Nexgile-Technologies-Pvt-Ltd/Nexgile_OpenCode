@@ -20,7 +20,7 @@ export const CALLERS = ['agent', 'program', 'person', 'runtime'] as const satisf
 export const oneOf = <T extends string>(all: readonly T[], asked: string | null): T | null => all.find((one) => one === asked) ?? null
 
 const REFUSED = [
-  'hidden', 'harmful', 'marked', 'rules', 'too_long', 'kind', 'owner', 'no_right', 'future', 'over', 'twice', 'other_owner', 'deleted', 'said_no', 'objected', 'full', 'of_a_person', 'not_there', 'changed', 'too_many',
+  'hidden', 'harmful', 'marked', 'rules', 'too_long', 'kind', 'owner', 'no_right', 'future', 'over', 'twice', 'other_owner', 'deleted', 'said_no', 'objected', 'full', 'of_a_person', 'classed', 'not_there', 'changed', 'too_many',
 ] as const
 const DELETED = ['over', 'case', 'unused', 'subject', 'own', 'found', 'same', 'against', 'old', 'no_source', 'left', 'service'] as const
 

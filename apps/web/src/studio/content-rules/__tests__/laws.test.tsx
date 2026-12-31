@@ -231,6 +231,13 @@ describe('the page', () => {
     expect(card(shown, 'pci-dss')).toContain('data-share="most"')
     expect(card(shown, 'soc2')).toContain('data-on="false"')
   })
+  test('beside them the classes of information, which are changed on the page of the rules', () => {
+    const shown = laws({ content: { classes: { scheme: 'pspf', rules: [{ from: 'protected', models: { connections: ['own-au'] }, roles: ['case-officer'] }] } } } as Rules, seenAs([area('finance')]))
+    const classes = shown.split('data-rules-card="classes"')[1]!.split('</section>')[0]!
+    expect(plain(classes)).toContain('PROTECTED and higher: only the model “own-au”, only the role case-officer.')
+    expect(classes).toContain('/studio/content-rules"')
+    expect(classes).not.toContain('<button')
+  })
   test('the table is about the set of the address, else the first one that is on, else the first of all', () => {
     const of = (shown: string) => /data-laws-set="([^"]+)"/.exec(shown)![1]
     expect([of(laws({})), of(laws(on({}, 'pci-dss', 'hipaa'))), of(laws(on({}, 'pci-dss'), NOBODY, 'gdpr'))]).toEqual(['soc2', 'pci-dss', 'gdpr'])

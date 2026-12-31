@@ -1,8 +1,10 @@
 /** What a start needs, and what comes of it (RTM-7). docs/agents/starts.md is the page. */
 import type { ChoicesToSee, ConnectionChoices, NamedChoices } from '../connection-choices/index.ts'
 import type { PersonNeed } from '@nexgile/agent-spec/changes'
+import type { InformationClass } from '@nexgile/agent-spec/classes'
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
 import type { BudgetDesk, BudgetStopTold, OwnBudget } from '../budgets/index.ts'
+import type { ClassDesk } from '../classes/index.ts'
 import type { HarmDesk, HidesInName } from '../content-checks/index.ts'
 import type { AppEntry, Clock, ContentChecks, Json, JsonObject } from '../contracts/index.ts'
 import type { BroughtFiles, FileBeside, Files } from '../files/index.ts'
@@ -118,6 +120,8 @@ export interface StartRequest {
   headers?: HeadersOfStart
   /** Which of several connections of the area the run works with, by what the package calls it: `{ supplier: 'south' }` (`../connection-choices`). Who starts it has to have the right to it. */
   connections?: NamedChoices
+  /** The class that a new case has from the beginning, as whoever starts it says. */
+  class?: InformationClass | undefined
   /** A person, or an access key. */
   by: { kind: 'person' | 'api'; id: string }
   /** The run acts in the name and with the rights of the person who starts it. A key has no rights to give. */
@@ -197,6 +201,8 @@ export interface StartNow {
 
 export interface StartsOptions {
   store: Store
+  /** Where a case gets its class. Without it, none has one. */
+  classes?: Pick<ClassDesk, 'stateIn'>
   releases: {
     /** Null: there is no such release here, or it cannot be read any more. */
     load(areaId: string, releaseDigest: string): Promise<AgentPackage | null>

@@ -382,6 +382,17 @@ describe('what happens with personal data in texts', () => {
     expect(read(content('{}')).areas[0]!.content).toMatchObject({ onlyTopics: [], sense: null })
   })
 
+  test('say of a rule for a class what is wrong in it, and where, for one list of rules and for several', () => {
+    const wrong = "{ scheme: pspf, rules: [{ from: protected, models: { labels: { region: au } }, system: [] }] }"
+    for (const [text, path] of [[wrong, 'classes'], [`[${wrong}]`, 'classes.0']] as const) {
+      expect(problems(content(`{ classes: ${text} }`))).toMatchObject([
+        { field: `areas.finance.content.${path}.rules.0.models.labels` }, { field: `areas.finance.content.${path}.rules.0.system`, message: 'is not a setting' },
+      ])
+    }
+    expect(problems(content('{ classes: { scheme: pspf } }'))).toMatchObject([{ field: 'areas.finance.content.classes.rules', message: 'is missing' }])
+    expect(problems(content('{ classes: pspf }'))).toMatchObject([{ field: 'areas.finance.content.classes' }])
+  })
+
   test.each([
     ['a place that does not exist', '{ places: { to_models: { email: hide } } }', 'places.to_models', 'is not a setting'],
     ['a kind that does not exist', '{ places: { to_model: { mail: hide } } }', 'places.to_model.mail', 'is not a setting'],

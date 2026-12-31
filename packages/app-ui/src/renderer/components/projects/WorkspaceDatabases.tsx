@@ -149,7 +149,7 @@ function StateBadge({ service }: { service: SideServiceState }) {
         status === 'ready' ? 'bg-success-tint text-success' : status === 'failed' ? 'bg-destructive/10 text-destructive' : 'bg-fill-hover text-secondary',
       )}
     >
-      {isMoving && <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />}
+      {isMoving && <Loader2 className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />}
       {t(STATES[status])}
       {(status === 'ready' || status === 'asleep') && bytes >= SIZE_FROM && ` · ${machineBytes(bytes, i18n.language)}`}
     </span>
@@ -161,7 +161,7 @@ function Saving({ kind }: { kind: SideServiceKind }) {
   const { t } = useTranslation()
   return (
     <span role="status" data-testid={`database-saving-${kind}`} className="inline-flex items-center gap-1.5 text-label-sm whitespace-nowrap text-secondary">
-      <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />
+      <Loader2 className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />
       {t('common.saving')}
     </span>
   )
@@ -302,7 +302,7 @@ function Log({ kind, status, readLog }: { kind: SideServiceKind; status: SideSer
         <span className="text-label-sm text-secondary">{t('cloud.sideServices.log.title')}</span>
         <Button size="sm" variant="ghost" type="button" onClick={() => setAgain((before) => before + 1)}>{t(read && 'failed' in read ? 'cloud.common.tryAgain' : 'common.refresh')}</Button>
       </div>
-      {read === null ? <Loader2 className="size-3.5 animate-spin text-tertiary" aria-label={t('common.loading')} />
+      {read === null ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none text-tertiary" aria-label={t('common.loading')} />
         : 'failed' in read ? <p className="text-label-sm text-destructive wrap-anywhere" role="alert">{read.failed}</p>
           : read.lines.length === 0 ? <p className="text-label-sm text-tertiary">{t('cloud.sideServices.log.none')}</p>
             : <pre ref={box} tabIndex={0} aria-label={t('cloud.sideServices.log.title')} className="max-h-56 overflow-auto rounded-md bg-fill-hover px-3 py-2 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere focus:outline-none focus-visible:ring-1 focus-visible:ring-accent">{read.lines.join('\n')}</pre>}

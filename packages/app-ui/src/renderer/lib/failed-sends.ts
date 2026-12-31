@@ -1,5 +1,5 @@
 /**
- * Messages whose sending failed with the connection (#1113). One that never left goes back into the message box at once.
+ * Messages whose sending failed with the connection (#1113), or got no answer in time. One that never left goes back into the message box at once.
  * One that was under way may have arrived: only the chat as the server has it tells, after the reconnect. Until then it
  * is remembered here, because that chat takes the place of the one on the screen, and the message was gone with it.
  */

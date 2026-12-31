@@ -28,8 +28,7 @@ import type { ClassEnv } from '../classes/cases.ts'
 import { keepVersions } from '../projects/sittings.ts'
 import { findProject, findVersion, findVersions, versionNumbers } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
-import type { PackagePlaces } from '../reading/places.ts'
-import { PLACE_WAIT_MS } from './env.ts'
+import { PLACE_WAIT_MS, type StudioGitEnv } from './env.ts'
 import { commitOn, folderAt, freeName, writing } from './commit.ts'
 import { ATTRIBUTES_FILE, ATTRIBUTES_TEXT, changedBlobs, sentenceOf, textOf, withLineEndsOf, type Folder } from './folder.ts'
 import { beginningOf, keepRead, keepStep, keepWritten, putStart, versionAt, type Decision, type LinkRow, type Place, type RequestPlace } from './links.ts'
@@ -47,7 +46,7 @@ export class HandOver extends Error {
 }
 
 export interface RoundOptions {
-  env: ClassEnv & { places: PackagePlaces }
+  env: ClassEnv & Pick<StudioGitEnv, 'places' | 'notifier'>
   inOrg: InOrg
   host: GitHostClient
   ref: RepoRef

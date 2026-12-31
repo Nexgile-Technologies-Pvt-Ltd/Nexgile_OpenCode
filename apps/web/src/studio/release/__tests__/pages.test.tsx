@@ -398,6 +398,10 @@ describe('one release', () => {
     expect(shown).not.toContain('type="checkbox"')
     expect(shown).not.toMatch(/disabled=""[^>]*data-approve/)
   })
+  test('one from a branch that is a step of the way (BLD-9): the areas that get it, also when the Runtime of one is gone', () => {
+    contains(show({ places: [{ runtime: 'Plant one', area: 'finance' }, { runtime: null, area: 'try-out' }] }), ['The step of its branch sends it to these areas alone: finance in Plant one and try-out'])
+    expect(show()).not.toContain('data-release-goes-to')
+  })
   test('the decision comes when all above it is read: nothing pushes its buttons away; whoever may not decide reads that at once', () => {
     const early = show({}, {}, false)
     expect(parts(early)).toEqual(['steps', 'editors', 'different', 'report', 'not-tested', 'review'])

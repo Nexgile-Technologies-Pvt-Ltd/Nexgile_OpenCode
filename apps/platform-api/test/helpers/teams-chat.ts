@@ -191,6 +191,12 @@ export async function teamsChat(now: () => number, certificate: { pem: string; b
       }),
     edit: ({ by, key, text }) => does('edit', async () => ({ person: await person(by), id: written.get(key)!, text })),
     erase: ({ by, key }) => does('delete', async () => ({ person: await person(by), id: written.get(key)! })),
+    async moves(account, room, isIn) {
+      const who = await person(account)
+      await teams.do('teams', 'join', { person: who, in: channelOf(room), ...(isIn ? {} : { leave: true }) })
+      if (isIn) joined.add(`${room.id} ${who}`)
+      else joined.delete(`${room.id} ${who}`)
+    },
     added: async (room) => does('install', { person: 'adam', in: room.name.replace(' / ', '/') }),
     removed: async (room) => does('install', { person: 'adam', in: room.name.replace(' / ', '/'), remove: true }),
     renamed: async (room) => (room.isArchived === undefined ? does('rename', { channel: channelOf(room), name: room.name.split(' / ').at(-1)! }) : does('archive', { team: teamOf(room), ...(room.isArchived ? {} : { undo: true }) })),

@@ -12,6 +12,8 @@ import { byTheIndex, COMPARED_ONE_BY_ONE, comparedWith, numbersOf, sized, TAKEN_
 export interface MemoryToRead extends MemoryEntryKey {
   version: number
   text: string
+  /** Null: a person or a program has written it. */
+  runId: string | null
 }
 
 /** Of which agent. Null: of every one. Both empty: what programs have written. */
@@ -73,7 +75,7 @@ export async function addMemoryWords(tx: AreaTx, entries: ReadonlyArray<MemoryEn
 /** Entries whose words nobody has written down: from before there was a search, or by a program that knows nothing of it. They are held, so of two programs each gets others. */
 export async function takeMemoryWithoutWords(tx: AreaTx, most: number): Promise<MemoryToRead[]> {
   return all(await sqlOf(tx)<MemoryToRead>`
-    select s.memory_id as memory, s.number, s.version, e.text
+    select s.memory_id as memory, s.number, s.version, e.text, e.run_id as "runId"
     from agent_memory_state s join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version = s.version
     where s.area_id = ${tx.area} and s.read_by is null and s.deletion_id is null order by s.memory_id, s.number limit ${most} for update of s skip locked`)
 }
@@ -86,7 +88,7 @@ export async function takeMemoryWithoutVector(tx: AreaTx, model: string, { most,
         and (reading_until is null or reading_until < ${now}) order by read_by, memory_id, number limit ${most} for update skip locked
     )
     update agent_memory_state s set reading_until = ${until} from taken t join agent_memory_entries e on e.area_id = ${tx.area} and e.memory_id = t.memory_id and e.number = t.number
-    where s.area_id = ${tx.area} and s.memory_id = t.memory_id and s.number = t.number and e.version = s.version returning s.memory_id as memory, s.number, s.version, e.text`)
+    where s.area_id = ${tx.area} and s.memory_id = t.memory_id and s.number = t.number and e.version = s.version returning s.memory_id as memory, s.number, s.version, e.text, e.run_id as "runId"`)
 }
 
 /** Null in the place of a vector: this model has none for the text. An entry that is another one by now, or gone, is left out. */

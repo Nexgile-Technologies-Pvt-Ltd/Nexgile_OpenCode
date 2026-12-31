@@ -185,9 +185,10 @@ test('who turned a database beside a workspace on, changed or emptied it is in t
   expect((await tell({ service: 'oracle', change: 'on', version: '23' })).body.rejected).toHaveLength(1)
   expect((await tell({ service: 'mysql', change: 'on', version: '8.4', password: 'x' })).body.rejected).toHaveLength(1)
   const rows = (await auditRows(s.w.t.admin, s.A, 'workspace.side_service_changed')).filter((r) => r.target_id === ws)
+  const from = { runner_event_id: expect.any(String), runner_instance_id: expect.any(String) }
   expect(rows.map((r) => [r.actor_id, r.details])).toEqual([
-    [s.P.editor.userId, { service: 'postgres', change: 'on', version: '16' }],
-    [null, { service: 'postgres', change: 'emptied', version: '16' }],
-    [null, { service: 'redis', change: 'off', version: '7' }],
+    [s.P.editor.userId, { ...from, service: 'postgres', change: 'on', version: '16' }],
+    [null, { ...from, service: 'postgres', change: 'emptied', version: '16' }],
+    [null, { ...from, service: 'redis', change: 'off', version: '7' }],
   ])
 })

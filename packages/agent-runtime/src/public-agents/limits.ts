@@ -1,10 +1,10 @@
 /** The walls around an agent for people without an account (#2177). What an administrator chooses stands in `store/public-agents.ts`; here is what holds for all. */
+export { MOST_TERMS } from '@nexgile/agent-spec/public-window'
 export const MINUTE = 60_000
 export const DAY = 24 * 60 * MINUTE
 
 /** What an administrator begins with, and how far they may go. */
 export const USUAL_TERMS = { perVisitor: 30, perNetwork: 200, forAll: null, dayUsd: '10', keepDays: 30 } as const
-export const MOST_TERMS = { perVisitor: 1_000, perNetwork: 100_000, forAll: 1_000_000, dayUsd: 100_000, keepDays: 3_650, sites: 50 } as const
 
 /** Letters in one message of a visitor. An employee may paste a whole letter; a robot would fill the budget with it. */
 export const MOST_LETTERS = 2_000

@@ -46,6 +46,7 @@ import { choosingWords, isChosenByPage } from '../editor/chosen-words'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { backToOldSystemPath, differencesPath, keepOldSystem, projectOfPath, suggestionOf } from '../paths'
+import { mayReadSources } from '../sources/rights'
 import { sourcesStoreFor, useSourcesSnapshot } from '../sources/store'
 import { installChangeCard, type ChangeCardView } from './change-card'
 import { ChangeCard, sourcesOfChange } from './ChangeCard'
@@ -943,7 +944,8 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   // ── on what a change rests ─────────────────────────────────────────────────
   const sourcesStore = useMemo(() => sourcesStoreFor(client, orgId, documentId), [client, documentId, orgId])
   const eventsProject = eventsProjectOf(ctx)
-  useEffect(() => sourcesStore.watch(eventsProject), [eventsProject, sourcesStore])
+  const readsSources = mayReadSources(ctx)
+  useEffect(() => (readsSources ? sourcesStore.watch(eventsProject) : undefined), [eventsProject, readsSources, sourcesStore])
   const { proposed } = useSourcesSnapshot(sourcesStore)
 
   // read again after the last decision: the workflow bar's read then says whether the person may approve

@@ -142,6 +142,7 @@ export const knowledgeGroupRoutes = [
   }),
   route({
     id: 'knowledge_groups.search',
+    asks: true,
     method: 'POST',
     path: `${GROUPS}/search`,
     who,

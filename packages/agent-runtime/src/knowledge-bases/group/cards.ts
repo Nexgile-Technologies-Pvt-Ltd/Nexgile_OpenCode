@@ -1,5 +1,6 @@
 /** The vectors of what knowledge bases say about themselves (KNW-8). They are made once and kept for as long as this program runs, so a question waits for them once at the most. */
 import { createHash } from 'node:crypto'
+import { OF_NO_CASE, withTextsOf } from '../../classes/index.ts'
 import type { Json } from '../../contracts/index.ts'
 import type { Asker, NoVector, VectorModel } from '../../search/index.ts'
 import { VectorProblem } from '../../search/vectors.ts'
@@ -15,7 +16,7 @@ const KEPT = 5_000
 export interface CardVectorsParts {
   clock: Clock
   /** What of a text may go to a model over the network, by the rules of the area. Null: nothing of it. */
-  forVendor<T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'name' | 'labels' | 'called'>, release?: string): Promise<T | null>
+  forVendor<T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'name' | 'labels' | 'called' | 'connection'>, release?: string): Promise<T | null>
   /** Tests: less patience. */
   withinMs?: number
 }
@@ -57,7 +58,7 @@ export class CardVectors {
   private make({ areaId, forRelease }: Asker, model: VectorModel, texts: readonly string[], keyOf: (text: string) => string): void {
     const all = (async (): Promise<Made[]> => {
       try {
-        const may = model.isHere ? [...texts] : await this.parts.forVendor(areaId, [...texts], model, forRelease)
+        const may = model.isHere ? [...texts] : await withTextsOf(OF_NO_CASE, () => this.parts.forVendor(areaId, [...texts], model, forRelease))
         if (may === null) return texts.map(() => ({ without: 'kept' }))
         const { vectors } = await model.passages(may.map((text) => ({ heading: '', text })), AbortSignal.timeout(MAKE_WITHIN_MS))
         return texts.map((_, at) => ({ vector: vectors[at] ?? null }))

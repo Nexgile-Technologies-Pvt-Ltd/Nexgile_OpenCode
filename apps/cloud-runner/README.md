@@ -992,6 +992,12 @@ with it.
   service reads the files of the index's worktree once for them (`@nexgile/shared/codebase-index/api-calls`, rules and no model). The
   answer has routes, files, lines, routines, keys of settings and field names, never a line of code, an address or a value. It answers
   `building` while the first build runs, and says when a repository was too large to read whole.
+- **The index and the graph as files** (WIS-1, `src/code-packs.ts`). `codebaseIndex:pack` (`{ repositoryId, kind: index|graph, commit?, ask }`)
+  makes one file of a repository, a main one or one that is opened on demand, and answers at once: `making` with its step, `ready` with
+  commit, size and SHA-256, or `failed` with a code. The same `ask` again joins the work and never starts it twice. `codebaseIndex:packRead`
+  gives a piece of up to 4 MB. The files are in `<config>/code-packs`, one for each repository and kind, gone after 30 minutes without a
+  reader and at each start. The runner counts as busy while it makes one. Log line: `code_index.pack`. See
+  [docs/cloud/code-index-on-the-platform.md](../../docs/cloud/code-index-on-the-platform.md).
 
 ## Repositories opened on demand
 

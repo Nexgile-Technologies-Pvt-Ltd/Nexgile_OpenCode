@@ -90,6 +90,8 @@ export interface Judged {
   missing: Array<'tests' | 'judge'>
   /** Somebody who said yes, when nothing is missing. */
   letInBy: string | null
+  /** Those whose yes it waits for, by name. Nobody while it waits for no yes. */
+  who: () => Promise<Array<{ id: string; name: string | null }>>
   /** Whether a yes of this person, who may release the project, would make something true that is not. */
   helps: (userId: string) => boolean
 }
@@ -114,9 +116,13 @@ export async function conditionsOf(env: Pick<ReleaseEnv, 'now'>, tx: OrgTx, w: W
     ...(w.target.isProtected && (w.isChanged || yes.length === 0) ? (['protected'] as const) : []), ...(w.target.isProtected && w.isChanged ? (['changed_there'] as const) : []),
     ...(second && !second.ok ? (['second'] as const) : []), ...(named && !named.ok ? (['people'] as const) : []),
   ]
-  const whoMay = async (): Promise<{ who: StudioPerson[]; more: number }> => {
+  const everybody = async (): Promise<Array<{ id: string; name: string | null }>> => {
+    if (because.length === 0) return []
     const all = await approversByName(tx, w.target.id, [], null, false, 1_000)
-    const fits = because.includes('people') ? all.filter(({ id }) => asks!.people.includes(id)) : because.includes('second') ? all.filter(({ id }) => isSecond(id)) : all
+    return because.includes('people') ? all.filter(({ id }) => asks!.people.includes(id)) : because.includes('second') ? all.filter(({ id }) => isSecond(id)) : all
+  }
+  const whoMay = async (): Promise<{ who: StudioPerson[]; more: number }> => {
+    const fits = await everybody()
     return { who: fits.slice(0, L.people).map(({ id, name }) => person(id, name)!), more: Math.max(0, fits.length - L.people) }
   }
   const missing = [...(tests && !tests.ok ? (['tests'] as const) : []), ...(judge && !judge.ok ? (['judge'] as const) : [])]
@@ -126,6 +132,7 @@ export async function conditionsOf(env: Pick<ReleaseEnv, 'now'>, tx: OrgTx, w: W
   } : null
   return {
     passage, missing, needs: { yes: because.length === 0 ? null : { because, title: because.includes('people') ? asks!.title : null, ...(await whoMay()) }, step },
+    who: everybody,
     letInBy: because.length === 0 && missing.length === 0 && passage?.kind !== 'skips' ? (yes[0] ?? null) : null,
     helps: (userId) => because.length === 0 || because.includes('protected') || (because.includes('second') && isSecond(userId)) || (because.includes('people') && asks!.people.includes(userId)),
   }

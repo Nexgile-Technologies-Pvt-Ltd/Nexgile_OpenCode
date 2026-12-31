@@ -207,14 +207,16 @@ was there already when the pages were written. What a reader took for a feature 
 is not written again, so nobody would see what came. It still cuts the product a little otherwise each time, so a paragraph of a page can come back under a name of its own. So the server compares as well: a feature without a page is **left out as written already** when
 each of its files says what it said at the last run, and pages tell of each of them. A comment, an import or a line that is broken elsewhere is no change. It stands in *Left out, and why* with the names of these pages, and in the report under *Described
 already*. *Take back in* writes a page of it after all. A chapter of a document that the last run read is known as well: the pages that rest on it are named, or the line says that no
-page was made of it (in the report of the run: *Known since the last run, without a page*). In doubt a feature stays in the tree:
+page was made of it (in the report of the run: *Known since the last run, without a page*). What somebody left out of the last tree stays out with the reason that they gave, as if they had left it out here, until one of its files
+changes or a new document speaks of it: *Take back in* asks for it again. In doubt a feature stays in the tree:
 
 - one of its files is new or changed, or it reads a new one. When it has no file of its own, every file that it reads counts;
 - no page rests on one of its files, and it was no shared part; or the file belongs to a feature whose page was never written, or was deleted;
 - a document speaks of it that came after the last run, or one of the repository that changed since asks for something that is not built;
 - one of its parts stays, or its repository cannot be compared, for example because its history was rewritten.
 
-The last run is the newest one that was finished or wrote a page: one that was stopped before does not count. Of a repository with more than 200 files that
+The last run is the newest one that was finished or wrote a page: one that was stopped before does not count. What somebody left out of it at its start, a file or a
+repository, is compared with the newest run before it that read it (of the last ten), when each feature of that run has its page. Of a repository with more than 200 files that
 are other than before, each of these counts as changed. With *Read files again that a document
 describes already* nothing is compared.
 
@@ -627,6 +629,11 @@ overview, and so is one whose code is in a repository that the run does not writ
 what is new or wrong. It is told what waits there already and what a person refused. The overview that the run made with the map is filled in this way, too: each line in italics gets a suggestion with the text of its
 section.
 
+**A page whose code is as it was is not read again.** A second run of a tree knows which files are new, say something else or are gone since the last run that read them
+([the same comparison](#how-the-tree-is-made) as for the features). A part or a piece without such a file, whose page the last run got through and the project has, is left out by itself, with that reason: *Its
+code did not change since the last run*. The overview is left out when nothing of the product changed. The estimate counts the others alone, and the report names these pages under *Described already*. **Take back in** has one
+read again all the same, and *Read files again that a document describes already* all of them.
+
 **A page that cannot be written** fails after three tries, and the run goes on. The overview names the part without a link and says that it has no page yet.
 
 **A part whose code is gone.** When a project has a page about a part or a piece and none of the places in the code that it names is on the default branch any more, the run says so in one suggestion at the beginning of
@@ -743,7 +750,9 @@ run looks again after a minute, then after two, at the latest every ten, and no 
 [waits in line](ask-the-agent.md#when-all-workspaces-are-busy) instead and begins as soon as a workspace is free. Questions of people go in between two parts.
 
 After a try that failed nothing new starts for a minute, after two in a row for two minutes, and so on; tries that worked at the same time
-count once. While nobody works because of that, the page says until when. **Try again** beside a part that did not finish ends the wait at once. When the service is
+count once. While nobody works because of that, the page says until when, also while the agents still read for the tree. If the provider of the AI
+connection reported a problem since then, such as an account without credit, an Owner or Admin reads that below it, with the way to the settings.
+**Try again** beside a part that did not finish ends the wait at once. When the service is
 started again or an instance dies, the areas it worked on are tried again as soon as it is sure that nobody works on them any more
 (3 minutes). Where all pages of an area were proposed by then, it is done, and no agent is asked again.
 
@@ -997,7 +1006,7 @@ says what is **new since the last one**, and what was decided stays decided.
 
 How many feature and design pages there are, with their requirements and criteria and how many of these are about errors and limits; how long something worked on it and
 what it cost, the order with it; how many rules agree with the code; what is missing (areas that were not written, repositories and files that nobody read, rules that were
-not compared, sections without a word) and what was left out on purpose, what the run found [odd](#something-odd), and [which model did what](#which-model-does-what). A run that was stopped or paused
+not compared, pages that wait with [questions of the second agent](checks.md#is-it-complete), sections without a word) and what was left out on purpose, what the run found [odd](#something-odd), and [which model did what](#which-model-does-what). A run that was stopped or paused
 says what ended it.
 
 ## For programs

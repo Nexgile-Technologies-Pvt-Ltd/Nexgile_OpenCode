@@ -13,11 +13,12 @@
  * - A connection can name several bases, or a label. They are searched as one (`group.ts`).
  */
 import { searchWords } from '@nexgile/agent-spec/documents'
+import type { ClassDesk } from '../../classes/index.ts'
 import type { Clock, DocumentPart, FoundDocument, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { askBase } from '../../knowledge-bases/ask.ts'
 import type { Drafts } from '../../knowledge-bases/drafts.ts'
 import type { FactQuestions } from '../../knowledge-facts/ask.ts'
-import { choose, documentsIn } from '../../knowledge-bases/for-decision.ts'
+import { choose, documentsIn, idsIn } from '../../knowledge-bases/for-decision.ts'
 import { BaseChooser } from '../../knowledge-bases/group/chooser.ts'
 import { isInGroup } from '../../knowledge-bases/group/place.ts'
 import { ONLY_HERE, readAsThere, type RightsThere } from '../../knowledge-bases/there.ts'
@@ -53,6 +54,8 @@ export interface KnowledgeConnectorParts {
   factsOf?(areaId: string): Pick<FactQuestions, 'ask' | 'asksThere'> | null
   /** Where a person reads a document of a base in a version. */
   addressOf: AddressOf
+  /** What the work may not find because of the class of a document, and what follows from what it has found (GRD-3). Left out: no document has a class. */
+  classes?: Pick<ClassDesk, 'forWork' | 'tookDocuments' | 'tookFromBase'>
 }
 
 /** So much sooner ends the time of an index of the company than that of the whole read: what says then which system gave no answer is still heard. */
@@ -61,8 +64,8 @@ const TO_SAY_IT_MS = 100
 const noModel = (): never => { throw new Error('No model chooses here.') }
 const NOBODY_CHOOSES: GroupReaderParts['group'] = { chooser: new BaseChooser({ modelOf: () => null, questions: { of: noModel }, cards: { of: noModel } }), again: null }
 
-export function createKnowledgeConnector({ store, clock, search, outside, there = ONLY_HERE, drafts, group = NOBODY_CHOOSES, factsOf = () => null, addressOf }: KnowledgeConnectorParts): ToolConnector {
-  const readGroup = createGroupReader({ store, clock, search, group, addressOf, ...(outside && { outside }), ...(drafts && { drafts }) })
+export function createKnowledgeConnector({ store, clock, search, outside, there = ONLY_HERE, drafts, group = NOBODY_CHOOSES, factsOf = () => null, addressOf, classes }: KnowledgeConnectorParts): ToolConnector {
+  const readGroup = createGroupReader({ store, clock, search, group, addressOf, ...(classes && { classes }), ...(outside && { outside }), ...(drafts && { drafts }) })
   /** The base as this work may see it. Throws when it is not there, or not for this work. */
   const open = async (asking: Asking & { connection: string }, page: string | null = null): Promise<Open> => {
     // of several bases a document says in which one it stands
@@ -89,6 +92,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
     // a graph of the company answers for a base that has no document yet
     if (version === null && !facts.asksThere(call.areaId, base.id)) return { kind: 'done', at, version: null, more: false, output: fitted(schema, [], system), documents: [], notes: [`There are no facts in ${system}. Say that you do not know.`] }
     const answer = await facts.ask({ areaId: call.areaId, base, version: version?.number ?? 0, reader, question, limit, day, signal, withinMs: Math.max(1, ends - performance.now()), ...(call.from?.release !== undefined && { forRelease: call.from.release }) })
+    if (version !== null) await classes?.tookFromBase(call.areaId, { shelf: base.shelf, version: version.number, names: [...new Set(answer.facts.flatMap(({ document }) => (document === null ? [] : [document.name])))] })
     const aboutRow = aboutOf(addressOf, call.areaId, here)
     const known = new Map(answer.facts.flatMap(({ document }) => (document === null ? [] : [[document.name, { ...aboutRow({ name: document.name, about: document.about as unknown as FoundDocumentRow['about'] }), title: document.title, parts: [] } satisfies ReadDocument] as const])))
     const places = new Map([...known].map(([name, document]) => [document, [...new Set(answer.facts.flatMap((fact) => (fact.document?.name === name && fact.place !== '' ? [fact.place] : [])))]]))
@@ -113,7 +117,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
     }
   }
 
-  return {
+  const connector: ToolConnector & Required<Pick<ToolConnector, 'document'>> = {
     kind: KNOWLEDGE,
     read(call, outer) {
       const several = groupOfAccount(call.connection)
@@ -148,6 +152,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
         const { answer, by, limit, notDrafted } = await askBase({ search, ...(drafts && { drafts }) }, { areaId: call.areaId, base: base.id, version: version?.number ?? 0, settings, withinMs: Math.max(1, ends - performance.now()), reader, question, day, ...own, where: only, isForDecision, ...(call.from?.release !== undefined && { forRelease: call.from.release }), signal })
         const isHeld = isForDecision && !approved
         const { chosen, left } = isHeld ? { chosen: [], left: documentsIn(answer) } : choose(answer, limit, isForDecision)
+        await classes?.tookDocuments(call.areaId, index === null ? idsIn(chosen, left) : [])
         const about = aboutOf(addressOf, call.areaId, here)
         // there is nothing to look for again: none of it may be used
         const found = fromIndex(chosen, !isHeld && answer !== null && (answer.more || answer.parts.length > chosen.length), schema, about)
@@ -190,6 +195,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
         const { found: known, closed, gone } = await readAsThere(there, asking.areaId, base.id, read, () => (page.startsWith(before) ? [name] : []), { withinMs: Math.min(timeoutMs / 2, 5_000), signal })
         const found = closed.has(name) || gone.has(name) ? null : known
         if (!found) return { kind: 'done' as const, at, document: null, notes: [] }
+        await classes?.tookDocuments(asking.areaId, [found.row.id])
         const about = aboutOf(addressOf, asking.areaId, here)(found.row)
         const approved = approvedOf(here)
         return { kind: 'done' as const, at, document: { ...foundOf({ ...about, title: found.row.title, parts: [] }, null, found.parts), ...(approved && { approved }) }, notes: about.notes }
@@ -198,6 +204,11 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
     write() {
       return Promise.resolve({ kind: 'refused', code: 'read_only', message: 'A knowledge base is only read by agents and workflows. People change it.' })
     },
+  }
+  return classes === undefined ? connector : {
+    ...connector,
+    read: (call, outer) => classes.forWork(call.areaId, () => connector.read(call, outer)),
+    document: (call, outer) => classes.forWork(call.areaId, () => connector.document(call, outer)),
   }
 }
 

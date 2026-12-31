@@ -24,7 +24,7 @@ const rightOf = (id: string) => routeOf(id).scopes![0] as StudioScope
 
 /** What only a person does, as docs/agents/studio-for-programs.md says it. A route leaves this list only on purpose. */
 const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
-  approve_release: 'releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack contentRules.approve contentRules.refuse contentRules.statement contentRules.sign',
+  approve_release: 'releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack contentRules.approve contentRules.refuse contentRules.statement contentRules.sign promotions.answer',
   approve_rule: 'map.settings map.decide map.approve decisionTables.decide judges.decide',
   signing_key: 'signing.setKey signing.update',
   members: `
@@ -42,15 +42,17 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
     hosted.order hosted.resize hosted.setKey hosted.renewKey hosted.setSignIn hosted.allow hosted.disallow hosted.setDomain hosted.lookAtDomain hosted.useDomain hosted.settings hosted.setSettings hosted.leave hosted.stay hosted.end hosted.export hosted.exportKeys
     hosted.setTold hosted.tryTold hosted.askHelp hosted.endHelp
     hosted.askRestore hosted.answerRestore hosted.useRestore hosted.dropRestore hosted.setWindow hosted.updateNow hosted.makeExport hosted.takeExport`,
-  git: 'git.connect git.disconnect git.owners git.make git.decide',
+  git: 'git.connect git.disconnect git.owners git.make git.decide promotions.bring promotions.renew promotions.withdraw promotions.merge promotions.undo ways.choose ways.addValue ways.putValue ways.removeValue',
   assistant: `
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
     improve.take improve.refuse improve.allow
     toolTexts.estimate toolTexts.start toolTexts.work toolTexts.take toolTexts.leave`,
-  settings: 'registry.settings registry.makeField registry.changeField registry.deleteField builders.setPeople skills.allow parts.stops parts.turn parts.ask judges.severity contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin mailDesigns.create mailDesigns.delete mailDesigns.save mailDesigns.discard mailDesigns.goBack mailDesigns.test mailDesigns.use mailDesigns.statement mailDesigns.sign mailDesigns.withdraw mailDesigns.allowFront mailDesigns.removeFront findings.told findings.setTold findings.fixTold findings.addChat findings.changeChat findings.deleteChat findings.tryChat',
+  settings: 'ways.create ways.change ways.delete registry.settings registry.makeField registry.changeField registry.deleteField builders.setPeople skills.allow parts.stops parts.turn parts.ask judges.severity contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin mailDesigns.create mailDesigns.delete mailDesigns.save mailDesigns.discard mailDesigns.goBack mailDesigns.test mailDesigns.use mailDesigns.statement mailDesigns.sign mailDesigns.withdraw mailDesigns.allowFront mailDesigns.removeFront findings.told findings.setTold findings.fixTold findings.addChat findings.changeChat findings.deleteChat findings.tryChat',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */
 const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.signAgain', 'studio.releases.withdraw']
+
+const UUIDS = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g
 
 let s: AccessWorld
 let eddie: Person
@@ -123,7 +125,7 @@ test('the list: each route of Studio has one right or a reason, and what only pe
   expect(FOR_PROGRAMS.filter((id) => !(STUDIO_SCOPES as readonly string[]).includes(rightOf(id)) || routeOf(id).scopes!.length !== 1)).toEqual([])
   expect(FOR_PROGRAMS.filter((id) => rightOf(id) === 'studio:release')).toEqual(RELEASE)
   // whatever changes something needs more than the right to read. These only look at the text in their body, and keep nothing
-  const LOOKS = ['studio.contentRules.try', 'studio.contentRules.tryFile', 'studio.contentRules.runExamples']
+  const LOOKS = ['studio.promotions.look', 'studio.promotions.compare', 'studio.promotions.files', 'studio.contentRules.try', 'studio.contentRules.tryFile', 'studio.contentRules.runExamples']
   expect(FOR_PROGRAMS.filter((id) => rightOf(id) === 'studio:read' && routeOf(id).method !== 'GET')).toEqual(LOOKS)
 })
 
@@ -202,7 +204,9 @@ describe('never more than the person', () => {
       const asPerson = await askAs(id, victor, (await setUp(id)).input)
       const asProgram = await ask(id, await tokenOf(victor, STUDIO_SCOPES), (await setUp(id)).input)
       if (asPerson.status === 403) refused++
-      if (!Bun.deepEquals([asPerson.status, asPerson.body?.error?.code, asPerson.body?.error?.details], [asProgram.status, asProgram.body?.error?.code, asProgram.body?.error?.details])) wrong.push({ id, asPerson: errorOf(asPerson), asProgram: errorOf(asProgram) })
+      // each of the two asked about rows that were made for it alone, and a refusal may name them
+      const said = ({ status, body }: typeof asPerson) => JSON.stringify([status, body?.error?.code, body?.error?.details]).replaceAll(UUIDS, 'a number')
+      if (said(asPerson) !== said(asProgram)) wrong.push({ id, asPerson: errorOf(asPerson), asProgram: errorOf(asProgram) })
     }
     expect(wrong).toEqual([])
     expect(refused).toBeGreaterThan(30)

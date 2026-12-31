@@ -182,6 +182,8 @@ export interface Place {
   sentence: string;
   at: number;
   mark: PlaceMark;
+  /** The sentence that stands before it in the same paragraph or list item: "Only the next person sees it" says something with it alone (`nearRule`). */
+  before?: string;
 }
 export interface ValuePlace extends Place {
   value: WrittenValue;

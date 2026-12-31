@@ -1,7 +1,7 @@
-/** PGE-4: the two questions of the tree beside a document (`spec-tree.ts`): what is there, and what is open on it. */
+/** PGE-4: the questions of the tree beside a document (`spec-tree.ts`): what is there, and what is open on it. */
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKindSchema, SpecTypeSchema, CONTENTS_DOCUMENTS } from '@nexgile/platform-client'
-import type { QuotedPlace } from '@nexgile/spec-model/document-parts'
+import type { DocumentParts, QuotedPlace } from '@nexgile/spec-model/document-parts'
 import type { z } from 'zod'
 import { waitsForSql, waitsSql } from '../../drift/differences/store.ts'
 import { stoodInFor, type DeputiesAt } from '../deputies/store.ts'
@@ -50,8 +50,10 @@ export interface TreeDocumentRow {
   updatedAt: string
   /** The digest of its text. */
   sha: string
-  /** Only of a document with parts whose digest the caller does not have, while there is room for it in one answer. */
+  /** Only of a document with parts that are not kept, while there is room for it in one answer. */
   markdown: string | null
+  /** Its parts, where they are kept. */
+  parts: DocumentParts | null
 }
 export interface TreeRows {
   folders: TreeFolderRow[]
@@ -63,34 +65,43 @@ export interface TreeRows {
 /** Characters of texts in one answer of the database. */
 const TEXT_AT_ONCE = 24_000_000
 
-/**
- * What the reader sees of a project's specification, in one question. `known`: digests whose text need not come along. They are a
- * question of their own, because the database looks through a list one by one as soon as it uses a plan again: 2,300 documents beside
- * 2,300 digests took 99 ms and take 17.
- */
-export async function readTree(tx: OrgTx, projectId: string, known: readonly string[]): Promise<TreeRows> {
-  const [head, ...documents] = await tx.named('specs.tree.read')<{ data: unknown; markdown: string | null }>`
-    with docs as (
-      select d.id, d.spec_id, d.kind, d.name, d.title, d.parent_id, d.position, d.design_feature_id, d.updated_at, d.markdown_sha256, d.markdown,
-        d.kind = any(${`{${WITH_PARTS.join(',')}}`}::text[]) and d.markdown_sha256 not in (select unnest(${`{${known.join(',')}}`}::text[])) as wanted
-      from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.retired_at is null
-        and case when d.spec_id is null then d.kind in ('product', 'steering', 'system_design', 'feature') else s.id is not null and s.deleted_at is null end)
-    select jsonb_build_object(
-      'folders', (select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'parentId', f.parent_id, 'position', f.position, 'name', f.name, 'description', f.description, 'updatedAt', f.updated_at)), '[]')
+/** A document without its text, as an array: its names a thousand times over are half of the answer. */
+type DocumentValues = [id: string, specId: string | null, kind: TreeDocumentRow['kind'], name: string, title: string, parentId: string | null, position: string | null, featureId: string | null, updatedAt: string, sha: string]
+
+/** What the reader sees of a project's specification, in one question, whose answer is one text: 2,300 rows took the server longer to read. */
+async function readRows(tx: OrgTx, projectId: string): Promise<TreeRows> {
+  const [row] = await tx.named('specs.tree.read')<{ data: Omit<TreeRows, 'documents'> & { documents: DocumentValues[] } }>`
+    select json_build_object(
+      'folders', (select coalesce(json_agg(json_build_object('id', f.id, 'parentId', f.parent_id, 'position', f.position, 'name', f.name, 'description', f.description, 'updatedAt', f.updated_at)), '[]')
         from spec_folders f where f.org_id = ${tx.orgId} and f.project_id = ${projectId}),
-      'places', (select coalesce(jsonb_agg(jsonb_build_object('kind', case when i.spec_id is null then 'document' else 'spec' end, 'id', coalesce(i.spec_id, i.document_id), 'folderId', i.folder_id, 'position', i.position)), '[]')
+      'places', (select coalesce(json_agg(json_build_object('kind', case when i.spec_id is null then 'document' else 'spec' end, 'id', coalesce(i.spec_id, i.document_id), 'folderId', i.folder_id, 'position', i.position)), '[]')
         from spec_folder_items i where i.org_id = ${tx.orgId} and i.project_id = ${projectId}),
-      'specs', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'slug', s.slug, 'title', s.title, 'type', s.type, 'workflow', s.workflow,
+      'specs', (select coalesce(json_agg(json_build_object('id', s.id, 'slug', s.slug, 'title', s.title, 'type', s.type, 'workflow', s.workflow,
           'featureIds', array(select l.document_id from spec_feature_links l where l.org_id = s.org_id and l.spec_id = s.id))), '[]')
-        from specs s where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null)) as data, null as markdown, 0 as part
-    union all
-    select jsonb_build_object('id', d.id, 'specId', d.spec_id, 'kind', d.kind, 'name', d.name, 'title', d.title, 'parentId', d.parent_id, 'position', d.position, 'featureId', d.design_feature_id, 'updatedAt', d.updated_at, 'sha', d.markdown_sha256),
-      case when d.wanted and sum(case when d.wanted then octet_length(d.markdown) else 0 end) over (order by d.id) <= ${TEXT_AT_ONCE} then d.markdown end, 1
-    from docs d
-    order by part`
-  const { folders, places, specs } = head!.data as Omit<TreeRows, 'documents'>
-  return { folders, places, specs, documents: documents.map((d) => ({ ...(d.data as Omit<TreeDocumentRow, 'markdown'>), markdown: d.markdown })) }
+        from specs s where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null),
+      'documents', (select coalesce(json_agg(json_build_array(d.id, d.spec_id, d.kind, d.name, d.title, d.parent_id, d.position, d.design_feature_id, d.updated_at, d.markdown_sha256) order by d.id), '[]')
+        from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+        where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.retired_at is null
+          and case when d.spec_id is null then d.kind in ('product', 'steering', 'system_design', 'feature') else s.id is not null and s.deleted_at is null end)) as data`
+  const { folders, places, specs, documents } = row!.data
+  return {
+    folders, places, specs,
+    documents: documents.map(([id, specId, kind, name, title, parentId, position, featureId, updatedAt, sha]) => ({ id, specId, kind, name, title, parentId, position, featureId, updatedAt, sha, markdown: null, parts: null })),
+  }
+}
+
+/** What the reader sees of a project's specification. `kept`: the parts of a text, if they are known. The text comes along where they are not, while there is room. */
+export async function readTree(tx: OrgTx, projectId: string, kept: (kind: KindWithParts, sha: string) => DocumentParts | undefined): Promise<TreeRows> {
+  const rows = await readRows(tx, projectId)
+  const unknown = new Map<string, TreeDocumentRow>()
+  for (const d of rows.documents) {
+    if (!hasParts(d.kind)) continue
+    d.parts = kept(d.kind, d.sha) ?? null
+    if (!d.parts) unknown.set(d.id, d)
+  }
+  // somebody may have written since: the digest belongs to the text that is here now
+  if (unknown.size > 0) for (const { id, sha, markdown } of await readTexts(tx, [...unknown.keys()])) Object.assign(unknown.get(id)!, { sha, markdown })
+  return rows
 }
 
 /** The texts that did not come along with `readTree`, for as many of `ids` as fit in one answer, one at least. */

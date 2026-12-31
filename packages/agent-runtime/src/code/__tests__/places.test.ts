@@ -27,14 +27,15 @@ class Place {
   }
 }
 
-interface Options { own?: Place | null; there?: Place; uses?: PlaceUse | null; content?: ContentPolicy }
-function world({ own = new Place('gvisor', [ends('own')]), there = new Place('e2b', [ends('there')]), uses = 'first', content = DEFAULT_CONTENT_POLICY }: Options = {}) {
+interface Options { mayGoTo?: readonly string[]; own?: Place | null; there?: Place; uses?: PlaceUse | null; content?: ContentPolicy }
+function world({ own = new Place('gvisor', [ends('own')]), there = new Place('e2b', [ends('there')]), uses = 'first', content = DEFAULT_CONTENT_POLICY, mayGoTo }: Options = {}) {
   const record = new KeptRecord()
   const w = { own, there, uses, record }
   const desk = new CodeDesk({
     store: { inArea: async () => ({ isOn: true }) } as unknown as Store, clock: { now: () => new Date() }, record, stops: new PlayedStops(),
     content: createContentChecks({ values: new MemoryHiddenValues(), policyOf: () => content }),
     boxes: own, outside: { codeOf: () => (w.uses === null ? null : { name: 'e2b', uses: w.uses, boxes: there }) }, isHere: () => true,
+    ...(mayGoTo && { whyNotTo: async (_: string, { runId }: { runId?: string }, system: string) => (runId === scope.runId && mayGoTo.includes(system) ? null : `Nothing of it may go to "${system}".`) }),
   })
   const ctx = new TestContext(nothingKept())
   const call: Omit<CodeCall, 'key'> = { ctx, scope, actor: { kind: 'workflow', id: 'refund' }, workflowId: 'refund', agentId: null, step: 'add-up', writtenBy: 'people', language: 'python', program: 'print(2 + 2)' }
@@ -101,6 +102,28 @@ describe('a program with two places', () => {
   test('is judged and tried by a person in the same place', async () => {
     const w = world()
     expect(await w.aside()).toMatchObject({ kind: 'ended', output: 'there' })
+  })
+})
+
+describe('a case with a class (GRD-3)', () => {
+  test('has its programs in the own box alone, where its class does not name the place outside', async () => {
+    const w = world({ mayGoTo: [] })
+    expect(await w.run()).toMatchObject({ kind: 'ended', output: 'own' })
+    expect(await w.aside()).toMatchObject({ kind: 'ended', output: 'own' })
+    expect(w.there.seen).toEqual([])
+    const named = world({ mayGoTo: ['e2b'] })
+    expect(await named.run()).toMatchObject({ output: 'there' })
+  })
+  test('has none where there is no other place, and it says why', async () => {
+    const w = world({ own: null, mayGoTo: [] })
+    expect(await w.run()).toEqual({ kind: 'refused', code: 'content', message: 'Nothing of it may go to "e2b".' })
+    expect(w.there.seen).toEqual([])
+  })
+  test('reaches the sites that its class names, and no program begins that could reach another one', async () => {
+    const w = world({ uses: null, mayGoTo: ['api.example.com'] })
+    expect(await w.run({ sites: ['api.example.com'] })).toMatchObject({ output: 'own' })
+    expect(await w.run({ key: 'second', sites: ['api.example.com', 'post.example.com'] })).toEqual({ kind: 'refused', code: 'content', message: 'Nothing of it may go to "post.example.com".' })
+    expect(w.own!.seen.length).toBe(1)
   })
 })
 

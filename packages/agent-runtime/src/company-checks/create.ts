@@ -1,6 +1,6 @@
 /** All servers that check for the company, as the settings file names them: its own (SAF-7), and the services of clouds (SAF-6). */
 import type { Comparison } from '@nexgile/agent-spec/content-rules'
-import type { PolicyDecider } from '../contracts/index.ts'
+import type { PolicyDecider, WhyNotTo } from '../contracts/index.ts'
 import type { OutsideCheck } from '../content-checks/index.ts'
 import type { Fetch } from '../http/index.ts'
 import { googleAccess } from '../models/google-access.ts'
@@ -14,6 +14,7 @@ import { type CloudServer, isCloud } from './clouds/servers.ts'
 import { Times } from './clouds/times.ts'
 import { type CloudTest, testCloud } from './clouds/try.ts'
 import { httpCheck } from './http-check.ts'
+import { keptFrom } from './kept-from.ts'
 import { besideOpa } from './opa.ts'
 import type { AskParts, CheckServer } from './servers.ts'
 import { tellsOfAway, type TellParts } from './tell.ts'
@@ -35,9 +36,9 @@ export interface CompanyChecks {
   clouds: readonly CloudServer[]
 }
 
-export type CompanyChecksOptions = { servers: readonly CheckServer[]; checksOf(areaId: string): AreaChecks; /** For the role of a machine at Google. */ env?: Record<string, string | undefined> } & AskParts & Pick<AccessParts, 'own' | 'readKey' | 'whyNot'> & TellParts
+export type CompanyChecksOptions = { servers: readonly CheckServer[]; checksOf(areaId: string): AreaChecks; /** Without it, every text may go to every server. */ whyNotTo?: WhyNotTo; /** For the role of a machine at Google. */ env?: Record<string, string | undefined> } & AskParts & Pick<AccessParts, 'own' | 'readKey' | 'whyNot'> & TellParts
 
-export function createCompanyChecks({ servers, checksOf, send, clock, env, own, readKey, whyNot, store, log }: CompanyChecksOptions): CompanyChecks {
+export function createCompanyChecks({ servers, checksOf, whyNotTo, send, clock, env, own, readKey, whyNot, store, log }: CompanyChecksOptions): CompanyChecks {
   const onAway = tellsOfAway({ store, clock, log }, (areaId, id) => checksOf(areaId)[id]?.away ?? 'stop')
   const parts = { checksOf, send, clock, onAway }
   const fetch: Fetch = (input, init = {}) => send(input instanceof Request ? input.url : String(input), init)
@@ -45,8 +46,8 @@ export function createCompanyChecks({ servers, checksOf, send, clock, env, own, 
   const clouds = servers.filter(isCloud)
   const cloud = (id: string): CloudServer | undefined => clouds.find((one) => one.id === id)
   return {
-    outside: servers.flatMap((server) => (server.kind === 'http' ? [httpCheck(server, parts)] : isCloud(server) ? [cloudCheck(server, cloudParts)] : [])),
-    beside: (decider) => besideOpa(decider, { ...parts, servers: servers.filter((server) => server.kind === 'opa') }),
+    outside: servers.flatMap((server) => (server.kind === 'http' ? [httpCheck(server, parts)] : isCloud(server) ? [cloudCheck(server, cloudParts)] : []).map((check) => keptFrom(check, server.id, whyNotTo))),
+    beside: (decider) => besideOpa(decider, { ...parts, whyNotTo, servers: servers.filter((server) => server.kind === 'opa') }),
     msOf: (id) => cloudParts.times.middleOf(id),
     async test(areaId, id, signal) {
       const server = cloud(id)

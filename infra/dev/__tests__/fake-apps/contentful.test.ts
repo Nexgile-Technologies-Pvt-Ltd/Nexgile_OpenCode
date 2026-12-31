@@ -108,6 +108,8 @@ it('answers questions as its documents say, and refuses the others', async () =>
   expect([Object.keys(fields), sys.type]).toEqual([['title'], 'Entry'])
   await does('many', { entries: 1_200 })
   expect((await ask('/entries?content_type=page&limit=100&skip=1150')).body).toMatchObject({ total: 1_206, skip: 1_150, limit: 100, items: { length: 56 } })
+  // the state shows the hundred that changed last, so a test finds the entry that it has just changed
+  expect(apps.state('contentful').spaces.fabrikam.environments.master.map(({ id }: { id: string }) => id)).toContain(contentfulId('hours'))
 })
 it('reads a file in its own time, and takes no address for it before', async () => {
   const upload = await ask('/uploads', { at: 'upload', method: 'POST', body: 'a picture', type: 'application/octet-stream' })

@@ -4,7 +4,7 @@
  * answers with numbers: what stands in the text is never an order to it, and nothing that it writes gets into the record.
  */
 
-import { CONTENT_PLACES, type ModelClient, type ModelMessage } from '../contracts/index.ts'
+import { CONTENT_PLACES, type ModelClient, type ModelMessage, type OfTexts } from '../contracts/index.ts'
 import { JUDGE_ROLE } from '../evals/model-judge.ts'
 import type { OutsideCheck, OutsideCheckAnswer } from './outside-checks.ts'
 import { hasWords, subjectsOf } from './topics-asked.ts'
@@ -27,8 +27,8 @@ export interface TopicCheckOptions {
 
 export function topicCheck({ models, labelsOf, timeoutMs = 60_000 }: TopicCheckOptions): OutsideCheck {
   /** One question to the model of the area. */
-  const askModel = (areaId: string, labels: readonly string[], signal: AbortSignal) => async (instructions: string, messages: readonly ModelMessage[]) => {
-    const answer = await models.call({ areaId, releaseDigest: '', role: JUDGE_ROLE, instructions, messages: [...messages], tools: [], maxOutputTokens: MOST_TOKENS, ...(labels.length > 0 && { labels }) }, signal)
+  const askModel = (areaId: string, labels: readonly string[], of: OfTexts | undefined, signal: AbortSignal) => async (instructions: string, messages: readonly ModelMessage[]) => {
+    const answer = await models.call({ areaId, releaseDigest: '', role: JUDGE_ROLE, instructions, messages: [...messages], tools: [], maxOutputTokens: MOST_TOKENS, ...of, ...(labels.length > 0 && { labels }) }, signal)
     if (answer.kind === 'failed') throw new Error(`The model that looks for topics did not answer. ${answer.message}`)
     return { text: answer.message.text, message: answer.message }
   }
@@ -41,10 +41,10 @@ export function topicCheck({ models, labelsOf, timeoutMs = 60_000 }: TopicCheckO
     isBeside: true,
     isFor: (_areaId, place, { topics }) => topics.some(({ places }) => places.includes(place)),
     onlyMarks: (_areaId, place, { topics, outsideCheckFails }) => outsideCheckFails !== 'refuse' && !topics.some(({ places, then }) => places.includes(place) && then === 'refuse'),
-    async check({ areaId, place, policy, texts, modelLabels, signal }): Promise<OutsideCheckAnswer> {
+    async check({ areaId, place, policy, texts, modelLabels, of, signal }): Promise<OutsideCheckAnswer> {
       const topics = policy.topics.filter(({ places }) => places.includes(place))
       const labels = hasWords(texts) ? [...new Set([...modelLabels, ...((await labelsOf?.(areaId)) ?? [])])] : []
-      const found = await subjectsOf(askModel(areaId, labels, signal), topics, texts)
+      const found = await subjectsOf(askModel(areaId, labels, of, signal), topics, texts)
       const refused = found.filter(({ then }) => then === 'refuse')
       return {
         ...(refused.length > 0 && { refuse: { reason: `it is about ${refused.map(({ name }) => `"${name}"`).join(' and ')}, and the rules here do not want that.` } }),

@@ -14,6 +14,7 @@ import { BADGE, Segments, Switch } from '../judges/parts'
 import { CARD, SECTION_TITLE } from '../layout'
 import { studioContentRulesPath } from '../paths'
 import { isFound, keptOf, missingOf, type PointNow, pointsNow, proofLines, shareOf } from './laws'
+import { Classes } from './Classes'
 import { type CardProps, Choice } from './parts'
 import { AnswerDialog, Answered, type Opened, RuleButtons, RuleDialog, State } from './RuleParts'
 import { numberOfDraft, TurnDialog } from './Sets'
@@ -41,6 +42,7 @@ export function LawsPage({ rules, edit, page, slug, sets, set }: LawsProps) {
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
         <Missing key={open} id={open} rules={rules} edit={edit} page={page} slug={slug} sets={sets} />
         <div className="flex min-w-0 flex-col gap-4">
+          <Classes rules={rules} edit={null} slug={slug} />
           <Together rules={rules} />
           <ReadBy id={open} rules={rules} slug={slug} />
           {open !== 'fedramp' && <NotApproved />}

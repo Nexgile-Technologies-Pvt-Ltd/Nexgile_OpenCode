@@ -78,6 +78,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
+import * as shellEnv from './session-manager/shell-env'
 import * as automations from './session-manager/automations'
 import * as taskLimits from './session-manager/task-limits'
 import * as taskStarts from './session-manager/task-starts'
@@ -1690,6 +1691,10 @@ export class SessionManager implements ISessionManager {
 
   setSessionCostLimit(sessionId: string, usd: number | null): void {
     return sessionState.setSessionCostLimit.call(this, sessionId, usd)
+  }
+
+  setSessionShellEnv(sessionId: string, env: Readonly<Record<string, string>>): boolean {
+    return shellEnv.setSessionShellEnv.call(this, sessionId, env)
   }
 
   isAboveTaskLimit(sessionId: string, usd: number | null): boolean {

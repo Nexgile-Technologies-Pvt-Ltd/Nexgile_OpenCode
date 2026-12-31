@@ -22,12 +22,13 @@ works with the worldwide cloud of Microsoft 365, not with its clouds for governm
 
 | Right at Microsoft | Why it is needed | Who agrees |
 | --- | --- | --- |
-| `ChannelMessage.Read.Group` | Reads the messages above a task in the same thread of a channel, and what is written below it without the name of the bot. It keeps nothing of other threads. | An owner of the team, for that team alone, when they add the app |
+| `ChannelMessage.Read.Group` | Reads the messages above a task in the same thread of a channel, and what is written below it without the name of the bot. In a channel that a task listens to also new messages, for the words of that task. It keeps nothing of others. | An owner of the team, for that team alone, when they add the app |
 | `Files.Read.All` | Reads documents that belong to a message of a channel. **You need not give it**: without it the bot says that it cannot open them, and pictures in the text still work. It covers the files of the whole company, because Microsoft has no smaller right that would work without a list of places. | An administrator, in Microsoft Entra |
 | `File.ReadWriteSelected.User` | Reads files that somebody sends to the bot in their own chat. Teams takes this right from 15 January 2027 on, so a file that you download from that day on asks for it. | Each person, when they add the app |
 
-Once a team agreed to the first right, Teams sends the bot every message of its channels. What belongs to no task is thrown away unread: it is
-neither kept nor written to a log.
+Once a team agreed to the first right, Teams sends the bot every message of its channels. What belongs to no task is thrown away: it is
+neither kept nor written to a log. A task that listens to a channel (on its page, under **When …**) looks for its words in each message there,
+and keeps only those that start it, as text of its run.
 
 A team that does not agree can use the bot too. It then hears only messages that name it, and reads only the message below which somebody
 named it, not the whole thread.
@@ -108,6 +109,7 @@ itself.
 | **What waits for you** | Write `status` to the bot in your own chat with it | There is no page of its own for the bot, as Slack has one |
 | **Buttons** | Have no colours: the one that approves stands first, the one that denies last | Teams draws all of them alike in a dark and a light window |
 | **Messages of other bots** | Do not arrive | Teams sends none |
+| **A task that listens to a channel** | Hears words in a team whose owner agreed. It hears no emoji, and nothing in a private channel | Teams tells a bot only of the emoji on the bot's own messages |
 | **A message that came twice** | Can happen in a chat, and in a team that did not agree, when a connection broke in the very moment of sending. An answer to it counts once | The bot cannot look there whether its message arrived |
 
 ## What is kept

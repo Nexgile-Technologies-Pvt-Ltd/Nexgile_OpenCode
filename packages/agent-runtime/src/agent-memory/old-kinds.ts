@@ -9,6 +9,7 @@
  * - What a person says, or an agent writes, in the meantime holds.
  * - The model does not answer: the work rests, and after some rests in a row it waits for a person. Stop for the area: nothing is done while it holds.
  */
+import { ALL_IS_OPEN, type OpenOnly } from '../classes/index.ts'
 import { AreaRounds } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { type Drafts, NoDraft } from '../knowledge-bases/drafts.ts'
@@ -197,6 +198,8 @@ export interface KindSorterParts extends Pick<AgentMemoryOptions, 'store'> {
   areas(): readonly string[]
   rulesOf: NonNullable<AgentMemoryOptions['rulesOf']>
   drafts: Pick<Drafts, 'ask'>
+  /** Hides what an agent has remembered of a case with a class that not everybody may see. Without it, no area has rules for classes. */
+  openOnly?: OpenOnly
   isStopped(areaId: string): Promise<boolean>
   log: { info(event: string, details: Record<string, string | number>): void; warn(event: string, details: Record<string, string | number>): void }
   /** Tests: other times. */
@@ -227,7 +230,7 @@ export class KindSorter {
   /** Goes on until the signal ends it, and gives back what it held. */
   async run(signal: AbortSignal): Promise<void> {
     const { areas, clock, store, log } = this.parts
-    await this.rounds.run({ clock, everyMs: Math.min(LOOK_EVERY_MS, this.heldMs), areas }, (areaId) => this.sort(areaId, signal).then(() => {}, (err: unknown) => {
+    await this.rounds.run({ clock, everyMs: Math.min(LOOK_EVERY_MS, this.heldMs), areas }, (areaId) => (this.parts.openOnly ?? ALL_IS_OPEN)([areaId], () => this.sort(areaId, signal)).then(() => {}, (err: unknown) => {
       if (!signal.aborted) log.warn('memory_kinds_failed', { area: areaId, problem: err instanceof Error ? err.name : 'unknown', code: String((err as { code?: unknown } | null)?.code ?? '') })
     }), signal)
     for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoKindJob(tx, this.holder), 'memory.kinds_let_go').catch(() => {})

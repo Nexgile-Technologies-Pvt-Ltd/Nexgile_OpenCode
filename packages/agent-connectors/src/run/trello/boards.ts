@@ -10,11 +10,11 @@
 import { BadInput, KeptClosed, NotReady, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
-import { attemptAt, CLOCKS_MS, isText, NOTHING_BEGUN, stillComing } from '../common.ts'
+import { attemptAt, CLOCKS_MS, filled, isText, NOTHING_BEGUN, stillComing } from '../common.ts'
 import type { AppFunction, AskedAnswer, FunctionParts } from '../index.ts'
 import { type AppShows, beforeItGoes, type ShownBefore, type ShowParts } from '../shown.ts'
 import {
-  type Asks, type Board, boardAt, boardIn, boardsOf, get, ID, idOf, isLike, isWithin, labelIn, labelName, list, listIn, listOf, madeAt, many, mayMakeBoards, MOST_OF_A_TEXT, named, type Named, nameIn, numbersIn, one, ownNumber, pagesOf, partOf, remove, send, textAt, textsIn, type Values, within,
+  type Asks, type Board, boardAt, boardIn, boardsOf, get, ID, idOf, isLike, itsNumber, isWithin, labelIn, labelName, list, listIn, listOf, madeAt, many, mayMakeBoards, MOST_OF_A_TEXT, named, type Named, nameIn, numbersIn, one, ownNumber, pagesOf, partOf, remove, send, textAt, textsIn, type Values, within,
 } from './shared.ts'
 
 /** Our words for who sees a board and who votes on it, and those of Trello. */
@@ -42,7 +42,7 @@ export async function workspaceIn(parts: Asks, value: Json | undefined): Promise
   const all = await workspacesOf(parts)
   if (all.length === 0) throw new BadInput('The account of the connection is in no workspace. Somebody has to make one in Trello, or take the account into one.')
   const name = isText(value) ? (PAGE_OF_WORKSPACE.exec(value.trim())?.[1] ?? value.trim()) : null
-  const same = name === null ? all : all.filter((each) => idOf(each) === name || isLike(each.name, name) || isLike(each.displayName, name))
+  const same = name === null ? all : all.filter((each) => itsNumber(each) === name || isLike(each.name, name) || isLike(each.displayName, name))
   if (same.length === 1) return same[0]!
   if (name === null) throw new BadInput(`Say in which workspace: ${named(all.map(workspaceName))}.`)
   if (same.length === 0) throw new BadInput(`The account of the connection is in no workspace "${name}". There is ${named(all.map(workspaceName))}.`)
@@ -204,7 +204,7 @@ function placeOf(board: Board, input: JsonObject, itself: string | null): Json |
   const { id } = listIn(board, input.after)
   if (id === itself) throw new BadInput('A list cannot stand behind itself.')
   const all = placed(board.lists)
-  const at = all.findIndex((each) => idOf(each) === id)
+  const at = all.findIndex((each) => itsNumber(each) === id)
   const next = all[at + 1]
   return next === undefined ? 'bottom' : (Number(all[at]!.pos) + Number(next.pos)) / 2
 }
@@ -226,7 +226,7 @@ const madeList: AppFunction = async (parts) => {
 async function sameList(parts: FunctionParts, isArchived = false): Promise<{ board: Board; list: JsonObject }> {
   const board = await boardAt(parts, await boardIn(parts, parts.input.board))
   const id = isText(parts.known?.list) ? parts.known.list : listIn(board, parts.input.list, isArchived).id
-  const found = board.lists.find((each) => idOf(each) === id)
+  const found = board.lists.find((each) => itsNumber(each) === id)
   if (!found) throw new BadInput(`The board "${board.name}" has no list ${id} any more.`)
   return { board, list: found }
 }
@@ -235,7 +235,7 @@ const renameList: AppFunction = async (parts) => {
   if (nothingIn(input, ['name', 'after', 'position'])) throw new BadInput('Say what to change: a new name, or where the list goes.')
   const { board, list: found } = await sameList(parts)
   const [name, id] = [input.name === undefined ? null : nameOf(input.name), idOf(found)]
-  if (name !== null && board.lists.some((each) => each.closed !== true && idOf(each) !== id && isLike(each.name, name))) throw new BadInput(`The board "${board.name}" has a list "${name}" already.`)
+  if (name !== null && board.lists.some((each) => each.closed !== true && itsNumber(each) !== id && isLike(each.name, name))) throw new BadInput(`The board "${board.name}" has a list "${name}" already.`)
   const pos = placeOf(board, input, id)
   const nameBefore = isText(known?.nameBefore) ? known.nameBefore : (nameIn(found) ?? '')
   if (known === null) await writeDown({ list: id, nameBefore }, 'before')
@@ -327,7 +327,7 @@ const madeLabel: AppFunction = async (parts) => {
 async function sameLabel(parts: Asks & Pick<FunctionParts, 'input' | 'known'>): Promise<{ board: Board; label: JsonObject | undefined; id: string }> {
   const board = await boardAt(parts, await boardIn(parts, parts.input.board))
   const id = isText(parts.known?.label) ? parts.known.label : labelIn(board, String(parts.input.label).trim())
-  return { board, id, label: board.labels.find((each) => idOf(each) === id) }
+  return { board, id, label: board.labels.find((each) => itsNumber(each) === id) }
 }
 const changeLabel: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
@@ -374,16 +374,17 @@ const TYPES: Readonly<Record<string, string>> = { text: 'text', number: 'number'
 const optionsOf = (field: JsonObject): Array<{ id: string; name: string }> => list<JsonObject>(field.options).map((option) => ({ id: idOf(option), name: String(partOf(option.value, 'text') ?? '') }))
 interface Fields { board: string; name: string; fields: JsonObject[] }
 const fieldsOf = async (parts: Asks, value: Json | undefined): Promise<Fields> => {
-  const found = one(await get(parts, '/boards/{board}', { board: await boardIn(parts, value) }, { fields: 'name', customFields: true }))
-  return { board: idOf(found), name: nameIn(found) ?? '', fields: listOf(found, 'customFields') }
+  const board = await boardIn(parts, value)
+  const found = one(await get(parts, '/boards/{board}', { board }, { fields: 'name', customFields: true }))
+  return { board: filled`${found.id}` ?? board, name: nameIn(found) ?? '', fields: listOf(found, 'customFields') }
 }
 /** By its name as people see it, by its name for packages, or by its number. */
 function fieldIn({ name: board, fields }: Fields, value: Json | undefined): JsonObject {
   const name = String(value).trim()
-  const same = fields.filter((each) => idOf(each) === name || isLike(each.name, name) || fieldNameOf(String(each.name)) === name)
+  const same = fields.filter((each) => itsNumber(each) === name || isLike(each.name, name) || (isText(each.name) && fieldNameOf(each.name) === name))
   if (same.length === 1) return same[0]!
   if (same.length > 1) throw new BadInput(`The board "${board}" has more than one field "${name}". Give the number of one: ${same.map(idOf).join(', ')}.`)
-  throw new BadInput(`The board "${board}" has no field "${name}".${fields.length > 0 ? ` There is ${named(fields.map((each) => String(each.name)))}.` : ' It has none, or its plan has none.'}`)
+  throw new BadInput(`The board "${board}" has no field "${name}".${fields.length > 0 ? ` There is ${named(fields.map(nameIn).filter(isText))}.` : ' It has none, or its plan has none.'}`)
 }
 /** "If the Custom Fields Power-Up is disabled on the board you are trying to create a custom field on, you will get back a 403" */
 function withFields(answer: AskedAnswer, board: string): JsonObject {
@@ -408,7 +409,7 @@ const madeField: AppFunction = async (parts) => {
 const deleteField: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
   const there = await fieldsOf(parts, input.board)
-  const field = isText(known?.field) ? there.fields.find((each) => idOf(each) === known.field) : fieldIn(there, input.field)
+  const field = isText(known?.field) ? there.fields.find((each) => itsNumber(each) === known.field) : fieldIn(there, input.field)
   const name = field ? (nameIn(field) ?? '') : String(known?.name)
   if (known === null) await writeDown({ field: idOf(field), name }, 'before')
   if (field) await remove(parts, '/customFields/{field}', { field: idOf(field) })
@@ -422,7 +423,7 @@ const fieldThatGoes = beforeItGoes(async (parts) => {
 const deletedField: AppFunction = async ({ known, ...parts }) => {
   if (known === null) return NOTHING_BEGUN
   const { board, fields } = await fieldsOf(parts, parts.input.board)
-  return { found: fields.some((each) => idOf(each) === known.field) ? [] : [{ board, name: known.name! }] }
+  return { found: fields.some((each) => itsNumber(each) === known.field) ? [] : [{ board, name: known.name! }] }
 }
 const choiceFieldIn = (there: Fields, value: Json | undefined): JsonObject => {
   const field = fieldIn(there, value)
@@ -477,7 +478,7 @@ const removedChoice: AppFunction = async (parts) => {
 // ── Who works on it ───────────────────────────────────────────────────────────
 
 const ROLES: Readonly<Record<string, string>> = { own: 'admin', change: 'normal', read: 'observer' }
-const roleOf = (membership: JsonObject | undefined): string | null => (membership === undefined ? null : String(ours(ROLES, membership.memberType)))
+const roleOf = (membership: JsonObject | undefined): string | null => (membership === undefined ? null : filled`${ours(ROLES, membership.memberType)}`)
 const PEOPLE = { fields: 'name,shortUrl,idOrganization', members: 'all', member_fields: 'fullName,username', memberships: 'all' } as const
 interface Joins { person: string; name: string; account: string; there: JsonObject | undefined }
 interface OnBoard { board: string; name: string; link: string; members: JsonObject[]; memberships: JsonObject[]; workspace: string | null }
@@ -496,10 +497,10 @@ async function joining(parts: Named, values: readonly string[], at: OnBoard, isC
   let isWhole = !isComing || at.workspace === null
   for (const value of values) {
     const [name, me] = [value.replace(/^@/, ''), value === 'me' ? await parts.me() : null]
-    const search = () => { const same = known.filter((each) => (me === null ? idOf(each) === name || isLike(each.username, name) : idOf(each) === me)); return same.length > 0 ? same : known.filter((each) => isLike(each.fullName, name)) }
+    const search = () => { const same = known.filter((each) => (me === null ? itsNumber(each) === name || isLike(each.username, name) : itsNumber(each) === me)); return same.length > 0 ? same : known.filter((each) => isLike(each.fullName, name)) }
     let same = search()
     if (same.length === 0 && !isWhole) {
-      known = [...known, ...(await peopleOf(parts, at.workspace!)).filter((each) => !known.some((other) => idOf(other) === idOf(each)))]
+      known = [...known, ...(await peopleOf(parts, at.workspace!)).filter((each) => !known.some((other) => itsNumber(other) === itsNumber(each)))]
       isWhole = true
       same = search()
     }
@@ -564,14 +565,14 @@ const rightsAfter = (isJoining: boolean) => async (parts: ShowParts): Promise<Sh
   const at = await onBoard(parts, input.board)
   // in a second try some of them are gone already, and have no name on the board any more
   const all = !isJoining && parts.known !== null
-    ? list<string>(parts.known.people).map((person): Joins => { const member = at.members.find((each) => idOf(each) === person); return { person, name: String(member?.fullName ?? person), account: String(member?.username ?? ''), there: at.memberships.find((each) => each.idMember === person) } })
+    ? list<string>(parts.known.people).map((person): Joins => { const member = at.members.find((each) => itsNumber(each) === person); return { person, name: String(member?.fullName ?? person), account: String(member?.username ?? ''), there: at.memberships.find((each) => each.idMember === person) } })
     : await joining(parts as unknown as Named, textsIn(input.people), at, isJoining)
   const others = at.memberships.filter((each) => !all.some(({ person }) => person === each.idMember))
   return {
     parts: [{ title: at.name }], people: all.length, facts: [{ kind: 'belongs_to', value: at.link }],
     rights: [
       ...all.map(({ name, account, there }) => ({ who: name, about: `@${account}`, before: roleOf(there), after: isJoining ? (isText(input.may) ? input.may : (roleOf(there) ?? 'change')) : null })),
-      ...others.map((each) => ({ who: String(at.members.find((one) => idOf(one) === each.idMember)?.fullName ?? ''), before: roleOf(each), after: roleOf(each) })),
+      ...others.map((each) => ({ who: String(at.members.find((one) => itsNumber(one) === each.idMember)?.fullName ?? ''), before: roleOf(each), after: roleOf(each) })),
     ],
   }
 }

@@ -26,7 +26,7 @@ import { Refused } from './Refused.tsx'
 import { SearchAsField } from './SearchAs.tsx'
 
 /** Below what somebody has asked, so it may come a moment later. A base in an index of the company has none. */
-const KNOWN = { path: 'knowledge-bases/known-answers', load: async () => (await withLateTexts(import('./KnownAnswers.tsx'), 'bases', 'bases.known', 'bases.test', 'inside', 'pieces', 'sending', 'starts.form')).KnownAnswers }
+const KNOWN = { path: 'knowledge-bases/known-answers', load: async () => (await withLateTexts(import('./KnownAnswers.tsx'), 'bases', 'bases.known', 'bases.test', 'inside', 'pieces', 'sending')).KnownAnswers }
 
 export function TestSearch(of: OfBase) {
   const { base } = of

@@ -12,7 +12,7 @@ import { readWorkPlan } from '../../specs/work-items/plan.ts'
 import { EARLIER_MS, LOST_MS, makingsOf, titleDigest } from '../send/making.ts'
 import type { PairToSend } from '../send/store.ts'
 import { ticketAddress } from '../client.ts'
-import { linkedTickets } from '../groups.ts'
+import { ticketLinks } from '../groups.ts'
 import type { TrackerRow } from '../store.ts'
 import type { Known } from '../sync/rules.ts'
 import { commonParent, EPIC, epicText, rowsOfStories, storyText, type LevelsHere, type StoryHere, type TaskHere } from './rules.ts'
@@ -168,7 +168,10 @@ export interface SpecLevels extends LevelsHere {
 }
 
 interface PlaceRow {
+  /** In capitals, to compare with. */
   key: string
+  /** As the tracker writes it. */
+  name: string
   id: string
   parentKey: string | null
   level: string | null
@@ -190,7 +193,7 @@ export async function levelsOf(tx: OrgTx, tracker: TrackerRow, specId: string, o
   const making = await makingsOf(tx, tracker.id)
   const lostSince = opts.now.getTime() - LOST_MS
   // also a link that nobody made a pair of yet, because the two are not kept in step or were linked a moment ago
-  const linked = new Map([...(await linkedTickets(tx, plan.spec.projectId, tracker.address))].map(([ticket, item]) => [item, ticket]))
+  const linked = new Map((await ticketLinks(tx, plan.spec.projectId, tracker.address)).map(({ item, name }) => [item, name]))
   /** The keys of the tickets in this project that the items have, by the item. */
   const own = new Map<string, string>()
   const taskOf = (id: string): TaskHere | null => {
@@ -222,7 +225,7 @@ export async function levelsOf(tx: OrgTx, tracker: TrackerRow, specId: string, o
     const wanted = [...new Set(keys.flatMap((k) => (k && !places.has(k) ? [k] : [])))]
     if (wanted.length === 0) return
     const found = await tx.named('trackers.levels.places')<Omit<PlaceRow, 'level'> & { typeId: string }>`
-      select upper(key) as key, external_id::text as id, upper(parent_key) as "parentKey", type_id as "typeId" from tracker_items
+      select upper(key) as key, key as name, external_id::text as id, upper(parent_key) as "parentKey", type_id as "typeId" from tracker_items
       where org_id = ${tx.orgId} and tracker_id = ${tracker.id} and state = 'here' and upper(key) = any(array(select value from jsonb_array_elements_text(${JSON.stringify(wanted)}::text::jsonb)))`
     for (const { typeId, ...place } of found) places.set(place.key, { ...place, level: levels.get(typeId) ?? null })
   }
@@ -234,7 +237,7 @@ export async function levelsOf(tx: OrgTx, tracker: TrackerRow, specId: string, o
     // of a part, the ticket above its ticket is the epic
     const at = parents.map((key) => (level === 'epic' && key && places.get(key)?.level === 'item' ? (places.get(key)!.parentKey ?? null) : key))
     const key = commonParent(at)
-    return key && !mine.has(key) && places.get(key)?.level === level ? { id: places.get(key)!.id, key } : null
+    return key && !mine.has(key) && places.get(key)?.level === level ? { id: places.get(key)!.id, key: places.get(key)!.name } : null
   }
   for (const story of stories) story.ticket ??= story.lost ? null : above(story.tasks, 'item')
   const everything = [...stories.flatMap((s) => s.tasks), ...others]

@@ -202,6 +202,18 @@ describe.skipIf(fixture.isMissing)('the page of a run that works', () => {
     expect(await press.count()).toBe(0)
     await page.waitForFunction(() => document.activeElement?.getAttribute('data-work-helper-state') === 'waiting')
     expect(await page.evaluate(() => (window as unknown as InPage).service.presses.map((p) => p.body))).toEqual([{ version: 4, stopped: true }, { version: 5, leftOut: false }])
+    // WLK-1: "in the line again" holds while it waits and works, and is gone once it is done
+    const said = page.locator('[data-work-status]')
+    const becomes = (state: 'running' | 'done') => page.evaluate((to) => {
+      const { service } = window as unknown as InPage
+      service.step({ helpers: service.work.helpers.map((h) => (h.name === 'Checkout and orders' ? { ...h, state: to } : h)) })
+    }, state)
+    expect(await said.innerText()).toBe('Checkout and orders is in the line again.')
+    await becomes('running')
+    await card.and(page.locator('[data-work-helper-state="running"]')).waitFor()
+    expect(await said.innerText()).toBe('Checkout and orders is in the line again.')
+    await becomes('done')
+    await page.waitForFunction(() => document.querySelector('[data-work-status]')!.textContent === '')
   }), 60_000)
 
   test('its area changed meanwhile: the press counts with the version of now; a server that fails says so, and it can be pressed again', () => open('', async (page) => {

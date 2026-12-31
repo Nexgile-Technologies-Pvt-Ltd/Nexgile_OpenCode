@@ -242,7 +242,9 @@ guest and somebody with a part of the project do not see them.
 
 - **The project decides, not the button.** A step that a colleague, the agent or a program does through the API is ticked for
   everybody within five seconds. A step that is undone, for example because the only file was deleted, opens again.
-- **Go on** stands beside the next step, which is the first one that is open. You may do the steps in another order.
+- **Go on** stands beside the next step, which is the first one that is open. You may do the steps in another order. With `specs.full_depth`, while the agent can
+  [plan a product with you](#start-with-the-agent) that is new, **Connect your code** is next only before the first build, and **Write a requirement** leads to
+  **Start planning** on the home (WLK-1).
 - **The first sentence in the agent's box** is yours to change. Nothing is sent before you press Send.
 - **The code and the agent's AI model belong to the organisation**, so two ways lead through its settings: **Connect GitHub or another Git
   server**, and the AI connection. **Back to the project** above those pages leads back to the page you came from, also after the trip
@@ -432,9 +434,6 @@ A new project's home shows **Plan the whole product with the agent** with the bu
 the team from what the project already knows to the first work items, one step at a time
 ([the Get started skill](skills.md#get-started)):
 
-With `specs.full_depth` the button stays while such a plan is under way, until the first feature is written, and then reads **Go on with the plan**. The
-same button stands on **Take over** once every page that the agent wrote for the plan is in the project (WLK-1).
-
 1. It reads the project's knowledge notes and the files attached to the question, names each note it read, and asks
    whether this is a new product, an existing one with code, or partly built, partly new. An existing product is
    pointed to Reverse engineering ([reverse-engineering.md](reverse-engineering.md)), or with `specs.full_depth` to
@@ -455,6 +454,10 @@ same button stands on **Take over** once every page that the agent wrote for the
 
 One page for each feature is there where the switch `specs.full_depth` is on for your organisation. While it is off, step 4 proposes a feature document and a spec of the
 same name, whose requirements are approved before the design, and whose design is approved before the work items.
+
+With `specs.full_depth` the way on stands where you are (WLK-1). **Start planning** is also on **Knowledge**, once the first files of a project without code are
+read. While a plan is under way the button stays, until the first feature is written, and reads **Go on with the plan**; it also stands on **Take over** once every
+page that the agent wrote for the plan is in the project. When a chat of yours waits for your answer, it opens that chat, and the agent does not ask again.
 
 It asks with a question card before each step, and writes nothing before you answer. Everything it writes is a
 suggestion you accept or reject in the document, or a proposal you **Create**: nothing changes before a person

@@ -23,6 +23,7 @@ import { guardsKind } from './guards.ts'
 import { channelsKind } from './channels.ts'
 import { type AroundChoices, connectionChoicesKind } from './connection-choices.ts'
 import { type AroundConnections, connectionsKind, serverRules, type ServerRules } from './connections.ts'
+import { linkPlacesKind } from './link-places.ts'
 import { memoryServicesKind, type OrganizationRulesAbove } from './memory-services.ts'
 import { outsidePlacesKind } from './outside-places.ts'
 import { pageServicesKind, readsPages } from './page-services.ts'
@@ -202,6 +203,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       write: (value) => value,
       needs: (_id, would, now) => (would !== false && !(JUDGE in (now('models') as object)) ? [{ path: [], message: 'needs a model that says what cases have in common: "models.judge"' }] : []),
     }),
+    linkPlaces: linkPlacesKind({ areas }),
     memoryServices: memoryServicesKind({ areas, development }, clock, rules, memoryAbove),
     modelConnections: modelConnectionsKind({ areas, models, development }, clock, rules, around?.placeRules),
     // it gives no right and says nothing about where data goes: a price, a size, or the day on which a model ends

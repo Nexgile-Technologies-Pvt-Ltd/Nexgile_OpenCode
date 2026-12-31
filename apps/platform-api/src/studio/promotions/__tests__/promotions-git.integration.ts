@@ -124,6 +124,7 @@ for (const name of TALKING.filter((one) => !only || one === only)) {
       await x.merge(open, true)
       await x.minute()
       expect(await x.read(main, open)).toMatchObject({ state: 'done', changedFiles: 1, request: { number: open.request!.number } })
+      expect(await x.told(open)).toEqual([[x.eddie.userId, 'came_in', null]])
       const files = await x.p.files(main)
       expect(files).toMatchObject({ [FLOW]: flow('Read the letter', 'Pay it'), 'documents/beside.md': letter('Beside'), 'documents/pushed.md': letter('Pushed') })
       expect(x.inGit(folder)).toEqual(files)
@@ -176,6 +177,7 @@ for (const name of TALKING.filter((one) => !only || one === only)) {
       await x.closeThere(one)
       await x.minute()
       expect(await x.read(main, one)).toMatchObject({ state: 'closed', target: { version: null } })
+      expect(await x.told(one)).toEqual([[x.eddie.userId, 'closed', null]])
       refused(await x.p.step(main, one.id, 'withdraw'), 409, 'conflict')
 
       const two = await x.request(form, main)
@@ -205,9 +207,11 @@ for (const name of TALKING.filter((one) => !only || one === only)) {
       expect(refused(await x.p.step(main, open.id, 'merge', x.eddie, { head, way: ways[0] }), 409, 'conflict').reason).toBe('needs_yes')
       expect((await x.p.step(main, open.id, 'answer', x.adam, { said: 'yes', note: 'Good', target: 1 })).body).toMatchObject({ state: 'open', answers: [{ said: 'yes' }] })
       expect(await x.p.get(main, open.id)).toMatchObject({ needs: { yes: null }, may: { merge: true } })
+      expect(await x.told(open)).toEqual([[x.eddie.userId, 'yes', x.adam.userId]])
       await x.merge(open)
       await x.minute()
       expect(await x.read(main, open)).toMatchObject({ state: 'done', target: { version: 2 } })
+      expect((await x.told(open)).map(([who, what]) => [who, what]).sort()).toEqual([[x.adam.userId, 'came_in'], [x.eddie.userId, 'came_in']].sort())
       await inStep(main)
 
       // somebody pushes to the second one after the yes: what is merged there is not what they saw

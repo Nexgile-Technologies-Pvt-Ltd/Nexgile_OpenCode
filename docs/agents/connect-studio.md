@@ -377,6 +377,7 @@ run `studio leave` in the copy.
 - **Orders and answers** are encrypted with the organisation's key and deleted after 30 days.
 - **The list of releases is a state and no message**: the Runtime says the digest of the list that it has, and gets the whole one when it is
   another. `releasesChanged(tx)` in `releases.ts` tells the connected Runtimes at once.
+- **`areas` stands beside a release only when the [step of the organisation's way](ways.md#where-the-releases-go) that it came from has areas.** The Runtime then offers it in these areas alone. An older Runtime does not know the field and offers it in all of its areas.
 - **`signedAt` stands beside a release only when its files were [signed again](studio-releases.md#sign-the-same-files-again)**: the time in the
   statement of the newest file. The Runtime compares it with the statement that it has, and offers the file when it is a later one. An older
   Runtime reads the list as before, and takes the file when somebody installs it by hand.

@@ -26,7 +26,7 @@ import { navigateShell } from '../../shell/router'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListCount, ListEmpty, ListSearch } from '../components/SettingsList'
-import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
+import { SaidUnderHeading, SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { usePagedList } from '../components/use-paged-list'
 import { formatShortDateTime } from '../format'
@@ -221,6 +221,7 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
           </PrimaryButton>
         )}
       </div>
+      <SaidUnderHeading />
       {notice && <Notice tone="info">{notice}</Notice>}
       <SettingsCard
         id="settings-secrets"

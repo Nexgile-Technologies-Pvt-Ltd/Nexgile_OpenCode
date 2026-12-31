@@ -73,6 +73,9 @@ Mention the bot with the task: "@Nexgile the total is wrong for orders with a vo
 
 A command stands alone in its message. "Stop the timer when the page closes" is a task.
 
+**Without naming the bot:** a task of a cloud workspace can listen to a channel, and begin when somebody writes a word there or marks a message with an emoji.
+Its owner adds this start on the page of the task: [a message in a channel](start-a-task.md#a-message-in-a-channel).
+
 ## Questions and approvals
 
 A **question** comes with its suggestions as buttons, and with **Write an answer**. What you write in the conversation counts as the answer too.
@@ -145,6 +148,8 @@ so does who linked which account and who answered an approval. The words of the 
 - **To the thread.** It starts, and hears each message, by the doors of [threads from outside](threads-from-outside.md), with the person's own rights and within the [limits](limits.md) of the organisation.
 - **To the chat program.** What it should say stands in `cowork_chat_messages`, once for each message; the job `cowork_chat.send` brings the chat to it. When a server stops between
   sending and writing that down, the message is looked for before it is sent again. While the program asks for patience, everything waits as long as it says.
+- **To the tasks that listen.** While an event is heard, `cowork_task_starts` says whether a trigger waits in its channel (`cowork/task-triggers/chats-queue.ts`). If one may, the job
+  `cowork.task_chats` gets the number of the message, never its words, and reads it at the chat program.
 - **What is lost comes back.** `cowork_chat.sweep` looks each minute for what waits without a job.
 - **Without an address.** Where nothing may come in from outside, each process with background jobs opens a line to the chat program itself and holds it (`cowork/chat/lines.ts`). Slack allows ten lines
   for one app and gives each event to one of them; when a process stops, the others go on.

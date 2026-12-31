@@ -5,6 +5,8 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import type { FormField } from '@nexgile/agent-spec/answers'
 import { takesType } from '@nexgile/agent-spec/file-kinds'
+import { withLateTexts } from '../i18n/index.ts'
+import { OpenPage } from '../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
 import { sizeOf } from '../ui/size.ts'
@@ -12,7 +14,8 @@ import { Icon } from '../ui/Icon.tsx'
 import { visible } from '../ui/outside.ts'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { Said } from '../ui/Voice.tsx'
-import { type FileLimits, FilesOnTheirWay, isOnItsWay, type SentFile } from './sending.ts'
+import { type FileLimits, FilesOnTheirWay, type FilesOnTheirWayOptions, isOnItsWay, type SentFile } from './sending.ts'
+import type { LinkedFile } from './LinkToFile.tsx'
 import { howFarText, limitsText, problemOfFile, wentOnText } from './sending-words.ts'
 import { iconOf, isArchive, kindName } from './words.ts'
 
@@ -24,14 +27,22 @@ export interface FileRules {
   /** So many bytes all files of one start may have. Null: nobody counts them. */
   together: number | null
   lookedBy: string | null
+  /** The systems from which it takes a link to a file. */
+  links: ReadonlyArray<{ place: string; title: string }>
 }
 /** What a field takes, and never more than its area. Without a field, what the area takes of its own accord. */
-export const limitsOf = ({ most, ofArea, together }: FileRules, field?: Pick<FormField, 'types' | 'maxBytes'>): FileLimits => {
+export const limitsOf = ({ most, ofArea, together, links }: FileRules, field?: Pick<FormField, 'types' | 'maxBytes'>): FileLimits => {
   const least = Math.min(field?.maxBytes ?? most, ofArea)
-  return { types: field?.types ?? null, most: least, isOfArea: least === ofArea, together }
+  // a field with the largest number that it can have takes a file of any size, as long as only a part of it is read
+  return { types: field?.types ?? null, most: least, isOfArea: least === ofArea, together, ...(links.length > 0 && { mostOfLink: (field?.maxBytes ?? MOST_OF_FIELD) < MOST_OF_FIELD ? field!.maxBytes! : Infinity }) }
 }
+const MOST_OF_FIELD = 100 * 1024 * 1024
+/** Whoever has given one that is too large need not look for the other way. */
+export const wantsLink = (own: readonly SentFile[], { mostOfLink = 0 }: FileLimits): boolean => own.some(({ problem, linked, size }) => problem === 'too_large' && linked === null && size <= mostOfLink)
+export const LINK = { path: 'files/link', load: async () => (await withLateTexts(import('./LinkToFile.tsx'), 'sending', 'sending.link')).LinkToFile }
 
 export interface FileDesk {
+  area: string
   rules: FileRules
   files: FilesOnTheirWay
   /** All files of the page, by their key. */
@@ -39,9 +50,12 @@ export interface FileDesk {
 }
 
 /** The files of one form. Null: the area takes none. They go with the page, unless a run has begun with them. */
-export function useFileDesk(area: string, rules: FileRules | null): FileDesk | null {
+/** `classOf`: what the person says of the class of a file when they choose it. */
+export function useFileDesk(area: string, rules: FileRules | null, classOf?: FilesOnTheirWayOptions['classOf']): FileDesk | null {
+  const asked = useRef(classOf)
+  asked.current = classOf
   const { client, connection } = useConsole()
-  const files = useMemo(() => new FilesOnTheirWay({ client, connection, area }), [client, connection, area])
+  const files = useMemo(() => new FilesOnTheirWay({ client, connection, area, classOf: () => asked.current?.() }), [client, connection, area])
   const known = useSyncExternalStore(files.subscribe, files.get, files.get)
   useEffect(() => () => files.removeAll(), [files])
   const isOn = rules !== null
@@ -58,7 +72,7 @@ export function useFileDesk(area: string, rules: FileRules | null): FileDesk | n
       window.removeEventListener('drop', stay)
     }
   }, [isOn])
-  return rules && { rules, files, known }
+  return rules && { area, rules, files, known }
 }
 
 interface FileFieldProps {
@@ -74,12 +88,13 @@ interface FileFieldProps {
   onKeys(keys: readonly string[]): void
 }
 
-export function FileField({ desk: { rules, files, known }, field, place, count, keys, error, isOff, onKeys }: FileFieldProps) {
+export function FileField({ desk: { area, rules, files, known }, field, place, count, keys, error, isOff, onKeys }: FileFieldProps) {
   const texts = useTexts()
   const { t } = texts
   const id = useId()
   const [note, setNote] = useState<string | null>(null)
   const [isOver, setIsOver] = useState(false)
+  const [isLinking, setLinking] = useState(false)
   const box = useRef<HTMLFieldSetElement>(null)
   const [chooser, camera] = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)]
   const focusOn = useFocusAfterDrawing()
@@ -89,6 +104,8 @@ export function FileField({ desk: { rules, files, known }, field, place, count, 
   const isMany = count > 1
   const title = visible(field.title)
   useEnds(own, limits)
+  const links = limits.mostOfLink !== undefined && used < count
+  const canLink = isLinking || wantsLink(own, limits)
 
   const take = (chosen: readonly File[], hasFolder = false): void => {
     const isThere = ({ name, size, lastModified }: File): boolean => own.some((one) => one.state !== 'refused' && one.name === name && one.size === size && one.changedAt === lastModified)
@@ -101,13 +118,15 @@ export function FileField({ desk: { rules, files, known }, field, place, count, 
       : twice.length > 0 ? t('sending.note.twice', { names: new Intl.ListFormat(texts.language).format(twice.map(({ name }) => visible(name))) })
       : null,
     )
-    if (taken.length === 0) return
+    if (taken.length > 0) put(taken.map((file) => () => files.add(file, limits)))
+  }
+  const put = (fresh: ReadonlyArray<() => string>): void => {
     // of a field for one file, the one that was not taken makes room
     if (!isMany) keys.forEach((key) => files.remove(key))
-    const added = taken.map((file) => files.add(file, limits))
+    const added = fresh.map((add) => add())
     onKeys([...(isMany ? keys : []), ...added])
     // the button that had the keyboard goes when nothing more fits
-    if (used + taken.length >= count) focusOn(() => box.current?.querySelector<HTMLElement>(`[data-file="${CSS.escape(added.at(-1)!)}"] button`))
+    if (used + added.length >= count) focusOn(() => box.current?.querySelector<HTMLElement>(`[data-file="${CSS.escape(added.at(-1)!)}"] button`))
   }
   const remove = (key: string): void => {
     files.remove(key)
@@ -182,6 +201,13 @@ export function FileField({ desk: { rules, files, known }, field, place, count, 
           ))}
         </ul>
       )}
+      {links && (canLink ? (
+        <OpenPage page={LINK} area={area} links={rules.links} of={title} isOff={isOff} classOf={files.classOf} onTaken={(there: LinkedFile) => put([() => files.addLinked(there, limits)])} />
+      ) : (
+        <Button aria-label={t('sending.choose.of', { choose: t('sending.byLink'), title })} disabled={isOff} className="mt-2" onClick={() => setLinking(true)}>
+          {t('sending.byLink')}
+        </Button>
+      ))}
       {error && (
         <p id={`${id}-error`} className="mt-1 text-label font-medium text-destructive">
           {error}
@@ -217,6 +243,7 @@ export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentF
             <div className="h-full bg-accent-solid motion-safe:transition-[width]" style={{ width: `${part * 100}%` }} />
           </div>
         )}
+        {file.linked?.stays && <p className="text-label break-words text-secondary">{t('sending.stays', { place: visible(file.linked.place) })}</p>}
         {state === 'sends' && file.wentOnAt !== null && <p className="text-label break-words text-secondary">{wentOnText(texts, file.wentOnAt)}</p>}
         {state === 'broken' && (
           <div className="flex flex-wrap items-center gap-2 text-label">
@@ -235,7 +262,7 @@ export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentF
         ) : (
           !isRefused && <p className="mt-0.5 shrink-0 text-label text-secondary tabular-nums">{isComing ? howFarText(texts, file) : t(state === 'looks' ? 'files.state.looks' : 'files.state.waits')}</p>
         )}
-        <Button aria-label={t('starts.form.takeOut.of', { title: name })} title={t('starts.form.takeOut')} disabled={isOff} className="shrink-0 border-transparent bg-transparent px-2" onClick={onRemove}>
+        <Button aria-label={t('sending.takeOut.of', { title: name })} title={t('sending.takeOut')} disabled={isOff} className="shrink-0 border-transparent bg-transparent px-2" onClick={onRemove}>
           <Icon name="cross" />
         </Button>
       </div>
