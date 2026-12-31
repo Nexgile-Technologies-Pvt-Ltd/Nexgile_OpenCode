@@ -1008,7 +1008,8 @@ or the link of a [frame in Figma](figma-frames.md), and ask: "Write the requirem
 
 1. **What I took from the picture, 10.** A list for each picture, page and file: one line for each field, button, column, state, message and number
    in a picture, one for each thing that notes say. It opens with the counts ("4 fields, 3 buttons, 2 messages"). A number or a colour that nothing
-   explains stands out and is asked below, and so is a line where the picture and the notes say different things: both are named.
+   explains stands out with "the agent asks", and so does a line where the picture and the notes say different things: both are named. In full
+   depth its questions come one after the other, so the second one follows your first answer.
 2. **Look and correct.** **Show the picture** opens it with every part marked; the button at the end of a line opens it with that part. **Leave out** takes a
    line away, **Add a line** puts one in. A line that you left out does not come back in this chat, also not when the same picture is attached
    again. A line that a page has as its source already says where, and is not written twice.

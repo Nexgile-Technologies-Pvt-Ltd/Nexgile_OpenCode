@@ -99,7 +99,7 @@ describe('the card', () => {
   test('open: the lists with their counts, what is asked, the questions, the picture to keep and what may be pressed', () => {
     const markup = card({ kind: 'open' })
     const said = words(markup)
-    for (const part of ['Is this what you mean?', 'What I took from the picture, 10', '4 fields, 3 buttons, 2 messages', 'each one a criterion', 'number 3 has no explanation', 'asked below', 'What I took from Meeting.vtt, 5', '2 more', 'What does the red 3 mean?', 'Keep the picture in Knowledge', 'Write the criteria', 'Write nothing']) expect(said).toContain(part)
+    for (const part of ['Is this what you mean?', 'What I took from the picture, 10', '4 fields, 3 buttons, 2 messages', 'each one a criterion', 'number 3 has no explanation', 'the agent asks', 'What I took from Meeting.vtt, 5', '2 more', 'What does the red 3 mean?', 'Keep the picture in Knowledge', 'Write the criteria', 'Write nothing']) expect(said).toContain(part)
     // the order of the drawing: what was taken, then what is asked
     expect(said.indexOf('Meeting.vtt')).toBeLessThan(said.indexOf('What does the red 3 mean?'))
     expect(markup).toMatch(/<button[^>]*data-questions-submit[^>]*>/)

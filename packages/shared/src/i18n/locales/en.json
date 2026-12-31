@@ -40269,7 +40269,7 @@
   "specs.taken.alt": "{{name}}. Marked: {{part}}. {{where}}",
   "specs.taken.altAll_one": "{{name}}, with {{count}} part marked",
   "specs.taken.altAll_other": "{{name}}, with {{count}} parts marked",
-  "specs.taken.asked": "asked below",
+  "specs.taken.asked": "the agent asks",
   "specs.taken.blind.none": "{{model}} cannot look at pictures, and no other model of this project can. It would use only what is written. An administrator can add a model under Settings, AI models.",
   "specs.taken.blind.text": "{{model}} cannot look at pictures. It would use only what is written. Choose a model that can:",
   "specs.taken.blind.use": "Use {{model}}",
