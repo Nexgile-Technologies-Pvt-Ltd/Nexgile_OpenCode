@@ -12,7 +12,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { lengthIn } from '../lengths.ts'
-import { StoryView } from '../pages/StoryView.tsx'
+import { Story } from '../pages/Story.tsx'
 import { moneyIn } from '../step-words.ts'
 import type { RunIndex } from '../run-index.ts'
 import { storyOf } from '../story.ts'
@@ -152,7 +152,7 @@ function OneTime({ area, run, one, holdsOthers, innerRun, events, index, below, 
       )}
       {story.length > 0 && (
         <Part title={t('picture.story')}>
-          <StoryView items={story} times={times} isWhole={false} eventsPath={areaPath(area, 'runs', run, 'events')} />
+          <Story items={story} times={times} isWhole={false} eventsPath={areaPath(area, 'runs', run, 'events')} />
         </Part>
       )}
     </>
