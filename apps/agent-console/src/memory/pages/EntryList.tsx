@@ -108,7 +108,7 @@ export function EntryList({ area: ofPerson, me }: { area: AreaOfMe; me: { name: 
           <WhereKept area={ofPerson} />
         </div>
         <div className="min-w-0 space-y-4">
-          <ProgramCards area={ofPerson} />
+          <ProgramCards area={ofPerson} kinds={kinds.data?.kinds.flatMap(({ kind, isGone }) => (isGone ? [] : [kind]))} />
         </div>
       </div>
     </>

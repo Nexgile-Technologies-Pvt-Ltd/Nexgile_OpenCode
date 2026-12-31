@@ -660,7 +660,7 @@ const REPAIRS_THERE = ', kinds: { warranty: { words: [warranty], roles: [operato
 const CALLS_THERE = ', kinds: { warranty: { words: [warranty], roles: [operator] } }, health: false'
 /** The agent `letters/writer` has neither prices nor plans, and of the people only operators see the plans and the warranties. */
 const TRIED_THERE = ', kinds: { warranty: { words: [warranty], importance: high, roles: [operator] }, price: { words: [price], agents: [plans/planner] }, strategy: { words: [strategy], roles: [operator], agents: [plans/planner] } }, weight: { fades: month }, health: false'
-const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } }MORE }\n'.replace('MORE', area === ONLY_MEM0 ? ', services: [mem0]' : KIND_AREAS.includes(area) ? KINDS_THERE : area === REPAIR_AREA ? REPAIRS_THERE : area === NOBODY_LOOKS ? ', health: false' : [...CALL_AREAS, ...SORTED_AREAS, WITHOUT_SORTER].includes(area) ? CALLS_THERE : TRIED_AREAS.includes(area) ? TRIED_THERE : '') : '')
+const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } }MORE }\n'.replace('MORE', area === ONLY_MEM0 ? ', services: [mem0]' : KIND_AREAS.includes(area) ? KINDS_THERE : area === REPAIR_AREA ? REPAIRS_THERE : area === NOBODY_LOOKS ? ', health: false' : [...CALL_AREAS, ...SORTED_AREAS].includes(area) ? CALLS_THERE : area === WITHOUT_SORTER ? `, usualKinds: []${CALLS_THERE}` : TRIED_AREAS.includes(area) ? TRIED_THERE : '') : '')
 const withLetters = new Map<string, Promise<unknown>>()
 const withWriter = new Map<string, Promise<unknown>>()
 /** What agents do with their memory. */

@@ -166,6 +166,11 @@ describe('what the guides show', () => {
     if (library === 'python') expect(memoryExample(library)).toContain(memoryCall())
   })
 
+  test('the short example of it has a kind that the area knows', () => {
+    expect(memoryCall(['person', 'agreement', 'warranty'])).toBe(memoryCall())
+    expect(memoryCall(['the "best" crates', 'warranty'])).toBe(memoryCall().replace('"agreement"', '"the \\"best\\" crates"').replace('30 days to pay', 'What your program knows'))
+  })
+
   // the program itself runs against a real Runtime with `bun run test:clients`
   test.each([...PROGRAM_LIBRARIES])('and what the Console shows about guardrails as a service: %s', (library) => {
     const inOne = (text: string): string => text.replaceAll(/\s+/g, '').replaceAll(',)', ')')

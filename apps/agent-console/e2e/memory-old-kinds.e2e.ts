@@ -219,6 +219,8 @@ test('without a model only the words of the area say it, and the dialog says so'
   await dialog(page).getByRole('button', { name: 'Begin' }).click()
   await expect(card(page)).toContainText('3 entries have no kind')
   await expect(chip(page, /warranty/)).toHaveText(/1$/)
+  // this area has none of the usual kinds, and the example for a program names one that it has
+  await expect(main(page).getByRole('group', { name: 'How a program written in Python remembers something' })).toContainText('kind="warranty"')
 })
 
 test('two people at the same time: the second one reads that somebody was faster, and an auditor sees it and changes nothing', async ({ context, bench, browser }) => {
