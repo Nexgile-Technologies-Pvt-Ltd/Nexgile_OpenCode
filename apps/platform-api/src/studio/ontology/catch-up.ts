@@ -10,27 +10,35 @@
  *   writes the approval into it.
  * - An entry whose file is gone is out, and its id stays taken. When the file comes back with the approved words, it is approved again, as if
  *   nobody had looked in between. After a decision that took the entry out it is a draft (`service.ts`).
+ * - The file of a rule whose table has variants holds several entries: the rule with its basis, and each variant (STP-2,
+ *   `@nexgile/agent-ontology/entry`, variants.ts). Whoever changes one of them in the file changes nothing about the approval of the others.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { EntryKind } from '@nexgile/agent-ontology'
-import { changeContent, contentTextOrNull, KNOWN_ANSWER, type Actor, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
+import type { EntryKind, FileKind } from '@nexgile/agent-ontology'
+import {
+  changeContent, contentTextOrNull, entriesInFile, entryKey, fileEntryOf, KNOWN_ANSWER, type Actor, type EntryContent, type EntryInFile, type MapEntry,
+} from '@nexgile/agent-ontology/entry'
 import { filePath, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
 import { ApiError } from '../../http/errors.ts'
 import type { ProjectRow } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import { contentOfFile, isGroup } from './file-content.ts'
-import { changedFiles, copyRows, digestOf, lockMap, readEntries, readHead, setHead, writeEntries, type MapHead, type MapRow, type NewRow } from './store.ts'
+import { changedFiles, copyRows, digestOf, lockMap, readEntries, readHead, readVariants, setHead, writeEntries, type MapHead, type MapRow, type NewRow } from './store.ts'
 
 export { contentOfFile } from './file-content.ts'
 
-const PARTS: Readonly<Record<EntryKind, PartName>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
-const KINDS = new Map(Object.entries(PARTS).map(([kind, part]) => [part as PartName, kind as EntryKind]))
+const PARTS: Readonly<Record<FileKind, PartName>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
+const KINDS = new Map(Object.entries(PARTS).map(([kind, part]) => [part as PartName, kind as FileKind]))
 
-export const partOfKind = (kind: EntryKind): PartName => PARTS[kind]
-export const fileOf = (kind: EntryKind, id: string): string => filePath(PARTS[kind], id)
+export const partOfKind = (kind: EntryKind): PartName => PARTS[kind === 'variant' ? 'rule' : kind]
+/** The file in which an entry stands: that of its rule for a variant, so several entries can have one. Two entries are told apart by `entryKey`. */
+export function fileOf(kind: EntryKind, id: string): string {
+  const { kind: part, id: name } = fileEntryOf({ kind, id })
+  return filePath(PARTS[part], name)
+}
 
-/** The entry that a file holds: its kind and its id. */
-export function entryOfFile(path: string): { kind: EntryKind; id: string } | null {
+/** The entry that a file holds: its kind and its id. A rule may bring variants with it (`entriesOfFile`). */
+export function entryOfFile(path: string): { kind: FileKind; id: string } | null {
   const found = partOfPath(path)
   const kind = found ? KINDS.get(found.part) : undefined
   return kind && found?.id !== undefined ? { kind, id: found.id } : null
@@ -68,11 +76,24 @@ function readFrom(entry: MapEntry, content: EntryContent, saysApproved: boolean,
   return { ...rest, state: 'draft', inUse: { content, approved } }
 }
 
-/** The row of an entry whose file says `value`, or null when that is nothing new. */
-function withFile(row: MapRow | undefined, kind: EntryKind, value: unknown, id: string, by: Actor, at: Date): NewRow | null {
+/** The entries that a file with this value holds: one, or a rule and its variants. */
+export function entriesOfFile({ kind, id }: { kind: FileKind; id: string }, value: unknown): EntryInFile[] {
+  return entriesInFile(kind, { ...contentOfFile(value, id), ...(isGroup(value) && { state: value.state, approved: value.approved }) })
+}
+
+/** The row of an entry whose file says this about it, or null when that is nothing new. */
+function withFile(row: MapRow | undefined, { kind, content, state, ofMoney }: EntryInFile, by: Actor, at: Date): NewRow | null {
+  const changed = fromFile(row, { kind, content, state }, by, at)
+  const next = changed ?? row
+  if (next === undefined || next.entry.ofMoney === ofMoney) return changed
+  // the rule of this variant is about money now, or no longer
+  const { ofMoney: _was, ...entry } = next.entry
+  return { ...next, entry: { ...entry, ...(ofMoney && { ofMoney }) } }
+}
+
+function fromFile(row: MapRow | undefined, { kind, content, state }: Pick<EntryInFile, 'kind' | 'content' | 'state'>, by: Actor, at: Date): NewRow | null {
   const when = at.toISOString()
-  const content = contentOfFile(value, id)
-  const says = isGroup(value) && value.state === 'approved' ? { saysApproved: true as const } : {}
+  const says = state === 'approved' ? { saysApproved: true as const } : {}
   if (!row) return { entry: { kind, content, state: 'draft', writtenBy: by, writtenAt: when }, inPackage: true, ...says }
   const now = contentTextOrNull(content)
   const same = now !== null && now === contentTextOrNull(row.entry.content)
@@ -86,8 +107,9 @@ function withFile(row: MapRow | undefined, kind: EntryKind, value: unknown, id: 
     return { ...rest, ...says, entry: { ...entry, writtenBy: by, writtenAt: when }, inPackage: true, restart: true }
   }
   if (same && row.inPackage && saysApproved === says.saysApproved) {
-    // the same words are a copy of another version of the library now, or of its first one. That is no part of what somebody approves, and the next decision writes it into the file again
-    return content.version === row.entry.content.version ? null : { ...rest, entry: { ...row.entry, content }, inPackage: true, ...says }
+    // the same words are a copy of another version of the library now, or of its first one. That is no part of what somebody approves, and the next decision writes it into the file again.
+    // A variant without an owner of its own belongs to whoever its rule belongs to now
+    return content.version === row.entry.content.version && content.owner === row.entry.content.owner && content.owner_of_rule === row.entry.content.owner_of_rule ? null : { ...rest, entry: { ...row.entry, content }, inPackage: true, ...says }
   }
   const read = readFrom(row.entry, content, says.saysApproved === true, by, when)
   const entry = same ? { ...read, content } : read
@@ -111,23 +133,35 @@ function withoutFile(row: MapRow, by: Actor, at: Date): NewRow | null {
 export async function holdMap(tx: OrgTx, project: Pick<ProjectRow, 'id' | 'updatedBy' | 'updatedAt'> & { version: number }): Promise<MapHead> {
   const head = await lockMap(tx, project.id)
   if (head.version >= project.version) return head
-  const files = (await changedFiles(tx, project.id, head.version)).flatMap(({ path, content }) => {
+  await takeOver(tx, project, await changedFiles(tx, project.id, head.version))
+  await setHead(tx, project.id, { version: project.version })
+  return { ...head, version: project.version }
+}
+
+/** Brings the entries of these files to what the files say. `content` null: the file is gone, and everything that stood in it. */
+export async function takeOver(tx: OrgTx, project: Pick<ProjectRow, 'id' | 'updatedBy' | 'updatedAt'>, changed: ReadonlyArray<{ path: string; content: string | null }>): Promise<void> {
+  const files = changed.flatMap(({ path, content }) => {
     const key = entryOfFile(path)
     return key ? [{ key, path, content }] : []
   })
   const there = files.filter((file): file is typeof file & { content: string } => file.content !== null)
   const values = await packageReading().values(there)
   const says = new Map(there.map(({ path }, index) => [path, values[index]]))
-  const rows = new Map((await readEntries(tx, project.id, files.map(({ key }) => key))).map((row) => [fileOf(row.entry.kind, row.entry.content.id), row]))
+  const rules = files.flatMap(({ key }) => (key.kind === 'rule' ? [key.id] : []))
+  const rows = Map.groupBy([...(await readEntries(tx, project.id, files.map(({ key }) => key))), ...(await readVariants(tx, project.id, rules))], ({ entry }) => fileOf(entry.kind, entry.content.id))
   const by = personOf(project.updatedBy)
   const next = files.flatMap(({ key, path, content }) => {
-    const row = rows.get(path)
-    const changed = content === null ? (row ? withoutFile(row, by, project.updatedAt) : null) : withFile(row, key.kind, says.get(path), key.id, by, project.updatedAt)
-    return changed ? [changed] : []
+    const known = new Map((rows.get(path) ?? []).map((row) => [entryKey(row.entry.kind, row.entry.content.id), row]))
+    const now = content === null ? [] : entriesOfFile(key, says.get(path))
+    const read = now.flatMap((one) => {
+      const name = entryKey(one.kind, one.content.id)
+      const row = known.get(name)
+      known.delete(name)
+      return withFile(row, one, by, project.updatedAt) ?? []
+    })
+    return [...read, ...[...known.values()].flatMap((row) => withoutFile(row, by, project.updatedAt) ?? [])]
   })
   await writeEntries(tx, project.id, next, project.updatedAt)
-  await setHead(tx, project.id, { version: project.version })
-  return { ...head, version: project.version }
 }
 
 /**
@@ -151,6 +185,9 @@ export async function currentMap(tx: OrgTx, project: Parameters<typeof holdMap>[
   return head && head.version >= project.version ? head : holdMap(tx, project)
 }
 
+/** `ontology/rules/refund.yaml`, or `ontology/rules/refund.yaml#austria` for a variant of its table. */
+export const placeOfEntry = (kind: EntryKind, id: string): string => `${fileOf(kind, id)}${kind === 'variant' ? `#${id.slice(id.indexOf('.') + 1)}` : ''}`
+
 /** Whether the entry stands in the package with the words that somebody approved here. */
 export async function isApprovedHere({ inPackage, removed, entry }: Pick<MapRow, 'inPackage' | 'removed' | 'entry'>): Promise<boolean> {
   return inPackage && !removed && entry.state === 'approved' && entry.approved !== undefined && entry.approved.digest === (await digestOf(entry))
@@ -158,7 +195,8 @@ export async function isApprovedHere({ inPackage, removed, entry }: Pick<MapRow,
 
 /**
  * Which entries of the newest version somebody approved here, and which not: for a release (STU-8), which needs all of them approved. The
- * word `approved` in a file says nothing: anybody who may edit can write it.
+ * word `approved` in a file says nothing: anybody who may edit can write it. Each entry is named by its file, and a variant of a decision table
+ * by the file of its rule with the name of the variant behind it (`placeOfEntry`).
  */
 export async function approvedHere(tx: OrgTx, project: Parameters<typeof holdMap>[1]): Promise<{ approved: string[]; notApproved: string[] }> {
   await currentMap(tx, project)
@@ -167,7 +205,7 @@ export async function approvedHere(tx: OrgTx, project: Parameters<typeof holdMap
   for (const row of await readEntries(tx, project.id)) {
     if (!row.inPackage || row.removed) continue
     const { kind, content } = row.entry
-    ;((await isApprovedHere(row)) ? approved : notApproved).push(fileOf(kind, content.id))
+    ;((await isApprovedHere(row)) ? approved : notApproved).push(placeOfEntry(kind, content.id))
   }
   return { approved, notApproved }
 }
