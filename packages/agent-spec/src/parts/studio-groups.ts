@@ -83,7 +83,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   obs: {
     title: 'All Runtimes on one page',
-    does: 'What all your agents do and cost, who answers for each one, and an email on Monday for whoever wants it.',
+    does: 'What all your agents do and cost, who answers for each one, who builds them, and an email on Monday for whoever wants it.',
     needs: A_RUNTIME, parts: ['runs', 'usage', 'alerts'],
     leaves: 'Numbers and names of agents come from the Runtimes to Studio. No text of a case does.',
     tried: { with: 'program', on: '2026-12-29', how: 'With the real Studio and real Runtimes on one machine.' },
