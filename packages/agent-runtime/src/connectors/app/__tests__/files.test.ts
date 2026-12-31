@@ -63,7 +63,7 @@ describe('nothing leaves', () => {
   test('when it is more than a request holds, and its bytes are not even read', async () => {
     let isRead = false
     const half = (id: string) => fileOf(new Uint8Array(), { id, size: MOST_IN_ONE_REQUEST / 2 + 1, async *read() { isRead = true } })
-    expect(await write('attach-papers', { papers: ['f-1', 'f-2'] }, { files: filesOf(half('f-1'), half('f-2')) })).toMatchObject({ kind: 'not_sent', code: 'bad_input', message: '"plan.pdf", "plan.pdf": more than 32 MB cannot go there at once.' })
+    expect(await write('attach-papers', { papers: ['f-1', 'f-2'] }, { files: filesOf(half('f-1'), half('f-2')) })).toMatchObject({ kind: 'not_sent', code: 'bad_input', message: '"plan.pdf", "plan.pdf": more than 100 MB cannot go there at once.' })
     expect([isRead, got]).toEqual([false, []])
   })
   test('and the gateway knows before which files an input names', () => {

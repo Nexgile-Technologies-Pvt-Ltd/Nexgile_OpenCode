@@ -133,10 +133,10 @@ describe('half an answer of Graph', () => {
 
 test('an old version that is too large for a case is not begun, and the size is named', async () => {
   const library = await contracts()
-  const file = await lies('Recording.mp4', { seems: 90 * 1024 * 1024 })
+  const file = await lies('Recording.mp4', { seems: 190 * 1024 * 1024 })
   await lies('Recording.mp4', { text: 'Shorter' })
   const versions = await w.out('list-versions', { library, file })
-  await w.refused('read-version', { library, file, version: versions.at(-1).version }, /This version of "Recording\.mp4" has 90 MB, and a case takes at most 50 MB/)
+  await w.refused('read-version', { library, file, version: versions.at(-1).version }, /This version of "Recording\.mp4" has 190 MB, and a case takes at most 100 MB/)
   expect((await w.ask('read-version', { library, file, version: versions[0].version })).kind).toBe('done')
 })
 

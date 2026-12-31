@@ -1576,8 +1576,8 @@ actions:
     part: files
     title: { en: "Read a file", de: "Eine Datei lesen" }
     about:
-      en: "Its newest version, of at most 20 MB."
-      de: "Ihre neueste Version, mit höchstens 20 MB."
+      en: "Its newest version, of at most 100 MB."
+      de: "Ihre neueste Version, mit höchstens 100 MB."
     words:
       en: [download an attachment, get a document, open a file of a case]
       de: [Anhang herunterladen, Dokument holen, Datei eines Vorgangs öffnen]

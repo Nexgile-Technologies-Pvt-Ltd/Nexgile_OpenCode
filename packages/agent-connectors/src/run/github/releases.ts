@@ -11,7 +11,8 @@ import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { inAnswer, isSameText, isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
-import { type Asks, isSamePerson, list, loginOf, MOST_BYTES, nameOf, PAGE, pagesOf, type Repo, REPO_PATH, repoOf, textOf, titleOf } from './common.ts'
+import { type Asks, isSamePerson, list, loginOf, nameOf, PAGE, pagesOf, type Repo, REPO_PATH, repoOf, textOf, titleOf } from './common.ts'
+import { fits, MOST_OF_A_FILE, sizeOf } from '../files.ts'
 import { newBytes, plainText } from './files.ts'
 import { isBranchName, noSecretIn } from './guard.ts'
 import { canBeChanged, COMMIT_BEHIND, commitBehind, placeOf } from './place.ts'
@@ -61,11 +62,12 @@ const readReleaseFile: AppFunction = async ({ input, ask, keep }) => {
   const values = { ...repoOf(input.repo), file: idIn(input, 'file', 'a file of a release') }
   const one = (await ask({ method: 'GET', path: FILE }, values)).value as JsonObject
   if (!isThere(one)) throw new BadInput('The upload of this file has broken off, so there is nothing in it.')
-  if (Number(one.size) > MOST_BYTES) throw new BadInput(`The file has more than ${MOST_BYTES / 1_000_000} MB. Its link is in "read-release".`)
+  fits(Number(one.size), 'The file', ' Its link is in "read-release".')
+  const about = { name: nameThat(one), type: isText(one.content_type) ? one.content_type : null }
   // "The API will either redirect the client to the location, or stream it directly if possible"
-  const answer = await ask({ method: 'GET', path: FILE, headers: { Accept: 'application/octet-stream' } }, values, { takes: [302], asFile: MOST_BYTES })
-  const bytes = answer.file?.bytes ?? (await fromStore({ ask }, answer))
-  return { file: values.file, name: one.name!, bytes: bytes.length, content: keep({ name: nameThat(one), type: isText(one.content_type) ? one.content_type : null, bytes }) }
+  const answer = await ask({ method: 'GET', path: FILE, headers: { Accept: 'application/octet-stream' } }, values, { takes: [302], asFile: MOST_OF_A_FILE, goesOn: () => about })
+  const came = answer.file ?? (await fromStore({ ask }, answer, about))
+  return { file: values.file, name: one.name!, bytes: sizeOf(came), content: keep(came) }
 }
 /** GitHub writes them from the pull requests that were merged since the release before, and keeps nothing of it. */
 const writeNotes: AppFunction = async ({ input, ask }) => {
@@ -178,7 +180,7 @@ function newFile({ input, file }: Pick<FunctionParts, 'input' | 'file'>): { name
 const addFile: AppFunction = async (parts) => {
   const { input, ask, note } = parts
   const { name, type } = newFile(parts)
-  const data = await newBytes(parts)
+  const data = await newBytes(parts, MOST_OF_A_FILE)
   if (data.length === 0) throw new BadInput(`"${name}" is empty, and GitHub takes no file without anything in it.`)
   noSecretIn(name, data, plainText(data))
   const one = await draftAt({ ask }, input)
@@ -195,7 +197,7 @@ const addedFrom = (one: JsonObject): JsonObject => ({ file: textOrNull(one.id), 
 const addedFile: AppFunction = async (parts) => {
   const { input, ask } = parts
   const { name } = newFile(parts)
-  const [data, { place }] = [await newBytes(parts), await placeOf({ ask }, repoOf(input.repo))]
+  const [data, { place }] = [await newBytes(parts, MOST_OF_A_FILE), await placeOf({ ask }, repoOf(input.repo))]
   const digest = await digestOf(data)
   // an older GitHub gives no digest
   const isOurs = (one: JsonObject) => isThere(one) && isNamed(name)(one) && one.size === data.length && (!isText(one.digest) || one.digest === digest) && isSamePerson(loginOf(one.uploader), place.me)

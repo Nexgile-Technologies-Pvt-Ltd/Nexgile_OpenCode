@@ -1463,7 +1463,7 @@ actions:
     part: releases
     added: 2026-12-30
     title: { en: Read a file of a release, de: Eine Datei eines Releases lesen }
-    about: { en: "It comes into the case, at most 50 MB.", de: "Sie kommt in den Fall, höchstens 50 MB." }
+    about: { en: "It comes into the case, at most 100 MB.", de: "Sie kommt in den Fall, höchstens 100 MB." }
     words:
       en: [download a file of a release, get the package of a version, release asset]
       de: [Datei eines Releases herunterladen, Paket einer Version holen]
@@ -1595,7 +1595,7 @@ actions:
     part: releases
     added: 2026-12-30
     title: { en: Add a file to a draft of a release, de: Eine Datei an den Entwurf eines Releases hängen }
-    about: { en: "At most 50 MB, and nobody sees it before the release is published. GitHub puts points in place of spaces in its name.", de: "Höchstens 50 MB, und niemand sieht sie, bevor das Release veröffentlicht ist. GitHub setzt im Namen Punkte an die Stelle von Leerzeichen." }
+    about: { en: "At most 100 MB, and nobody sees it before the release is published. GitHub puts points in place of spaces in its name.", de: "Höchstens 100 MB, und niemand sieht sie, bevor das Release veröffentlicht ist. GitHub setzt im Namen Punkte an die Stelle von Leerzeichen." }
     words:
       en: [upload a file to a release, attach the package, release asset, add a download]
       de: [Datei zu einem Release hochladen, Paket anhängen, Download hinzufügen]
@@ -1798,7 +1798,7 @@ actions:
     part: runs
     added: 2026-12-30
     title: { en: Read a file of a workflow run, de: Eine Datei eines Laufs lesen }
-    about: { en: "GitHub packs it as a ZIP file. It comes into the case, at most 50 MB.", de: "GitHub packt sie als ZIP-Datei. Sie kommt in den Fall, höchstens 50 MB." }
+    about: { en: "GitHub packs it as a ZIP file. It comes into the case, at most 100 MB.", de: "GitHub packt sie als ZIP-Datei. Sie kommt in den Fall, höchstens 100 MB." }
     words:
       en: [artifact, download the build, report of the tests, result of a run as a file]
       de: [Artefakt, Build herunterladen, Testbericht, Ergebnis eines Laufs als Datei]

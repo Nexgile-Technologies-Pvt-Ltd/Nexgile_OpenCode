@@ -2,18 +2,19 @@
  * Where GitHub keeps what it does not give itself: the files of a release, the log of a job, what a run has left. Whoever asks for one hears a link that
  * holds the right to it for a minute, and nobody signs in there (https://docs.github.com/en/rest/actions/workflow-jobs#download-job-logs-for-a-workflow-run).
  */
-import type { AskedAnswer } from '../index.ts'
+import { MOST_OF_A_FILE } from '../files.ts'
+import type { AskedAnswer, FileThere } from '../index.ts'
 import { type Asks, MOST_BYTES } from './common.ts'
 
 const HOSTS = [['files', /^https:\/\/[^/?#]+\.githubusercontent\.com\//i], ['logs', /^https:\/\/[^/?#]+\.blob\.core\.windows\.net\//i]] as const
 /** The name of the address in the description. A link to somewhere else is refused there, with its reason. */
 const storeOf = (link: string): string => HOSTS.find(([, host]) => host.test(link))?.[0] ?? 'files'
 
-/** What lies behind an answer that only says where it is. */
-export async function fromStore({ ask }: Asks, { headerOf }: Pick<AskedAnswer, 'headerOf'>): Promise<Uint8Array> {
+/** What lies behind an answer that only says where it is, for a function that gives it on as it came. */
+export async function fromStore({ ask }: Asks, { headerOf }: Pick<AskedAnswer, 'headerOf'>, about: { name: string; type: string | null }): Promise<FileThere> {
   const link = headerOf('location')
   if (link === null) throw new TypeError('no address of the file')
-  return (await ask({ at: storeOf(link), method: 'GET', path: '/' }, {}, { link, asFile: MOST_BYTES })).file!.bytes
+  return (await ask({ at: storeOf(link), method: 'GET', path: '/' }, {}, { link, asFile: MOST_OF_A_FILE, goesOn: () => about })).file!
 }
 
 /** So much of a text is read from its end. */

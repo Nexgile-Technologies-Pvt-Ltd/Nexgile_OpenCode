@@ -11,11 +11,11 @@ import type { Json, JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
 import { type Asks, got, sent, textsIn } from '../asking.ts'
 import { inAnswer, isText, textOrNull } from '../common.ts'
-import { wholeOf } from '../files.ts'
+import { MOST_OF_A_FILE, sizeOf } from '../files.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
 import { timeOf } from './common.ts'
-import { isOurs, MOST } from './files.ts'
+import { isOurs } from './files.ts'
 import { all, type Column, fieldsOf, isLibrary, isOfSharePoint, type List, listNamed, LISTS, numberOf } from './lists.ts'
 import { atSite, inQuotes, isAtHome, listedAt, MERGE, pathOfSite, readAt } from './sharepoint.ts'
 import { nameOfSite, siteAt } from './sites.ts'
@@ -377,8 +377,8 @@ const fileCalled = (files: readonly Hangs[], name: string): Hangs => {
 const readItemFile: AppFunction = async (parts) => {
   const entry = await entryIn(parts)
   const { FileName: name, ServerRelativeUrl: path } = fileCalled(await filesAt(parts, entry), String(parts.input.name))
-  const { file } = await atSite(parts, 'GET', entry.place, "/_api/web/GetFileByServerRelativePath(decodedurl='{path}')/$value", { values: { path: inQuotes(path) }, how: { asFile: MOST } })
-  return { name, size: file!.bytes.length, content: parts.keep({ name, type: mediaTypeOf(name), bytes: file!.bytes }) }
+  const { file } = await atSite(parts, 'GET', entry.place, "/_api/web/GetFileByServerRelativePath(decodedurl='{path}')/$value", { values: { path: inQuotes(path) }, how: { asFile: MOST_OF_A_FILE, goesOn: () => ({ name, type: mediaTypeOf(name) }) } })
+  return { name, size: sizeOf(file!), content: parts.keep(file!) }
 }
 /** "The attachment name can't contain ...": the same signs as in a library. */
 const NOT_IN_NAMES = /["*:<>?/\\|]/
@@ -387,7 +387,7 @@ const addItemFile: AppFunction = async (parts) => {
   const file = parts.file(String(input.content))
   const name = (isText(input.name) ? input.name : file.name).trim()
   if (name === '' || NOT_IN_NAMES.test(name)) throw new BadInput(`SharePoint takes no file with the name "${name.slice(0, 200)}". These signs cannot stand in it: " * : < > ? / \\ |`)
-  if (file.size > MOST) throw new BadInput(`This file has ${Math.ceil(file.size / 1024 / 1024)} MB, and one at an entry has at most ${MOST / 1024 / 1024} MB here. Put it into a library and write its link into the entry.`)
+  if (file.size > MOST_OF_A_FILE) throw new BadInput(`This file has ${Math.ceil(file.size / 1024 / 1024)} MB, and one at an entry has at most ${MOST_OF_A_FILE / 1024 / 1024} MB here. Put it into a library and write its link into the entry.`)
   const entry = await entryIn(parts)
   if ((await filesAt(parts, entry)).some(({ FileName: one }) => one.toLowerCase() === name.toLowerCase())) {
     if (known === null) throw new BadInput(`A file "${name}" hangs on this entry already.`)
@@ -395,7 +395,7 @@ const addItemFile: AppFunction = async (parts) => {
   }
   if (known === null) await writeDown({ begun: true })
   // SharePoint takes a name only once, so it cannot hang there twice
-  await atSite(parts, 'POST', entry.place, `${FILES}/addUsingPath(decodedUrl='{name}')`, { values: { ...entry.values, name: inQuotes(name) }, how: { bytes: { data: await wholeOf(file, MOST), type: 'application/octet-stream' } } })
+  await atSite(parts, 'POST', entry.place, `${FILES}/addUsingPath(decodedUrl='{name}')`, { values: { ...entry.values, name: inQuotes(name) }, how: { bytes: { data: file, type: 'application/octet-stream' } } })
   return { name }
 }
 const deleteItemFile: AppFunction = async (parts) => {

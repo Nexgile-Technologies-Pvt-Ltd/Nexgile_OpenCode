@@ -18,6 +18,7 @@ import { fieldNameOf } from '../names.ts'
 import { allOrMore, isFileNamed, isInTime, numberIn, oneOrMore, ownQuestion, quoted, textsIn } from './atlassian.ts'
 import { type ChoicesOf, eachOnce, mayBeWithin, MOST_CHOICES, withinOne } from './choices.ts'
 import { attemptAt, CLOCKS_MS, inAnswer, isNotThere, isText, textOrNull } from './common.ts'
+import { fits, MOST_OF_A_FILE } from './files.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from './index.ts'
 import { BOARD_CHOICES, BOARD_SHOWS, BOARDS } from './jira/boards.ts'
 import { allIsThere, below, choicesOf, fieldReader, labelsAreRight, type Metas, newIssue, ownFields, usualFields } from './jira/fields.ts'
@@ -200,7 +201,6 @@ const moved = (way: Way): Prepare => async (parts) => {
 
 // ── Files, people and projects ───────────────────────────────────────────────────────
 
-const MOST_BYTES = 50 * 1024 * 1024
 /** Jira does not say to which issue a file belongs, so a connection that is held to some projects has to be told. */
 async function fileIn(parts: Held & Pick<FunctionParts, 'input'>): Promise<string> {
   const { input } = parts
@@ -218,11 +218,12 @@ const readFile = (way: Way): AppFunction => async (parts) => {
   const { value } = await ask({ method: 'GET', path: '/attachment/{file}' }, { file })
   const { filename, mimeType, size, content } = value as { filename: string; mimeType?: string; size: number; content: string }
   inAnswer(filename, 'the name of the file')
-  if (size > MOST_BYTES) throw new BadInput('The file is larger than 50 MB.')
-  const got = way.isCloud
-    ? await ask({ method: 'GET', path: '/attachment/content/{file}', query: { redirect: false } }, { file }, { asFile: MOST_BYTES })
-    : await ask({ method: 'GET', at: 'site', path: '/' }, {}, { asFile: MOST_BYTES, link: content })
-  return { file, name: filename, content: keep({ name: filename, type: mimeType ?? got.file!.type, bytes: got.file!.bytes }) }
+  fits(size)
+  const how = { asFile: MOST_OF_A_FILE, goesOn: () => ({ name: filename, ...(mimeType !== undefined && { type: mimeType }) }) }
+  const { file: came } = way.isCloud
+    ? await ask({ method: 'GET', path: '/attachment/content/{file}', query: { redirect: false } }, { file }, how)
+    : await ask({ method: 'GET', at: 'site', path: '/' }, {}, { ...how, link: content })
+  return { file, name: filename, content: keep(came!) }
 }
 /** The same file by its name and its size, and younger than the attempt. */
 const addedFile: AppFunction = async ({ input, run, ask, file }) => {

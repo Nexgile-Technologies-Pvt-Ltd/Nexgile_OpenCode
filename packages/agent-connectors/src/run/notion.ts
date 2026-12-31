@@ -15,6 +15,7 @@ import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { type ChoicesOf, eachOnce, withinOne } from './choices.ts'
 import { attemptAt, CLOCKS_MS, filled, inAnswer, isNotThere, isText } from './common.ts'
+import { MOST_OF_A_FILE } from './files.ts'
 import { type FieldType, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
 import type { AppFunction, AskedAnswer, AskHow, FieldReader, FunctionParts } from './index.ts'
 import { fileNameIn, inlineFrom, type NotionThere, plainFrom, readNotion, richFrom, whoIn, withoutSignature, writeNotion } from './texts/notion.ts'
@@ -32,7 +33,6 @@ const MOST_NAMES = 25
 const MOST_REFERENCES = 25
 /** "20 MB" with one request, and more of them only for whoever pays for Notion. */
 const MOST_SENT = 20 * 1024 * 1024
-const MOST_BYTES = 50_000_000
 const MINUTE_MS = 60_000
 /** Files of a workspace lie in the first one, and those of other days in the second one. */
 const FILE_HOSTS = [['space-files', /^https:\/\/[a-z0-9-]+\.s3\.us-west-2\.amazonaws\.com\//], ['files', /^https:\/\/s3\.us-west-2\.amazonaws\.com\//]] as const
@@ -821,8 +821,8 @@ const readFile: AppFunction = async (parts) => {
   const [id, wanted] = [pageIn(input), fileIn(input)]
   const found = filesIn(await pageAt(parts, id), await textAt(parts, id)).find(({ file }) => file === wanted)
   if (!found) throw new BadInput('The page has no file with this number, or it is only a link to something elsewhere.')
-  const { file } = await ask({ at: storeOf(found.link)!, method: 'GET', path: '/' }, {}, { link: found.link, asFile: MOST_BYTES })
-  return { file: wanted, name: found.name, content: keep({ name: found.name, type: file!.type, bytes: file!.bytes }) }
+  const { file } = await ask({ at: storeOf(found.link)!, method: 'GET', path: '/' }, {}, { link: found.link, asFile: MOST_OF_A_FILE, goesOn: () => ({ name: found.name }) })
+  return { file: wanted, name: found.name, content: keep(file!) }
 }
 const kindOfFile = (type: string): string => (/^image\/(?:png|jpe?g|gif|webp|svg\+xml|heic|tiff|bmp)$/.test(type) ? 'image' : type === 'application/pdf' ? 'pdf' : /^(?:audio|video)\//.test(type) ? type.slice(0, 5) : 'file')
 const FILE_BLOCKS: ReadonlySet<Json> = new Set(['image', 'pdf', 'audio', 'video', 'file'])

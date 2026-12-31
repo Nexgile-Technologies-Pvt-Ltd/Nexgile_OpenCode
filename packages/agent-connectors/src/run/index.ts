@@ -72,6 +72,8 @@ export interface AppFile {
   link?: string
   /** Its bytes, one part after the other. It can be read again from the beginning. */
   read(): AsyncIterable<Uint8Array>
+  /** Its sum by the older way that some systems ask for: 20 bytes. It is read part by part for it, because nothing here can add up a file without having it whole. */
+  sha1(): Promise<Uint8Array>
 }
 
 /** A file that a system gave. `null`: it did not say it. */
@@ -79,15 +81,20 @@ export interface FileThere {
   name: string | null
   /** Null: the system does not say it. Its name tells it then. */
   type: string | null
+  /** Empty when the case has taken it already (`goesOn`). */
   bytes: Uint8Array
+  /** How much came. Left out: as much as is in `bytes`. */
+  size?: number
+  /** The case has taken it part by part, under this number. `keep` gives it its place. */
+  taken?: string
 }
 
 /** What a function can say about one request beside the request itself. */
 export interface AskHow {
   /** A whole address in place of `at` and `path`: the system has given it, such as the one for the bytes of a file. It lies at one of its own addresses. */
   link?: string
-  /** Goes out as it is, in place of a body: a part of a file, a message. */
-  bytes?: { data: Uint8Array; type: string }
+  /** Goes out as it is, in place of a body: a part of a file, a message. A file of the case is read while it leaves, so it never lies in the memory as a whole. */
+  bytes?: { data: Uint8Array | AppFile | ReadonlyArray<Uint8Array | AppFile>; type: string }
   /** Only while the record still has this version (`If-Match`). It is one that the function has read itself: the one of the agent is `${run.version}`. */
   ifVersion?: string
   /** Statuses that are an answer here and no failure, such as 409 for "that is there already". */
@@ -96,6 +103,11 @@ export interface AskHow {
   only?: readonly string[]
   /** The answer is a file, of at most so many bytes. */
   asFile?: number
+  /**
+   * With `asFile`: the function hands the file on with `keep` as it came, and looks at none of its bytes. A large one goes to the case part by part then, and never lies in the
+   * memory. Its name and its type. `said`: what the headers of the answer say. Without a type, it is that one.
+   */
+  goesOn?(said: Pick<FileThere, 'name' | 'type'> & Pick<AskedAnswer, 'headerOf'>): { name: string; type?: string | null }
   /** The answer is XML. An element that comes more than once is a list, an attribute has "_" before its name, and every value is a text. */
   asXml?: true
   /**

@@ -260,7 +260,7 @@ actions:
     version: "2"
     part: issues
     title: { en: Read a file of an issue, de: Eine Datei eines Vorgangs lesen }
-    about: { en: "It comes into the case. At most 50 MB.", de: "Sie kommt in den Fall. Höchstens 50 MB." }
+    about: { en: "It comes into the case. At most 100 MB.", de: "Sie kommt in den Fall. Höchstens 100 MB." }
     words:
       en: [download an attachment, open a screenshot, get the log file]
       de: [Anhang herunterladen, Bildschirmfoto öffnen, Protokolldatei holen]
@@ -1845,7 +1845,7 @@ older:
     - version: "1"
       part: issues
       title: { en: Read a file of an issue, de: Eine Datei eines Vorgangs lesen }
-      about: { en: "It comes into the case. At most 50 MB.", de: "Sie kommt in den Fall. Höchstens 50 MB." }
+      about: { en: "It comes into the case. At most 100 MB.", de: "Sie kommt in den Fall. Höchstens 100 MB." }
       words:
         en: [download an attachment, open a screenshot, get the log file]
         de: [Anhang herunterladen, Bildschirmfoto öffnen, Protokolldatei holen]

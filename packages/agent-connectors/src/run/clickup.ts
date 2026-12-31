@@ -15,6 +15,7 @@ import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { type ChoicesOf, eachOnce, withinOne } from './choices.ts'
 import { attemptAt, CLOCKS_MS, filled, inAnswer, isNotThere, isText } from './common.ts'
+import { fits, MOST_OF_A_FILE } from './files.ts'
 import { type FieldType, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
 import type { AppFunction, AskedAnswer, FieldReader, FunctionParts } from './index.ts'
 import { outsideOfCode, withMentions } from './mentions.ts'
@@ -32,7 +33,6 @@ const MOST_PAGES = 20
 const MOST_COMMENT_PAGES = 100
 /** "task_ids: … up to 100" */
 const PER_ASK = 100
-const MOST_BYTES = 50_000_000
 /** Own fields belong to a list, a folder or a space, and a list knows all of them. More lists than these are not asked: "100 requests per minute". */
 const MOST_LISTS = 30
 /** What happens to a task right after somebody has made it belongs to its making. */
@@ -482,13 +482,13 @@ const readFile: AppFunction = async (parts) => {
   const [task, number] = [taskIn(parts), fileIn(input)]
   const file = filesIn(await taskAt(parts, task)).find((each) => idOf(each) === number)
   if (!file) throw new BadInput('The task has no file with this number.')
-  if (Number(file.size ?? 0) > MOST_BYTES) throw new BadInput('The file is larger than 50 MB.')
+  fits(Number(file.size ?? 0))
   const link = String(file.url)
   const at = FILE_HOSTS.find(([, pattern]) => pattern.test(link))?.[0]
   if (!at) throw new BadInput('This is a link to something at another place, and ClickUp has only the link.')
-  const { file: there } = await ask({ at, method: 'GET', path: '/' }, {}, { link, asFile: MOST_BYTES })
   const name = isText(file.title) ? file.title : number
-  return { file: number, name, content: keep({ name, type: isText(file.mimetype) ? file.mimetype : there!.type, bytes: there!.bytes }) }
+  const { file: there } = await ask({ at, method: 'GET', path: '/' }, {}, { link, asFile: MOST_OF_A_FILE, goesOn: () => ({ name, ...(isText(file.mimetype) && { type: file.mimetype }) }) })
+  return { file: number, name, content: keep(there!) }
 }
 
 const listLink = ({ settings }: Pick<FunctionParts, 'settings'>, id: string | null): string | null => filled`https://app.clickup.com/${settings.workspace}/v/li/${id}`

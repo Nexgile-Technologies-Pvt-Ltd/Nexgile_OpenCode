@@ -667,8 +667,8 @@ actions:
     part: files
     title: { en: Read a file, de: Eine Datei lesen }
     about:
-      en: "It comes into the case. A document of Google comes as Word, a spreadsheet as Excel and a presentation as PowerPoint, or each as PDF. At most 50 MB, and 10 MB for those of Google."
-      de: "Sie kommt in den Fall. Ein Google-Dokument kommt als Word, eine Tabelle als Excel und eine Präsentation als PowerPoint, oder jedes als PDF. Höchstens 50 MB, und 10 MB für die von Google."
+      en: "It comes into the case. A document of Google comes as Word, a spreadsheet as Excel and a presentation as PowerPoint, or each as PDF. At most 100 MB, and 10 MB for those of Google."
+      de: "Sie kommt in den Fall. Ein Google-Dokument kommt als Word, eine Tabelle als Excel und eine Präsentation als PowerPoint, oder jedes als PDF. Höchstens 100 MB, und 10 MB für die von Google."
     words:
       en: [download a file, open a document, get a file from drive, export as word, export as excel, export as pdf, content of a file]
       de: [Datei herunterladen, Dokument öffnen, Datei aus Drive holen, als Word exportieren, als Excel exportieren, als PDF exportieren, Inhalt einer Datei]
@@ -711,7 +711,7 @@ actions:
     version: "1"
     part: files
     title: { en: Put a file into Drive, de: Eine Datei in Drive ablegen }
-    about: { en: "At most 50 MB. It keeps its type: Word stays Word.", de: "Höchstens 50 MB. Sie behält ihren Typ: Word bleibt Word." }
+    about: { en: "At most 100 MB. It keeps its type: Word stays Word.", de: "Höchstens 100 MB. Sie behält ihren Typ: Word bleibt Word." }
     words:
       en: [upload a file, save a file in drive, store a document, file an invoice, put a contract into a folder]
       de: [Datei hochladen, Datei in Drive speichern, Dokument ablegen, Rechnung ablegen, Vertrag in einen Ordner legen]

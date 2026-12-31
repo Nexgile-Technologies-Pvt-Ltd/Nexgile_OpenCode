@@ -15,6 +15,7 @@ import { isObject, type Json, type JsonObject } from '../json.ts'
 import { ADF, allOrMore, isFileNamed, isInTime, minutesSince, numberIn, oneOrMore, ownQuestion, plainWords, quoted, STORAGE, type TextWay, textsIn } from './atlassian.ts'
 import { type ChoicesOf, MOST_CHOICES } from './choices.ts'
 import { attemptAt, CLOCKS_MS, inAnswer, isNotThere, isText, squeezed, textOrNull } from './common.ts'
+import { fits, MOST_OF_A_FILE } from './files.ts'
 import type { AppFunction, AskedAnswer, AskHow, FunctionParts, Prepare, PrepareParts } from './index.ts'
 
 type Asks = Pick<PrepareParts, 'ask'>
@@ -355,32 +356,30 @@ function fileIn(input: JsonObject): string {
   if (typeof file !== 'string' || !/^(?:att)?\d+$/.test(file)) throw new BadInput('"file" has to be the number of a file, such as "att123456".')
   return file
 }
-const MOST_BYTES = 50 * 1024 * 1024
-const small = (bytes: number | null | undefined) => {
-  if ((bytes ?? 0) > MOST_BYTES) throw new BadInput('The file is larger than 50 MB.')
-}
+/** It goes on as it came, with the type that Confluence says or else that of the answer. */
+const asItIs = (name: string, type: string | null | undefined): Pick<AskHow, 'asFile' | 'goesOn'> => ({ asFile: MOST_OF_A_FILE, goesOn: () => ({ name, ...(isText(type ?? undefined) && { type: type! }) }) })
 const STORE = 'https://api.media.atlassian.com/'
 const readCloudFile: AppFunction = async ({ input, ask, keep }) => {
   const file = fileIn(input)
   const { value } = await get({ ask }, '/api/v2/attachments/{file}', { file })
   const { title, mediaType, fileSize, pageId } = value as unknown as FileV2
-  small(fileSize)
+  fits(fileSize)
   if (!isText(pageId)) throw new BadInput('The file belongs to no page.')
   // the bytes lie in another place, and the address of it holds the right to them
   const sent = await ask({ method: 'GET', path: '/rest/api/content/{page}/child/attachment/{file}/download' }, { page: pageId, file }, { takes: [302] })
   const link = sent.headerOf('location')
   if (link === null) throw new TypeError('no address of the file')
-  const got = await ask({ method: 'GET', at: link.startsWith(STORE) ? 'store' : 'api', path: '/' }, {}, { asFile: MOST_BYTES, link })
-  return { file, name: title, content: keep({ name: inAnswer(title, 'the name of the file'), type: mediaType ?? got.file!.type, bytes: got.file!.bytes }) }
+  const got = await ask({ method: 'GET', at: link.startsWith(STORE) ? 'store' : 'api', path: '/' }, {}, { ...asItIs(inAnswer(title, 'the name of the file'), mediaType), link })
+  return { file, name: title, content: keep(got.file!) }
 }
 const readOwnFile: AppFunction = async ({ input, ask, keep }) => {
   const file = fileIn(input)
   const one = checkedKind(await contentOf({ ask }, file, { expand: 'version' }), 'attachment', file)
   const { type, bytes } = fileOwn(one)
-  small(bytes)
+  fits(bytes)
   if (!isText(one._links?.download) || !isText(one._links.base)) throw new TypeError('no address of the file')
-  const got = await ask({ method: 'GET', path: '/' }, {}, { asFile: MOST_BYTES, link: `${one._links.base}${one._links.download}` })
-  return { file, name: one.title, content: keep({ name: inAnswer(one.title, 'the name of the file'), type: type ?? got.file!.type, bytes: got.file!.bytes }) }
+  const got = await ask({ method: 'GET', path: '/' }, {}, { ...asItIs(inAnswer(one.title, 'the name of the file'), type), link: `${one._links.base}${one._links.download}` })
+  return { file, name: one.title, content: keep(got.file!) }
 }
 
 const findSpaces = (way: Way): AppFunction => async ({ input: { words, alsoPersonal }, limit, ask }) => {

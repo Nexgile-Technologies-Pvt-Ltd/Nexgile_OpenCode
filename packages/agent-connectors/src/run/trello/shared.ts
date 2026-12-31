@@ -16,7 +16,6 @@ export const PAGE = 1_000
 export const MOST_PAGES = 100
 /** "Up to 16384 chars" */
 export const MOST_OF_A_TEXT = 16_384
-export const MOST_BYTES = 50_000_000
 /** Own fields belong to a board. More boards than these are not asked, and the ones that somebody works on come first. */
 export const MOST_BOARDS = 100
 export const list = <T>(value: Json | undefined): T[] => (Array.isArray(value) ? (value as T[]) : [])

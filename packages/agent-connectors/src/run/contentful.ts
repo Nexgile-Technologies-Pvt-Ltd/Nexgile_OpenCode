@@ -688,15 +688,9 @@ const stored = (what: What, isIn: boolean): AppFunction => async (parts) => {
 /** "Uploads with MIME types text/html and text/javascript are forbidden": https://www.contentful.com/developers/docs/references/content-management-api/assets/ */
 const FORBIDDEN = ['text/html', 'text/javascript', 'application/javascript']
 const hasFile = ({ fields = {} }: Thing): boolean => Object.values(fields.file ?? {}).some((one) => isObject(one) && isText(one.url))
-async function bytesOf({ size, read }: AppFile): Promise<Uint8Array> {
-  if (size > MOST_BYTES) throw new BadInput(`The file has ${Math.ceil(size / 1_000_000)} MB, and ${MOST_BYTES / 1_000_000} MB go over at most.`)
-  const all = new Uint8Array(size)
-  let at = 0
-  for await (const part of read()) {
-    all.set(part, at)
-    at += part.length
-  }
-  return all
+function goesOver(file: AppFile): AppFile {
+  if (file.size > MOST_BYTES) throw new BadInput(`The file has ${Math.ceil(file.size / 1_000_000)} MB, and ${MOST_BYTES / 1_000_000} MB go over at most.`)
+  return file
 }
 const putAsset: AppFunction = async (parts) => {
   const { input, run, known, writeDown, wait } = parts
@@ -709,7 +703,7 @@ const putAsset: AppFunction = async (parts) => {
   const id = isText(known?.asset) ? known.asset : String(run.attempt)
   let there = known === null ? null : await thingBy(parts, place, 'Asset', id)
   if (!there) {
-    const upload = (await parts.ask({ method: 'POST', at: 'upload', path: `${BASE}/uploads` }, valuesOf(place), { bytes: { data: await bytesOf(file), type: 'application/octet-stream' }, prepares: true })).value as { sys?: { id?: string } } | undefined
+    const upload = (await parts.ask({ method: 'POST', at: 'upload', path: `${BASE}/uploads` }, valuesOf(place), { bytes: { data: goesOver(file), type: 'application/octet-stream' }, prepares: true })).value as { sys?: { id?: string } } | undefined
     if (!isText(upload?.sys?.id)) throw half()
     await writeDown({ asset: id })
     const fields = {

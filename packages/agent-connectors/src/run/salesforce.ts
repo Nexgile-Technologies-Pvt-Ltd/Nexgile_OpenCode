@@ -17,7 +17,7 @@ import type { Json, JsonObject } from '../json.ts'
 import { asText } from '../calls/html.ts'
 import { attemptAt, CLOCKS_MS, inAnswer, isText, isTooEarly, squeezed } from './common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
-import { base64Of, wholeOf } from './files.ts'
+import { base64Of, fits, MOST_OF_A_FILE, wholeOf } from './files.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 import type { Show } from './shown.ts'
 import { ANY, asked, changed, changes, deleted, formsOf, idOf, isSeen, KINDS, type Kind, like, made, moment, NAME, news, objectOf, question, quoted, read, rowsOf, seenOf, since } from './salesforce/records.ts'
@@ -130,7 +130,7 @@ const caseFiles: Prepare = ({ input }) => {
   return { question: `SELECT ContentDocumentId, ContentDocument.Title, ContentDocument.FileExtension, ContentDocument.ContentSize, ContentDocument.LatestPublishedVersionId, ContentDocument.CreatedDate FROM ContentDocumentLink WHERE LinkedEntityId = ${quoted(id)} ORDER BY SystemModstamp DESC` }
 }
 
-/** 37 MB fit into one field as base64, and one request of ours holds 32 MB. */
+/** 37 MB fit into one field as base64, and such a text lies whole in the memory. */
 const MOST_FILE_BYTES = 20_000_000
 /** A file is there in versions. The number of the file, or of one version, and the newest one is read. */
 const readFile: AppFunction = async (parts) => {
@@ -141,11 +141,12 @@ const readFile: AppFunction = async (parts) => {
     await parts.ask({ method: 'GET', path: `/sobjects/${isVersion ? 'ContentVersion' : 'ContentDocument'}/{id}`, query: { fields: 'Id' } }, { id })
     throw new TypeError('a file that is there and cannot be found')
   }
-  const { file } = await parts.ask({ method: 'GET', path: '/sobjects/ContentVersion/{version}/VersionData' }, { version: inAnswer(found.Id, 'the number of the file') }, { asFile: MOST_FILE_BYTES })
-  if (!file) throw new TypeError('no file')
   // it calls every file a row of bytes
   const name = nameOfFile(found)
-  return { file: found.ContentDocumentId!, content: parts.keep({ ...file, name, type: mediaTypeOf(name) }) }
+  fits(Number(found.ContentSize ?? 0), `"${name}"`)
+  const { file } = await parts.ask({ method: 'GET', path: '/sobjects/ContentVersion/{version}/VersionData' }, { version: inAnswer(found.Id, 'the number of the file') }, { asFile: MOST_OF_A_FILE, goesOn: () => ({ name, type: mediaTypeOf(name) }) })
+  if (!file) throw new TypeError('no file')
+  return { file: found.ContentDocumentId!, content: parts.keep(file) }
 }
 function nameOfFile({ Title: title, PathOnClient: path, FileExtension: end }: JsonObject): string {
   if (isText(path)) return path.slice(path.lastIndexOf('/') + 1)

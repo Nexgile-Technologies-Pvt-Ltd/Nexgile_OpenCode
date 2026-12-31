@@ -145,8 +145,8 @@ actions:
     version: "1"
     title: { en: Read a file, de: Eine Datei lesen }
     about:
-      en: "It comes into the case. At most 50 MB. A document of Dropbox Paper comes in the form that Dropbox gives it out in."
-      de: "Sie kommt in den Fall. Höchstens 50 MB. Ein Dokument von Dropbox Paper kommt in der Form, in der Dropbox es herausgibt."
+      en: "It comes into the case. At most 100 MB. A document of Dropbox Paper comes in the form that Dropbox gives it out in."
+      de: "Sie kommt in den Fall. Höchstens 100 MB. Ein Dokument von Dropbox Paper kommt in der Form, in der Dropbox es herausgibt."
     words:
       en: [download a file, open a document, get a file from dropbox, content of a file]
       de: [Datei herunterladen, Dokument öffnen, Datei aus Dropbox holen, Inhalt einer Datei]
@@ -189,7 +189,7 @@ actions:
   put-file:
     version: "1"
     title: { en: Put a file into Dropbox, de: Eine Datei in Dropbox ablegen }
-    about: { en: "At most 50 MB. The folder has to be there.", de: "Höchstens 50 MB. Den Ordner muss es schon geben." }
+    about: { en: "At most 100 MB. The folder has to be there.", de: "Höchstens 100 MB. Den Ordner muss es schon geben." }
     words:
       en: [upload a file, save a file in dropbox, store a document, file an invoice, put a contract into a folder]
       de: [Datei hochladen, Datei in Dropbox speichern, Dokument ablegen, Rechnung ablegen, Vertrag in einen Ordner legen]
