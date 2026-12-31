@@ -164,6 +164,24 @@ describe('with the switch on', () => {
     expect(writers).toEqual(['closed-tickets'])
   })
 
+  test('whoever prepares the base for a new package chooses it before its first release is active, and no more after it is retired', async () => {
+    const { base } = await desk({ writers: [], agents: ['closed-tickets'] })
+    const offered = async (): Promise<Array<{ name: string; title: string }>> => (await good(as('ada', 'GET', `${AREA}/knowledge-base-choices`))).packages.filter(({ name }: any) => name === 'new-tickets')
+    expect(await offered()).toEqual([])
+    const files = ticketFiles((file, text) => (file === 'connections.yaml' ? text.replace('base: solutions', `base: ${base}`) : file === 'agent-package.yaml' ? text.replace('name: closed-tickets', 'name: new-tickets') : text))
+    const installed = await good(as('olga', 'POST', `${AREA}/releases`, await newRelease({ files })), 201)
+    expect(installed.release).toMatchObject({ package: 'new-tickets', isActive: false })
+    expect(installed.missingBases).toEqual([expect.objectContaining({ base, why: 'not_open' })])
+    const activate = () => as('olga', 'POST', `${AREA}/releases/${installed.release.id}/activate`, { reason: 'It is tested' })
+    expect((await activate()).status).toBe(409)
+    expect(await offered()).toEqual([{ name: 'new-tickets', title: 'Close a ticket and keep the solution' }])
+    await good(as('olga', 'PATCH', `${BASES}/${base}`, { writers: ['new-tickets'], agents: ['closed-tickets', 'new-tickets'] }))
+    await good(activate())
+    expect((await offered()).length).toBe(1)
+    await good(as('olga', 'POST', `${AREA}/releases/${installed.release.id}/retire`, { reason: 'Another one takes its place' }))
+    expect(await offered()).toEqual([])
+  })
+
   test('ten pages of a file are found less than half a minute after the step, and a base in use is not deleted', async () => {
     const { base } = await desk()
     const pages = Array.from({ length: 10 }, (_, page) => ({ lines: Array.from({ length: 40 }, (_, line) => `Page ${page + 1}, line ${line + 1}: the valve W-${page * 40 + line} is closed by hand.`) }))

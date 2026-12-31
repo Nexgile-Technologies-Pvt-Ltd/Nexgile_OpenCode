@@ -11885,7 +11885,7 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
-  /** What somebody chooses from when they make a knowledge base or say who may do what with it: the roles of the area, with the number of people who have each, and the packages. For an administrator, a builder, and the owner of a base. */
+  /** What somebody chooses from when they make a knowledge base or say who may do what with it: the roles of the area, with the number of people who have each, and the packages, also those that nobody has activated yet. For an administrator, a builder, and the owner of a base. */
   'knowledge_bases.choices': {
     params: {
       area: string

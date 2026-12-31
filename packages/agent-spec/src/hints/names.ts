@@ -187,6 +187,23 @@ const variantsOfTest = (here: Here): Name[] => {
   return all.length === 0 ? [] : [{ name: BASIS, title: 'The table without its variants' }, ...all.flatMap((one) => (isFields(one) ? named(one) : []))]
 }
 
+/** The kind of connection that a field takes when it takes no other: a base for a step that keeps a document, the web for a browser. */
+export function connectionKindAt({ part, file }: Pick<Here, 'part' | 'file'>, path: ProblemPath): string | undefined {
+  if (path.at(-1) !== 'connection') return undefined
+  const where = patternOf(path)
+  switch (part) {
+    case 'agents': return where === 'workbench.network.connection' ? 'web' : where === 'workbench.repositories.*.connection' ? 'git' : undefined
+    case 'objects': return where === 'questions.connection' ? 'sql' : undefined
+    case 'workflows':
+      if (where === 'triggers.*.connection') return 'app'
+      if (/(?:^|\.)steps\.\*\.(?:browser|workbench\.network)\.connection$/.test(where)) return 'web'
+      if (/(?:^|\.)steps\.\*\.workbench\.repositories\.\*\.connection$/.test(where)) return 'git'
+      if (!/(?:^|\.)steps\.\*\.connection$/.test(where)) return undefined
+      return textAt(file, [...path.slice(0, -1), 'kind']) === 'keep-in-knowledge' ? 'knowledge' : 'worker'
+    default: return undefined
+  }
+}
+
 /** The names for a value. Null when this place takes no name of the package. */
 export function namesAt(here: Here, path: ProblemPath): Name[] | null {
   const { file } = here
@@ -197,6 +214,8 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
   if (path.at(-2) === 'required' && typeof last === 'number') return fieldsOf(at(file, path.slice(0, -2))).filter(({ name }) => !listAt(file, path.slice(0, -1)).includes(name))
   // An amount whose currency stands in another field of the same group
   if (last === 'currency_field') return fieldsOf({ properties: at(file, path.slice(0, -2)) }).filter(({ name, shape }) => name !== path.at(-2) && isFields(shape) && shape.type === 'string').map(({ isRequired: _, ...name }) => name)
+  const kindOfConnection = connectionKindAt(here, path)
+  if (kindOfConnection !== undefined) return connections(here, kindOfConnection)
   switch (here.part) {
     // the ready questions of a law that are not in its list yet (GRD-4)
     case 'manifest': return questionsAt(path)?.filter(({ id }) => !listAt(file, path.slice(0, -1)).includes(id)).map(({ id, rule }) => ({ name: id, title: nameOfQuestion(id, 'en'), about: rule })) ?? null
@@ -212,15 +231,12 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'skills.*' || where === 'always_read.*') return things(here, 'skills').filter(({ name }) => !listAt(file, [where === 'skills.*' ? 'always_read' : 'skills']).includes(name))
       if (where === 'prompts.*.read') return things(here, 'reads').filter(({ name }) => textAt(here.value('reads', name), ['call', 'prompt']) !== '')
       if (where === 'write_files.templates.*.template') return things(here, 'templates')
-      if (where === 'workbench.network.connection') return connections(here, 'web')
-      if (where === 'workbench.repositories.*.connection') return connections(here, 'git')
       if (where === 'memory.about') return fieldsOf(at(file, ['input']))
       if (where === 'team.helpers.*.package') return offering(here, 'agent')
       if (where === 'team.helpers.*.release') return rangesOf(here, beside('package'), 'agent', beside('agent'))
       if (where === 'team.helpers.*.agent') return beside('package') === '' ? things(here, 'agents').filter(({ name }) => name !== here.id) : offered(here, beside('package'), 'agent')
       return where === 'team.helpers.*.hands_over.*' ? things(here, 'objects') : null
     case 'workflows': {
-      if (where === 'triggers.*.connection') return connections(here, 'app')
       if (where === 'triggers.*.start' || where === 'triggers.*.version') {
         const begun = startIn(here, path.slice(0, -1))
         if (!begun) return null
@@ -230,8 +246,6 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (/(?:^|\.)steps\.\*\.score\.rule$/.test(where)) return things(here, 'rules')
       if (/(?:^|\.)steps\.\*\.score\.field$/.test(where)) return fieldsOf(here.value('rules', beside('rule')).output)
       if (/(?:^|\.)steps\.\*\.(?:sources|worker)\.model$/.test(where)) return models(here)
-      if (/(?:^|\.)steps\.\*\.(?:browser|workbench\.network)\.connection$/.test(where)) return connections(here, 'web')
-      if (/(?:^|\.)steps\.\*\.workbench\.repositories\.\*\.connection$/.test(where)) return connections(here, 'git')
       // a list or a picture that a block of a document names
       if (/(?:^|\.)steps\.\*\.blocks\.\*\.(?:table|picture)$/.test(where)) return Object.keys(fieldsAt(file, [...path.slice(0, -3), 'with'])).map((name) => ({ name }))
       if (!/(?:^|\.)steps\.\*\.[a-z_]+(?:\.\*)?$/.test(where)) return null
@@ -244,7 +258,6 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (last === 'package') return offering(here, 'workflow')
       if (last === 'release') return rangesOf(here, beside('package'), 'workflow', beside('workflow'))
       if (last === 'workflow' && beside('package') !== '') return offered(here, beside('package'), 'workflow')
-      if (last === 'connection') return connections(here, beside('kind') === 'keep-in-knowledge' ? 'knowledge' : 'worker')
       if (last === 'script') return things(here, beside('language') === 'javascript' ? 'javascript' : 'python')
       if (last === 'template') return things(here, 'templates')
       if (last === 'name' && beside('kind') === 'remember') return keptIn(file)
@@ -255,7 +268,6 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       return typeof last === 'string' && last !== 'object' && PART_OF[last] && (last === kind || !isKind(kind)) ? things(here, PART_OF[last]) : null
     }
     case 'objects':
-      if (where === 'questions.connection') return connections(here, 'sql')
       return where === 'key.*' ? Object.entries(fieldsAt(file, ['fields'])).map(([name, value]) => ({ name, ...(isFields(value) && about(value)) })).filter(({ name }) => !listAt(file, ['key']).includes(name)) : null
     case 'numbers':
       if (where === 'object') return askedAbout(here)

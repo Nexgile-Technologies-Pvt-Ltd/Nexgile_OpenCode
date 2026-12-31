@@ -205,6 +205,12 @@ export async function listReleasesInUse(tx: AreaTx, { drafts = false }: { drafts
   return all(rows).map(({ needs, ...row }) => ({ ...row, needsConnections: JSON.parse(needs) as string[] }))
 }
 
+/** Of each package of the area the release that came last, of those that somebody can activate or has activated. */
+export async function listNewestReleases(tx: AreaTx): Promise<Array<Pick<ReleaseRow, 'package' | 'digest'>>> {
+  return all(await sqlOf(tx)<Pick<ReleaseRow, 'package' | 'digest'>>`
+    select distinct on (package) package, digest from releases where area_id = ${tx.area} and not is_draft and state = 'installed' order by package, installed_at desc, id desc`)
+}
+
 /**
  * False: there is no such release, or this is its state already, or `from` is not. A person says from which state they lead it to another one:
  * at that very moment its key may be revoked, and what they do must not take that away.

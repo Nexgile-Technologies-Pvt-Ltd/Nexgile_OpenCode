@@ -24,7 +24,7 @@ import { EMBEDDING_ROLE, labelsInWords, type LevelsQuestion, type ModelChoice, r
 import { addAreaEvent } from '../record/index.ts'
 import {
   activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, basesOfGroup, getBase, getRelease, hasTrouble, isAway, lastTrustChange, listActiveReleases, listConnections, listIdentities, listMailDesigns, listOutsideDomains, listReleases,
-  listPackageUses, listReleasesInUse, listReleasesToUse, lockReleases, type PackageUse, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, settleTroubles, sha256, signReleaseAgain, wasReleaseActive, whyRetired, writePackageUses,
+  listPackageUses, listNewestReleases, listReleasesInUse, listReleasesToUse, lockReleases, type PackageUse, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, settleTroubles, sha256, signReleaseAgain, wasReleaseActive, whyRetired, writePackageUses,
 } from '../store/index.ts'
 import { type LevelsAnswer, type LevelsHere, type ModelHere, type ModelInTests, modelsInTests, type OtherModel, otherModels, readReport, type ReportPart, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
 import { followRelease } from '../triggers/rows.ts'
@@ -728,6 +728,14 @@ export class StoredReleases implements Releases {
     const releases = await this.options.store.inArea(areaId, (tx) => listReleasesInUse(tx), 'releases.in_use')
     const all = await Promise.all(releases.filter(({ isActive }) => isActive || !active).map(async ({ digest, isActive }) => ({ digest, isActive, pkg: await this.load(areaId, digest) })))
     return all.flatMap(({ digest, pkg, isActive }) => (pkg ? [{ digest, pkg, isActive }] : []))
+  }
+
+  /** The packages that runs use now, and those that are installed and that nobody has activated yet: whoever prepares the area for one names it before. One that cannot be read is left out. */
+  async inUseOrNew(areaId: string): Promise<AgentPackage[]> {
+    const [inUse, newest] = await Promise.all([this.inUse(areaId), this.options.store.inArea(areaId, (tx) => listNewestReleases(tx), 'releases.newest')])
+    const names = new Set(inUse.map(({ manifest: { name } }) => name))
+    const waiting = await Promise.all(newest.filter((one) => !names.has(one.package)).map(({ digest }) => this.load(areaId, digest)))
+    return [...inUse, ...waiting.filter((pkg) => pkg !== null)]
   }
 
   /** The same with the drafts that somebody tries, for whoever has to know that a name is nowhere. `isWhole` is false when one of them cannot be read. */

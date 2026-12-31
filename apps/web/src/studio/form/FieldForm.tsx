@@ -32,7 +32,8 @@ export interface FormContext {
   /** Opens the form of a thing that a field names. */
   onOpen?(part: PartName, id: string): void
   /** Makes a new thing of this kind for a field: `use` puts its name in. `at`: where the field stands. */
-  onNew?(part: PartName, use: (id: string) => void, at: StepPath): void
+  /** `kind`: of a connection, where only one kind of it fits. */
+  onNew?(part: PartName, use: (id: string) => void, at: StepPath, kind?: string): void
   /** The first sentence of the check about exactly this field. */
   problemAt?(path: StepPath): string | null
   /** The titles of the steps of this workflow, by their ids: a value to choose is called by the step that gives it. */
@@ -309,7 +310,7 @@ function Name({ field: { value, isRequired, path }, input, onCommit, ...control 
           if (!chosen.startsWith(NEW)) return void onCommit(chosen || undefined)
           // The new one gets its name later, when the list shows the old choice again
           const made = input.of[Number(chosen.slice(NEW.length))]!
-          onNew!(made.part, (id) => onCommit(made.before + id), path)
+          onNew!(made.part, (id) => onCommit(made.before + id), path, made.kind)
         }}
       >
         {(name === '' || !isRequired) && <option value="" disabled={isRequired}>{t(isRequired ? 'studio.form.choose' : 'studio.form.notSaid')}</option>}

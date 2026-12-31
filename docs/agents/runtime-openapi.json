@@ -99985,7 +99985,7 @@
     "/api/v1/areas/{area}/knowledge-base-choices": {
       "get": {
         "operationId": "knowledge_bases.choices",
-        "summary": "What somebody chooses from when they make a knowledge base or say who may do what with it: the roles of the area, with the number of people who have each, and the packages. For an administrator, a builder, and the owner of a base.",
+        "summary": "What somebody chooses from when they make a knowledge base or say who may do what with it: the roles of the area, with the number of people who have each, and the packages, also those that nobody has activated yet. For an administrator, a builder, and the owner of a base.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"knowledge\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
