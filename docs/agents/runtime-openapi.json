@@ -15928,8 +15928,8 @@
     "/api/v1/areas/{area}/connections/{connection}/tries": {
       "post": {
         "operationId": "connections.tries.start",
-        "summary": "Tries one action of a ready connection, and answers before it is done. Only in an area for tests, and with a connection that is there for tests. The same id once more is the same try.",
-        "description": "Needs the role builder or operator or administrator in the area. Not with an access key. Only where the area has the part \"connections\" switched on; else there is nothing at this address (404).",
+        "summary": "Tries one action of a ready connection, or a search with a connection to the web, and answers before it is done. Only in an area for tests, and with a connection that is there for tests. The same id once more is the same try.",
+        "description": "Needs the role builder or operator or administrator in the area. Not with an access key. Only where the area has the part \"connections\" or \"web\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -16183,14 +16183,17 @@
           "operator",
           "administrator"
         ],
-        "x-feature": "connections"
+        "x-feature": [
+          "connections",
+          "web"
+        ]
       }
     },
     "/api/v1/areas/{area}/connections/{connection}/tries/{try}": {
       "get": {
         "operationId": "connections.tries.look",
         "summary": "How a try of an action stands, and what came back. Five minutes after nobody has asked this any more, a try that still waits is ended.",
-        "description": "Needs the role builder or operator or administrator in the area. Not with an access key. Only where the area has the part \"connections\" switched on; else there is nothing at this address (404).",
+        "description": "Needs the role builder or operator or administrator in the area. Not with an access key. Only where the area has the part \"connections\" or \"web\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -16764,14 +16767,17 @@
           "operator",
           "administrator"
         ],
-        "x-feature": "connections"
+        "x-feature": [
+          "connections",
+          "web"
+        ]
       }
     },
     "/api/v1/areas/{area}/connections/{connection}/tries/{try}/answer": {
       "post": {
         "operationId": "connections.tries.answer",
         "summary": "Says yes or no to what a try asks before it goes to the system. In real work a person whom the package names is asked.",
-        "description": "Needs the role builder or operator or administrator in the area. Not with an access key. Only where the area has the part \"connections\" switched on; else there is nothing at this address (404).",
+        "description": "Needs the role builder or operator or administrator in the area. Not with an access key. Only where the area has the part \"connections\" or \"web\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -16947,7 +16953,10 @@
           "operator",
           "administrator"
         ],
-        "x-feature": "connections"
+        "x-feature": [
+          "connections",
+          "web"
+        ]
       }
     },
     "/api/v1/areas/{area}/connections/{connection}/check": {
@@ -206127,6 +206136,121 @@
                         "additionalProperties": false
                       }
                     },
+                    "sites": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "refused": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "site": {
+                              "type": "string"
+                            },
+                            "place": {
+                              "type": "string"
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": [
+                            "site",
+                            "place",
+                            "at"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "searches": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "connection": {
+                                "type": "string"
+                              },
+                              "service": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "finds": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pages",
+                                    "news",
+                                    "pictures",
+                                    "videos"
+                                  ]
+                                }
+                              },
+                              "answers": {
+                                "type": "boolean"
+                              },
+                              "sites": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "country": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "forTests": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "connection",
+                              "service",
+                              "name",
+                              "finds",
+                              "answers",
+                              "sites",
+                              "country",
+                              "forTests"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "isForTests": {
+                      "type": "boolean"
+                    },
                     "canChange": {
                       "type": "boolean"
                     },
@@ -206138,6 +206262,10 @@
                     "code",
                     "browsers",
                     "places",
+                    "sites",
+                    "refused",
+                    "searches",
+                    "isForTests",
                     "canChange",
                     "timeZone"
                   ],
@@ -206230,7 +206358,7 @@
     "/api/v1/areas/{area}/outside-places/{place}/try": {
       "post": {
         "operationId": "outside_places.try",
-        "summary": "Begins one machine in the account of the company, has a program of the Runtime try from the inside what no program of an agent may do there, and ends it again. Nothing of the area goes there. It costs what a machine costs for some seconds.",
+        "summary": "Begins one machine or browser in the account of the company, has a program of the Runtime try from the inside what no program and no page may do there, and ends it again. Nothing of the area goes there. It costs what a machine or browser costs for some seconds.",
         "description": "Needs the role administrator in the area. Not with an access key. Only where the area has the part \"sealed_box\" or \"computers\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {

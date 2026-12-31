@@ -696,6 +696,18 @@ exports[`every event has a sentence in every language en 1`] = `
     Sites that it may reach: portal.example.test"
 ,
   
+"computer.opened: A computer with a browser is ready for “Read the letter”.
+    (plain)
+    Sites that it may reach: portal.example.test
+    Runs at: Browserbase, outside of your network"
+,
+  
+"computer.opened: A computer with a browser is ready for “Read the letter”.
+    (plain)
+    Sites that it may reach: portal.example.test
+    Runs at: a-later-one, outside of your network"
+,
+  
 "computer.acted: “Letter reader” did this on the computer: Look again.
     (plain)
     What it was: Order for Ada Example
@@ -4459,6 +4471,18 @@ exports[`every event has a sentence in every language de 1`] = `
 "computer.opened: Der Browser von „Read the letter“ war beendet, und ein anderer macht mit dem weiter, was die Seiten sich gemerkt haben.
     (plain)
     Seiten, die es erreichen darf: portal.example.test"
+,
+  
+"computer.opened: Ein Computer mit einem Browser ist für „Read the letter“ bereit.
+    (plain)
+    Seiten, die es erreichen darf: portal.example.test
+    Läuft bei: Browserbase, außerhalb Ihres Netzes"
+,
+  
+"computer.opened: Ein Computer mit einem Browser ist für „Read the letter“ bereit.
+    (plain)
+    Seiten, die es erreichen darf: portal.example.test
+    Läuft bei: a-later-one, außerhalb Ihres Netzes"
 ,
   
 "computer.acted: „Letter reader“ hat das am Computer getan: Noch einmal hinsehen.

@@ -103,6 +103,7 @@ export interface CallLook {
   state: RunRow['state']
   /** What the system gave, as the area lets a person see it. Null: nothing yet, or nothing at all. */
   output: TryValue | null
+  /** Why it was not done, or what the system said for which it waits. */
   problem: { code: string; message: string } | null
   /** What a person has to say yes to before it goes out. Null: nothing now. */
   asks: TryAsk | null
@@ -241,9 +242,12 @@ export class Tries {
     const { state, output, error, createdAt, endedAt } = run
     // the output of the workflow is that of its one step
     const [step] = steps
+    const asks = step?.asks.find((one) => one.state === 'open') ?? null
+    // one that waits for its system, such as for the next day of a plan, says what the system said
+    const problem = error ?? (asks === null && (state === 'waiting' || state === 'paused') ? step?.tools.findLast((one) => one.state === 'failed')?.problem : null)
     return {
-      state, output: output === undefined ? null : (step?.output ?? null), problem: error && { code: error.code.slice(0, 100), message: error.message.slice(0, TRY_LIMITS.text) },
-      asks: step?.asks.find((one) => one.state === 'open') ?? null, startedAt: createdAt.toISOString(), endedAt: endedAt?.toISOString() ?? null,
+      state, output: output === undefined ? null : (step?.output ?? null), problem: problem ? { code: problem.code.slice(0, 100), message: problem.message.slice(0, TRY_LIMITS.text) } : null,
+      asks, startedAt: createdAt.toISOString(), endedAt: endedAt?.toISOString() ?? null,
     }
   }
 

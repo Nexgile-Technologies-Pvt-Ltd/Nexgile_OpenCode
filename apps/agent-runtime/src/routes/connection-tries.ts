@@ -4,13 +4,15 @@
  * content checks and the record. Where the system asks a person first, whoever tries it is asked.
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { searchOfConnection } from '@nexgile/agent-runtime/connectors/web'
 import { getConnection } from '@nexgile/agent-runtime/store'
 import { OrderFailed } from '@nexgile/agent-runtime/studio-link'
-import { type CallLook, packageOfCall } from '@nexgile/agent-runtime/tries'
+import { type CallLook, type CallToTry, packageOfCall, packageOfWebTry, WEB_TRIES } from '@nexgile/agent-runtime/tries'
 import { checkData, type ObjectData } from '@nexgile/agent-spec/schema'
 import { ShownBeforeView } from '@nexgile/agent-spec/shown-before'
 import { putFilesIn, StudioLinkFile, TRY_LIMITS } from '@nexgile/agent-spec/studio-link'
 import { z } from 'zod'
+import { hasFeature } from '../features.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -29,7 +31,7 @@ const Look = z.object({
   state: z.enum(['works', 'waits', 'done', 'failed', 'stopped']),
   /** What the system gave. Null: nothing yet, or nothing at all. */
   output: Shown.nullable(),
-  /** Why it was not done, or why nobody knows. */
+  /** Why it was not done, or why nobody knows. While it waits for its connection, what the system said last. */
   problem: z.object({ code: z.string(), message: z.string() }).nullable(),
   /** What somebody has to say yes to before it goes to the system. `shows`: what would come of a yes, as the system says it. */
   asks: z.object({ id: Id, title: z.string(), input: Shown, shows: ShownBeforeView.nullable() }).nullable(),
@@ -58,16 +60,25 @@ function checkInput(shape: ObjectData, input: JsonObject, files: readonly Studio
   throw new HttpError('bad_request', `The input does not fit: ${problems[0]!.message}`, { reason: 'input_refused', fields: problems.map(({ path, message, code }) => ({ field: ['input', ...path].join('.'), message, code })) })
 }
 
-/** The connection, when an action of it can be tried here. */
-async function connectionToTry({ settings, store, readyConnections, personAccess }: Runtime, area: string, connection: string, by: string) {
+/** The call that this action is, when it can be tried here. */
+async function callToTry({ settings, store, readyConnections, personAccess }: Runtime, { area, connection, action, by }: { area: string; connection: string; action: string; by: string }): Promise<CallToTry> {
   const row = await store.inArea(area, (tx) => getConnection(tx, connection), 'connections.to_try')
-  const standing = row && (await readyConnections.list(area)).find((found) => found.connection === connection)
-  if (!row || !standing) throw notThere()
+  const search = row?.kind === 'web' && hasFeature(settings, area, 'web') ? searchOfConnection(row.settings) : null
+  const standing = row && row.kind !== 'web' && hasFeature(settings, area, 'connections') ? (await readyConnections.list(area)).find((found) => found.connection === connection) : undefined
+  if (!row || (!standing && !search)) throw notThere()
   // the gateway asks both once more before anything leaves
   if (!settings.areas.some(({ id, forTests }) => id === area && forTests)) throw new HttpError('conflict', 'This area is for real work. Try an action in an area for tests.', { reason: 'area_not_for_tests' })
   if (!row.forTests) throw new HttpError('conflict', `The connection "${connection}" is for real work. Mark one for tests in its settings, and try the action with that one.`, { reason: 'connection_not_for_tests' })
-  if (standing.way === 'person' && (await personAccess.look(area, connection, by)) !== 'ready') throw new HttpError('conflict', `With "${connection}" each person works with an account of their own. Connect yours first.`, { reason: 'own_account_missing' })
-  return standing
+  if (search) {
+    const tried = WEB_TRIES.find((one) => one === action)
+    if (!tried || !(tried === 'answer' ? search.answers : search.finds.includes(tried))) throw new HttpError('not_found', `${search.name} does not do "${action}".`)
+    return packageOfWebTry(connection, tried)
+  }
+  const { app, way } = standing!
+  if (way === 'person' && (await personAccess.look(area, connection, by)) !== 'ready') throw new HttpError('conflict', `With "${connection}" each person works with an account of their own. Connect yours first.`, { reason: 'own_account_missing' })
+  const call = packageOfCall({ app, action, connection, isOfPeople: way === 'person' })
+  if (!call) throw new HttpError('not_found', `The system has no action "${action}".`)
+  return call
 }
 
 export const connectionTryRoutes = [
@@ -76,13 +87,13 @@ export const connectionTryRoutes = [
     method: 'POST',
     path: TRIES,
     who,
-    feature: 'connections',
-    summary: 'Tries one action of a ready connection, and answers before it is done. Only in an area for tests, and with a connection that is there for tests. The same id once more is the same try.',
+    feature: ['connections', 'web'],
+    summary: 'Tries one action of a ready connection, or a search with a connection to the web, and answers before it is done. Only in an area for tests, and with a connection that is there for tests. The same id once more is the same try.',
     params: one.omit({ try: true }),
     body: z.strictObject({
       /** Made by whoever asks. */
       id: z.uuid(),
-      /** Its name in the catalogue. The newest version of it is tried. */
+      /** Its name in the catalogue. The newest version of it is tried. With a connection to the web: `pages`, `news`, `pictures`, `videos`, or `answer` for a question that the service answers itself. */
       action: Id,
       input: z.record(z.string(), z.unknown()),
       /** Made-up files with a name and a text, for the fields that take one. Their places are empty in `input`. */
@@ -93,9 +104,7 @@ export const connectionTryRoutes = [
     errors: ['conflict', 'unprocessable'],
     async handle({ runtime, area, caller, params: { connection }, body: { id, action, input, files = [] } }) {
       const by = personOf(caller).id
-      const { app, way } = await connectionToTry(runtime, area, connection, by)
-      const call = packageOfCall({ app, action, connection, isOfPeople: way === 'person' })
-      if (!call) throw new HttpError('not_found', `The system has no action "${action}".`)
+      const call = await callToTry(runtime, { area, connection, action, by })
       if (files.length > 0 && !runtime.files.isOn(area)) throw new HttpError('conflict', 'This area takes no files yet: the settings of the installation do not switch on "files" there.', { reason: 'no_files' })
       checkInput(call.input, input as JsonObject, files)
       try {
@@ -112,7 +121,7 @@ export const connectionTryRoutes = [
     method: 'GET',
     path: `${TRIES}/:try`,
     who,
-    feature: 'connections',
+    feature: ['connections', 'web'],
     summary: 'How a try of an action stands, and what came back. Five minutes after nobody has asked this any more, a try that still waits is ended.',
     params: one,
     answer: Look,
@@ -127,7 +136,7 @@ export const connectionTryRoutes = [
     method: 'POST',
     path: `${TRIES}/:try/answer`,
     who,
-    feature: 'connections',
+    feature: ['connections', 'web'],
     summary: 'Says yes or no to what a try asks before it goes to the system. In real work a person whom the package names is asked.',
     params: one,
     body: z.strictObject({ ask: Id, answer: z.enum(['yes', 'no']) }),

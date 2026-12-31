@@ -582,7 +582,7 @@ The page **Alerts** (`areas/<area>/alerts`) is there when the area has the part 
 
 ## Sealed box
 
-The page **Sealed box** (`areas/<area>/sealed-box`) is there when the area has the part [`sealed_box`](sealed-box.md). Administrators, operators and auditors see what code in a box can do, what a program of the Runtime tried from the inside on this server and was refused, which walls are in use, how many boxes are at work, and what was broken off today in the area. When the service does not work or does not answer, the page says why, and something that was *not* refused stands there in red. Administrators allow code in the area, and forbid it again, each time with a reason for the record.
+The page **Sealed box and computers** (`areas/<area>/sealed-box`, in the list of pages **Sealed box**) is there when the area has the part [`sealed_box`](sealed-box.md) or [`computers`](computer.md). It begins with [where code and browsers of the area run now](outside-places.md) and what leaves the network with them, and with a card in which somebody [tries a search in the web](web.md). Below it, for the own box, administrators, operators and auditors see what code in a box can do, what a program of the Runtime tried from the inside on this server and was refused, which walls are in use, how many boxes are at work, and what was broken off today in the area. When the service does not work or does not answer, the page says why, and something that was *not* refused stands there in red. Administrators allow code in the area, and forbid it again, each time with a reason for the record.
 
 ## Changes
 

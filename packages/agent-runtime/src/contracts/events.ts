@@ -998,6 +998,8 @@ interface ComputerOpenedNow {
   forms: string[]
   /** Until it was ready. */
   ms: number
+  /** The browser runs in this account of the customer (APP-4). Left out: in the own box. */
+  place?: string
 }
 
 /** What people see of the page. The bytes lie with the values of the run under this digest, encrypted with the key of the case. */

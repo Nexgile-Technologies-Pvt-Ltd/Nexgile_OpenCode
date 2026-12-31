@@ -18,6 +18,7 @@ import { sizeOf } from '../ui/size.ts'
 import { replacedText } from './replaced.ts'
 import { someAct, someWork } from './act-words.ts'
 import { amountIn, lengthIn } from './lengths.ts'
+import { placeName } from './places.ts'
 import { goesBack } from './run-index.ts'
 import { scoredFacts } from './scored.ts'
 import { fitFacts, fitText } from './fitted.ts'
@@ -382,7 +383,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return missing(event)
     }
     case 'computer.opened':
-      return say('plain', sentence(event.times === 1 ? 'runs.story.computerOpened' : 'runs.story.computerAgain', { step: words.step(event.step) }), fact('runs.fact.sites', event.sites))
+      return say('plain', sentence(event.times === 1 ? 'runs.story.computerOpened' : 'runs.story.computerAgain', { step: words.step(event.step) }), fact('runs.fact.sites', event.sites), fact('runs.fact.runsAt', event.place === undefined ? null : words.t('runs.value.outside', { place: placeName(event.place) })))
     case 'computer.acted': {
       const { act, on, end, says, page, why, refused } = event
       const who = 'id' in actor ? (actor.kind === 'agent' ? words.agent(actor.id) : words.person(actor.id)) : ''

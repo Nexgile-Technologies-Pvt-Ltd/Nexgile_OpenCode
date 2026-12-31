@@ -1,4 +1,4 @@
-/** The page "Sealed box" (SBX-1): where code of agents and steps runs, what it can do there, and whether an area allows it. */
+/** The own box on the page "Sealed box and computers" (SBX-1): what code of agents and steps can do there, and whether an area allows it. Which place takes it stands in outside-places.e2e.ts. */
 import type { Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
@@ -25,7 +25,8 @@ test('what code can do, how strong the walls are, and how busy the boxes are now
   await bench.tell('brokenOff', { area: 'cavern', limits: ['time', 'memory', 'time'] })
   await page.goto(`${bench.address}/areas/cavern/overview`)
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Sealed box' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Sealed box' })).toBeFocused()
+  await expect(page.getByRole('heading', { level: 1, name: 'Sealed box and computers' })).toBeFocused()
+  await expect(main(page).getByRole('heading', { level: 2, name: 'Own sealed box' })).toBeVisible()
   await expect(main(page)).toContainText('Works on this server')
   await expect(main(page)).toContainText('made for one call, thrown away after it.')
 
@@ -114,7 +115,8 @@ test('a hole in the walls turns all code off, and the page says which one it is'
   await bench.signInAs(context, 'Otto Operator', { cavern: ['operator'] })
   await bench.tell('boxes', { hole: '/var/run/docker.sock' })
   await open(page, bench, 'cavern')
-  await expect(main(page).getByText('Does not work', { exact: true })).toBeVisible()
+  // where code runs now, and in the part about the own box
+  await expect(main(page).getByText('Does not work', { exact: true })).toHaveCount(2)
   await expect(saidIn(main(page))).toContainText('No code runs now.')
   await expect(saidIn(main(page))).toContainText('/var/run/docker.sock')
   await expect(region(page, CAN)).toContainText('Not refused: /var/run/docker.sock')
@@ -130,7 +132,8 @@ test('weaker walls say for whose code they are, and a service that is away is no
   await expect(region(page, WALLS)).toContainText(/Own container without rights.*In use.*Weaker: only for code of your own people/s)
   await bench.tell('boxes', { isAway: true })
   await page.reload()
-  await expect(main(page).getByText('Does not answer', { exact: true })).toBeVisible()
+  // where code runs now, and in the part about the own box
+  await expect(main(page).getByText('Does not answer', { exact: true })).toHaveCount(2)
   await expect(saidIn(main(page))).toContainText('the service that makes the sealed boxes does not answer')
   await expect(region(page, CAN)).toHaveCount(0)
   await expect(region(page, NOW)).toHaveCount(0)
@@ -149,7 +152,7 @@ test('it is there for nobody in an area without the part, and in German it is ca
   await open(page, bench, 'cavern')
   await expect(region(page, MAY)).toBeVisible()
   await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
-  await expect(page.getByRole('heading', { level: 1, name: 'Abgeschlossene Box' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Abgeschlossene Box und Computer' })).toBeVisible()
   await page.setViewportSize({ width: 320, height: 700 })
   await fits(page)
   await expectAccessible(page)

@@ -25,6 +25,8 @@ export interface BoxesOptions {
   isAway?: boolean
   /** Without browsers in which a source opens the pages of a website (KNW-3). */
   hasNoReaders?: boolean
+  /** With computers that stay open for agents (SBX-4). They are only counted: no test of the browser opens one. */
+  hasComputers?: boolean
   /** So many programs are in it, and stay there until the next call of `madeUpBoxes`. */
   programs?: number
 }
@@ -33,6 +35,9 @@ const settingsFor = (port: number) => ({ settings: `boxes: { address: 'http://12
 
 const IS_THERE: BoxState = { way: 'gvisor', why: null, limits: LIMITS, atWork: 0, most: 10, waiting: 0, startMs: 1, trials: [], triedAt: null }
 const runsNothing = async (): Promise<BoxEnd> => ({ kind: 'refused', code: 'no_box', message: 'Nothing but pages of a website is opened here.' })
+const COUNTED_ONLY = {
+  open: async () => ({ kind: 'refused', code: 'no_box', message: 'No computer is opened here.' }) as const, act: async () => ({ kind: 'gone' }) as never, close: async () => {}, stop: async () => {},
+}
 /** The browsers in which the sources of a knowledge base open pages: those of this machine, without a box. */
 const readersHere = () => (ownBrowser() === null ? {} : { readers: { keeper: ownReaders().keeper, boxes: { state: IS_THERE, run: runsNothing, stop: async () => {} } } })
 /** The service with nothing but these browsers. Null: this machine has none. */
@@ -54,7 +59,7 @@ export async function answeringBoxes(answer: (call: BoxCall) => BoxEnd | Promise
 export async function madeUpBoxes(): Promise<{ settings: string; env: Record<string, string>; are(options: BoxesOptions): Promise<void>; stop(): Promise<void> }> {
   const port = await freePort()
   let end = async () => {}
-  const are = async ({ way = 'gvisor', hole = null, isAway = false, hasNoReaders = false, programs: atOnce = 0 }: BoxesOptions): Promise<void> => {
+  const are = async ({ way = 'gvisor', hole = null, isAway = false, hasNoReaders = false, hasComputers = false, programs: atOnce = 0 }: BoxesOptions): Promise<void> => {
     await end()
     end = async () => {}
     if (isAway) return
@@ -71,7 +76,7 @@ export async function madeUpBoxes(): Promise<{ settings: string; env: Record<str
     const isReal = ({ writtenBy, files }: BoxCall): boolean => writtenBy === 'agent' || files.some(({ name, bytes }) => name === 'input.json' && new TextDecoder().decode(bytes).includes('"seen":'))
     const withPrograms = { get state() { return keeper.state }, run: (call: BoxCall, signal?: AbortSignal) => (isReal(call) ? programs.run(call) : keeper.run(call, signal)), stop: () => keeper.stop() }
     // it says that it has a browser too, so that the pages show what is for one. Only a source of a knowledge base opens pages here
-    const service = serveBoxes({ keeper: withPrograms, browser: keeper, ...(!hasNoReaders && readersHere()), key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
+    const service = serveBoxes({ keeper: withPrograms, browser: keeper, ...(!hasNoReaders && readersHere()), ...(hasComputers && { computers: { boxes: { state: { ...IS_THERE, atWork: 1, most: 4 }, run: runsNothing, stop: async () => {} }, keeper: COUNTED_ONLY } }), key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
     keeper.start()
     await until(() => keeper.state.trials.length > 0)
     const atWork = Array.from({ length: atOnce }, () => keeper.run(callOf('', { limits: LIMITS })))

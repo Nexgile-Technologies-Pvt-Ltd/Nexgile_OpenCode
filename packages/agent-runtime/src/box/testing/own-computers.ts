@@ -62,7 +62,6 @@ export function ownComputers({ proxy, authority, browser = ownBrowser()! }: { pr
     limits: LIMITS,
     log: { info: () => {} },
     boxes: {
-      state: null!,
       hold: async (call, { output, ended }) => {
         const door = await doorOf(call, new URL(proxy))
         const home = mkdtempSync(join(tmpdir(), 'computer-'))

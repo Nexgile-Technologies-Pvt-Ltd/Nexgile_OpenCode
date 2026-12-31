@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { USUAL_LIMITS } from '@nexgile/agent-runtime/outside-places'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { readBoxesCommand } from '../boxes-command.ts'
 import { parseBoxesSettings } from '../boxes-settings.ts'
@@ -31,6 +32,10 @@ describe('the settings of the box service', () => {
       limits: { seconds: 60, memory: 512 * 1024 * 1024, processes: 64, disk: 100 * 1024 * 1024, output: 1024 * 1024, files: 100 },
       sitesInside: [], unreachable: [], endsWithInput: false, folder: '/etc/nexgile-agents', browser: null, computers: null, workbenches: null, network: { noProxy: [], insideHosts: [], otherProxies: [], certificates: [] },
     })
+  })
+
+  test('where there is no box service, a program outside gets the limits that a box has here when nobody set any', () => {
+    expect(USUAL_LIMITS).toEqual(read(`${LEAST}docker: {}`).limits)
   })
 
   test('boxes with a browser have an image and limits of their own', () => {

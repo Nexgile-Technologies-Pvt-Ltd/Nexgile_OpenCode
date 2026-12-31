@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { SQL } from 'bun'
 import { type FakePlaces, PLACE_KEYS, startFakePlaces, TEMPLATES } from '../../../../../infra/dev/fake-places.ts'
 import { callOf, until } from '../../box/testing/index.ts'
+import type { RuntimeKeys } from '../../record/index.ts'
 import { countOutsideSessions } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { type E2bSettings, OutsidePlaces, type OutsidePlacesOptions } from '../index.ts'
@@ -11,6 +12,7 @@ let t: TestStore
 let sql: SQL
 let places: FakePlaces
 const open: OutsidePlaces[] = []
+const KEYS: RuntimeKeys = { current: 'one', keys: new Map([['one', new Uint8Array(32).fill(7)]]) }
 /** What the key of each area is now. */
 const keys: Record<string, string> = {}
 const said: Array<[string, Record<string, unknown>]> = []
@@ -38,7 +40,7 @@ function program(now: Record<string, E2bSettings | null> = { finance: settings()
   Object.assign(keys, { finance: PLACE_KEYS.e2b[0], sales: PLACE_KEYS.e2b[1] })
   const log = { info: (event: string, details: object) => void said.push([event, { ...details }]), warn: (event: string, details: object) => void said.push([event, { ...details }]) }
   const made = new OutsidePlaces({
-    store: t.store, clock: { now: () => new Date() }, fetch, own: null, sites: { inside: [] }, log,
+    store: t.store, databaseUrl: t.ownerUrl, keys: KEYS, clock: { now: () => new Date() }, fetch, socket: (address) => new WebSocket(address), own: null, sites: { inside: [] }, log,
     settingsOf: ((area: string) => now[area] ?? null) as OutsidePlacesOptions['settingsOf'], keyOf: async (area) => keys[area]!,
     times: { againMs: 60_000, waitMs: 5_000, ...times, sessions: { holdSeconds: 1, everyMs: 100, lostSeconds: 2, ...times?.sessions } },
   })
@@ -178,18 +180,18 @@ describe('the places of an area', () => {
     expect(await one.codeOf('finance')!.boxes.state()).toMatchObject({ way: null, why: expect.stringContaining('"gone"') })
     now.finance = null
     expect(one.codeOf('finance')).toBeNull()
-    expect(one.stateOf('finance')).toBeNull()
+    expect(one.stateOf('finance', 'e2b')).toBeNull()
     expect(await running).toMatchObject({ kind: 'ended', output: 'old\n' })
   }, 15_000)
 
   test('nothing is asked of the account before somebody needs it, and a trial with settings that nobody has saved leaves nothing', async () => {
     const one = program({})
     const made = places.e2b.made
-    expect([one.codeOf('finance'), one.stateOf('finance')]).toEqual([null, null])
+    expect([one.codeOf('finance'), one.stateOf('finance', 'e2b')]).toEqual([null, null])
     expect(places.e2b.made).toBe(made)
     const signal = new AbortController().signal
-    expect(await one.tryCode('finance', settings(), signal)).toMatchObject({ way: 'e2b', why: null, trials: expect.any(Array) })
-    expect(await one.tryCode('finance', settings({ template: 'base' }), signal)).toMatchObject({ way: null, why: expect.stringContaining('no sealed box in it') })
+    expect(await one.try('finance', 'e2b', settings(), signal)).toMatchObject({ works: true, why: null, trials: expect.any(Array) })
+    expect(await one.try('finance', 'e2b', settings({ template: 'base' }), signal)).toMatchObject({ works: false, why: expect.stringContaining('no sealed box in it') })
     expect([places.e2b.machines.size, await inList()]).toEqual([0, 0])
     expect(await one.whyNotKey('finance', 'e2b', settings(), PLACE_KEYS.e2b[0], signal)).toBeNull()
     expect(await one.whyNotKey('finance', 'e2b', settings(), 'e2b_other', signal)).toMatchObject({ code: 'key' })

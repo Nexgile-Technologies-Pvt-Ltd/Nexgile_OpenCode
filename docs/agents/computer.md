@@ -4,6 +4,8 @@ An agent can work on a computer of its own: a browser that stays open from one a
 them. It is a [sealed box](sealed-box.md), so what happens in it reaches nothing but the sites that a project names. People watch it, stop it, and
 say yes before it sends, buys, deletes or accepts something.
 
+A company that cannot have this service can let the browsers run [in its account at Browserbase](outside-places.md), with the same rules.
+
 This page says what the computer does and never does, and how to install it. The sites, the sign-ins and the rules for content come from the
 connection for [the web](web.md).
 

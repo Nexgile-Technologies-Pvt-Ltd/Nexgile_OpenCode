@@ -141,7 +141,7 @@ export class BoxKeeper implements Boxes {
   }
 
   /** A box that stays open and is spoken with (SBX-4), until somebody ends it, its program ends, or the time of the call is over. It has a place like any other box. */
-  async hold(call: BoxCall, { output, ended, sites }: { output(piece: Uint8Array): void; ended(): void; /** What is different for this one. */ sites?: Partial<SitesOptions> }): Promise<HeldBox | Refused> {
+  async hold(call: BoxCall, { output, ended, sites }: { output(piece: Uint8Array): void; ended(): void; /** For a place that has to know the end of a box when it begins one. */ keepSeconds?: number; /** What is different for this one. */ sites?: Partial<SitesOptions> }): Promise<HeldBox | Refused> {
     const refused = this.refusal(call)
     if (refused) return refused
     if (!(await this.enter())) return BUSY
