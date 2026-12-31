@@ -38,7 +38,7 @@ export function managesWorkspace(ws: Pick<Workspace, 'myAccess'>, orgRole: OrgRo
 }
 
 /** The actions the home shows for a workspace, in the order it shows them. */
-export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'desiredState' | 'cowork' | 'line'> & { owner?: { left: boolean } }, orgRole?: OrgRole): WorkspaceAction[] {
+export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'desiredState' | 'cowork' | 'line' | 'runsOn'> & { owner?: { left: boolean } }, orgRole?: OrgRole): WorkspaceAction[] {
   const own = BY_ACCESS[ws.myAccess] ?? []
   const allowed = IN_ORDER.filter(action => own.includes(action) || (managesWorkspace(ws, orgRole) && BY_ACCESS.manage.includes(action)))
   const gone = ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted'
@@ -49,8 +49,8 @@ export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'des
       case 'open':
         return true
       case 'start':
-        // Without an owner nobody starts it (`owner_left`): an admin passes it on first
-        return !ws.owner?.left && !isInLine(ws) && ws.desiredState !== 'running' && (ws.state === 'stopped' || ws.state === 'failed')
+        // Without an owner nobody starts it (`owner_left`): an admin passes it on first. And its disk was on the machine that is gone (MCH-9)
+        return !ws.owner?.left && ws.runsOn?.state !== 'removed' && !isInLine(ws) && ws.desiredState !== 'running' && (ws.state === 'stopped' || ws.state === 'failed')
       case 'stop':
         return ws.desiredState === 'running' || isInLine(ws)
       case 'settings':

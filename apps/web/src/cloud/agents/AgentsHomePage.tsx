@@ -28,6 +28,7 @@ import { WhoIsBusyDialog } from '../line/WhoIsBusy'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
 import { ProblemNotice } from './ProblemNotice'
 import { relativeTime } from './relative-time'
+import { RunsOn } from './RunsOn'
 import { isInLine, isPassing, shownState, stateKeyOf, workspaceErrorKey, workspaceReasonKey } from './state-labels'
 import { WorkspaceSettingsDialog } from './WorkspaceSettingsDialog'
 import { useWorkspaces, type AgentsClient } from './workspaces-store'
@@ -118,6 +119,7 @@ function WorkspaceRow({ ws, orgSlug, orgRole, now, busy, onAction }: RowProps) {
           {(ws.myAccess === 'editor' || ws.myAccess === 'viewer') && (
             <span className="rounded-full bg-sunken px-2 py-0.5 text-label-sm font-normal text-muted-foreground">{t(ROLE_KEYS[ws.myAccess])}</span>
           )}
+          <RunsOn ws={ws} className="basis-full" />
         </div>
       </th>
       <td className={cell}>

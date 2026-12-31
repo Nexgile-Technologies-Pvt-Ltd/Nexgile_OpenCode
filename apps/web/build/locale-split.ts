@@ -72,6 +72,7 @@ export const SPECS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/specs/automations/OrgAutomationsPage.tsx',
   '/apps/web/src/settings/pages/ConnectionsPage.tsx',
   '/apps/web/src/settings/pages/UnreadFilesPage.tsx',
+  '/apps/web/src/settings/pages/MachinesPage.tsx',
   '/apps/web/src/dev/PiecesPage.tsx',
 ]
 /** The Studio area (STU-1), and its pages among the settings of an organisation, loaded the same way (`withStudioStrings`). */
@@ -97,6 +98,7 @@ export const SETTINGS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/settings/pages/MembersPage.tsx',
   '/apps/web/src/settings/pages/GuestsPage.tsx',
   '/apps/web/src/settings/pages/WorkspacesPage.tsx',
+  '/apps/web/src/settings/pages/EnvironmentsPage.tsx',
   '/apps/web/src/settings/pages/GitPage.tsx',
   '/apps/web/src/settings/pages/SecretsPage.tsx',
   '/apps/web/src/settings/AiSettingsOrgPage.tsx',

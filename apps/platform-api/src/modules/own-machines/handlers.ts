@@ -134,7 +134,7 @@ export function ownMachineHandlers(deps: AppDeps): Handlers<typeof OWN_MACHINE_R
         const file = await machines.releases.program(params.name, query.from)
         if (!file) throw new ApiError('not_found', 'This installation serves no such program.')
         ctx.responseHeaders.set('Content-Length', String(file.bytes))
-        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="${params.name}"`)
+        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="${file.name}"`)
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         return { body: file.stream, contentType: 'application/octet-stream' }
       },

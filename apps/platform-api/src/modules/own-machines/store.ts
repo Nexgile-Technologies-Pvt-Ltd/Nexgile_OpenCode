@@ -160,6 +160,13 @@ export async function openKeys(tx: OrgTx, now: Date): Promise<KeyRow[]> {
     where k.org_id = ${tx.orgId} and k.used_at is null and k.ended_at is null and k.expires_at > ${now} order by k.created_at desc, k.id desc`
 }
 
+/** Which machine used which key. */
+export async function pairingsSince(tx: OrgTx, since: Date): Promise<Array<{ keyId: string; machineId: string }>> {
+  return tx.named('machines.pairings')<{ keyId: string; machineId: string }>`
+    select k.id as "keyId", k.used_by as "machineId" from own_machine_keys k join own_machines m on m.org_id = k.org_id and m.id = k.used_by
+    where k.org_id = ${tx.orgId} and k.used_at > ${since} and m.removed_at is null order by k.used_at desc limit 100`
+}
+
 export async function insertKey(tx: OrgTx, k: { id: string; machineId: string | null; hash: Uint8Array; madeBy: string; at: Date; expiresAt: Date }): Promise<void> {
   await tx.named('machines.key_insert')`
     insert into own_machine_keys (id, org_id, machine_id, key_hash, made_by, created_at, expires_at)

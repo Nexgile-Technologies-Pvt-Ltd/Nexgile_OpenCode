@@ -10,8 +10,8 @@
  *    checkboxes (the first chosen is the main repository). "Add or change repositories on GitHub" (`git.install`; for an
  *    account of another host the link to Settings, Git) and "Refresh list" (`repositories.sync`). A suspended installation says so, with the way to fix it. Uploaded code the
  *    person may take (RPO-17) is chosen beside them, also without an installation (`UploadedCodeChoice.tsx`).
- * 2. Name (defaults to the first repository's name), time zone (preset to the browser's) and size, then Create: one
- *    `workspaces.create` per click with the page's `Idempotency-Key`, then the workspace's page.
+ * 2. Name (defaults to the first repository's name), time zone (preset to the browser's), size, and for an organisation
+ *    with machines of its own where it runs (MCH-9), then Create: one `workspaces.create` per click with the page's `Idempotency-Key`, then the workspace's page.
  *
  * Opened with `?repository=owner/name&returnTo=<path>` (HND-02's Run in cloud dialog), the repository is chosen when
  * the organisation has it, and Create and Cancel go back to that page (Create adds `workspace=<id>`).
@@ -23,7 +23,7 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderGit2, Github, LockKeyhole, RefreshCw, Search, Settings2, X, type LucideIcon } from 'lucide-react'
-import { createIdempotencyKey, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository, type ResourceClassName } from '@nexgile/platform-client'
+import { createIdempotencyKey, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository, type ResourceClassName, type WorkspacePlaceKind } from '@nexgile/platform-client'
 import { browserPage } from '../../host/page'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -67,7 +67,9 @@ import {
   type WorkspaceRepository,
 } from './new-workspace'
 import { markAnswered } from './timezone-notice'
+import { PLACE_PROBLEM_KEYS } from './state-labels'
 import { sizeOptions } from './workspace-settings'
+import { PLACE_HINT_KEYS, PLACE_KEYS, placeOf, useWorkspacePlaces } from './workspace-places'
 import { Choice } from './WorkspaceSettingsDialog'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
 
@@ -278,6 +280,9 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const zones = useMemo(() => timeZoneChoices(preset), [preset])
   const [timeZone, setTimeZone] = useState(preset)
   const [size, setSize] = useState<ResourceClassName>('small')
+  const places = useWorkspacePlaces(client, org.orgId, mayCreate)
+  const [pickedPlace, setPickedPlace] = useState<WorkspacePlaceKind | null>(null)
+  const place = placeOf(places, pickedPlace)
   const [form] = useState(() => new NewWorkspaceForm({ client, orgId: org.orgId, newKey: createIdempotencyKey, clock: { preset, onChosen: workspaceId => markAnswered(browserPage(), workspaceId) } }))
   const [creating, setCreating] = useState(false)
   const [problem, setProblem] = useState<CreateProblem | null>(null)
@@ -366,7 +371,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const nameRef = useRef<HTMLInputElement>(null)
   const timeZoneRef = useRef<HTMLSelectElement>(null)
   const held = form.heldSeconds() > 0
-  const ready = selection.size > 0 && !nameFault && !creating && !held
+  const ready = selection.size > 0 && !nameFault && !creating && !held && !place?.problem
 
   async function create() {
     if (!ready) {
@@ -380,7 +385,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
     }
     setCreating(true)
     setProblem(null)
-    const outcome = await form.submit({ name: name.value, repositories: selection.items, timeZone, size })
+    const outcome = await form.submit({ name: name.value, repositories: selection.items, timeZone, size, ...(place ? { runsOn: place.kind } : {}) })
     // A second click while the first create is in flight: the first one's answer settles the page
     if (outcome.kind === 'busy') return
     if (outcome.kind === 'created') {
@@ -566,6 +571,21 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                       if (problem?.key === QUOTA_SIZE_KEY) setProblem(null)
                     }}
                   />
+                  {place && (
+                    <Choice<WorkspacePlaceKind>
+                      id={`${id}-place`}
+                      label={t('cloud.newWorkspace.place.label')}
+                      hint={t(PLACE_HINT_KEYS[place.kind])}
+                      error={place.problem ? t(PLACE_PROBLEM_KEYS[place.problem]) : null}
+                      className={FIELD_SIZE}
+                      value={place.kind}
+                      options={places.map(one => ({ value: one.kind, label: t(PLACE_KEYS[one.kind]) }))}
+                      onChange={(next) => {
+                        setPickedPlace(next)
+                        if (problem && !problem.field) setProblem(null)
+                      }}
+                    />
+                  )}
                 </div>
                 {problem && !problem.field && <ProblemNotice problem={problem} orgSlug={org.slug} />}
               </section>

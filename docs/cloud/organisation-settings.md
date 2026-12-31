@@ -15,7 +15,7 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 |---|---|
 | Organisation | Setup, General, Data |
 | People | Members, Guests, Single sign-on |
-| Code and agents | Workspaces, Environments, Git, AI, Automations, New parts of Studio, Design of emails |
+| Code and agents | Workspaces, Environments, Machines, Git, AI, Automations, New parts of Studio, Design of emails |
 | Documents | Knowledge, Connections, Files nobody can read |
 | Security | Secrets, Network access, API tokens, Audit log |
 | Usage | Usage and plan, Billing, Activity |
@@ -34,6 +34,7 @@ A group without a page that your role can see is not shown.
 | Single sign-on | domains, identity providers, enforcement | not shown | not shown | not shown |
 | Workspaces | the workspaces you own or were added to; Settings, Stop and Delete for any workspace | as owner | the workspaces you were added to | as editor |
 | Environments | add, change, build, stop, delete; the steps, the files and the log | as owner | read only: state, age, duration, size | read only |
+| Machines | pair a machine of your own, pause, rename, remove it, and say who may have workspaces there ([own-machines.md](own-machines.md)) | as owner | not shown | not shown |
 | Git | install, remove, refresh | as owner | read only | read only |
 | AI | shared AI connections, the rules for AI | as owner | read only | read only |
 | Automations | pause and resume every automation | as owner | read only | read only |

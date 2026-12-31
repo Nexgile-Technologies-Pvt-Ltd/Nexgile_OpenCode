@@ -11,9 +11,12 @@
  * - 503 `capacity_full` (OPS-13): the environment runs as many runners as it may; `cloud.capacity.full` says to try
  *   again in a minute (the answer's `Retry-After` is 60 s). `ProblemNotice` is an alert, so it is announced.
  * - 400 `confirm_mismatch` on delete: `cloud.workspace.delete.mismatch`.
+ * - 409 `conflict` with `machine_<problem>` or `no_machine` (MCH-9): the machine of the organisation on which the workspace lies, or would, cannot run it now.
  * - 429: the wait.
  */
-import { codeOf, detailNumber, detailString, isHandledBySession, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import type { PlaceProblem } from '@nexgile/platform-client'
+import { codeOf, detailNumber, detailString, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { PLACE_PROBLEM_KEYS } from './state-labels'
 
 export interface AgentsProblem {
   key: string
@@ -47,12 +50,33 @@ export function quotaProblem(error: unknown): AgentsProblem {
   return { key, values: { limit: limit ?? 0, used: detailNumber(error, 'used') ?? limit ?? 0, limitKey: limitKey ?? '' }, usageLink: true }
 }
 
+/** Why a workspace that lies on a machine of the organisation cannot start there now (`RunProblem` in the platform's own-machines module). */
+export const MACHINE_REFUSAL_KEYS: Readonly<Record<string, string>> = {
+  machine_removed: 'cloud.workspace.error.machine_removed',
+  machine_away: 'cloud.workspace.error.machine_away',
+  machine_outdated: 'cloud.workspace.machine.refused.outdated',
+  machine_clock: 'cloud.workspace.machine.refused.clock',
+  machine_not_ready: 'cloud.workspace.machine.refused.notReady',
+  machine_not_trusted: 'cloud.workspace.machine.refused.notTrusted',
+  machine_full: 'cloud.workspace.machine.refused.full',
+}
+
+function machineRefusal(error: unknown): AgentsProblem | null {
+  const reason = reasonOf(error) ?? ''
+  if (Object.hasOwn(MACHINE_REFUSAL_KEYS, reason)) return { key: MACHINE_REFUSAL_KEYS[reason]! }
+  if (reason !== 'no_machine') return null
+  const problem = detailString(error, 'problem') ?? ''
+  return { key: PLACE_PROBLEM_KEYS[Object.hasOwn(PLACE_PROBLEM_KEYS, problem) ? (problem as PlaceProblem) : 'none'] }
+}
+
 /** The words for any failed call of these pages. */
 export function agentsProblem(error: unknown, opts: { onWorkspace?: boolean } = {}): AgentsProblem {
   if (isHandledBySession(error)) return { key: 'web.common.unexpected', silent: true }
   const code = codeOf(error)
   const status = statusOf(error)
   if (opts.onWorkspace && status === 404) return { key: 'cloud.workspace.gone', gone: true }
+  const machine = code === 'conflict' ? machineRefusal(error) : null
+  if (machine) return machine
   if (code === 'feature_disabled') return { key: 'web.flags.disabled' }
   if (code === 'workspace_suspended') return { key: 'cloud.errors.workspaceSuspended' }
   if (code === 'quota_exceeded' || status === 402) return quotaProblem(error)
