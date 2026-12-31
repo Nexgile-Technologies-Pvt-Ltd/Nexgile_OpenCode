@@ -320,6 +320,18 @@ describe('who decides', () => {
     expect((await answer(lena, more.id, { answer: 'yes', amountUsd: 20 })).status).toBe(404)
     expect(await yes(admin, more.id, 20)).toMatchObject({ stillEnded: null })
   })
+
+  test('that the budget of the organisation comes near its end is for whoever may see what it used: the others hear of the end alone', async () => {
+    await s.set(EVERYBODY)
+    await s.set({ scope: 'organization', period: 'day', amountUsd: 30 })
+    const states = async () => Object.fromEntries((await s.asks(mia)).budgets.map((b) => [b.scope, b.state]))
+    await s.use(mia, 24)
+    await s.use(eddie, 3)
+    // their own warning is theirs, that of the organisation is not
+    expect(await states()).toEqual({ person: 'warned', organization: 'ok' })
+    await s.use(eddie, 3)
+    expect(await states()).toEqual({ person: 'warned', organization: 'ended' })
+  })
 })
 
 describe('the rule: an amount once a week without asking anybody', () => {
@@ -345,6 +357,21 @@ describe('the rule: an amount once a week without asking anybody', () => {
     s.w.clock.now = Date.parse('2026-10-19T10:00:00Z')
     expect((await s.asks(mia)).budgets[0]).toMatchObject({ atOnceUsd: 15 })
     expect(await s.ask(mia, { amountUsd: 15.01, untilDay: '2026-10-19' })).toMatchObject({ state: 'waiting' })
+  })
+
+  test('runners hear of it like of a yes, and the budget warns and ends once more', async () => {
+    await s.ok(admin, 'PUT', '/rule', { on: true })
+    await s.set(EVERYBODY)
+    await s.use(mia, 25)
+    const heard = async () => (await s.told(mia)).map((n) => n.payload.mark)
+    expect(await heard()).toEqual(['end'])
+    const { version } = (await s.state())!
+    expect(await s.ask(mia, { amountUsd: 20 })).toMatchObject({ state: 'granted', byRule: true })
+    expect((await s.state())!.version).toBeGreaterThan(version)
+    await s.use(mia, 12)
+    expect(await heard()).toEqual(['end', 'warning'])
+    await s.use(mia, 8)
+    expect(await heard()).toEqual(['end', 'warning', 'end'])
   })
 
   test('not of what a group shares, not of the organisation, and not where somebody set nothing', async () => {

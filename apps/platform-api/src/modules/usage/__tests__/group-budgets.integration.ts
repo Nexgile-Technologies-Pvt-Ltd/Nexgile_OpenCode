@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { BUDGET_REPORT_BY, type BudgetReportBy, GROUP_BUDGET_LIMITS, GroupsFound, GroupsLookedAfter, OwnBudgets, PeopleOfGroups } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { setShowsPeople } from '../../../studio/builders/store.ts'
 import { toUsd } from '../budget-rules.ts'
 import { BUDGETS_FLAG } from '../budgets.ts'
 import { BUDGET_ENDED, withBudgets } from '../runner-spending.ts'
@@ -403,6 +404,23 @@ describe('the report', () => {
     expect(lines.find((l) => l.includes('HYPERLINK'))!).not.toMatch(/^"?=/)
     expect(lines.slice(-2)).toEqual([';none;1;0', ';total;3;0'])
     expect((await s.log()).at(-1)).toMatchObject({ action: 'budgets.report_exported', actor_id: admin.userId, details: { by: 'group', month: '2026-10', lines: 2 } })
+  })
+
+  test('an organisation that shows nobody what single people do names nobody, on the page and in the file; the sum and the other lists stay', async () => {
+    await s.use(mia, 2)
+    const file = async (by: BudgetReportBy) => (await (await s.app.fetch(`http://localhost:8080${s.path(`/report.csv?by=${by}`)}`, { headers: { cookie: admin.cookie } })).text()).replace('\uFEFF', '').trim().split('\r\n')
+    expect(await s.report('person')).toMatchObject({ shown: true, items: [{ name: 'Mia Member', usedUsd: 2 }] })
+    expect((await file('person')).join('\n')).toContain('Mia Member')
+    await s.inOrg((tx) => setShowsPeople(tx, false))
+    try {
+      for (const query of ['', '&q=mia', '&month=2026-10']) expect(await s.report('person', query)).toMatchObject({ shown: false, items: [], nextCursor: null, totalUsd: 2 })
+      expect((await file('person')).slice(1)).toEqual([',total,2,0'])
+      expect((await s.log()).at(-1)).toMatchObject({ action: 'budgets.report_exported', details: { by: 'person', lines: 0 } })
+      expect(await s.report('model')).toMatchObject({ shown: true, items: [{ usedUsd: 2 }] })
+    } finally {
+      await s.inOrg((tx) => setShowsPeople(tx, true))
+    }
+    expect((await s.report('person')).items).toHaveLength(1)
   })
 })
 
