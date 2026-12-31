@@ -28,7 +28,7 @@ describe('the words for what a helper does', () => {
     expect(RECOVERY_HELPER_KINDS.map((kind) => say(HELPER_KEYS[kind])).filter((words) => words.startsWith('specs.'))).toEqual([])
   })
   test('of a product without code nothing is compared with code (WHL-7)', () => {
-    expect([doingWords({ what: 'check', name: null }, true).key, ...RECOVERY_HELPER_KINDS.map((kind) => helperKey(kind, true))].map((key) => say(key)).filter((words) => /code/i.test(words) || words.startsWith('specs.'))).toEqual([])
+    expect([...RECOVERY_DOING.map((what) => doingWords({ what, name: null }, true).key), ...RECOVERY_HELPER_KINDS.map((kind) => helperKey(kind, true))].map((key) => say(key)).filter((words) => /code/i.test(words) || words.startsWith('specs.'))).toEqual([])
     expect(helperKey('check', false)).toBe(HELPER_KEYS.check)
     expect(doingWords({ what: 'write', name: 'Users' }, true)).toEqual(doingWords({ what: 'write', name: 'Users' }))
   })
