@@ -59,6 +59,22 @@ hears of it, and with what happens when a product is missing, when the card is r
 of it is so in the code but one step: it said that the desk sends an order on its way, and no page of the desk does. That is one of the
 planted differences, and it stands in the report. It also named what it did not find: how an email leaves the shop.
 
+## The same shop once more, and everything a little wrong
+
+On 31 December 2026, in a new Project, with the code of that day. This time the person at the screen did not behave: amounts that are no
+amounts, a double click on every button that costs something, the tree with the keyboard only, no name and a name twice, somebody who
+pushes another limit for the basket while the run writes, and a budget that is far too small.
+
+| | |
+| --- | --- |
+| What it wrote | 9 features, 31 requirements, 351 criteria. The other 5 of the 14 features of the tree were left out before the approval, with the keyboard |
+| Criteria for each requirement | 11.3 (the first walk had 2.6, the target is 8). 22 percent of them say what happens when something goes wrong or at a limit |
+| Differences that we planted | 20 of 20 stand in the report of these nine features. None of the five traps |
+| Someone pushed in the middle | The basket now takes 25 pieces and its test still expects 20. The report asks which one is right |
+| The budget | It ran out twice. The run said the smallest amount with which it goes on, refused less than what was spent, and went on where it stood |
+| Cost and time | 3.11 US dollars and 40 minutes of work, of which 1.59 dollars went to a second agent that looks for what is missing on a page |
+| Not good | One page describes points for good customers, which no code calls. Its first sentences say so and the report asks whether they are wanted, but an owner would rather have had the question at the tree |
+
 ## The same start with other papers
 
 Both runs went as far as the tree, with `deepseek-flash`, and were stopped there. They cost 5 cents together.
