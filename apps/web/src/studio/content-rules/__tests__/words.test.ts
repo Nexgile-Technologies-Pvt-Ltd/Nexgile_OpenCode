@@ -57,7 +57,7 @@ const AFTER: OrganizationRules = {
     severity: { then: { medium: 'ask', critical: 'refuse' }, asks: 'auditor', of: { iban: 'critical', speaks_to_model: 'critical', 'claims-human': 'critical' } },
     judged: { sets: { gdpr: ['asks-health-data'], common: ['legal-advice'] }, own: [{ name: 'Discounts', rule: 'No discount above 10 percent is promised.', severity: 'high' }], places: ['input'], away: 'go_on', most: { usd: '0.02', seconds: 8 } },
   },
-  checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'] }, memory: { services: ['agentcore', 'house'] },
+  checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'], notFrom: ['groq', 'azure'], notIn: ['china', 'unknown'] }, memory: { services: ['agentcore', 'house'] },
 }
 const GDPR = switchedOn({}, findLawSet('gdpr'))
 const ANSWERED: WrittenRules = { sets: { gdpr: { ...GDPR.sets!.gdpr!, edition: 2, answers: { special: { says: 'no', words: 'Not yet.' } }, lawyer: { name: 'Nora Notary', on: '2026-12-01' } } } }
@@ -96,6 +96,11 @@ describe('what is different', () => {
     expect(summary({}, GDPR)).toContain('“GDPR” switched on')
     expect(summary(GDPR, {})).toContain('“GDPR” switched off')
     expect(summary(GDPR, ANSWERED)).toBe('1 answer and checked by a lawyer')
+  })
+  test('makers and places that get no text (BLD-1)', () => {
+    expect(lines({}, { models: { notFrom: ['nvidia-nim'], notIn: ['china'] } })).toEqual([['Texts to Nvidia NIM', 'Nothing', 'No text goes there'], ['Texts to a place: China', 'Nothing', 'No text goes there']])
+    expect(lines({ models: { notIn: ['unknown'] } }, {})).toEqual([['Texts to a place: Where nobody has said it', 'No text goes there', 'Nothing']])
+    expect(summary({}, { models: { notFrom: ['groq'] } })).toBe('to whom or to where no text goes changed')
   })
   test('where agents remember: nowhere, or which services', () => {
     expect(lines({}, { memory: { services: [] } })).toEqual([['Where agents remember', 'Each area decides', 'Only in the database of the Runtime']])

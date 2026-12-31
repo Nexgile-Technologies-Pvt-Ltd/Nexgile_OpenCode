@@ -9586,6 +9586,8 @@ export interface ApiRoutes {
         models: {
           names: Array<string> | null
           labels: Array<string>
+          notFrom: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+          notIn: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
         } | null
         memory: {
           services: Array<{
@@ -9642,6 +9644,8 @@ export interface ApiRoutes {
         models: {
           names: Array<string> | null
           labels: Array<string>
+          notFrom: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+          notIn: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
         } | null
         memory: {
           services: Array<{
@@ -9701,6 +9705,8 @@ export interface ApiRoutes {
         models: {
           names: Array<string> | null
           labels: Array<string>
+          notFrom: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+          notIn: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
         } | null
         memory: {
           services: Array<{
@@ -19713,6 +19719,8 @@ export interface ApiRoutes {
           staysOut: "not_tested" | "test_failed" | "no_price" | null
           notAllowed: {
             labels: Array<string>
+            makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+            places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
           } | null
           notFor: Array<{
             package: string
@@ -20115,6 +20123,8 @@ export interface ApiRoutes {
         } | null
         notAllowed: {
           labels: Array<string>
+          makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+          places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
         } | null
         lacks: Array<string>
         facts: {

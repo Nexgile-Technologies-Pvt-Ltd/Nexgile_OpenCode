@@ -74,6 +74,11 @@ describe('what is different between two versions', () => {
     ])
   })
 
+  test('makers and places that get nothing', () => {
+    expect(changesOfRules({ models: { notFrom: ['groq'] } }, { models: { notFrom: ['groq', 'deepseek'], notIn: ['china'] } })).toEqual([{ part: 'maker_not', what: 'deepseek', before: null, after: 'yes' }, { part: 'place_not', what: 'china', before: null, after: 'yes' }])
+    expect(changesOfRules({ models: { notIn: ['china'] } }, {})).toEqual([{ part: 'place_not', what: 'china', before: 'yes', after: null }])
+  })
+
   test('where what agents remember may be kept: left to the areas, nowhere outside, or some services', () => {
     expect(changesOfRules({}, { memory: { services: [] } })).toEqual([{ part: 'memory', before: null, after: 'nowhere' }])
     expect(changesOfRules({ memory: { services: [] } }, { memory: { services: ['mem0', 'agentcore'] } })).toEqual([

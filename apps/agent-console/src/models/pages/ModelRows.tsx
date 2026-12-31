@@ -7,6 +7,7 @@ import { visible } from '../../ui/outside.ts'
 import { agoIn, clockIn, dayOf, momentIn } from '../../ui/time.ts'
 import { type Connection, type Draft, keyOf, moved } from '../draft.ts'
 import { type Line, toneOf } from '../standing.ts'
+import { notAllowedText } from '../not-allowed.ts'
 import { namesIn, numberIn, priceText, problemText, secondsIn, whenText, whereOf } from '../words.ts'
 import { EditModel } from './ModelDialog.tsx'
 import { TestLines } from './TestLines.tsx'
@@ -215,7 +216,7 @@ function LastTest({ line, index, timeZone, writes, connection }: { line: Line; i
         </span>
       </p>
       {test !== null && !isTesting && test.lines.length > 0 && <TestLines test={test} timeZone={timeZone} />}
-      {known?.notAllowed && <p className="text-label font-medium text-destructive wrap-anywhere">{known.notAllowed.labels.length === 0 ? t('models.notAllowed') : t('models.notAllowed.labels', { labels: namesIn(texts, known.notAllowed.labels), count: known.notAllowed.labels.length })}</p>}
+      {known?.notAllowed && <p className="text-label font-medium text-destructive wrap-anywhere">{notAllowedText(texts, known.notAllowed, 'role')}</p>}
       {staysOut === 'no_price' && <p className={`text-label font-medium${isNext ? '' : ' text-destructive'}`}>{t(isNext ? 'models.noPrice' : 'models.noPrice.first')}</p>}
       {known?.stopped && <p className="text-label font-medium text-destructive wrap-anywhere">{t('models.stopped', { who: visible(known.stopped.by ?? t('shell.somebody')), reason: visible(known.stopped.reason) })}</p>}
       {known?.away && (

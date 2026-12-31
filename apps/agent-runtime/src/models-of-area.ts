@@ -3,7 +3,7 @@ import type { PartSince } from '@nexgile/agent-runtime/area-settings'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import type { ConnectionSettings, LevelModel, ModelChoice, ModelSettings } from '@nexgile/agent-runtime/models'
 import { ASKED_WITHIN_MS, DRAFT_ROLE, EMBEDDING_ROLE, knownLeftOut, lacksLabels, makesPictures, modelsInOrder, mostTemperature, PICTURE_ROLE, type PriceSource, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason, testedAs, toolsIn, toolsInList, writesTexts } from '@nexgile/agent-runtime/models'
-import { type HeldRules, notAllowed } from '@nexgile/agent-runtime/organization-rules'
+import { type HeldRules, type NotAllowed, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { agentsWithTools, labelsMissing, modelsOf } from '@nexgile/agent-runtime/releases'
 import type { OpenStop } from '@nexgile/agent-runtime/stops'
 import { getArea, type LevelsOfMonth, levelsSince, type KnownModelRow, listModelTroubles, listSettingProposals, type ModelTestRow, type ModelTestState } from '@nexgile/agent-runtime/store'
@@ -55,7 +55,7 @@ export interface ModelOfRole {
   stopped: { by: string | null; reason: string; allowsReserve: boolean } | null
   staysOut: 'not_tested' | 'test_failed' | 'no_price' | null
   /** The rules of the organisation keep it from every agent. `labels`: those that its connection lacks; empty: its name is not allowed. */
-  notAllowed: { labels: string[] } | null
+  notAllowed: NotAllowed | null
   notFor: NotFor[]
 }
 

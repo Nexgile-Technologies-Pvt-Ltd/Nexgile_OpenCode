@@ -2,6 +2,7 @@
 import type { TFunction } from 'i18next'
 import { CONTENT_PLACES, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, harmChoiceOf, type HarmLevels, type OrderMark, ORDER_MARKS } from '@nexgile/agent-spec/content'
 import { type FactWords, findLawSet, isLawSetId, KNOWN_MEMORY_SERVICES, type LawSetId, pointsOfSet, answerOfPoint, wantedOf, type Severity, USUAL_FOLLOWS, withNumber, wordsOfBound, wordsOfPoint, wordsOfRule } from '@nexgile/agent-spec/content-rules'
+import { type MakerOfRules, MAKERS_OF_RULES, nameOfMaker } from '@nexgile/agent-spec/model-makers'
 import { written } from '@nexgile/agent-spec/signs'
 import { StudioContentRulesConflict, type StudioContentRulesChange, type StudioContentRulesPage, type StudioContentRulesRefusal, type StudioContentRulesRuntime, type StudioContentRulesVersion } from '@nexgile/platform-client'
 import { activeLanguage, dateTimeFormat, formatDate, formatDateTime, formatDollars, formatList, formatNumber, formatPercent } from '../../format'
@@ -48,6 +49,10 @@ export function checkWords(t: TFunction, id: string, { places, away, found }: On
 /** "At least 80%", as the choice says it. A share that is none is shown as it is. */
 export const leastWord = (t: TFunction, least: string): string => (Number(least) === 1 ? t('studio.contentRules.sources.whole') : Number.isFinite(Number(least)) ? t('studio.contentRules.sources.atLeast', { least: formatPercent(Number(least) * 100) }) : least)
 export const belowWord = (t: TFunction, below: string): string => t(`studio.contentRules.sources.then.${below}`, { defaultValue: below })
+
+/** A maker or a place that this page does not know has its id. */
+export const makerWord = (id: string): string => (MAKERS_OF_RULES.some((one) => one === id) ? nameOfMaker(id as MakerOfRules) : written(id))
+export const wherePlaceWord = (t: TFunction, place: string): string => t(`studio.contentRules.where.${place}`, { defaultValue: written(place) })
 
 export const memoryServiceName = (id: string): string => KNOWN_MEMORY_SERVICES[id] ?? written(id)
 export const memoryWord = (t: TFunction, choice: MemoryChoice): string => (choice === 'areas' ? t('studio.contentRules.areasDecide') : t(`studio.contentRules.memory.${choice}`))
@@ -138,6 +143,7 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
       return name && on ? t('studio.contentRules.sets.lawyer.yes', { name, date: formatDate(`${on}T12:00:00`) }) : value
     }
     case 'model': case 'label': return t(part === 'model' ? 'studio.contentRules.difference.allowed' : 'studio.contentRules.difference.needed')
+    case 'maker_not': case 'place_not': return t('studio.contentRules.difference.noText')
     default: return ruleWord(t, value)
   }
 }
@@ -168,6 +174,8 @@ function subjectOf(t: TFunction, { part, what = '', level }: StudioContentRulesC
     case 'check': return t('studio.contentRules.difference.check', { name: checkName(t, what) })
     case 'model': return t('studio.contentRules.difference.model', { name: written(what) })
     case 'label': return t('studio.contentRules.difference.label', { name: written(what) })
+    case 'maker_not': return t('studio.contentRules.difference.maker', { name: makerWord(what) })
+    case 'place_not': return t('studio.contentRules.difference.place', { place: wherePlaceWord(t, what) })
     case 'memory_service': return t('studio.contentRules.difference.memoryService', { name: memoryServiceName(what) })
     case 'set': return t('studio.contentRules.difference.set', { name: setTitle(t, what) })
     case 'set_edition': return t('studio.contentRules.difference.setEdition', { name: setTitle(t, what) })
@@ -251,6 +259,7 @@ export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChan
   if (has('sources', 'sources_below')) words.push(t('studio.contentRules.summary.sources'))
   if (has('memory', 'memory_service')) words.push(t('studio.contentRules.summary.memory'))
   for (const part of ['readable', 'mark', 'shown', 'outside', 'label'] as const) if (has(part)) words.push(t(`studio.contentRules.summary.${part}`))
+  if (has('maker_not', 'place_not')) words.push(t('studio.contentRules.summary.noText'))
   if (has('not_kept')) words.push(t('studio.contentRules.summary.notKept'))
   const rest = Math.max(0, words.length - NAMED) + (moreChanges > 0 ? 1 : 0)
   return formatList(rest > 0 ? [...words.slice(0, NAMED), t('studio.contentRules.summary.more')] : words)

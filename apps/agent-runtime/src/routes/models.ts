@@ -4,6 +4,7 @@
  * An area without the part `models` has none of this. (docs/agents/models.md)
  */
 import { EMBEDDING_ROLE, END_OF_LIFE, everyModel, MODEL_QUESTIONS, type ModelChoice, modelChoice, modelsInOrder, PICTURE_QUALITIES, PICTURE_ROLE, PRICE_LIST, roleProblem, SORTING_ROLE, STEP_IN_REASONS, type TestedAs, testedAs } from '@nexgile/agent-runtime/models'
+import { DATA_PLACES, MAKERS_OF_RULES } from '@nexgile/agent-spec/model-makers'
 import { tryPictures } from '@nexgile/agent-runtime/pictures'
 import { trySorting, tryVectors, type VectorProblemCode } from '@nexgile/agent-runtime/search'
 import type { ModelTestRow } from '@nexgile/agent-runtime/store'
@@ -42,6 +43,12 @@ const Test = z.object({
 
 const Source = z.object({ day: z.string(), page: z.string() }).nullable()
 
+/**
+ * Why the rules of the whole organisation keep it from every agent. `labels`: those that its connection lacks. `makers` and `places`: who may not get a text and can
+ * get it there, and where none may go and can go (BLD-1). All empty: a name of it is not allowed.
+ */
+export const NotAllowed = z.object({ labels: z.array(z.string()), makers: z.array(z.enum(MAKERS_OF_RULES)), places: z.array(z.enum(DATA_PLACES)) })
+
 const RoleModel = z.object({
   connection: z.string(),
   /** The name that is sent to the vendor. */
@@ -77,8 +84,8 @@ const RoleModel = z.object({
   stopped: z.object({ by: z.string().nullable(), reason: z.string(), allowsReserve: z.boolean() }).nullable(),
   /** Why it steps in for nobody. Null: nothing speaks against it. Of the first one only `no_price`: then no agent works with it, because each one has a limit for its money. */
   staysOut: z.enum(['not_tested', 'test_failed', 'no_price']).nullable(),
-  /** The rules of the whole organisation keep it from every agent (SAF-1). `labels`: those that its connection lacks; empty: its name is not allowed. */
-  notAllowed: z.object({ labels: z.array(z.string()) }).nullable(),
+  /** The rules of the whole organisation keep it from every agent (SAF-1). */
+  notAllowed: NotAllowed.nullable(),
   /** The active packages that it does not work for. `labels`: its connection lacks some that the agent asks for. `tests`: the release has not passed its tests with it. `tools`: the agent has some, and the model called none in its test. */
   notFor: z.array(z.object({ package: z.string(), /** Null: all agents of the package that have this role. */ agent: z.string().nullable(), why: z.enum(['labels', 'tests', 'tools']), labels: z.array(z.string()) })),
   /** There are more than the list has. */
@@ -281,8 +288,8 @@ const ModelToShow = z.object({
   /** The roles that can reach it now. `next`: it steps in. */
   usedIn: z.array(z.object({ role: z.string(), as: z.enum(['first', 'next', 'easy', 'hard', 'decides']), price: Price })),
   before: z.object({ roles: z.array(z.string()), said: z.unknown() }).nullable(),
-  /** The rules of the whole organisation keep it from every agent. `labels`: those that its connection lacks; empty: its name is not allowed. */
-  notAllowed: z.object({ labels: z.array(z.string()) }).nullable(),
+  /** The rules of the whole organisation keep it from every agent. */
+  notAllowed: NotAllowed.nullable(),
   /** The labels that the area asks of every model and that the connection does not have. */
   lacks: z.array(z.string()),
   /** What the area has written down about it, for a change with `PUT …/settings/modelFacts.<key>`. */

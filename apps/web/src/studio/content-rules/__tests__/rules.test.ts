@@ -171,6 +171,12 @@ describe('lists', () => {
     isRight(rules)
     expect(withModels({ names: { added: [], gone: ['claude-*'] }, labels: none })(rules)).toEqual({ models: { labels: ['eu'] } })
     expect(withModels({ names: { added: [], gone: ['claude-*'] }, labels: { added: [], gone: ['eu'] } })(rules)).toEqual({})
+    // makers and places (BLD-1): in the order of the page, and only what this person ticked goes in or out
+    const ticked = withModels({ names: none, labels: none, notFrom: { added: ['azure', 'groq'], gone: [] }, notIn: { added: ['china'], gone: [] } })
+    expect(ticked({ models: { notFrom: ['xai'] } })).toEqual({ models: { notFrom: ['groq', 'xai', 'azure'], notIn: ['china'] } })
+    expect(withModels({ names: none, labels: none, notFrom: { added: [], gone: ['azure', 'groq'] }, notIn: { added: [], gone: ['china'] } })(ticked({}))).toEqual({})
+    // a change of the names alone leaves them
+    expect(withModels({ names: none, labels: none })({ models: { notIn: ['unknown'] } })).toEqual({ models: { notIn: ['unknown'] } })
   })
 })
 

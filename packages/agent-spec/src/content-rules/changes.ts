@@ -7,7 +7,7 @@ import { sourcesRuleOf } from './sources.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, harmLevels, type HarmLevel, type HarmRule, ORDER_MARKS, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES } from './words.ts'
 
 /** Which part of the rules a change is in. The words are stored nowhere, and the page has a sentence for each. */
-export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'not_kept', 'outside', 'sources', 'sources_below', 'only_topic', 'only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says', 'sense', 'sense_least', 'sense_says', 'severity_then', 'severity_asks', 'severity_of', 'judged_question', 'judged_own', 'judged_places', 'judged_model', 'judged_away', 'judged_usd', 'judged_seconds', 'check', 'model', 'label', 'memory', 'memory_service', 'set', 'set_edition', 'set_answer', 'set_value', 'set_day', 'set_lawyer'] as const
+export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'not_kept', 'outside', 'sources', 'sources_below', 'only_topic', 'only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says', 'sense', 'sense_least', 'sense_says', 'severity_then', 'severity_asks', 'severity_of', 'judged_question', 'judged_own', 'judged_places', 'judged_model', 'judged_away', 'judged_usd', 'judged_seconds', 'check', 'model', 'label', 'maker_not', 'place_not', 'memory', 'memory_service', 'set', 'set_edition', 'set_answer', 'set_value', 'set_day', 'set_lawyer'] as const
 export type RulesPart = (typeof RULES_PARTS)[number]
 
 export interface RulesChange {
@@ -94,7 +94,7 @@ export function changesOfRules(before: OrganizationRules, after: OrganizationRul
     const fields = old && now ? [same(places(old), places(now)) || 'places', old.found === now.found || 'found'].filter((one) => one !== true) : []
     if (was !== is || fields.length > 0) changes.push({ part: 'check', what, before: was ?? null, after: is ?? null, ...(fields.length > 0 && { fields }) })
   }
-  for (const [part, old, now] of [['model', before.models?.names, after.models?.names], ['label', before.models?.labels, after.models?.labels]] as const) {
+  for (const [part, old, now] of [['model', before.models?.names, after.models?.names], ['label', before.models?.labels, after.models?.labels], ['maker_not', before.models?.notFrom, after.models?.notFrom], ['place_not', before.models?.notIn, after.models?.notIn]] as ReadonlyArray<[RulesPart, readonly string[] | undefined, readonly string[] | undefined]>) {
     for (const what of new Set([...(old ?? []), ...(now ?? [])])) line({ part, what }, old?.includes(what) ? 'yes' : null, now?.includes(what) ? 'yes' : null)
   }
   // no word: each area decides. An empty list is a word of its own: nowhere outside

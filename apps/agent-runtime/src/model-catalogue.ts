@@ -9,7 +9,7 @@ import {
   endFor, factsOf, lacksLabels, listedModels, type LevelModel, type ModelChoice, type ModelFacts, type ModelOfList, modelsInOrder, type PriceSource, pricesFor, profileOf, stateOfEnd, type StateOfEnd, testedAs,
   type TestedAs, toolsIn,
 } from '@nexgile/agent-runtime/models'
-import { notAllowed } from '@nexgile/agent-runtime/organization-rules'
+import { type NotAllowed, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { agentsWithTools, labelsMissing, type ReleaseTests } from '@nexgile/agent-runtime/releases'
 import { type EndedTestsRow, getArea, listSettingProposals, type ModelTestState } from '@nexgile/agent-runtime/store'
 import { type ModelInTests, type NumbersOfModel, rolesAtWork } from '@nexgile/agent-spec/test-report'
@@ -78,7 +78,7 @@ export interface ModelToChoose {
   usedIn: UsedIn[]
   /** Of a model that no role has now: where it worked before, and what its last role said of it that the area does not say itself, such as its price. */
   before: { roles: string[]; said: Json } | null
-  notAllowed: { labels: string[] } | null
+  notAllowed: NotAllowed | null
   /** The labels that the area asks of every model and that the connection does not have. */
   lacks: string[]
   /** What the area says of it. `change`: the number that a new change names. `isLocked`: only the settings file changes it. */

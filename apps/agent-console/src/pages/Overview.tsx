@@ -19,7 +19,7 @@ const ROLES: Record<string, { name: TextKey; does: TextKey }> = {
 }
 
 /** Only in an area where this part is on. */
-const RULES = { path: 'overview/rules', load: async () => (await withLateTexts(import('./OrganizationRules.tsx'), 'rules')).OrganizationRules }
+const RULES = { path: 'overview/rules', load: async () => (await withLateTexts(import('./OrganizationRules.tsx'), 'models.goesTo', 'rules')).OrganizationRules }
 
 /** Six numbers of the runs of this area, only where this part is on. */
 const CARDS = { path: 'overview/runs', load: async () => (await withLateTexts(import('../runs/pages/CardsOfRuns.tsx'), 'runs.cards', 'runs.find')).CardsOfRuns }

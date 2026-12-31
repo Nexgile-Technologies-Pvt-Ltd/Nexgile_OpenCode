@@ -78653,11 +78653,50 @@
                                       "items": {
                                         "type": "string"
                                       }
+                                    },
+                                    "notFrom": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "google-gemini",
+                                          "deepseek",
+                                          "groq",
+                                          "hugging-face",
+                                          "nvidia-nim",
+                                          "xai",
+                                          "openai",
+                                          "mistral",
+                                          "cohere",
+                                          "openrouter",
+                                          "together",
+                                          "anthropic",
+                                          "azure",
+                                          "amazon-bedrock",
+                                          "google-vertex"
+                                        ]
+                                      }
+                                    },
+                                    "notIn": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "eu",
+                                          "us",
+                                          "canada",
+                                          "china",
+                                          "others",
+                                          "unknown"
+                                        ]
+                                      }
                                     }
                                   },
                                   "required": [
                                     "names",
-                                    "labels"
+                                    "labels",
+                                    "notFrom",
+                                    "notIn"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -79065,11 +79104,50 @@
                                       "items": {
                                         "type": "string"
                                       }
+                                    },
+                                    "notFrom": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "google-gemini",
+                                          "deepseek",
+                                          "groq",
+                                          "hugging-face",
+                                          "nvidia-nim",
+                                          "xai",
+                                          "openai",
+                                          "mistral",
+                                          "cohere",
+                                          "openrouter",
+                                          "together",
+                                          "anthropic",
+                                          "azure",
+                                          "amazon-bedrock",
+                                          "google-vertex"
+                                        ]
+                                      }
+                                    },
+                                    "notIn": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "eu",
+                                          "us",
+                                          "canada",
+                                          "china",
+                                          "others",
+                                          "unknown"
+                                        ]
+                                      }
                                     }
                                   },
                                   "required": [
                                     "names",
-                                    "labels"
+                                    "labels",
+                                    "notFrom",
+                                    "notIn"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -79517,11 +79595,50 @@
                                       "items": {
                                         "type": "string"
                                       }
+                                    },
+                                    "notFrom": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "google-gemini",
+                                          "deepseek",
+                                          "groq",
+                                          "hugging-face",
+                                          "nvidia-nim",
+                                          "xai",
+                                          "openai",
+                                          "mistral",
+                                          "cohere",
+                                          "openrouter",
+                                          "together",
+                                          "anthropic",
+                                          "azure",
+                                          "amazon-bedrock",
+                                          "google-vertex"
+                                        ]
+                                      }
+                                    },
+                                    "notIn": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "eu",
+                                          "us",
+                                          "canada",
+                                          "china",
+                                          "others",
+                                          "unknown"
+                                        ]
+                                      }
                                     }
                                   },
                                   "required": [
                                     "names",
-                                    "labels"
+                                    "labels",
+                                    "notFrom",
+                                    "notIn"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -158512,10 +158629,49 @@
                                           "items": {
                                             "type": "string"
                                           }
+                                        },
+                                        "makers": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "google-gemini",
+                                              "deepseek",
+                                              "groq",
+                                              "hugging-face",
+                                              "nvidia-nim",
+                                              "xai",
+                                              "openai",
+                                              "mistral",
+                                              "cohere",
+                                              "openrouter",
+                                              "together",
+                                              "anthropic",
+                                              "azure",
+                                              "amazon-bedrock",
+                                              "google-vertex"
+                                            ]
+                                          }
+                                        },
+                                        "places": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "eu",
+                                              "us",
+                                              "canada",
+                                              "china",
+                                              "others",
+                                              "unknown"
+                                            ]
+                                          }
                                         }
                                       },
                                       "required": [
-                                        "labels"
+                                        "labels",
+                                        "makers",
+                                        "places"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -161090,10 +161246,49 @@
                                     "items": {
                                       "type": "string"
                                     }
+                                  },
+                                  "makers": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "google-gemini",
+                                        "deepseek",
+                                        "groq",
+                                        "hugging-face",
+                                        "nvidia-nim",
+                                        "xai",
+                                        "openai",
+                                        "mistral",
+                                        "cohere",
+                                        "openrouter",
+                                        "together",
+                                        "anthropic",
+                                        "azure",
+                                        "amazon-bedrock",
+                                        "google-vertex"
+                                      ]
+                                    }
+                                  },
+                                  "places": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "eu",
+                                        "us",
+                                        "canada",
+                                        "china",
+                                        "others",
+                                        "unknown"
+                                      ]
+                                    }
                                   }
                                 },
                                 "required": [
-                                  "labels"
+                                  "labels",
+                                  "makers",
+                                  "places"
                                 ],
                                 "additionalProperties": false
                               },

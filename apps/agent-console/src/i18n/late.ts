@@ -116,6 +116,7 @@ export const LATE = [
   'models',
   'models.choose',
   'models.facts',
+  'models.goesTo',
   'models.try',
   'newParts',
   'oldKinds',

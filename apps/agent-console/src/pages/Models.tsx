@@ -4,7 +4,7 @@ import { CATALOGUE } from '../models/catalogue.ts'
 import { OpenPage } from '../shell/OpenPage.tsx'
 import type { ConsolePageProps } from './index.ts'
 
-const ROLES = { path: 'models/roles', load: async () => (await withLateTexts(import('../models/pages/RolesAndProviders.tsx'), 'agents.stop', 'changes', 'connect', 'connect.field', 'inbox.problem', 'models', 'proofs.last')).RolesAndProviders }
+const ROLES = { path: 'models/roles', load: async () => (await withLateTexts(import('../models/pages/RolesAndProviders.tsx'), 'agents.stop', 'changes', 'connect', 'connect.field', 'inbox.problem', 'models', 'models.goesTo', 'proofs.last')).RolesAndProviders }
 const CHOOSE = { path: 'models/choose', load: async () => (await import('../models/pages/Catalogue.tsx')).CataloguePages }
 
 export const Models = (props: ConsolePageProps) => (props.rest[0] === CATALOGUE ? <OpenPage key={CHOOSE.path} page={CHOOSE} {...props} /> : <OpenPage key={ROLES.path} page={ROLES} {...props} />)

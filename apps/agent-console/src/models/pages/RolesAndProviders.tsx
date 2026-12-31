@@ -33,7 +33,7 @@ const FEW_PROVIDERS = 8
 const FEW_BESIDE = 3
 
 // the page of the roles stays small (`scripts/size-budget.ts`)
-const CARD = { path: 'models/choose-card', load: async () => (await withLateTexts(import('./ChooseCard.tsx'), 'models', 'models.choose')).ChooseCard }
+const CARD = { path: 'models/choose-card', load: async () => (await withLateTexts(import('./ChooseCard.tsx'), 'models', 'models.choose', 'models.goesTo')).ChooseCard }
 const TIMES = { path: 'models/times', load: async () => (await withLateTexts(import('./ModelTimes.tsx'), 'times')).ModelTimes }
 const ENDING = { path: 'models/ending', load: async () => (await withLateTexts(import('./EndingModels.tsx'), 'models', 'models.choose')).EndingModels }
 

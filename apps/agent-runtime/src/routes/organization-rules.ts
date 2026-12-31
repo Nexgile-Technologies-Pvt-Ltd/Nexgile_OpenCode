@@ -4,6 +4,7 @@
  * docs/agents/content-rules.md is the page.
  */
 import { RULES_FILE_MOST_BYTES, RULES_REFUSALS, RULES_TYPE } from '@nexgile/agent-spec/content-rules'
+import { DATA_PLACES, MAKERS_OF_RULES } from '@nexgile/agent-spec/model-makers'
 import type { RulesNow } from '@nexgile/agent-runtime/organization-rules'
 import { memoryServiceKind } from '@nexgile/agent-runtime/agent-memory'
 import { getStudioLink, ROLES } from '@nexgile/agent-runtime/store'
@@ -32,8 +33,8 @@ const Rules = z.object({
     digest: z.string(),
     takenAt: Time,
     through: Through,
-    /** The models that the organisation allows, by their names (`*` stands for any characters), and the labels that a connection needs. Null: it says nothing about models. */
-    models: z.object({ names: z.array(z.string()).nullable(), labels: z.array(z.string()) }).nullable(),
+    /** The models that the organisation allows, by their names (`*` stands for any characters), the labels that a connection needs, and the makers and places to which no text goes. Null: it says nothing about models. */
+    models: z.object({ names: z.array(z.string()).nullable(), labels: z.array(z.string()), notFrom: z.array(z.enum(MAKERS_OF_RULES)), notIn: z.array(z.enum(DATA_PLACES)) }).nullable(),
     /** The memory services that it allows, by their ids. An empty list: what agents remember stays in the network. Null: it says nothing about them. */
     memory: z.object({ services: z.array(z.object({ id: z.string(), title: z.string() })) }).nullable(),
   }).nullable(),
@@ -72,7 +73,7 @@ async function rulesIn(runtime: Runtime, area: string, caller: Caller): Promise<
   return {
     version: held && taken && {
       number: held.version.number, organization: held.version.organization.name, approvedAt: new Date(held.version.time), reason: held.version.reason, writtenBy: held.version.written_by, approvedBy: held.version.approved_by,
-      digest: held.version.digest, takenAt: taken.at, through: throughOf(taken.by, names), models: held.models ? { names: held.models.names ?? null, labels: held.models.labels ?? [] } : null,
+      digest: held.version.digest, takenAt: taken.at, through: throughOf(taken.by, names), models: held.models ? { names: held.models.names ?? null, labels: held.models.labels ?? [], notFrom: held.models.notFrom ?? [], notIn: held.models.notIn ?? [] } : null,
       memory: held.memory ? { services: held.memory.services.map((id) => ({ id, title: memoryServiceKind(id)?.title ?? id })) } : null,
     },
     notHeld: organizationRules.notHeldIn(area).map(({ what, why }) => ({ what, why })),
