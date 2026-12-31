@@ -414,15 +414,16 @@ if (platformApi) {
 // The plan socket and the launcher run in a process of their own, so a synchronous `git` of the runner gets an answer.
 let gitSandbox: import('./git-sandbox/start.ts').RunnerGitSandbox | null = null
 if (sandboxForced) {
-  const [{ startRunnerGitSandbox, probeSyncGit }, { defaultSocketPath }, { CLAUDE_AUTH_ENV_KEYS, MANAGED_ANTHROPIC_AUTH_ENV_KEYS }] = await Promise.all([
+  const [{ startRunnerGitSandbox, probeSyncGit }, { defaultSocketPath }, { ownGitSocketOf }, { CLAUDE_AUTH_ENV_KEYS, MANAGED_ANTHROPIC_AUTH_ENV_KEYS }] = await Promise.all([
     import('./git-sandbox/start.ts'),
     import('./github/access.ts'),
+    import('./sandbox-launcher.ts'),
     import('@nexgile/shared/agent/connection-env-keys'),
   ])
   try {
     gitSandbox = await startRunnerGitSandbox({
       cfg,
-      ...(platformApi && session ? { gitCredentialSocket: defaultSocketPath(cfg) } : process.env.NEXGILE_GIT_CREDENTIAL_SOCKET ? { gitCredentialSocket: process.env.NEXGILE_GIT_CREDENTIAL_SOCKET } : {}),
+      ...(platformApi && session ? { gitCredentialSocket: defaultSocketPath(cfg), ownGitSocket: ownGitSocketOf(defaultSocketPath(cfg)) } : process.env.NEXGILE_GIT_CREDENTIAL_SOCKET ? { gitCredentialSocket: process.env.NEXGILE_GIT_CREDENTIAL_SOCKET } : {}),
       tokenFiles: [cfg.credentialFile, cfg.devTokenFile, cfg.devDataKeyFile].filter((p): p is string => !!p),
       limitRun: () => wrapper.argv ?? [],
       dropped: new Set<string>([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS, 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']),

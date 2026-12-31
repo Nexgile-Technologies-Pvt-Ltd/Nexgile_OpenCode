@@ -17,7 +17,7 @@ import { setSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { systemsFiles } from '@nexgile/shared/sandbox/systems'
 import { commandDevServerRoute, createRunnerPortRouter } from '../dev-server-ports.ts'
-import { commandEnv, createSandboxLauncher, runnerHiddenPaths, sandboxEnv, type LaunchOutcome } from '../sandbox-launcher.ts'
+import { commandEnv, createSandboxLauncher, ownGitSocketOf, runnerHiddenPaths, sandboxEnv, type LaunchOutcome } from '../sandbox-launcher.ts'
 import { browsersFolder, COMMANDS_BASH_ENV, GO_TEMP_FOLDER, linkImageBrowsers, linkImagePythons, linkNodeHeaders, makeToolFolders, pythonsFolder, toolFolders } from '../tool-folders.ts'
 
 const dropped = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])
@@ -311,6 +311,12 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
       const runners = { NEXGILE_GIT_CREDENTIAL_SOCKET: '/run/nexgile/git-credentials.sock' }
       expect(await seen({ sessionId: 'chat', purpose: 'script' })).toMatchObject(runners)
       expect(await seen({ sessionId: 'chat' }, {}, createSandboxLauncher({ ...made, runnersOwn: true }))).toMatchObject(runners)
+      // the runner's own Git has a socket that is never made again, also in the middle of a clone; what it does for a session names the session's
+      const withSockets = { ...paths, gitCredentialSocket: runners.NEXGILE_GIT_CREDENTIAL_SOCKET, ownGitSocket: ownGitSocketOf(runners.NEXGILE_GIT_CREDENTIAL_SOCKET) }
+      const ownGit = createSandboxLauncher({ ...made, paths: withSockets, runnersOwn: true })
+      expect(await seen({ sessionId: 'chat' }, {}, ownGit)).toMatchObject({ NEXGILE_GIT_CREDENTIAL_SOCKET: '/run/nexgile/git-credentials.sock.own' })
+      expect(await seen({ sessionId: 'chat' }, { NEXGILE_GIT_CREDENTIAL_SOCKET: `${folderOf('chat')}/credentials.sock` }, ownGit)).toMatchObject({ NEXGILE_GIT_CREDENTIAL_SOCKET: `${folderOf('chat')}/credentials.sock` })
+      expect(await seen({ sessionId: 'chat', purpose: 'script' }, {}, createSandboxLauncher({ ...made, paths: withSockets }))).toMatchObject(runners)
       // nobody's name counts here any more: as without all this
       rmSync(folderOf(OTHER_COMMANDS), { recursive: true })
       expect(await seen({ purpose: 'setup' })).toMatchObject(runners)
