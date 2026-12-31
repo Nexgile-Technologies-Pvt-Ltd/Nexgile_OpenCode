@@ -44,6 +44,7 @@ import { agentJobsEnvOf } from '../../agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB } from '../../agent-jobs/service.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { sharedTrees } from '../../design-docs/link-check.ts'
+import { fullDepthOn } from '../../full-depth.ts'
 import { goOn } from '../../old-system/go-on.ts'
 import { recoveryWorkEnv } from '../../recovery/routes.ts'
 import { insertAreas, insertRun, readAreas, readRun, writeArea, writePlanned, writeRun } from '../../recovery/store.ts'
@@ -87,6 +88,7 @@ let aiSlug = ''
 let A = ''
 let B = ''
 const on: Record<string, boolean> = {}
+const inDepth = () => fullDepthOn(deps.flags, A)
 const limit = { orgConcurrentJobs: 3, jobMaxCostUsd: 1 }
 const day = { orgDailyCostUsd: 1000, areaMaxCostUsd: 5 }
 const P = {} as Record<'owner' | 'editor' | 'second' | 'viewer' | 'outsider', Person>
@@ -611,8 +613,11 @@ describe('the rules of a project', () => {
     }
     // the last reader hears nothing of the words before, nor that there were any
     expect(third).not.toMatch(/30 days|130 percent|untrusted_reading/)
-    // no tool, no checkout, no other file
-    for (const r of requests) expect(Object.keys(r).toSorted()).toEqual(['jobId', 'maxCostUsd', 'prompt', 'timeoutMs'])
+    // no tool, no checkout, no other file; in full depth the name of its model, and of the connection to it
+    for (const { model, llmConnection, ...r } of requests) {
+      expect(Object.keys(r).toSorted()).toEqual(['jobId', 'maxCostUsd', 'prompt', 'timeoutMs'])
+      expect([model, llmConnection]).toEqual(inDepth() ? [expect.any(String), `org-${aiSlug}`] : [undefined, undefined])
+    }
   })
 
   test('after three times a person decides: every text is there, and the one they choose goes into the document', async () => {
@@ -1619,18 +1624,23 @@ async function createdFrom(p: Proposed): Promise<string> {
 }
 
 describe('the documents that a run proposes', () => {
+  /** How the run stands when its area is over: at its end, and in full depth before the pages about how the system is built. */
+  const afterAreas = () => (inDepth() ? { state: 'running', pages: { waiting: 1, running: 0, done: 0 } } : { state: 'done' })
+
   test('its rules are checked when its area is over, and a wrong one says what the code does before anybody creates the document', async () => {
     const s = await scene()
     const p = await proposed(s, [AGE, [FEE_WRONG, at('MOVE 5.00 TO FEE')], ['The customer is told in a letter.']])
     await settle()
     const run = await get(s, p.runId)
     expect(run.kind).toBeUndefined()
-    expect(run).toMatchObject({ state: 'done', rules: { all: 3, agree: 2, writtenAgain: 1, skipped: 1 }, spentUsd: 0.75, documents: 1, created: 0, toReview: { areas: 1, documents: 1 } })
+    expect(run).toMatchObject({ ...afterAreas(), rules: { all: 3, agree: 2, writtenAgain: 1, skipped: 1 }, spentUsd: 0.75, documents: 1, created: 0, toReview: { areas: 1, documents: 1 } })
     const [proposal] = await proposalsIn(p.messageId)
     expect(proposal!.markdown).toContain(`- REQ-FEE-002: ${FEE_RIGHT}`)
     expect(proposal!.markdown).not.toContain(FEE_WRONG)
     expect(proposal!.markdown).toContain(`- REQ-FEE-001: ${AGE[0]}`)
-    expect(proposal!.sources!.map((x) => [x.anchor, x.anchorText.replace(/^REQ-FEE-\d+: /, ''), x.code!.path])).toEqual([['REQ-FEE-001', AGE[0], PROGRAM], ['REQ-FEE-002', FEE_RIGHT, PROGRAM]])
+    // in full depth the rule for which nothing was named is kept as concluded, without a place in the code
+    const concluded = inDepth() ? [['REQ-FEE-003', 'The customer is told in a letter.', undefined]] : []
+    expect(proposal!.sources!.map((x) => [x.anchor, x.anchorText.replace(/^REQ-FEE-\d+: /, ''), x.code?.path])).toEqual([['REQ-FEE-001', AGE[0], PROGRAM], ['REQ-FEE-002', FEE_RIGHT, PROGRAM], ...concluded])
     const fee = (await verdicts(s, p.runId)).find((v) => v.ref === 'REQ-FEE-002')!
     expect(fee).toMatchObject({ state: 'agrees', documentId: null, feature: null, under: 'Fees of a policy', suggested: false, versions: [{ text: FEE_WRONG }, { text: FEE_RIGHT }] })
 
@@ -1638,6 +1648,8 @@ describe('the documents that a run proposes', () => {
     const documentId = await createdFrom(p)
     for (const x of await suggestionsIn(documentId)) if (x.status === 'pending') expect((await app.call(P.editor, 'POST', `${org()}/suggestions/${x.id}/accept`, {})).status).toBe(200)
     await until(async () => (await markdownOf(documentId)).includes(FEE_RIGHT))
+    // one run at a time: the one in full depth still has its pages to write
+    if (inDepth()) ok(await act(s, p.runId, 'stop'), RecoveryRun)
     const from = requests.length
     const again = await createCheck(s)
     expect(answered(again)).toEqual([409, 'conflict', 'recovery_no_rules'])
@@ -1655,7 +1667,7 @@ describe('the documents that a run proposes', () => {
     await w.t.admin`update spec_agent_chat_messages set proposals = jsonb_set(proposals, '{0,flags}', ${JSON.stringify([flag])}::text::jsonb) where id = ${p.messageId}`
     await settle()
     expect((await proposalsIn(p.messageId))[0]!.markdown).toContain(`- REQ-FEE-002: ${FEE_WRONG}`)
-    expect((await get(s, p.runId)).state).toBe('done')
+    expect(await get(s, p.runId)).toMatchObject(afterAreas())
     expect((await verdicts(s, p.runId)).find((v) => v.ref === 'REQ-FEE-002')).toMatchObject({ state: 'skipped', reason: 'code_is_wrong', suggested: false })
     expect(failed).toEqual([])
   })
@@ -1672,7 +1684,7 @@ describe('the documents that a run proposes', () => {
     await settle()
     expect([requests.length, before]).toEqual([3, []])
     expect((await get(s, p.runId)).toReview).toEqual({ areas: 1, documents: 1 })
-    expect(await told()).toMatchObject([['ended', { state: 'done', documents: 1, rules: { agree: 2, person: 0 } }]])
+    expect(await told()).toMatchObject([inDepth() ? ['areas_ready', { areas: 1, documents: 1, questions: 0 }] : ['ended', { state: 'done', documents: 1, rules: { agree: 2, person: 0 } }]])
   })
 
   test('whoever creates the documents of an area reads how many rules of each are still checked: none once they are, once it is created, and once the run is over', async () => {
@@ -1730,15 +1742,23 @@ describe('the documents that a run proposes', () => {
     await settle()
     expect(documentId).not.toBe('')
     const run = await get(s, p.runId)
-    expect(run).toMatchObject({ state: 'done', rules: { agree: 1, person: 1, open: 0 } })
-    const [fee] = await verdicts(s, p.runId, 'person')
-    expect(fee).toMatchObject({ reason: 'created_meanwhile', text: FEE_RIGHT, versions: [{ text: FEE_WRONG }, { text: FEE_RIGHT }] })
-    // what the agent proposed waits in the document as a suggestion: it is changed there
-    expect(answered(await decide(s, p.runId, fee!.id, 1))).toEqual([409, 'conflict', 'rule_verdict_waits_in_document'])
-    // once its words are accepted, they are a rule of the project: the right ones can go in as a suggestion on it
-    for (const x of await suggestionsIn(documentId)) if (x.status === 'pending') expect((await app.call(P.editor, 'POST', `${org()}/suggestions/${x.id}/accept`, {})).status).toBe(200)
-    await until(async () => (await markdownOf(documentId)).includes(FEE_WRONG))
-    expect(ok(await decide(s, p.runId, fee!.id, 1), RuleVerdictView)).toMatchObject({ state: 'to_accept', text: FEE_RIGHT, documentId, suggested: true })
+    if (inDepth()) {
+      // the page came with its text (BIG-2), so the rule is there and the right words wait on it at once; what was created keeps its words
+      expect(run).toMatchObject({ ...afterAreas(), rules: { agree: 1, person: 0, toAccept: 1, open: 0 } })
+      expect(await verdicts(s, p.runId, 'person')).toEqual([])
+      expect((await verdicts(s, p.runId)).find((v) => v.ref === 'REQ-FEE-001')).toMatchObject({ state: 'to_accept', text: FEE_RIGHT, documentId, suggested: true, versions: [{ text: FEE_WRONG }, { text: FEE_RIGHT }] })
+      expect(await markdownOf(documentId)).toContain(FEE_WRONG)
+    } else {
+      expect(run).toMatchObject({ ...afterAreas(), rules: { agree: 1, person: 1, open: 0 } })
+      const [fee] = await verdicts(s, p.runId, 'person')
+      expect(fee).toMatchObject({ reason: 'created_meanwhile', text: FEE_RIGHT, versions: [{ text: FEE_WRONG }, { text: FEE_RIGHT }] })
+      // what the agent proposed waits in the document as a suggestion: it is changed there
+      expect(answered(await decide(s, p.runId, fee!.id, 1))).toEqual([409, 'conflict', 'rule_verdict_waits_in_document'])
+      // once its words are accepted, they are a rule of the project: the right ones can go in as a suggestion on it
+      for (const x of await suggestionsIn(documentId)) if (x.status === 'pending') expect((await app.call(P.editor, 'POST', `${org()}/suggestions/${x.id}/accept`, {})).status).toBe(200)
+      await until(async () => (await markdownOf(documentId)).includes(FEE_WRONG))
+      expect(ok(await decide(s, p.runId, fee!.id, 1), RuleVerdictView)).toMatchObject({ state: 'to_accept', text: FEE_RIGHT, documentId, suggested: true })
+    }
     expect((await suggestionsIn(documentId)).filter((x) => x.status === 'pending')).toHaveLength(1)
   })
 
@@ -1810,7 +1830,7 @@ describe('the documents that a run proposes', () => {
     const p = await proposed(s, [[FEE_WRONG, at('MOVE 5.00 TO FEE')]])
     await settle()
     expect(requests).toHaveLength(0)
-    expect(await get(s, p.runId)).toMatchObject({ state: 'done', toReview: { areas: 1, documents: 1 } })
+    expect(await get(s, p.runId)).toMatchObject({ ...afterAreas(), toReview: { areas: 1, documents: 1 } })
     expect((await get(s, p.runId)).rules).toBeUndefined()
     expect((await proposalsIn(p.messageId))[0]!.markdown).toContain(FEE_WRONG)
   })
