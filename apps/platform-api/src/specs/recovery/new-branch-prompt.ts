@@ -183,7 +183,7 @@ const tools = (p: Pick<NewBranchPrompt, 'sources' | 'questions'>, ...more: strin
 ]
 
 const reading = (s: SourceList | undefined, order: string): string[] =>
-  s && hasSources(s) ? ['## What people wrote', '', ...rulesOf(s, NEW_PRODUCT_ORDER_RULES), ...readingRules(s), '- Read what was written about a feature before you write its page, also in a file that is about something else: a rule often stands in the minutes of a meeting or in a cell of a table.', '', ...listLines(s, order)] : ['## What people wrote', '', `- ${NEW_PRODUCT_ORDER_RULES}`, '']
+  s && hasSources(s) ? ['## What people wrote', '', ...rulesOf(s, NEW_PRODUCT_ORDER_RULES), ...readingRules(s, { notes: false }), '- Read what was written about a feature before you write its page, also in a file that is about something else: a rule often stands in the minutes of a meeting or in a cell of a table.', '', ...listLines(s, order)] : ['## What people wrote', '', `- ${NEW_PRODUCT_ORDER_RULES}`, '']
 
 /** All that an answer is told that writes one branch of a new product, in place of the lines of an area of code. */
 export function newBranchLines(p: NewBranchPrompt): string[] {
