@@ -6,7 +6,7 @@
 import { describeChanges, type Change, type Thing } from '@nexgile/agent-spec/changes'
 import { bytesOfWords, readPackage } from '@nexgile/agent-spec/files'
 import { filePath } from '@nexgile/agent-spec/schema'
-import { STUDIO_COMPARISON_LIMITS } from '@nexgile/platform-client'
+import { STUDIO_COMPARISON_LIMITS } from '@nexgile/platform-client/schemas/studio-projects'
 
 /** What a file was in the versions of the comparison. */
 export interface FileHistory {
