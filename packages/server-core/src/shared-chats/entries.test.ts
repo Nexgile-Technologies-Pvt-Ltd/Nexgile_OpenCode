@@ -330,6 +330,21 @@ describe('files', () => {
     expect((await entriesOf(messages))[0]!.files).toHaveLength(SHARED_CHAT_LIMITS.filesPerEntry)
   })
 
+  it('are no more than a whole chat may have: later ones are named, and one that is there already is shown again', async () => {
+    const { files: most, filesPerEntry } = SHARED_CHAT_LIMITS
+    const picture = (i: number) => { writeFileSync(join(folder, `${i}.png`), Buffer.concat([PNG, Buffer.from(String(i))])); return `![](${i}.png)` }
+    const full = Math.floor(most / filesPerEntry)
+    const messages = Array.from({ length: full + 1 }, (_, page) => message('assistant', Array.from({ length: filesPerEntry }, (_, i) => picture(page * filesPerEntry + i)).join(' ')))
+    const mixed = message('assistant', ['![](0.png)', ...Array.from({ length: filesPerEntry - 1 }, (_, i) => picture(most * 2 + i))].join(' '))
+    const made = await copy([...messages, mixed, message('assistant', '![](0.png)')])
+    const keysOf = (place: number) => made.entries.at(place)!.entry.files!.map(({ key, why }) => (key ? 'there' : why))
+    expect(new Set(made.entries.flatMap(({ files }) => files.map(({ key }) => key))).size).toBe(full * filesPerEntry)
+    expect(keysOf(-4)).toEqual(Array(filesPerEntry).fill('there'))
+    expect(keysOf(-3)).toEqual(Array(filesPerEntry).fill('too_many'))
+    expect(keysOf(-2)).toEqual(['there', ...Array(filesPerEntry - 1).fill('too_many')])
+    expect(keysOf(-1)).toEqual(['there'])
+  })
+
   it('of a creation are its page at the last step that changed it', async () => {
     const artifact = (version: number, action: 'created' | 'updated' | 'deleted' = 'updated') => ({ id: 'budget', version, action, type: 'html' as const, name: 'Budget' })
     const messages = [step('create_artifact', {}, 'ok', { artifact: artifact(1, 'created') }), step('update_artifact', {}, 'ok', { artifact: artifact(2) }), message('assistant', 'There')]

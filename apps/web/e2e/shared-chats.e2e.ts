@@ -235,6 +235,8 @@ test.describe('in a workspace', () => {
     await expect(composer(theirs)).toHaveCount(0)
 
     // Without the switch there is no button, no panel and no page
+    // What the open panel asks in the moment before it hears of that is refused
+    consoleGuard.allow(/status of 403/)
     await setFlag('cloud.shared_chats', '--deny-org', org.slug)
     await page.reload()
     await expect(page.getByText('in one place')).toBeVisible({ timeout: 60_000 })
