@@ -201,6 +201,15 @@ describe('the areas', () => {
     }
   })
 
+  test('a page of the design that the run left out by itself says so, and no try failed (WLK-3)', () => {
+    const page = { kind: 'part' as const, name: 'orders-part', documentId: uid(400), suggested: 0 }
+    const html = list(run(), [done(1), area(2, { name: 'Orders', files: 0, state: 'left_out', lastError: 'unchanged', page })])
+    expect(textOf(html)).toContain('Its code did not change since the last run, so its page says already what it does. Take it back in to have it read again.')
+    expect(html).toContain('data-recovery-area-error="unchanged"')
+    expect(html).not.toMatch(/text-destructive"[^>]*data-recovery-area-error/)
+    expect(textOf(html)).not.toMatch(/Tried|Why it is left out/)
+  })
+
   test('only the person whose chat it is creates its documents, once nothing works on it any more', () => {
     const areas = [done(1), done(2, { chatOf: OLIVIA }), done(3, { created: 2 }), area(4, { state: 'running', documents: 1, chatId: uid(304), chatOf: EDDIE })]
     expect(pressed(list(run(), areas))).toEqual(['create'])

@@ -46,6 +46,8 @@ export interface RunBefore {
   id: string
   /** The commit that was read last, by the connection of the repository. */
   commits: ReadonlyMap<string, string>
+  /** The run that read it there. */
+  readBy: ReadonlyMap<string, string>
   /** What the tree had as shared parts, and what it left out; of an earlier run only what is in the repositories that are taken from it. */
   shared: readonly RecoveryTreeShared[]
   leftOut: readonly RecoveryTreeLeftOut[]
@@ -95,7 +97,7 @@ export async function runBefore(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>
       return places.length > 0 ? [{ ...x, places }] : []
     })
   return {
-    id: runs[0]!.id, read: runs.map((r) => r.id), commits: new Map([...readBy].map(([id, r]) => [id, r.commitSha])),
+    id: runs[0]!.id, read: runs.map((r) => r.id), commits: new Map([...readBy].map(([id, r]) => [id, r.commitSha])), readBy: new Map([...readBy].map(([id, r]) => [id, r.runId])),
     shared: trees.flatMap((t) => of(t.id, t.tree?.shared)), leftOut: trees.flatMap((t) => of(t.id, t.tree?.leftOut)),
     dropped: trees.flatMap((t) => of(t.id, dropped.filter((d) => d.runId === t.id))),
   }

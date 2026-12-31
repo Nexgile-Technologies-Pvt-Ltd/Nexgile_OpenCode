@@ -629,6 +629,11 @@ overview, and so is one whose code is in a repository that the run does not writ
 what is new or wrong. It is told what waits there already and what a person refused. The overview that the run made with the map is filled in this way, too: each line in italics gets a suggestion with the text of its
 section.
 
+**A page whose code is as it was is not read again.** A second run of a tree knows which files are new, say something else or are gone since the last run that read them
+([the same comparison](#how-the-tree-is-made) as for the features). A part or a piece without such a file, whose page the last run got through and the project has, is left out by itself, with that reason: *Its
+code did not change since the last run*. The overview is left out when nothing of the product changed. The estimate counts the others alone, and the report names these pages under *Described already*. **Take back in** has one
+read again all the same, and *Read files again that a document describes already* all of them.
+
 **A page that cannot be written** fails after three tries, and the run goes on. The overview names the part without a link and says that it has no page yet.
 
 **A part whose code is gone.** When a project has a page about a part or a piece and none of the places in the code that it names is on the default branch any more, the run says so in one suggestion at the beginning of

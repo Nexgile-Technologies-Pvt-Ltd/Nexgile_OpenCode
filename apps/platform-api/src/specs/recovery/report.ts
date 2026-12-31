@@ -28,6 +28,7 @@ import { fullDepthOf } from '../full-depth.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
 import { ordersFor, type OrdersReader } from './orders.ts'
+import { UNCHANGED } from './pages-before.ts'
 import { isWaiting, linesOfRun, pointsOf, type LinesFor, type RunLine } from './report-lines.ts'
 import { pagesOfReport, type ReportPage } from './report-pages.ts'
 import { changesOf, pagesOfLine } from './report-change-view.ts'
@@ -279,7 +280,7 @@ async function leftOutOf(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Pro
     for (const f of await readFeatures(tx, run.id)) if (f.state === 'left_out' && f.leftWith === null) out.push({ why: !isWrittenAlready(f) ? 'person' : f.reason === null ? 'known' : 'covered', text: f.reason, files: f.files, names: [f.name] })
   }
   // the areas of a run with a tree are cut from its features; a page of the design is in no tree
-  for (const a of areas) if (a.state === 'left_out' && (run.treeVersion === 0 || a.page)) out.push({ why: 'person', text: a.reason, files: a.files, names: [a.name] })
+  for (const a of areas) if (a.state === 'left_out' && (run.treeVersion === 0 || a.page)) out.push(a.lastError === UNCHANGED ? { why: 'covered', text: a.name, files: 0, names: [a.name] } : { why: 'person', text: a.reason, files: a.files, names: [a.name] })
   return out.slice(0, 100)
 }
 
