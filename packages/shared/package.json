@@ -52,6 +52,7 @@
     "./chat-moves/keys": "./src/chat-moves/keys.ts",
     "./chat-moves/note": "./src/chat-moves/note.ts",
     "./chat-moves/record": "./src/chat-moves/record.ts",
+    "./chat-moves/to-cloud": "./src/chat-moves/to-cloud.ts",
     "./chat-moves/types": "./src/chat-moves/types.ts",
     "./cloud/config": "./src/cloud/config.ts",
     "./cloud/types": "./src/cloud/types.ts",
