@@ -3641,6 +3641,7 @@ export interface ApiRoutes {
           title: string
           steps: Array<string>
         }>
+        isOfVisitors?: true
       }>
     }
   }
@@ -8298,6 +8299,14 @@ export interface ApiRoutes {
         } | null
       }
       missingConnections: Array<string>
+      missingSystems?: Array<{
+        connection: string
+        kind: string
+        app?: string
+        access?: "person" | "itself"
+        actions?: Array<string>
+        starts?: Array<string>
+      }>
       missingModels: Array<string>
       missingLabels?: Array<{
         role: string
@@ -8351,7 +8360,7 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing" | "no_label"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "not_in_all" | "takes_nothing" | "no_label"
         roles?: Array<string>
       }>
       missingPackages?: Array<{
@@ -8407,6 +8416,14 @@ export interface ApiRoutes {
       openRuns: number
       needsConnections: Array<string>
       missingConnections: Array<string>
+      missingSystems?: Array<{
+        connection: string
+        kind: string
+        app?: string
+        access?: "person" | "itself"
+        actions?: Array<string>
+        starts?: Array<string>
+      }>
       missingModels: Array<string>
       missingLabels?: Array<{
         role: string
@@ -8460,7 +8477,7 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing" | "no_label"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "not_in_all" | "takes_nothing" | "no_label"
         roles?: Array<string>
       }>
       missingPackages?: Array<{
@@ -8664,7 +8681,7 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing" | "no_label"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "not_in_all" | "takes_nothing" | "no_label"
         roles?: Array<string>
       }>
       missingPackages?: Array<{
@@ -11142,6 +11159,14 @@ export interface ApiRoutes {
         } | null
       }
       missingConnections: Array<string>
+      missingSystems?: Array<{
+        connection: string
+        kind: string
+        app?: string
+        access?: "person" | "itself"
+        actions?: Array<string>
+        starts?: Array<string>
+      }>
       missingModels: Array<string>
       missingLabels?: Array<{
         role: string
@@ -11195,7 +11220,7 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing" | "no_label"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "not_in_all" | "takes_nothing" | "no_label"
         roles?: Array<string>
       }>
       missingPackages?: Array<{
@@ -29353,6 +29378,7 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       waiting: number
+      yours: number
       later: number
       unknown: number
     }
@@ -34888,6 +34914,7 @@ export interface OtherRoutes {
         }
         privacy: string | null
         canHandOver: boolean
+        takesTalk: boolean
         keepDays: number
         mostLetters: number
       }

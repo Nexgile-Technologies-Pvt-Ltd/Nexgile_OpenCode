@@ -13,7 +13,7 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { useIsWide } from '../../ui/use-is-wide.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { addPath, connectionsPath, onePath } from '../address.ts'
+import { addPath, cameFrom, connectionsPath, onePath } from '../address.ts'
 import type { Listed } from '../kinds.ts'
 import { KeepsTyped, type TypedNow } from '../typed.ts'
 import { BackToAll } from './AddConnection.tsx'
@@ -50,7 +50,7 @@ export function AllConnections({ area, me, name, lists }: AllConnectionsProps) {
   const [find, setFind] = useState(() => address.query().get('find') ?? '')
   // the button "back", or the link to this page in the navigation
   useEffect(() => setFind(address.query().get('find') ?? ''), [address, place])
-  const path = name === null ? connectionsPath(area.id, find.trim()) : onePath(area.id, name, find.trim())
+  const path = name === null ? connectionsPath(area.id, find.trim()) : onePath(area.id, name, find.trim(), cameFrom(area.id, address.query())?.back)
   useEffect(() => {
     const timer = setTimeout(() => `/${path}` !== address.here() && address.go(path, { replace: true }), WRITTEN_MS)
     return () => clearTimeout(timer)

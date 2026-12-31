@@ -540,7 +540,9 @@ footer:not(:has(> :not([hidden]))) {
 .person {
   max-height: 70vh;
   overflow: auto;
-  padding: 2px;
+  /* room for the ring around a field, which would be cut off */
+  padding: 5px;
+  margin: -5px;
 }
 
 h2 {

@@ -8,7 +8,7 @@ import { readPublicKey, type TrustedKey, type VerifiedRelease, verifyReleaseWith
 import { withChats } from '@nexgile/agent-spec/chats'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { otherCalls, withAsked } from '@nexgile/agent-spec/others'
-import { type AgentPackage, daysOfFiles, keysOfPackage } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, daysOfFiles, isAppCall, keysOfPackage } from '@nexgile/agent-spec/schema'
 import { pause } from '../clock/index.ts'
 import { choicesOf } from '../connection-choices/index.ts'
 import type { JsonObject } from '../contracts/index.ts'
@@ -38,7 +38,7 @@ import { type ConnectionNeed, needsOfConnection } from './needed.ts'
 import { readArchive } from './read-archive.ts'
 import { isTestedRole, levelsOf, passedWith, type TestsForModels, testsForModels, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
 import { STOPS_BASE } from './types.ts'
-import type { ActivateResult, BaseNeed, By, Confirmed, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult, ToolsMissing } from './types.ts'
+import type { ActivateResult, BaseNeed, By, Confirmed, InstallRefusal, InstallResult, Missing, MissingSystem, Refused, ReleasesOptions, RemoveResult, RetireResult, ToolsMissing } from './types.ts'
 
 /** Packages that a process keeps ready. */
 const MOST_KEPT = 100
@@ -87,6 +87,15 @@ const orNull = (opened: Promise<AgentPackage>): Promise<AgentPackage | null> =>
     if (error instanceof CannotRun) return null
     throw error
   })
+
+function systemOf(pkg: AgentPackage, connection: string): MissingSystem {
+  const { kind = '', app, access } = pkg.connections?.connections[connection] ?? {}
+  const own = { connection, kind, ...(access !== undefined && { access }) }
+  if (app === undefined) return own
+  const actions = [...Object.values(pkg.reads), ...Object.values(pkg.actions)].flatMap((one) => (one.connection === connection && isAppCall(one.call) ? [one.call.action] : []))
+  const starts = Object.values(pkg.workflows).flatMap(({ triggers }) => triggers.flatMap((trigger) => (trigger.kind === 'app' && trigger.connection === connection ? [trigger.start] : [])))
+  return { ...own, app, actions: [...new Set(actions)].sort(), starts: [...new Set(starts)].sort() }
+}
 
 export class StoredReleases implements Releases {
   /** By area and digest. What is behind a digest never changes. */
@@ -903,12 +912,13 @@ export class StoredReleases implements Releases {
   private async basesMissing(tx: AreaTx, pkg: AgentPackage): Promise<BaseNeed[]> {
     const found: BaseNeed[] = []
     const askers = askersIn(pkg)
+    const groups = groupAskersIn(pkg)
     const { brings, only } = broughtTo(pkg)
     for (const { base: id, connections, decides } of basesOf(pkg)) {
       const base = await getBase(tx, id)
       const roles = cannotSearch(askers.get(id) ?? [], base)
       const say = (why: BaseNeed['why'], who: readonly string[] = []) => void found.push({ base: id, connections, why, ...(who.length > 0 && { roles: [...who] }) })
-      if (!base) say('not_there', roles)
+      if (!base) say('not_there', [...new Set([...roles, ...groups.flatMap(({ group, askers: those }) => ('bases' in group && group.bases.includes(id) ? cannotSearch(those, null) : []))])].sort())
       else if (!only.has(id) && !isOpenTo(base, pkg.manifest.name)) say('not_open')
       else {
         if (brings.has(id) && !mayWrite(base, pkg.manifest.name)) say('takes_nothing')
@@ -917,7 +927,7 @@ export class StoredReleases implements Releases {
       }
     }
     const deciding = decidingOf(pkg)
-    for (const { connection, group, askers: those } of groupAskersIn(pkg)) {
+    for (const { connection, group, askers: those } of groups) {
       const open = (await basesOfGroup(tx, group)).filter((base) => isOpenTo(base, pkg.manifest.name))
       const say = (base: string, why: BaseNeed['why'], who: readonly string[] = []) => void found.push({ base, connections: [connection], why, ...(who.length > 0 && { roles: [...who] }) })
       // each one that it names has said above what it lacks
@@ -928,6 +938,11 @@ export class StoredReleases implements Releases {
       if ('label' in group && deciding.has(connection)) for (const base of open) if (!(await isApprovedNow(tx, base, this.options.clock.now()))) say(base.id, 'not_approved')
       const roles = cannotSearchAny(those, open)
       if (roles.length > 0) for (const { id } of open) say(id, 'not_for_them', roles)
+      // a label is what the area says, and these the package names one by one
+      if ('bases' in group) for (const base of open) {
+        const some = cannotSearch(those, base).filter((role) => !roles.includes(role))
+        if (some.length > 0) say(base.id, 'not_in_all', some)
+      }
     }
     return found
   }
@@ -944,7 +959,9 @@ export class StoredReleases implements Releases {
     }
     const { needed, reserves } = modelsOf(pkg)
     if (sortsTopics(pkg) && !needed.includes(JUDGE_ROLE) && !roles.has(EMBEDDING_ROLE)) needed.push(JUDGE_ROLE)
-    return { connections: connectionsOf(pkg).filter((name) => !isThere(name) && !leftOut.includes(name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), keys: this.keysMissing(tx.area, pkg), labels: labelsMissing(pkg, this.options.lacksLabels ? (role, asked) => this.options.lacksLabels!(tx.area, role, asked) : () => []), tools: await this.toolsMissing(tx, pkg, [...needed, ...reserves]), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), bases: await this.basesMissing(tx, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [], others: await this.othersMissing(tx, pkg) }
+    const connections = connectionsOf(pkg).filter((name) => !isThere(name) && !leftOut.includes(name))
+    const systems = connections.map((connection) => systemOf(pkg, connection))
+    return { connections, ...(systems.length > 0 && { systems }), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), keys: this.keysMissing(tx.area, pkg), labels: labelsMissing(pkg, this.options.lacksLabels ? (role, asked) => this.options.lacksLabels!(tx.area, role, asked) : () => []), tools: await this.toolsMissing(tx, pkg, [...needed, ...reserves]), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), bases: await this.basesMissing(tx, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [], others: await this.othersMissing(tx, pkg) }
   }
 
   private keysMissing(area: string, pkg: AgentPackage): string[] {

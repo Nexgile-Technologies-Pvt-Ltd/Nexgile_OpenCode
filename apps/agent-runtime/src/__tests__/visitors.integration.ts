@@ -61,7 +61,7 @@ describe('the way of a visitor', () => {
       talk: null,
       face: {
         state: 'open', name: 'Help for the shop', greeting: expect.stringContaining('Hello'), data: expect.stringContaining('30 days'), questions: expect.any(Array), closed: expect.any(String), otherWay: expect.stringContaining('help@shop.test'),
-        language: 'en', languages: ['en', 'de'], look: { color: '#0f3a66', sign: '?' }, privacy: 'https://shop.example/privacy', canHandOver: true, keepDays: 30, mostLetters: 2_000,
+        language: 'en', languages: ['en', 'de'], look: { color: '#0f3a66', sign: '?' }, privacy: 'https://shop.example/privacy', canHandOver: true, takesTalk: true, keepDays: 30, mostLetters: 2_000,
       },
     })
     expect(body.face.questions).toHaveLength(4)
@@ -340,6 +340,17 @@ test('a person of the company gets the case, with what was said before', async (
   })
   expect(inbox).toHaveLength(1)
   expect(JSON.stringify(inbox)).toContain('nora@visitor.test')
+  // whoever answers begins where the talk stopped, and does not ask her once more
+  expect(JSON.stringify(inbox)).toContain('Visitor: My lamp is broken')
+
+  // somebody who wants a person at once has said nothing before
+  const eve = come()
+  expect((await eve.ask('POST', '/person', { contact: 'eve@visitor.test', message: 'Is somebody there?', key: crypto.randomUUID() })).body).toEqual({ kind: 'handed_over' })
+  await soon('the second question is there', async () => {
+    const { entries } = (await area('GET', '/inbox?kind=question', undefined, sven)).body
+    const all = await Promise.all(entries.map(async (one: { id: string }) => JSON.stringify((await area('GET', `/questions/${one.id}`, undefined, sven)).body)))
+    return all.some((one) => one.includes('Is somebody there?') && one.includes('What was said before:\\n\\nNothing.')) ? true : null
+  })
 })
 
 test('everything that a visitor has said goes when they say so', async () => {

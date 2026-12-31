@@ -1572,17 +1572,35 @@ The proof of a tool for people without an account names a field that its result 
 
 A visitor who wants a person begins a workflow that is not there, or that needs more than a message and a way to answer. The case would never begin, and nobody would hear of them.
 
-`workflows/service.yaml`, where `-` is wrong and `+` is right:
+`agents/help.yaml`, where `-` is wrong and `+` is right:
 
 ```diff
-     talk: { type: string, title: What was said before, maxLength: 100000 }
--  required: [contact, message, talk]
-+  required: [contact, message]
- deadline: 7d
+     privacy: https://shop.example/privacy
+-    hand_over: { workflow: service, contact: contact, message: message }
++    hand_over: { workflow: service, contact: contact, message: message, talk: talk }
+ budget: { money: { amount: "0.10", currency: EUR } }
 ```
 
 - **The check says:** The workflow "service" needs "talk" too, and the window asks only for a message and a way to answer. Its case would never begin.
 - **Repair:** Take "talk" out of "required" in workflows/service.yaml, or make a workflow of its own for the visitors.
+
+### PUBLIC_TALK_NOT_SHOWN
+
+**A warning.** A visitor who wants a person is told that what was said goes along, and the person who answers does not see it. They begin with a customer who has to tell everything once more.
+
+`workflows/service.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   ${input.message}
++
++  What was said before:
++
++  ${input.talk}
+ form:
+```
+
+- **The check says:** The window tells the visitor that what was said goes along, and no step of "service" uses ${input.talk}. Whoever answers does not see it, so the visitor has to tell everything once more.
+- **Repair:** Write ${input.talk} into the question in line 21 of workflows/service.yaml, and "talk" into "required" of the input.
 
 ### PUBLIC_WORDS_MISSING
 

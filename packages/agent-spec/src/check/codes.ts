@@ -506,6 +506,11 @@ export const CODES = codes({
     says: 'A visitor who wants a person begins a workflow that is not there, or that needs more than a message and a way to answer.',
     why: 'The case would never begin, and nobody would hear of them.',
   },
+  PUBLIC_TALK_NOT_SHOWN: {
+    group: 'chats', severity: 'warning',
+    says: 'A visitor who wants a person is told that what was said goes along, and the person who answers does not see it.',
+    why: 'They begin with a customer who has to tell everything once more.',
+  },
   PUBLIC_WORDS_MISSING: {
     group: 'chats', severity: 'warning',
     says: 'The window of an agent has some words in one language, and not in the other one.',

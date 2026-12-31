@@ -39,7 +39,8 @@ function Known({ place, asked, times }: CardProps<'question'>) {
       {view.sentences ? (
         <Sentences view={view.sentences} isOver={view.state !== 'open'} />
       ) : (
-        <AskedText view={view} own={words.own} />
+        // whoever has an account there needs the way to it no more, and what waits next stands below
+        !(words.own?.kind === 'account' && view.state === 'answered') && <AskedText view={view} own={words.own} />
       )}
       <TrueValues kinds={view.trueValues} />
       <Form place={place} view={view} known={known} />

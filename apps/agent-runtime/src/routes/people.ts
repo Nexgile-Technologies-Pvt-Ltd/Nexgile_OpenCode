@@ -3,6 +3,7 @@
  * What the settings give, only the settings and the sign-in service take away, or an administrator who says that the person has left.
  */
 import { dayAfter, startOfDay } from '@nexgile/agent-runtime/ledger'
+import { VISITORS_ROLE } from '@nexgile/agent-runtime/people'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { type AreaTx, changedAt, countRoles, type EndedRole, findPeople, forgetUsagePerson, getArea, getPerson, getPersonInArea, giveRole, listAreaPeople, listRoleTimes, ROLE_ENDS, ROLES, rolesOf, takeEveryRole, takeRole } from '@nexgile/agent-runtime/store'
 import { forgetRunsOfLeavers } from '@nexgile/agent-runtime/usage'
@@ -12,6 +13,7 @@ import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Day, Id, reason, RoleName, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
+import { packagesForTitles } from '../runs/workflow-titles.ts'
 import { namedRoles } from './roles-named.ts'
 
 const PAGE = 500
@@ -171,12 +173,15 @@ export const peopleRoutes = [
         people: z.int(),
         /** The packages that ask for it, by the titles of their steps, at most 20. */
         asks: z.array(z.object({ package: z.string(), title: z.string(), steps: z.array(z.string()) })),
+        /** Whoever talks with an agent for people without an account has this one, so no person needs it, and `people` does not count them. */
+        isOfVisitors: z.literal(true).optional(),
       })),
     }),
     handle: async ({ runtime, area }) => {
-      const [named, counted] = await Promise.all([namedRoles(runtime, area), runtime.store.inArea(area, countRoles, 'people.roles')])
+      const [named, counted, packages] = await Promise.all([namedRoles(runtime, area), runtime.store.inArea(area, countRoles, 'people.roles'), packagesForTitles(runtime, area)])
+      const hasVisitors = packages.some(({ agents }) => Object.values(agents).some(({ chat }) => chat?.public !== undefined))
       const people = new Map(counted.map((one) => [one.role, one.people]))
-      return { roles: [...new Set<string>([...ROLES, ...[...named.keys(), ...people.keys()].sort()])].map((role) => ({ role, people: people.get(role) ?? 0, asks: named.get(role) ?? [] })) }
+      return { roles: [...new Set<string>([...ROLES, ...[...named.keys(), ...people.keys()].sort()])].map((role) => ({ role, people: people.get(role) ?? 0, asks: named.get(role) ?? [], ...(role === VISITORS_ROLE && hasVisitors && { isOfVisitors: true as const }) })) }
     },
   }),
   route({

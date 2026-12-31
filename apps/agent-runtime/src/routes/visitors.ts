@@ -62,6 +62,7 @@ const Face = z.object({
   look: z.object({ color: z.string().nullable(), sign: z.string().nullable() }),
   privacy: z.string().nullable(),
   canHandOver: z.boolean(),
+  takesTalk: z.boolean(),
   keepDays: z.int(),
   mostLetters: z.int(),
 })

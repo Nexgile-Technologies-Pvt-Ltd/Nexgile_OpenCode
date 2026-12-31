@@ -32679,6 +32679,10 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "isOfVisitors": {
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
@@ -69671,6 +69675,47 @@
                         "type": "string"
                       }
                     },
+                    "missingSystems": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "connection": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "app": {
+                            "type": "string"
+                          },
+                          "access": {
+                            "type": "string",
+                            "enum": [
+                              "person",
+                              "itself"
+                            ]
+                          },
+                          "actions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "starts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "connection",
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "missingModels": {
                       "type": "array",
                       "items": {
@@ -69957,6 +70002,7 @@
                               "not_open",
                               "not_approved",
                               "not_for_them",
+                              "not_in_all",
                               "takes_nothing",
                               "no_label"
                             ]
@@ -70240,6 +70286,47 @@
                         "type": "string"
                       }
                     },
+                    "missingSystems": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "connection": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "app": {
+                            "type": "string"
+                          },
+                          "access": {
+                            "type": "string",
+                            "enum": [
+                              "person",
+                              "itself"
+                            ]
+                          },
+                          "actions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "starts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "connection",
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "missingModels": {
                       "type": "array",
                       "items": {
@@ -70526,6 +70613,7 @@
                               "not_open",
                               "not_approved",
                               "not_for_them",
+                              "not_in_all",
                               "takes_nothing",
                               "no_label"
                             ]
@@ -70938,6 +71026,47 @@
                         "type": "string"
                       }
                     },
+                    "missingSystems": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "connection": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "app": {
+                            "type": "string"
+                          },
+                          "access": {
+                            "type": "string",
+                            "enum": [
+                              "person",
+                              "itself"
+                            ]
+                          },
+                          "actions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "starts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "connection",
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "missingModels": {
                       "type": "array",
                       "items": {
@@ -71224,6 +71353,7 @@
                               "not_open",
                               "not_approved",
                               "not_for_them",
+                              "not_in_all",
                               "takes_nothing",
                               "no_label"
                             ]
@@ -72641,6 +72771,7 @@
                               "not_open",
                               "not_approved",
                               "not_for_them",
+                              "not_in_all",
                               "takes_nothing",
                               "no_label"
                             ]
@@ -93767,6 +93898,47 @@
                         "type": "string"
                       }
                     },
+                    "missingSystems": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "connection": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "app": {
+                            "type": "string"
+                          },
+                          "access": {
+                            "type": "string",
+                            "enum": [
+                              "person",
+                              "itself"
+                            ]
+                          },
+                          "actions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "starts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "connection",
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "missingModels": {
                       "type": "array",
                       "items": {
@@ -94053,6 +94225,7 @@
                               "not_open",
                               "not_approved",
                               "not_for_them",
+                              "not_in_all",
                               "takes_nothing",
                               "no_label"
                             ]
@@ -94336,6 +94509,47 @@
                         "type": "string"
                       }
                     },
+                    "missingSystems": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "connection": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "app": {
+                            "type": "string"
+                          },
+                          "access": {
+                            "type": "string",
+                            "enum": [
+                              "person",
+                              "itself"
+                            ]
+                          },
+                          "actions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "starts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "connection",
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "missingModels": {
                       "type": "array",
                       "items": {
@@ -94622,6 +94836,7 @@
                               "not_open",
                               "not_approved",
                               "not_for_them",
+                              "not_in_all",
                               "takes_nothing",
                               "no_label"
                             ]
@@ -244890,6 +245105,11 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "yours": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "later": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -244903,6 +245123,7 @@
                   },
                   "required": [
                     "waiting",
+                    "yours",
                     "later",
                     "unknown"
                   ],
@@ -276741,6 +276962,9 @@
                         "canHandOver": {
                           "type": "boolean"
                         },
+                        "takesTalk": {
+                          "type": "boolean"
+                        },
                         "keepDays": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -276765,6 +276989,7 @@
                         "look",
                         "privacy",
                         "canHandOver",
+                        "takesTalk",
                         "keepDays",
                         "mostLetters"
                       ],

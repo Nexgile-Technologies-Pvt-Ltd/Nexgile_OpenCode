@@ -832,7 +832,11 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
   },
   {
     code: 'PUBLIC_HAND_OVER', name: 'the-case-needs-a-number-too', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.hand_over.workflow' },
-    changes: [swap('workflows/service.yaml', '  required: [contact, message]', '  required: [contact, message, talk]'), swap(LAMPS, 'message: message, talk: talk }', 'message: message }')],
+    changes: [swap(LAMPS, 'message: message, talk: talk }', 'message: message }')],
+  },
+  {
+    code: 'PUBLIC_TALK_NOT_SHOWN', name: 'nobody-sees-what-was-said-before', base: 'lamp-help', at: { file: 'workflows/service.yaml', path: 'steps[0].question' },
+    changes: [swap('workflows/service.yaml', '\n      What was said before:\n\n      ${input.talk}\n', '')],
   },
   {
     code: 'PUBLIC_WORDS_MISSING', name: 'no-questions-in-german', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.texts.de' },

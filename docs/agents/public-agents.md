@@ -77,7 +77,7 @@ The check asks for a proof when the [business map](business-map.md) marks a fiel
 
 ### Handing over to a person
 
-`hand_over` names a workflow of the package. Somebody who wants a person writes a message and says how to reach them, and one case of this workflow begins. What the case does is up to the workflow: ask somebody of the help desk, write into a channel of the company, or book something after an approval. `contact`, `message` and `talk` are fields of its input, all of them free texts. With `talk` the case also gets what was said before.
+`hand_over` names a workflow of the package. Somebody who wants a person writes a message and says how to reach them, and one case of this workflow begins. What the case does is up to the workflow: ask somebody of the help desk, write into a channel of the company, or book something after an approval. `contact`, `message` and `talk` are fields of its input, all of them free texts. With `talk` the case also gets what was said before, "Nothing." when `required` names the field and nobody has said a word yet. Whoever answers a step of the kind `ask` reads only its `question`, so write `${input.talk}` into it, or they begin with a customer who has to tell everything once more.
 
 ## Opening one
 
@@ -225,7 +225,7 @@ Measured with the smallest size of the [guide to sizes](sizing.md): one program,
 
 ## What the check refuses
 
-[Agents that people talk with](checks.md#agents-that-people-talk-with) lists every code with an example. In short: `PUBLIC_FOR_OTHERS`, `PUBLIC_HAS_MORE`, `PUBLIC_TOOL`, `PUBLIC_WITHOUT_PROOF`, `PUBLIC_PROOF`, `PUBLIC_HAND_OVER` and `VISITOR_DECIDES` are errors, `PUBLIC_MAYBE_PERSONAL` and `PUBLIC_WORDS_MISSING` are warnings.
+[Agents that people talk with](checks.md#agents-that-people-talk-with) lists every code with an example. In short: `PUBLIC_FOR_OTHERS`, `PUBLIC_HAS_MORE`, `PUBLIC_TOOL`, `PUBLIC_WITHOUT_PROOF`, `PUBLIC_PROOF`, `PUBLIC_HAND_OVER` and `VISITOR_DECIDES` are errors, `PUBLIC_MAYBE_PERSONAL`, `PUBLIC_TALK_NOT_SHOWN` and `PUBLIC_WORDS_MISSING` are warnings.
 
 ## In code
 

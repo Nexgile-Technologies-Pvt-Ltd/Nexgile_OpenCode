@@ -284,7 +284,7 @@ An event without the secret is refused, and the operators read it as `event.refu
 | 409 or 412 for a task of Planner | `version_changed`. When only its text was refused, the task is there and a note says so | Read the task again |
 | `MaximumTasksInProject` and the other [limits of Planner](https://learn.microsoft.com/en-us/office365/planner/planner-limits) | `server_refused`, with the words of Microsoft | Somebody makes room in the plan |
 | `Forbidden` for a channel or a chat | `not_allowed` | The account has to be in the team or in the chat |
-| `AADSTS90094` at the sign-in | "Your account is not connected" | An administrator chooses **Grant admin consent** for the rights that need it |
+| `AADSTS90094` or `AADSTS90095` at the sign-in | "An administrator has to agree first" | An administrator chooses **Grant admin consent** for the rights that need it. Or the connection allows less: with **Only what is ticked** the account is asked only for the rights of what is ticked |
 | `invalid_grant` for a person | The connection is broken, and the person is asked to connect again | Agree again |
 
 Microsoft takes [four calls at once for each mailbox](https://learn.microsoft.com/en-us/graph/throttling-limits#outlook-service-limits), so the Runtime sends no more.

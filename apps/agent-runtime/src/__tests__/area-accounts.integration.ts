@@ -200,6 +200,16 @@ test('what comes back counts once, for the browser and the administrator that be
   const denied = await browser.open(`${(await press(browser, visit)).to}&as=`)
   expect([denied.status, titleOf(denied)]).toEqual([403, 'No account is connected'])
   expect(titleOf(await browser.open(new URL(/href="([^"]*connect[^"]*)"/.exec(denied.text)![1]!.replaceAll('&#38;', '&'), address).href))).toBe('Connect an account for the area “Finance”')
+  // a right to which only an administrator over there may agree: the page says who has to do what, and nothing of what stood in the address (#2211)
+  const backWith = async (error: string, description: string) => {
+    const state = new URL((await press(browser, visit)).to).searchParams.get('state')!
+    return browser.open(`${address}/connect/callback?${new URLSearchParams({ state, error, error_description: description })}`)
+  }
+  for (const code of ['AADSTS90094', 'AADSTS90095']) {
+    const first = await backWith('access_denied', `${code}: Administrator consent is required: call 0800 evil.\r\nTrace ID: 1`)
+    expect([first.status, titleOf(first), first.text.includes('Grant admin consent'), first.text.includes('evil')]).toEqual([403, 'An administrator has to agree first', true, false])
+  }
+  expect(titleOf(await backWith('access_denied', 'AADSTS65004: The user declined, not AADSTS90094.'))).toBe('No account is connected')
 })
 
 test('the service is away or set up wrongly: a page says which, and the log has the number', async () => {
