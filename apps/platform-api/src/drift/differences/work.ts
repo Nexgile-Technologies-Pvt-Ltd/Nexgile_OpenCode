@@ -18,7 +18,7 @@ import { sourceAnchorsOf, writtenAnchorId } from '@nexgile/spec-model/source-anc
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import type { AppDeps } from '../../http/deps.ts'
-import { orgGitSettings } from '../../modules/git/git-settings.ts'
+import { isReadByPerson } from '../../modules/git/git-settings.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../../notifications/producers.ts'
 import { approvalsEnv, type ApprovalsEnv } from '../../specs/approvals.ts'
 import { configuredAgentJobsEnv, createAgentJobWith, type AgentJobsEnv } from '../../specs/agent-jobs/service.ts'
@@ -214,7 +214,7 @@ async function bugOf(tx: OrgTx, env: DifferenceWorkEnv, k: Known, right: PlaceRo
   const { row, places, documents } = k
   // a bug is read by everybody who sees its spec: also by those of a part and by guests, who see no code
   const less = await readersOfLess(tx, row.projectId)
-  const isHidden = (await orgGitSettings(tx)).agentReadsPersonAccess || less.parts || less.guests
+  const isHidden = (await isReadByPerson(tx)) || less.parts || less.guests
   const code = otherPlacesOf(right, places, 'code')
   const repositories = await repositoriesOf(tx, row.projectId, [...code.flatMap((p) => p.repositoryId ?? []), ...(row.prRepositoryId ? [row.prRepositoryId] : [])])
   const [about] = await tx.named('drift.differences.bug_about')<{ slug: string; key: string }>`

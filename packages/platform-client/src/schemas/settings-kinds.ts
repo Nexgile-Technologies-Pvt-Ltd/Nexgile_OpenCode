@@ -266,7 +266,7 @@ export const SETTINGS_VALUES = {
   // everything it says is in `about`: nothing of it is set here
   'single-sign-on': z.strictObject({}),
   'company-domain': z.strictObject({ role: SetDomainJoinBody.shape.role, onlyHere: has(SetDomainJoinBody.shape.onlyHere) }),
-  git: z.strictObject({ agentReadsPersonAccess: has(OrgGitSettingsBody.shape.agentReadsPersonAccess), commits: has(OrgGitSettingsBody.shape.commits), approveOwn: has(OrgGitSettingsBody.shape.approveOwn) }),
+  git: z.strictObject({ agentReadsPersonAccess: has(OrgGitSettingsBody.shape.agentReadsPersonAccess), commits: has(OrgGitSettingsBody.shape.commits), approveOwn: has(OrgGitSettingsBody.shape.approveOwn), repositories: has(OrgGitSettingsBody.shape.repositories) }),
   'git-connections': z.strictObject({
     provider: z.enum(GIT_PROVIDERS),
     baseUrl: z.string().min(1).max(2048),

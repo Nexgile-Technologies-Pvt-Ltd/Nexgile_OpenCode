@@ -39,6 +39,7 @@ import { budgetBounds, roomFreed, runBudget, sourceSlugs } from '../../handoff/s
 import { ApiError } from '../../http/errors.ts'
 import { utcDay } from '../../specs/agent-jobs/limits.ts'
 import { mayNotThere, placeFor } from '../../modules/runners/access.ts'
+import type { RepositoryRights } from '../../modules/repository-rights/service.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { NewWorkspace, WorkspaceAsker } from '../../modules/runners/create.ts'
 import type { Line } from '../../modules/runners/line/line.ts'
@@ -112,6 +113,8 @@ export interface CoworkThreadsEnv {
   line?: Line
   /** modules/runners/create.ts, with every check of the page New workspace. */
   createWorkspace: (tx: OrgTx, asker: WorkspaceAsker, input: NewWorkspace) => Promise<{ id: string }>
+  /** CTL-5: which repositories a person may read, asked at the Git hosts before a thread begins in their name. */
+  rights: Pick<RepositoryRights, 'beforeWork' | 'shown'>
   /** Has a workspace looked at now, after the commit. */
   kick: (orgId: string, workspaceId: string) => Promise<void>
 }
@@ -576,6 +579,8 @@ async function start(env: CoworkThreadsEnv, caller: DoorCaller, input: StartThre
   const level = input.level ?? 1
   if (level > L.levels) throw tooDeep()
 
+  // the workspace, or the repository, is one that they may read (CTL-5): whichever door the thread comes through
+  await env.rights.beforeWork({ orgId: caller.orgId, userId: caller.userId }, { workspaceId: input.workspaceId, repository: input.repository })
   const made = await orgTurns.take(caller.orgId, () => env.db.withOrg(
     caller.orgId,
     async (tx) => {
@@ -590,7 +595,7 @@ async function start(env: CoworkThreadsEnv, caller: DoorCaller, input: StartThre
       if (!caller.isService) await checkPersonRate(env, tx, caller.userId)
       if (caller.tokenId) await checkTokenRate(env, tx, caller.tokenId)
       const waitsFor = await roomOrWait(env, tx, config, budgetUsd)
-      const chosen = await chooseWorkspace(
+      const chosen = await env.rights.shown(tx, caller.userId, () => chooseWorkspace(
         tx,
         { userId: caller.userId, only: caller.workspaces?.map((id) => id.toLowerCase()) ?? null, readOnly: permissionMode === 'safe', ...(input.workspaceId === undefined ? {} : { workspaceId: input.workspaceId }), ...(input.repository === undefined ? {} : { repository: input.repository.trim() }) },
         async (repository, name) => {
@@ -598,7 +603,7 @@ async function start(env: CoworkThreadsEnv, caller: DoorCaller, input: StartThre
           const { id } = await env.createWorkspace(tx, askerOf(caller), { personal: false, name, repositoryIds: [repository.id], resourceClass: 'small', idleStopMinutes: 30, timeZone: input.timeZone ?? 'UTC' })
           return id
         },
-      )
+      ))
       // the same as with a chat that moves here from a computer: files come into the workspace
       if (changes && !mayThere(await placeFor(tx, chosen.id, caller.userId), 'cowork.files.change')) throw new ApiError('forbidden', 'You may not bring files into a workspace. Push the changes, and start from their branch.')
       const at = new Date(env.now())

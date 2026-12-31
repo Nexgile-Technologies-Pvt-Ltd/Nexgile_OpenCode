@@ -46,7 +46,7 @@ const STARTING_MS = 60_000
 /** A page that waits looks at the rights of its person again at least so often: it is closed within five seconds of the end. */
 const LOOK_AGAIN_MS = 4_000
 
-export type SharesDeps = Pick<AppDeps, 'auditSink' | 'db' | 'flags' | 'keys' | 'logger' | 'notifier' | 'now' | 'objects' | 'runnerCalls' | 'sharedChatFollowers'>
+export type SharesDeps = Pick<AppDeps, 'auditSink' | 'db' | 'flags' | 'keys' | 'logger' | 'notifier' | 'now' | 'objects' | 'rights' | 'runnerCalls' | 'sharedChatFollowers'>
 export interface Person extends Mover {
   /** They may change the organisation: they see and end what others share. */
   isAdmin: boolean
@@ -282,9 +282,12 @@ export async function end(deps: SharesDeps, { orgId, sharedChatId }: One, by: Pe
 // ── whoever reads ───────────────────────────────────────────────────────────
 
 /** What the reader may do there; `not_found` for one that was never shared with them, and for one that is over: the answer says no more than that. */
-async function opened(tx: OrgTx, by: Person, chat: SharedChatRow | null, now: Date): Promise<{ chat: SharedChatRow; place: SharedPlace; json: SharedChatOpened }> {
+async function opened({ rights }: Pick<SharesDeps, 'rights'>, tx: OrgTx, by: Person, chat: SharedChatRow | null, now: Date): Promise<{ chat: SharedChatRow; place: SharedPlace; json: SharedChatOpened }> {
   const place = chat && (await placeOf(tx, chat.id, by.userId, now))
   if (!chat || !place || (await isRuledOut(tx, chat.workspaceId, place.givenBy))) throw notThere()
+  // CTL-5: an agent's work tells of the code that it read
+  const closed = await rights.whyNotIn(tx, chat.workspaceId, by.userId)
+  if (closed) throw closed
   const inWorkspace = await placeFor(tx, chat.workspaceId, by.userId)
   return {
     chat, place,
@@ -296,9 +299,9 @@ async function opened(tx: OrgTx, by: Person, chat: SharedChatRow | null, now: Da
 }
 
 /** The person may read this chat now. */
-export const mayRead = async (deps: Pick<SharesDeps, 'now'>, tx: OrgTx, by: Person, id: string): Promise<void> => void (await opened(tx, by, await findOne(tx, id), new Date(deps.now())))
+export const mayRead = async (deps: Pick<SharesDeps, 'now' | 'rights'>, tx: OrgTx, by: Person, id: string): Promise<void> => void (await opened(deps, tx, by, await findOne(tx, id), new Date(deps.now())))
 
-export const open = async (deps: SharesDeps, tx: OrgTx, by: Person, id: string): Promise<SharedChatOpened> => (await opened(tx, by, await findOne(tx, id), new Date(deps.now()))).json
+export const open = async (deps: SharesDeps, tx: OrgTx, by: Person, id: string): Promise<SharedChatOpened> => (await opened(deps, tx, by, await findOne(tx, id), new Date(deps.now()))).json
 
 const markOf = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('base64url').slice(0, 22)
 
@@ -306,7 +309,7 @@ const markOf = (value: unknown): string => createHash('sha256').update(JSON.stri
 async function entriesNow(deps: SharesDeps, { orgId, sharedChatId }: One, by: Person, query: SharedChatEntriesQuery, isAtOnce: boolean): Promise<SharedChatEntries | null> {
   return deps.db.withOrg(orgId, async (tx) => {
     const now = new Date(deps.now())
-    const { chat, place, json: share } = await opened(tx, by, await findOne(tx, sharedChatId), now)
+    const { chat, place, json: share } = await opened(deps, tx, by, await findOne(tx, sharedChatId), now)
     if (await noteReading(tx, chat.id, by.userId, now)) await record(deps, tx, by, 'shared_chat.opened', chat.id, { workspace_id: chat.workspaceId, chat_id: chat.chatId })
     const part = query.before !== undefined ? { before: query.before } : query.after !== undefined ? { after: query.after } : 'last' as const
     const copy = await readCopy(tx, deps.keys, chat.id, part)
@@ -350,7 +353,7 @@ const nameOf = async (tx: OrgTx, userId: string): Promise<string> => {
 }
 
 async function writer(deps: SharesDeps, tx: OrgTx, by: Person, id: string): Promise<{ chat: SharedChatRow; place: SharedPlace }> {
-  const { chat, place } = await opened(tx, by, await findOne(tx, id, true), new Date(deps.now()))
+  const { chat, place } = await opened(deps, tx, by, await findOne(tx, id, true), new Date(deps.now()))
   if (place.can !== 'write') {
     throw new AuthzRefusal('shared_chat.say', place.isKeptByRole ? 'role' : 'read_only', 'forbidden', {
       target: { workspace_id: chat.workspaceId },
@@ -425,7 +428,7 @@ export async function answer(deps: SharesDeps, at: One, by: Person, request: Sha
 export async function list(deps: SharesDeps, tx: OrgTx, by: Person, query: { which: SharedChatWhich; words?: string | undefined; cursor?: string | undefined }): Promise<SharedChatList> {
   if (query.which === 'all' && !by.isAdmin) throw new AuthzRefusal('org.update', 'role', 'forbidden', { message: 'Only the administrators of the organisation see everything that is shared.' })
   const at = new Date(deps.now())
-  const { rows, total } = await listChats(tx, query.which, by.userId, { at, words: query.words, after: decodeCursor(query.cursor), limit: SHARED_CHAT_LIMITS.listed + 1 })
+  const { rows, total } = await listChats(tx, query.which, by.userId, { at, readsAllOf: await deps.rights.readsAllOf(tx, by.userId), words: query.words, after: decodeCursor(query.cursor), limit: SHARED_CHAT_LIMITS.listed + 1 })
   const shown = rows.slice(0, SHARED_CHAT_LIMITS.listed)
   const people = query.which === 'with_me' ? new Map<string, SharedChatPerson[]>() : await peopleOf(tx, shown.map(({ id }) => id), at)
   const chats: SharedChatList['chats'] = []

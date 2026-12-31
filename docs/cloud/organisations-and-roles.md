@@ -53,6 +53,7 @@ These are the built-in roles. Roles that an organisation puts together itself, f
 | `studio.skill.approve` (approve a version of a skill for all projects, never of one that they wrote something in; LIB-2, [Skills](../agents/skills.md)) | ✓ | ✓ | approver | approver |
 | `workspace.create` | ✓ | ✓ | ✓ | |
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
+| `workspace.repository.allow` (let a person use a repository of a workspace that they may not read at its Git host; CTL-5, [repository-rights.md](repository-rights.md)) | ✓ | | | |
 | `machine.read`, `machine.manage` (see, pair, pause and remove the [machines of the organisation](own-machines.md); MCH-9) | ✓ | ✓ | | |
 | `environment.read` (which environments there are, how old their builds are; MCH-3, [environments](environments.md)) | ✓ | ✓ | ✓ | ✓ |
 | `environment.manage` (add, change, build and delete an environment, read what a build printed; MCH-3) | ✓ | ✓ | | |

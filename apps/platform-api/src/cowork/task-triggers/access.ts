@@ -18,6 +18,7 @@ import type { FlagKey } from '../../flags/registry.ts'
 import { feedbackActionsOf } from '../../feedback/authz.ts'
 import { BITBUCKET_CLOUD_HOST, productOf } from '../../modules/git/bitbucket/place.ts'
 import { getRepository, type RepositoryRow } from '../../modules/git/github/store.ts'
+import type { ReadLimit } from '../../modules/repository-rights/service.ts'
 import { effectiveAccess, findLiveProject, type SpecsRole } from '../../specs/authz.ts'
 import { testsActionsOf } from '../../testing/authz.ts'
 import { findTracker, type TrackerRow } from '../../trackers/store.ts'
@@ -85,7 +86,7 @@ export class Access {
 
   constructor(
     private readonly tx: OrgTx,
-    private readonly env: Pick<TaskStartsEnv, 'flags' | 'chat'>,
+    private readonly env: Pick<TaskStartsEnv, 'flags' | 'chat' | 'rights'>,
     readonly userId: string,
   ) {}
 
@@ -115,8 +116,13 @@ export class Access {
     this.projects.set(id, asked)
     return asked
   }
+  /** CTL-5: the repositories that they may read at the Git host; null: every one. */
+  readable(): Promise<ReadLimit | null> {
+    return this.env.rights.limitIn(this.tx, this.userId)
+  }
+  /** Null also for one that they may not read at the Git host. */
   repository(id: string): Promise<RepositoryRow | null> {
-    const asked = this.repositories.get(id) ?? getRepository(this.tx, id)
+    const asked = this.repositories.get(id) ?? this.env.rights.isUnread(this.tx, this.userId, [id]).then((isUnread) => (isUnread ? null : getRepository(this.tx, id)))
     this.repositories.set(id, asked)
     return asked
   }
@@ -177,6 +183,7 @@ export class Access {
       if (!memberAllows(who, 'repo.list')) return 'rights'
       const repository = await this.repository(trigger.repositoryId)
       // an import is seen through its project only
+      if (!repository && (await this.env.rights.isUnread(this.tx, this.userId, [trigger.repositoryId]))) return 'rights'
       if (!repository || (isRepositoryTrigger(trigger) && !systemOfHost(repository.provider))) return 'gone'
       const ofProject = trigger.type === 'code_push' && trigger.projectId ? await this.projectProblem(trigger.projectId, trigger.type) : null
       if (ofProject) return ofProject

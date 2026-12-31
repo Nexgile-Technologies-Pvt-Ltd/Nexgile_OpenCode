@@ -786,6 +786,18 @@ export const FLAGS = [
     enforcedIn: 'cowork/shares/runner.ts, for what the runners send and get (runner.sharedChats.*); sharedChats.list, take, end and the rules work whatever this says; the web app through useFlag',
   },
   {
+    key: 'cloud.repository_rights',
+    description:
+      'Which repositories a person sees (CTL-5): an owner or admin chooses between the list that the organisation connected, the same for everybody, and what each person may read at GitHub, GitLab, Azure DevOps or Bitbucket with their own account, asked again at each opening and every hour. With the second one a workspace is closed for whoever may not read one of its repositories, unless an owner allows it by name. Off by default, until the release notes say it. Off: the list holds for everybody, as before, so workspaces that were closed for somebody open again; what was chosen stays stored.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['repositoryRights.mine', 'repositoryRights.look', 'repositoryRights.closed', 'workspaces.access.allow'] },
+    enforcedIn: 'modules/repository-rights/rule.ts (repositoriesBy, which every list, door and job asks) and git.settings.update; the web app through useFlag',
+  },
+  {
     key: 'cloud.web_editor',
     description:
       'The editor that developers know, in the browser (SHW-6): whoever may change files and use the terminal in a workspace opens an open build of VS Code there, at a file, a thread or the changes, each person with their own settings and extensions, which come along into their next workspace. A workspace gets it when somebody opens it for the first time. It needs the preview domain (PLATFORM_PREVIEWS_ADDRESS). Off by default, until the release notes say it. While it is off nobody opens one (403 feature_disabled), its addresses lead nowhere within seconds, and the runners end those that run; the settings that people have are kept, and each person can have theirs forgotten.',

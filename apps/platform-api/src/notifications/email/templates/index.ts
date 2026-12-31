@@ -606,10 +606,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
-  // PRQ-6: for the person whose name stands on commits
+  // PRQ-6: for the person whose name stands on commits; CTL-5: or who sees what they may read at the Git server
   'git.account_needed': (data, ctx) => {
     const params = { orgName: ctx.orgName, host: data.host }
-    const what = data.why === 'asked' && data.several ? 'several' : data.why
+    const what = `${data.rights ? 'rights.' : ''}${data.why === 'asked' && data.several ? 'several' : data.why}`
     const subject: Msg = { key: `${P}.git.account_needed.${what}.subject`, params }
     return {
       subject,

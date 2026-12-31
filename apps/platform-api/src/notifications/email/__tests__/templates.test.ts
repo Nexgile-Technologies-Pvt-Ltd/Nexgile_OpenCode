@@ -239,7 +239,12 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system: 'jira_datacenter', kind: 'ended', relay: true, closesOn: null }, ctx)
   one('git.token_invalid', { ...SAMPLE_PAYLOADS['git.token_invalid'], relay: true }, ctx)
   // PRQ-6: each reason why somebody links their account
-  for (const o of [{ why: 'asked', several: true }, { why: 'ended' }, { why: 'sso' }] as const) one('git.account_needed', { ...SAMPLE_PAYLOADS['git.account_needed'], ...o }, ctx)
+  for (const o of [{ why: 'asked', several: true }, { why: 'ended' }, { why: 'sso' }] as const) {
+    one('git.account_needed', { ...SAMPLE_PAYLOADS['git.account_needed'], ...o }, ctx)
+    // CTL-5: and for what they may read
+    one('git.account_needed', { ...SAMPLE_PAYLOADS['git.account_needed'], ...o, rights: true }, ctx)
+  }
+  one('git.account_needed', { ...SAMPLE_PAYLOADS['git.account_needed'], rights: true }, ctx)
   // QAL: each reason why an AI connection stopped
   // SCN-1: both reasons, of one and of many, with and without the repository (minimal email detail)
   for (const detail of ['full', 'minimal'] as const) {

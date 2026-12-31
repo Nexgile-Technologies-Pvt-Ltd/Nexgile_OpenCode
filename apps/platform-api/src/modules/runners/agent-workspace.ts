@@ -23,7 +23,7 @@
  * BRN-4: when the organisation turned on "Agents read only repositories the person can open on the Git host", a person
  * who may read only some of the project's repositories gets a second agent workspace of the project, made by
  * `createAgentWorkspace` with an `accessKey` (`workspaces.spec_access_key`, the SHA-256 of the sorted repository ids it
- * holds, modules/git/person-access.ts): it holds only those repositories, and everyone who may read the same ones shares
+ * holds, modules/repository-rights/person-access.ts): it holds only those repositories, and everyone who may read the same ones shares
  * it. It is never `spec_projects.agent_workspace_id` and never follows the project's repositories (another set is
  * another key). `retireAccessWorkspaces` deletes them when the setting is turned off.
  */

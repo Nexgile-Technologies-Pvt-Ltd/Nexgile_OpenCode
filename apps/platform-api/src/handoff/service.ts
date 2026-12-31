@@ -35,6 +35,7 @@ import { enqueueLookNow } from '../automations/actions/queue.ts'
 import type { HandoffConfig } from '../config.ts'
 import { heldThreads, ROOM_JOB as THREADS_ROOM_JOB } from '../cowork/threads/store.ts'
 import { ApiError } from '../http/errors.ts'
+import type { RepositoryRights } from '../modules/repository-rights/service.ts'
 import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
 import { mayNotThere, placeFor } from '../modules/runners/access.ts'
 import type { Line } from '../modules/runners/line/line.ts'
@@ -117,6 +118,8 @@ export interface HandoffEnv {
   flagEnabled: (key: 'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps' | 'specs.run_check' | 'specs.knowledge' | 'specs.tests' | 'specs.model_words', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-15's runner calls. */
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
+  /** CTL-5: what a person may read is asked at the Git hosts before a run begins in their name. */
+  rights: Pick<RepositoryRights, 'beforeWork'>
   /** TIM-4: a run whose workspace cannot run now waits in line. Absent: it is refused. */
   line?: Line
   /** The pull requests of the runs, at their Git hosts (CWK-4). */

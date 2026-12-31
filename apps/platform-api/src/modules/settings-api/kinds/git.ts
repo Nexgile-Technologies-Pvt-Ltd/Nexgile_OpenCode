@@ -79,9 +79,9 @@ export const git = [
     write: 'git.settings.update',
     async get(c) {
       const s = await c.call('git.settings.get')
-      return { value: { agentReadsPersonAccess: s.agentReadsPersonAccess, commits: { identity: s.commits?.identity ?? 'bot', required: s.commits?.required ?? false }, approveOwn: s.approveOwn ?? false }, about: { people: s.commits?.people ?? null, updatedAt: s.updatedAt } }
+      return { value: { agentReadsPersonAccess: s.agentReadsPersonAccess, commits: { identity: s.commits?.identity ?? 'bot', required: s.commits?.required ?? false }, approveOwn: s.approveOwn ?? false, repositories: { by: s.repositories?.by ?? 'list' } }, about: { people: s.commits?.people ?? null, updatedAt: s.updatedAt } }
     },
-    set: (c, value, _was, changed) => c.call('git.settings.update', { body: those(value, changed, 'agentReadsPersonAccess', 'commits', 'approveOwn') }),
+    set: (c, value, _was, changed) => c.call('git.settings.update', { body: those(value, changed, 'agentReadsPersonAccess', 'commits', 'approveOwn', 'repositories') }),
   }),
   driver('git-connections', {
     routes: { read: ['git.installations.list'], create: ['git.connections.create'], change: ['git.connections.rotate', 'git.connections.repositories.add'], delete: ['git.installations.detach'] },
@@ -116,7 +116,7 @@ export const git = [
   driver('repositories', {
     routes: { read: ['repositories.list'], delete: ['git.connections.repositories.remove'] },
     async list(c) {
-      const all = await everyPage((cursor) => c.call('repositories.list', { query: { limit: 100, ...(cursor && { cursor }) } }))
+      const all = await everyPage((cursor) => c.call('repositories.list', { query: { limit: 100, whole: 'true', ...(cursor && { cursor }) } }))
       return { items: all.map((r) => ({ id: r.id, value: { fullName: r.fullName, host: r.host }, about: { provider: r.provider, connectionId: r.installationId, defaultBranch: r.defaultBranch, isPrivate: r.private, isArchived: r.archived, url: r.htmlUrl } })) }
     },
     // only of a server that cannot be asked which repositories it has: the page says so for the others

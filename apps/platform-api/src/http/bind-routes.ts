@@ -1033,7 +1033,9 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       const projectGuests = GUEST_PROJECT_ROUTES.has(route.id)
       const steps = HANDOVER_ROUTES.get(route.id)
       const handover = steps ? { handover: steps } : {}
-      handle = () => (readerId ? asReader({ userId: readerId, areas: areas || ctx.org?.projectGuest !== undefined }, () => handler.handle(ctx, input)) : handler.handle(ctx, input))
+      const door = await deps.rights.door(ctx.principal, orgId, route, action, input)
+      const run = () => (door ? door.around(() => handler.handle(ctx, input)) : handler.handle(ctx, input))
+      handle = () => (readerId ? asReader({ userId: readerId, areas: areas || ctx.org?.projectGuest !== undefined }, run) : run())
       const refuse = async (decision: Denied): Promise<never> => {
         // A caller outside the organisation gets a platform row (the organisation may not exist); members get theirs.
         const auditTarget: Record<string, string> =
@@ -1041,10 +1043,13 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         await writeDenied({ action, reason: decision.reason, status: decision.status, orgId, target: auditTarget, isRepeat: decision.isRepeat === true })
         if (decision.reason === 'scope') throw insufficientScope(scopesFor(ctx.principal, route.scopes ?? []))
         if (decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
-        throw deniedError(decision)
+        // CTL-5: their place in the workspace is closed, and they are told why
+        const closed = decision.reason === 'not_member' ? null : await deps.rights.whyClosed(ctx.principal, orgId, input)
+        throw closed ?? deniedError(decision)
       }
-      // PLT-18: an owner let in without the organisation's enforced provider is recorded once per session or token.
-      const breakGlass = async (scope: OrgScope & { tx: OrgTx }) => {
+      // CTL-5: what it names and takes of the organisation's repositories. PLT-18: an owner let in without the organisation's enforced provider is recorded once per session or token.
+      const letIn = async (scope: OrgScope & { tx: OrgTx }) => {
+        await door?.check(scope.tx, scope.standing)
         if (!scope.breakGlass) return
         await recordBreakGlass(deps, scope.tx, ctx.principal, scope.breakGlass, { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent'), log: ctx.log })
       }
@@ -1055,7 +1060,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           action,
           target,
           async (scope) => {
-            await breakGlass(scope)
+            await letIn(scope)
             return { orgId: scope.orgId, standing: scope.standing, ...(scope.studioProject && { studioProject: scope.studioProject }), ...(scope.guest ? { guest: scope.guest } : {}), ...(scope.projectGuest ? { projectGuest: scope.projectGuest } : {}), ...(scope.handover ? { handover: scope.handover } : {}) }
           },
           { name: `authz.${route.id}`, ...guests, areas, projectGuests, ...handover },
@@ -1068,7 +1073,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         let auditedInTx = false
         let result: Awaited<ReturnType<typeof deps.authorizer.inOrg<{ res: Response; replayed: boolean }>>>
         const inOrg: typeof deps.authorizer.inOrg = (...asked) => {
-          const transaction = () => deps.authorizer.inOrg(...asked)
+          const transaction = () => (door ? door.around(() => deps.authorizer.inOrg(...asked)) : deps.authorizer.inOrg(...asked))
           return handler.aroundTransaction ? handler.aroundTransaction(ctx, input, transaction) : transaction()
         }
         try {
@@ -1080,7 +1085,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
               started = false
               ctx.org = scope
               checkFlags(gates, deps, ctx, orgId)
-              await breakGlass(scope)
+              await letIn(scope)
               const replay = await begin()
               if (replay) return { res: replay, replayed: true }
               started = true

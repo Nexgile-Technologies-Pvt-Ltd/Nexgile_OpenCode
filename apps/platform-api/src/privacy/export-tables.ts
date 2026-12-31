@@ -778,6 +778,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // workspaces/<id>/workspace.json
     workspaces: ['id', 'org_id', 'name', 'owner_user_id', 'kind', 'spec_project_id', 'resource_class', 'idle_stop_minutes', 'time_zone', 'created_at', 'last_active_at', 'own_machine_id', 'own_machine_pool_id'],
     workspace_access: ['workspace_id', 'org_id', 'user_id', 'role', 'added_by', 'created_at'],
+    // CTL-5: whose place there is closed, and whom an owner let in by name
+    workspace_access_held: ['workspace_id', 'org_id', 'user_id', 'role', 'added_by', 'created_at', 'held_at', 'why', 'provider', 'base_url'],
+    workspace_repository_allowances: ['workspace_id', 'org_id', 'user_id', 'repository_id', 'allowed_by', 'allowed_at'],
     workspace_repositories: ['workspace_id', 'org_id', 'repository_id', 'position'],
     // audit-log.jsonl (PLT-10's export of the sealed rows)
     [AUDIT_EXPORT_COLUMNS.table]: AUDIT_EXPORT_COLUMNS.columns,
@@ -863,6 +866,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     user_git_identities: ['user_id', 'provider', 'host_user_id', 'login', 'display_name', 'commit_email', 'linked_at', 'updated_at'],
     // git-accounts.json (PRQ-6), only when they linked one for commits in their name
     person_git_accounts: ['org_id', 'user_id', 'provider', 'base_url', 'host_user_id', 'login', 'display_name', 'commit_email', 'state', 'linked_at', 'updated_at'],
+    // git-repository-rights.json (CTL-5, modules/repository-rights/privacy.ts), only when a Git server was asked for them
+    repository_rights: ['org_id', 'user_id', 'repository_id', 'base_url', 'can_read', 'asked_at'],
+    repository_rights_looks: ['org_id', 'user_id', 'base_url', 'account', 'asked_at', 'tried_at', 'problem'],
     // git-signing-keys.json (PRQ-7), only when they have a key of their own for commits in their name; never the private half
     commit_signing_keys: ['id', 'org_id', 'user_id', 'public_key', 'fingerprint', 'origin', 'signs_from', 'ends_at', 'checks', 'created_at', 'updated_at'],
     // outside-accounts.json (NXT-1), only when they gave a token of their own for a connected system

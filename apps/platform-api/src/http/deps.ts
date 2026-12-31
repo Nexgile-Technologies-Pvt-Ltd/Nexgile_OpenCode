@@ -26,6 +26,8 @@ import { identityProviderFor, type IdentityProvider } from '../modules/identity/
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
 import { PersonGit } from '../modules/git/person/service.ts'
+import { REPOSITORY_RIGHTS_FLAG, useRepositoryRightsSwitch } from '../modules/repository-rights/rule.ts'
+import { RepositoryRights } from '../modules/repository-rights/service.ts'
 import { CommitSigning } from '../modules/git/signing/service.ts'
 import { inTheInternet, madeUpAt } from '../modules/person-sources/development.ts'
 import { PersonSources } from '../modules/person-sources/service.ts'
@@ -200,6 +202,8 @@ export interface AppDeps {
   git: GitServices
   /** PRQ-6: people's own accounts at Git servers, for commits in their name (modules/git/person/). */
   personGit: PersonGit
+  /** CTL-5: which repositories a person may read (modules/repository-rights/). */
+  rights: RepositoryRights
   /** PRQ-7: the keys that sign commits. */
   commitSigning: CommitSigning
   /** CTL-7: sources that people sign in to with their own account. */
@@ -374,6 +378,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useLabelsSwitch((orgId) => flags.isEnabled('specs.knowledge_labels', { orgId }))
   useLeftOutSwitch((orgId) => flags.isEnabled('specs.knowledge_left_out', { orgId }))
   useOutlineSwitch({ outlines: (orgId) => flags.isEnabled('specs.knowledge_outline', { orgId }), chapters: (orgId) => flags.isEnabled('specs.knowledge_chapters', { orgId }) })
+  useRepositoryRightsSwitch((orgId) => flags.isEnabled(REPOSITORY_RIGHTS_FLAG, { orgId }))
   useOwnRolesSwitch((orgId) => flags.isEnabled(OWN_ROLES_FLAG, { orgId }))
   useRuleSetsSwitch((orgId) => flags.isEnabled(RULE_SETS_FLAG, { orgId }))
   useIdentitySwitch((orgId) => flags.isEnabled(IDENTITY_FLAG, { orgId }))
@@ -621,6 +626,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const personGit =
     overrides.personGit ??
     new PersonGit({ db, git, tokens: gitTokens, publicUrl: config.publicUrl, auditSink, flags, notifier, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), logger, now })
+  const rights = overrides.rights ?? new RepositoryRights({ db, git, tokens: gitTokens, people: personGit, auditSink, logger, now })
+  // whatever has the Git services asks the same place (repository-rights/person-access.ts)
+  git.rights = rights
   const commitSigning =
     overrides.commitSigning ??
     new CommitSigning({ people: personGit, flags, auditSink, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), now })
@@ -709,6 +717,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     keys,
     git,
     personGit,
+    rights,
     commitSigning,
     personSources,
     browserSignIns,
