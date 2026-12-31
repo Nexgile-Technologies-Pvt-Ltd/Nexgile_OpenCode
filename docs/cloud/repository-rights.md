@@ -1,0 +1,105 @@
+# Who sees which repository
+
+An organisation connects its Git hosts once, and chooses the repositories that come to Nexgile. At the host, not everybody may read every one of them. This page
+is for an Owner or Admin who wants people to see in Nexgile only what they may read there, for a person whose workspace is closed because of it, and for whoever
+reviews how it is done.
+
+<!-- CTL-5 (#2385), behind `cloud.repository_rights` (docs/runbooks/kill-switches.md). The app shows this page at /guides/repository-rights (apps/web/src/guides/guides.ts). -->
+<!-- The routes: packages/platform-client/src/schemas/repository-rights.ts. The code: apps/platform-api/src/modules/repository-rights/. -->
+
+## Choose the rule
+
+Under **Settings**, **Git**, the card **Which repositories does a person see?** has two answers:
+
+| Answer | What it means |
+| --- | --- |
+| **The list that we choose** | The repositories that the connections bring, the same for everybody. This is how it is at first. |
+| **What the person may read at the host** | Each person sees and takes only what their own account may read at GitHub, GitLab, Azure DevOps or Bitbucket. The host is asked again at each opening and every hour. |
+
+Before the second answer is saved, the page says how many people have linked an account. Whoever has linked none sees only public repositories from that moment, and the workspaces
+in which they work close for them until they link one. They get a message that asks for it. So tell your people first, and let them link their accounts.
+
+An Owner or Admin changes the rule, here or through the [settings API](settings-api.md) (`git.repositories`). Each change has an entry in the [audit log](audit-log.md).
+
+## Link your account
+
+Under **Account**, **Git accounts**, press **Link** beside the Git server, sign in there, and allow the access. Your closed workspaces open at once when that account may read what is in
+them. At GitHub, the account that you linked for "Agents read only repositories the person can open" is enough in an organisation with up to 200 private repositories.
+
+For GitLab, Azure DevOps and Bitbucket an Owner or Admin first enters an application of that server, under **Settings**, **Git**
+([GitHub](github-app.md), [GitLab](gitlab.md), [Azure DevOps](azure-devops.md), [Bitbucket](bitbucket.md)). Without one nobody can say what a person may read there, so its private
+repositories stay closed for everybody, and the card names the server.
+
+## What the host is asked
+
+| Git host | The question, with the person's own account | It counts as reading |
+| --- | --- | --- |
+| GitHub | [The repositories of the installation that the person can reach](https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-user-access-token) | The repository is in the list |
+| GitLab | [`projects(ids:)` with `userPermissions`](https://docs.gitlab.com/api/graphql/reference/) | `downloadCode`: from Reporter in a private project |
+| Azure DevOps | [The Git repositories of the project](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/repositories/list) | The repository is in the list |
+| Bitbucket Cloud | [The person's permissions in the workspace](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-repositories/) | `read`, `write` or `admin` |
+| Bitbucket Data Center | [The repositories that the person can see](https://developer.atlassian.com/server/bitbucket/rest/) | The repository is in the list |
+
+- On a page an answer of the last ten minutes counts. An older one is shown, and asked for again behind the page. At a door (somebody opens a workspace, makes one, or starts a thread) the
+  host is asked when its answer is older than a minute.
+- Whoever has a place in a workspace is asked for again before an hour is over, also while they keep it open.
+- **When the host does not answer**, what it said last holds for an hour. Then what is there stays closed, and the page says that the host does not answer. It opens with the next answer.
+- A public repository is open to everybody in the organisation, and nobody is asked.
+- When somebody unlinks their account, or links another one, everything that the account before could read is closed in the same moment.
+
+This was tried with made-up services that answer as the documents of the hosts say, not yet with accounts at real ones.
+
+## Which pages keep to it
+
+With the rights of each person, these name and take only what the person may read:
+
+- the choice of repositories for a new workspace, a search over the code, a wiki, an environment and a task that listens to a repository;
+- the pull requests, the reviews and their numbers, the wikis, the code index, the findings of the security scans;
+- threads and tasks, from whichever door they start: the page, the [API](api-threads.md), [Slack](slack.md) and [Teams](teams.md), a comment, a ticket, [other AI tools](threads-from-other-tools.md), a schedule
+  or a push.
+
+What a person may not read is answered as if it were not there. A page never says how many there are.
+
+It is one limit for all of them: the database gives a page only the rows that its person may read, whatever the page asks for. A test walks over every address of the API as somebody
+without rights and fails when one names a repository.
+
+**Who runs the organisation** still sees every repository where a rule is set for one: the connections, cost limits, machines, sets of rules, sign-ins for clouds. A rule for a repository
+that they cannot see would hold unseen. They do not see its code there. The description of an [environment](environments.md) is their text, and shown as they wrote it.
+
+**Specs** asks the same question before it shows code or gives it to an agent: the wiki, answers from the code, coverage and checks. The settings of a spec project name its repositories to
+the people of the project, as before.
+
+## Workspaces
+
+A person's place in a workspace is closed while there is a repository in it that they may not read. The others keep working in it. The person gets a page that says at which host something
+is missing, and never which repository it is.
+
+- **Invite somebody.** You can add a person who may not read everything. The dialog names the repository that is in the way if you may read it yourself, and their place stays closed.
+- **Let them in by name.** An Owner of the organisation can allow a person this repository in this workspace. It counts there and nowhere else, and it ends when the Owner takes it back or the
+  person leaves the workspace. Both have an entry in the audit log.
+- **A right is lost.** The workspace closes for that person at their next opening, and within the hour if they have it open. An
+  agent that works there for them merges nothing and uses no source for them any more.
+- **A right comes back.** The place opens as it was, with the same role.
+- **The owner of a workspace** loses it like everybody else. While it is closed for them, no schedule begins there. An Owner or Admin of the organisation can still stop or delete it.
+- **A shared chat** tells of the code that its agent read. So whoever it is shared with needs the right to read what its workspace works with.
+
+The pill on the card says how many workspaces hold a repository that somebody on their list may not read. It opens the list, with the reason for each person.
+
+## Programs
+
+- A **service token** belongs to the organisation and to no person. It reads what the connections bring, whatever the rule. Give it only the scopes that it needs. What it starts, it starts for a
+  person, and that person's rights count.
+- A **personal API token** has the rights of its person.
+- A repository that is reached **through a relay**, or that was connected by its address alone, is on a server that can say nothing about a person. Its private repositories stay closed until an
+  Owner allows them by name.
+- An **import** has no host any more. Its spec project says who sees it.
+
+## Switch it off
+
+The rule back to **The list that we choose** opens every place that was closed, within a minute. The operator's switch `cloud.repository_rights` does the same for everybody at once
+([kill switches](../runbooks/kill-switches.md)).
+
+## What is kept
+
+For each person and repository: that they may read it or not, and when the host said so. For each person and Git server: when it was asked, and why it did not answer. It is in the export of the
+person's data, and it goes when they leave the organisation or unlink the account ([what we keep](../privacy/data-inventory.md)).

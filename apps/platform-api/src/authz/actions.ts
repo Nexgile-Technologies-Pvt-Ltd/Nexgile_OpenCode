@@ -54,6 +54,8 @@ export const ROLE_ACTION_NAMES = [
   'workspace.list',
   'workspace.create',
   'workspace.manage',
+  // CTL-5: letting a person use a repository of a workspace that they may not read at its Git host (owners).
+  'workspace.repository.allow',
   // MCH-9: the machines that the organisation connects itself, with their names; pairing, pausing and removing one (owners and admins).
   'machine.read',
   'machine.manage',

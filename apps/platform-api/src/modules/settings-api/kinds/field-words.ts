@@ -82,6 +82,8 @@ export const FIELD_WORDS: Readonly<Record<SettingsKind, Readonly<Record<string, 
     'commits.identity': 'The bot, the bot with the person as a co-author, or the person',
     'commits.required': 'With `person`: no pull request in another name. Whoever has no account linked is asked for it first',
     approveOwn: 'Whether people may approve a pull request of their own here, or one that an agent opened for them',
+    repositories: 'Which repositories a person sees',
+    'repositories.by': 'The ones of the list for everybody, or for each person what they may read at the Git server',
   },
   'git-connections': {
     provider: 'What kind of Git server it is',

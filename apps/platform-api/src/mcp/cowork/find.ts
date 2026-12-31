@@ -146,7 +146,7 @@ export async function placeForThread(deps: McpToolDeps, ctx: McpToolContext, wan
   const places = await inEach(deps, ctx, organisation, 'write', async (org, caller): Promise<Array<Place & { named: string }>> =>
     deps.app.db.withOrg(
       org.id,
-      async (tx) => {
+      (tx) => deps.app.rights.shown(tx, caller.userId, async () => {
         const all = await workspacesOf(tx, caller.userId)
         if (workspace !== undefined) {
           return workspacesCalled(all, workspace).map((w) => {
@@ -163,7 +163,7 @@ export async function placeForThread(deps: McpToolDeps, ctx: McpToolContext, wan
         if (!who || !memberAllows(who, 'workspace.create')) return []
         const name = repository!.split('/').pop()!
         return (await repositoriesCalled(tx, name)).filter((fullName) => isCalled(fullName, repository!)).map(at)
-      },
+      }),
       { userId: caller.userId, name: 'mcp.cowork.place' },
     ),
   )

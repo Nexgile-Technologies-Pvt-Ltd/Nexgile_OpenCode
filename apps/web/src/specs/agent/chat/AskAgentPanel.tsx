@@ -113,7 +113,7 @@ import { fileStatusKey, referenceKindKey, refOfMember, refOfTarget } from './ref
 import { filesBusy, filesFailed, memoryKey, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
 import type { CodeReads } from '../../code/CodeReadState'
 import { useReads } from '../../code/use-code-reads'
-import { codeReadKey, isGettingCode, isInLine, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
+import { codeReadKey, isGettingCode, isInLine, linkOpensIt, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
 import { AnswerCode, CodeRepositoriesLine } from './CodeRepositories'
 import { useDockSpace, useKeepPlace } from './keep-place'
 import { KnowledgeRead } from './KnowledgeRead'
@@ -1065,7 +1065,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       {message.repositoriesNotRead && message.repositoriesNotRead.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-not-read={message.repositoriesNotRead.map(r => r.fullName).join(',')}>
           {t('specs.agent.chat.notRead', { count: message.repositoriesNotRead.length, repositories: namesInSentence(message.repositoriesNotRead.map(r => r.fullName), t, props.locale) })}
-          {message.repositoriesNotRead.some(r => r.reason === 'not_linked') && (
+          {message.repositoriesNotRead.some(r => linkOpensIt(r.reason)) && (
             <>
               {' '}
               <a href="/account/git-accounts" className="font-medium underline" data-answer-not-read-link="">{t('specs.agent.chat.notReadLink')}</a>

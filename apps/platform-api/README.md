@@ -3206,7 +3206,7 @@ cleanup).
 
 ### Whose access the agent reads with
 
-BRN-4 (`src/modules/git/person-access.ts`, `git-settings.ts`, `identity-handlers.ts`, `github/identity-link.ts`,
+BRN-4 (`src/modules/repository-rights/person-access.ts`, `git-settings.ts`, `identity-handlers.ts`, `github/identity-link.ts`,
 `src/specs/agent-jobs/person-scope.ts`; [docs/cloud/github-app.md](../../docs/cloud/github-app.md#a-persons-github-account),
 [docs/specs/ask-the-agent.md](../../docs/specs/ask-the-agent.md#whose-access-the-agent-reads-with)). Schemas and ids in
 `packages/platform-client/src/schemas/git-identities.ts`:

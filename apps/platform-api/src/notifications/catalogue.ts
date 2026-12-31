@@ -801,10 +801,11 @@ export const NOTIFICATION_TYPES = {
   },
   // PRQ-6: a person links their account at a Git server for commits in their name: because the organisation chose that, or an Owner or
   // Admin reminds them (`asked`; `several`: at `host` and other servers), or because the server takes their access no more (`ended`) or wants its own sign-in first (`sso`).
+  // `rights`: the server is asked with it what the person may read (CTL-5), and until then private repositories are closed for them.
   'git.account_needed': {
     category: 'agents',
     owner: 'PRQ-6',
-    payload: z.strictObject({ why: z.enum(['asked', 'ended', 'sso']), host: Display, several: z.literal(true).optional() }),
+    payload: z.strictObject({ why: z.enum(['asked', 'ended', 'sso']), host: Display, several: z.literal(true).optional(), rights: z.literal(true).optional() }),
     defaults: { inApp: true, email: true },
   },
   // QAL: a shared AI connection of the organisation stopped working and stays so until a person does something (to owners and admins).

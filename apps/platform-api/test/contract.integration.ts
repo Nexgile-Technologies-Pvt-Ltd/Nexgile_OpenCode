@@ -95,6 +95,10 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'auth.callback': 'redirect route: test/identity.integration.ts',
   'git.callback': 'redirect route: test/github-install.integration.ts',
   'git.peopleCallback': 'redirect route: test/person-git-servers.integration.ts',
+  'repositoryRights.mine': 'asks the Git server, which needs a fake one: test/repository-rights.integration.ts (every answer checked against its schema)',
+  'repositoryRights.look': 'asks the Git server: test/repository-rights.integration.ts (every answer checked against its schema)',
+  'repositoryRights.closed': 'behind cloud.repository_rights: test/repository-rights.integration.ts (every answer checked against its schema)',
+  'workspaces.access.allow': 'behind cloud.repository_rights: test/repository-rights.integration.ts (every answer checked against its schema)',
   'git.signIns.save': 'asks the Git server, which needs a fake one: test/person-git-servers.integration.ts (every answer checked against its schema)',
   'git.signing.check': 'pushes to the Git server, which needs a fake one: test/commit-signing.integration.ts (every answer checked against its schema)',
   // PLT-06: they call the Git host, which this process would reach through its own resolver and TLS

@@ -493,6 +493,13 @@ const GIT_ACCOUNT_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['ended', 'web.notifications.inbox.gitAccount.ended'],
   ['sso', 'web.notifications.inbox.gitAccount.sso'],
 ])
+/** CTL-5: the account is needed to ask what they may read there. */
+const GIT_RIGHTS_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['asked', 'web.notifications.inbox.gitAccount.rightsAsked'],
+  ['several', 'web.notifications.inbox.gitAccount.rightsSeveral'],
+  ['ended', 'web.notifications.inbox.gitAccount.rightsEnded'],
+  ['sso', 'web.notifications.inbox.gitAccount.sso'],
+])
 const FINDING_KEYS: ReadonlyMap<unknown, string> = new Map(['critical', 'high', 'medium', 'low'].map(severity => [severity, `web.notifications.inbox.findings.${severity}`]))
 
 const SUGGESTION_KEYS: ReadonlyMap<unknown, string> = new Map([
@@ -580,8 +587,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const date = day(typeof expiresAt === 'string' ? expiresAt.slice(0, 10) : null, locale)
     return date ? { key: 'web.notifications.inbox.signInEnds', values: { date } } : null
   },
-  'git.account_needed': ({ why, host, several }) => {
-    const key = GIT_ACCOUNT_KEYS.get(why === 'asked' && several === true ? 'several' : why)
+  'git.account_needed': ({ why, host, several, rights }) => {
+    const key = (rights === true ? GIT_RIGHTS_KEYS : GIT_ACCOUNT_KEYS).get(why === 'asked' && several === true ? 'several' : why)
     return key && typeof host === 'string' ? { key, values: { host } } : null
   },
   // The connection is the item's subject

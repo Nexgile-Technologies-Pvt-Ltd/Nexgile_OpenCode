@@ -547,7 +547,8 @@ export async function personalWorkspaceId(tx: OrgTx, userId: string): Promise<st
   const rows = await tx.named('runners.personal_workspace')<{ id: string }>`
     select w.id from workspaces w
     where w.org_id = ${tx.orgId} and w.owner_user_id = ${userId} and w.kind = 'interactive'
-      and exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = w.owner_user_id and ${isOwnerPlace(tx)})
+      and (exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = w.owner_user_id and ${isOwnerPlace(tx)})
+        or exists (select 1 from workspace_access_held a where a.org_id = w.org_id and a.workspace_id = w.id and a.user_id = w.owner_user_id and ${isOwnerPlace(tx)}))
       and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted' and ${personalOf(tx)}
     order by w.created_at, w.id limit 1`
   return rows[0]?.id ?? null
@@ -762,6 +763,7 @@ export async function dueWakes(db: Db, at: Date): Promise<DueWorkspace[]> {
         select w.org_id, w.id from workspaces w
         where w.state = 'stopped' and w.desired_state = 'stopped' and w.next_wake_at <= ${at} and w.kind <> 'thread'
           and exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id)
+          and not exists (select 1 from workspace_access_held h where h.org_id = w.org_id and h.workspace_id = w.id and h.user_id = w.owner_user_id)
         order by w.next_wake_at, w.id`
       return rows.map((r) => ({ orgId: r.org_id, id: r.id }))
     },

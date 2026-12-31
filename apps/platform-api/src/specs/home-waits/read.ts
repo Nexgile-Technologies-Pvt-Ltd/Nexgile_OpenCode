@@ -20,7 +20,7 @@ import { feedbackActionsOf } from '../../feedback/authz.ts'
 import { APPLICATION_FEEDBACK_FLAG } from '../../feedback/send.ts'
 import { refusedOf } from '../../feedback/senders.ts'
 import type { AppDeps } from '../../http/deps.ts'
-import { orgGitSettings } from '../../modules/git/git-settings.ts'
+import { isReadByPerson } from '../../modules/git/git-settings.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { isReadOnly, type SpecsAction, type SpecsProjectRef, type SpecsRole } from '../authz.ts'
 import { contractScopeOn } from '../demands/handlers.ts'
@@ -624,7 +624,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       select x.difference_id as id, x.position, x.thread_id as "threadId"
       from drift_difference_places x join spec_comment_threads t on t.org_id = x.org_id and t.id = x.thread_id and t.status = 'open'
       where x.org_id = ${tx.orgId} and x.difference_id = any(${uuidArray(rows.map((r) => r.id))}::uuid[])`
-    const readsCode = !reader.seesNoCode && !(await orgGitSettings(tx)).agentReadsPersonAccess
+    const readsCode = !reader.seesNoCode && !(await isReadByPerson(tx))
     return found(rows, (r) => {
       const own = places.get(r.id) ?? []
       const markOf = (p: { position: number }) => marks.find((m) => m.id === r.id && m.position === p.position)?.threadId ?? null

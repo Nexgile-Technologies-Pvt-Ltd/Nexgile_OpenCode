@@ -15,6 +15,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { encodeCursor, type Cursor } from '../modules/orgs/store.ts'
 import { notifyAccess } from '../modules/runners/access.ts'
+import { copyAllowances } from '../modules/repository-rights/places.ts'
 import { createWorkspace, type WorkspaceAsker } from '../modules/runners/create.ts'
 import { getWorkspace, lockWorkspace, workspaceView, type WorkspaceView } from '../modules/runners/store.ts'
 import { chooseBuildOf } from './choose.ts'
@@ -100,7 +101,8 @@ export async function environmentOfWorkspace(tx: OrgTx, ws: WorkspaceView, who: 
 async function whatComesAlong(tx: OrgTx, { id: workspaceId, ownerUserId }: Pick<WorkspaceView, 'id' | 'ownerUserId'>, now: Date): Promise<Omit<NonNullable<WorkspaceEnvironment['fresh']>, 'removed'>> {
   const [n] = await tx.named('environments.comes_along')<Omit<NonNullable<WorkspaceEnvironment['fresh']>, 'removed'>>`
     select
-      (select count(*)::int from workspace_access a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id where a.org_id = ${tx.orgId} and a.workspace_id = ${workspaceId} and a.user_id <> ${ownerUserId}) as people,
+      (select count(*)::int from (select org_id, workspace_id, user_id from workspace_access union all select org_id, workspace_id, user_id from workspace_access_held) a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
+        where a.org_id = ${tx.orgId} and a.workspace_id = ${workspaceId} and a.user_id <> ${ownerUserId}) as people,
       (select count(*)::int from secrets s where s.org_id = ${tx.orgId} and s.scope = 'workspace' and s.workspace_id = ${workspaceId} and (s.expires_at is null or s.expires_at > ${now})) as secrets,
       (select count(*)::int from library_skill_installs i where i.org_id = ${tx.orgId} and i.workspace_id = ${workspaceId}) as skills,
       (select count(*)::int from org_rule_set_places p where p.org_id = ${tx.orgId} and p.workspace_id = ${workspaceId} and p.task is null) as "ruleSets",
@@ -112,7 +114,8 @@ async function whatComesAlong(tx: OrgTx, { id: workspaceId, ownerUserId }: Pick<
 export async function startFresh(deps: AppDeps, tx: OrgTx, who: Standing, asker: WorkspaceAsker, workspaceId: string, name: string): Promise<string> {
   // The members before the workspace, in the order of their ids: as a removal of one of them does it (modules/runners/access.ts)
   await tx.named('environments.fresh_members')`
-    select 1 from memberships m where m.org_id = ${tx.orgId} and (m.user_id = ${asker.userId} or exists (select 1 from workspace_access a where a.org_id = m.org_id and a.workspace_id = ${workspaceId} and a.user_id = m.user_id))
+    select 1 from memberships m where m.org_id = ${tx.orgId} and (m.user_id = ${asker.userId} or exists (select 1 from workspace_access a where a.org_id = m.org_id and a.workspace_id = ${workspaceId} and a.user_id = m.user_id)
+      or exists (select 1 from workspace_access_held a where a.org_id = m.org_id and a.workspace_id = ${workspaceId} and a.user_id = m.user_id))
     order by m.user_id for share of m`
   await lockWorkspace(tx, workspaceId)
   const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
@@ -127,15 +130,19 @@ export async function startFresh(deps: AppDeps, tx: OrgTx, who: Standing, asker:
     freshFrom: workspaceId,
   })
   const audit = { orgId: tx.orgId, actor: asker.audit, target: { type: 'workspace', id }, outcome: 'success' as const, requestId: asker.requestId, ip: asker.ip, userAgent: asker.userAgent }
+  // CTL-5: those too for whom the old one is closed now, and what an owner allowed them there
   const people = await tx.named('environments.fresh_people')<{ userId: string; role: 'editor' | 'viewer' }>`
     insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at)
-    select ${id}, a.org_id, a.user_id, a.role, ${asker.userId}, ${at} from workspace_access a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
+    select ${id}, a.org_id, a.user_id, a.role, ${asker.userId}, ${at}
+    from (select org_id, workspace_id, user_id, role from workspace_access union all select org_id, workspace_id, user_id, role from workspace_access_held) a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
     where a.org_id = ${tx.orgId} and a.workspace_id = ${workspaceId} and a.user_id <> ${asker.userId}
     on conflict do nothing returning user_id as "userId", role`
   for (const { userId, role } of people) {
     await deps.auditSink.record({ ...audit, action: 'workspace.access_granted', details: { user_id: userId, role } }, tx)
     await notifyAccess(tx, id, userId, role)
   }
+  await copyAllowances(tx, workspaceId, id)
+  await deps.rights.settleIn(tx, { workspaceId: id })
   await deps.keys.secrets.copyToWorkspace(tx, { userId: asker.userId, requestId: asker.requestId ?? '', ip: asker.ip ?? '', userAgent: asker.userAgent }, workspaceId, id)
   await tx.named('environments.fresh_skills')`
     insert into library_skill_installs (id, org_id, skill_id, workspace_id, installed_by)

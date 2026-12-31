@@ -2315,6 +2315,18 @@
   "workspace_access": {
     "optional": true
   },
+  "workspace_access_held": {
+    "optional": true
+  },
+  "workspace_repository_allowances": {
+    "optional": true
+  },
+  "repository_rights": {
+    "optional": true
+  },
+  "repository_rights_looks": {
+    "optional": true
+  },
   "thread_machines": {
     "optional": true
   },

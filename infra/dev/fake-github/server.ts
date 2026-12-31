@@ -764,6 +764,18 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const { page, link } = paginate(list, url)
       return json({ total_count: list.length, installations: page }, 200, link ? { link } : {})
     }
+    // CTL-5: "The authenticated user has explicit permission to access repositories they own, repositories where they are a collaborator, and repositories that they can access through an organization membership."
+    if (method === 'GET' && seg[0] === 'user' && seg[1] === 'installations' && seg[3] === 'repositories' && seg.length === 4) {
+      if (actor.kind !== 'user') return forbidden('You must authenticate with an access token authorized to a GitHub App in order to list installations')
+      const inst = state.userInstallations(actor.user.login).find(i => String(i.id) === seg[2])
+      if (!inst) return notFound()
+      const saml = samlRefusal(actor, `${inst.account}/`, b)
+      if (saml) return json({ message: saml.message, documentation_url: 'https://docs.github.com/articles/authenticating-to-a-github-organization-with-saml-single-sign-on/' }, 403, saml.headers)
+      const there = state.installationRepos(inst)
+      const list = state.reposOf(actor).filter(r => there.includes(r)).map(r => repoJson(state, r, b, { admin: state.roleOf(actor.user.login, r.fullName) === 'admin', push: state.canWrite(actor, r.fullName), pull: true }))
+      const { page, link } = paginate(list, url)
+      return json({ total_count: list.length, repositories: page }, 200, link ? { link } : {})
+    }
     if (method === 'GET' && path === '/installation/repositories') {
       if (actor.kind !== 'installation') return forbidden('This endpoint requires an installation access token')
       const inst = state.installation(actor.token.installationId)!
