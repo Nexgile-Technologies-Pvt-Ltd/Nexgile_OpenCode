@@ -2,7 +2,7 @@
  * DPH-7: how far the work on a feature is, and with it where a change to it is written (docs/specs/features.md#one-page-for-each-feature).
  *
  * Work comes to a feature in two ways: through a **change** (a spec that is linked to it), or straight from its page (work items without a
- * spec that have the page in their Context). Both count the same.
+ * spec that have the page in their Context). Both count the same. What finished work from the past made is built too.
  *
  * A feature is a **draft** while nothing of it is built and nobody approved it: what is said about it goes into its page, as a suggestion.
  * From then on the page says what is there, and something else is a change of its own.
@@ -78,6 +78,20 @@ export async function changesOfFeatures(tx: OrgTx, projectId: string): Promise<M
 const MANY = 50
 
 /**
+ * The features among `ids` that finished work from the past made (PAS-2, taken over as work items): they are shown as built, and nobody is offered to
+ * make work items of them. Such an item is no work of today and stands in no number. It does not end the draft either: the page says nothing of what
+ * was built until somebody writes it there, so that still goes straight into the page.
+ */
+export async function featuresFromPast(tx: OrgTx, projectId: string, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set()
+  const rows = await wholeProject(tx, () => tx.named('specs.feature_work.from_past')<{ id: string }>`
+    select distinct l.document_id as id from work_items i
+      join work_item_context_links l on l.org_id = i.org_id and l.item_id = i.id
+    where i.org_id = ${tx.orgId} and i.project_id = ${projectId} and i.from_past and l.document_id = any(${uuidArray(ids)}::uuid[])`)
+  return new Set(rows.map((r) => r.id))
+}
+
+/**
  * The features among `ids` for which code is named: at their rules (a place that turned out wrong, or is gone, is none) or as links in their text.
  * It is worked out from the whole project: somebody with a part of it sees none of the places, and what is built would be a draft to them.
  */
@@ -95,7 +109,7 @@ export async function featuresWithCode(tx: OrgTx, projectId: string, ids: readon
   return new Set(rows.map((r) => r.id))
 }
 
-/** Of a live feature: it is a draft (nothing of it is built, and nobody approved it), and something is planned for it. */
+/** Of a live feature: it is a draft (nothing of it is built, and nobody approved it), and something is planned for it or was made of it in the past. */
 export interface PageStage {
   isDraft: boolean
   hasWork: boolean
@@ -109,7 +123,8 @@ export async function stagesOfPages(tx: OrgTx, projectId: string, ids: readonly 
     where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(ids)}::uuid[]) and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null`
   const changes = await changesOfFeatures(tx, projectId)
   const coded = await featuresWithCode(tx, projectId, live.map((r) => r.id))
-  return new Map(live.map(({ id, isFree }) => [id, { isDraft: isFree && !workOf(changes.get(id) ?? [], coded.has(id)).isBuilt, hasWork: (changes.get(id) ?? []).length > 0 }]))
+  const past = await featuresFromPast(tx, projectId, live.map((r) => r.id))
+  return new Map(live.map(({ id, isFree }) => [id, { isDraft: isFree && !workOf(changes.get(id) ?? [], coded.has(id)).isBuilt, hasWork: (changes.get(id) ?? []).length > 0 || past.has(id) }]))
 }
 
 /** The features among `ids` that are drafts. */

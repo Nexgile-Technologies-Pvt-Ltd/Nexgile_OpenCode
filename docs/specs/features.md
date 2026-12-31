@@ -105,7 +105,7 @@ The section **Rules** says which rules hold today, which will change and which a
 
 With the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth) a feature has one page from its first day (DPH-7). As long as
 nothing of a feature is built and nobody approved its page, the feature is a **draft**: everything that somebody says about it goes straight into that page, and no
-spec stands beside it. Without the switch, [Get started](getting-started.md#start-with-the-agent) makes a feature document and a spec of the same
+spec stands beside it. Finished work from the past does not end that: the feature is shown as built, and its page can still be written. Without the switch, [Get started](getting-started.md#start-with-the-agent) makes a feature document and a spec of the same
 name for each feature, as before.
 
 | What you want | Where it is written |
@@ -378,8 +378,8 @@ complete a page is (EAS-1, DPH-6). The same numbers stand everywhere: on the pag
 - **Open** is not the same as a **flag**. A flag is an open comment that says what is wrong with a text: it contradicts another one, something is missing or
   unclear, it is written twice, or the code differs. An agent or a person sets it, and a person decides it.
 - **How far the work is** follows from the feature's changes: *in work* while an open change has a work item that began, *planned* while it has an open one,
-  *built* when it has a finished one or code is named for it, else *not built*. Somebody with a role on a part of the project reads the same, although
-  the lines of code themselves are not shown to them.
+  *built* when it has a finished one, code is named for it, or [finished work from the past](work-items.md#the-work-that-is-already-done) made it, else
+  *not built*. Somebody with a role on a part of the project reads the same, although the lines of code themselves are not shown to them.
 - **Tests** says whether a test case checks one of its rules, or a criterion of a change of it. Somebody who may not read the project's test cases is not
   told.
 

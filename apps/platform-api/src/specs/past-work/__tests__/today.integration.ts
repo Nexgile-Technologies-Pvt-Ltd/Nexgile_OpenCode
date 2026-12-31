@@ -232,6 +232,9 @@ const SHOWS: Record<string, string> = {
   'specs.pastWork.leftOut': 'the page of the past itself',
   'specs.pastWork.years': 'the chart of its features by year',
   'specs.connections.get ?of=feature:id&depth=2': 'what hangs together with a feature, among it the work that made it',
+  'specs.features.numbers': 'the feature that this work made is built; no number of it changes',
+  'specs.features.next': 'the same on the page of the feature; its items of today are what they were',
+  'specs.mapFeatures.get': 'the same on the map of the features',
   'specs.workItems.list': 'the list of all items, after those of today; the board asks for it only when somebody opens the past',
   'specs.phases.list': 'the phases of the past, each marked; a list to choose from leaves them out',
 }
@@ -265,6 +268,9 @@ describe('with and without 300 items of the past', () => {
     expect(await past('take-over')).toMatchObject({ items: 300, phases: 7, kept: 0 })
     const after = without(differ(before, await lookAtAll()))
     expect(Object.keys(after).sort()).toEqual(Object.keys(SHOWS).sort())
+    expect(after['specs.features.numbers']).toEqual(['items[0].work: not_built -> built', 'items[0].isBuilt: false -> true'])
+    expect(after['specs.features.next']).toEqual(['work: not_built -> built'])
+    expect(after['specs.mapFeatures.get']).toEqual(['items[0].work: not_built -> built'])
 
     // and in those lists the items and the phases of today are what they were
     const list = async (more: string) => (await get(`/spec-projects/${projectId}/work-items?limit=200${more}`)) as { items: Array<{ key: string; fromPast?: boolean }>; nextCursor: string | null }
@@ -316,10 +322,14 @@ describe('with and without 300 items of the past', () => {
     expect(seen).toEqual([])
   })
 
-  test('taken back: every answer is what it was, but for the page of the past', async () => {
+  test('taken back: every answer is what it was, but for the page of the past and the line on the home that leads to it', async () => {
     expect(await past('take-back')).toMatchObject({ items: 300, phases: 7, kept: 0 })
     const after = without(differ(before, await lookAtAll()))
-    expect(Object.keys(after).sort()).toEqual(['specs.pastWork.get', 'specs.pastWork.items', 'specs.pastWork.leftOut', 'specs.pastWork.years'])
+    expect(Object.keys(after).sort()).toEqual(['specs.pastWork.get', 'specs.pastWork.items', 'specs.pastWork.leftOut', 'specs.pastWork.years', 'specs.projects.home', 'specs.projects.waits'])
+    // they wait for whoever had the history read, as one line, and nothing else on the home is different
+    expect(after['specs.projects.waits']!.filter((d) => !/^(items|counts)\[0\]/.test(d))).toEqual(['total: 0 -> 1', 'counts.length: 0 -> 1', 'items.length: 0 -> 1'])
+    expect(after['specs.projects.waits']).toContain('items[0].kind: undefined -> past_work')
+    expect(after['specs.projects.home']!.filter((d) => !d.startsWith('waits.'))).toEqual([])
   })
 
   test('an item of the past that somebody opens again is work of today from that day', async () => {

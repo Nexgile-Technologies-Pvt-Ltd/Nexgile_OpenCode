@@ -38,7 +38,7 @@ export type ProjectDepth = z.infer<typeof ProjectDepth>
 
 /**
  * How far the work on a feature is. `doing`: an open change of it has work that began; `planned`: it has an open change and none of its work
- * began; `built`: no open change, and a finished one or code; `not_built`: none of these.
+ * began; `built`: no open change, and a finished one, code, or finished work from the past that made it; `not_built`: none of these.
  */
 export const FEATURE_WORK_STATES = ['not_built', 'planned', 'doing', 'built'] as const
 export type FeatureWorkState = (typeof FEATURE_WORK_STATES)[number]
