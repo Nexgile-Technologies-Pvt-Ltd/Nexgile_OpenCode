@@ -52,6 +52,8 @@ The [list of networks](address-list.md) holds for visitors without an account, t
 
 The runner of the workspace draws the page of the newest version as one document that needs nothing else: pictures, fonts and the look are in it
 (`packages/server-core/src/artifacts/published-page.ts`). At most 20 MB. Slides, documents, tables, drawings, code and live pages all have one.
+Slides and the frames of a design are pictures that share that room: a deck of 80 slides with photos has smaller ones than a deck of five, and each picture
+carries the words of its slide for who cannot see it.
 
 - **Keys:** a page with something in it that looks like a key does not go out. The runner looks in the creation's text and in what it keeps, and the platform
   looks once more in the finished page. The answer says what it looks like and in which line, never the value.

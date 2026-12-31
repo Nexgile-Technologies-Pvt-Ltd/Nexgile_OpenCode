@@ -36,7 +36,7 @@ import {
 export const PUBLICATIONS_FLAG = 'cloud.published_creations'
 
 /** A page that shows slides or a code project is built in the workspace first. */
-const MAKE_MS = 60_000
+const MAKE_MS = 75_000
 const STARTING_MS = 20_000
 const PIECE_MS = 20_000
 

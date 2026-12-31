@@ -322,7 +322,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a stranger reads a page that was meant for others, a page with a key or with data about people goes out, or it gets the session of whoever looks at it.
 - **What holds it:** 128 random bits in the address, stored as a hash; the rules are asked again at each visit; keys stop a page twice; the page has no origin of ours and reaches no network. A name that never was and one that ended have the same answer. More in [published-creations.md](../cloud/published-creations.md).
 - **Tests:** [`publications.integration.ts`](../../apps/platform-api/test/publications.integration.ts), [`published-creations.e2e.ts`](../../apps/web/e2e/published-creations.e2e.ts), [`published-page.test.ts`](../../packages/server-core/src/artifacts/__tests__/published-page.test.ts)
-- **Tried:** nobody yet
+- **Tried:** dev172, 31 December 2026: against the running stack, a page for the organisation asked for with its address and no account, 400 guessed addresses, an address of before, broken and long names, another version than the one online, a note while visitors may not write, a write from another site, the author choosing "everybody" against the rules, the administrator closing it while it is open: all refused, and a page that is not there, that ended or that is for others has the same answer in the same time. A script in a page tried cookies, storage, the network and the window around it: refused.
 - **Open:** nothing
 
 ### VS Code in the browser
