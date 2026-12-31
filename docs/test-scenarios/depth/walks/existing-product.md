@@ -59,6 +59,15 @@ hears of it, and with what happens when a product is missing, when the card is r
 of it is so in the code but one step: it said that the desk sends an order on its way, and no page of the desk does. That is one of the
 planted differences, and it stands in the report. It also named what it did not find: how an email leaves the shop.
 
+## The same start with other papers
+
+Both runs went as far as the tree, with `deepseek-flash`, and were stopped there. They cost 5 cents together.
+
+| Start | What stood on the page of the tree |
+| --- | --- |
+| The code and the interview, without the handbook | 8 features with 36 parts, all named by what people do. Under **What I read**: the code, the interview and the guide in the repository. No document was missed or made up |
+| The code and the five papers of another product (`invoice`) | 6 features with 23 parts, none about invoices. Four of the five papers stand there as **Not read, about another product**. The fifth is a table of limits without the name of a product; it was read, and nothing of it is in the tree |
+
 ## What it found, and what was done
 
 | Found | Done |
@@ -72,3 +81,5 @@ planted differences, and it stands in the report. It also named what it did not 
 | **Take over** said "Nothing waits here any more" while three changes waited on the overview, which was there before the run | It names these pages, each with its button **Review** |
 | **Take over** said that a page "does not agree with" the code when the agent only could not tell | It says that the agent could not tell |
 | A system of others was on the map twice, once with a name of the code, and its page was a part that runs | It is one box, outside |
+| A sentence beside a part of the map named the files that it was read in | The sentence stands without them. The page of the part has the places |
+| The report named the top of the repository as a folder: "1 file (/)" | It says "1 file" |
