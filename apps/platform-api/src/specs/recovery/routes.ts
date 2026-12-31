@@ -52,7 +52,7 @@ import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.
 import { cutTree } from './cut.ts'
 import { answerTree, askTree, treeAskEnv } from './tree-ask.ts'
 import { approveTree, changeRunTree, treeJson, treePlace, undoTree, whoMay, type TreeViewer } from './tree-service.ts'
-import { startOf } from './whole-product.ts'
+import { startOf, ticketsOn } from './whole-product.ts'
 
 type R = typeof SPECS_RECOVERY_ROUTES & typeof SPECS_RECOVERY_TREE_ROUTES & typeof SPECS_RECOVERY_REPORT_ROUTES & typeof SPECS_RECOVERY_WORK_ROUTES
 
@@ -93,6 +93,7 @@ export const recoveryPlanEnv = (deps: AppDeps): RecoveryPlanEnv => ({
   hidden: codeCheckEnv(deps).hidden!,
   personScope: personScopeCheck({ db: deps.db, git: deps.git }),
   knowledgeOn: (who) => deps.flags.isEnabled('specs.knowledge', who),
+  ticketsOn: (who) => ticketsOn((key, w) => deps.flags.isEnabled(key, w), who),
 })
 
 export const recoveryWorkEnv = (deps: AppDeps): RecoveryWorkEnv => ({

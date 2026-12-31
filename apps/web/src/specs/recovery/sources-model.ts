@@ -23,6 +23,7 @@ export const NOT_READ_KEYS = {
   not_yet: 'specs.recovery.sources.why.notYet',
   unreadable: 'specs.recovery.sources.why.unreadable',
   in_work: 'specs.recovery.sources.why.inWork',
+  held: 'specs.recovery.sources.why.held',
   not_theirs: 'specs.recovery.sources.why.notTheirs',
   kept: 'specs.recovery.sources.why.kept',
   not_opened: 'specs.recovery.sources.why.notOpened',

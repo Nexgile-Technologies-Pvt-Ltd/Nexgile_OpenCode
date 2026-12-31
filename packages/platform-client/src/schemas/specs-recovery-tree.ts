@@ -179,7 +179,7 @@ export const RECOVERY_READ_KINDS = ['repository', 'documents', 'knowledge', 'tic
 export type RecoveryReadKind = (typeof RECOVERY_READ_KINDS)[number]
 export const RECOVERY_AMOUNT_UNITS = ['pages', 'minutes'] as const
 /** `left_out`: the person who started the run said so (WHL-6). */
-export const RECOVERY_NOT_READ_REASONS = ['no_access', 'too_many', 'too_large', 'failed', 'no_text', 'stopped', 'left_out'] as const
+export const RECOVERY_NOT_READ_REASONS = ['no_access', 'too_many', 'too_large', 'failed', 'no_text', 'stopped', 'left_out', 'held', 'in_work', 'later'] as const
 export type RecoveryNotReadReason = (typeof RECOVERY_NOT_READ_REASONS)[number]
 export const RecoveryTreeRead = z.strictObject({
   kind: z.enum(RECOVERY_READ_KINDS),

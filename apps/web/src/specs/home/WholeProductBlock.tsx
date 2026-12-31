@@ -1,4 +1,4 @@
-/** WHL-6: on the home while the project has code and nothing says what it does (`lacksWholeProduct`): one press to the page that starts it. */
+/** WHL-6: on the home while the project has code or documents and nothing says what the product does (`lacksWholeProduct`): one press to the page that starts it. */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookOpenCheck } from 'lucide-react'

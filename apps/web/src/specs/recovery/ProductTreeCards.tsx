@@ -18,7 +18,7 @@ import type { ModelWordsHere } from '../model-words/use-model-words'
 import { Field } from '../parity/parts'
 import { AmountInput } from './dialogs'
 import { TheRest } from './parts'
-import { costRange, money, readWords, roughly, sourceTitle, timeRoughly, todoKey, todoOf, type FoundDifference, type ModelChoice, type TreePlan } from './product-tree'
+import { costRange, money, readInOrder, readWords, roughly, sourceTitle, timeRoughly, todoKey, todoOf, type FoundDifference, type ModelChoice, type TreePlan } from './product-tree'
 import { wordHint } from './work-model'
 import { WeakerTick, WorkWord } from './WorkModel'
 
@@ -79,7 +79,7 @@ export function WhatWasRead({ read, closed, addHref, isNew = false }: { read: re
   const { t } = useTranslation()
   return (
     <Card title={t('specs.recovery.tree.read.title')} data-tree-card="read">
-      <SourceRows read={read} isNew={isNew} />
+      <SourceRows read={readInOrder(read)} isNew={isNew} />
       {closed > 0 && <p className="text-label-sm text-secondary" data-tree-read-closed={closed}>{t('specs.recovery.tree.read.closed', { count: closed, number: formatNumber(closed) })}</p>}
       {addHref && <ShellLink href={addHref} className="inline-flex min-h-9 w-fit items-center gap-1.5 rounded-md border border-border px-3 text-label-sm font-medium hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11" data-tree-add-source=""><Plus aria-hidden="true" className="size-4" />{t('specs.recovery.tree.read.add')}</ShellLink>}
     </Card>
