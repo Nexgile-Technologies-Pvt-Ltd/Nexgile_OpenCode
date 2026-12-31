@@ -217,10 +217,11 @@
     & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
   }
 }
-/* Beside a page of requirements the first three have their words, and the last two are pictures until they are open */
+/* Beside a page of requirements the first three have their words, and the last two are pictures until they are open: then theirs takes the room */
 .frame-panel .frame-tabs[data-depth]:is([data-marked='0'], [data-marked='1']) > button { padding-inline: .4375rem; }
 @container panel-head (width < 30rem) {
-  .frame-panel .frame-tabs[data-depth] > button[aria-selected=false]:is([data-frame-tab=connections], [data-frame-tab=history]) {
+  .frame-panel .frame-tabs[data-depth] > button[aria-selected=false]:is([data-frame-tab=connections], [data-frame-tab=history]),
+  .frame-panel .frame-tabs[data-depth]:has(> :is([data-frame-tab=connections], [data-frame-tab=history])[aria-selected=true]) > button[aria-selected=false] {
     padding-inline: .375rem;
     flex-grow: var(--picture-grow, 0);
     max-width: var(--picture-most, none);
