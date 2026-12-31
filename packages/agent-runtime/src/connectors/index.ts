@@ -94,9 +94,14 @@ export interface ConnectorsParts {
 export interface ConnectorOfCheck extends Pick<DoorNeeds, 'app' | 'hears' | 'took'> {
   /** `digestOf` the connection for which somebody wanted the check. Leads it somewhere else by now, nothing goes there. */
   of: string
-  /** For what takes away again what the check has made: the settings may allow others to make something there, and nobody to delete it. */
-  takesAway: boolean
+  /**
+   * For what takes away again what the check has made: the settings may allow others to make something there, and nobody to delete it. It says what the next
+   * call may go to, which is something of the check. Null: the settings hold.
+   */
+  takesAway: (() => Allowed) | null
 }
+/** For an action and a field of it, the values that it may have, as `only` in the settings of a connection says them. */
+export type Allowed = Record<string, Record<string, string[]>>
 /** What a call of a check hears when its connection is another one by now. */
 export const CHANGED_SINCE = 'changed_since'
 
@@ -271,8 +276,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       async connectionOf(areaId, name, forPerson) {
         const connection = await theSame(areaId, name, forPerson)
         if (!connection || !takesAway) return connection
-        const { only: _only, ...settings } = connection.settings
-        return { ...connection, settings: { ...settings, actions: Object.keys(description.actions) } }
+        return { ...connection, settings: { ...connection.settings, actions: Object.keys(description.actions), only: takesAway() } }
       },
     })
   }

@@ -43,7 +43,7 @@ const NOT_THERE: Readonly<Record<string, readonly string[]>> = {
   apollo: ['read-mobile-phone'], 'box-program': ['read-file-facts', 'read-file'], github: ['read-release-file', 'read-artifact'], 'github-server': ['read-release-file', 'read-artifact'],
   'microsoft-365': ['find-row', 'read-chart-as-picture', 'row-added'], successfactors: ['read-request'], workday: ['read-request'],
   // Telegram keeps an answer for a day, and nobody has asked anything here
-  telegram: ['read-poll', 'read-choice'],
+  telegram: ['read-poll', 'read-choice'], 'telegram-group': ['read-poll', 'read-choice'],
 }
 
 const world = await copyWorld()
