@@ -283,7 +283,7 @@ export class ThreadPrWatcher {
     const at = now.toISOString()
     const pr = target.pr
     const projectId = project.config.id
-    const entry: PrWatchEntry = { number: pr.number, seen: [], ...(previous?.number === pr.number ? previous : { templateTries: 0 }), polledAt: at }
+    const entry: PrWatchEntry = previous?.number === pr.number ? { ...previous, polledAt: at } : { number: pr.number, seen: [], templateTries: 0, polledAt: at }
     const seen = new Set(entry.seen)
     const cwd = target.folder
       ? (target.worktree && existsSync(target.worktree) ? target.worktree : target.folder)
