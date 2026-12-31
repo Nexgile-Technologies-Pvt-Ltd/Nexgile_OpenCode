@@ -127,6 +127,13 @@ describe('makeToolFolders', () => {
     expect(run({ NEXGILE_ENV_PATH_BEFORE: '/data/a:/data/b', NEXGILE_ENV_PATH_AFTER: '/data/z' }, `bash -c 'echo "$PATH"'`)).toEqual(path)
   })
 
+  it.skipIf(process.platform === 'win32')('lets the programs of the clouds and of Kubernetes keep their settings where a command may write (MCH-5)', () => {
+    const run = (env: Record<string, string> = {}) =>
+      Bun.spawnSync(['bash', '-c', 'echo "$AZURE_CONFIG_DIR $CLOUDSDK_CONFIG $KUBECONFIG $AWS_CONFIG_FILE $AWS_SHARED_CREDENTIALS_FILE"'], { env: { PATH: '/usr/bin:/bin', HOME: '/data/home', BASH_ENV: join(import.meta.dir, '../../../../infra/runner/etc/commands.sh'), ...env } }).stdout.toString().trim().split(' ')
+    expect(run()).toEqual(['azure', 'gcloud', 'kube/config', 'aws/config', 'aws/credentials'].map(p => `/data/home/.local/config/${p}`))
+    expect(run({ KUBECONFIG: '/data/workspace/kube.yaml' })[2]).toBe('/data/workspace/kube.yaml')
+  })
+
   it.skipIf(process.platform !== 'linux')('gives a Gradle build beside another one a home of its own that begins with the same libraries (#1111)', async () => {
     const home = mkdtempSync('/tmp/nx-gradle-')
     const shared = join(home, '.gradle')

@@ -140,6 +140,23 @@ describe.skipIf(process.platform === 'win32')('the system packages of a workspac
     expect(told.at(-1)!.names).toEqual(['postgresql-client'])
   })
 
+  it('are not said to be ready with the names of before, also when the clock looked a moment earlier', async () => {
+    const packages = make()
+    await packages.setOn(true)
+    // Counting the bytes takes a while in a real folder
+    Object.assign(packages, { taken: () => Bun.sleep(300).then(() => 1) })
+    writeFileSync(join(root, 'wait'), '')
+    packages.add(['jq'])
+    await until(() => log().includes('apt-get install -y -q jq'))
+    install(['jq'])
+    // The clock looks every 200 ms here: the step ends while that look still counts
+    await Bun.sleep(250)
+    told = []
+    rmSync(join(root, 'wait'))
+    await until(() => told.some(state => state.status === 'ready'))
+    expect(told.filter(state => state.status === 'ready').map(state => state.names)).toEqual([['jq']])
+  })
+
   it('say why it did not work, until the next time', async () => {
     const packages = make()
     await packages.setOn(true)

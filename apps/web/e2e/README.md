@@ -262,6 +262,10 @@ Without the key they skip. Each run makes its own organisation and repository on
 database, where one row tries to give it orders. `screen-real.nightly.e2e.ts` runs the same way (a minute and about 2 cents with DeepSeek): the model looks at a desktop program on
 the workspace's screen, repairs the wrong label it finds there and shows a film of it.
 
+`docker-real.nightly.e2e.ts` also runs the same way (about two minutes and two cents with DeepSeek): the model repairs a function
+whose test needs PostgreSQL, which it starts with `docker` in the workspace. The test then runs the repaired function with other
+values. The workspace needs an image of PostgreSQL that it can pull.
+
 ## The idea-to-code eval
 
 The suites above say whether each part works. This run says how good the whole product is: it takes one idea through

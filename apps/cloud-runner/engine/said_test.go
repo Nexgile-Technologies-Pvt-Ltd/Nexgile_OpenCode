@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -30,6 +31,11 @@ func gateway(t *testing.T, to string) *network {
 			c.Close()
 			return
 		}
+		if strings.HasPrefix(req.Host, "wiki.company.test:") {
+			_, _ = io.WriteString(c, "HTTP/1.1 403 Forbidden\r\nX-Nexgile-Egress-Reason: system_closed\r\nX-Nexgile-Egress-Note: "+url.PathEscape(systemClosed)+"\r\n\r\n")
+			c.Close()
+			return
+		}
 		if !strings.HasPrefix(req.Host, "open.example.test:") {
 			_, _ = io.WriteString(c, "HTTP/1.1 403 Forbidden\r\nX-Nexgile-Egress-Reason: not_allowed\r\n\r\n")
 			c.Close()
@@ -49,6 +55,8 @@ func gateway(t *testing.T, to string) *network {
 	}
 	return &network{names: newNames(), proxy: p}
 }
+
+const systemClosed = "wiki.company.test is not open for this workspace. Ask Zoë Admin, who can open it under Settings, Network access."
 
 func ask(t *testing.T, n *network, f func(net.Conn), request string) string {
 	t.Helper()
@@ -104,6 +112,21 @@ func TestDockerIsToldWhyAHostIsRefused(t *testing.T) {
 	no := refused[0]
 	if got = ask(t, n, func(c net.Conn) { refuseWeb(c, &no) }, "GET / HTTP/1.1\r\nHost: closed.example.test\r\n\r\n"); !strings.Contains(got, sentence) || !strings.HasPrefix(got, "HTTP/1.1 403 ") {
 		t.Fatalf("a program in a container: %q", got)
+	}
+}
+
+// The workspace's proxy knows more than the engine: whom to ask for a system of the company's network.
+func TestTheProxysOwnSentenceIsPassedOn(t *testing.T) {
+	n := gateway(t, "")
+	for _, request := range []string{"CONNECT wiki.company.test:443 HTTP/1.1\r\nHost: wiki.company.test:443\r\n\r\n", "GET http://wiki.company.test/ HTTP/1.1\r\nHost: wiki.company.test\r\n\r\n"} {
+		if got := ask(t, n, n.saidProxy, request); !strings.HasPrefix(got, "HTTP/1.1 403 "+systemClosed+"\r\n") {
+			t.Errorf("%q", got)
+		}
+	}
+	for _, header := range []string{"", "%zz", "two%0D%0Alines", strings.Repeat("a", 1001)} {
+		if got := noteOf(header); got != "" {
+			t.Errorf("%q was taken as %q", header, got)
+		}
 	}
 }
 

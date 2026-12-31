@@ -4,7 +4,7 @@
  * every command of the build, in its sandbox, with programs of the image: infra/runner/system/feature.sh and system.sh.
  */
 import { join } from 'node:path'
-import { ENVIRONMENT_LIMITS, featureName, orderFeatures, readFetchedFeature, sameFeature, type EnvironmentFeature, type FetchedFeature } from '@nexgile/shared/environments'
+import { ENVIRONMENT_LIMITS, orderFeatures, readFetchedFeature, sameFeature, type EnvironmentFeature, type FetchedFeature } from '@nexgile/shared/environments'
 import { SYSTEM_PROGRAM } from '../system/packages.ts'
 
 /** In the image. */
@@ -92,5 +92,5 @@ export const installCommand = (f: FetchedFeature): string[] => [SYSTEM_PROGRAM, 
 /** What the log says of it: people know the options by their values, not the program. */
 export const installWords = (f: FetchedFeature): string => {
   const options = Object.entries(f.options).filter(([, value]) => value !== '').map(([name, value]) => `${name}=${value}`)
-  return `${featureName(f.id)}${options.length > 0 ? ` with ${options.join(', ')}` : ''}`
+  return options.length > 0 ? `with ${options.join(', ')}` : 'without settings'
 }

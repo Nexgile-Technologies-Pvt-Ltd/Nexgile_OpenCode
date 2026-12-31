@@ -288,6 +288,20 @@ for name in ('queue.acme.internal', 'queue2.acme.internal'):
     expect(asked).toEqual([{ host: 'packages.acme.internal', port: 443, person: null }])
   })
 
+  test('Docker gets the way alone: its containers reach a system in nobody\'s name, and no file of ours lies in its sandbox (MCH-5)', async () => {
+    const engine = new SessionSandbox({
+      sessionId: 'containers', homeDir: join(work, 'home'), configDir: join(work, 'config'),
+      loadSettings: () => normalizeSandboxSettings({ enabled: true, network: 'limited', allowedDomains: [] }),
+      systems: new SandboxSystems(folder, '', false), extraHiddenPaths: () => [folder],
+    })
+    sandboxes.push(engine)
+    const got = await ours('curl -sS --max-time 20 http://old.acme.internal/stock; curl -sS --max-time 20 http://wiki.acme.internal:443/; grep -c acme /etc/hosts; ls "$NEXGILE_SANDBOX_SYSTEMS_BRIDGE"', engine)
+    expect(got.out).toContain('GET old.acme.internal/stock 0')
+    expect(got.out).toContain(CLOSED)
+    expect(got.out.trimEnd().split('\n').at(-1)).toBe('0')
+    expect(asked.map(({ person }) => person)).toEqual([null, null])
+  })
+
   test('a closed name that the allow list has goes the ordinary way', async () => {
     const seen: string[] = []
     const web = net.createServer((socket) => (seen.push('asked'), socket.end('HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\npublic')))

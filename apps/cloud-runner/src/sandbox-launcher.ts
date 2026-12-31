@@ -232,7 +232,8 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
         ...(WITHOUT_SECRETS.has(req.purpose) || opts.runnersOwn ? { docker: () => null, system: () => null } : {}),
         gitOf: () => gitOf(req),
         // The runner finds the person by this name (inner-systems/): a terminal's is whoever opened it, every other command's its session's
-        systems: opts.systems === false || req.purpose === 'script' || req.purpose === 'engine' ? null : SandboxSystems.fromEnv(`${req.purpose === 'terminal' ? 'terminal:' : ''}${req.sessionId ?? ''}`),
+        // Containers belong to no session, so theirs is nobody's. They have names and certificates of their own: the engine's sandbox gets the way alone
+        systems: opts.systems === false || req.purpose === 'script' ? null : SandboxSystems.fromEnv(req.purpose === 'engine' ? '' : `${req.purpose === 'terminal' ? 'terminal:' : ''}${req.sessionId ?? ''}`, process.env, req.purpose !== 'engine'),
         ...(interactive ? { interactive: true } : {}),
         ...(reachesDevServers(req) ? { route: opts.devServerRoute!(req.sessionId ?? null, () => ownSockets.get(key) ?? []) } : {}),
       })

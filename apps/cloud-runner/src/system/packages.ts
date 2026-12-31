@@ -86,7 +86,9 @@ export class SystemPackages {
   private readonly looker: ReturnType<typeof setInterval>
   private isOn = false
   private isReady = false
+  private isFirstLook = false
   private isEnding = false
+  private lastLook: Promise<unknown> = Promise.resolve()
   /** Steps run one after the other. */
   private last: Promise<unknown> = Promise.resolve()
   private waiting: string[] = []
@@ -130,7 +132,7 @@ export class SystemPackages {
   state(): SystemPackagesState {
     const working = this.waiting[0]
     return {
-      status: !this.isOn ? 'off' : this.unsupported ? 'unsupported' : working || !this.isReady ? 'working' : 'ready',
+      status: !this.isOn ? 'off' : this.unsupported ? 'unsupported' : working || !this.isReady || this.isFirstLook ? 'working' : 'ready',
       ...(this.isOn && (this.unsupported ?? this.reason) ? { reason: this.unsupported ?? this.reason } : {}),
       names: this.isOn ? this.names : [],
       ...(working ? { working } : {}),
@@ -231,8 +233,8 @@ export class SystemPackages {
       } catch (error) {
         this.reason = error instanceof Error ? error.message.slice(0, 600) : String(error)
       } finally {
-        this.waiting.shift()
-        await this.look()
+        // "Ready" is said with the names of now, not with those of before the step
+        await this.look(true).finally(() => this.waiting.shift())
         this.tell()
       }
     })
@@ -258,13 +260,14 @@ export class SystemPackages {
       }
       if (why) throw new Error(why)
       this.isReady = this.isOn
+      this.isFirstLook = this.isOn
       logEvent('system_packages.start', { result: 'ok', ms: Date.now() - started })
     } catch (error) {
       rmSync(this.ready, { force: true })
       this.unsupported = SYSTEM_MESSAGES.unusable
       logEvent('system_packages.start', { result: 'failed', reason: error instanceof Error ? error.message.slice(0, 300) : String(error) }, 'error')
     }
-    await this.look()
+    await this.look().finally(() => { this.isFirstLook = false })
     this.tell()
   }
 
@@ -311,10 +314,19 @@ export class SystemPackages {
 
   // -- What is there -----------------------------------------------------------------
 
-  /** Commands install things too: a look at the list of packages is enough to see it. */
-  private async look(): Promise<void> {
+  /**
+   * Commands install things too: a look at the list of packages is enough to see it. One look after the other: a step that
+   * ends while the clock's look still counts the bytes waits for the names that this one found.
+   */
+  private look(isEndOfStep = false): Promise<void> {
+    const look = this.lastLook.then(() => this.lookNow(isEndOfStep))
+    this.lastLook = look.catch(() => undefined)
+    return look
+  }
+
+  private async lookNow(isEndOfStep: boolean): Promise<void> {
     if (!this.isReady) return
-    if (this.waiting.length === 0 && !this.isWhole()) {
+    if (this.waiting.length === (isEndOfStep ? 1 : 0) && !this.isWhole()) {
       logEvent('system_packages.start', { result: 'broken', reason: 'a command took away what every command needs' }, 'warn')
       this.isReady = false
       // Not awaited: a step that looks would wait for the one after it
