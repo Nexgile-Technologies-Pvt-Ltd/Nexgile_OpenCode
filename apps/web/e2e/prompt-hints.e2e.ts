@@ -262,7 +262,7 @@ test('in the dark, and with the keyboard alone', async ({ page, org, fakeGithub 
   await expect(words(page)).toContainText(`${en('chatInput.hint.form.added')} a CSV file`)
 })
 
-test('an Editor gets it like the Owner; a Viewer, who starts nothing, never sees it', async ({ page, org, addMember, signInAs }) => {
+test('an Editor gets it like the Owner; a Viewer, who starts nothing, never sees it', async ({ page, org, addMember, signInAs, fakeGithub }) => {
   await setFlag('cloud.prompt_hints', '--enabled', 'true', '--allow-org', org.slug)
   for (const [email, role] of [['editor@acme.test', 'editor'], ['viewer@acme.test', 'viewer']] as const) {
     await addMember(org, email, role)
@@ -277,6 +277,11 @@ test('an Editor gets it like the Owner; a Viewer, who starts nothing, never sees
       await holds(() => page.locator('[data-prompt-hint]').count(), 0, NO_HINT_MS, 'the line for a Viewer')
       continue
     }
+    // Without any code there is nothing that an Editor can choose, and only an Owner or Admin connects some: the next question comes
+    await type(page, box, 'fix login')
+    await expect.poll(() => asks(page)).toBe('problem')
+    await fakeGithub.installApp(org, { repositories: ['hello-world'] })
+    await page.reload()
     await type(page, box, 'fix login')
     await expect.poll(() => asks(page)).toBe('repository')
   }
