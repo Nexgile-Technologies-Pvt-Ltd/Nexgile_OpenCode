@@ -165,9 +165,11 @@ export const StudioTestsMade = z.strictObject({
 })
 export type StudioTestsMade = z.infer<typeof StudioTestsMade>
 
-export const StudioTestFilesQuery = z.strictObject({ part: z.enum(['open', 'locked']).default('open') })
+/** `release`: those that the tests of a release run beside the files of the package, for whoever runs them with a program of their own (`nexgile-agents test --locked`): the locked cases, and the rows of the sets of real runs. */
+const Part = z.enum(['open', 'locked', 'release'])
+export const StudioTestFilesQuery = z.strictObject({ part: Part.default('open') })
 /** The cases that are ready as tests, in the form of `tests/<id>.yaml` of a package. */
-export const StudioTestFiles = z.strictObject({ version: Version, part: z.enum(['open', 'locked']), tests: z.array(Fields).max(L.cases) })
+export const StudioTestFiles = z.strictObject({ version: Version, part: Part, tests: z.array(Fields).max(L.cases) })
 export type StudioTestFiles = z.infer<typeof StudioTestFiles>
 
 export const StudioTestSetCreate = z.strictObject({

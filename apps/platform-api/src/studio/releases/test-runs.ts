@@ -14,7 +14,7 @@ import { ApiError } from '../../http/errors.ts'
 import { projectOf } from '../case-tests/store.ts'
 import { holdProject, openProject, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { makeOrder, stopOrder, type OrderKeeper } from '../runtimes/orders.ts'
-import { casesAsTests } from '../tests/service.ts'
+import { casesOfRelease } from '../tests/service.ts'
 import { refuseStep, type ReleaseEnv } from './env.ts'
 import { keepReport } from './service.ts'
 import { findRelease, lastPublished } from './store.ts'
@@ -32,7 +32,7 @@ export async function runTests(env: TestRunEnv, tx: OrgTx, actor: StudioActor, p
   if (version !== project.version) throw refuseStep('newer_version', 'Somebody changed the project meanwhile. Look at what is new, then start the tests again.', { version: project.version })
   const last = await lastRun(env, tx, projectId)
   if (last && isOpen(last)) throw refuseStep('tests_running', `The tests of version ${last.version} run already. Wait for them, or stop them.`, { testRun: last })
-  const { locked } = await casesAsTests(tx, project)
+  const { locked } = await casesOfRelease(tx, project)
   const published = await lastPublished(tx, projectId)
   const before = published && (await findRelease(tx, published.projectId, published.id))
   const made = await makeOrder(env, tx, actor, {

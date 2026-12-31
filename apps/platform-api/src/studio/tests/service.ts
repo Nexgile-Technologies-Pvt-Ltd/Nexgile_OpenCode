@@ -15,6 +15,7 @@ import { ApiError } from '../../http/errors.ts'
 import { refuseChange } from '../branches/check.ts'
 import { holdProject, knownVersion, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles, type ProjectRow } from '../projects/store.ts'
+import type { RowOfRelease } from '../releases/rows.ts'
 import { countRuns, runsWithTests } from './runs/store.ts'
 import { isCorrected } from './runs/tasks.ts'
 import { wordsOf } from './search.ts'
@@ -51,11 +52,10 @@ export async function testsOf(tx: OrgTx, projectId: string, withLocked: boolean)
 }
 
 /** The cases that are ready as tests of the newest version. The locked ones leave this only for somebody who may read them, or for a release. */
-export async function testFiles(env: StudioEnv, tx: OrgTx, actor: Person, projectId: string, part: 'open' | 'locked'): Promise<StudioTestFiles> {
+export async function testFiles(env: StudioEnv, tx: OrgTx, actor: Person, projectId: string, part: StudioTestFiles['part']): Promise<StudioTestFiles> {
   const project = await openProject(tx, projectId)
-  const { open, locked } = await casesAsTests(tx, project)
-  const tests = part === 'open' ? open : locked
-  if (part === 'locked') await record(env, tx, actor, 'studio.tests.locked_read', projectId, { cases: tests.length })
+  const tests = part === 'release' ? (await casesOfRelease(tx, project)).locked : (await casesAsTests(tx, project))[part]
+  if (part !== 'open') await record(env, tx, actor, 'studio.tests.locked_read', projectId, { cases: tests.length })
   return { version: project.version, part, tests }
 }
 
@@ -79,22 +79,15 @@ export async function casesAsTests(tx: OrgTx, project: ProjectRow): Promise<{ op
   return { open: open!.tests as unknown as Fields[], locked: locked!.tests as unknown as Fields[] }
 }
 
-/** A case of a set that runs with the tests of a release and is not locked, by the name of its test. */
-export interface RowOfRelease {
-  test: string
-  setId: string
-  caseId: string
-  title: string
-}
 /**
  * What the tests of a release run beside the files of the package (STU-8, EVL-3): the locked cases, and the real runs that somebody has taken into the
- * project as rows (EVA-6). A report keeps only a number of each, because its package does not have them. `rows` says who the open ones are.
+ * project as rows (EVA-6). A report keeps only a number of each, because its package does not have them.
  */
-export async function casesOfRelease(tx: OrgTx, project: ProjectRow): Promise<{ tests: Fields[]; rows: RowOfRelease[] }> {
+export async function casesOfRelease(tx: OrgTx, project: ProjectRow): Promise<{ locked: Fields[]; rows: RowOfRelease[] }> {
   const isOpen = new Set<string>()
   const [made] = await testsWhere(tx, project, [(one, set) => (one.locked ? true : set.tests.kind === 'runs' && Boolean(isOpen.add(`${one.setId} ${one.id}`)))])
   return {
-    tests: made!.tests as unknown as Fields[],
+    locked: made!.tests as unknown as Fields[],
     rows: made!.from.flatMap(({ setId, caseId }, index) => (isOpen.has(`${setId} ${caseId}`) ? [{ test: made!.tests[index]!.id, setId, caseId, title: made!.tests[index]!.title }] : [])),
   }
 }

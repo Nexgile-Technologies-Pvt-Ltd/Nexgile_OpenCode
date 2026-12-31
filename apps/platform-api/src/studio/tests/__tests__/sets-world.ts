@@ -1,5 +1,8 @@
 /** Projects of Studio with sets out of real runs, as a made-up Runtime sends them (EVA-6). */
 import { expect } from 'bun:test'
+import { valueOfFile } from '@nexgile/agent-spec/files'
+import { inJsonLines, saidOfRun, type SavedCase } from '@nexgile/agent-spec/make-tests'
+import type { PackageTest } from '@nexgile/agent-spec/schema'
 import type { StudioLinkCaseSet } from '@nexgile/agent-spec/studio-link'
 import {
   type StudioCaseDecide, StudioSavedKept, StudioSavedLooked, StudioSetChange, StudioTestCase, StudioTestCases, StudioTestFiles, StudioTests, StudioTestSet, type StudioFileInput, type StudioSetPart,
@@ -69,6 +72,27 @@ export interface SetsWorld {
   look(project: string, file: string | Uint8Array, set?: string, who?: Person): Promise<StudioSavedLooked>
   keep(project: string, file: string | Uint8Array, body?: Record<string, unknown>, who?: Person): Promise<StudioSavedKept>
 }
+/** These runs as rows of a set in a project of any world: a file brings them, an editor proposes them, and somebody who may decide accepts them. */
+export async function withRealRuns(call: (who: 'editor' | 'admin', method: string, rest: string, body?: unknown) => Promise<Answer>, rows: readonly Row[], as: StudioSetPart = 'rows'): Promise<string> {
+  const ok = async (asked: Promise<Answer>) => {
+    const answer = await asked
+    if (answer.status !== 200) throw new Error(`${answer.status} ${answer.text.slice(0, 500)}`)
+    return answer.body
+  }
+  const cases = rows.map(({ id, test, says, version, digest, note, made }): SavedCase => {
+    const { input, ...rest } = valueOfFile('tests/case.yaml', new TextEncoder().encode(test)) as PackageTest & { input: Record<string, never> }
+    const said = saidOfRun(rest as PackageTest)
+    return { nexgile_case: 1, id, tests: { kind: 'runs', id: 'refund' }, state: 'ready', because: null, locked: false, input, start: null, day: said[0]!.day, said, right: said[0]!.decision, who: 'person', note: '', decided_by: null, decided_at: null, run: { test: rest as never, says, version, digest, note, made } }
+  })
+  const content = packed(inJsonLines(cases))
+  const { seen, problems } = await ok(call('admin', 'POST', '/saved/look', { content }))
+  if (seen === null) throw new Error(JSON.stringify(problems))
+  const { setId } = await ok(call('admin', 'POST', '/saved', { content, seen, title: 'Real runs' }))
+  await ok(call('editor', 'POST', `/sets/${setId}/change`, { as }))
+  await ok(call('admin', 'POST', `/sets/${setId}/change/accept`, { seen: (await ok(call('admin', 'GET', `/sets/${setId}/change`))).seen }))
+  return setId
+}
+
 export const packed = (file: string | Uint8Array): string => Buffer.from(Bun.gzipSync(typeof file === 'string' ? new TextEncoder().encode(file) : new Uint8Array(file))).toString('base64')
 export const refusal = ({ status, body }: Answer) => [status, body?.error?.code, body?.error?.details?.reason ?? null]
 
