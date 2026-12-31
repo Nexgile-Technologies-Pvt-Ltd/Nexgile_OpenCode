@@ -39,6 +39,12 @@ describe('a release with a critical finding', () => {
     // before the averages of the report
     expect(shown.indexOf('data-beside=')).toBeLessThan(shown.indexOf('data-report-rule'))
   })
+  test('the same release tested once more stands beside its report of then, and no two columns have the same name', () => {
+    const shown = show({ comparedWith: { version: '1.9.0', digest: 'a'.repeat(64) } })
+    expect(words(shown)).toContain('Release 1.9.0, tested once more')
+    expect(words(shown)).not.toContain('beside 1.9.0')
+    expect(words(shown)).toMatch(/Judge then now What it found/)
+  })
   test('whoever may allow it has a button for it, and everybody else reads who can', () => {
     expect(show()).toContain('data-release-all-the-same')
     expect(words(show())).toContain('It needs your reason, and it stands in the report for good.')

@@ -44,7 +44,7 @@ export function MonthsCard({ report, months, orgSlug, place, file, error, readin
             <Big name="repaired" value={formatNumber(report.sums.repaired)}>{t('studio.findings.report.repaired')}</Big>
             {report.sums.days !== null && <Big name="days" value={daysWords(report.sums.days)}>{t('studio.findings.report.untilThen')}</Big>}
           </dl>
-          <p className="text-label-sm text-secondary" data-report-says="">{t('studio.findings.report.says', { usd: formatDollars(Number(report.sums.lookUsd)), runs: formatNumber(report.sums.avoided) })}</p>
+          <p className="text-label-sm text-secondary" data-report-says="">{report.sums.back > 0 && `${t('studio.findings.report.someBack', { count: report.sums.back, number: formatNumber(report.sums.back) })} `}{t('studio.findings.report.says', { usd: formatDollars(Number(report.sums.lookUsd)), runs: formatNumber(report.sums.avoided) })}</p>
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
             <SecondaryButton onClick={file.save} disabled={file.isBusy} aria-busy={file.isBusy} className="gap-2" data-report-file=""><Download aria-hidden="true" className="size-4 shrink-0" />{t(file.isBusy ? 'studio.registry.csv.busy' : 'studio.findings.report.save')}</SecondaryButton>
             <ShellLink href={studioFindingsReportPath(orgSlug, place)} className={`${LINK} inline-flex min-h-6 items-center`} data-to-report="">{t('studio.findings.report.whole')}</ShellLink>

@@ -188,7 +188,7 @@ The page **Quality** of the [Console](console.md#quality) shows all of this, for
 
 The daily sample answers "how good is the work". Another question comes in the middle of a day: a model is new since noon, a customer complains about one kind of letter, or a judge is new and has said nothing yet. So builders, operators and administrators choose runs and judges, and the runs are judged now.
 
-1. On the page **Runs**, filter the list, or tick up to 100 runs of it, and press **Judge these runs**. **Choose runs to judge** on the page **Quality** leads there too.
+1. On the page **Runs**, filter the list, or tick up to 100 runs of it, and press **Judge these runs**. The page has them with the part [`runs`](runtime.md) of the area. **Choose runs to judge** on the page **Quality** leads there too, and without that part to all runs of the last seven days.
 2. The next page says how many of the runs can be judged. **As many as you like, up to 500.** Of more, a lot draws as many as you say, and the same filter over the same time draws the same runs again.
 3. Switch the judges on that shall look at them: those of the daily sample are on already. Each says before what it costs with the model that it asks now, about how long it takes, and what is left of the money of the day.
 4. **Judge them.** You can close the page: the round goes on by itself, and you are told by email when it is over.

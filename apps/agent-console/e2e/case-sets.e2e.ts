@@ -235,6 +235,7 @@ test('ticked runs of two packages, what stays out and why, fewer of them, one th
   await field(page, 'Name of the test set').fill('Three letters')
   await button(page, 'Save the name').press('Enter')
   await expect(title(page, 'Three letters')).toBeVisible()
+  await expect(button(page, 'Rename')).toBeFocused()
   await button(page, 'Send for a second look').press('Enter')
   await dialog(page).getByRole('button', { name: 'Send for a second look' }).press('Enter')
   await expect(main(page)).toContainText('Somebody else has to agree.')

@@ -8,7 +8,7 @@ import type { StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
 import type { StudioSetPart } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { MadeUpRuntime, TEST_AREA } from '../../runtimes/__tests__/made-up-runtime.ts'
-import { idOf, refusal, type Row, row, withRealRuns } from '../../tests/__tests__/sets-world.ts'
+import { idOf, refusal, type Row, row, runTest, withRealRuns } from '../../tests/__tests__/sets-world.ts'
 import { releasesWorld, reportOf, type ReleasesWorld } from './releases-world.ts'
 
 setDefaultTimeout(60_000)
@@ -82,6 +82,26 @@ test('a report without them is too old when they come, they run with the next te
   expect(report!.reasons.map(({ code }) => code)).toContain('another_test_set')
   // then nobody knows any more who a number was
   expect(report).toMatchObject({ counts: { locked: 4, withOpen: true }, notPassed: [{ id: '#2', title: null }, { id: '#3', title: null }] })
+})
+
+test('with judges in the package the report still knows its rows, and a row says where they look as long as the newest version has the judge and the place', async () => {
+  const { REFUND } = await import('../../ontology/__tests__/map-world.ts')
+  const judge = (name: string, of?: string) => ({ path: `judges/${name}.yaml`, content: `id: ${name}\ntitle: ${name}\nquestion: Does it say what the letter says?\nscale: yes_no\n${of ? `of: "${of}"\n` : ''}for: ${name === 'named' ? 'named' : 'every_test'}\n` })
+  const id = await r.approved([...REFUND, judge('careful'), judge('named')])
+  const looks = (...judges: string[]) => runTest(judges.length).replace('expect:\n', `expect:\n  judges:\n${judges.map((one) => `    - ${one}\n`).join('')}`)
+  const careful = { judge: 'careful', of: '${steps.read-letter.output}' }
+  const written = `{ judge: careful, of: "${careful.of}" }`
+  const set = await take(id, [
+    row(1, 'confirmed', { test: looks(written) }),
+    row(2, 'confirmed', { test: looks(written, '{ judge: gone, of: "${steps.read-letter.output}" }') }),
+    row(3, 'confirmed', { test: looks('{ judge: named, of: "${steps.read-letter.output}" }', '{ judge: careful, of: "${steps.older-step.output}" }', '{ judge: gone }') }),
+  ])
+  const order = await ordered(id)
+  expect(order.locked!.map((one) => (one.expect as PackageTest['expect']).judges)).toEqual([[careful], [careful], undefined])
+  await answer(id, order, [`row-${idOf(2)}`])
+  const { report } = await r.page(id)
+  expect(report).toMatchObject({ counts: { locked: 0, rows: 3 }, notPassed: [{ locked: false, row: { setId: set, caseId: idOf(2) } }] })
+  expect(report!.reasons.map(({ code }) => code)).not.toContain('another_test_set')
 })
 
 test('those that are files of the package run once, as files, and the report says everything about them', async () => {

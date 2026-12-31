@@ -5,7 +5,7 @@
  */
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { applyEdits, differs, IMPROVE_LIMITS as L, type ImproveOrder, type ImproveReport, type ImproveState, type TriedRun, type TriedTest, type Way, worthOf } from '@nexgile/agent-spec/improve'
-import { JUDGE_ROLE, toldTo } from '@nexgile/agent-spec/judges'
+import { JUDGE_ROLE, type JudgeResult, toldTo } from '@nexgile/agent-spec/judges'
 import { type AgentPackage, modelLabelsOf, type PackageJudge, type PackageTest } from '@nexgile/agent-spec/schema'
 import { knowledgeOfAgents } from '../agent-step/from-package.ts'
 import type { Finder } from '../case-tests/finder.ts'
@@ -108,7 +108,7 @@ class Try {
       for (const way of usable) {
         if (way.edits === null || way.runs.length === state.cases.length) continue
         if (isShort || (way !== usable.find(({ edits }) => edits !== null) && !this.hasMoneyForOneMore())) isShort = true
-        else isShort = !(await this.runCases(this.after(way), way.runs))
+        else isShort = !(await this.runCases(this.after(way), way.runs, state.before))
       }
       state.best = this.bestOf(state.ways)
       if (state.best === null) return end('money')
@@ -155,12 +155,12 @@ class Try {
   }
 
   /** Runs what is missing in `runs`, in the order of the cases. False: the money did not last. */
-  private async runCases(pkg: AgentPackage, runs: TriedRun[]): Promise<boolean> {
+  private async runCases(pkg: AgentPackage, runs: TriedRun[], before: readonly TriedRun[] = []): Promise<boolean> {
     const { cases } = this.options
     const from = runs.length
     const done = new Map<number, TriedRun>()
     await this.sideBySide(cases.slice(from), async ({ made }, index) => {
-      const one = made === null ? { run: NOT_THERE } : await this.once(pkg, made.test, made)
+      const one = made === null ? { run: NOT_THERE } : await this.once(pkg, made.test, made, before[from + index])
       if (one === null) return
       done.set(from + index, one.run)
       // one that is over before an earlier one waits for it: the list has no holes
@@ -188,7 +188,7 @@ class Try {
       const tried: TriedTest = { id, title, of, before: [], after: [], why: null }
       const has = of === 'package' ? known.get(id) : undefined
       const run = async (side: Side): Promise<boolean> => {
-        const one = await this.once(sides[side], test, made)
+        const one = await this.once(sides[side], test, made, side === 'after' ? tried.before[0] : undefined)
         if (one === null) return false
         tried[side].push(one.run)
         if (side === 'after' && of === 'package' && one.run.result === 'not_good') tried.why ??= one.why
@@ -205,8 +205,8 @@ class Try {
     return state.tests.length === all.length
   }
 
-  /** Null: the money did not last, so it says nothing. */
-  private async once(pkg: AgentPackage, test: PackageTest, made: MadeCase | null): Promise<{ run: TriedRun; why: string | null } | null> {
+  /** `before`: the same without the change. Null: the money did not last, so it says nothing. */
+  private async once(pkg: AgentPackage, test: PackageTest, made: MadeCase | null, before?: TriedRun): Promise<{ run: TriedRun; why: string | null } | null> {
     const { bench, judge, longestMs, models, signal, money } = this.options
     if (money.isUp) return null
     let isMistake: boolean | null = null
@@ -229,12 +229,12 @@ class Try {
     const result = await (this.hasOwnSystems || test.recorded ? work() : this.turns.take(work))
     // what the models of this one have cost stands in the total, and whether it was good nobody knows
     if (money.isUp && result.result === 'could_not_run') return null
-    const isGood = made === null || made.kind === 'test' ? (result.result === 'could_not_run' ? null : result.result === 'passed') : goodCase(result, made, isMistake)
+    const isGood = made === null || made.kind === 'test' ? (result.result === 'could_not_run' ? null : result.result === 'passed') : goodCase(result, made, isMistake, before)
     const judged = result.judges ?? []
     return {
       run: {
         result: isGood === null ? 'unknown' : isGood ? 'good' : 'not_good', usd: sum([result.costUsd, usd]), ms: result.ms,
-        ...(judged.some(({ result }) => result !== null) && { scores: judged.slice(0, 20).flatMap(({ title, result, least, most }) => (result === null ? [] : [{ judge: title.slice(0, 200), value: Math.round(((result - least) / (most - least)) * 1000) / 10 }])) }),
+        ...(judged.some(({ result }) => result !== null) && { scores: judged.slice(0, 20).flatMap(({ title, result, least, most }) => (result === null ? [] : [{ judge: titleOf(title), value: shareOf({ result, least, most }) }])) }),
       },
       why: result.failures.length === 0 ? null : result.failures.map(({ message }) => message).join(' ').slice(0, WHY_CHARS).toWellFormed(),
     }
@@ -278,16 +278,26 @@ class Try {
   }
 }
 
+const titleOf = (title: string): string => title.slice(0, 200)
+/** From 0 to 100, on whatever scale it was said. */
+const shareOf = ({ result, least, most }: { result: number; least: number; most: number }): number => Math.round(((result - least) / (most - least)) * 1000) / 10
+
 /**
  * Whether a case out of real work is good now. What it expected of the business systems was wrong perhaps, so only this counts: that it came to its
- * end, what its judges say, and that nothing was done that the case itself had not done.
+ * end, what its judges say, and that nothing was done that the case itself had not done. A judge of every test looks at it too, and may find nothing
+ * here that it can judge: it did not find this case wrong in real work, so it counts only when it says worse than `before`, without the change.
  */
-export function goodCase({ failures, problem }: Pick<TestResult, 'failures' | 'problem'>, { did, mayFail, mistake }: Pick<MadeCase, 'did' | 'mayFail' | 'mistake'>, isMistake: boolean | null): boolean | null {
+export function goodCase({ failures, problem, judges = [] }: Pick<TestResult, 'failures' | 'problem' | 'judges'>, { did, mayFail, mistake, test }: Pick<MadeCase, 'did' | 'mayFail' | 'mistake'> & { test: Pick<PackageTest, 'expect'> }, isMistake: boolean | null, before?: TriedRun): boolean | null {
+  const its = new Set(test.expect.judges?.flatMap(({ judge }) => judge ?? []))
+  const isIts = ({ judge }: JudgeResult): boolean => judge !== null && its.has(judge)
+  const isWorse = ({ title, result, least, most }: JudgeResult): boolean => result !== null && (before?.scores ?? []).some(({ judge, value }) => judge === titleOf(title) && shareOf({ result, least, most }) < value)
   const isBad = failures.some(({ check, forbidden, message }) => {
     if (check === 'state') return !mayFail
     if (check === 'action') return forbidden && !did.some((action) => message.startsWith(`${action} `))
-    return check === 'judge'
-  })
+    return check === 'judge' && judges.length === 0
+  }) || judges.some((one) => one.good === false && (isIts(one) || isWorse(one)))
   if (isBad || isMistake === true) return false
-  return problem !== null || (mistake !== null && isMistake === null) ? null : true
+  const silent = judges.filter(({ result }) => result === null)
+  const isOfOthers = silent.length > 0 && !silent.some(isIts)
+  return (problem !== null && !isOfOthers) || (mistake !== null && isMistake === null) ? null : true
 }
