@@ -31171,6 +31171,8 @@
   "specs.project.activity.memberJoined": "{{person}} joined as {{role}}",
   "specs.project.activity.memberRemoved": "{{actor}} removed {{person}}",
   "specs.project.activity.memberRoleChanged": "{{actor}} made {{person}} {{role}}",
+  "specs.project.activity.morePlaces_one": "and {{count}} more",
+  "specs.project.activity.morePlaces_other": "and {{count}} more",
   "specs.project.activity.newCodeLeftOut": "{{actor}} left a folder of new code out of the list",
   "specs.project.activity.newCodePutBack": "{{actor}} put a folder of new code back on the list",
   "specs.project.activity.newCodeSettingsChanged": "{{actor}} changed the notices about new code",

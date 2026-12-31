@@ -300,7 +300,8 @@ it (**Add knowledge**, in the menu with the three dots). The home answers three 
   agent, and confirmed by a person ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)). It is there once
   somebody or the agent said so of a rule.
 - **Recent activity**, at the end, says who did what, newest first. Entries that follow each other and say the same
-  are one line with their number.
+  are one line with their number. With `specs.full_depth`, more than three things that somebody added or changed in one go, such as
+  the files of a folder, are one line too: it names the newest and says how many more there are.
 
 The home is read again when something changes in the project, when you come back to the tab, and every minute.
 

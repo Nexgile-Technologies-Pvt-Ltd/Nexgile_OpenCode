@@ -292,6 +292,7 @@
 }
 
 /* The results are wider than the tree, and lie over the text */
+.frame-search:empty { display: none; }
 .frame-search {
   flex: none;
   padding: .5rem;

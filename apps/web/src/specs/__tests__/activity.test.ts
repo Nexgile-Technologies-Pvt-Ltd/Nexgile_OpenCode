@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { SpecActivityEntry } from '@nexgile/platform-client'
-import { activityRows, activityWords, type ActivityLookup } from '../components/ActivityList'
+import { activityRows, activityWords, placesTogether, type ActivityLookup } from '../components/ActivityList'
 import { en } from './fixtures'
 
 const ALICE = '00000000-0000-4000-8000-0000000000e1'
@@ -560,5 +560,33 @@ describe('activityWords', () => {
     const words = activityWords(entry({}), long, key => en(key))
     expect(words.values.actor.length).toBeLessThanOrEqual(81)
     expect(words.values.actor.startsWith('<b>')).toBe(true)
+  })
+})
+
+describe('placesTogether', () => {
+  const words = (key: string, values?: Record<string, string>) => en(key, values)
+  const second = (n: number) => new Date(Date.parse('2026-12-01T10:00:00.000Z') - n * 1000).toISOString()
+  const file = (n: number, over: Partial<SpecActivityEntry> = {}) => entry({ id: `f${n}`, verb: 'specs.knowledge.file_added', objectType: 'knowledge_file', objectId: `file-${n}`, at: second(n), ...over })
+  const rowsOf = (entries: SpecActivityEntry[]) => placesTogether(activityRows(entries, lookup, words, (one) => one.objectId), entries, words).map((row) => [row.entry.id, row.count, row.others])
+  const files = (from: number, to: number, over?: Partial<SpecActivityEntry>) => Array.from({ length: to - from + 1 }, (_, i) => file(from + i, over))
+
+  test('EAS-4: many files of one person that came in at once are one row, with the newest and how many more', () => {
+    expect(rowsOf(files(1, 90))).toEqual([['f1', 90, 89]])
+    // the same file twice in it counts twice, and is one place
+    expect(rowsOf([file(1), file(1, { id: 'again' }), ...files(2, 5)])).toEqual([['f1', 6, 4]])
+  })
+
+  test('three places keep a row each, and so do places of another person, of the agent, and of another hour', () => {
+    expect(rowsOf(files(1, 3))).toEqual([['f1', 1, 0], ['f2', 1, 0], ['f3', 1, 0]])
+    expect(rowsOf([...files(1, 2), ...files(3, 4, { actorUserId: BOB }), ...files(5, 6, { source: 'agent' })])).toHaveLength(6)
+    expect(rowsOf([...files(1, 2), ...files(4001, 4002)])).toHaveLength(4)
+  })
+
+  test('what else happened between them keeps its place in the list', () => {
+    const other = entry({ id: 'other', at: second(3) })
+    const last = entry({ id: 'last', at: second(5000) })
+    expect(rowsOf([...files(1, 2), other, ...files(4, 8), last])).toEqual([['f1', 7, 6], ['other', 1, 0], ['last', 1, 0]])
+    expect(rowsOf([file(1), other, file(4), last])).toEqual([['f1', 1, 0], ['other', 1, 0], ['f4', 1, 0], ['last', 1, 0]])
+    expect(rowsOf([])).toEqual([])
   })
 })

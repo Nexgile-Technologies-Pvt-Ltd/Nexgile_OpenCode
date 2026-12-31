@@ -62,6 +62,8 @@
   min-width: 0;
   gap: .5rem;
 }
+.shell-search { flex: none; }
+.shell-search:empty { display: none; }
 .shell-tools [data-notification-bell], .shell-tools [data-help-menu] {
   flex: none;
   height: 2.375rem;

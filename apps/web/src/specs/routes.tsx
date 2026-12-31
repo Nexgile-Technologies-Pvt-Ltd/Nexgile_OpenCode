@@ -21,6 +21,7 @@ import { SpecsPageContext } from './areas/places'
 import { lazyPage } from './components/lazy-page'
 import { SpecsPageBoundary } from './components/SpecsPageBoundary'
 import { matchSpecsRoute, type SpecsRoute } from './paths'
+import { HeaderSearch } from './search/HeaderSearch'
 import { SpecsSearchBar } from './search/SearchBox'
 import { AgentDrawerHost } from './agent/chat/AgentDrawer'
 import { SideSheetHost } from './components/SideSheet'
@@ -160,8 +161,8 @@ const KnowledgeFilePage = lazyPage(() => import('./knowledge/KnowledgeFilePage')
 export { matchSpecsRoute, type SpecsRoute } from './paths'
 
 /**
- * The area: SPC-14's search box above pages that do not place it in their own layout,
- * then the page. AGT-1: the agent drawer beside a project's pages (it stays while the person moves between them; at
+ * The area: SPC-14's search box above pages that do not place it in their own layout, or in the window's header
+ * (`HeaderSearch`), then the page. AGT-1: the agent drawer beside a project's pages (it stays while the person moves between them; at
  * 1280 px and wider the page narrows beside it).
  */
 export function SpecsArea({ params }: ShellPageProps) {
@@ -172,6 +173,7 @@ export function SpecsArea({ params }: ShellPageProps) {
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
       <div className="relative flex min-h-full min-w-0" data-specs-area="">
+        {route.page !== 'search' && <HeaderSearch projectKey={'key' in route ? route.key : null} />}
         <SpecsPageContext.Provider value={route.page}>
           <SpecsPageBoundary key={'key' in route ? route.key : 'organisation'} route={route} above={<>
             <SideSheetHost />
