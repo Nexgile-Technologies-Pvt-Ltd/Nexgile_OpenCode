@@ -236,6 +236,10 @@ describe('the full screen', () => {
     await shown.settle(20)
     expect(shown.text()).toContain('Do you trust the files in this folder?')
     expect(engine.called('sendMessage')).toEqual([])
+    // An Enter that was on its way trusts nothing
+    shown.key('enter')
+    await shown.settle(SETTLES_MS + 10)
+    expect(engine.called('addTrustedFolder')).toEqual([])
     shown.key('enter')
     await shown.settle(20)
     expect(engine.called('addTrustedFolder')).toEqual([['/work/shop']])

@@ -231,7 +231,7 @@ export class SessionManager implements ISessionManager {
     description?: string
     arguments?: import('@nexgile/core/types').PermissionArgument[]
     change?: import('@nexgile/core/types').PermissionFileChange
-    alwaysAsk?: 'deletion' | 'protected_path' | 'rules'
+    alwaysAsk?: 'deletion' | 'protected_path' | 'own_rights' | 'rules'
     at?: string
   }> = new Map()
   // Privileged approval binding + audit logger

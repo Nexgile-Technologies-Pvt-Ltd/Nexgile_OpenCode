@@ -8,7 +8,8 @@ import type { Here } from '../here'
 import type { Output } from '../output'
 import { chatOptions, findChat } from '../talk/chats'
 import { withMentions } from '../talk/files'
-import { sourcesNamed, trustFolder } from '../talk/talk'
+import { count, folderState, partsText, trustAsItIs, waitingWords } from '../talk/folder-parts'
+import { sourcesNamed } from '../talk/talk'
 import { hasInput, readInput, withInput } from './input'
 import { print } from './print'
 
@@ -36,11 +37,18 @@ export async function runPrint(here: Here, args: Args, output: Output): Promise<
   await engine.useWorkspace(workspaceId)
   if (!usable(await api.listLlmConnectionsWithStatus()).length && await areKeysLocked(api)) { output.note(LOCKED); return EXIT.noModel }
   const used = await useKeyOfEnv(api, here.configDir, here.env)
-  if (used) note?.(`Using the key in ${used.variable} (${used.provider.name}).`)
+  // With --json the steps are on the output. What is about the whole run stays beside it, or nobody would know why commands are refused
+  if (used) output.note(`Using the key in ${used.variable} (${used.provider.name}).`)
   const connections = usable(await api.listLlmConnectionsWithStatus())
   if (!connections.length) { output.note(NO_MODEL); return EXIT.noModel }
-  if (args.isTrusted) await trustFolder(api, here.folder)
-  else if (!(await api.isFolderTrusted(here.folder))) note?.('This folder is not trusted: its hooks, sources, skills and instructions are off, and commands that would need a question are refused. --trust trusts it.')
+  if (await api.isFolderTrusted(here.folder)) {
+    // Trusted once is not trusted for ever: a hook that is new or was changed since waits for a person, also with --trust
+    const waiting = waitingWords((await folderState(engine, workspaceId, here.folder)).waiting)
+    if (waiting) output.note(`${waiting}, and will not run before that. Start nexgile here to look at it, or allow it with nexgile config trust yes.`)
+  } else if (args.isTrusted) {
+    const allowed = await trustAsItIs(engine, workspaceId, here.folder)
+    if (count(allowed)) output.note(`Allowed with --trust:\n${partsText(allowed)}`)
+  } else output.note('This folder is not trusted: its hooks, sources, skills and instructions are off, and commands that would need a question are refused. --trust trusts it.')
 
   const model = args.model === undefined ? null : findModel(choicesOf(connections), args.model)
   if (model && !model.found) throw new UsageError(model.near.length ? `Several models fit "${args.model}": ${model.near.slice(0, 5).map((one) => one.model).join(', ')}.` : `No model here is called "${args.model}". nexgile config shows them all.`)

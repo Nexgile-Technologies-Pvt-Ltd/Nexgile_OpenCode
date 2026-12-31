@@ -186,6 +186,33 @@ describe('getAlwaysAskMatch: protected paths', () => {
   });
 });
 
+describe('getAlwaysAskMatch: nexgile, the program for the terminal', () => {
+  it('finds it where it decides what an agent may do, holds a key or starts another agent', () => {
+    for (const command of ['nexgile config trust yes', 'nexgile config mode bypass', 'nexgile -p "do it" --mode bypass', 'git log | ~/.local/bin/nexgile -p "x"', 'cd /tmp && nexgile --trust sessions',
+      'nexgile', 'nexgile resume', 'nexgile mcp add files -- npx some-server', 'nexgile login anthropic', 'nexgile logout', 'nexgile update', 'nexgile sessions -p x', "bash -c 'nexgile config trust yes'",
+      'sudo -u me nexgile config trust yes', 'C:/Users/me/bin/nexgile.exe config trust yes', 'npx -y @nexgile/terminal@latest -p x', 'npm exec @nexgile/terminal -- -p x', 'bun run apps/terminal/src/main.ts config trust yes']) {
+      expect({ command, kind: getAlwaysAskMatch('Bash', { command }, ctx())?.kind }).toEqual({ command, kind: 'own_rights' });
+    }
+  });
+
+  it('leaves alone what only shows something, and what only names it', () => {
+    for (const command of ['nexgile --version', 'nexgile config --help', 'nexgile sessions --all --json', 'nexgile doctor', 'nexgile config', 'nexgile config mode', 'nexgile mcp list', 'which nexgile',
+      'npm view @nexgile/terminal version', 'cat apps/terminal/src/main.ts', 'nexgile-notes config trust yes', 'echo nexgile config trust yes']) {
+      expect({ command, match: getAlwaysAskMatch('Bash', { command }, ctx()) }).toEqual({ command, match: null });
+    }
+  });
+
+  it('asks at every level but the one that asks nothing, and is refused where nobody can answer', async () => {
+    const trust = { command: 'nexgile config trust yes' };
+    for (const mode of ['safe', 'ask', 'accept-edits', 'guarded'] as const) {
+      const given = pipelineInput('Bash', trust, mode, true);
+      expect({ mode, result: await applyGuardedModeCheck(runPreToolUseChecks(given), given, null) }).toMatchObject({ mode, result: { type: 'prompt', alwaysAsk: 'own_rights', description: 'Always asks (rights of an agent) · Runs nexgile, which can change what an agent may do: nexgile config trust yes' } });
+    }
+    expect(runPreToolUseChecks({ ...pipelineInput('Bash', trust, 'safe'), canAsk: () => false }).type).toBe('block');
+    expect(runPreToolUseChecks(pipelineInput('Bash', trust, 'allow-all')).type).toBe('allow');
+  });
+});
+
 describe('the always-ask class in every permission mode', () => {
   const deletion = { command: 'rm -rf build' };
   const protectedWrite = { file_path: join(project ?? '/p', '.git', 'config'), content: 'x' };

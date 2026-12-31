@@ -19,7 +19,7 @@ export interface Dialog {
   several?: { ticked: number[]; done(ticked: number[]): unknown }
   /** Letters look among the options (a long list) instead of going to the message box */
   isSearched?: boolean
-  /** The question came by itself, from the work: a person who writes at that moment goes on writing. */
+  /** The question came by itself: a person who writes at that moment goes on writing, and an Enter of theirs is no answer to it. */
   isFromWork?: boolean
   cancel(): unknown
 }

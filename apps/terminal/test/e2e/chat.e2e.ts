@@ -108,16 +108,29 @@ describe('the chat in a terminal', () => {
 
   it('asks for trust in a new folder, and runs none of its hooks before that', async () => {
     const hooks = { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'touch hook-ran' }] }], UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'touch hook-ran' }] }] } }
-    const world = await World.make({ isTrusted: false, files: { '.claude/settings.json': JSON.stringify(hooks) }, script: [reply('Hello.')] })
+    const world = await World.make({ isTrusted: false, files: { '.claude/settings.json': JSON.stringify(hooks) }, script: [reply('Hello.'), reply('Hello to you.')] })
     const terminal = world.terminal()
     await terminal.see('Do you trust the files in this folder?', STARTS_WITHIN)
-    await Bun.sleep(500)
+    await Bun.sleep(SETTLES_MS + 100)
     expect(world.has('hook-ran')).toBe(false)
     terminal.send(KEY.down, KEY.enter)
     await terminal.see('This folder is not trusted')
     await terminal.say('Hello')
     await terminal.see('Hello.')
     expect(world.has('hook-ran')).toBe(false)
+    // The trust is one question, and what runs because of it the next one
+    await terminal.say('/trust')
+    await terminal.see('Do you trust the files in this folder?')
+    await Bun.sleep(SETTLES_MS + 50)
+    terminal.send(KEY.enter)
+    await terminal.see('touch hook-ran')
+    expect(world.has('hook-ran')).toBe(false)
+    await Bun.sleep(SETTLES_MS + 50)
+    terminal.send(KEY.enter)
+    await terminal.see('from now on')
+    await terminal.say('Hello again')
+    await terminal.see('Hello to you.')
+    expect(world.has('hook-ran')).toBe(true)
   })
 
   it('keeps every sign in a window of 60 columns without colours, and after it was made larger', async () => {

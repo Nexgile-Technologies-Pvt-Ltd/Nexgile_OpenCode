@@ -1812,6 +1812,8 @@
   "charts.viewData": "View data",
   "chat.adminApprovalRequired": "Admin approval required",
   "chat.alwaysAskDeletion": "Permanent deletion",
+  "chat.alwaysAskOwnRights": "Rights of an agent",
+  "chat.alwaysAskOwnRightsTip": "With nexgile an agent could trust a folder, choose its own permission level or start another agent. That asks each time at every level but the one that asks nothing.",
   "chat.alwaysAskProtectedPath": "Protected path",
   "chat.alwaysAskRules": "Set of rules",
   "chat.alwaysAskRulesTip": "A set of rules asks each time, at every permission level. The answer holds for this one step.",

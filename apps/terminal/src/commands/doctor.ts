@@ -11,6 +11,7 @@ import { nameOf } from './cloud'
 import type { Output } from '../output'
 import { colorDepth } from '../screen/colors'
 import { clean, wrap, type Line } from '../screen/text'
+import { folderState, waitingWords } from '../talk/folder-parts'
 import { VERSION } from '../version'
 
 export type State = 'good' | 'warn' | 'bad'
@@ -96,7 +97,10 @@ export async function examine(here: Here): Promise<Report> {
 
   if (answers) {
     const [isTrusted, sandbox] = await Promise.all([api.isFolderTrusted(folder).catch(() => false), api.getSandboxStatus({ recheck: true }).catch(() => null)])
-    out.push(isTrusted ? { id: 'trust', state: 'good', what: 'This folder is trusted.' }
+    const waiting = isTrusted ? await here.workspaceId().then((id) => folderState(here.engine, id, folder)).then((state) => state.waiting, () => null) : null
+    const unasked = waiting && waitingWords(waiting)
+    out.push(unasked ? { id: 'trust', state: 'warn', what: `This folder is trusted. ${unasked}.`, todo: 'Start nexgile here to look at what they run and to allow it, or say so with nexgile config trust yes.' }
+      : isTrusted ? { id: 'trust', state: 'good', what: 'This folder is trusted.' }
       : { id: 'trust', state: 'warn', what: 'This folder is not trusted: its hooks, sources, skills and instructions are off.', todo: 'nexgile config trust yes trusts it. Do that only for what you or your team wrote.' })
     if (!sandbox) out.push({ id: 'sandbox', state: 'warn', what: 'There is no sandbox for commands on this system.' })
     else if (sandbox.active) out.push({ id: 'sandbox', state: 'good', what: `Commands run in a sandbox (${sandbox.backend}, network ${sandbox.network}).${sandbox.reason ? ` ${sandbox.reason}` : ''}` })

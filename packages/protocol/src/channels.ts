@@ -1823,6 +1823,8 @@ export const RPC_CHANNELS = {
     SHELL: 'terminalProgram:shell',
     /** (isStopping) → HandOverAnswer: the desktop app opens, and the terminal's engine makes room for it */
     HAND_OVER: 'terminalProgram:handOver',
+    /** (workspaceId, folder) → FolderParts: the hooks and the MCP servers that files of this folder bring, and which of them a person allowed */
+    FOLDER_PARTS: 'terminalProgram:folderParts',
   },
   /**
    * A chat of a cloud workspace comes to this computer (CLI-6: shared `chat-moves/to-computer.ts`). Local only, also in a window of a cloud

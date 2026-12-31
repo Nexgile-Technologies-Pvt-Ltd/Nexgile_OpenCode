@@ -140,7 +140,7 @@ function permission(request: PermissionRequest, { chat, reply }: AskPlace): Dial
       for (const text of request.skillCommands ?? []) lines.push(...shownCommand(text, cells))
       if (change) lines.push(...indent(askedChange(change, cells - 2, CHANGE_LINES, change.replaces || !request.command ? null : readSmall(resolve(folder, request.command)))))
       const risks = (request.risks ?? []).flatMap((risk) => (RISKS[risk] ? [t(RISKS[risk])] : []))
-      const why = request.alwaysAsk === 'rules' ? t('chat.alwaysAskRulesTip') : request.alwaysAsk ? t('chat.alwaysAskTip') : null
+      const why = request.alwaysAsk === 'rules' ? t('chat.alwaysAskRulesTip') : request.alwaysAsk === 'own_rights' ? t('chat.alwaysAskOwnRightsTip') : request.alwaysAsk ? t('chat.alwaysAskTip') : null
       if (risks.length) lines.push([{ text: `  ${risks.join(' · ')}`, style: { tone: 'bad' } }])
       for (const text of [request.reason, request.impact, why]) if (text) lines.push(...indent(wrap([{ text: cleanVisibly(text), style: QUIET }], cells - 2)))
       return lines

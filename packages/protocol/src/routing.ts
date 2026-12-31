@@ -520,6 +520,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // terminalProgram — the program for the terminal at the engine of this computer (CLI-1)
   RPC_CHANNELS.terminalProgram.SHELL,
   RPC_CHANNELS.terminalProgram.HAND_OVER,
+  RPC_CHANNELS.terminalProgram.FOLDER_PARTS,
 
   // chatToComputer — a chat of a cloud workspace comes into a folder of this computer, with this computer's Nexgile Cloud account (CLI-6)
   RPC_CHANNELS.chatToComputer.GET_OVERVIEW,
