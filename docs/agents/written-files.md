@@ -67,7 +67,7 @@ There are three ways to one:
   with: { month: "${input.month}", count: "${steps.count.output.open}", days: "${input.days}", chart: "${input.chart}" }
 ```
 
-**Pictures.** A place in `src` of an `img` takes a file of the case: `<img src="{{front}}" alt="{{name}}, from the front">`, with `front: "${input.front}"`. The picture stands in the page itself, so the page has it wherever it goes. It is a PNG, a JPEG, a GIF or a WebP with at most 10 MB, and all pictures of a page have at most 36 MB together. A picture needs words (`alt`), for whoever has the page read out. The check says at a template which picture has none.
+**Pictures.** A place in `src` of an `img` takes a file of the case: `<img src="{{front}}" alt="{{name}}, from the front">`, with `front: "${input.front}"`. The picture stands in the page itself, so the page has it wherever it goes. It is a PNG, a JPEG, a GIF or a WebP with at most 10 MB, and all pictures of a page have at most 36 MB together. A picture needs words (`alt`), for whoever has the page read out. Give the page `overflow-wrap: anywhere` in its style, so that a long word or number of a case does not run out of it on a phone. The check says at a template which picture has none.
 
 **What is taken out.** A page can do harm where somebody opens it, so everything that runs, sends or loads is taken out before the page is written: scripts, also those in `onclick`, frames, forms, addresses that begin with `javascript:`, and styles, fonts and pictures from other servers. A list of what is allowed decides, and not one of what is known to be bad. It holds for the template, and once more for the finished page with all values in it. A value is always words: `<b>` in the name of a product stands in the page as `<b>`. The check says at a template what will be missing ([`TAKEN_OUT_OF_PAGE`](checks.md)). Two things can stay when the package says so, and whoever approves a release sees both:
 
@@ -111,7 +111,7 @@ For a program that takes the result, such as the books, a shop or another workfl
 
 The file is UTF-8 without a mark at its beginning, and the same value gives the same bytes.
 
-**When the value does not fit,** the step fails with `file_not_written`, and the message names the first places: `price.amount: The field "amount" is missing.` In the Console, the run has a **draft** with this name: what came, and what is wrong at which place. A draft is no file: no step after it gets one, nobody can send it, and it is no version of the file. The record has `file.not_written` for it, with the number of places. A draft goes away when the same step writes the file after all.
+**When the value does not fit,** the step fails with `file_not_written`, and the message names the first places: `price.amount: The field "amount" is missing.` In the Console, the run has a **draft** with this name: what came, and what is wrong at which place. A draft is no file: no step after it gets one, nobody can send it, and it is no version of the file. The record has `file.not_written` for it, with the number of places. A draft goes away when the same step writes the file after all. The line in “What happened” stays, without a link.
 
 ### XML
 
@@ -224,7 +224,7 @@ w.write_file(
 w.write_file("data", w.input.sku, value={"sku": w.input.sku, "price": w.input.price}, shape={"sku": data.text(), "price": data.decimal()})
 ```
 
-Whole packages with such steps are [`supplier-claims`](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/tree/main/packages/agent-spec/fixtures/v1/supplier-claims), for a letter, a table and slides, and [`product-pages`](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/tree/main/packages/agent-spec/fixtures/v1/product-pages), for pages, JSON and XML.
+Whole packages with such steps are [`supplier-claims`](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/tree/main/packages/agent-spec/fixtures/v1/supplier-claims), for a letter, a table and slides, and [`product-pages`](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/tree/main/packages/agent-spec/fixtures/v1/product-pages), for pages, JSON and XML. `product-pages` also shows how a file gets a second version before it goes on: the step that writes the page stands in a [`repeat`](scores.md#until-it-is-good-enough) with a question to the shop lead, who says yes or gives another price.
 
 ## Files that an agent writes
 
