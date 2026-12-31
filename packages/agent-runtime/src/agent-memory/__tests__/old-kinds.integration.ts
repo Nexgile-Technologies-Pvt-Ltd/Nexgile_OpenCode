@@ -2,8 +2,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { Decimal, ModelFailure } from '../../contracts/index.ts'
 import { type DraftMoney, NoDraft, type NotDrafted } from '../../knowledge-bases/drafts.ts'
-import { getMemory, setMemoryEntry, type Store } from '../../store/index.ts'
-import { ENTRIES_ASKED, kindInstructions } from '../old-kinds.ts'
+import { getMemory, resumeKindJob, setMemoryEntry, type Store } from '../../store/index.ts'
+import { ENTRIES_ASKED, kindInstructions, readKinds } from '../old-kinds.ts'
 import { KindDesk, KindSorter, type KindSorterParts, MemoryCalls, type MemoryRules, NO_KIND_RULE } from '../index.ts'
 import { writeEntry } from '../memory.ts'
 import { DAY_MS, type HealthWorld, healthWorld, NIGHT, OLGA, OPERATOR, RULES } from './health-world.ts'
@@ -96,20 +96,22 @@ describe('entries that nobody has looked at', () => {
   })
 
   test('what somebody has said stays: whoever wrote it, a person, and one who says it while the model is asked', async () => {
-    const { id } = await fill(['Runs the shop.', 'Likes tea.', 'Is new.', 'The pump leaks.'], 'C-1', (at) => ({ withoutVector: true, ...(at === 0 && { kind: 'contact' }) }))
+    const { id } = await fill(['Runs the shop.', 'Likes tea.', 'Is new.', 'The pump leaks.', 'Has a new number.'], 'C-1', (at) => ({ withoutVector: true, ...(at === 0 && { kind: 'contact' }) }))
     await one.inFinance((tx) => setMemoryEntry(tx, { memory: id, number: 2 }, { kind: null }))
     model.writes = async (texts) => {
       if (model.calls === 1) await one.inFinance(async (tx) => {
         await getMemory(tx, id)
         await writeEntry(tx, id, { text: 'Is the head of the shop now.', by: { person: 'olga', reason: 'She said so.' }, at: one.w.clock.now(), until: new Date(NIGHT + 90 * DAY_MS) }, { number: 3, version: 1 })
+        await setMemoryEntry(tx, { memory: id, number: 5 }, { kind: 'contact' })
       })
       return texts.map((_, at) => `${at + 1} problem`).join('\n')
     }
     await begin()
     // the entry that has changed in the meantime is asked in its new words
     expect(await sorter().sort('finance', signal)).toBe('done')
-    expect(model.seen).toEqual(['Is new.', 'The pump leaks.', 'Is the head of the shop now.'])
-    expect(Object.fromEntries(await kinds())).toEqual({ 'Runs the shop.': ['contact', 'writer'], 'Likes tea.': [null, 'person'], 'Is the head of the shop now.': ['problem', 'model'], 'The pump leaks.': ['problem', 'model'] })
+    expect(model.seen).toEqual(['Is new.', 'The pump leaks.', 'Has a new number.', 'Is the head of the shop now.'])
+    expect(Object.fromEntries(await kinds())).toEqual({ 'Runs the shop.': ['contact', 'writer'], 'Likes tea.': [null, 'person'], 'Is the head of the shop now.': ['problem', 'model'], 'The pump leaks.': ['problem', 'model'], 'Has a new number.': ['contact', 'person'] })
+    expect(await job()).toMatchObject({ byModel: 2, without: 0 })
   })
 
   test('one that fits to no kind is looked at again when somebody has changed its text', async () => {
@@ -175,6 +177,9 @@ describe('what it costs', () => {
     expect(model.calls).toBe(10)
     expect(new Set(model.seen).size).toBe(200)
     expect(await desk().goOn('finance', 1, OLGA)).toBe('not_waiting')
+    // of two who say it at the same moment, the second one changes nothing
+    await one.owner`update agent_memory_kind_jobs set state = 'open', ended_at = null`
+    expect(await one.inFinance((tx) => resumeKindJob(tx, 7))).toBeNull()
   })
 
   test.each([['no_price', 'no_price'], ['no_model', 'no_model']] as const)('%s: it says so before, and waits when it is so in the middle', async (fails, why) => {
@@ -196,7 +201,8 @@ describe('what it costs', () => {
     const long = new KindDesk({ store: one.w.t.store, clock: one.w.clock, rulesOf: () => AREA_RULES, ring() {}, drafts: { mostFor: async (_of, what) => (asked.push(what), '0.5') } })
     await fill(Array.from({ length: 39 }, (_, at) => `${at} `.padEnd(400, 'long ')), 'C-2')
     expect(await long.now('finance')).toMatchObject({ entries: 40, mostUsd: 1.1 })
-    expect(asked[0]!.text.length).toBeGreaterThan((39 * 400) / 2)
+    // two calls with half of all letters each, and four more for the number of each entry
+    expect(asked[0]!.text).toHaveLength(('Likes tea.'.length + 39 * 400) / 2 + 4 * ENTRIES_ASKED)
   })
 })
 
@@ -211,17 +217,47 @@ describe('the model', () => {
     expect(await it.sort('finance', signal)).toBe('rests')
     expect((await job()).byModel).toBeGreaterThan(0)
     for (const [at, minutes] of [1, 4, 16].entries()) {
+      expect(await job()).toMatchObject({ state: 'open', rests: at + 1, restsUntil: new Date(one.w.clock.at + minutes * 60_000) })
       one.w.clock.at += minutes * 60_000 - 1
       expect(await it.sort('finance', signal)).toBeNull()
       one.w.clock.at += 1
       expect(await it.sort('finance', signal)).toBe(at === 2 ? 'paused' : 'rests')
     }
-    expect(await job()).toMatchObject({ state: 'paused', why: 'away' })
+    expect(await job()).toMatchObject({ state: 'paused', why: 'away', restsUntil: null })
     model.writes = right
-    expect(await desk().goOn('finance', 1, OLGA)).toMatchObject({ state: 'open', rests: 0 })
+    expect(await desk().goOn('finance', 1, OLGA)).toMatchObject({ state: 'open', rests: 0, restsUntil: null })
     expect(await it.sort('finance', signal)).toBe('done')
     const now = await kinds()
     expect(SET.filter(({ text, kind }) => now.get(text)![0] !== kind)).toEqual([])
+  })
+
+  test('answers one of several again: the next rest is a short one', async () => {
+    await fillSet()
+    await begin()
+    model.writes = () => new NoDraft('away', '')
+    const it = sorter({ rules: NO_WORDS })
+    expect(await it.sort('finance', signal)).toBe('rests')
+    one.w.clock.at += 60_000
+    let calls = 0
+    model.writes = (texts) => (++calls === 1 ? right(texts) : new NoDraft('away', ''))
+    expect(await it.sort('finance', signal)).toBe('rests')
+    expect(await job()).toMatchObject({ rests: 1, restsUntil: new Date(one.w.clock.at + 60_000) })
+  })
+
+  test('says one part, and is away when it is asked for the other one: what it has said is not asked again', async () => {
+    await fill(['Likes tea.', 'The pump leaks.'])
+    const asked: string[][] = []
+    model.writes = (texts) => (asked.push(texts), asked.length === 1 ? '1 preference' : asked.length === 2 ? new NoDraft('away', '') : '1 problem')
+    await begin()
+    expect(await sorter().sort('finance', signal)).toBe('done')
+    expect(asked).toEqual([['Likes tea.', 'The pump leaks.'], ['The pump leaks.'], ['The pump leaks.']])
+    expect(await job()).toMatchObject({ byModel: 2, without: 0 })
+  })
+
+  test('says two things about the same entry: that is no answer', () => {
+    const kinds = ['preference', 'problem']
+    expect(readKinds('1 preference\n2 problem\n1 problem\n2 problem', 2, kinds)).toEqual([undefined, 'problem'])
+    expect(readKinds('1 preference\n1 -\n2 -', 2, kinds)).toEqual([undefined, null])
   })
 
   test('writes something that nobody can read: those are asked once more, and then they have no kind', async () => {

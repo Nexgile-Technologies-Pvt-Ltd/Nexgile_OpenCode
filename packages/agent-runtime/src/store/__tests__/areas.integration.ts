@@ -756,7 +756,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // memory-calls.ts
   noteMemoryCalls: { call: (tx, ids) => store.noteMemoryCalls(tx, [{ ...READ_ONCE, run: { id: ids.runId, requestKey: 'look' } }], at), answer: undefined },
   noteMemoryDeletion: { call: (tx) => store.noteMemoryDeletion(tx, { id: 'deletion-of-sales', what: 'subject', person: 'p', at }), answer: undefined },
-  countMemoryCalls: { call: (tx) => store.countMemoryCalls(tx, { times: [new Date(0)], now: new Date('2030-01-01') }), answer: [] },
+  countMemoryCalls: { call: (tx) => store.countMemoryCalls(tx, [new Date(0)]), answer: [] },
   listMemoryCalls: { call: (tx) => store.listMemoryCalls(tx, {}, { since: new Date(0), after: null, limit: 10 }), answer: [] },
   readEntriesOfCalls: { call: (tx) => store.readEntriesOfCalls(tx, [[READ.memory, READ.number, 1]], at), answer: [] },
   deleteOldMemoryCalls: { call: (tx) => store.deleteOldMemoryCalls(tx, new Date('2031-01-01')), answer: undefined },
@@ -3387,8 +3387,7 @@ describe('no function reaches a row of another area', () => {
         .toEqual([1, 1, ['crm-1'], ['CRM']])
       expect((await store.countMemoryKinds(tx, { from: 'programs' }, at)).reduce((sum, { entries }) => sum + entries, 0)).toBe(1)
       expect([(await store.getObjection(tx, PERSON))?.at, await store.objectedAmong(tx, [CUSTOMER])]).toEqual([at, new Set([0])])
-      const looked = { times: [new Date(0)], now: at }
-      expect([await store.countMemoryCalls(tx, looked), (await store.listMemoryCalls(tx, {}, { since: new Date(0), after: null, limit: 10 })).map(({ runId, entries }) => [runId, entries]), (await store.readEntriesOfCalls(tx, [[READ.memory, READ.number, 1]], at)).length])
+      expect([await store.countMemoryCalls(tx, [new Date(0)]), (await store.listMemoryCalls(tx, {}, { since: new Date(0), after: null, limit: 10 })).map(({ runId, entries }) => [runId, entries]), (await store.readEntriesOfCalls(tx, [[READ.memory, READ.number, 1]], at)).length])
         .toEqual([[{ after: 1, package: null, agent: null, did: 'read', calls: 1, entries: 1 }, { after: null, package: 'refunds', agent: 'reader', did: 'read', calls: 1, entries: 1 }], [[ids.runId, [[READ.memory, READ.number, 1]]]], 1])
       expect([(await store.getMemoryLook(tx))?.step, await store.countPairsToAsk(tx, at), (await store.listPairsToAsk(tx, { look: 5, most: 10, now: at })).map(({ id }) => id), (await store.listMemoriesOfAll(tx, ['customer'])).length > 1, (await store.readEntriesToCompare(tx, [READ.memory], 'm', at)).map(({ isCompared, vector }) => [isCompared, vector !== null])])
         .toEqual(['compare', 1, [FOUND_PAIR], true, [[true, true], [false, false], [false, false]]])

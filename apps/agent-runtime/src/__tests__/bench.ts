@@ -1947,6 +1947,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await installation.owner`update agent_memory_kind_jobs set state = 'paused', why = ${why}, step = 'ask', ended_at = null, held_by = null, held_until = null, usd = ${usd}::numeric, most_usd = ${mostUsd}::numeric where area_id = ${area}`
     return {}
   },
+  /** The model does not answer, and nobody asks it again before then. */
+  async kindsRest({ area = SORTED_AREAS[0]!, until }) {
+    await installation.owner`update agent_memory_kind_jobs set state = 'open', why = null, step = 'ask', ended_at = null, rests = 2, held_by = null, held_until = ${new Date(until)}, usd = 0.004, most_usd = 0.02 where area_id = ${area}`
+    return {}
+  },
   /** Somebody with this address has worked here, and has left. */
   async left({ email }) {
     await addPerson(program!, 'Liam', {}, { email, deactivated: true })

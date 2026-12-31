@@ -78,11 +78,11 @@ export interface MemoryCallCount {
 }
 
 /** What was done since the first of these times, for each time and for each agent. */
-export async function countMemoryCalls(tx: AreaTx, { times, now }: { times: readonly Date[]; now: Date }): Promise<MemoryCallCount[]> {
+export async function countMemoryCalls(tx: AreaTx, times: readonly Date[]): Promise<MemoryCallCount[]> {
   return all(await sqlOf(tx)<MemoryCallCount>`
     with done as (
       select width_bucket(at, array(select jsonb_array_elements_text(${JSON.stringify(times)}::text::jsonb)::timestamptz)) as after, package, agent, did, count from agent_memory_calls
-      where area_id = ${tx.area} and at >= ${times[0]!} and at <= ${now} and did in (select jsonb_array_elements_text(${JSON.stringify(MEMORY_COUNTED)}::text::jsonb))
+      where area_id = ${tx.area} and at >= ${times[0]!} and did in (select jsonb_array_elements_text(${JSON.stringify(MEMORY_COUNTED)}::text::jsonb))
     )
     select after, package, agent, did, count(*)::int as calls, sum(count)::int as entries from done group by grouping sets ((after, did), (package, agent, did)) order by after, package, agent, did`)
 }

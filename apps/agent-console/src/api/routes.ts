@@ -17241,6 +17241,7 @@ export interface ApiRoutes {
         number: number
         state: "open" | "paused" | "done" | "stopped"
         why: "no_money" | "no_price" | "no_model" | "away" | null
+        restsUntil: string | null
         entries: number
         byWords: number
         byModel: number
@@ -17277,6 +17278,7 @@ export interface ApiRoutes {
         number: number
         state: "open" | "paused" | "done" | "stopped"
         why: "no_money" | "no_price" | "no_model" | "away" | null
+        restsUntil: string | null
         entries: number
         byWords: number
         byModel: number

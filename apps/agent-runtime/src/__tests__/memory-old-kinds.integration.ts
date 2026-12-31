@@ -105,6 +105,14 @@ test('what the area hides from models is hidden from this one, and what it keeps
 
 test('it waits for a person when the model does not answer, and is ended or goes on as they say', async () => {
   await remember('K-3', ['Pays within 45 days.', 'Has 2 years of warranty.'])
+  model.refuses = 500
+  await send({ does: 'begin', mostUsd: 1 })
+  // the same call is made a few times before the work rests, which takes some seconds
+  await until('it rests', async () => (await get()).job?.restsUntil !== null)
+  const { state, restsUntil } = (await get()).job
+  expect([state, Date.parse(restsUntil) - program.runtime.clock.now().getTime() > 50_000]).toEqual(['open', true])
+  expect((await send({ does: 'stop' })).job).toMatchObject({ state: 'stopped', restsUntil: null })
+  await t.owner`update agent_memory_state set kind = null, kind_by = null where kind_by is distinct from 'person'`
   model.refuses = 400
   // a text that no vendor takes is no reason to wait: only this one stays without a kind
   await send({ does: 'begin', mostUsd: 0 })
@@ -123,7 +131,7 @@ test('it waits for a person when the model does not answer, and is ended or goes
   expect(await send({ does: 'go_on', mostUsd: 0.5 })).toEqual([409, 'too_little'])
   expect((await send({ does: 'stop' })).job).toMatchObject({ state: 'stopped', why: null, endedAt: expect.any(String) })
   expect((await get()).entries).toBeGreaterThan(0)
-})
+}, 60_000)
 
 test('who sees and does what, and never from another area', async () => {
   await remember('K-5', ['Wants no calls.'])

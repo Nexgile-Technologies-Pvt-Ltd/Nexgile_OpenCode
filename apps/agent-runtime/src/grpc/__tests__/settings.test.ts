@@ -103,7 +103,7 @@ describe('the files with the certificates', () => {
   test('are read as they are, with the day on which the own one ends', () => {
     const found = readCertificates(files('chain.pem', 'server.key', 'ca.pem'), NOW)!
     expect([found.key.equals(made.server.key), found.authorities!.equals(made.ca)]).toEqual([true, true])
-    expect(Math.round((found.until.getTime() - NOW.getTime()) / 86_400_000)).toBe(30)
+    expect(Math.round((found.until.getTime() - NOW.getTime()) / 86_400_000)).toBe(90)
     expect(readCertificates({ tls: null, authorities: null }, NOW)).toBeNull()
   })
 
@@ -114,7 +114,7 @@ describe('the files with the certificates', () => {
     expect(problem(files('server.pem', 'server.pem'))).toEqual(['grpc.tls.key', 'the file "/server.pem" has no private key in the form PEM, or it has a password'])
     expect(problem(files('server.pem', 'erp.key'))).toEqual(['grpc.tls.key', 'does not belong to the certificate'])
     expect(problem(files('ended.pem', 'ended.key'))![1]).toStartWith('has ended on 20')
-    expect(problem(files('server.pem', 'server.key'), new Date(NOW.getTime() + 31 * 86_400_000))![1]).toStartWith('has ended on 20')
+    expect(problem(files('server.pem', 'server.key'), new Date(NOW.getTime() + 91 * 86_400_000))![1]).toStartWith('has ended on 20')
     expect(problem(files('server.pem', 'server.key', 'empty.pem'))).toEqual(['grpc.authorities', 'the file "/empty.pem" has no certificate in the form PEM'])
   })
 })

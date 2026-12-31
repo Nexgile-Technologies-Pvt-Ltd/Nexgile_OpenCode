@@ -131,6 +131,24 @@ test('while it is under way the page says how far it is, and a person ends it', 
   await expect(card(page)).toContainText('3 entries have no kind')
 })
 
+test('the model does not answer: the page says when it is asked again', async ({ context, bench }) => {
+  await kept(bench)
+  const page = await open(bench, context)
+  await begin(page, '0')
+  await expect(card(page)).toContainText('3 entries have no kind')
+  const until = Date.now() + 16 * 60_000
+  await bench.tell('kindsRest', { until: new Date(until).toISOString() })
+  await page.reload()
+  const rests = card(page, 'Entries get a kind')
+  // by the clock of the area, not by that of the browser
+  await expect(rests).toContainText(`The model does not answer. It is asked again at ${new Date(until).toLocaleTimeString('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' })}.`)
+  await expect(rests).toContainText('It has cost USD 0.004 of USD 0.02 at the most.')
+  await expectAccessible(page)
+  await settled(page)
+  await rests.getByRole('button', { name: 'End it' }).click()
+  await expect(card(page)).toContainText('3 entries have no kind')
+})
+
 test('it waits when the money is used up, and goes on for more; with another reason it goes on as it was', async ({ context, bench }) => {
   await listen(context)
   await kept(bench)

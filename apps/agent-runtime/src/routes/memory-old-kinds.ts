@@ -23,6 +23,8 @@ const Answer = z.object({
     state: z.enum(KIND_JOB_STATES),
     /** `no_money`: what it may cost is used up. `no_price`: nobody knows what the model costs. `no_model`: the settings name none. `away`: it did not answer several times. */
     why: z.enum(KIND_PAUSES).nullable(),
+    /** The model has not answered, and it is asked again then. Null: it does not rest. */
+    restsUntil: Time.nullable(),
     /** So many had no kind when it began. */
     entries: z.number(),
     /** So many have a kind because of a word that the area has a rule for, and so many because a model has said it. */
@@ -43,7 +45,7 @@ async function shown(runtime: Runtime, area: string, { entries, mostUsd, why, jo
   return {
     entries, mostUsd: mostUsd === null ? null : mostUsd.toFixed(2), why, timeZone: zoneOf(runtime, area),
     job: job && {
-      number: job.number, state: job.state, why: job.why, entries: job.entries, byWords: job.byWords, byModel: job.byModel, without: job.without, mostUsd: job.mostUsd, usd: job.usd,
+      number: job.number, state: job.state, why: job.why, restsUntil: job.restsUntil, entries: job.entries, byWords: job.byWords, byModel: job.byModel, without: job.without, mostUsd: job.mostUsd, usd: job.usd,
       by: { id: job.begunBy, name: names!.get(job.begunBy) ?? job.begunBy }, begunAt: job.begunAt, endedAt: job.endedAt,
     },
   }
