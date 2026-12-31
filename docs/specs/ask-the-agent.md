@@ -351,8 +351,9 @@ beside the button that sends, has two to four models answer it. It is switched o
    and below what all of it costs, how many times one answer that is, and at which amount it stops. "Nobody can say what it costs" means that nobody
    entered a price for one of the models; the stop holds all the same.
 2. **They answer, each alone.** All of them get the same question and the same pages: the one that is open, what you pointed at, the files of the
-   chat, and what a search with the words of your question finds in the documents, in Knowledge and in the code, about 35,000 tokens at most. They
-   have no tools and change nothing. None of them sees another answer.
+   chat, and what a search with the words of your question finds in the documents, in Knowledge and in the code, about 35,000 tokens at most. All
+   documents where they fit; where not, those that the search finds and then the project's own pages, as far as there is room. They have no tools and
+   change nothing. None of them sees another answer.
 3. **They judge.** Each one puts all answers in an order and says what is wrong in them. The answers have numbers, not names, and stand in another order
    for each judge. Its own answer is among them, unmarked; what it says about that one is shown and not counted.
 4. **One answer is left.** The strongest model writes it from all of this: what holds, what all agree on, where they do not agree and why, what none
@@ -364,8 +365,8 @@ cost stand under **Details**, so that you read the answers first and the names a
 
 - It takes one to four minutes. **Stop** ends all of them at once; what was answered until then stays, and you pay only for that. Meanwhile you can
   ask on: your next question waits until they are done.
-- **When a model does not answer** in two minutes, or its answer cannot be used, the others go on, and the page says which one is missing and why. Is
-  only one left, its answer is a normal answer that nobody judged, and it says so.
+- **When a model does not answer** in two minutes, or its answer cannot be used, the others go on, and the page says which one is missing and why. While
+  only one has answered, the others get half a minute more. Is only one left, its answer is a normal answer that nobody judged, and it says so.
 - **Keep the answer in the design** asks the agent in the same chat to suggest it for the page that it belongs to. Nothing is written before you
   accept the suggestion. A Viewer does not see the button.
 - **Ask again** asks the same models the same question with what stands in the project then. The old answers stay in the chat.
@@ -1190,7 +1191,7 @@ The rules:
 | Repositories (RPO-5) | 5 kept open; one chat opens at most 5 others at a time, one answer 20 |
 | Steps of an answer (LIV-1) | 400 kept, every one counted; a to-do list of 30 lines of 300 characters |
 | Helpers (LIV-3) | up to 4 at the same time (what the organisation set; 3 in a new one), 8 for one answer; 5 minutes each; 2,000 words told to the agent |
-| [Ask several](#ask-several) (NXT-2) | 2 to 4 models; 2 minutes for an answer, a minute for a judgement and for what is left; it stops at 2.5 times the named cost, at least 0.25 USD and at most the limit of an agent job |
+| [Ask several](#ask-several) (NXT-2) | 2 to 4 models; 2 minutes for the answers (2½ while only one is there); what they leave of about 4 minutes goes to the judgements and to what is left; it stops at 2.5 times the named cost, at least 0.25 USD and at most the limit of an agent job |
 | Web search (AGT-8) | 8 searches and 20 pages an answer; 60,000 characters of a page; 12 seconds to open one |
 
 The project's agent runs in a workspace of its own, which counts toward the workspaces that run at once in your plan.

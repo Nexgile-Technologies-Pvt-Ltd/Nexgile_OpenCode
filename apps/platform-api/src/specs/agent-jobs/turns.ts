@@ -67,6 +67,8 @@ export interface OneQuestion {
   thinking?: SpecAgentThinking | undefined
   /** At most what is left of the job's time. */
   timeoutMs?: number | undefined
+  /** Nobody waits for this answer any more: it is stopped, and ends like one that took too long. */
+  signal?: AbortSignal | undefined
 }
 
 export interface OneReply {
@@ -199,12 +201,14 @@ export async function runTurns(env: AgentJobsEnv, job: AgentJobRow, runner: Turn
     state.spentUsd += usage.costUsd
     await addJobUsage(env, job, usage)
   }
-  const askOne = async ({ prompt, model, thinking, timeoutMs: ownMs }: OneQuestion): Promise<OneReply> => {
+  const askOne = async ({ prompt, model, thinking, timeoutMs: ownMs, signal }: OneQuestion): Promise<OneReply> => {
     await place()
     let turnId: string | null = null
     let late: ReturnType<typeof setTimeout> | undefined
+    const giveUp = () => running.get(turnId ?? '')?.fail(new TurnNotAnswered('timeout', 'not_waited_for'))
     try {
       if (state.over) throw state.over
+      if (signal?.aborted) throw new TurnNotAnswered('timeout', 'not_waited_for')
       const mostUsd = shareUsd()
       if (mostUsd < LEAST_USD) throw new TurnNotAnswered('cost_limit')
       const leftMs = deadline - Date.now()
@@ -214,6 +218,7 @@ export async function runTurns(env: AgentJobsEnv, job: AgentJobRow, runner: Turn
       turnId = id
       const answered = new Promise<SpecAgentJobResult>((answer, fail) => running.set(id, { answer, fail, mostUsd }))
       answered.catch(() => {})
+      signal?.addEventListener('abort', giveUp)
       if (ownMs !== undefined) late = setTimeout(() => running.get(id)?.fail(new TurnNotAnswered('timeout', 'no_answer')), timeoutMs + (env.waitPollMs ?? SILENT_MS))
       const [result] = await Promise.all([answered, Promise.race([begin({ jobId: id, prompt, maxCostUsd: mostUsd, timeoutMs, ...model, ...(thinking ? { thinking } : {}) }), answered])])
       turnId = null
@@ -225,6 +230,7 @@ export async function runTurns(env: AgentJobsEnv, job: AgentJobRow, runner: Turn
       return { reply: result.reply, costUsd: usage.costUsd, model: usage.model ?? null }
     } finally {
       clearTimeout(late)
+      signal?.removeEventListener('abort', giveUp)
       if (turnId !== null) {
         running.delete(turnId)
         const stopped = await runner.stop(turnId).catch(() => null)
