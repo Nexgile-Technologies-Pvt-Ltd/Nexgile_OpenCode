@@ -52,6 +52,8 @@ export interface HttpWayOptions {
   gates?: Map<string, Gate>
   /** Where it stands when a system was asked last that counts the calls of this whole Runtime together. Without it: in this program. */
   paces?: PaceBook
+  /** Waits before a request goes once more. Without it: for as long as it is told. The tests that every system has to pass try thousands of failures, and wait less. */
+  pause?: typeof paused
 }
 
 /** What the settings of every kind of connection over HTTP say. */
@@ -158,6 +160,7 @@ export class HttpWay<S extends WaySettings> {
   private readonly signIns: SignIns
   private readonly lines: KnownLines
   private readonly paces: SharedPaces
+  private readonly pause: typeof paused
   private readonly fetch: Fetch
   private readonly now: () => Date
 
@@ -171,6 +174,7 @@ export class HttpWay<S extends WaySettings> {
     this.signIns = new SignIns(this.fetch, this.now)
     this.lines = new KnownLines(this.now)
     this.paces = new SharedPaces(options.paces ?? HERE)
+    this.pause = options.pause ?? paused
   }
 
   /** One call of the gateway, from its settings to its outcome. `work` may send several requests; the last one that writes decides whether something is open. */
@@ -205,6 +209,7 @@ export class HttpWay<S extends WaySettings> {
         const { secret, own: ownSecret = null } = connection
         const hide = (one: string) => void secrets.push(one)
         for (const one of [secret, ownSecret]) if (one !== null) hide(one)
+        const { pause } = this
         const openWith = (settings: S): OpenSystem<S> => {
           // one for the whole call: what one request has learned about a token holds for the others
           let own: SignIn | null = null
@@ -240,7 +245,7 @@ export class HttpWay<S extends WaySettings> {
                   const wait = Math.max(WAIT_MS * attempt ** 2, error.waitMs ?? 0)
                   // when a write would come back too late, what is known of it now says more: nothing happened
                   if (wait > MOST_WAIT_MS || (!isRead && wait > deadline.mayWaitMs)) throw error
-                  await paused(wait, options?.signal ? AbortSignal.any([signal, options.signal]) : signal)
+                  await pause(wait, options?.signal ? AbortSignal.any([signal, options.signal]) : signal)
                 }
               }
             },
