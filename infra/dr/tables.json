@@ -41,12 +41,39 @@
   "audit_chain_heads": {
     "optional": false
   },
+  "audit_counted": {
+    "optional": true
+  },
+  "audit_day_actors": {
+    "optional": true
+  },
+  "audit_day_counts": {
+    "optional": true
+  },
   "audit_events": {
     "optional": false
   },
   "audit_export_locks": {
     "optional": true,
     "counts": false
+  },
+  "audit_looks_seen": {
+    "optional": true
+  },
+  "audit_month_actors": {
+    "optional": true
+  },
+  "audit_person_countries": {
+    "optional": true
+  },
+  "audit_person_quarters": {
+    "optional": true
+  },
+  "audit_proofs": {
+    "optional": true
+  },
+  "audit_readers": {
+    "optional": true
   },
   "automation_case_debounce": {
     "optional": true,

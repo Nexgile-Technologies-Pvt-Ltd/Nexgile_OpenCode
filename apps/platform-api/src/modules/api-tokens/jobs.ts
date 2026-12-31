@@ -113,9 +113,10 @@ export async function runTokenCleanup(db: Db, now: Date): Promise<number> {
           with gone as (
             delete from api_tokens where id in (
               select id from api_tokens where (revoked_at is not null and revoked_at < ${before}) or expires_at < ${before} limit ${BATCH}
-            ) returning org_id, id, user_id, name, least(coalesce(revoked_at, expires_at), expires_at) as ended_at
+            ) returning org_id, id, user_id, name, least(coalesce(revoked_at, expires_at), expires_at) as ended_at, rested_from, rested_until
           )
-          insert into ended_api_tokens (org_id, id, user_id, name, ended_at) select org_id, id, user_id, name, ended_at from gone returning 1`,
+          insert into ended_api_tokens (org_id, id, user_id, name, ended_at, rested_from, rested_until)
+          select org_id, id, user_id, name, ended_at, rested_from, rested_until from gone returning 1`,
       )
     ).length
     total += n

@@ -5,6 +5,8 @@
  * - `audit.verify`, weekly: verify every chain (verify.ts); a broken chain logs `audit.chain_broken` at error level
  *   (chain id, seq, reason) and increments `audit_chain_verify_failures_total`;
  * - `audit.anchor`, daily: copy every chain head into `audit_anchors` (`daily`) and the log (`msg: "audit.anchor"`);
+ * - `audit.count`, every 10 minutes: count the days that are over for the overview (overview/counting.ts);
+ * - `audit.prove`, when somebody asks for it: verify one organisation's chain (overview/seal.ts), with the same alarm as the weekly one;
  * - `audit.retention`, daily: per chain, write a `retention` anchor at the last row it will delete, then delete sealed
  *   rows older than PLATFORM_AUDIT_RETENTION_DAYS in batches of 5,000 (verify starts from that anchor).
  */
@@ -13,13 +15,16 @@ import type { Db } from '@nexgile/db'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { MetricsRegistry } from '../observability/metrics.ts'
 import type { Logger } from '../observability/logger.ts'
+import { countAll, keepCountsFrom } from './overview/counting.ts'
+import { AUDIT_PROVE_JOB, giveUpProof, noteWeeklyProof, PROOF_GIVEN_UP_SECONDS, prove } from './overview/seal.ts'
 import { sealAll } from './sealer.ts'
 import { auditMetricsFor } from './sink.ts'
-import { listChains, verifyAll } from './verify.ts'
+import { type ChainVerifyResult, listChains, verifyAll } from './verify.ts'
 
 export const AUDIT_SEAL_EVERY_SECONDS = 2
 export const AUDIT_VERIFY_EVERY_SECONDS = 7 * 86_400
 export const AUDIT_ANCHOR_EVERY_SECONDS = 86_400
+export const AUDIT_COUNT_EVERY_SECONDS = 600
 export const AUDIT_RETENTION_EVERY_SECONDS = 86_400
 export const AUDIT_RETENTION_BATCH_ROWS = 5000
 /** The shortest audit retention startup accepts (the guard trigger refuses deleting anything younger). */
@@ -80,6 +85,7 @@ export async function retainChain(db: Db, chainId: string, cutoff: Date, batchRo
             insert into audit_anchors (chain_id, seq, hash, reason) values (${chainId}, ${last}, ${row.hash}, 'retention')
             on conflict (chain_id, seq, reason) do nothing`
           anchorSeq = last
+          await keepCountsFrom(tx, chainId, cutoff)
         }
         const rows = await tx.named('audit.retention_delete')<{ id: string }>`
           delete from audit_events where id in (
@@ -104,6 +110,12 @@ export async function retainAll(db: Db, cutoff: Date): Promise<RetentionResult[]
 
 export function registerAuditJobs(registry: JobRegistry, options: AuditJobOptions): void {
   const metrics = auditMetricsFor(options.metrics ?? new MetricsRegistry())
+  /** A chain that does not match is an incident, whoever asked for the check. */
+  const alarm = (r: ChainVerifyResult, log: Logger) => {
+    if (r.ok) return
+    metrics.verifyFailures.inc()
+    log.error('audit.chain_broken', { event: 'audit.chain_broken', chain_id: r.chainId, seq: r.brokenAtSeq, reason: r.reason })
+  }
   if (!registry.has('audit.seal')) {
     registry.register('audit.seal', {
       samplePayload: {},
@@ -123,12 +135,37 @@ export function registerAuditJobs(registry: JobRegistry, options: AuditJobOption
       schedule: { everySeconds: AUDIT_VERIFY_EVERY_SECONDS },
       maxAttempts: 3,
       async handler(_payload, ctx) {
-        const results = await verifyAll(ctx.db)
-        for (const r of results.filter((x) => !x.ok)) {
-          metrics.verifyFailures.inc()
-          ctx.log.error('audit.chain_broken', { event: 'audit.chain_broken', chain_id: r.chainId, seq: r.brokenAtSeq, reason: r.reason })
-        }
+        const results = await verifyAll(ctx.db, (result) => noteWeeklyProof(ctx.db, result, ctx.now()))
+        for (const r of results) alarm(r, ctx.log)
         ctx.log.info('Audit chains verified', { event: 'audit_verified', chains: results.length, broken: results.filter((x) => !x.ok).length })
+      },
+    })
+  }
+  if (!registry.has('audit.count')) {
+    registry.register('audit.count', {
+      samplePayload: {},
+      schedule: { everySeconds: AUDIT_COUNT_EVERY_SECONDS },
+      maxAttempts: 2,
+      async handler(_payload, ctx) {
+        const looked = await countAll(ctx.db, ctx.now())
+        if (looked > 0) ctx.log.info('Audit events counted', { event: 'audit_counted', organizations: looked })
+        await giveUpProof(ctx.db, ctx.now(), { before: new Date(ctx.now().getTime() - PROOF_GIVEN_UP_SECONDS * 1000) })
+      },
+    })
+  }
+  if (!registry.has(AUDIT_PROVE_JOB)) {
+    registry.register(AUDIT_PROVE_JOB, {
+      samplePayload: { org_id: '01a2273d-97a2-7000-9e62-918f72541c7c' },
+      maxAttempts: 3,
+      async handler(payload, ctx) {
+        const orgId = String(payload.org_id)
+        try {
+          const result = await prove(ctx.db, orgId, ctx.now)
+          if (result) alarm(result, ctx.log)
+        } catch (error) {
+          if (ctx.attempt >= ctx.maxAttempts) await giveUpProof(ctx.db, ctx.now(), { orgId })
+          throw error
+        }
       },
     })
   }

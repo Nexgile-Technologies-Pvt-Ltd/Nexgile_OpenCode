@@ -18,6 +18,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'api_tokens.revoked_by',
     'approval_policy_templates.updated_by',
     'approval_signatures.user_id',
+    'audit_looks_seen.seen_by',
+    'audit_proofs.asked_by',
     'automation_note_versions.changed_by',
     'automation_pending_calls.decided_by',
     'automation_runs.requested_by',

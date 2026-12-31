@@ -155,18 +155,35 @@ export const TABLE_FILES: Record<string, TableFile> = {
       'last_used_at',
       'last_used_ip',
       'last_client_info',
+      'rested_from',
+      'rested_until',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_api_tokens')<Row>`
       select id, org_id, kind, user_id, name, display_prefix, scopes, service_role, created_by, created_at, expires_at, expiry_notified_at,
-        revoked_at, revoked_by, revoked_reason, last_used_at, host(last_used_ip) as last_used_ip, last_client_info
+        revoked_at, revoked_by, revoked_reason, last_used_at, host(last_used_ip) as last_used_ip, last_client_info, rested_from, rested_until
       from api_tokens where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
   // OPN-1: the names of tokens that are gone, for the record of what was done with them
   ended_api_tokens: {
-    columns: ['org_id', 'id', 'user_id', 'name', 'ended_at'],
+    columns: ['org_id', 'id', 'user_id', 'name', 'ended_at', 'rested_from', 'rested_until'],
     page: (tx, after, limit) => tx.named('privacy.export_t_ended_api_tokens')<Row>`
-      select org_id, id, user_id, name, ended_at from ended_api_tokens where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      select org_id, id, user_id, name, ended_at, rested_from, rested_until from ended_api_tokens where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  // SEE-6: what somebody said they have seen of the unusual in the audit log, and the last checks of its hash chain
+  audit_looks_seen: {
+    columns: ['org_id', 'look', 'note', 'seen_by', 'seen_at', 'at', 'count'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_audit_looks_seen')<Row>`
+      select org_id, look, note, seen_by, seen_at, at, count from audit_looks_seen
+      where org_id = ${tx.orgId} and (${(after?.look as string | undefined) ?? null}::text is null or look > ${(after?.look as string | undefined) ?? null}::text)
+      order by look limit ${limit}`,
+  },
+  audit_proofs: {
+    columns: ['id', 'org_id', 'asked_by', 'asked_at', 'ended_at', 'state', 'rows_checked', 'last_seq', 'until_at', 'broken_seq', 'broken_at', 'why'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_audit_proofs')<Row>`
+      select id, org_id, asked_by, asked_at, ended_at, state, rows_checked::float8 as rows_checked, last_seq::float8 as last_seq, until_at, broken_seq::float8 as broken_seq, broken_at, why
+      from audit_proofs where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
   activity_events: {

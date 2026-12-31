@@ -22,6 +22,7 @@ Who has no Runtime yet can ask for one that Nexgile runs for two weeks, with mad
 Who wants no machines of their own for real work either can order one there: [a Runtime that Nexgile runs](hosted-runtime.md), in a region that they choose, with their own sign-in service and, if they want, their own key.
 
 [One page](all-runtimes.md) has the numbers of all Runtimes, and says who answers for what. Another one says [who builds](who-builds.md): what people made and changed, released and tried.
+Above the [audit log](audit-overview.md) stands what is unusual in it, each with why, and until when it is whole.
 A build server or a script can do the same with a token: [Studio for programs](studio-for-programs.md) and [from a build server](build-server.md).
 
 ## Your page

@@ -365,9 +365,11 @@ describe('audit.follow: what a monitoring system asks again and again', () => {
     const viewer = await w.signIn(uniqueEmail('follow-viewer'))
     await addMember(w, org.id, viewer, 'viewer')
     await sealAll(w.t.db)
+    // an id as every token has one: when it asked is kept by it (SEE-6)
+    const siem = crypto.randomUUID()
     const byToken = (scopes: string[]) =>
       w.app({ deps: { authenticator: { async authenticate() {
-        return { kind: 'api_token', tokenId: 'tok-siem', orgId: org.id, tokenKind: 'service', userId: owner.userId, scopes, serviceRole: 'admin' } as never
+        return { kind: 'api_token', tokenId: siem, orgId: org.id, tokenKind: 'service', userId: owner.userId, scopes, serviceRole: 'admin' } as never
       } } } }).fetch(`${BASE}/api/v1/orgs/${org.id}/audit-events/follow`)
     const answer = await byToken(['audit:read'])
     expect([answer.status, answer.headers.get('cache-control')]).toEqual([200, 'no-store'])
@@ -422,6 +424,8 @@ describe('who may read the log', () => {
     for (const who of [auditor, other]) await addMember(w, org.id, who, 'viewer')
     const change = (by: Person, who: Person, body: object) => w.call(by, 'PATCH', `/api/v1/orgs/${org.id}/members/${who.userId}`, body)
     const membership = async (who: Person) => (await w.call(who, 'GET', '/api/v1/me')).body.memberships.find((one: { orgId: string }) => one.orgId === org.id)
+    // an id as every token has one: when it asked is kept by it (SEE-6)
+    const siem = crypto.randomUUID()
     const byToken = (scopes: string[]) =>
       w.app({ deps: { authenticator: { async authenticate() {
         return { kind: 'api_token', tokenId: 'tok-auditor', orgId: org.id, tokenKind: 'personal', userId: auditor.userId, scopes, serviceRole: null } as never

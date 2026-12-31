@@ -5641,6 +5641,15 @@ async function aNetworkSystem(ctx: TwoOrgContext) {
   return { id, ids: [c.id, id, name, host, workspace, 'A secret relay', 'A secret workspace'] }
 }
 
+const lastDay = (ctx: TwoOrgContext) => ({ from: new Date(ctx.world.clock.now - 86_400_000).toISOString(), to: new Date(ctx.world.clock.now + 3_600_000).toISOString() })
+
+/** SEE-6: something unusual in A's audit log: a program that followed it and has stopped. */
+async function aLook(ctx: TwoOrgContext): Promise<string> {
+  const [token, last] = [crypto.randomUUID(), new Date(ctx.world.clock.now - 7_200_000)]
+  await ctx.world.t.admin`insert into audit_readers (org_id, token_id, first_at, last_at, calls, usual_seconds) values (${A(ctx)}, ${token}, ${last}, ${last}, 5, 60)`
+  return `sending:${token}:${last.getTime()}`
+}
+
 const KNOWLEDGE_UPLOAD_BODY = { files: [{ name: 'added-by-b.md', contentType: 'text/markdown', sizeBytes: 5, sha256: createHash('sha256').update('hello').digest('hex') }] }
 
 export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
@@ -5756,6 +5765,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // PLT-10. A's audit log, listed or exported, by B's members: 404 before anything is read (A's rows include its ids).
   'audit.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { limit: '100' } }, ids: [] }) },
   'audit.follow': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { after: '0' } }, ids: [] }) },
+  // SEE-6: the numbers, the findings and the seal of A's audit log, by B's members: 404 before anything is read or written
+  'audit.overview': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: lastDay(ctx) }, ids: [] }) },
+  'audit.overview.file': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: lastDay(ctx) }, ids: [] }) },
+  'audit.look': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: lastDay(ctx) }, ids: [] }) },
+  'audit.look.see': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { id: await aLook(ctx), note: 'Not theirs to say' } }, ids: [] }) },
+  'audit.look.unsee': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { id: await aLook(ctx) } }, ids: [] }) },
+  'audit.seal': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'audit.seal.prove': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'activity.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { limit: '100' } }, ids: [] }) },
   'audit.export': {
     setup: async (ctx) => ({

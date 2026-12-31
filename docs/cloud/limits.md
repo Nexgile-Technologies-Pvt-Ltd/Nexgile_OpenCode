@@ -36,6 +36,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `audit.export` (POST /api/v1/orgs/:orgId/audit-events/export) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `audit.follow` (GET /api/v1/orgs/:orgId/audit-events/follow) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `audit.list` (GET /api/v1/orgs/:orgId/audit-events) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
+| `audit.look` (GET /api/v1/orgs/:orgId/audit-events/look) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
+| `audit.look.see` (POST /api/v1/orgs/:orgId/audit-events/look/seen) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
+| `audit.look.unsee` (DELETE /api/v1/orgs/:orgId/audit-events/look/seen) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
+| `audit.overview` (GET /api/v1/orgs/:orgId/audit-events/overview) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
+| `audit.overview.file` (GET /api/v1/orgs/:orgId/audit-events/overview/file) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
+| `audit.seal` (GET /api/v1/orgs/:orgId/audit-events/seal) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
+| `audit.seal.prove` (POST /api/v1/orgs/:orgId/audit-events/seal/proof) | person | 6 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `auth.callback` (GET /api/v1/auth/callback) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.callback` (GET /api/v1/auth/callback) | all callers together | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.email.start` (POST /api/v1/auth/email/start) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |

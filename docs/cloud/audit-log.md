@@ -106,6 +106,27 @@ actor whose id is not made by the platform: it is what the operator gave the adm
 runbooks their work address. The list shows "Nexgile support" for it; the details of the event and an export hold it,
 so an organisation sees who of support acted for it.
 
+## The overview
+
+With the switch `studio.gaps.org` the page begins with numbers, charts, what is worth a look, and until when the log is whole:
+[What is above the audit log](../agents/audit-overview.md) says how to read it. For programs and for whoever changes it:
+
+| Route | Who | What |
+|---|---|---|
+| `GET …/audit-events/overview` (`audit.overview`) | `audit.read` | The sums of a time with the filters of `audit.list`, the same for as long a time before, and the numbers by step, kind and target. `from` and `to` are needed; `timeZone` says where a day begins (UTC when left out). |
+| `GET …/audit-events/overview/file` (`audit.overview.file`) | `audit.read` | The same as a PDF; records `audit.overview_saved`. |
+| `GET …/audit-events/look` (`audit.look`) | `audit.read` | What is unusual between `from` and `to`, each with why and who has seen it. |
+| `POST` and `DELETE …/audit-events/look/seen` (`audit.look.see`, `audit.look.unsee`) | `audit.read`, a session | Somebody has seen one, with a note (409 `conflict` with `reason: "seen_already"` when somebody else was first), or takes that back. Records `audit.look_seen` and `audit.look_unseen`, without the note. |
+| `GET …/audit-events/seal` (`audit.seal`) | `audit.read` | The last check of the chain, and whether one is at work. |
+| `POST …/audit-events/seal/proof` (`audit.seal.prove`) | `audit.read`, a session | Has the chain checked now; records `audit.proof_asked`. |
+
+While the switch is off they answer 403 `feature_disabled`, and the page is the list alone. Reading the overview writes no event, like
+reading the list; whoever is refused is in the log as `authz.denied`.
+
+**The numbers are the list's.** Days that are over are added up ahead by the job `audit.count` (`audit_day_counts`), the rest is read
+from the log in the same statement, so that every event counts once, also while the job or the retention is at work. A test asks for
+100 filters made by chance and compares with the list.
+
 ## Searching
 
 `GET /api/v1/orgs/:orgId/audit-events` (route `audit.list`), newest first (`occurredAt`, then `id`), 25 a page by
@@ -118,6 +139,7 @@ default (`limit` 1 to 100, `nextCursor` for the next page):
 | `actorType`, `actorId` | `user`, `api_token`, `runner`, `system`, `webhook`, `anonymous` or `operator`; the actor's id. |
 | `targetType`, `targetId` | The target of the event (`organization`, `user`, `invitation`, …), as the table of [what is recorded](#what-is-recorded) names it: a change to a member has the target `user`. |
 | `outcome` | `success`, `denied` or `failure`. |
+| `kind` | `changed`, `read`, `signed_in`, `released`, `rights`, `taken_out`, `refused` or `other`: what kind of thing the action is (`apps/platform-api/src/audit/kinds.ts`). |
 
 Each item: `{ id, occurredAt, actor: { type, id, displayName, token? }, action, target, outcome, ip, userAgent, requestId,
 details, sealed, chainSeq }`. `sealed` is false for the few seconds before the sealer puts the row in its chain. The
@@ -281,6 +303,9 @@ repaired automatically: follow the security-incident runbook (OPS-05, `docs/runb
 The daily `audit.anchor` job copies every chain head into `audit_anchors` (`reason = 'daily'`) and logs it
 (`msg: "audit.anchor"`, `chainId`, `seq`, `hash`), so an independent copy of each head lives in the log store.
 
+The result of the weekly check, and of a check that somebody asked for on the page (job `audit.prove`), stands in `audit_proofs` for
+the [overview](#the-overview): the last 20 of each organisation.
+
 ## Retention
 
 | Variable | Default | Rule |
@@ -290,7 +315,7 @@ The daily `audit.anchor` job copies every chain head into `audit_anchors` (`reas
 
 The daily `audit.retention` job, per chain, takes the last row older than the limit that has no newer row before it
 in the chain, writes it as a `retention` anchor in the same transaction as the first batch of deletions, and deletes
-sealed rows up to it in batches of 5,000. `verify` then starts from that anchor. A soft-deleted organisation keeps its
+sealed rows up to it in batches of 5,000. In the same transaction the counts of those days go ([the overview](#the-overview)). `verify` then starts from that anchor. A soft-deleted organisation keeps its
 audit rows until retention or OPS-07 removes them.
 
 ## Operations
@@ -1186,6 +1211,10 @@ audit rows until retention or OPS-07 removes them.
 | `specs.knowledge.link_added` | `knowledge_link` | `file_id`, `target_type`, `target_id` |  | A knowledge file was linked to a work item or a spec document: its text comes first in that target's agent snippets. |
 | `specs.knowledge.link_removed` | `knowledge_link` | `file_id`, `target_type`, `target_id` |  | A link between a knowledge file and a work item or a spec document was removed. |
 | `audit.exported` | `organization` | `format`, `from`, `to`, `filters`, `rows` |  | The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early. |
+| `audit.overview_saved` | `organization` | `from`, `to`, `filters`, `events` |  | Somebody saved the overview of the audit log as a PDF: the time, the filters, and how many events it counts. |
+| `audit.look_seen` | `organization` | `kind`, `subject` |  | Somebody said that they have seen something unusual in the audit log, with a note, which stands beside it. `subject`: the person, the token or the event that it is about. |
+| `audit.look_unseen` | `organization` | `kind`, `subject` |  | Somebody took back that something unusual in the audit log was seen: it waits again for somebody to look at it, and its note is gone. |
+| `audit.proof_asked` | `organization` | (none) |  | Somebody asked for a check of the hash chain of the audit log. The page shows how it ended. |
 | `object.uploaded` | `object` | `class`, `size_bytes` |  | An object was stored: an upload passed storage.verify, or the service stored a file it made (class and size). |
 | `object.rejected` | `object` | `class`, `reason` |  | An upload was refused and deleted: storage.verify found it missing, larger, of another type or with another hash, a scanner found it infected, or it was not verified within 2 hours. |
 | `object.deleted` | `object` | `class` |  | An object was deleted with every stored version. |

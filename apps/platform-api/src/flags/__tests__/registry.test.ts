@@ -883,6 +883,7 @@ describe('the registry', () => {
     const ofAccess = STUDIO_ROUTE_IDS.filter((id) => /^studio\.(access|groups|locks|units)\./.test(id))
     expect(ofAccess.length).toBeGreaterThan(10)
     expect(STUDIO_ROUTE_IDS.filter((id) => routes.get(id)?.includes('studio.gaps.org'))).toEqual(ofAccess)
+    for (const id of ['audit.overview', 'audit.overview.file', 'audit.look', 'audit.look.see', 'audit.look.unsee', 'audit.seal', 'audit.seal.prove']) expect(routes.get(id)).toEqual(['studio.gaps.org'])
     expect([...routes.keys()].filter((id) => !id.startsWith('specs.') && !id.startsWith('studio.')).sort()).toEqual([
       'ai.cowork',
       'ai.cowork.models',
@@ -891,6 +892,14 @@ describe('the registry', () => {
       'ai.dictation.modelFile',
       'ai.dictation.put',
       'ai.dictation.transcribe',
+      // SEE-6: what stands above the audit log; the log itself, its export and following it are not gated
+      'audit.look',
+      'audit.look.see',
+      'audit.look.unsee',
+      'audit.overview',
+      'audit.overview.file',
+      'audit.seal',
+      'audit.seal.prove',
       // CTL-1: budgets in money (what a runner asks answers "not on" by itself)
       'budgets.create',
       'budgets.delete',

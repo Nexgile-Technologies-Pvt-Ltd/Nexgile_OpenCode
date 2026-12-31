@@ -464,6 +464,12 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.git.type.githubOrganization': 'thirdParty',
   'web.settings.members.description': 'team',
   'web.settings.audit.whoReads': 'team',
+  // SEE-6: rights that only somebody else can get, and what only another person has seen
+  'web.settings.audit.look.dialog.notYours': 'team',
+  'web.settings.audit.look.right.admin': 'team',
+  'web.settings.audit.look.right.invited_admin': 'team',
+  'web.settings.audit.look.right.name.invited_admin': 'team',
+  'web.settings.audit.look.right.spec_admin': 'team',
   'web.settings.members.lastOwner': 'team',
   'web.settings.members.removeDescription': 'team',
   'web.settings.members.seatsFull': 'team',

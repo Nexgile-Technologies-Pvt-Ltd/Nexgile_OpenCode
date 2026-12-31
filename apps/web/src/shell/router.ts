@@ -409,9 +409,12 @@ export function guardLeaving(ask: Ask, inQuery: readonly string[] = []): () => v
   }
 }
 
+// The three hooks below give React a new function each time. With the same one, React 18 forgets what it was told last when the component also sets a state while it
+// renders (the hook is then run twice, and the second time nothing seems to have changed): Back to the address before was then taken for no change at all.
+
 /** The current path; re-renders when the path changes, not when only the query does. */
 export function useShellPath(): string {
-  return useSyncExternalStore(subscribe, currentPath, () => '/')
+  return useSyncExternalStore(subscribe, () => currentPath(), () => '/')
 }
 
 const currentSearch = () => window.location.search
@@ -421,7 +424,7 @@ const currentSearch = () => window.location.search
  * query (EDT-1.2's link to the document shown, with `?chat=`) moves nothing else.
  */
 export function useShellSearch(): string {
-  return useSyncExternalStore(subscribe, currentSearch, () => '')
+  return useSyncExternalStore(subscribe, () => currentSearch(), () => '')
 }
 
 const currentHash = () => window.location.hash
@@ -437,7 +440,7 @@ function subscribeHash(onChange: () => void): () => void {
 
 /** The current fragment (`#L5-L9`), re-rendering when it changes. */
 export function useShellHash(): string {
-  return useSyncExternalStore(subscribeHash, currentHash, () => '')
+  return useSyncExternalStore(subscribeHash, () => currentHash(), () => '')
 }
 
 // ---------------------------------------------------------------------------

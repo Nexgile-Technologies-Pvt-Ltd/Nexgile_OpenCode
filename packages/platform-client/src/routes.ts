@@ -13,6 +13,7 @@ import { MODEL_WORDS_ROUTES } from './schemas/model-words.ts'
 import { API_TOKEN_ROUTES } from './schemas/api-tokens.ts'
 import { OPENAPI_ROUTES } from './schemas/openapi.ts'
 import { AUDIT_ROUTES } from './schemas/audit.ts'
+import { AUDIT_OVERVIEW_ROUTES } from './schemas/audit-overview.ts'
 import { AUTH_ROUTES } from './schemas/auth.ts'
 import { BILLING_ROUTES } from './schemas/billing.ts'
 import { FILE_TRANSFER_ROUTES } from './schemas/file-transfers.ts'
@@ -243,6 +244,7 @@ export const ROUTES = {
   ...API_TOKEN_ROUTES,
   ...OPENAPI_ROUTES,
   ...AUDIT_ROUTES,
+  ...AUDIT_OVERVIEW_ROUTES,
   ...ACTIVITY_ROUTES,
   ...GIT_ROUTES,
   ...GIT_CONNECTION_ROUTES,

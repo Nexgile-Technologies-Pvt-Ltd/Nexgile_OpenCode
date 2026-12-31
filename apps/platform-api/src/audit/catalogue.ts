@@ -25,6 +25,7 @@ import { KNOWLEDGE_FILE_CONTENT_TYPES } from '@nexgile/platform-client/schemas/s
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import { REFUSALS } from '../modules/own-machines/wire/messages.ts'
 import {
+  AUDIT_LOOK_KINDS,
   CODE_FINDING_SAID_STATES,
   CODE_FINDING_SEVERITIES,
   CODE_FINDING_STATES,
@@ -6640,6 +6641,32 @@ export const AUDIT_ACTIONS = {
     }),
     description: "The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early.",
     sample: { format: 'jsonl', from: '2026-11-01T00:00:00.000Z', to: '2026-11-29T00:00:00.000Z', filters: { action: ['member.*'] }, rows: 2500 },
+  },
+
+  // SEE-6: the overview of the audit log. Never a note: somebody wrote it in their own words.
+  'audit.overview_saved': {
+    targetType: ORG,
+    details: z.strictObject({ from: IsoTime, to: IsoTime, filters: AuditExportFilters, events: Count }),
+    description: 'Somebody saved the overview of the audit log as a PDF: the time, the filters, and how many events it counts.',
+    sample: { from: '2026-12-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z', filters: { kind: 'changed' }, events: 4212 },
+  },
+  'audit.look_seen': {
+    targetType: ORG,
+    details: z.strictObject({ kind: z.enum(AUDIT_LOOK_KINDS), subject: z.string().max(200) }),
+    description: 'Somebody said that they have seen something unusual in the audit log, with a note, which stands beside it. `subject`: the person, the token or the event that it is about.',
+    sample: { kind: 'refusals', subject: '01a2273d-97a2-7000-9e62-918f72541c7c' },
+  },
+  'audit.look_unseen': {
+    targetType: ORG,
+    details: z.strictObject({ kind: z.enum(AUDIT_LOOK_KINDS), subject: z.string().max(200) }),
+    description: 'Somebody took back that something unusual in the audit log was seen: it waits again for somebody to look at it, and its note is gone.',
+    sample: { kind: 'token', subject: '01a2273d-97a2-7000-9e62-918f72541c7d' },
+  },
+  'audit.proof_asked': {
+    targetType: ORG,
+    details: z.strictObject({}),
+    description: 'Somebody asked for a check of the hash chain of the audit log. The page shows how it ended.',
+    sample: {},
   },
 
   // PLT-17: stored objects (never a file name, a key or a bucket).

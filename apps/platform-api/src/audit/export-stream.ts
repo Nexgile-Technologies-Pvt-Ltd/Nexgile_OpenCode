@@ -25,7 +25,7 @@ import type { CsvSeparator } from '@nexgile/shared/audit/csv'
 import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
 import { csvEventLine, csvHeaderLine, exportEventRecord, exportFileName, exportFooterRecord, exportHeaderRecord, JsonlChain, type ExportRow } from './export-format.ts'
-import { actionMatch, displayNames, filtersRecord, planWithValues, tokenNames, writtenName, type AuditFilters } from './search.ts'
+import { displayNames, filtersRecord, matching, planWithValues, tokenNames, writtenName, type AuditFilters } from './search.ts'
 import type { AuditActorType, AuditMetrics, AuditSink } from './sink.ts'
 
 export const AUDIT_EXPORT_PAGE_ROWS = 1000
@@ -89,7 +89,6 @@ const exportRunning = () => new ApiError('conflict', 'An export of this organisa
  * The columns are those of `CHAIN_ROW_COLUMNS` (canonical.ts), so each record carries what the chain hashed.
  */
 async function readRows(tx: OrgTx, f: AuditFilters, page: { afterSeq: number; untilSeq: number; limit: number }): Promise<ExportRow[]> {
-  const m = actionMatch(f.actions)
   const to = rangeEnd(f)
   return tx.named('audit.export_page')<ExportRow>`
     select e.id, e.org_id, to_char(e.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as ts, e.actor_type, e.actor_id,
@@ -99,14 +98,7 @@ async function readRows(tx: OrgTx, f: AuditFilters, page: { afterSeq: number; un
     where e.chain_id = ${tx.orgId} and e.org_id = ${tx.orgId}
       and e.seq > ${page.afterSeq}::bigint and e.seq <= ${page.untilSeq}::bigint
       and e.occurred_at >= ${f.from}::timestamptz and e.occurred_at < ${to}::timestamptz
-      and (${m.one}::text is null or e.action = ${m.one}::text)
-      and (not ${m.set}::boolean or e.action = any(${m.exact}::text[])
-           or exists (select 1 from unnest(${m.prefixes}::text[]) as pre(p) where starts_with(e.action, pre.p)))
-      and (${f.actorType}::text is null or e.actor_type = ${f.actorType}::text)
-      and (${f.actorId}::text is null or e.actor_id = ${f.actorId}::text)
-      and (${f.targetType}::text is null or e.target_type = ${f.targetType}::text)
-      and (${f.targetId}::text is null or e.target_id = ${f.targetId}::text)
-      and (${f.outcome}::text is null or e.outcome = ${f.outcome}::text)
+      and ${matching(tx, f)}
     order by e.seq
     limit ${page.limit}`
 }
@@ -116,7 +108,6 @@ async function readRows(tx: OrgTx, f: AuditFilters, page: { afterSeq: number; un
  * `seq` (exact whenever the count is within the cap).
  */
 async function countRows(tx: OrgTx, f: AuditFilters, throughSeq: number, cap: number): Promise<{ rows: number; firstSeq: number; lastSeq: number }> {
-  const m = actionMatch(f.actions)
   const to = rangeEnd(f)
   const [row] = await tx.named('audit.export_count')<{ n: string; lo: string | null; hi: string | null }>`
     select count(*)::text as n, min(x.seq)::text as lo, max(x.seq)::text as hi from (
@@ -124,14 +115,7 @@ async function countRows(tx: OrgTx, f: AuditFilters, throughSeq: number, cap: nu
       where e.chain_id = ${tx.orgId} and e.org_id = ${tx.orgId}
         and e.seq > 0 and e.seq <= ${throughSeq}::bigint
         and e.occurred_at >= ${f.from}::timestamptz and e.occurred_at < ${to}::timestamptz
-        and (${m.one}::text is null or e.action = ${m.one}::text)
-        and (not ${m.set}::boolean or e.action = any(${m.exact}::text[])
-             or exists (select 1 from unnest(${m.prefixes}::text[]) as pre(p) where starts_with(e.action, pre.p)))
-        and (${f.actorType}::text is null or e.actor_type = ${f.actorType}::text)
-        and (${f.actorId}::text is null or e.actor_id = ${f.actorId}::text)
-        and (${f.targetType}::text is null or e.target_type = ${f.targetType}::text)
-        and (${f.targetId}::text is null or e.target_id = ${f.targetId}::text)
-        and (${f.outcome}::text is null or e.outcome = ${f.outcome}::text)
+        and ${matching(tx, f)}
       limit ${cap + 1}
     ) x`
   return { rows: Number(row?.n ?? 0), firstSeq: Number(row?.lo ?? 0), lastSeq: Number(row?.hi ?? 0) }
