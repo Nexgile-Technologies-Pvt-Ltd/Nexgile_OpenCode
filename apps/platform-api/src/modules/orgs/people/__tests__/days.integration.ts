@@ -65,6 +65,9 @@ describe('each way to sign in', () => {
     test('the sign-in of the organisation counts, and the way says so', async () => {
       const secret = guardedValue()
       idp = await startFakeOidcServer({ clientId: 'acme-days', clientSecret: secret, users: [], license: null, now: () => s.w.clock.now })
+      // it signs by the clock of the machine, and the service here looks at the one of the tests
+      const seconds = () => Math.floor(s.w.clock.now / 1000)
+      idp.tamperIdTokens((claims) => ({ ...claims, iat: seconds(), exp: seconds() + 3600 }))
       const domain = `days-${Date.now().toString(36)}.test`
       const mia = await newcomer('mia', domain)
       const at = new Date(s.w.clock.now)
