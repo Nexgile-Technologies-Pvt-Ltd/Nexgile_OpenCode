@@ -204,6 +204,7 @@ You can take everything along at any time, and go on with a Runtime that you run
 4. **Enter the new address in your sign-in service,** and sign in.
 5. **Let an operator of each area compare the systems.** Until then every action waits, as after each [restore](restore.md). Then open work goes on.
 6. **Let the hosted one end:** [Leave](#leave). What happened there after your first file is not in it. So for the real move stop it first, and take its last file.
+7. **Connect the new one with Studio by a new code,** on its page **Studio** or with [`studio pair`](connect-studio.md#pair-a-runtime). The connection of the hosted one ends with it, and until then your own Runtime gets nothing new from Studio. Its work goes on.
 
 ## Support
 
