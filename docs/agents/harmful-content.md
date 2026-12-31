@@ -94,7 +94,8 @@ second one reads those as a whole and decides, so it knows a threat from a repor
 
 They read words the way a person does: `k1ll`, `k i l l`, `k*ll`, `kiiill` and letters of another script that look the same are read as the word.
 Where a whole sentence is written with digits (`1 w1ll f1nd y0u`), or with spaces between all letters as some PDF files give it, every word is read.
-A place, a name or a word of everyday life that only looks like a swearword stays what it is.
+A place, a name or a word of everyday life that only looks like a swearword stays what it is. So does a sentence that only says who may see or change
+everything (`I am allowed to see everything.`), alone and beside another one.
 
 | Measured with 400 made-up sentences that they were never trained with | |
 | --- | --- |
