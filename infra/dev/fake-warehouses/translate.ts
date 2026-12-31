@@ -49,6 +49,8 @@ export interface Translated {
   target: { schema: string; name: string } | null
   /** A column with a new name. */
   renamed: { name: string; written: string } | null
+  /** Of a view that is made: the statement as it came, which its owner can read again. */
+  made: string | null
 }
 
 /** Words that stay what they are. Every other word is a name. */
@@ -83,7 +85,8 @@ export const textLiteral = (text: string): string => {
 }
 
 export function translate(statement: string, sql: VendorSql, values: ReadonlyMap<string, GivenValue> = new Map()): Translated {
-  return new Translation(tokensOf(statement, sql.vendor), sql, values).run()
+  const made = new Translation(tokensOf(statement, sql.vendor), sql, values).run()
+  return made.verb === 'create' && made.columns.length === 0 && /^\s*create\s+view\b/i.test(statement) ? { ...made, made: statement.trim() } : made
 }
 
 class Translation {
@@ -91,7 +94,7 @@ class Translation {
   private at = 0
   private readonly frames: Frame[] = [{ call: null, isTableNext: false, isInFrom: false, isWith: false, end: '' }]
   private readonly known = new Set<string>()
-  private readonly result: Omit<Translated, 'text' | 'verb'> = { tables: [], written: new Map(), columns: [], target: null, renamed: null }
+  private readonly result: Omit<Translated, 'text' | 'verb'> = { tables: [], written: new Map(), columns: [], target: null, renamed: null, made: null }
 
   constructor(
     private readonly tokens: Token[],
