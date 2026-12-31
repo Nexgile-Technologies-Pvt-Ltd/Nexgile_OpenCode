@@ -66,6 +66,8 @@ own that no command of an agent can reach.
   the runner knows count for everybody, the refusals say so, and the operator reads `runner_rules_refused` in the log.
 - When the platform is away the rules stay as they are. After 24 hours without an answer all sets that the runner knows count for everybody, because it cannot know who
   is in which group any more; the refusals say so.
+- When the disk of the workspace is full the new answer holds all the same. It cannot be kept then, so the file goes, and the runner writes it as soon as there is
+  room again: filling the disk is no way back to the rules of before.
 - When the runner starts and gets no answer, it takes the one of its file. With none at all it is as strict as it can be, until it gets one: no agent works.
 - When the switch is turned on for an organisation whose workspaces run, nothing is refused before the first answer is there, some seconds later. If none comes
   within a minute, or one that is not genuine, the runner is as strict as it can be.
