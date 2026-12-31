@@ -12,6 +12,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import { platformTestDb, type PlatformTestDb } from '../../../test/helpers/platform-db.ts'
 import { auditMetricsFor, createAuditSink } from '../../audit/sink.ts'
 import { registerAutomationExportParts } from '../../automations/privacy.ts'
+import { registerBenefitExportParts } from '../../benefit/privacy.ts'
 import { testConfig } from '../../config.ts'
 import { registerEnvironmentsPrivacy } from '../../environments/privacy.ts'
 import { registerFeedbackExportParts } from '../../feedback/privacy.ts'
@@ -103,6 +104,7 @@ beforeAll(async () => {
   registerPublishedPagesExportPart()
   registerEnvironmentsPrivacy(null, () => ({ machines: null }))
   registerPullRequestExportPart()
+  registerBenefitExportParts()
   registerWikiExportParts(null)
   registerDataExportParts()
   registerRunChangesExportPart()
