@@ -29,6 +29,7 @@ import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues, type Ru
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a2a'
 import {
+  KINDS_FOR_WORK,
   ASKS_BACK, type AskedAsHelper, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type AskedObservation, type SeenThrough, type Approval, type ApprovalRequest, type AskReason, callersOf, type Change, type Claim, type Comparison, type AskedBack, type AskedDatabase, CannotLookYet, type ContentAnswer, type Exchange, type FoundDocument, isBusy, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type ShownBefore, type SourceDocument, type Stop, undoKey,
   type ContentAbout,
   type CheckFinding,
@@ -842,7 +843,7 @@ export class Gateway implements ActionGateway {
   /** What people wrote, with the values that stand behind the signs. The questions stay as people saw them, and none of them goes back. */
   private async revealed({ areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, answers: readonly AnsweredBack[]): Promise<AnsweredBack[]> {
     if (answers.length === 0) return []
-    const { value, unknown } = await this.parts.content.reveal({ areaId, caseId, value: answers.map(({ responses }) => responses) })
+    const { value, unknown } = await this.parts.content.reveal({ areaId, caseId, value: answers.map(({ responses }) => responses), kinds: KINDS_FOR_WORK })
     if (unknown[0]) throw new Refused('content', notPutBack(unknown[0].sign), { places: unknown.map(({ path }) => path) })
     return answers.map((round, at) => ({ ...round, responses: (value as Array<AnsweredBack['responses']>)[at]! }))
   }
@@ -888,7 +889,7 @@ export class Gateway implements ActionGateway {
     p.shown = checked.value as JsonObject
     await this.noteContent(p, checked)
     if (checked.verdict === 'refuse') throw new Refused('content', checked.refusedBy ? `The check "${checked.refusedBy.name}" refuses this input.` : `The input holds something that must not leave.${rulesBehind(checked)}`, { found: checked.found.map(({ kind, count }) => ({ kind, count })), ...(checked.harms && { harms: checked.harms.map(({ harm, level }) => ({ harm, level })) }), by: checked.refusedBy?.name ?? null, ...(checked.refusedBy?.forPeople && { reason: checked.refusedBy.reason }) })
-    const back = await this.parts.content.reveal({ areaId, caseId, value: checked.value })
+    const back = await this.parts.content.reveal({ areaId, caseId, value: checked.value, kinds: KINDS_FOR_WORK })
     const { revealed, unknown } = back
     if (unknown[0]) throw new Refused('content', notPutBack(unknown[0].sign), { places: unknown.map(({ path }) => path) })
     const value = inputPutBack(tool.input, back)
@@ -1085,7 +1086,7 @@ export class Gateway implements ActionGateway {
   private async agreedIn({ areaId, caseId }: RunScope, approvalId: string): Promise<ShownBefore | null> {
     const shows = (await this.parts.approvals.get(areaId, approvalId))?.request.shows
     if (!shows) return null
-    const back = await this.parts.content.reveal({ areaId, caseId, value: shows as unknown as JsonObject })
+    const back = await this.parts.content.reveal({ areaId, caseId, value: shows as unknown as JsonObject, kinds: KINDS_FOR_WORK })
     return back.unknown.length > 0 ? null : (back.value as unknown as ShownBefore)
   }
 
@@ -1173,7 +1174,7 @@ export class Gateway implements ActionGateway {
       readAgain: async (observation) => {
         const again = p.release.tool(observation.tool)
         if (again?.kind !== 'read') return null
-        const putBack = await this.parts.content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value: observation.input })
+        const putBack = await this.parts.content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value: observation.input, kinds: KINDS_FOR_WORK })
         if (putBack.unknown.length > 0) return null
         const question = inputPutBack(again.input, putBack) as JsonObject
         // a stop of this system, or of this read, says nothing about the action, and holds the call all the same
@@ -1183,7 +1184,7 @@ export class Gateway implements ActionGateway {
         const answers = again.connection.kind === 'mcp' ? await this.revealed(scope, (await this.parts.asksBack?.answersOfRead(scope.areaId, observation.observationId)) ?? []) : []
         const back: Back = { answers, isAskedAnew: true, keep: async () => 'The system asks something else back than when this was read.' }
         const person = this.worksForOf(again, observation, scope.areaId)
-        const seen = await this.readNow(p, { ...asking, person, ...(answers.length > 0 && { back }) }, again, question, personOf(again, observation.forPerson), { id: observation.forPerson, shown: observation.input as JsonObject })
+        const seen = await this.readNow(p, { ...asking, sent: observation.input, person, ...(answers.length > 0 && { back }) }, again, question, personOf(again, observation.forPerson), { id: observation.forPerson, shown: observation.input as JsonObject })
         if (seen.kind === 'done') {
           const isIts = seen.version !== null && trueInput !== null && (await this.systems.isSameRecord(asking, { tool: again, input: question, person: await person() }, { tool, input: trueInput, person: p.worksFor ?? null }))
           return seen.shown && { output: seen.shown.value, version: isIts ? seen.version : null }
@@ -1447,7 +1448,7 @@ export class Gateway implements ActionGateway {
   async toolsOf(attempt: LedgerAttempt, p: Passage | null = null): Promise<AttemptTools> {
     const { areaId, caseId, runId, releaseDigest } = attempt.scope
     const [release, run] = await Promise.all([this.release(areaId, releaseDigest), this.parts.facts.run(areaId, runId)])
-    const back = await this.parts.content.reveal({ areaId, caseId, value: attempt.input })
+    const back = await this.parts.content.reveal({ areaId, caseId, value: attempt.input, kinds: KINDS_FOR_WORK })
     const tool = release?.tool({ kind: 'action', id: attempt.actionId })
     if (!release || !run || back.unknown.length > 0) {
       const gone = async () => ({ saw: 'unclear' as const, code: 'cannot_look', message: 'The release, the run or the hidden values of this action are not here any more, so the Runtime cannot look by itself.' })
@@ -1465,7 +1466,7 @@ export class Gateway implements ActionGateway {
     const asksBack = askedBackTo(tool, { agentId: null }) === 'person' && !isUndoKey(requestKey) ? this.parts.asksBack : undefined
     const work: AskedAbout = { scope, requestKey, retries }
     const known = new Map(connectionsOf(tool).map((name) => [name, accounts[name] ?? name]))
-    const asking = (signal: AbortSignal): Asking => ({ scope, requestKey, accounts: known, onlyForTests: run.isTry, isAlone: run.isTry && isAloneAction(run.workflowId), passOn: run.passOn, person, about: { run: scope.runId, workflow: run.workflowId }, ...(retries > 0 && { retries }), signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer), noteTold: (answer) => this.writeContent(scope, requestKey, 'to_system', answer), sends: (connection, attemptId, files) => this.writeFiles(scope, requestKey, connection, attemptId, files), tellsPlace: (attemptId, event) => this.writePlace(scope, attemptId, event), exchanged: (connection, one) => this.writeExchange(scope, requestKey, connection, one), ...this.hears(scope) })
+    const asking = (signal: AbortSignal): Asking => ({ scope, requestKey, accounts: known, onlyForTests: run.isTry, isAlone: run.isTry && isAloneAction(run.workflowId), passOn: run.passOn, person, sent: attempt.input, about: { run: scope.runId, workflow: run.workflowId }, ...(retries > 0 && { retries }), signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer), noteTold: (answer) => this.writeContent(scope, requestKey, 'to_system', answer), sends: (connection, attemptId, files) => this.writeFiles(scope, requestKey, connection, attemptId, files), tellsPlace: (attemptId, event) => this.writePlace(scope, attemptId, event), exchanged: (connection, one) => this.writeExchange(scope, requestKey, connection, one, attempt.input), ...this.hears(scope) })
     const timeZone = release.workflow(run.workflowId)?.timeZone ?? run.timeZone
     const callOf = (a: LedgerAttempt) => ({
       input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.takesKey ? a.sentKey : null, expectVersion: version,
@@ -1655,7 +1656,7 @@ export class Gateway implements ActionGateway {
   }
 
   private asking(p: Passage): Asking {
-    return { scope: p.request.scope, requestKey: p.request.requestKey, agentId: p.request.agentId, accounts: p.accounts, onlyForTests: p.run.isTry, isAlone: p.run.isTry && isAloneAction(p.run.workflowId), passOn: p.run.passOn, person: async () => p.worksFor ?? null, about: aboutOf(p.request, p.run), signal: p.signal ?? this.closing, note: (answer) => this.writeContent(p.request.scope, p.request.requestKey, 'from_outside', answer), noteTold: (answer) => this.noteContent(p, answer), sends: (connection, attemptId, files) => this.writeFiles(p.request.scope, p.request.requestKey, connection, attemptId, files), tellsPlace: (attemptId, event) => this.writePlace(p.request.scope, attemptId, event), exchanged: (connection, one) => this.writeExchange(p.request.scope, p.request.requestKey, connection, one), ...this.hears(p.request.scope), ...(p.request.retries && { retries: p.request.retries }) }
+    return { scope: p.request.scope, requestKey: p.request.requestKey, agentId: p.request.agentId, accounts: p.accounts, onlyForTests: p.run.isTry, isAlone: p.run.isTry && isAloneAction(p.run.workflowId), passOn: p.run.passOn, person: async () => p.worksFor ?? null, sent: p.shown, about: aboutOf(p.request, p.run), signal: p.signal ?? this.closing, note: (answer) => this.writeContent(p.request.scope, p.request.requestKey, 'from_outside', answer), noteTold: (answer) => this.noteContent(p, answer), sends: (connection, attemptId, files) => this.writeFiles(p.request.scope, p.request.requestKey, connection, attemptId, files), tellsPlace: (attemptId, event) => this.writePlace(p.request.scope, attemptId, event), exchanged: (connection, one) => this.writeExchange(p.request.scope, p.request.requestKey, connection, one, p.shown), ...this.hears(p.request.scope), ...(p.request.retries && { retries: p.request.retries }) }
   }
 
   private hears(scope: ActionRequest['scope']): Pick<Asking, 'heard'> {
@@ -1682,7 +1683,7 @@ export class Gateway implements ActionGateway {
     const { areaId, caseId } = scope
     const recorded = recordedValues(values, asked, query)
     // the rules of the area for what an agent and the record may see hold for the values of a question as for its answer
-    const { value } = await this.parts.content.check({ areaId, caseId, place: 'from_outside', value: recorded, onlyHere: true, about: aboutOf(p.request, p.run) })
+    const { value } = await this.parts.content.check({ areaId, caseId, place: 'from_outside', value: recorded, onlyHere: true, sent: p.shown, about: aboutOf(p.request, p.run) })
     const event: RunEvent = {
       type: 'database.asked', v: 1, requestKey, connection: connection.name, system, sql, values: value as string[], tables: asked.tables.map(({ id }) => id), links: question.used.links, numbers: question.used.numbers,
       person: asked.asker.id, today: question.today, limits: { rows: question.limit, bytes: mostBytes }, ...(example !== null && { example }), ...(question.used.partly.length > 0 && { partly: question.used.partly }),
@@ -1693,21 +1694,21 @@ export class Gateway implements ActionGateway {
   }
 
   /** What was said to an agent of another platform, and what it said to that, each once. As everywhere, with signs in place of what the area hides. */
-  private async writeExchange(scope: ActionRequest['scope'], requestKey: string, connection: string, { talk, turn, agent, host, skill, sent, said }: Exchange): Promise<void> {
+  private async writeExchange(scope: ActionRequest['scope'], requestKey: string, connection: string, { talk, turn, agent, host, skill, sent, said }: Exchange, given: Json): Promise<void> {
     const { content, record } = this.parts
     const { areaId, caseId } = scope
     const about = { requestKey, connection, agent, talk, turn }
     const write = (name: string, event: RunEvent) => record.append({ scope, eventKey: `other_agents/${talk}.${turn}/${name}`, actor: { kind: 'system' }, event })
     if (sent.text !== null || sent.data !== null) {
       const { text, data, isCut } = shortened(sent.text, sent.data)
-      const { value } = await content.check({ areaId, caseId, place: 'to_system', value: [text, data], onlyHere: true, about: { run: scope.runId } })
+      const { value } = await content.check({ areaId, caseId, place: 'to_system', value: [text, data], onlyHere: true, sent: given, about: { run: scope.runId } })
       const [shownText, shownData] = value as [string | null, Json]
       await write('told', { type: 'other_agent.told', v: 1, ...about, host, skill, text: shownText, data: shownData, ...(isCut && { isCut }) })
     }
     if (said === null) return
     const { state, files, marks = [] } = said
     const { text, data, isCut } = shortened(said.text, said.data)
-    const checked = await content.check({ areaId, caseId, place: 'from_outside', value: [text, data ?? [], files], onlyHere: true, about: { run: scope.runId }, marks: marks.map(() => ({ kind: 'speaks_to_model' as const, by: agent })) })
+    const checked = await content.check({ areaId, caseId, place: 'from_outside', value: [text, data ?? [], files], onlyHere: true, sent: given, about: { run: scope.runId }, marks: marks.map(() => ({ kind: 'speaks_to_model' as const, by: agent })) })
     if (marks.length > 0) await this.writeContent(scope, requestKey, 'from_outside', checked)
     const [shownText, shownData, shownFiles] = checked.value as [string | null, Json[], string[]]
     await write(`answered/${state}`, { type: 'other_agent.answered', v: 1, ...about, state, text: shownText, data: shownData, files: shownFiles, marks, ...(isCut && { isCut }) })

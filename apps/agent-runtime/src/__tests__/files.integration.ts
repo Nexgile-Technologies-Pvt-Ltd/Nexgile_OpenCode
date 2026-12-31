@@ -71,7 +71,7 @@ describe('a file comes in', () => {
     const bytes = pdf()
     const { status, body } = await handIn(shop, bytes, 'Rechnung „Müller“.exe')
     expect([status, body]).toEqual([201, {
-      id: expect.stringMatching(/^file-[0-9a-f-]{36}$/), name: 'Rechnung „Müller“.exe', type: 'application/pdf', size: bytes.length, received: bytes.length, state: 'ready', digest: sha256(bytes), problem: null, hasPassword: false,
+      id: expect.stringMatching(/^file-[0-9a-f-]{36}$/), name: 'Rechnung „Müller“.exe', type: 'application/pdf', size: bytes.length, received: bytes.length, state: 'ready', digest: sha256(bytes), problem: null, hasPassword: false, isShut: false,
       lookedBy: 'ClamAV', givenBy: 'builder of finance', addedAt: expect.any(String), until: expect.any(String), question: null, run: null, read: null, recognised: null, madeBy: null, hasPictures: true, written: null,
     }])
     expect(Buffer.from(scanner.seen.at(-1)!).equals(Buffer.from(bytes))).toBe(true)

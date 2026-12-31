@@ -314,6 +314,15 @@ const ofSecret = (path = '', body?: object, more: Parameters<typeof namedSecret>
   return { path: `${SECRETS}/${name}${path}`, ...(body && { body: 'id' in body ? { ...body, id: next } : body }) }
 }
 
+/** A key for steps that encrypt, with one of before beside it (`old`). */
+async function namedKey({ runtime: { secretDesk, settings } }: Program): Promise<{ name: string; old: string }> {
+  const name = `key-${crypto.randomUUID().slice(0, 8)}`
+  const made = await secretDesk.make('finance', { name, setting: { title: 'A key for a test', place: 'stored', purposes: ['lock'] }, value: null, newKey: { kind: 'secret' }, reason: 'For a test' }, MIA)
+  if (made.kind !== 'made' && settings.areas.find(({ id }) => id === 'finance')!.features.includes('connections')) throw new Error(JSON.stringify(made))
+  const kept = made.kind === 'made' ? await secretDesk.addOldKey('finance', name, crypto.getRandomValues(Buffer.alloc(32)).toString('base64'), MIA) : null
+  return { name, old: kept?.kind === 'kept' ? kept.id : '0'.repeat(16) }
+}
+
 /** A filter of runs that somebody else keeps and shares with the area. */
 async function sharedView(program: Program): Promise<string> {
   const { id: personId } = await addPerson(program, 'owner of a view')
@@ -1112,6 +1121,10 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     return { path: `${SECRETS}/${name}/end-old` }
   } },
   'secrets.use': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${SECRETS}/${(await namedSecret(program)).name}/use`, body: { place: await connectionWithKey(program), reason: WHY } }) },
+  'secrets.key': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `${SECRETS}/${(await namedKey(program)).name}/key` }) },
+  'secrets.make_key': { who: ['administrator'], status: 200, request: async (program) => ({ path: `${SECRETS}/${(await namedKey(program)).name}/key`, body: { kind: 'secret' } }) },
+  'secrets.add_old_key': { who: ['administrator'], status: 201, request: async (program) => ({ path: `${SECRETS}/${(await namedKey(program)).name}/old-keys`, body: { value: crypto.getRandomValues(Buffer.alloc(32)).toString('base64') } }) },
+  'secrets.delete_old_key': { who: ['administrator'], status: 200, request: async (program) => { const { name, old } = await namedKey(program); return { path: `${SECRETS}/${name}/old-keys/${old}` } } },
   'settings.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/settings') },
   'settings.changes': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/settings/changes') },
   'settings.get_change': { who: ['administrator', 'auditor'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/settings/changes/${(await changedSetting(program)).replaces}` }) },

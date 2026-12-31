@@ -3,7 +3,7 @@
  * to people. Everything else keeps its sign, whether it came from a system or from the model.
  */
 import { signsIn } from '../content-checks/signs.ts'
-import type { ContentChecks, ContentKind, Json } from '../contracts/index.ts'
+import { type ContentChecks, type ContentKind, isOpened, type Json } from '../contracts/index.ts'
 import type { TalkTexts } from './texts.ts'
 
 export interface EyesOptions {
@@ -33,7 +33,8 @@ export class Eyes {
     const signs = signsIn(text)
     if (signs.length === 0) return text
     const { content, place } = this.options
-    const kinds = this.options.shownToPeople()
+    // whoever talks decides nothing, so what a step has decrypted stays its sign here
+    const kinds = this.options.shownToPeople().filter((kind): boolean => !isOpened(kind))
     if (kinds.join() !== this.kinds) this.values.clear()
     this.kinds = kinds.join()
     const wanted: string[] = []

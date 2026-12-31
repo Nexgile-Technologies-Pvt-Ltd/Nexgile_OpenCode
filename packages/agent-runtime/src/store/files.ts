@@ -2,6 +2,7 @@
  * Files that somebody hands in to begin a run with (FIL-1), those that a program of an agent writes (SBX-3), and those that the Runtime writes from data
  * (FIL-4). The bytes lie in the object store, encrypted, in the parts in which they came (`../files`). Here are the rows: who gave a file, how much of it has arrived, what a look into it found, and the run that began with it.
  */
+import type { OpenedMark } from '../contracts/index.ts'
 import type { ReadingLevel } from '@nexgile/agent-spec/schema'
 import { all, one, pageSize, partOf, rowsOfEach, sqlOf, type AreaTx } from './internal.ts'
 import { runFamily } from './run-family.ts'
@@ -76,8 +77,9 @@ export interface FileRow {
   holds: FileCount[] | null
   /** Of a picture that a model has made: which one, and how large the picture is, in dots. */
   drawn: DrawnBy | null
+  /** Null: it is as every other file. */
+  opened: OpenedMark | null
 }
-
 export interface DrawnBy {
   connection: string
   model: string
@@ -92,19 +94,21 @@ export interface FileCount {
   count: number
 }
 
-interface Row extends Omit<FileRow, 'parts' | 'dataKey' | 'givenBy' | 'holds' | 'drawn'> {
+interface Row extends Omit<FileRow, 'parts' | 'dataKey' | 'givenBy' | 'holds' | 'drawn' | 'opened'> {
   parts: string
   holds: string | null
   drawn: string | null
+  opened: string | null
   dataKey: Uint8Array | null
   keyId: string | null
   givenAs: FileGiver['kind']
   giver: string
 }
-const fromRow = ({ parts, holds, drawn, dataKey, keyId, givenAs, giver, ...row }: Row): FileRow => ({
+const fromRow = ({ parts, holds, drawn, opened, dataKey, keyId, givenAs, giver, ...row }: Row): FileRow => ({
   ...row,
   holds: holds === null ? null : (JSON.parse(holds) as FileCount[]),
   drawn: drawn === null ? null : (JSON.parse(drawn) as DrawnBy),
+  opened: opened === null ? null : (JSON.parse(opened) as OpenedMark),
   parts: (JSON.parse(parts) as Array<[string, number]>).map(([name, size]) => ({ name, size })),
   dataKey: dataKey && keyId !== null ? { ciphertext: new Uint8Array(dataKey), keyId } : null,
   givenBy: { kind: givenAs, id: giver },
@@ -112,7 +116,7 @@ const fromRow = ({ parts, holds, drawn, dataKey, keyId, givenAs, giver, ...row }
 
 const columnsOf = (tx: AreaTx) => partOf(tx)`
   id, state, name, type, size::float8 as size, received::float8 as received, digest, has_password as "hasPassword", told, parts::text as parts, data_key as "dataKey", key_id as "keyId",
-  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, coalesce(reading, (select b.reading from knowledge_bases b where b.area_id = ${tx.area} and b.id = base_id)) as reading, step, request_key as "requestKey", newer, version, template, made_from as "madeFrom", holds::text as holds, drawn::text as drawn`
+  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, coalesce(reading, (select b.reading from knowledge_bases b where b.area_id = ${tx.area} and b.id = base_id)) as reading, step, request_key as "requestKey", newer, version, template, made_from as "madeFrom", holds::text as holds, drawn::text as drawn, opened::text as opened`
 
 export interface NewFile extends Pick<FileRow, 'id' | 'name' | 'type' | 'size' | 'digest' | 'givenBy' | 'addedAt'> {
   told?: ToldFile | null
@@ -236,6 +240,8 @@ export interface MadeFile extends Pick<FileRow, 'id' | 'name' | 'type' | 'size' 
   caseId: string
   step: string
   requestKey: string
+  /** Left out: it is as every other file. */
+  opened?: OpenedMark | null
 }
 
 /** Adds a file that an agent has made, whose bytes are there. It takes the place of the last one with this name in the same step. The same file again changes nothing. */
@@ -246,9 +252,10 @@ export async function addMadeFile(tx: AreaTx, f: MadeFile): Promise<void> {
 /** False: it was there before. */
 async function insertMade(tx: AreaTx, f: MadeFile, why: FileRefusal | null = null): Promise<boolean> {
   const rows = await sqlOf(tx)`
-    insert into files (area_id, id, state, why, name, type, size, received, digest, has_password, parts, data_key, key_id, given_as, given_by, looked_by, looked_at, added_at, run_id, case_id, step, request_key)
+    insert into files (area_id, id, state, why, name, type, size, received, digest, has_password, parts, data_key, key_id, given_as, given_by, looked_by, looked_at, added_at, run_id, case_id, step, request_key, opened)
     values (${tx.area}, ${f.id}, ${why === null ? 'ready' : 'refused'}, ${why}, ${f.name}, ${f.type}, ${f.size}, ${f.size}, ${f.digest}, ${f.hasPassword}, ${JSON.stringify(f.parts.map(({ name, size }) => [name, size]))}::text::jsonb, ${f.dataKey.ciphertext}, ${f.dataKey.keyId},
-      ${f.givenBy.kind}, ${f.givenBy.id}, ${f.lookedBy}, ${f.addedAt}, ${f.addedAt}, ${f.runId}, ${f.caseId}, ${f.step}, ${f.requestKey})
+      ${f.givenBy.kind}, ${f.givenBy.id}, ${f.lookedBy}, ${f.addedAt}, ${f.addedAt}, ${f.runId}, ${f.caseId}, ${f.step}, ${f.requestKey},
+      ${(f.opened ?? null) && JSON.stringify(f.opened)}::text::jsonb)
     on conflict do nothing returning id`
   return rows.length > 0
 }
@@ -290,7 +297,7 @@ export async function addWrittenFile(tx: AreaTx, f: WrittenFile, most: MostWritt
   const known = await getFile(tx, f.id)
   if (known) return { kind: 'kept', file: known, isNew: false }
   const last = await lastWritten(tx, f)
-  if (last?.digest === f.digest && last.state === 'ready') return { kind: 'kept', file: last, isNew: false }
+  if (last?.digest === f.digest && last.state === 'ready' && JSON.stringify(last.opened) === JSON.stringify(f.opened ?? null)) return { kind: 'kept', file: last, isNew: false }
   const held = one(await sql<{ files: number; bytes: number }>`
     select count(*)::int as files, coalesce(sum(size), 0)::float8 as bytes from files where area_id = ${tx.area} and case_id = ${f.caseId} and version is not null and state <> 'gone'`)!
   if (held.files >= most.files || held.bytes + f.size > most.bytes) return { kind: 'too_many' }

@@ -11,3 +11,12 @@ const NEXT = 'next:'
 /** The new value that stands beside the one that holds, until every place has taken it. */
 export const rowOfNext = (secret: string): string => `${NEXT}${secret}`
 export const nextOfRow = (row: string): string | null => (row.startsWith(NEXT) ? row.slice(NEXT.length) : null)
+
+const KEPT = 'kept:'
+/** A key that the secret had before, and that still opens what was locked with it (STP-1). `id`: the number of the key, as it stands in the locked texts. */
+export const rowOfKept = (secret: string, id: string): string => `${KEPT}${secret}:${id}`
+export const isKeptRow = (row: string): boolean => row.startsWith(KEPT)
+export const idOfKept = (row: string): string => row.slice(row.lastIndexOf(':') + 1)
+
+/** Said wherever a place names a secret that is a key. */
+export const isAKey = (secret: string): string => `The secret "${secret}" is a key for steps that encrypt and sign. It never leaves the Runtime, so nothing signs in with it.`

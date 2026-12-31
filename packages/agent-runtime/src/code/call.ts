@@ -191,15 +191,17 @@ async function once(desk: CodeDesk, call: Call, isAgain: boolean, signal: AbortS
   if (!service) return AWAY
   const limits: BoxLimits = { ...service.limits, ...call.limits }
   if (call.takesLess) for (const name of Object.keys(limits) as Array<keyof BoxLimits>) limits[name] = Math.min(limits[name], service.limits[name])
-  const known = await call.known?.()
+  let known: KnownFiles | undefined
   let opened: readonly BoxFile[] | undefined
   try {
-    opened = await call.folder?.open()
+    known = await call.known?.()
+    // with the true values in them, the files come from `known`
+    opened = known ? undefined : await call.folder?.open()
   } catch (error) {
     if (error instanceof FolderFileLost) return refused('bad_call', error.message)
     throw error
   }
-  let box: BoxCall = { language, program: known?.program ?? program, files: opened ?? known?.files ?? files, sites, limits, writtenBy }
+  let box: BoxCall = { language, program: known?.program ?? program, files: known?.files ?? opened ?? files, sites, limits, writtenBy }
   const notes: NoteOfContent[] = []
   if (sites.length > 0) {
     // what the program can send out is looked at as the input of an action is

@@ -66,7 +66,8 @@ RUN --mount=type=bind,source=infra/notices/debian-packages.sh,target=/tmp/debian
     # no program that takes the rights of another user
     find / -xdev -perm /6000 -type f -exec chmod a-s {} +; \
     { \
-      printf 'The box of a workbench holds the programs of Debian that are listed below, and beside them:\n\n'; \
+      printf 'The box of a workbench holds the programs of Debian that are listed below'; \
+      if [ -e /usr/local/bin/node ] || [ -e /usr/local/bin/pip ]; then printf ', and beside them:\n\n'; else printf '.\n'; fi; \
       if [ -e /usr/local/bin/node ]; then \
         printf 'Node.js %s, with the notices of everything in it: /usr/share/doc/nexgile/nodejs/LICENSE\n' "$(node --version)"; \
         printf 'npm %s and its packages, each with its licence in its folder: /usr/local/lib/node_modules/npm\n' "$(npm --version)"; \

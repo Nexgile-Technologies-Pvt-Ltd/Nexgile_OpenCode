@@ -10127,6 +10127,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.assistant.addDocument': studioProjectFixture({ query: { name: 'procedure.txt' } }),
   'studio.assistant.removeDocument': studioDocumentFixture(),
   'studio.documents.read': studioProjectFixture({ query: { name: 'handbook.txt' } }),
+  'studio.protect.try': studioProjectFixture({ body: { step: { do: 'encrypt', way: 'aes-256-gcm', key: 'north' }, clear: 'made up', file: null, boundTo: null, isInside: false, theirs: null } }),
   'studio.assistant.chat': studioChatFixture(),
   'studio.assistant.send': studioChatFixture({ body: { text: 'And then?' } }),
   'studio.assistant.events': studioChatFixture(),

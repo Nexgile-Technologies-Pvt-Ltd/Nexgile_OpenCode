@@ -416,7 +416,8 @@
       "read": [18,".File.Read"],
       "recognised": [19,".File.Recognised"],
       "has_pictures": [20,"bool"],
-      "base": [21,".File.Base"]
+      "base": [21,".File.Base"],
+      "is_shut": [22,"bool"]
     },
     "FileMaker": {
       "agent": [1,"string"],

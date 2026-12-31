@@ -926,6 +926,9 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.code.newFile.kinds.*': 'apps/web/src/studio/code/NewFile.tsx',
   'studio.ready.about.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
   'studio.proposals.is.*': 'apps/web/src/studio/ready/Proposals.tsx',
+  // STP-1: why a signature is not right, and which half of a made-up key the partner gets.
+  'studio.protect.why.*': 'apps/web/src/studio/protect/TryProtect.tsx',
+  'studio.protect.half.*': 'apps/web/src/studio/protect/TryProtect.tsx',
   'studio.ready.group.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
   'studio.ready.own.runtime.*': 'apps/web/src/studio/ready/OwnFields.tsx',
   'studio.ready.own.type.*': 'apps/web/src/studio/ready/OwnFields.tsx',

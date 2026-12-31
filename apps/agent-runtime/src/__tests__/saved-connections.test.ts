@@ -273,7 +273,7 @@ describe('the other kinds', () => {
     const ways = Object.values(APPS).flatMap((app) => waysOf(app).filter((way) => way !== 'channel').map((way) => [app, way] as const))
     expect(ways.length).toBeGreaterThan(Object.keys(APPS).length)
     for (const [app, way] of ways) {
-      const reading = saved.read('finance', { kind: 'app', settings: exampleSettings(app, way) as unknown as Json, ...KEPT }, 'tools')
+      const reading = saved.read('finance', { kind: 'app', settings: exampleSettings(app, way) as unknown as Json, ...(way !== 'none' && KEPT) }, 'tools')
       expect([app.id, way, reading.ok ? await saved.look!('finance', reading.value, 'tools') : reading.problems]).toEqual([app.id, way, []])
     }
   })
