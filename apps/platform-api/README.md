@@ -4491,7 +4491,7 @@ service in one process.
 
 ### Own sign-ins at sources
 
-`src/modules/person-sources/` (CTL-7, #2387; migration `0665_person_sources.sql`; guide
+`src/modules/person-sources/` (CTL-7, #2387; migration `0666_person_sources.sql`; guide
 [docs/cloud/personal-sign-ins.md](../../docs/cloud/personal-sign-ins.md), security
 [docs/security/person-source-sign-ins.md](../../docs/security/person-source-sign-ins.md), ADR 0049) lets each person sign in to a source of a workspace
 with their own account, and makes the calls that go out with it.

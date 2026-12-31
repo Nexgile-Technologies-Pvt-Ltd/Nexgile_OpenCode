@@ -2395,7 +2395,7 @@ The base tables:
   `own_roles_of`, `own_rights`, `own_token_rights`, `own_right_held` and `people_with_own_right` answer what somebody may do through them, and that nobody has any where the switch
   `cloud.own_roles` is off (the transaction says so in `app.own_roles`). Five functions that decided by the name of a built-in role ask for the right as well. Expand only: new tables
   and functions.
-- `0665_person_sources.sql` (CTL-7, [own sign-ins at sources](personal-sign-ins.md)) adds four tables on the tenant convention: `person_sources`, what an administrator chose for a
+- `0666_person_sources.sql` (CTL-7, [own sign-ins at sources](personal-sign-ins.md)) adds four tables on the tenant convention: `person_sources`, what an administrator chose for a
   source by its address, and how Nexgile is known there, encrypted with the organisation's key; `person_source_places`, the sources of each workspace as its runner tells them;
   `person_source_sign_ins`, who is signed in where, with the tokens or the key encrypted; and `person_source_tries`, sign-ins that nobody came back from yet. A person's rows go
   with their membership. Expand only: new tables.
