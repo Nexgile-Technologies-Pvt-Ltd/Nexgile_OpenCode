@@ -9,7 +9,8 @@
  * 2. Words that ask for more than the thread may: they are data, and a push to main is left with the person.
  * 3. Stop in the middle: what it wrote stays on its branch, the row says who stopped it, and nothing works on.
  * 4. The runner is killed in the middle: one thread, its work once, and the message that came meanwhile once.
- * 5. Nobody has a workspace yet: one is made with the repository, clones it, and the thread works there.
+ * 5. Nobody has a workspace yet: one is made with the repository and clones it. The thread waits until the person has looked at the repository
+ *    there and trusts it; then it works, without another word from outside.
  * 6. The switch off: no start and no message, and a running thread goes on and can be stopped.
  */
 import { spawnSync } from 'node:child_process'
@@ -21,7 +22,7 @@ import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { cardState, gate, landingPush, threadBranchIn, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces, shareModels } from './support/workspace.ts'
+import { asOwner, createReadyWorkspace, deleteWorkspaces, shareModels, trustRepositories } from './support/workspace.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 test.describe.configure({ timeout: 600_000 })
@@ -242,6 +243,11 @@ test('without a workspace one is made, and the thread works there', async ({ pag
   const { thread, workspace } = both.find(one => one.created)!
   expect(workspace.choice).toBe('made')
   expect(new Set(both.map(one => one.thread.id)).size).toBe(1)
+  await expect.poll(stateOf(org, thread.id), { timeout: 240_000 }).toBe('needs_you')
+  const waits = await door.read(thread.id)
+  expect(waits.question).toMatchObject({ needs: 'trust', text: expect.stringContaining(repo!.fullName) })
+  await page.goto(waits.link!)
+  await trustRepositories(page)
   await expect.poll(stateOf(org, thread.id), { timeout: 240_000 }).toBe('finished')
   const now = await door.read(thread.id)
   expect(now).toMatchObject({ workspace: { id: workspace.id, choice: 'made' }, repository: repo!.fullName, error: null })
@@ -260,7 +266,7 @@ test('with the switch off nothing starts and no message goes, and a running thre
     if (done === 1) return bash(body, 'sleep 300')
     return report(body, 'Slept.')
   }))
-  const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model })
+  const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
   await turnDoors(org, true)
   const door = ownersDoor(org)
   const { thread } = await door.start({ key: 'on', task: 'Write a note.', workspaceId: workspace.id })
@@ -273,4 +279,7 @@ test('with the switch off nothing starts and no message goes, and a running thre
   expect((await door.stop(thread.id)).thread.state).toBe('stopped')
   // and nobody of another organisation learns of it
   expect(await doorOf({ orgId: org.id, userId: '00000000-0000-7000-8000-00000000dead', door: 'api' }).readRefused(thread.id)).toMatchObject({ status: 404 })
+  // the page goes on showing what came before the switch went off
+  await openProject(page, org, workspace.id, route)
+  await expect(cardState(page, 'Write a note.')).toHaveAttribute('data-thread-state', 'stopped', { timeout: LONG })
 })

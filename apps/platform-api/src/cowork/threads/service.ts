@@ -96,6 +96,7 @@ export const WORK_JOB = 'cowork_threads.work'
 export const STOP_JOB = 'cowork_threads.stop'
 export const WATCHDOG_JOB = 'cowork_threads.watchdog'
 export const RESYNC_JOB = 'cowork_threads.resync'
+export const TRUSTED_JOB = 'cowork_threads.trusted'
 /** Attempts of one start or message; after the last, a runner that cannot be reached ends it. */
 export const WORK_ATTEMPTS = 4
 /** A held thread is looked at this often, besides whenever something ends. */
@@ -434,6 +435,11 @@ export async function enqueueResync(env: CoworkThreadsEnv, tx: OrgTx, row: Pick<
   const at = env.now() + every
   const n = Math.max(Math.floor(at / every), last?.every === every ? last.n + 1 : 0)
   await IN_TX.enqueue({ kind: RESYNC_JOB, payload: { threadId: row.id, every, n }, dedupeKey: `cowork-thread-resync:${row.id}:${every}:${n}`, maxAttempts: 3, runAt: new Date(at) }, tx)
+}
+
+/** The owner of a workspace trusted a repository: what waits for that begins. `event`: the runner's event, or whatever else it was heard from. */
+export async function enqueueTrusted(tx: OrgTx, workspaceId: string, repository: string, event: string): Promise<void> {
+  await IN_TX.enqueue({ kind: TRUSTED_JOB, payload: { workspaceId, repository }, dedupeKey: `cowork-threads-trusted:${workspaceId}:${event}`, maxAttempts: 5, isSoon: true }, tx)
 }
 
 /** One look that does not ask when the thread said something last, also at one that ended here. */

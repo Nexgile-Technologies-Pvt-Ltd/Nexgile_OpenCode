@@ -32,8 +32,11 @@ export type CoworkThreadPermissionMode = (typeof COWORK_THREAD_PERMISSION_MODES)
  */
 export const COWORK_THREAD_WAITS = ['active_runs', 'workspace', 'threads'] as const
 
-/** What a thread that needs somebody waits for. A message answers `question` and `blocked`; the others are decided in the app. */
-export const COWORK_THREAD_NEEDS = ['question', 'blocked', 'approval', 'folder', 'budget', 'setup', 'other_thread'] as const
+/**
+ * What a thread that needs somebody waits for. A message answers `question` and `blocked`; the others are decided in the app.
+ * `trust`: its workspace's owner has not trusted the repository yet; the thread begins once they did.
+ */
+export const COWORK_THREAD_NEEDS = ['question', 'blocked', 'approval', 'folder', 'budget', 'setup', 'other_thread', 'trust'] as const
 
 /** How the workspace was found. */
 export const COWORK_THREAD_WORKSPACE_CHOICES = ['named', 'holds_repository', 'made'] as const
@@ -115,7 +118,7 @@ export const CoworkThread = z.strictObject({
   workspace: z.strictObject({ id: Id, name: z.string(), choice: z.enum(COWORK_THREAD_WORKSPACE_CHOICES) }),
   /** `owner/name`; null: the repository was removed. */
   repository: z.string().nullable(),
-  /** The page of the thread in the app; null until it is there. */
+  /** The page of the thread in the app, null until it is there; of one that waits for `trust`, the page of its workspace. */
   link: z.string().nullable(),
   /** Of a queued one. */
   waitsFor: z.enum(COWORK_THREAD_WAITS).nullable(),

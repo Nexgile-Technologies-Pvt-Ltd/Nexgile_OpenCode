@@ -69,6 +69,8 @@ export interface ThreadsWorld {
   change(id: string, says: ThreadSays): RunnerThread
   /** Changes the thread at the runner and tells the platform. */
   say(id: string, says: ThreadSays, o?: { at?: string; workspaceId?: string }): Promise<void>
+  /** The owner of a workspace trusts a repository: the runner's event, kept and handed on. */
+  trust(workspaceId: string, repository: string): Promise<void>
   report(outcome: 'finished' | 'blocked' | 'failed' | 'stopped', summary: string, question?: { text: string; suggestions: string[] }): ThreadSays
   workspace(owner: Person, repoIds: string[], o?: { name?: string; editors?: Person[]; viewers?: Person[]; state?: string; lastActiveAt?: Date }): Promise<string>
   /** How many workspaces of the organisation may run at once by its plan. */
@@ -249,6 +251,18 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
       const sinks = new RunnerEventSinks().for('outside_thread.changed')
       if (sinks.length !== 1) throw new Error(`${sinks.length} sinks take the event`)
       await w.t.db.withOrg(A, (tx) => sinks[0]!({ id: Bun.randomUUIDv7(), type: 'outside_thread.changed', at: data.at, threadId: data.threadId, data: data as unknown as Record<string, unknown> }, { orgId: A, workspaceId: o.workspaceId ?? thread.workspaceId, runnerInstanceId: 'runner-instance-1', tx }))
+    },
+    async trust(workspaceId, repository) {
+      const id = Bun.randomUUIDv7()
+      const data = RUNNER_EVENT_TYPES['repository.trusted'].parse({ repository }) as Record<string, unknown>
+      const when = new Date(w.clock.now)
+      const [there] = (await w.t.admin`select id from runner_instances where workspace_id = ${workspaceId} and stopped_at is null`) as Array<{ id: string }>
+      const instance = there?.id ?? Bun.randomUUIDv7()
+      if (!there) await w.t.admin`insert into runner_instances (id, org_id, workspace_id, resource_class, image, created_at) values (${instance}, ${A}, ${workspaceId}, 'small', 'test', ${when})`
+      await w.t.db.withOrg(A, async (tx) => {
+        await tx.named('test.runner_event')`insert into runner_events (id, org_id, workspace_id, runner_instance_id, type, at, payload) values (${id}, ${A}, ${workspaceId}, ${instance}, 'repository.trusted', ${when}, ${data}::jsonb)`
+        for (const sink of new RunnerEventSinks().for('repository.trusted')) await sink({ id, type: 'repository.trusted', at: when.toISOString(), data }, { orgId: A, workspaceId, runnerInstanceId: instance, tx })
+      })
     },
     report: (outcome, summary, question) => ({ running: false, lastReport: { at: nextAt(), report: { outcome, summary, ...(question ? { question } : {}) } } as unknown as ThreadRecord['lastReport'] }),
     audit: async (threadId) => (await w.t.admin`select action, actor_type as "actorType", actor_id as "actorId", details from audit_events where target_id = ${threadId} order by occurred_at, id`) as Awaited<ReturnType<ThreadsWorld['audit']>>,
