@@ -26,7 +26,7 @@ function files(open: OpenRepositories): Record<keyof typeof INCIDENT_ORG_COLUMNS
     incident_agents: {
       columns: INCIDENT_ORG_COLUMNS.incident_agents,
       page: (tx, last, limit) => tx.named('privacy.export_t_incident_agents')<Row>`
-        select i.org_id, i.id, i.name, i.is_on, i.on_since, i.project_ids, i.tools, i.severities, i.services, i.environments, i.workspace_id, i.repository_ids, i.sources, i.read_commands, i.secrets, i.note, i.tell, i.tell_host, i.room_id,
+        select i.org_id, i.id, i.name, i.is_on, i.on_since, i.project_ids, i.tools, i.severities, i.services, i.environments, i.workspace_id, i.repository_ids, i.sources, i.read_commands, i.note, i.tell, i.tell_host, i.room_id,
           i.may_repair, i.budget_usd::float8 as budget_usd, i.per_day, i.time_zone, i.acts_for, i.problem, i.problem_at, i.version, i.created_by, i.created_at, i.changed_at
         from incident_agents i where i.org_id = ${tx.orgId} and ${isOpen(tx)} and (${after(last)}::uuid is null or i.id > ${after(last)}::uuid) order by i.id limit ${limit}`,
     },

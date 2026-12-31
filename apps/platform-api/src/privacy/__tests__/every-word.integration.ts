@@ -488,6 +488,8 @@ describe('an organisation with something in every table', () => {
 
 /** What only somebody's private area has in their own export: its tests are in knowledge/private. */
 const OF_A_PRIVATE_AREA = ['knowledge_files.description', 'knowledge_files.name', 'knowledge_folders.name', 'knowledge_versions.content_type', 'spec_documents.markdown']
+/** The settings files in it are opened with the key of the organisation, which this test does not have: test/web-editor.integration.ts follows them. */
+const ENCRYPTED_OF_ONE_S_OWN = ['web_editor_profiles.profile_encrypted']
 
 describe("a person's own export, in an organisation where they made something in every table", () => {
   test('the data inventory says of each column what is true', async () => {
@@ -497,7 +499,7 @@ describe("a person's own export, in an organisation where they made something in
     expect({
       inTheZipAndNotSaid: [...by].filter(([name, n]) => n.found > 0 && !saidYes.has(name)).map(([name]) => name),
       saidAndNotInTheZip: [...by].filter(([name, n]) => n.found === 0 && saidYes.has(name)).map(([name]) => name).sort(),
-    }).toEqual({ inTheZipAndNotSaid: [], saidAndNotInTheZip: OF_A_PRIVATE_AREA })
+    }).toEqual({ inTheZipAndNotSaid: [], saidAndNotInTheZip: [...OF_A_PRIVATE_AREA, ...ENCRYPTED_OF_ONE_S_OWN] })
   })
 
   test('nothing of it is in the export of a colleague', async () => {

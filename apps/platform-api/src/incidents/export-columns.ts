@@ -1,7 +1,7 @@
 /** The columns of the incidents in exports (AUT-6), held equal to docs/privacy/data-inventory.md by privacy/__tests__/export.test.ts. */
 export const INCIDENT_ORG_COLUMNS = {
   incident_agents: [
-    'org_id', 'id', 'name', 'is_on', 'on_since', 'project_ids', 'tools', 'severities', 'services', 'environments', 'workspace_id', 'repository_ids', 'sources', 'read_commands', 'secrets', 'note', 'tell', 'tell_host', 'room_id', 'may_repair',
+    'org_id', 'id', 'name', 'is_on', 'on_since', 'project_ids', 'tools', 'severities', 'services', 'environments', 'workspace_id', 'repository_ids', 'sources', 'read_commands', 'note', 'tell', 'tell_host', 'room_id', 'may_repair',
     'budget_usd', 'per_day', 'time_zone', 'acts_for', 'problem', 'problem_at', 'version', 'created_by', 'created_at', 'changed_at',
   ],
   incidents: [
