@@ -1757,6 +1757,9 @@ describe('a product without code', () => {
     await settleLater()
     const done = await get(s, first.id)
     expect([done.state, done.isNew, done.repositories, planned()]).toEqual(['planned', true, [], ['read', 'tree', 'compare']])
+    // WLK-1: the page of the run names all that was read, and not only the files of Knowledge
+    const reads = ok(await app.call(P.editor, 'GET', `${s.runs}/${first.id}/sources`), RecoverySources)
+    expect([reads.written.map((x) => x.kind), reads.files.map((f) => f.name).toSorted()]).toEqual([['description'], ['Brief.md', 'Minutes.md']])
 
     const t = await treeIn(s, first.id)
     expect(t.features.map((f) => [f.code, f.sources.map((x) => x.kind === 'description' ? 'description' : x.title), f.later ?? false, f.idea ?? null, f.requirements, f.files])).toEqual([

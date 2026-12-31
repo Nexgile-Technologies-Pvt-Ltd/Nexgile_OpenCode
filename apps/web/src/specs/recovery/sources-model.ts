@@ -80,4 +80,4 @@ export function repositoriesRead(run: Pick<RecoveryRun, 'repositories'>, areas: 
 /** Another one: what was read may be more than was shown. */
 export const sourcesMark = (run: Pick<RecoveryRun, 'areasMark' | 'state' | 'readsRest'>): string => `${run.areasMark} ${run.state} ${run.readsRest === true}`
 
-export const hasNoSources = (s: RecoverySources): boolean => s.files.length + s.moreFiles + s.closed.files + s.tickets.length === 0
+export const hasNoSources = (s: RecoverySources): boolean => s.written.length + s.files.length + s.moreFiles + s.closed.files + s.tickets.length === 0

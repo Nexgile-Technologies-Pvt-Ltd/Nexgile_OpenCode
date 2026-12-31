@@ -15,7 +15,7 @@ const AT = { orgSlug: 'acme', projectKey: 'SHOP' }
 const file = (n: number, over: Partial<RecoverySourceFile> = {}): RecoverySourceFile => ({ id: uid(700 + n), name: `File ${n}.pdf`, kind: 'document', day: '2023-05-04', dated: true, pages: 24, seconds: null, counts: 'working', state: 'read', why: null, chapters: null, ...over })
 const left = (n: number, why: RecoveryNotRead, over: Partial<RecoverySourceFile> = {}) => file(n, { state: 'not_read', why, ...over })
 const promise = (n: number, over: Partial<RecoveryPromise> = {}): RecoveryPromise => ({ id: uid(800 + n), says: `Promise ${n}.`, quote: `The words ${n}.`, file: { id: uid(701), name: 'Handbook.pdf', version: 2, headings: ['Shop', 'Gift cards'] }, ticket: null, area: 'src/orders', ...over })
-const sources = (over: Partial<RecoverySources> = {}): RecoverySources => ({ files: [], moreFiles: 0, closed: { files: 0, read: 0 }, tickets: [], onPaper: [], moreOnPaper: 0, closedOnPaper: 0, ...over })
+const sources = (over: Partial<RecoverySources> = {}): RecoverySources => ({ written: [], files: [], moreFiles: 0, closed: { files: 0, read: 0 }, tickets: [], onPaper: [], moreOnPaper: 0, closedOnPaper: 0, ...over })
 
 const AREAS = [done(1, { files: 30 }), done(2, { files: 20 }), area(3, { files: 10, state: 'left_out' })]
 const card = (over: Partial<RecoverySources>, r: Partial<RecoveryRun> = {}, mayAdd = true, areas = AREAS) => render(createElement(WhatIRead, { run: run({ withSources: true, ...r }), areas, sources: sources(over), at: AT, mayAdd }))
@@ -37,6 +37,14 @@ describe('what I read', () => {
     expect(text).toMatch(/Jira, 212 tickets ?open and done, 14 read in full/)
     expect(html).toContain(`href="/o/acme/specs/SHOP/knowledge/${uid(701)}"`)
     expect(text).toContain('Add a source')
+  })
+
+  test('WLK-1: of a product without code, what people wrote for it in the project stands first, and Knowledge is then not said to be empty', () => {
+    const html = card({ written: [{ kind: 'page', name: 'Problem and goals' }, { kind: 'description', name: 'Description' }, { kind: 'answers', name: 'Answers in Get started' }], files: [file(1, { name: 'Brief.pdf' })] }, { isNew: true, repositories: [] }, true, [])
+    const text = textOf(html)
+    expect(text).toMatch(/Page “Problem and goals”.*Brief\.pdf/)
+    expect(counted(html, 'data-source-written=')).toBe(3)
+    expect(card({ written: [{ kind: 'page', name: 'Users' }] }, { isNew: true, repositories: [] }, true, [])).not.toContain('data-sources-none')
   })
 
   test('two trackers of one kind are told apart by their keys, and who may not add a file has no button', () => {
