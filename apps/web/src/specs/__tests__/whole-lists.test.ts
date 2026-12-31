@@ -65,6 +65,7 @@ const FIRST_PAGE_IS_ENOUGH: Readonly<Record<string, string>> = {
   'differences/useOverview.ts specs.differences.overview': ASKS_MORE,
   'drift/DriftSettings.tsx specs.drift.checks': ASKS_MORE,
   'features/FeatureFacts.tsx specs.releases.list': 'names one release and says how many more there are',
+  'feedback/AlarmIncidents.tsx incidents.list': 'the newest of one alarm, beside it: all of them stand on the page Alerts and incidents',
   'feedback/FeedbackInboxPage.tsx specs.feedback.list': PASSES_ON,
   'feedback/ThemePage.tsx specs.feedback.list': ASKS_MORE,
   'feedback/connect/ConnectPage.tsx specs.repositories.list': ONE,

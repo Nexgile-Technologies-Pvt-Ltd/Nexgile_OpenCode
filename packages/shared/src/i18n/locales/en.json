@@ -77331,6 +77331,7 @@
   "web.settings.ruleSets.description": "What differs from the organisation. When several meet, the strictest counts for each rule.",
   "web.settings.ruleSets.description_personalSpace": "What differs from your space. When several meet, the strictest counts for each rule.",
   "web.settings.ruleSets.door.address": "the address of a scheduled task",
+  "web.settings.ruleSets.door.alert": "alarms",
   "web.settings.ruleSets.door.api": "the API",
   "web.settings.ruleSets.door.cli": "the command line",
   "web.settings.ruleSets.door.comment": "comments on pull requests",
