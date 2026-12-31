@@ -202,18 +202,24 @@ interface Readable {
   requirement: ReadRequirement
   /** What the judge sees in front of each criterion */
   labels: string[]
+  /** Rules beside whole requirements: their words may answer a case of those, and nobody asks the cases of them */
+  isBeside: boolean
 }
 
-/** The requirements of a page as the judge reads them. Rules of one line are read together, as one requirement: each alone says one thing. */
+/**
+ * The requirements of a page as the judge reads them. Rules of one line are read together: each alone says one thing. On a page that has
+ * nothing else they are its one requirement. Beside whole requirements they are what holds for all of these ("There are 5,000 suppliers"),
+ * as the check of a page reads them too (`rest` of `DepthPage`): such a list has no normal way and no double press of its own.
+ */
 function readable(requirements: readonly ReadRequirement[]): Readable[] {
   const long = requirements.filter((r) => !r.oneLine)
   const short = requirements.filter((r) => r.oneLine)
   const all: ReadRequirement[] = [...long]
   if (short.length > 0) all.push({ id: null, title: 'Rules', line: short[0]!.line, story: null, criteria: short.flatMap((r) => r.criteria), oneLine: false })
-  return all.map((requirement, r) => ({ requirement, labels: requirement.criteria.map((_, c) => `${r + 1}.${c + 1}`) }))
+  return all.map((requirement, r) => ({ requirement, labels: requirement.criteria.map((_, c) => `${r + 1}.${c + 1}`), isBeside: long.length > 0 && r === long.length }))
 }
 
-const requirementText = ({ requirement, labels }: Readable, n: number) =>
+const requirementText = ({ requirement, labels }: Pick<Readable, 'requirement' | 'labels'>, n: number) =>
   [`Requirement ${n}: ${requirement.title}`, ...(requirement.story ? [`Story: ${requirement.story}`] : []), ...requirement.criteria.map((c, i) => `${labels[i]} ${c.text}`)].join('\n')
 
 export interface RequirementCases {
@@ -266,10 +272,10 @@ export function casesOfPage(asking: Asking, { page, requirements }: ReadPage, qu
     return found
   }
 
-  return read.map((r, n) => async () => {
+  return read.flatMap((r, n) => (r.isBeside ? [] : [async () => {
     const votes = await Promise.all(Array.from({ length: VOTES }, (_, v) => vote(n, turned(list, Math.floor((v * list.length) / VOTES)))))
     return { page, requirement: r.requirement, cases: list.map((c) => agreed(votes.map((v) => v.get(c.id)), c.id, asking.stopped)) }
-  })
+  }]))
 }
 
 const turned = <T>(list: readonly T[], by: number): T[] => [...list.slice(by), ...list.slice(0, by)]

@@ -163,10 +163,11 @@ export function sourceLines(all: readonly ShownSource[], leftOut: number): strin
  * the job and the sources once for all pages, and that is most of what many short pages cost.
  */
 export function material(page: DepthPage): string[] {
+  return [DATA, '', ...sourceLines(page.sources, page.sourcesLeftOut), ...pageLines(page)];
+}
+
+export function pageLines(page: DepthPage): string[] {
   return [
-    DATA,
-    '',
-    ...sourceLines(page.sources, page.sourcesLeftOut),
     '## The page',
     '',
     `<untrusted_page title="${attr(page.title)}">`,

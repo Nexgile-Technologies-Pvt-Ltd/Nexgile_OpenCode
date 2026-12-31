@@ -651,7 +651,7 @@ describe('odd pages', () => {
   test('sixty requirements go in parts; stopped in the middle the first ones have what was found, and the others say that nobody looked', async () => {
     const p = await newProject()
     const all = Array.from({ length: 60 }, (_, i) => requirement(i + 1, `Voucher kind ${i + 1}`, [says('normal_way', `take kind ${i + 1} off the price`)]))
-    const a = await answered(p.id, [card('p1', pageOf(...all))])
+    const a = await answered(p.id, [card('p1', pageOf(...all))], { costUsd: 3 })
     let looks = 0
     const stopped: number[] = []
     play({}, async (prompt) => {

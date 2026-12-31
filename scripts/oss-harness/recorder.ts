@@ -91,6 +91,7 @@ export const WITHOUT_THINKING = [
   'Below is the tree of all features of a product, made from what several readers found',
   'Several readers each read a part of the documents of a product, or a part of its code.',
   '# Specs agent job: is each requirement complete?',
+  '# Specs agent job: do these claims hold?',
   '# Specs agent job: does the page fit its sources?',
   '# Specs agent job: what do these sources leave open?',
   '# Specs agent job: do these sources say the same?',

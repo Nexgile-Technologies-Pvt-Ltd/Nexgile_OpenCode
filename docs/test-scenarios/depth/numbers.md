@@ -50,6 +50,10 @@ is a promise to a customer: when a run misses it, the agent has to become better
 - **Pages with the same words count twice**, because a reader reads them twice. The same wording twice below one
   requirement counts once.
 - **An open question is as good as an answer** for the cases: the agent that asks has not forgotten the case.
+- **Rules of one line beside whole requirements have no cases of their own.** "There are 5,000 suppliers in the list" has no
+  normal way and no double press. Such rules may answer a case of the requirements beside them. On a page that has
+  nothing else they are read together, as its one requirement. (Until 31 December 2026 the 13 cases were asked of them
+  everywhere: compare the shares of cases of runs counted before that day only with each other.)
 - **What the agent asks at a requirement is an open question too**: a remark of the check whether a page is complete (DPH-5) that
   something is missing, with a question in it. A remark that two sources differ stays a comment.
 - **"Not needed" is no answer.** The agent may say that a requirement needs no criterion for a case, and why (`leftOut` of a page). In

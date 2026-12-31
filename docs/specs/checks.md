@@ -301,7 +301,8 @@ have a page looked at with **Fill the gaps** under "Is it complete?" in the Agen
 **What.** Two readers go over the page, beside each other:
 
 1. The first goes through each requirement with the [cases of the project](templates.md) and says of each case where it is answered, that it is not
-   needed and why, or that nothing answers it. It never sees what the writing agent thought.
+   needed and why, or that nothing answers it. It never sees what the writing agent thought. Each "answered" and each unexpected "not needed" is then asked about
+   once more, by itself: a sentence that is about something else does not answer a case.
 2. The second holds the page beside what it was made from (the files, the pages, the code and the chat that the answer read), and says what a source
    says and the page leaves out, what the two say differently, what stands twice, and what is so unclear that nobody can test it.
 
@@ -312,7 +313,8 @@ That happens three times at most.
 **What becomes of it.**
 
 - On a card of the chat the new criteria stand in the text of the page. In a document they are suggestions; nothing that a person wrote is changed.
-- What no source answers is an **open question** under its requirement, with up to three ready answers and who might know. An answer writes its criterion
+- What no source answers is an **open question** under its requirement, with up to three ready answers and who might know. One question stands for several
+  cases only when whoever answers it has to say what happens in each of them. An answer writes its criterion
   as a suggestion. Nobody is told of a question until a person asks somebody. The questions that stand open in the document already, such as those of
   [a draft](agent-jobs.md#a-person-always-decides), are read first and not asked again.
 - When the two agents do not agree, the question says what each of them thinks.

@@ -4,6 +4,7 @@
  *
  * - One reader goes through the requirements with the project's cases, another one holds the page beside its sources, and a third one closes what
  *   they miss. Then the first looks again at what is new: at most `DEPTH_ROUNDS` times. What is open then is a question to a person.
+ * - What the first says of a case is asked about once more before it counts (`depth-proof.ts`): whoever goes through sixty cases at once is too kind.
  * - After each step the page is written and what was said of it is kept, so that a check that ends in the middle leaves a whole page, and a check
  *   that goes on elsewhere asks nothing twice.
  * - The criteria have an id of their own here: numbers move when one goes, or when a person writes into the page meanwhile. Whatever rested on
@@ -15,6 +16,7 @@ import {
 } from '@nexgile/spec-model/depth-check'
 import { afterFill, afterLook, casesToLookAt, DEPTH_ROUNDS, endedEarly, newCourse, withFindings, type CourseOptions, type FillOf, type RequirementCourse } from '@nexgile/spec-model/depth-course'
 import { depthPageParts, type DepthPageParts } from '@nexgile/spec-model/depth-page'
+import { buildDepthProofPrompt, isWorthProof, parseDepthProof, type DepthClaim } from '@nexgile/spec-model/depth-proof'
 import { wordsIn, type AskedCase, type DepthPage, type ShownPerson, type ShownSource } from '@nexgile/spec-model/depth-shown'
 import { buildDepthComparePrompt, buildDepthPlacePrompt, buildDepthReadPrompt, DEPTH_READS_MAX, notesTogether, parseDepthPlace, parseDepthRead, partsToRead, type SourceNote } from '@nexgile/spec-model/depth-sources'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
@@ -382,13 +384,40 @@ class Page {
         }))
         const reply = await ask(buildDepthLookPrompt({ page: shown.page, look, cases, language }))
         const said = reply === null ? null : parseDepthLook(reply, { page: shown.page, look })
-        return some.map((r, i) => [r, said?.get(look[i]!.requirement) ?? null] as const)
+        const looks = some.map((r, i) => [r, said?.get(look[i]!.requirement) ?? null] as const)
+        await this.prove(ask, shown, looks)
+        return looks
       }),
     )
     for (const [r, look] of answers.flat()) {
       const byId: Look | null = look && new Map([...look].map(([c, l]) => [c, 'where' in l ? { ...l, where: shown.id(l.where) } : l]))
       r.course = afterLook(r.course!, byId, this.options(r))
     }
+  }
+
+  /**
+   * What a reader says is asked about once more, and what does not hold becomes a gap. Not what the writer says too: that was between the two, and
+   * would go round for ever.
+   */
+  private async prove(ask: Going['ask'], shown: ReturnType<Page['shown']>, looks: ReadonlyArray<readonly [AtWork, Look | null]>): Promise<void> {
+    const claims: Array<DepthClaim & { look: Look }> = []
+    for (const [r, look] of looks) {
+      const { isLikely } = this.options(r)
+      for (const [caseId, c] of look ?? []) {
+        if (r.course!.cases[caseId]?.said) continue
+        const says = c.is === 'answered' ? { is: c.is, where: c.where, words: c.words } : c.is === 'not_needed' && isLikely(caseId) ? { is: c.is, where: '', words: c.why } : null
+        if (says && isWorthProof(caseId, says.is)) claims.push({ key: `C${claims.length + 1}`, requirement: shown.of(r), caseId, ...says, look: look! })
+      }
+    }
+    const refused = await this.refused(ask, shown, claims)
+    for (const c of claims) if (refused.has(c.key)) c.look.set(c.caseId, { is: 'missing', source: null, why: refused.get(c.key)! })
+  }
+
+  /** The claims that do not hold, with what they leave open. */
+  private async refused(ask: Going['ask'], shown: ReturnType<Page['shown']>, claims: readonly DepthClaim[]): Promise<Map<string, string>> {
+    if (claims.length === 0) return new Map()
+    const reply = await ask(buildDepthProofPrompt({ page: shown.page, claims, cases: this.work.cases, language: this.work.language }))
+    return (reply === null ? null : parseDepthProof(reply, { claims })) ?? new Map()
   }
 
   /** What does not fit between the page and its sources, by the requirement's anchor. */
@@ -429,7 +458,14 @@ class Page {
           })
         }
         const reply = await ask(buildDepthFillPrompt({ page: shown.page, gaps, cases, people, language }))
-        const said = reply === null ? null : parseDepthFill(reply, { page: shown.page, gaps, people })
+        let said = reply === null ? null : parseDepthFill(reply, { page: shown.page, gaps, people })
+        // one question for several gaps has to ask each of them, or whoever answers it is never asked the others
+        const shared = (said ?? []).flatMap(({ gap, with: also, filled }): DepthClaim[] => {
+          const { r, caseId } = of.get(gap)!
+          return also !== null && filled.do === 'question' && caseId !== undefined ? [{ key: gap, requirement: shown.of(r), caseId, is: 'asked', where: '', words: filled.question.question }] : []
+        })
+        const refused = await this.refused(ask, shown, shared)
+        if (refused.size > 0) said = said!.filter((s) => !refused.has(s.gap))
         for (const r of some) {
           const byCase = new Map<string, FillOf>()
           const byFinding = new Map<number, FillOf>()

@@ -87,6 +87,45 @@ describe('the check of depth on a page', () => {
     expect(got.asked.filter((p) => depthPromptKind(p) === 'look').at(-1)).toMatch(/\n- R1: limits( \(|\n)/)
   })
 
+  test('a claim of the reader that does not hold is a gap, with what it leaves open; the writer has it closed, and is not doubted for ever', async () => {
+    const text = page(requirement(1, 'Pay with a voucher', FULL))
+    const sources = [source('For limits: a voucher is between 5 and 500 euros.')]
+    const refuse = (c: { caseId: string; says: string }) => (c.caseId === 'limits' && !c.says.includes('voucher is between') ? 'Nothing says what happens above it.' : undefined)
+    const got = await run({ pages: { Vouchers: text }, sources, play: { refuse } })
+    expect(got.asked.find((p) => depthPromptKind(p) === 'fill')).toContain('The reader: Nothing says what happens above it.')
+    expect(got.markdown('Vouchers')).toContain('a voucher is between 5 and 500 euros (case limits)')
+    // nobody asks whether the normal way is one
+    const proofs = got.asked.filter((p) => depthPromptKind(p) === 'proof')
+    expect(proofs[0]!.match(/^- C\d+: .*/gm)).toEqual([expect.stringContaining('R1, limits: <untrusted_claim>answered by R1.2 "'), expect.stringContaining('R1, done_twice: ')])
+
+    // the writer names the words that answer it: that was between the two, and nobody asks a third time
+    const said = await run({ pages: { Vouchers: text }, play: { refuse: () => 'No.', fill: (gap) => ({ do: 'answered', where: gap.caseId === 'limits' ? 'R1.2' : 'R1.3', words: `(case ${gap.caseId})` }) } })
+    expect(says(said.courses()[0]!)).toEqual({ normal_way: 'answered', limits: 'answered', done_twice: 'answered' })
+    expect([said.count('look'), said.count('fill'), said.count('proof')]).toEqual([2, 1, 1])
+    expect(said.markdown('Vouchers')).toBe(text)
+  })
+
+  test('without a readable answer about its claims, what the reader said counts', async () => {
+    for (const answer of ['All of them hold.', '```depth-proof\n{"claims": [{"claim": "C1", "holds": false}]}\n```']) {
+      const got = await run({ pages: { Vouchers: page(requirement(1, 'Pay with a voucher', FULL)) }, play: { reply: (kind) => (kind === 'proof' ? answer : undefined) } })
+      expect(says(got.courses()[0]!)).toEqual({ normal_way: 'answered', limits: 'answered', done_twice: 'answered' })
+    }
+  })
+
+  test('one question for two gaps has to ask both: the other one gets a question of its own', async () => {
+    const both = (isAgain: boolean): DepthPlay => ({
+      refuse: (c) => (c.says.startsWith('asked by') ? 'Whoever answers it says nothing about a second press.' : undefined),
+      fill: (gap) => (gap.caseId === 'limits' ? { do: 'question', question: 'Up to which amount is a voucher taken?', why: 'Nobody says it.', answers: [], also: ['G2'] } : isAgain ? { do: 'question', question: 'What happens at a second press?', why: 'Nobody says it.', answers: [] } : null),
+    })
+    const text = page(requirement(1, 'Pay with a voucher', [FULL[0]!]))
+    const own = (await run({ pages: { Vouchers: text }, play: both(true) })).courses()[0]!.cases
+    expect([own.limits!.question!.question, own.done_twice!.question!.question]).toEqual(['Up to which amount is a voucher taken?', 'What happens at a second press?'])
+    // it does not ask it either: then the question of the list
+    const got = await run({ pages: { Vouchers: text }, play: both(false) })
+    expect(got.courses()[0]!.cases.done_twice).toMatchObject({ is: 'question', question: { question: 'What happens (done_twice)?' } })
+    expect(got.asked.filter((p) => depthPromptKind(p) === 'proof').flatMap((p) => p.match(/^- G\d+: .*/gm) ?? [])).toEqual(['- G2: R1, done_twice: <untrusted_claim>asked by the question: Up to which amount is a voucher taken?</untrusted_claim>'])
+  })
+
   test('three rounds at most: what the reader still misses is a question then, with what both said', async () => {
     const got = await run({
       pages: { Vouchers: page(requirement(1, 'Pay with a voucher', FULL.slice(0, 2))) },
