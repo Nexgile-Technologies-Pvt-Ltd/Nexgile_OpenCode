@@ -612,6 +612,7 @@ features write none. Once every feature is there, compared for the same thing un
 paragraph for each open [flag](comments.md#flags) and question, with the question word for word and where it stands, what the code does today with its lines, and what changes in which part when it is
 decided the other way. The server writes this section from the answers to `open` in `propose_document`. A design that names none of the open points, or not all of them, is refused, and the agent is
 told which are missing. What was decided already is told to the agent as decided.
+The prompt names each point by a key. Where a text names a point by it, the server writes the number of its requirement there, or its question, so that no reader meets a key.
 
 **Then how it works**: which parts work on it with the link to the page of each, the way of a request step by step with the lines of code, what is stored, what is sent to others, what happens when a part
 is away, the decisions with their reasons, and the files that somebody opens who changes the feature. What the feature says is not said again: the number of the criterion stands there. The sections are
