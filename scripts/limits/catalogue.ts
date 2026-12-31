@@ -486,6 +486,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.agentHelpers.*', 'LIV-3'],
   ['orgs.coworkSpecs.*', 'CWK-1'],
   ['pullRequests.*', 'PRQ-4'],
+  ['pullRequestReview.*', 'PRQ-5'],
   ['wiki.*', 'WIS-3'],
   ['data.*', 'WIS-4'],
   ['threads.*', 'DOR-2'],

@@ -83,7 +83,7 @@ for (const name of TALKING) {
       h.git.write('main', Object.fromEntries(files.map((f) => [f.before.path, f.before.text])))
       const number = await open({ ...Object.fromEntries(files.map((f) => [f.before.path, null])), ...Object.fromEntries(files.map((f) => [f.after.path, f.after.text])) })
       const wanted: Array<{ comment: CommentToSend; text: string }> = []
-      for (const { path, patch } of await h.patches(number)) {
+      for (const { path, patch } of (await h.requests.filesToRead(number, 100)).files) {
         if (!patch) continue
         const rows = rowsOf(patch)
         for (let i = 0; i < 14 && rows.length > 0; i++) {

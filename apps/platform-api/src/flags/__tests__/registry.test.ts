@@ -1060,6 +1060,17 @@ describe('the registry', () => {
       'previews.rules',
       'previews.saveRules',
       'previews.update',
+      // PRQ-5: what a person says about one
+      'pullRequestReview.ask',
+      'pullRequestReview.deleteDraft',
+      'pullRequestReview.get',
+      'pullRequestReview.merge',
+      'pullRequestReview.questions',
+      'pullRequestReview.repair',
+      'pullRequestReview.save',
+      'pullRequestReview.saveDraft',
+      'pullRequestReview.send',
+      'pullRequestReview.talk',
       // PRQ-4: the list and the page of pull requests
       'pullRequests.commits',
       'pullRequests.differences',

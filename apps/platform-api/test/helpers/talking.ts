@@ -3,6 +3,7 @@
  * host after somebody wrote there, so that one test runs on all of them. Where a comment stands is what the host says, with the text of its line there.
  */
 import { randomBytes } from 'node:crypto'
+import type { RequestsToRead } from '../../src/specs/repo-sync/request-to-read.ts'
 import { bitbucketServerSlug } from '../../src/modules/git/person/bitbucket.ts'
 import { gitHubRequests } from '../../src/pull-requests/hosts/github.ts'
 import { azureTalk, azureVoice } from '../../src/pull-requests/talk/azure-devops.ts'
@@ -39,10 +40,12 @@ export interface TalkingHost {
   name: TalkingName
   git: HostUnderTest['git']
   driver: LaterDriver
-  /** The differences as the page shows them. */
-  patches(number: number): Promise<Array<{ path: string; patch: string | null }>>
+  /** The pull requests as the page reads them. */
+  requests: RequestsToRead
   talk: HostTalk
   names: { vera: string; olaf: string }
+  /** Who they are there, as the host says it to whoever signs in. */
+  people: Record<'vera' | 'olaf', { id: string; login: string }>
   /** `around`: what happens on the way to the host and back. */
   voice(who: Speaker, around?: (say: Say) => Say): HostVoice
   /** Olaf opens one. */
@@ -79,6 +82,7 @@ function signIn(oauth: FakePeopleOAuth, login: string, scopes: string[]): string
   return given.access
 }
 const same = (say: Say): Say => say
+const peopleOf = (names: { vera: string; olaf: string }, vera: string | number, olaf: string | number): TalkingHost['people'] => ({ vera: { id: String(vera), login: names.vera }, olaf: { id: String(olaf), login: names.olaf } })
 const long = () => AbortSignal.timeout(60_000)
 const at = (spot: { side?: 'new' | 'old'; line?: number | null; startLine?: number | null; text?: string | null } | undefined) => ({ side: spot?.side ?? ('new' as const), line: spot?.line ?? null, startLine: spot?.startLine ?? null, text: spot?.text ?? null })
 
@@ -90,12 +94,14 @@ const START: Record<TalkingName, () => Promise<TalkingHost>> = {
     for (const at of state.fixtures.installations) at.users?.push(names.olaf)
     state.collaboratorRoles.set(h.repository.toLowerCase(), new Map([[names.olaf, 'write'], [names.vera, 'write']]))
     const tokens = { vera: state.people.make(names.vera).token, olaf: state.people.make(names.olaf).token }
+    const idOf = async (token: string) => ((await (await fetch(`${h.apiUrl}/user`, { headers: { authorization: `Bearer ${token}` } })).json()) as { id: number }).id
+    const people = peopleOf(names, await idOf(tokens.vera), await idOf(tokens.olaf))
     const repository = { provider: 'github' as const, fullName: h.repository, baseUrl: h.fake.webUrl }
     const app = gitHubSay(h.client, h.repository, async () => h.token)
     const pr = (n: number) => state.pull(h.repository, n)!
     const driver = githubRequests(h.apiUrl, h.repository)
     return {
-      name: 'GitHub', git: h.git, driver, patches: async (n) => (await gitHubRequests({ client: h.client, repository: h.repository, token: async () => h.token }).filesToRead(n, 100)).files, names,
+      name: 'GitHub', git: h.git, driver, requests: gitHubRequests({ client: h.client, repository: h.repository, token: async () => h.token }), names, people,
       talk: gitHubTalk({ says: app, settings: app, solved: (n) => solvedAtGitHub(h.client, h.repository, async () => h.token, n) }),
       voice: (who, around = same) => gitHubVoice(around(who === null ? app : sayAsPerson(h.client, {}, { repository, token: tokens[who], signal: long() }))),
       async open(o) {
@@ -139,7 +145,7 @@ const START: Record<TalkingName, () => Promise<TalkingHost>> = {
     const rules = { resolve: h.net.resolve, fetch: h.net.fetch }
     const say = (who: Speaker) => (who === null ? asGitLab(h.host) : sayAsPerson(null as never, rules, { repository, token: tokens[who], signal: long() }))
     return {
-      name: 'GitLab', git: h.git, driver, patches: async (n) => (await h.host.filesToRead(n, 100)).files, names, talk: gitLabTalk(h.host),
+      name: 'GitLab', git: h.git, driver, requests: h.host, names, people: peopleOf(names, 9001, 9002), talk: gitLabTalk(h.host),
       voice: (who, around = same) => gitLabVoice(h.host, around(say(who)), who === null ? null : names[who]),
       async open(o) {
         const number = driver.open(o) as number
@@ -180,7 +186,7 @@ const START: Record<TalkingName, () => Promise<TalkingHost>> = {
     const rules = { resolve: h.net.resolve, fetch: h.net.fetch }
     const say = (who: Speaker) => (who === null ? asAzure(h.host) : sayAsPerson(null as never, rules, { repository, token: tokens[who], signal: long() }))
     return {
-      name: 'Azure DevOps', git: h.git, driver, patches: async (n) => (await h.host.filesToRead(n, 100)).files, names, talk: azureTalk(h.host),
+      name: 'Azure DevOps', git: h.git, driver, requests: h.host, names, people: peopleOf(names, ids.vera, ids.olaf), talk: azureTalk(h.host),
       voice: (who, around = same) => azureVoice(h.host, around(say(who)), who === null ? null : ids[who], async () => {}),
       async open(o) {
         const number = driver.open(o) as number
@@ -211,7 +217,7 @@ const START: Record<TalkingName, () => Promise<TalkingHost>> = {
     const h = await bitbucketUnderTest()
     const names = { vera: 'vera', olaf: 'olaf' }
     const signed = (nickname: string, name: string) => h.fake.signsIn({ name, nickname, emails: [{ email: `${nickname}@contoso.test`, is_primary: true, is_confirmed: true }], workspaces: { contoso: 'write' } }).account
-    signed(names.vera, 'Vera Reviewer')
+    const vera = signed(names.vera, 'Vera Reviewer')
     const olaf = signed(names.olaf, 'Olaf Author')
     const scopes = ['account', 'email', 'pullrequest:write', 'repository:write']
     const tokens = { vera: signIn(h.fake.oauth, names.vera, scopes), olaf: signIn(h.fake.oauth, names.olaf, scopes) }
@@ -225,7 +231,7 @@ const START: Record<TalkingName, () => Promise<TalkingHost>> = {
       return parent ? firstOf(n, parent) : id
     }
     return {
-      name: 'Bitbucket Cloud', git: h.git, driver, patches: async (n) => (await h.host.filesToRead(n, 100)).files, names, talk: bitbucketCloudTalk(h.host),
+      name: 'Bitbucket Cloud', git: h.git, driver, requests: h.host, names, people: peopleOf(names, vera.uuid, olaf.uuid), talk: bitbucketCloudTalk(h.host),
       voice: (who, around = same) => bitbucketCloudVoice(h.host, around(who === null ? asBitbucket(h.host) : sayAsPerson(null as never, rules, { repository, token: tokens[who], signal: long() }))),
       async open(o) {
         const number = driver.open(o) as number
@@ -263,7 +269,7 @@ const START: Record<TalkingName, () => Promise<TalkingHost>> = {
     type Written = ReturnType<typeof pr>['comments'][number]
     const within = (list: readonly Written[]): Written[] => list.flatMap((c) => [c, ...within(c.answers)])
     return {
-      name: 'Bitbucket Data Center', git: h.git, driver, patches: async (n) => (await h.host.filesToRead(n, 100)).files, names, talk: bitbucketServerTalk(h.host),
+      name: 'Bitbucket Data Center', git: h.git, driver, requests: h.host, names, people: peopleOf(names, vera.id, olaf.id), talk: bitbucketServerTalk(h.host),
       voice: (who, around = same) => bitbucketServerVoice(h.host, around(say(who)), { slug: who === null ? null : () => bitbucketServerSlug(rules, h.fake.baseUrl, tokens[who], names[who]), isRelayed: false }),
       async open(o) {
         const number = driver.open(o) as number

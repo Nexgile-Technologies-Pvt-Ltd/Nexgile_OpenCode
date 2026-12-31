@@ -101,7 +101,8 @@ export async function changeDraft(tx: OrgTx, mine: Mine, id: string, body: strin
   return row!.version
 }
 export async function deleteDraft(tx: OrgTx, mine: Mine, id: string): Promise<boolean> {
-  return (await tx.named('pull_requests.draft_delete')`delete from pull_request_drafts where ${isMine(tx, mine)} and id = ${id}`).count > 0
+  const { count = 0 } = await tx.named('pull_requests.draft_delete')`delete from pull_request_drafts where ${isMine(tx, mine)} and id = ${id}`
+  return count > 0
 }
 
 // ── sending ──────────────────────────────────────────────────────────────────
@@ -161,10 +162,11 @@ export async function noteTries(tx: OrgTx, held: Hold, { comments, body, decisio
 export async function noteGone(tx: OrgTx, held: Hold, drafts: readonly DraftRow[], at: Date, until: Date): Promise<void> {
   let back = 0
   for (const d of drafts) {
-    back += (await tx.named('pull_requests.draft_back')`
+    const { count = 0 } = await tx.named('pull_requests.draft_back')`
       insert into pull_request_drafts (id, org_id, pull_request_id, user_id, path, side, line_from, line_to, print, reply_to, head_sha, body, version, tried_at, created_at, updated_at)
       values (${d.id}, ${tx.orgId}, ${held.pullRequestId}, ${held.userId}, ${d.place?.path ?? null}, ${d.place?.side ?? null}, ${d.place?.from ?? null}, ${d.place?.to ?? null}, ${d.print}, ${d.replyTo}, ${d.headSha}, ${d.body}, ${d.version}, ${at},
-        ${d.createdAt}, ${d.updatedAt}) on conflict (id) do nothing`).count
+        ${d.createdAt}, ${d.updatedAt}) on conflict (id) do nothing`
+    back += count
   }
   const noted = await tx.named('pull_requests.review_back')`update pull_request_own_reviews set held_until = ${until}, there = greatest(there - ${back}, 0) where ${isHeld(tx, held)}`
   if (noted.count === 0) throw new NotHeld()

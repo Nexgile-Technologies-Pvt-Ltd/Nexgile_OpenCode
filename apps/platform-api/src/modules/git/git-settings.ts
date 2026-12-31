@@ -47,7 +47,7 @@ export async function mayApproveOwn(tx: OrgTx): Promise<boolean> {
 
 /** Writes it, and answers whether it changed. */
 export async function putApproveOwn(tx: OrgTx, userId: string, value: boolean, now: Date): Promise<boolean> {
-  const { count } = await tx.named('git.settings.approve_own_put')`
+  const { count = 0 } = await tx.named('git.settings.approve_own_put')`
     insert into org_git_settings as s (org_id, approve_own, updated_by, updated_at) values (${tx.orgId}, ${value}, ${userId}, ${now})
     on conflict (org_id) do update set approve_own = excluded.approve_own, updated_by = excluded.updated_by, updated_at = excluded.updated_at where s.approve_own <> excluded.approve_own`
   // no row before is the default

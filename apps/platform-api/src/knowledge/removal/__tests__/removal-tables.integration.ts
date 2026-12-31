@@ -145,7 +145,8 @@ const HOLDS_NONE: Record<string, string> = {
   'how often the work of an agent is looked at by itself, and what that cost: no text': `studio_agent_watches`,
   'the numbers of the tests with several models, their names, and why one gave no result: no text of a case': `studio_model_tries`,
   'the pull requests of a repository as its Git host lists them, which of their files a person has read, and what a model wrote about their changes; no line of code and no knowledge file':
-    `pull_request_repositories pull_requests pull_request_pages pull_request_read_files pull_request_explanations`,
+    `pull_request_repositories pull_requests pull_request_pages pull_request_read_files pull_request_explanations pull_request_own_reviews pull_request_drafts pull_request_questions
+      pull_request_repairs`,
   'the wiki of a repository: words made from its code, and what people wrote about the code, and no knowledge file':
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
   'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':

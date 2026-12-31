@@ -32,9 +32,11 @@ const cut = (text: string, max: number): string => (text.length > max ? `${text.
 const lineOf = (value: unknown, max: number): string =>
   typeof value === 'string' ? cut(value.replace(/!?\[([^\]\n]{0,500})\]\([^)\n]{0,2000}\)/g, '$1').replace(CONTROLS, ' ').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\s+/g, ' ').trim(), max) : ''
 
-const PLACE = /^(.+?):\s*(old\b\s*|-)?L?(\d{1,7})(?:\s*(?:[-–—]|to|bis)\s*L?(\d{1,7}))?$/i
+/** A place as models write one: `src/pay.ts:18-24`, `src/pay.ts:old 12`. */
+export const PLACE = /^(.+?):\s*(old\b\s*|-)?L?(\d{1,7})(?:\s*(?:[-–—]|to|bis)\s*L?(\d{1,7}))?$/i
 
-function placeOf(said: unknown, changed: ChangedLines): KeptPlace | null {
+/** Null: these lines are not in the difference. */
+export function placeOf(said: unknown, changed: ChangedLines): KeptPlace | null {
   const m = typeof said === 'string' ? PLACE.exec(said.trim()) : null
   const file = m && changed.file(m[1]!)
   if (!m || !file) return null

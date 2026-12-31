@@ -54,7 +54,7 @@ const Said = Written.refine((s) => s.trim() !== '', { message: 'must not be empt
 
 /** A thread in which an agent repairs something of the pull request. */
 const Repair = z.strictObject({
-  threadId: Id, state: z.enum(COWORK_THREAD_STATES), link: z.string().max(2_048),
+  threadId: Id, state: z.enum(COWORK_THREAD_STATES), link: z.string().max(2_048).nullable(),
   pullRequest: z.strictObject({ url: z.string().max(2_048), number: whole.nullable(), state: z.string().max(40), checks: z.string().max(40) }).nullable(),
 })
 export type PullRequestRepair = z.infer<typeof Repair>
@@ -271,6 +271,6 @@ export const PULL_REQUEST_REVIEW_ROUTES = {
   'pullRequestReview.send': defineRoute({ id: 'pullRequestReview.send', method: 'POST', path: `${at}/review/send`, params: One, body: PullRequestSendBody, response: z.strictObject({ sending: Sending }), status: 202, idempotency: 'supported', ...people }),
   'pullRequestReview.merge': defineRoute({ id: 'pullRequestReview.merge', method: 'POST', path: `${at}/merge`, params: One, body: PullRequestMergeBody, response: PullRequestMergeAnswer, answerSeconds: 60, idempotency: 'supported', ...people }),
   'pullRequestReview.questions': defineRoute({ id: 'pullRequestReview.questions', method: 'GET', path: `${at}/questions`, params: One, response: PullRequestQuestionsAnswer, ...people }),
-  'pullRequestReview.ask': defineRoute({ id: 'pullRequestReview.ask', method: 'POST', path: `${at}/questions`, params: One, body: PullRequestAskBody, response: z.strictObject({ question: Question }), status: 202, ...people }),
+  'pullRequestReview.ask': defineRoute({ id: 'pullRequestReview.ask', method: 'POST', path: `${at}/questions`, params: One, body: PullRequestAskBody, response: z.strictObject({ question: Question }), status: 202, idempotency: 'supported', ...people }),
   'pullRequestReview.repair': defineRoute({ id: 'pullRequestReview.repair', method: 'POST', path: `${at}/repairs`, params: One, body: PullRequestRepairBody, response: z.strictObject({ repair: Repair }), status: 202, answerSeconds: 60, idempotency: 'supported', ...people }),
 } as const

@@ -5,28 +5,27 @@
  * With an account of their own at the host they decide and merge there, and nobody else ever does it for them: without one, our bot writes their comments, with
  * their name in the first line.
  */
-import type { OrgTx } from '@nexgile/db'
-import { PULL_REQUEST_REVIEW_LIMITS as L, type PullRequestDraft, type PullRequestPlace, type PullRequestRepair, type ROUTES } from '@nexgile/platform-client'
+import { throughOutage, type OrgTx } from '@nexgile/db'
+import { PULL_REQUEST_REVIEW_LIMITS as L, type PullRequestDraft, type PullRequestRepair, type ROUTES } from '@nexgile/platform-client'
 import { isServiceToken, memberIdOf } from '../../authz/authorize.ts'
-import { memberAllows, type Action } from '../../authz/policy.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { throughOutage } from '@nexgile/db'
 import { repositoryFor } from '../access.ts'
+import { questionHandlers } from '../ask/handlers.ts'
 import { ChangedLines, linesAt, markedAgain, markOf, type MarkedLines } from '../lines.ts'
 import { ownAccounts } from '../people.ts'
-import { headMoved, notThere, PullRequestReader, type Change, type Shown } from '../read.ts'
+import { checkOf, conversationOf, draftAbout, repairsView, type RepairWhat } from '../repair/about.ts'
+import { startRepair } from '../repair/start.ts'
+import { headMoved, notThere, PullRequestReader, type Shown } from '../read.ts'
 import { noteChanged, type RepositoryRow } from '../store.ts'
 import { HeadMoved, HostAway, HostRefused } from '../talk/host.ts'
 import { Conversations, findingsAmong, talkView, type Around } from './conversations.ts'
 import { peopleReviewsEnv, type PeopleReviewsEnv } from './env.ts'
 import { asPersonAt, meAt, NoAccount, type Me } from './me.ts'
-import { checkOf, conversationOf, draftAbout, repairsView } from '../repair/about.ts'
-import { startRepair, type RepairWhat } from '../repair/start.ts'
-import { questionHandlers } from '../ask/handlers.ts'
 import { isForgotten, orderSending, sendingView } from './send.ts'
 import * as store from './store.ts'
 
@@ -63,7 +62,7 @@ export function pullRequestReviewHandlers(
     return ctx.principal.userId
   }
   const inOrg = <T>(orgId: string, userId: string | null, name: string, run: (tx: OrgTx) => Promise<T>): Promise<T> => deps.db.withOrg(orgId, run, { name: `pull_requests.${name}`, ...(userId ? { userId } : {}) })
-  const may = (ctx: RequestContext, action: Action): boolean => ctx.org !== undefined && memberAllows(ctx.org.standing, action)
+  const may = (ctx: RequestContext, action: Parameters<typeof memberAllows>[1]): boolean => ctx.org !== undefined && memberAllows(ctx.org.standing, action)
 
   /** The pull request as it is known, for somebody who writes about it; 404 when they may not open the repository. */
   const opened = async (ctx: RequestContext, { orgId, repositoryId, number }: One, isFresh = false): Promise<{ userId: string; repository: RepositoryRow; shown: Shown; mine: store.Mine }> => {
@@ -284,7 +283,10 @@ export function pullRequestReviewHandlers(
             const draft = await inOrg(orgId, userId, 'draft', (tx) => store.draftOf(tx, mine, about.draftId))
             return draft && draftAbout(draft)
           }
-          if (about.kind === 'check') return shown.request.checks.some((c) => c.name === about.name) ? { kind: 'check', key: checkOf(body.head, about.name), check: about.name } : null
+          if (about.kind === 'check') {
+            const check = shown.request.checks.find((c) => c.name === about.name && c.state === 'failed')
+            return check ? { kind: 'check', key: checkOf(body.head, check.name), check: check.name, url: check.url } : null
+          }
           const { conversations } = await talk.read(orgId, repository, { number, head: body.head, url: shown.request.url })
           const found = conversations.find((c) => c.key === about.key)
           return found ? conversationOf(found) : null
@@ -321,7 +323,6 @@ export function pullRequestReviewHandlers(
   }
 }
 
-function markedIn(what: { place?: PullRequestPlace | null }, changed: ChangedLines | null): readonly string[] | null {
-  return what.place && changed ? (linesAt(what.place, changed)?.lines ?? null) : null
+function markedIn(what: RepairWhat, changed: ChangedLines | null): readonly string[] | null {
+  return 'place' in what && what.place && changed ? (linesAt(what.place, changed)?.lines ?? null) : null
 }
-export type { Change }

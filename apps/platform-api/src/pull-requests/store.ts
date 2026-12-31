@@ -24,6 +24,8 @@ export interface RepositoryRow {
   htmlUrl: string
   /** Where its host is, as `person_git_accounts` has it. */
   baseUrl: string
+  /** Only a customer's relay reaches the host (RPO-9). */
+  isRelayed: boolean
 }
 
 const uuids = (tx: OrgTx, ids: readonly string[]) => tx.fragment`${`{${ids.join(',')}}`}::uuid[]`
