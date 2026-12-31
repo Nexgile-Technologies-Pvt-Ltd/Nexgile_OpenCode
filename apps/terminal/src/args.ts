@@ -159,7 +159,7 @@ const pages: Record<string, string[]> = {
     'nexgile config                 Look at the settings, or change one',
     'nexgile mcp                    The sources: list, add, remove, test',
     'nexgile doctor                 Look whether everything works on this computer',
-    'nexgile update                 Get the newest version',
+    'nexgile update [version]       Get the newest version, or go back to an older one',
   ],
 }
 

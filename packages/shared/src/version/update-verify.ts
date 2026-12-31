@@ -1,5 +1,6 @@
 /**
- * The app's own check of a downloaded update (DSK-15), run before the update may be installed.
+ * The app's own check of a downloaded update (DSK-15), run before the update may be installed. `nexgile update`
+ * (apps/terminal/src/update) uses it too, and asks for the signed list before it downloads anything.
  *
  * electron-updater compares a download with the sha512 in the channel feed, but the feed is not signed: anyone who can
  * change the files on the release host can change the package and its hash together. On Linux the package is then
@@ -25,7 +26,7 @@ import {
   UPDATE_SUMS_FILE,
   UPDATE_SUMS_MAX_BYTES,
   type UpdateKey,
-} from '@nexgile/shared/version/update-signature'
+} from './update-signature.ts'
 
 export type VerifyFailure = 'list-missing' | 'signature-invalid' | 'file-not-listed' | 'hash-mismatch'
 
@@ -150,11 +151,10 @@ export function sha256File(file: string): Promise<string> {
   })
 }
 
-/**
- * Check a downloaded update against its release's signed SHA256SUMS. Never throws: every failure is one of the four
- * reasons, with a detail for the log (no secrets, no query strings: the URLs are the release folder's).
- */
-export async function verifyDownloadedUpdate(options: VerifyOptions): Promise<VerifyResult> {
+export type SignedList = { ok: true; keyId: string; sums: Map<string, string> } | { ok: false; reason: VerifyFailure; detail: string }
+
+/** The signed SHA256SUMS of a release: file names and their SHA-256. Never throws. */
+export async function fetchSignedList(options: Omit<VerifyOptions, 'downloadedFile' | 'fileName'>): Promise<SignedList> {
   const fetchImpl = options.fetch ?? fetch
   const timeoutMs = options.timeoutMs ?? UPDATE_LIST_TIMEOUT_MS
   const version = normalizeUpdateVersion(options.version)
@@ -176,7 +176,18 @@ export async function verifyDownloadedUpdate(options: VerifyOptions): Promise<Ve
     return { ok: false, reason: 'signature-invalid', detail: `${UPDATE_SIGNATURE_FILE} of ${version} is not a signature of its ${UPDATE_SUMS_FILE} by any of the app's ${keys.length} update key(s)` }
   }
 
-  const expected = parseSha256Sums(list.body.toString('utf-8')).get(options.fileName)
+  return { ok: true, keyId, sums: parseSha256Sums(list.body.toString('utf-8')) }
+}
+
+/**
+ * Check a downloaded update against its release's signed SHA256SUMS. Never throws: every failure is one of the four
+ * reasons, with a detail for the log (no secrets, no query strings: the URLs are the release folder's).
+ */
+export async function verifyDownloadedUpdate(options: VerifyOptions): Promise<VerifyResult> {
+  const version = normalizeUpdateVersion(options.version)
+  const signed = await fetchSignedList(options)
+  if (!signed.ok) return signed
+  const expected = signed.sums.get(options.fileName)
   if (!expected) return { ok: false, reason: 'file-not-listed', detail: `${options.fileName} is not in the signed ${UPDATE_SUMS_FILE} of ${version}` }
 
   let actual: string
@@ -188,5 +199,5 @@ export async function verifyDownloadedUpdate(options: VerifyOptions): Promise<Ve
   if (actual !== expected) {
     return { ok: false, reason: 'hash-mismatch', detail: `${options.fileName} has SHA-256 ${actual}, the signed ${UPDATE_SUMS_FILE} of ${version} lists ${expected}` }
   }
-  return { ok: true, keyId, sha256: actual }
+  return { ok: true, keyId: signed.keyId, sha256: actual }
 }

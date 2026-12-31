@@ -7,6 +7,7 @@ import { login } from './commands/login'
 import { logout } from './commands/logout'
 import { mcp } from './commands/mcp'
 import { sessions } from './commands/sessions'
+import { placesHere, update } from './commands/update'
 import { ASKING } from './engine/key-store/asking'
 import { EngineError } from './engine/start'
 import { EXIT, type ExitCode } from './exit-codes'
@@ -43,6 +44,7 @@ async function work(args: Args, env: Record<string, string>, output: Output): Pr
       case 'doctor': return await doctor(here, args.isJson, output)
       case 'login': return await login(here, args.rest, args, output)
       case 'logout': return await logout(here, args.rest, output)
+      case 'update': return await update(args, output, placesHere(here.configDir))
       default: {
         const [chat, ...words] = args.command === 'resume' ? args.rest : [undefined, ...args.rest]
         const wanted = chat === undefined ? args : { ...args, resume: chat }

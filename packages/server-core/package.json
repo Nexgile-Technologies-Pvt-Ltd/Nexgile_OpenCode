@@ -15,6 +15,7 @@
     "./handlers": "./src/handlers/index.ts",
     "./bootstrap": "./src/bootstrap/index.ts",
     "./bootstrap/engine-endpoint": "./src/bootstrap/engine-endpoint.ts",
+    "./bootstrap/take-place": "./src/bootstrap/take-place.ts",
     "./model-fetchers": "./src/model-fetchers/index.ts",
     "./domain": "./src/domain/index.ts",
     "./services": "./src/services/index.ts",

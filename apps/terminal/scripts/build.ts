@@ -1,7 +1,9 @@
 /**
  * Builds `nexgile` as one file for each system, with everything in it: nothing has to be installed before it, not even Bun or Node.
  *
- *     bun scripts/build.ts [<system> …] [--no-archive]      the system of this computer when none is named; `all` for the six
+ *     bun scripts/build.ts [<system> …] [--no-archive] [--release]      the system of this computer when none is named; `all` for the six
+ *
+ * `--release` signs what macOS and Windows want signed (sign.ts), and stops when it cannot.
  *
  * Into `dist/terminal/`: the folder `<system>/nexgile/` and the file `nexgile-<system>.tar.gz` (`.zip` for Windows).
  *
@@ -14,6 +16,7 @@
  *
  * A release is built on a computer of each system (.github/workflows/release.yml), a try on any computer.
  */
+import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { BunPlugin } from 'bun'
@@ -22,10 +25,12 @@ import { buildAppBuildWorker } from '../../../scripts/build/app-build-worker.ts'
 import { copyCodeGraph, copyRipgrep, downloadBun, downloadRipgrepPrebuilt, downloadUv, platformBinaryPkg, windowsTar, type BuildConfig } from '../../../scripts/build/common.ts'
 import { editionViteDefine } from '../../../scripts/build/edition.ts'
 import { copyLibheif, LIBHEIF_SHIM } from '../../../scripts/build/libheif.ts'
+import { takeNewestCodeGraph } from '../../../scripts/build/newest-code-graph.ts'
 import { copyResources } from '../../../scripts/build/resource-copy.ts'
 import { version } from '../package.json'
 import { fetchPackage } from './fetch-package.ts'
-import { archiveName, isSystem, programName, SYSTEMS, type System } from './systems.ts'
+import { sign } from './sign.ts'
+import { archiveName, isSystem, noteName, programName, SYSTEMS, type ArchiveNote, type System } from './systems.ts'
 
 const HERE = resolve(import.meta.dir, '..')
 const ROOT = resolve(HERE, '..', '..')
@@ -167,21 +172,27 @@ async function buildNative(system: System, lib: string): Promise<void> {
 async function pack(system: System): Promise<string> {
   const folder = join(OUT, system)
   const file = join(OUT, archiveName(system))
-  rmSync(file, { force: true })
+  for (const old of [file, join(OUT, noteName(system))]) rmSync(old, { force: true })
   if (SYSTEMS[system].platform !== 'win32') {
     // Nobody's name and number in it, whoever builds it
     const isGnu = Bun.spawnSync(['tar', '--version']).stdout.toString().includes('GNU')
     await run(['tar', ...(isGnu ? ['--sort=name', '--owner=0', '--group=0', '--numeric-owner'] : ['--uid', '0', '--gid', '0', '--uname', '', '--gname', '']), '-czf', file, '-C', folder, 'nexgile'])
   } else if (process.platform === 'win32') await run([windowsTar(), '-a', '-cf', file, '-C', folder, 'nexgile'])
   else await run(['zip', '-q', '-r', '-X', file, 'nexgile'], folder)
+  const hash = createHash('sha256')
+  for await (const part of Bun.file(file).stream()) hash.update(part)
+  const note: ArchiveNote = { version, system, file: archiveName(system), size: Bun.file(file).size, sha256: hash.digest('hex') }
+  writeFileSync(join(OUT, noteName(system)), `${JSON.stringify(note)}\n`)
   return file
 }
 
-export async function build(systems: readonly System[], { isPacked = true } = {}): Promise<string[]> {
+export async function build(systems: readonly System[], { isPacked = true, isRelease = false } = {}): Promise<string[]> {
   const shared = join(OUT, '.shared')
   rmSync(shared, { recursive: true, force: true })
   mkdirSync(shared, { recursive: true })
   const made: string[] = []
+  // As the desktop app's build does: the newest CodeGraph engine, or the one that a release looked up once for all its files
+  if (isRelease || process.env.NXGRAPH_VERSION) await takeNewestCodeGraph({ required: isRelease })
   try {
     await buildShared(shared)
     await licences(shared)
@@ -194,6 +205,7 @@ export async function build(systems: readonly System[], { isPacked = true } = {}
       writeFileSync(join(folder, 'lib', 'version.json'), `${JSON.stringify({ version, system })}\n`)
       mkdirSync(join(folder, 'bin'))
       await buildProgram(system, join(folder, 'bin', programName(system)))
+      if (isRelease) await sign(SYSTEMS[system].platform, folder)
       made.push(isPacked ? await pack(system) : folder)
     }
   } finally {
@@ -205,12 +217,13 @@ export async function build(systems: readonly System[], { isPacked = true } = {}
 if (import.meta.main) {
   const asked = process.argv.slice(2)
   const isPacked = !asked.includes('--no-archive')
-  const names = asked.filter((name) => name !== '--no-archive')
+  const isRelease = asked.includes('--release')
+  const names = asked.filter((name) => !name.startsWith('--'))
   const systems = names.includes('all') ? Object.keys(SYSTEMS) : names.length ? names : [`${process.platform}-${process.arch}`]
-  const unknown = systems.filter((name) => !isSystem(name))
+  const unknown = [...systems.filter((name) => !isSystem(name)), ...asked.filter((name) => name.startsWith('--') && name !== '--no-archive' && name !== '--release')]
   if (unknown.length > 0) {
-    console.error(`unknown: ${unknown.join(', ')}. There are ${Object.keys(SYSTEMS).join(', ')}.`)
+    console.error(`unknown: ${unknown.join(', ')}. There are --no-archive, --release, all, ${Object.keys(SYSTEMS).join(', ')}.`)
     process.exit(2)
   }
-  for (const file of await build(systems.filter(isSystem), { isPacked })) console.log(file)
+  for (const file of await build(systems.filter(isSystem), { isPacked, isRelease })) console.log(file)
 }

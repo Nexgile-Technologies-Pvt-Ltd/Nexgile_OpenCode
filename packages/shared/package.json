@@ -350,6 +350,7 @@
     "./views/eval-policy": "./src/views/eval-policy.ts",
     "./version": "./src/version/index.ts",
     "./version/update-signature": "./src/version/update-signature.ts",
+    "./version/update-verify": "./src/version/update-verify.ts",
     "./branding": "./src/branding.ts",
     "./budgets": "./src/budgets.ts",
     "./feature-flags": "./src/feature-flags.ts",

@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { loadUpdateKeys, verifyDownloadedUpdate, UPDATE_LIST_TIMEOUT_MS, type VerifyOptions } from '../update-verify'
-import { signUpdateSums, updateKeyId } from '@nexgile/shared/version/update-signature'
+import { signUpdateSums, updateKeyId } from '../update-signature'
 
 const root = mkdtempSync(join(tmpdir(), 'nexgile-update-verify-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))

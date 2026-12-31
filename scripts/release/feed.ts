@@ -22,6 +22,10 @@
  * scripts/install-app.sh and install-app.ps1 use to pick the right download
  * (electron-updater ignores it).
  *
+ * The program for the terminal (apps/terminal) has no feed: `nexgile update` reads manifest.json. Its archives
+ * (nexgile-<system>.tar.gz or .zip) come with a note of their version, size and checksum (nexgile-<system>.json),
+ * which is checked as a feed is, and stand in the manifest as `terminal-<system>`.
+ *
  * Everything here is pure or reads local files only; uploading is in publish.ts.
  */
 
@@ -29,6 +33,7 @@ import { createHash } from 'crypto'
 import { createReadStream, readdirSync, readFileSync, statSync } from 'fs'
 import { basename, join } from 'path'
 import * as yaml from 'js-yaml'
+import { archiveName, isSystem, manifestKey, type ArchiveNote } from '../../apps/terminal/scripts/systems'
 import { compareVersions, parseVersionsIndex, type PublishedVersion } from '../../packages/shared/src/version/manifest'
 
 export type FeedPlatform = 'darwin' | 'win32' | 'linux'
@@ -51,7 +56,7 @@ export function linuxFeedFileName(arch: string): string {
 }
 
 /** File extensions that are published next to the feeds. */
-export const PUBLISHED_EXTENSIONS = ['.dmg', '.zip', '.exe', '.AppImage', '.deb', '.rpm', '.pacman', '.blockmap']
+export const PUBLISHED_EXTENSIONS = ['.dmg', '.zip', '.exe', '.AppImage', '.deb', '.rpm', '.pacman', '.blockmap', '.tar.gz']
 
 /**
  * Installers listed in manifest.json, per platform. The first is the default
@@ -252,12 +257,31 @@ function listFilesRecursive(dir: string): string[] {
   return out
 }
 
-/** Gather feeds (keyed by feed file name) and publishable binaries from a folder of build outputs (any nesting). */
-export function collectArtifacts(dir: string): { feeds: Map<string, Array<{ feed: UpdateFeed; source: string }>>; binaries: Map<string, string> } {
+/** Parse and check the note beside an archive of the program for the terminal. */
+export function parseTerminalNote(text: string, source: string): ArchiveNote {
+  const note = JSON.parse(text) as Partial<ArchiveNote> | null
+  if (!note || typeof note.version !== 'string' || !SEMVER.test(note.version)) throw new Error(`${source}: no valid version`)
+  if (typeof note.system !== 'string' || !isSystem(note.system)) throw new Error(`${source}: unknown system ${JSON.stringify(note.system)}`)
+  if (note.file !== archiveName(note.system)) throw new Error(`${source}: ${JSON.stringify(note.file)} is not the file of ${note.system}`)
+  if (typeof note.size !== 'number' || typeof note.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(note.sha256)) throw new Error(`${source}: needs size and sha256`)
+  return note as ArchiveNote
+}
+
+/** Gather feeds (keyed by feed file name), the notes of the terminal's archives and publishable binaries from a folder of build outputs (any nesting). */
+export function collectArtifacts(dir: string): {
+  feeds: Map<string, Array<{ feed: UpdateFeed; source: string }>>
+  binaries: Map<string, string>
+  terminal: Array<{ note: ArchiveNote; source: string }>
+} {
   const feeds = new Map<string, Array<{ feed: UpdateFeed; source: string }>>()
   const binaries = new Map<string, string>()
+  const terminal: Array<{ note: ArchiveNote; source: string }> = []
   for (const file of listFilesRecursive(dir)) {
     const name = basename(file)
+    if (/^nexgile-(?:darwin|win32|linux)-[a-z0-9]+\.json$/.test(name)) {
+      terminal.push({ note: parseTerminalNote(readFileSync(file, 'utf-8'), file), source: file })
+      continue
+    }
     if (FEED_FILES[name]) {
       const list = feeds.get(name) ?? []
       list.push({ feed: parseFeed(readFileSync(file, 'utf-8'), file), source: file })
@@ -271,7 +295,7 @@ export function collectArtifacts(dir: string): { feeds: Map<string, Array<{ feed
     }
     binaries.set(name, file)
   }
-  return { feeds, binaries }
+  return { feeds, binaries, terminal }
 }
 
 /** Build the SHA256SUMS text (sha256sum format) for the given files. */
@@ -304,7 +328,7 @@ export async function prepareRelease(artifactsDir: string, options: PrepareOptio
   const date = options.date ?? new Date().toISOString()
   const releasesUrl = options.releasesUrl.replace(/\/+$/, '')
 
-  const { feeds: rawFeeds, binaries: binaryPaths } = collectArtifacts(artifactsDir)
+  const { feeds: rawFeeds, binaries: binaryPaths, terminal } = collectArtifacts(artifactsDir)
   if (rawFeeds.size === 0) {
     throw new Error(`No update feeds (${Object.keys(FEED_FILES).join(', ')}) found under ${artifactsDir}`)
   }
@@ -331,6 +355,13 @@ export async function prepareRelease(artifactsDir: string, options: PrepareOptio
     feeds[name] = merged
   }
 
+  for (const { note, source } of terminal) {
+    if (note.version !== version) throw new Error(`${source} is for version ${note.version}, but the release is ${version}`)
+    if (!binaryPaths.has(note.file)) throw new Error(`${source} names ${note.file}, which is not among the build outputs`)
+    if (referenced.has(note.file)) throw new Error(`Two builds both produced ${note.file}`)
+    referenced.add(note.file)
+  }
+
   // Publish the installers the feeds reference plus their blockmaps (used for differential updates).
   const binaries: ReleaseFile[] = []
   for (const [name, path] of [...binaryPaths].sort(([a], [b]) => a.localeCompare(b))) {
@@ -354,6 +385,17 @@ export async function prepareRelease(artifactsDir: string, options: PrepareOptio
         size: binary.size,
         filename: file.url,
       }
+    }
+  }
+
+  for (const { note, source } of terminal) {
+    const binary = binaries.find(b => b.name === note.file)!
+    if (binary.size !== note.size || binary.sha256 !== note.sha256) throw new Error(`${note.file}: size or sha256 does not match ${source}`)
+    manifestBinaries[manifestKey(note.system)] = {
+      url: `${releasesUrl}/${version}/${encodeURIComponent(note.file)}`,
+      sha256: binary.sha256,
+      size: binary.size,
+      filename: note.file,
     }
   }
 
