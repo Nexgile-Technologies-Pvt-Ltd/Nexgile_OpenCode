@@ -186,6 +186,8 @@ export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pages
   const { estimate, timeLeft, toReview } = run
   const hasNoPrice = withoutPrice(run) || (isUnpriced && run.spentUsd === 0)
   const over = isOver(run)
+  // WLK-1: before there is a tree nothing is left to guess from: "$0.01 to $0.01" of a run without files is what it cost so far, said twice
+  const knowsNothing = !over && estimate?.basis === 'assumed' && estimate.lowUsd === estimate.highUsd
   const isCheck = isCheckRun(run)
   const worked = run.startedAt !== null
   const took = run.startedAt && run.endedAt ? tookWords(run.startedAt, run.endedAt) : null
@@ -197,7 +199,7 @@ export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pages
         {withoutPrice(run) ? t('specs.agent.price.notKnown') : run.budgetUsd === null ? t('specs.recovery.facts.spent', { spent: usd(run.spentUsd) }) : t('specs.recovery.facts.spentOf', { spent: usd(run.spentUsd), budget: usd(run.budgetUsd) })}
         {hasNoPrice && <span className="block" data-recovery-no-price=""><WithoutPrice of="run" /></span>}
       </Fact>
-      {estimate && !hasNoPrice && (
+      {estimate && !hasNoPrice && !knowsNothing && (
         <Fact label={t('specs.recovery.facts.estimate')} data-recovery-estimate={estimate.basis}>
           {t('specs.recovery.facts.range', { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })}
           <span className="block">{isCheck ? t(estimate.basis === 'measured' ? 'specs.recovery.check.measured' : 'specs.recovery.check.assumed') : estimate.basis === 'measured' ? t('specs.recovery.facts.measured', { count: estimate.areas, areas: formatNumber(estimate.areas) }) : t('specs.recovery.facts.assumed')}</span>

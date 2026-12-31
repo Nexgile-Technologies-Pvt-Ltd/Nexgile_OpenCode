@@ -62,7 +62,7 @@ export function waitUrl(wait: ProjectWait, { origin, orgSlug, project, document 
     case 'written_page':
       return `${project}/take-over?chat=${enc(wait.chatId)}`
     case 'long_run':
-      return wait.needs === 'pages' ? `${project}/take-over?run=${enc(wait.runId)}` : `${project}/recovery`
+      return wait.needs === 'pages' ? `${project}/take-over?run=${enc(wait.runId)}` : wait.needs === 'decisions' ? `${project}/recovery/report?run=${enc(wait.runId)}` : `${project}/recovery`
     case 'past_work':
       return `${project}/items/past`
     case 'page_alert':

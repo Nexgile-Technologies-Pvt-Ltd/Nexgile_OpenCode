@@ -272,6 +272,20 @@ describe('the whole product in one go (WHL-7)', () => {
       expect(none.structuredContent.wholeProduct).toEqual({ url: expect.stringMatching(new RegExp(`/specs/${f.project.key}/recovery\\?plan=new$`)), state: null })
       expect(textOf(none)).toContain('You cannot start it: the person does, on this page')
 
+      // WLK-1: whoever just took the product pages over is not sent to accept suggestions that are not there
+      expect(textOf(none)).toContain('No product document holds a suggestion that waits: do not ask the person to accept any there.')
+      const doc = await f.inA((tx) => createProjectDoc(tx, f.ctx, f.people.owner, f.project.id, { kind: 'product', name: 'measures', title: 'Measures of success', markdown: '# Measures of success\n\nBooked in a minute.\n' }), f.people.owner.userId)
+      const wait = (key: string, status: string) => w.t.admin`
+        insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_key, kind, anchor, before_text, after_text, status)
+        values (${Bun.randomUUIDv7()}, ${A}, ${f.project.id}, ${doc.id}, ${f.people.editor.userId}, 'agent', ${key}, 'replace', '{}'::jsonb, 'minute', 'moment', ${status})`
+      await wait('one', 'pending')
+      const once = await whole()
+      expect(once.text).toContain('1 suggestion waits in the product documents: the person accepts those that are right first.')
+      expect(once.at).toEqual({ url: page, state: null })
+      await wait('two', 'pending')
+      expect((await whole()).text).toContain('2 suggestions wait in the product documents')
+      await w.t.admin`delete from spec_documents where id = ${doc.id}`
+
       const id = await wrote('planned')
       const planned = await whole()
       expect(planned.at).toEqual({ url: page.replace('?plan=new', `?run=${id}`), state: 'planned' })

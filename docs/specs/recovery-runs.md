@@ -17,7 +17,7 @@ whole product leads there, in the same words:
 
 | Where | What it was before |
 | --- | --- |
-| The project's home, while the project has code or a document in Knowledge, and nothing says what the product does. With documents and no code, a product may still be an idea: there **Start planning** stands first, which asks what the documents leave open, and leads to the same page after it | the first line of the next steps, or the card of Get started |
+| The project's home, while the project has code, a document in Knowledge or a page about the product with text of its own, and nothing says what the product does. With documents and no code, a product may still be an idea: there **Start planning** stands first, which asks what the documents leave open, and leads to the same page after it | the first line of the next steps, or the card of Get started |
 | **All tools** in the project's menu | nothing; it was only on the page **Designs**, under the code coverage |
 | The empty page **Requirements**, as the first button when code is connected | nothing |
 | **Get started** in the menu, and the first card of the agent's panel, when code is there already | the skill *Reverse engineering*, one area at a time in a chat |
@@ -153,6 +153,10 @@ then, and who leaves the page is asked first. One that somebody else was faster 
 anyway**. When the amount is too small for everything, the page names the features that it is enough for, offers to write these first, or the
 amount that is enough. Whoever may only read sees the same page without buttons, and who can approve it. Once it is approved, the tree
 stays in the page of the run under **The tree that was approved**.
+
+**Who changes their mind after the approval** finds what to do in the guide "The agent in Specs", under "The whole product in one go"
+(`packages/agent-resources/resources/docs/specs-agents.md`). The agent answers from it too. A change inside a feature is made once its page is
+taken over, a wrong tree needs the run stopped and a new one, and the approved tree itself never changes.
 
 ### How the tree is made
 

@@ -12,7 +12,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SpecWorkflowView } from '@nexgile/platform-client'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
-import { createStarterSet } from '../src/specs/project-docs.ts'
+import { createProjectDoc, createStarterSet } from '../src/specs/project-docs.ts'
 import { archiveProject, createProject, createSpec, DEFAULT_SPECS_LIMITS, deleteSpec, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { saveWorkflowRun } from '../src/specs/workflow-runs.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
@@ -110,6 +110,37 @@ describe('specs.workflows.get', () => {
       update spec_documents set markdown = '# Problem and goals' || chr(10) || chr(10) || '## The problem' || chr(10) || chr(10) || 'Neighbours buy tools they use once.' || chr(10)
       where project_id = ${projectId} and kind = 'product' and name = 'problem'`
     expect(await offers(projectId)).toEqual(NONE)
+  })
+
+  test('WLK-1: in full depth a plan under way is gone on with once its product documents are written, until the first feature or a run that writes them all; without the switch it is as it was', async () => {
+    const projectId = await aProject()
+    await inA((tx) => createStarterSet(tx, sctx, owner(), projectId))
+    const write = (text: string) => w.t.admin`update spec_documents set markdown = '# Problem and goals' || chr(10) || chr(10) || ${text}::text || chr(10) where project_id = ${projectId} and kind = 'product' and name = 'problem'`
+    await write('Neighbours buy tools they use once.')
+    await setFlag('specs.full_depth', { enabled: true, allowOrgs: [A] })
+    try {
+      // nobody began a plan: what somebody wrote by hand is no reason to ask it all again
+      expect(await offers(projectId)).toEqual(NONE)
+      await inA((tx) => saveWorkflowRun(tx, projectId, 'get_started', { step: 'features', product: 'new' }, P.editor.userId))
+      expect(await offers(projectId)).toEqual(ALL_BUT_VIEWER)
+      await setFlag('specs.full_depth', { enabled: false })
+      expect(await offers(projectId)).toEqual(NONE)
+      await setFlag('specs.full_depth', { enabled: true, allowOrgs: [A] })
+      // the tree is approved: the pages come from that run
+      const run = Bun.randomUUIDv7()
+      await w.t.admin`insert into recovery_runs (id, org_id, project_id, way, state, files_per_area, kind) values (${run}, ${A}, ${projectId}, 'tree', 'running', 60, 'write')`
+      expect(await offers(projectId)).toEqual(ALL_BUT_VIEWER)
+      await w.t.admin`update recovery_runs set tree_version = 1 where id = ${run}`
+      expect(await offers(projectId)).toEqual(NONE)
+      await w.t.admin`delete from recovery_runs where id = ${run}`
+      await inA((tx) => saveWorkflowRun(tx, projectId, 'get_started', { step: 'done', product: 'new' }, P.editor.userId))
+      expect(await offers(projectId)).toEqual(NONE)
+      await inA((tx) => saveWorkflowRun(tx, projectId, 'get_started', { step: 'features', product: 'new' }, P.editor.userId))
+      await inA((tx) => createProjectDoc(tx, sctx, owner(), projectId, { kind: 'feature', name: 'borrow', title: 'Borrow a tool' }))
+      expect(await offers(projectId)).toEqual(NONE)
+    } finally {
+      await setFlag('specs.full_depth', null)
+    }
   })
 
   test('a spec takes it away, and a deleted one gives it back', async () => {

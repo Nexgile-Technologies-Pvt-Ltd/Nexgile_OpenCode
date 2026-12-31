@@ -18,7 +18,7 @@ import { sawWords } from '../automations/proposals-model'
 import { DELIVERY_KEYS, demandsHref, todayOf } from '../demands/model'
 import { STEP_KEYS } from '../old-system/model'
 import { NO_FILTERS, POINT_KIND_KEYS, pointFiltersSearch } from '../open-points/model'
-import { alertHref, askedApprovalPath, askPath, assignBugPath, assignItemPath, automationRunPath, differencePath, feedbackConnectPath, lateItemsPath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, pastWorkPath, projectPath, recoveryPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, takeOverPath, testBugPath, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
+import { alertHref, askedApprovalPath, askPath, assignBugPath, assignItemPath, automationRunPath, differencePath, feedbackConnectPath, lateItemsPath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, pastWorkPath, projectPath, recoveryPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, runReportPath, skillProposalPath, statusProposalPath, suggestionHref, takeOverPath, testBugPath, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
 import { dayWords } from '../urgent/model'
 import { homeDocumentLabel, PHASE_DOCUMENT_KEYS, type HomePlace } from './home-model'
 
@@ -182,7 +182,7 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
     case 'old_system':
       return oldSystemStepPath(orgSlug, projectKey, wait.systemId, wait.step)
     case 'long_run':
-      return wait.needs === 'pages' ? takeOverPath(orgSlug, projectKey, { run: wait.runId }) : recoveryPath(orgSlug, projectKey)
+      return wait.needs === 'pages' ? takeOverPath(orgSlug, projectKey, { run: wait.runId }) : wait.needs === 'decisions' ? runReportPath(orgSlug, projectKey, wait.runId) : recoveryPath(orgSlug, projectKey)
     case 'past_work':
       return pastWorkPath(orgSlug, projectKey)
     case 'suggestion':
@@ -259,11 +259,12 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
   }
 }
 
-/** WLK-1: a long run that writes the product, and what it needs of its person. The pages of one that is over are said with their number. */
+/** WLK-1: a long run that writes the product, and what it needs of its person. The pages of one that is over, and what stands open in them, are said with their number. */
 const RUN_KEYS: Readonly<Record<LongRunNeed, { title: string; why: string }>> = {
   tree: { title: 'specs.project.waits.longRun.tree', why: 'specs.project.waits.longRun.treeWhy' },
   go_on: { title: 'specs.project.waits.longRun.goOn', why: 'specs.project.waits.longRun.goOnWhy' },
   pages: { title: 'specs.project.waits.longRun.pages', why: 'specs.project.waits.writtenPages' },
+  decisions: { title: 'specs.project.waits.longRun.decisions', why: 'specs.project.waits.longRun.decisionsWhy' },
 }
 
 /** PAS-2: the finished work of the past. How many items there are says its page, to whoever may see them. */
