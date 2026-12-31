@@ -7,6 +7,7 @@
  * - Whatever goes wrong here, the question alone is searched, and the answer says why.
  * - The same question gets the same draft for as long as this program runs, so it costs once.
  */
+import { OF_NO_CASE, withTextsOf } from '../classes/index.ts'
 import type { Clock, Decimal, ModelClient, ModelFailure } from '../contracts/index.ts'
 import { timeLimit } from '../engine/time-limit.ts'
 import { NoMoneyLeft, PriceUnknown, Purse } from '../quality/purse.ts'
@@ -120,7 +121,8 @@ export class Drafts {
     const { models, roleOf, labelsOf } = this.parts
     const role = roleOf(areaId)
     if (role === null) return new NoDraft('no_model', '')
-    const price = await models.highestCost({ areaId, releaseDigest: '', role, labels: await labelsOf(areaId), instructions, messages: [{ role: 'user', text }], tools: [], maxOutputTokens, thinks: false })
+    // only how long the text is counts, so no rule for a class of information takes a model away here
+    const price = await withTextsOf(OF_NO_CASE, async () => models.highestCost({ areaId, releaseDigest: '', role, labels: await labelsOf(areaId), instructions, messages: [{ role: 'user', text }], tools: [], maxOutputTokens, thinks: false }))
     return price.kind === 'cost' ? price.usd : new NoDraft('no_price', '')
   }
 
