@@ -13,7 +13,7 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 
 | Group | Pages |
 |---|---|
-| Organisation | Setup, General, Data |
+| Organisation | Setup, General, Languages, Data |
 | People | Members, Guests, Roles, Single sign-on |
 | Code and agents | Workspaces, Environments, Machines, Databases, Git, AI, Automations, Chat programs, New parts of Studio, Design of emails |
 | Documents | Knowledge, Connections, Files nobody can read |
@@ -28,6 +28,7 @@ A group without a page that your role can see is not shown.
 |---|---|---|---|---|
 | Setup | what is left to set up; hand a step over to a colleague ([setup.md](setup.md)) | as owner, without the company sign-in | not shown | not shown |
 | General | change, transfer, delete | change | read only | read only |
+| Languages | the language that new people start with, and how far each language is translated and read ([translations.md](../translations.md)); behind the switch `cloud.languages` | as owner | read only | read only |
 | Data | export, download your own exports | as owner | not shown | not shown |
 | Members | invite, change roles, remove, pass on | invite, change roles, remove, pass on (not owners) | read only | read only |
 | Guests | who is a guest, end an access, the rules for guests | as owner | not shown | not shown |

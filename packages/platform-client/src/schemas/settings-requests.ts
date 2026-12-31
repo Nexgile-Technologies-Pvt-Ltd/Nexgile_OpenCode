@@ -7,6 +7,7 @@ import { SETTINGS_ONE, type SettingsKind } from './settings-api.ts'
 export const SETTING_REQUESTS = {
   organization: ['orgs.update'],
   'time-zone': ['orgs.timeZone.set'],
+  language: ['orgs.language.set'],
   messages: ['orgs.push.set'],
   invitations: ['orgs.invitations.revoke'],
   members: ['orgs.members.update', 'orgs.members.remove'],

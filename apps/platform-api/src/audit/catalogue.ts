@@ -1032,6 +1032,12 @@ export const AUDIT_ACTIONS = {
     description: 'The time zone whose calendar decides which day it is for the organisation was chosen, or taken back to UTC (TRC-4).',
     sample: { time_zone: 'Europe/Berlin' },
   },
+  'org.language_changed': {
+    targetType: ORG,
+    details: z.strictObject({ language: z.string().max(12).nullable() }),
+    description: 'The language in which the app starts for people of the organisation who chose none was set, or taken back to that of their browser (EVR-5).',
+    sample: { language: 'de' },
+  },
   // MCH-5: Docker and system packages in the workspaces (src/containers)
   'org.containers_changed': {
     targetType: ORG,

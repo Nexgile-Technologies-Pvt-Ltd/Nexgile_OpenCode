@@ -435,6 +435,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.joinRequests.list` (GET /api/v1/orgs/:orgId/join-requests) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.keepRecordings.get` (GET /api/v1/orgs/:orgId/settings/keep-recordings) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-14 |
 | `orgs.keepRecordings.set` (PUT /api/v1/orgs/:orgId/settings/keep-recordings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-14 |
+| `orgs.language.get` (GET /api/v1/orgs/:orgId/settings/language) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.language.set` (PUT /api/v1/orgs/:orgId/settings/language) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.list` (GET /api/v1/orgs) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.createdAccess` (GET /api/v1/orgs/:orgId/members/:userId/created-access) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.list` (GET /api/v1/orgs/:orgId/members) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |

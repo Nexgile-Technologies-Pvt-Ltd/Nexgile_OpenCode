@@ -18,6 +18,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { hostNow } from '@nexgile/ui/host-clock'
 import { useProjectArtifacts } from '@/components/projects/ProjectArtifacts'
 import { ArtifactPanelContext, openArtifact } from '@/components/artifacts/artifact-open'
@@ -253,9 +254,9 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
   const threads = state.threads
   const q = query.trim().toLowerCase()
   const order = (list: ThreadRecord[]) => list.sort(
-    sort === 'name' ? (a, b) => a.title.localeCompare(b.title)
-      : sort === 'created' ? (a, b) => b.createdAt.localeCompare(a.createdAt)
-        : (a, b) => lastChangedAt(b).localeCompare(lastChangedAt(a)),
+    sort === 'name' ? (a, b) => a.title.localeCompare(b.title, shownLocale())
+      : sort === 'created' ? (a, b) => b.createdAt.localeCompare(a.createdAt, shownLocale())
+        : (a, b) => lastChangedAt(b).localeCompare(lastChangedAt(a), shownLocale()),
   )
   const shown = threads.filter(thread => matchesFilter(thread, filter, threads, now) && (!q || thread.title.toLowerCase().includes(q)))
   const open = shown.filter(thread => !thread.resolvedAt)
@@ -269,7 +270,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
   const shownChats = chats
     .filter(chat => !q || chat.name.toLowerCase().includes(q))
     .slice()
-    .sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name) : (a, b) => b.at - a.at)
+    .sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name, shownLocale()) : (a, b) => b.at - a.at)
   const unread = unreadIds(threads, filter, now)
   const requestUrls = threads.flatMap(thread => thread.pr ? [thread.pr.url] : [])
   const hasPullRequests = requestUrls.length > 0
@@ -675,7 +676,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
           {(showSnooze || snoozed) && thread.snoozed && (
             <div className="text-label-sm text-tertiary" data-testid="overview-row-snoozed">
               {thread.snoozed.until
-                ? t('threads.overview.snooze.untilTime', { time: new Date(thread.snoozed.until).toLocaleString() })
+                ? t('threads.overview.snooze.untilTime', { time: new Date(thread.snoozed.until).toLocaleString(shownLocale()) })
                 : t('threads.overview.snooze.untilNeeded')}
             </div>
           )}
@@ -696,7 +697,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
           )}
         </div>
       </div>
-      <span className="relative mt-0.5 shrink-0 text-label-sm tabular-nums text-tertiary in-data-compact:mt-0" title={new Date(lastChangedAt(thread)).toLocaleString()}>
+      <span className="relative mt-0.5 shrink-0 text-label-sm tabular-nums text-tertiary in-data-compact:mt-0" title={new Date(lastChangedAt(thread)).toLocaleString(shownLocale())}>
         {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : ago(lastChangedAt(thread), now)}
       </span>
       <DropdownMenu>

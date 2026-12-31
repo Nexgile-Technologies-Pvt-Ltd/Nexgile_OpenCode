@@ -823,7 +823,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
   },
   personal: {
     // profile.json, identities.json, sign-in-sessions.json
-    users: ['id', 'primary_email', 'email_verified', 'display_name', 'work_area', 'accepts_at_once', 'quiet_use_sign', 'created_at', 'last_sign_in_at'],
+    users: ['id', 'primary_email', 'email_verified', 'display_name', 'work_area', 'accepts_at_once', 'quiet_use_sign', 'language', 'browser_language', 'created_at', 'last_sign_in_at'],
     user_identities: ['id', 'user_id', 'provider', 'subject', 'email', 'created_at'],
     // git-identities.json (BRN-4), only when the person linked an account
     user_git_identities: ['user_id', 'provider', 'host_user_id', 'login', 'display_name', 'commit_email', 'linked_at', 'updated_at'],

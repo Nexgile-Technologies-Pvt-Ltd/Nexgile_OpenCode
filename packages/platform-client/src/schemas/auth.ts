@@ -3,6 +3,7 @@
  * Connect client of the Nexgile account server where one is configured (ADR 0004).
  * docs/cloud/sign-in.md describes the flows, the cookies and the `/sign-in?error=<code>` codes.
  */
+import { AppLanguageSchema } from './languages.ts'
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Email } from './common.ts'
@@ -75,6 +76,8 @@ export const SignInMethodsResponse = z.strictObject({
   email: z.boolean(),
   /** The Nexgile account server (`PLATFORM_OIDC_CLIENT_ID` is set): `GET /api/v1/auth/sign-in`. */
   account: z.boolean(),
+  /** EVR-5: the pages before the sign-in are in the browser's language too (`cloud.languages` is on for everybody). Absent: English. */
+  languages: z.literal(true).optional(),
 })
 export type SignInMethods = z.infer<typeof SignInMethodsResponse>
 
@@ -87,6 +90,8 @@ export const EmailSignInStartBody = z.strictObject({
    * one network address, and its limits do not count people whom an organisation waits for. It changes nothing else.
    */
   link: z.string().max(128).optional(),
+  /** EVR-5: the language of the page, for the email with the code. Left out: English. */
+  language: AppLanguageSchema.optional(),
 })
 /** The same answer for every address, with or without an account: the code was sent and is good this long. */
 export const EmailSignInStartResponse = z.strictObject({

@@ -28,6 +28,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, Bot, Globe, ListTodo, MessageCircleQuestionMark, Plug, ScanSearch, SquareTerminal, Workflow } from 'lucide-react'
@@ -284,7 +285,7 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
   }
   if (!data) return <div className={cn('flex-1', className)} />
 
-  const byName = <T,>(name: (item: T) => string) => (a: T, b: T) => name(a).localeCompare(name(b))
+  const byName = <T,>(name: (item: T) => string) => (a: T, b: T) => name(a).localeCompare(name(b), shownLocale())
   const hooksJson = data.hooksJson ?? []
   const projectItems = [
     ...data.hooks.filter(h => h.scope === 'project').map(h => ({ name: h.hook.name, node: hookRow(h) })),

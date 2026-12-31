@@ -1,6 +1,6 @@
-# i18n: one locale file for Desktop, Cloud and Specs
+# i18n: one English locale file for Desktop, Cloud and Specs
 
-Every user-visible string of every product lives in `locales/en.json`: the desktop app, the web app (`apps/web`), the services (`apps/platform-api`, `apps/cloud-runner`) and the Specs packages. The same lints cover all of them, so a missing or misspelled key fails CI instead of showing a raw key to a person. The app is English only (`registry.ts`); translating is not planned.
+Every user-visible string of every product lives in `locales/en.json`: the desktop app, the web app (`apps/web`), the services (`apps/platform-api`, `apps/cloud-runner`) and the Specs packages. The same lints cover all of them, so a missing or misspelled key fails CI instead of showing a raw key to a person. English is the source. The other languages of the web app (`app-languages.ts`, behind `cloud.languages`) are made from it by a tool, and nobody who adds a text has to translate it: [docs/translations.md](../../../../docs/translations.md).
 
 ## Who owns which keys
 

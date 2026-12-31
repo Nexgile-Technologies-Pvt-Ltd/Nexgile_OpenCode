@@ -47,6 +47,7 @@ export async function project(key: string, orgId = A(), owner: Person = ctx.memb
 
 export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   organization: async () => ({ id: 'org', change: { name: 'Acme in code' } }),
+  language: async () => ({ id: 'org', change: { language: 'de' } }),
   'time-zone': async () => ({ id: 'org', change: { timeZone: 'Europe/Zurich' } }),
   messages: async () => ({ id: 'org', change: { shows: 'waits' } }),
   invitations: async () => ({ create: { email: uniqueEmail('invited'), role: 'viewer', sendEmail: false } }),

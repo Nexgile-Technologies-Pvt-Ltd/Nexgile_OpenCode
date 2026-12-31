@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Download, Search, Settings } from 'lucide-react'
 import { LICENCE_KINDS, PUBLIC_CODE_LIMITS as L, type PublicCodeCheck, type PublicCodeOverview } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
+import { hintRoom } from '../../languages/hint-room'
 import { formatDate, formatDateTime, formatNumber, formatRelative } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -150,7 +151,7 @@ function Checks({ client, orgId, asked, onAsked, onOff }: { client: PublicCodeCl
         <SecondaryButton onClick={save} disabled={file.busy || !items?.length} aria-busy={file.busy || undefined} className="gap-2" data-save-file=""><Download aria-hidden="true" className="size-4" />{t('web.publicCode.list.save')}</SecondaryButton>
       </div>
       <search className="flex min-w-0 flex-wrap items-end gap-3 px-4 py-3" data-check-filters="">
-        <span className="relative flex w-full min-w-0 sm:w-72">
+        <span className="relative flex w-full min-w-0 sm:w-72" style={hintRoom(t('web.publicCode.list.find'))}>
           <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" />
           <input type="search" value={words} maxLength={200} dir="auto" aria-label={t('web.publicCode.list.find')} placeholder={t('web.publicCode.list.find')} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8`} data-find="" />
         </span>

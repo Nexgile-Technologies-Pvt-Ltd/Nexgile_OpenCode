@@ -38,10 +38,11 @@ import { goneSince, mayStillHave } from '../still.ts'
 import { EmailPermanentError, EmailTransientError, errorText, fromNamed, nameOf, type EmailProvider } from './provider.ts'
 import { suppressionOf, suppressIn } from './suppressions.ts'
 import { EMAILS_PER_PERSON_HOUR } from '../../config.ts'
+import { languageToWrite, type Speaks, type StoredLanguages } from '../../languages/index.ts'
 import { TemplateLinkError } from './templates/html.ts'
 import { renderDigest, renderEmail, type DigestItem } from './templates/index.ts'
 import { signUnsubscribeToken, type UnsubscribeScope } from '../unsubscribe-token.ts'
-import { emailTranslator, type RenderContext, type RenderedEmail } from './templates/layout.ts'
+import { inLanguage, type RenderContext, type RenderedEmail } from './templates/layout.ts'
 
 export const EMAIL_LIMITS = {
   /** Another number only on a developer's stack: `PLATFORM_EMAIL_MAX_PER_PERSON_HOUR`. */
@@ -88,6 +89,8 @@ export interface EmailSenderOptions {
   unsubscribeKey?: Uint8Array
   /** FDB-3: whether messages to people who wrote feedback are sent for the organisation (`specs.feedback_told`); they wait while not. */
   tellsPeople?: (orgId: string) => boolean
+  /** EVR-5: whether the app speaks other languages for somebody (`cloud.languages`); everybody gets English without it. */
+  speaks?: Speaks
 }
 
 export interface SendSummary {
@@ -113,7 +116,7 @@ interface OutboxRow {
 }
 
 /** `guest`: the person is not a member but a guest of the organisation (SGN-2): the links are those of their own page. */
-type Check = { ok: true; data: unknown; guest: boolean } | { ok: false; status: 'cancelled'; reason: string }
+type Check = { ok: true; data: unknown; guest: boolean; languages: StoredLanguages | null } | { ok: false; status: 'cancelled'; reason: string }
 
 interface UnsubscribeLinks {
   page: string
@@ -133,7 +136,6 @@ export function retryDelayMs(attempt: number, retryAfterSeconds?: number): numbe
 
 export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendSummary> } {
   const limits: EmailLimits = { ...EMAIL_LIMITS, ...o.limits }
-  const t = emailTranslator()
   const product = nameOf(o.from)
 
   const system = <T>(name: string, fn: (tx: Tx) => Promise<T>) => o.db.system('email.send', fn, { name })
@@ -216,16 +218,18 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     const spec = notificationTypeSpec(type)
     const data = await dataOf(tx, row)
     let guest = false
+    let languages: StoredLanguages | null = null
     if (row.user_id) {
       const may = await mayStillHave(tx, o.authorizer, row.user_id, type, data)
       if (!may.ok && may.reason === 'not_a_member') return { ok: false, status: 'cancelled', reason: may.reason }
-      const [person] = await tx.named('email.person')<{ primary_email: string | null; email_verified: boolean }>`
-        select primary_email::text as primary_email, email_verified from users where id = ${row.user_id} and deleted_at is null and disabled_at is null`
+      const [person] = await tx.named('email.person')<{ primary_email: string | null; email_verified: boolean } & StoredLanguages>`
+        select primary_email::text as primary_email, email_verified, language, browser_language from users where id = ${row.user_id} and deleted_at is null and disabled_at is null`
       if (!person || !person.email_verified || !person.primary_email) return { ok: false, status: 'cancelled', reason: 'address_not_verified' }
       if (person.primary_email.toLowerCase() !== row.to_address.toLowerCase()) return { ok: false, status: 'cancelled', reason: 'address_changed' }
       if (!channelEnabled(type, 'email', tx.orgId, await preferencesFor(tx, [row.user_id], type))) return { ok: false, status: 'cancelled', reason: 'email_turned_off' }
       if (!may.ok) return { ok: false, status: 'cancelled', reason: may.reason }
       guest = may.guest
+      languages = { language: person.language, browser_language: person.browser_language }
     }
     if (type === 'feedback.live') {
       // the theme came back, or the person's address was deleted since
@@ -256,7 +260,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       const stored = new Uint8Array(inv.token_hash)
       if (!hash || hash.length !== stored.length || !timingSafeEqual(hash, stored)) return { ok: false, status: 'cancelled', reason: 'invitation_resent' }
     }
-    return { ok: true, data, guest }
+    return { ok: true, data, guest, languages }
   }
 
   /** A limit that stops this row now: cancel it, or move it (into the next digest, or later). */
@@ -416,7 +420,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     let email: RenderedEmail
     try {
       const ctx: RenderContext = {
-        t,
+        ...inLanguage(languageToWrite(o.speaks, { orgId: row.org_id, userId: row.user_id }, leaderCheck.languages, org.language)),
         publicUrl: o.publicUrl,
         orgName: org.name,
         orgSlug: org.slug,

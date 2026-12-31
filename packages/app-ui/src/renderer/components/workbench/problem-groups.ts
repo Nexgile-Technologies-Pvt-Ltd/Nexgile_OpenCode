@@ -4,6 +4,7 @@
  */
 
 import { matchesSearchSubstring } from '@nexgile/shared/search'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { Problem, ProblemSeverity } from '@/lib/editor-status'
 import { relativeProblemPath } from '@/lib/problems-context'
 
@@ -37,7 +38,7 @@ export function groupProblems(
   }
   // Files with errors first, then by path
   const worst = (group: ProblemFileGroup) => Math.min(...group.problems.map(p => ORDER[p.severity]))
-  return [...byFile.values()].sort((a, b) => worst(a) - worst(b) || a.label.localeCompare(b.label))
+  return [...byFile.values()].sort((a, b) => worst(a) - worst(b) || a.label.localeCompare(b.label, shownLocale()))
 }
 
 /**

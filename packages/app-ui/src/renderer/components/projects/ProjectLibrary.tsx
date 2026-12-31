@@ -18,6 +18,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { filesAreHere } from '@/lib/file-place'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, FilePlus, File as FileIcon, Folder, FolderPlus, FolderSearch, RefreshCw, Replace, Trash2 } from 'lucide-react'
@@ -223,7 +224,7 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
       ) : (
         <ul className="divide-y divide-separator" aria-label={listLabel} data-testid="project-library-list">
           {entries.map((entry) => {
-            const when = new Date(entry.copiedAt).toLocaleString()
+            const when = new Date(entry.copiedAt).toLocaleString(shownLocale())
             const details: string[] = [formatSize(entry.sizeBytes)]
             if (entry.kind === 'folder' && entry.files !== undefined) details.push(t('projectLibrary.folderFiles', { count: entry.files }))
             details.push(when)

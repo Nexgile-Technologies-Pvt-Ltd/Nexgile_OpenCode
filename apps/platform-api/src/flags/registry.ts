@@ -648,6 +648,18 @@ export const FLAGS = [
     enforcedIn: 'the routes alone; the switch of what a setting is about holds besides (modules/settings-api/call.ts); the web app through useFlag',
   },
   {
+    key: 'cloud.languages',
+    description:
+      'The app in other languages (EVR-5): while on for an organisation, each of its people chooses the language of the app under Account, an owner or admin the one it starts with, and pages, dates, numbers and emails follow. The languages are translated by a machine and checked by a program; the page of the languages says who has read them. Specs and Studio stay in English. Off: everything is in English for everybody, and what was chosen stays stored.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['orgs.language.get', 'orgs.language.set'] },
+    enforcedIn: 'languages/index.ts (myLanguages: what me.get says, and that nobody chooses one; the language of an email); the web app shows English while me.get names no languages',
+  },
+  {
     key: 'cloud.previews',
     description:
       "Preview addresses (SHW-1): an app that runs in a workspace gets an address of its own, which people of the organisation open after they signed in. They share it with a click, comment on it, and find it in the pull request (SHW-2). Off by default until the preview domain and its certificate are there (PLATFORM_PREVIEWS_ADDRESS); it is turned on for one organisation at a time. While it is off nobody makes an address, those that were made lead nobody to an app (within seconds, also for who has one open), and the runners refuse what still comes; when it is on again they work as before.",

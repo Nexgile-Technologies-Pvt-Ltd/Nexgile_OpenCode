@@ -9,6 +9,7 @@ import type { RouteId, SettingsKind } from '@nexgile/platform-client'
 export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: string }>> = {
   organization: { title: 'The name and the address of the organisation' },
   'time-zone': { title: 'The time zone in which a day starts, also for budgets' },
+  language: { title: 'The language that the app starts in for people who chose none' },
   messages: { title: 'Which messages go to the devices of people' },
   invitations: { title: 'Who is invited, and with which role', why: 'an invitation does not change: delete it and make another one' },
   members: { title: 'The role of each member, the end of their time, and who approves in Studio or reads the audit log', why: 'nobody becomes a member without wanting to: invite them' },

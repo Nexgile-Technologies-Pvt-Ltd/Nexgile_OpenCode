@@ -18,13 +18,14 @@
 import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
-import { AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, type MemberCreatedAccess, memberAllows, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, standingOf, STUDIO_APPROVER_ACTIONS, type WithdrawCreatedAccessBody } from '@nexgile/platform-client'
+import { type AppLanguageCode, AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, type MemberCreatedAccess, memberAllows, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, standingOf, STUDIO_APPROVER_ACTIONS, type WithdrawCreatedAccessBody } from '@nexgile/platform-client'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { acrossTheirOrganisations, isOwnerRow, standingAcross, type Who } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { requireUnchanged } from '../../http/unchanged.ts'
+import { knownLanguage } from '../../languages/index.ts'
 import { refusesSecretFiles } from '../../knowledge/hide-secrets.ts'
 import { acceptsOneByOne } from '../../specs/page-takes/one-by-one.ts'
 import { keepsRecordings } from '../../knowledge/recordings/store.ts'
@@ -137,6 +138,8 @@ export interface MembershipRow {
   auditor?: true
   /** The rights of the own roles that count for the person (CTL-3). */
   rights?: RightId[]
+  /** EVR-5: the language that it starts its people with. Only `meOrganisations` reads it. */
+  language?: AppLanguageCode | null
 }
 
 export const ORG_ON_DELETED = 'org.on_deleted'
@@ -409,8 +412,8 @@ export class OrgStore {
       userId,
       async (tx) => {
         await acrossTheirOrganisations(tx, userId)
-        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; studio_approver: boolean; auditor: boolean; who: Standing; created_at: Date; suspended: boolean; personal: boolean }>`
-          select o.id, o.slug, o.name, m.role, m.studio_approver, m.auditor, ${standingAcross(tx)} as who, o.created_at, o.suspended_at is not null as suspended, o.personal
+        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; studio_approver: boolean; auditor: boolean; who: Standing; created_at: Date; suspended: boolean; personal: boolean; language: string | null }>`
+          select o.id, o.slug, o.name, m.role, m.studio_approver, m.auditor, ${standingAcross(tx)} as who, o.created_at, o.suspended_at is not null as suspended, o.personal, o.settings->>'language' as language
           from memberships m join organizations o on o.id = m.org_id
           where m.user_id = ${userId} and o.deleted_at is null
           order by o.name, o.id
@@ -427,6 +430,7 @@ export class OrgStore {
           ...(r.studio_approver ? { studioApprover: true as const } : {}),
           ...(r.auditor ? { auditor: true as const } : {}),
           ...(r.who.rights ? { rights: r.who.rights.filter(isRight) } : {}),
+          language: knownLanguage(r.language),
         }))
         const current = session[0]?.current_org_id ?? null
         return { memberships, currentOrgId: current && memberships.some((m) => m.orgId === current) ? current : null }
@@ -640,6 +644,23 @@ export class OrgStore {
       update organizations set settings = case when ${timeZone}::text is null then settings - 'timeZone' else jsonb_set(settings, '{timeZone}', to_jsonb(${timeZone}::text), true) end where id = ${tx.orgId}`
     await this.record(tx, actor, 'org.time_zone_changed', { type: 'organization', id: tx.orgId }, { time_zone: timeZone })
     return timeZone
+  }
+
+  /** EVR-5: the language in which the app starts for whoever chose none (`settings.language`); null: that of their browser. */
+  async language(tx: OrgTx): Promise<AppLanguageCode | null> {
+    const [row] = await tx.named('orgs.language')<{ language: string | null }>`select settings->>'language' as language from organizations where id = ${tx.orgId} and deleted_at is null`
+    if (!row) throw new ApiError('not_found')
+    return knownLanguage(row.language)
+  }
+
+  /** EVR-5: change it; `org.language_changed` when it changed. */
+  async setLanguage(tx: OrgTx, actor: Actor, language: AppLanguageCode | null): Promise<AppLanguageCode | null> {
+    await tx.named('orgs.language_lock')`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if ((await this.language(tx)) === language) return language
+    await tx.named('orgs.language_set')`
+      update organizations set settings = case when ${language}::text is null then settings - 'language' else jsonb_set(settings, '{language}', to_jsonb(${language}::text), true) end where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.language_changed', { type: 'organization', id: tx.orgId }, { language })
+    return language
   }
 
   /** DRD-9: whether a knowledge file with a secret is refused (`settings.specs.refuseSecretFiles`; absent: no, its line is hidden). */

@@ -27,6 +27,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import niceTicks from 'nice-ticks'
 import { ArrowUpDown, Check, ChevronRight, Group, ListFilter, Maximize2, Table2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
@@ -94,7 +95,7 @@ function formatCell(value: unknown, type: ColumnDef['type'] | undefined, labels:
     case 'currency': {
       const num = typeof value === 'number' ? value : Number(value)
       if (isNaN(num)) return String(value)
-      return <span className="tabular-nums">{formatMoney(num, currency, { locale: 'en-US', whole: true })}</span>
+      return <span className="tabular-nums">{formatMoney(num, currency, { locale: shownLocale('en-US'), whole: true })}</span>
     }
     case 'percent': {
       const pct = typeof value === 'number' ? value : Number(value)
@@ -106,7 +107,7 @@ function formatCell(value: unknown, type: ColumnDef['type'] | undefined, labels:
     case 'number': {
       const n = typeof value === 'number' ? value : Number(value)
       if (isNaN(n)) return String(value)
-      return <span className="tabular-nums">{n.toLocaleString()}</span>
+      return <span className="tabular-nums">{n.toLocaleString(shownLocale())}</span>
     }
     case 'boolean':
       return value ? <span className="text-success">{labels.yes}</span> : <span className="text-tertiary">{labels.no}</span>
@@ -250,9 +251,9 @@ function bucketValue(value: unknown, type: ColumnDef['type'], granularity: strin
     const d = new Date(value as string | number)
     if (isNaN(d.getTime())) return String(value)
     switch (granularity) {
-      case 'hour': return d.toLocaleDateString() + ' ' + d.getHours() + ':00'
-      case 'day': return d.toLocaleDateString()
-      case 'month': return d.toLocaleDateString(undefined, { year: 'numeric', month: 'long' })
+      case 'hour': return d.toLocaleDateString(shownLocale()) + ' ' + d.getHours() + ':00'
+      case 'day': return d.toLocaleDateString(shownLocale())
+      case 'month': return d.toLocaleDateString(shownLocale(), { year: 'numeric', month: 'long' })
       case 'year': return String(d.getFullYear())
     }
   }
@@ -261,9 +262,9 @@ function bucketValue(value: unknown, type: ColumnDef['type'], granularity: strin
     const n = typeof value === 'number' ? value : Number(value)
     if (isNaN(n)) return String(value)
     if (granularity === 'exact') {
-      if (type === 'currency') return currencyPrefix(currency) + n.toLocaleString()
+      if (type === 'currency') return currencyPrefix(currency) + n.toLocaleString(shownLocale())
       if (type === 'percent') return (n * 100).toFixed(1) + '%'
-      return n.toLocaleString()
+      return n.toLocaleString(shownLocale())
     }
     const size = parseFloat(granularity)
     if (!size) return String(n)
@@ -406,7 +407,7 @@ export function MarkdownDatatableBlock({ code, className }: MarkdownDatatableBlo
         if (bv === null || bv === undefined) return -1
         const cmp = typeof av === 'number' && typeof bv === 'number'
           ? av - bv
-          : String(av).localeCompare(String(bv))
+          : String(av).localeCompare(String(bv), shownLocale())
         return sortDir === 'asc' ? cmp : -cmp
       })
     }

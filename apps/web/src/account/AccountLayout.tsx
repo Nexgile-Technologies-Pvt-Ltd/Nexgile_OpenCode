@@ -158,10 +158,10 @@ export default function AccountLayout({ params }: ShellPageProps) {
               onClick={() => open(tab.id)}
               onKeyDown={event => onKeyDown(event, index)}
               data-account-tab={tab.id}
-              className={`flex min-h-10 min-w-0 flex-1 basis-[22%] items-center justify-center gap-2 rounded-lg xl:basis-0 px-2 py-2 text-label-sm leading-tight font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset lg:px-3 ${selected ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+              className={`flex min-h-10 min-w-min flex-1 basis-[22%] items-center justify-center gap-2 rounded-lg xl:basis-0 px-2 py-2 text-label-sm leading-tight font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset lg:px-3 ${selected ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
             >
               {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
-              <span className="min-w-0 wrap-anywhere">{t(tab.labelKey)}</span>
+              <span className="min-w-min wrap-break-word">{t(tab.labelKey)}</span>
             </button>
           )
         })}

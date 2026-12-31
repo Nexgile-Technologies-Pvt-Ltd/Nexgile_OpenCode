@@ -153,6 +153,7 @@ Scopes: `settings_general:read` and `settings_general:write`.
 | --- | --- | --- | --- | --- |
 | `organization` | The name and the address of the organisation | read, change | nothing | nothing |
 | `time-zone` | The time zone in which a day starts, also for budgets | read, change | nothing | nothing |
+| `language` | The language that the app starts in for people who chose none | read, change | nothing | nothing |
 | `messages` | Which messages go to the devices of people | read, change | nothing | nothing |
 
 ### People, groups and roles

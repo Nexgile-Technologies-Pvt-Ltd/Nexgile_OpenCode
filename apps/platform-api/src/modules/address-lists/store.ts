@@ -5,11 +5,12 @@
 import type { OrgTx, Tx } from '@nexgile/db'
 import {
   ADDRESS_LIST_LIMITS, type Address, type AddressList, type AddressListConflict, type AddressListMode, type AddressRefusal, AddressSet, CALLER_GROUPS, type CallerGroup, isOwner, type OrgRole, type Range, readRange,
-  type SetAddressListBody, writeAddress,
+  type AppLanguageCode, type SetAddressListBody, writeAddress,
 } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { knownLanguage, type StoredLanguages } from '../../languages/index.ts'
 import { sha256 } from '../identity/tokens.ts'
 import { ADDRESS_LISTS_CHANNEL } from './address-lists.ts'
 
@@ -172,10 +173,10 @@ const SAME_LINK_MS = 60_000
  * A new way back for this Owner; those before it are over. `sent`: one went out a moment ago, and counts. Who is no Owner is told so, and who is
  * not in the organisation hears that there is none.
  */
-export async function beginWayBack(tx: OrgTx, audit: AuditSink, now: Date, actor: Actor, hash: Uint8Array): Promise<{ id: string; to: string; organisation: string; isPersonal: boolean; expiresAt: Date; isSent: boolean }> {
+export async function beginWayBack(tx: OrgTx, audit: AuditSink, now: Date, actor: Actor, hash: Uint8Array): Promise<{ id: string; to: string; organisation: string; isPersonal: boolean; languages: StoredLanguages; standard: AppLanguageCode | null; expiresAt: Date; isSent: boolean }> {
   // the row of the membership is held: the same request a second time waits for the first
-  const [me] = await tx.named('address_lists.owner')<{ role: OrgRole; email: string | null; name: string; personal: boolean; suspended: boolean }>`
-    select m.role, u.primary_email::text as email, o.name, o.personal, o.suspended_at is not null as suspended from memberships m join users u on u.id = m.user_id join organizations o on o.id = m.org_id
+  const [me] = await tx.named('address_lists.owner')<{ role: OrgRole; email: string | null; name: string; personal: boolean; suspended: boolean; standard: string | null } & StoredLanguages>`
+    select m.role, u.primary_email::text as email, u.language, u.browser_language, o.settings->>'language' as standard, o.name, o.personal, o.suspended_at is not null as suspended from memberships m join users u on u.id = m.user_id join organizations o on o.id = m.org_id
     where m.org_id = ${tx.orgId} and m.user_id = ${actor.userId} and (m.ends_at is null or m.ends_at > now()) and o.deleted_at is null for update of m`
   if (!me) throw new ApiError('not_found')
   if (me.suspended) throw new ApiError('org_suspended')
@@ -184,7 +185,7 @@ export async function beginWayBack(tx: OrgTx, audit: AuditSink, now: Date, actor
   const [sent] = await tx.named('address_lists.way_sent')<{ id: string; expires_at: Date }>`
     select id, expires_at from org_address_ways_back
     where org_id = ${tx.orgId} and user_id = ${actor.userId} and used_at is null and sent_at > ${new Date(now.getTime() - SAME_LINK_MS)} and expires_at > ${now}`
-  const of = { to: me.email, organisation: me.name, isPersonal: me.personal }
+  const of = { to: me.email, organisation: me.name, isPersonal: me.personal, languages: { language: me.language, browser_language: me.browser_language }, standard: knownLanguage(me.standard) }
   if (sent) return { ...of, id: sent.id, expiresAt: new Date(sent.expires_at), isSent: true }
   await tx.named('address_lists.way_over')`delete from org_address_ways_back where org_id = ${tx.orgId} and user_id = ${actor.userId} and used_at is null`
   const id = Bun.randomUUIDv7()

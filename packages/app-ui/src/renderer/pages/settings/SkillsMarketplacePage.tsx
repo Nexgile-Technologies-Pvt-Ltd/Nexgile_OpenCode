@@ -19,6 +19,7 @@
  */
 
 import { normalizeSearchText, searchItems } from '@nexgile/shared/search'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -177,7 +178,7 @@ function SkillRow({ skill, onOpen }: { skill: MarketplaceSkill; onOpen: () => vo
           ].filter(Boolean).join(' · ')}
           {typeof skill.stars === 'number' && skill.stars > 0 && (
             <span role="img" className="inline-flex items-center gap-0.5" aria-label={t('skillsMarketplace.stars', { count: skill.stars })}>
-              · <Star className="size-3" aria-hidden />{skill.stars.toLocaleString()}
+              · <Star className="size-3" aria-hidden />{skill.stars.toLocaleString(shownLocale())}
             </span>
           )}
         </span>
@@ -328,7 +329,7 @@ function AddFromUrl({ onResolved }: { onResolved: (skill: MarketplaceSkill) => v
 }
 
 function formatResetTime(resetAt: number): string {
-  return new Date(resetAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return new Date(resetAt).toLocaleTimeString(shownLocale(), { hour: 'numeric', minute: '2-digit' })
 }
 
 function StatusBanner({ page, offline, onRetry, retrying }: { page: MarketplacePage | null; offline: boolean; onRetry: () => void; retrying: boolean }) {
@@ -657,7 +658,7 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
 
   const filteredInstalled = React.useMemo(() => {
     const q = query.trim().toLowerCase()
-    const list = [...installedSkills].sort((a, b) => a.metadata.name.localeCompare(b.metadata.name))
+    const list = [...installedSkills].sort((a, b) => a.metadata.name.localeCompare(b.metadata.name, shownLocale()))
     return searchItems(list, q, s => [s.metadata.name || s.slug, s.slug, s.metadata.description])
   }, [installedSkills, query])
 
@@ -669,7 +670,7 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
 
   const filteredMarketplaceInstalls = React.useMemo(() => {
     const q = query.trim().toLowerCase()
-    const list = [...installs].sort((a, b) => (a.displayName || a.name).localeCompare(b.displayName || b.name) || a.scope.localeCompare(b.scope))
+    const list = [...installs].sort((a, b) => (a.displayName || a.name).localeCompare(b.displayName || b.name, shownLocale()) || a.scope.localeCompare(b.scope, shownLocale()))
     return searchItems(list, q, s => [s.displayName || s.name, s.name])
   }, [installs, query])
 

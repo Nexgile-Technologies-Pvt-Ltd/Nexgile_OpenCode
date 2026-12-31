@@ -4,6 +4,7 @@
  *
  * Only the platform API and the programs for administrators load this file: it brings the forms of all settings pages along, so the web app does not.
  */
+import { OrgLanguage } from './languages.ts'
 import { z } from 'zod'
 import { LibrarySettingsBody } from '../skills-library.ts'
 import { SetAddressListBody } from './address-list.ts'
@@ -119,6 +120,7 @@ const APPROVERS = Object.fromEntries(['policy', ...SPEC_PHASES.map((phase) => `p
 export const SETTINGS_KINDS = {
   organization: { area: 'general', page: 'general', one: true, may: change },
   'time-zone': { area: 'general', page: 'general', one: true, may: change },
+  language: { area: 'general', page: 'languages', one: true, may: change },
   messages: { area: 'general', page: 'general', one: true, may: change },
   invitations: { area: 'people', page: 'members', may: madeOrGone, key: 'email', fixed: ['email', 'role'], writeOnly: ['sendEmail'] },
   members: { area: 'people', page: 'members', may: ['change', 'delete'], key: 'about.email' },
@@ -241,6 +243,7 @@ export const SETTINGS_GROUP_PEOPLE_MAX = 5_000
 export const SETTINGS_VALUES = {
   organization: z.strictObject({ name: has(UpdateOrgBody.shape.name), slug: has(UpdateOrgBody.shape.slug) }),
   'time-zone': OrgTimeZone,
+  language: OrgLanguage,
   messages: PushOrgSettings,
   invitations: z.strictObject({ email: CreateInvitationBody.shape.email, role: CreateInvitationBody.shape.role, /** False: no email goes out. */ sendEmail: CreateInvitationBody.shape.sendEmail }),
   members: z.strictObject({ role: has(UpdateMemberBody.shape.role), endsOn: has(UpdateMemberBody.shape.endsOn), studioApprover: has(UpdateMemberBody.shape.studioApprover), auditor: has(UpdateMemberBody.shape.auditor) }),

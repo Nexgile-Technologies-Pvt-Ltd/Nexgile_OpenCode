@@ -16,6 +16,7 @@
  */
 
 import { ARTIFACT_TYPES, type ArtifactConfig, type ArtifactType } from '@nexgile/core/types'
+import { shownCollator, shownLocale } from '@nexgile/shared/i18n/shown-locale'
 
 export type GalleryTab = 'all' | 'yours' | 'shared'
 export type GalleryMadeIn = 'chat' | 'project' | 'thread' | 'scheduled'
@@ -153,17 +154,16 @@ export function filterGallery(list: readonly ArtifactConfig[], state: GallerySta
   })
 }
 
-const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
-
 /** Pinned first; then by `sort` (newest change, newest made, or name A to Z); ties by name, then id. */
 export function sortGallery(list: readonly ArtifactConfig[], sort: GallerySort): ArtifactConfig[] {
+  const collator = shownCollator({ sensitivity: 'base', numeric: true })
   return [...list].sort((a, b) => {
     const pinned = Number(!!b.pinned) - Number(!!a.pinned)
     if (pinned) return pinned
     let order = 0
     if (sort === 'updated') order = time(b.updatedAt) - time(a.updatedAt)
     else if (sort === 'created') order = time(b.createdAt) - time(a.createdAt)
-    return order || collator.compare(a.name ?? '', b.name ?? '') || a.id.localeCompare(b.id)
+    return order || collator.compare(a.name ?? '', b.name ?? '') || a.id.localeCompare(b.id, shownLocale())
   })
 }
 

@@ -57,6 +57,8 @@ A later move of an upstream folder adds its row when it lands. FND-05 moved only
 
 Paths this repository removed on purpose that upstream still has. A merge brings back any file upstream changed or added under them; delete it again. `scripts/__tests__/desktop-only-scope.test.ts` fails if one of the first nine comes back.
 
+`de.json`, `es.json`, `ja.json` and `zh-Hans.json` under `packages/shared/src/i18n/locales/` are files of our own since EVR-5 (#2399), made from our English texts ([translations.md](translations.md)): keep ours.
+
 <!-- removed-paths:start -->
 | Path | Removed in | Reason |
 |---|---|---|
@@ -69,12 +71,8 @@ Paths this repository removed on purpose that upstream still has. A merge brings
 | `scripts/build-server.ts` | `b238e06a` | desktop-only product, issue #7 |
 | `scripts/install-server.sh` | `b238e06a` | desktop-only product, issue #7 |
 | `scripts/build-wa-worker.ts` | `b238e06a` | desktop-only product, issue #7 |
-| `packages/shared/src/i18n/locales/de.json` | `95f129bc` | English only (`packages/shared/src/i18n/registry.ts`) |
-| `packages/shared/src/i18n/locales/es.json` | `95f129bc` | English only |
 | `packages/shared/src/i18n/locales/hu.json` | `95f129bc` | English only |
-| `packages/shared/src/i18n/locales/ja.json` | `95f129bc` | English only |
 | `packages/shared/src/i18n/locales/pl.json` | `95f129bc` | English only |
-| `packages/shared/src/i18n/locales/zh-Hans.json` | `95f129bc` | English only |
 <!-- removed-paths:end -->
 
 Single files deleted here on purpose (for example `apps/electron/src/renderer/components/app-shell/input/CodingWorkspacePanel.tsx`, deleted in `f1068e14`) are not listed: they come back as modify/delete conflicts when upstream edits them, and [the conflict rules](#conflict-rules) say what to do.

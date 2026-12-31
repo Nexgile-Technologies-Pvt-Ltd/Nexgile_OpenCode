@@ -493,6 +493,18 @@ organisation, a token with the scopes of the settings reads and writes what Owne
   is, and people change it on the pages as before.
 - **How to see that it works**: the rows of the audit log whose actor is an API token, and `settings.marked` for a setting that is kept in code.
 
+### cloud.languages
+
+Not a kill switch: the rollout of the app in other languages (EVR-5, [the guide](../translations.md)), off by default. While it is on for an organisation, its
+people choose the language of the app under Account, and an owner or admin the one it starts with. Specs and Studio stay in English.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.languages --enabled true --allow-org <slug> …`. The pages before the sign-in are in the
+  browser's language only when it is on for everybody.
+- **Turn it off when** a language says something wrong that people act on, or pages stay empty in it. `bun run admin flags kill cloud.languages …`, or
+  `--remove-allow-org <slug>` for one organisation. One wrong text is better repaired by itself ([the guide](../translations.md)).
+- **What stops**: every page, message and email is in English, for an open page after its next answer of `GET /api/v1/me`. What people chose stays stored.
+- **How to see that it works**: `GET /api/v1/me` of a person has `languages`, and `<html lang>` of their page is the language they chose.
+
 ### cloud.message_rules
 
 Not a kill switch: the rollout of the rules for messages (CTL-13, [the guide](../cloud/message-rules.md)), off by default. While it is on for an

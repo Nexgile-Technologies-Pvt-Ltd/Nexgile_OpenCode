@@ -6,6 +6,7 @@
  */
 
 import type { ActivityItem } from '../components/chat/TurnCard'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { ToolType } from '../components/terminal/TerminalOutput'
 
 // ============================================================================
@@ -605,7 +606,7 @@ export function formatToolCommandPreview(
 
   const entries = Object.entries(input)
     .filter(([key, value]) => key !== '_intent' && key !== '_displayName' && value !== undefined)
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => a.localeCompare(b, shownLocale()))
 
   const flags = entries.map(([key, value]) => {
     if (typeof value === 'boolean') return value ? `--${key}` : `--${key} false`

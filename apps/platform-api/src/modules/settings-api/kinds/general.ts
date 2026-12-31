@@ -13,5 +13,6 @@ export const general = [
     lock: lockOrganization,
   }),
   only('time-zone', { read: 'orgs.timeZone.get', write: 'orgs.timeZone.set', get: async (c) => ({ value: await c.call('orgs.timeZone.get') }), set: (c, value) => c.call('orgs.timeZone.set', { body: value }) }),
+  only('language', { read: 'orgs.language.get', write: 'orgs.language.set', get: async (c) => ({ value: await c.call('orgs.language.get') }), set: (c, value) => c.call('orgs.language.set', { body: value }) }),
   only('messages', { read: 'orgs.push.get', write: 'orgs.push.set', get: async (c) => ({ value: await c.call('orgs.push.get') }), set: (c, value) => c.call('orgs.push.set', { body: value }) }),
 ]

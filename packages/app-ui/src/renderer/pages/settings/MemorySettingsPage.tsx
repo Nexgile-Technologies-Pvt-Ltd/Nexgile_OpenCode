@@ -12,6 +12,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RefreshCw, Trash2 } from 'lucide-react'
@@ -41,7 +42,7 @@ export const meta: DetailsPageMeta = {
 function formatDate(ms: number | undefined): string | undefined {
   if (!ms) return undefined
   try {
-    return new Date(ms).toLocaleString()
+    return new Date(ms).toLocaleString(shownLocale())
   } catch {
     return undefined
   }

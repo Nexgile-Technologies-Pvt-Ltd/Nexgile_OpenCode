@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { openLabelLink } from '@/lib/open-label-link'
 import { parseDate } from 'chrono-node'
 import { format, parse } from 'date-fns'
+import { shownDay, shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { LabelConfig } from '@nexgile/shared/labels'
 
 export interface LabelValuePopoverProps {
@@ -43,6 +44,9 @@ export interface LabelValuePopoverProps {
   /** The trigger element (typically a LabelBadge) */
   children: React.ReactNode
 }
+
+/** The date in the field. It is read back with `chrono`, which knows English words: another language gets the date in numbers. */
+const draftOf = (date: Date): string => format(date, shownLocale() ? 'yyyy-MM-dd' : 'MMMM d, yyyy')
 
 export function LabelValuePopover({
   label,
@@ -71,7 +75,7 @@ export function LabelValuePopover({
       if (label.valueType === 'date' && value) {
         try {
           const parsed = parse(value, 'yyyy-MM-dd', new Date())
-          setDraft(format(parsed, 'MMMM d, yyyy'))
+          setDraft(draftOf(parsed))
         } catch {
           setDraft(value)
         }
@@ -256,7 +260,7 @@ export function LabelValuePopover({
                         if (date) {
                           // Commit directly and update draft for display
                           onValueChange?.(format(date, 'yyyy-MM-dd'))
-                          setDraft(format(date, 'MMMM d, yyyy'))
+                          setDraft(draftOf(date))
                           setCalendarOpen(false)
                         }
                       }}
@@ -267,7 +271,7 @@ export function LabelValuePopover({
             {/* Show the resolved date below the input when parsing succeeds */}
             {parsedDate && (
               <div className="px-2 text-caption text-secondary">
-                {format(parsedDate, 'EEE, MMM d, yyyy')}
+                {shownDay(parsedDate, format(parsedDate, 'EEE, MMM d, yyyy'), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
               </div>
             )}
           </div>

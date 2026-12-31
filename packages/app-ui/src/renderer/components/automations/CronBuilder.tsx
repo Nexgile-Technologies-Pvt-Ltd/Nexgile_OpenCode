@@ -10,6 +10,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useState, useCallback, useId, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Clock, AlertCircle } from 'lucide-react'
@@ -249,13 +250,13 @@ export function CronBuilder({
                 const spansYears = nextRuns.length > 1 && nextRuns[0].getFullYear() !== nextRuns[nextRuns.length - 1].getFullYear()
                 return nextRuns.map((date, i) => (
                   <span key={i} className="text-label-sm text-secondary tabular-nums">
-                    {date.toLocaleDateString('en-US', {
+                    {date.toLocaleDateString(shownLocale('en-US'), {
                       weekday: 'short',
                       month: 'short',
                       day: 'numeric',
                       timeZone: timezone,
                       ...(spansYears && { year: 'numeric' }),
-                    })} {date.toLocaleTimeString('en-US', {
+                    })} {date.toLocaleTimeString(shownLocale('en-US'), {
                       hour: '2-digit',
                       minute: '2-digit',
                       hour12: false,

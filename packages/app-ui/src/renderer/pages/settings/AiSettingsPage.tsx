@@ -10,6 +10,7 @@
  */
 
 import type { ProviderOptions } from '@config/provider-options'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useState, useEffect, useCallback, useMemo, useRef, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, IconButton } from '@/components/ui/button'
@@ -1960,7 +1961,7 @@ export default function AiSettingsPage() {
               .sort((a, b) => {
                 if (a.isDefault && !b.isDefault) return -1
                 if (!a.isDefault && b.isDefault) return 1
-                return a.name.localeCompare(b.name)
+                return a.name.localeCompare(b.name, shownLocale())
               })
               .map((conn) => (
               <ConnectionRow

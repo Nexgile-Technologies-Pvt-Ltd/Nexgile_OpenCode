@@ -1,4 +1,5 @@
 import { resolveMarkdownFilePath, type FileOpenHandler } from '@nexgile/ui'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 
 type PlacedThread = Pick<ThreadRecord, 'id' | 'title' | 'workDir' | 'worktree' | 'worktreeRemovedAt' | 'resolvedAt' | 'lastActivityAt'>
@@ -17,7 +18,7 @@ export function placesOfCoordinatorFile(path: string, words: string, folder: str
   const inThreads = (list: readonly PlacedThread[]) => list.flatMap(th => [th.workDir, th.worktree]).filter(dir => !!dir).map(dir => resolveMarkdownFilePath(path, dir))
   const withWorktree = [...threads]
     .filter(th => th.worktree && !th.worktreeRemovedAt)
-    .sort((a, b) => Number(!!a.resolvedAt) - Number(!!b.resolvedAt) || (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? ''))
+    .sort((a, b) => Number(!!a.resolvedAt) - Number(!!b.resolvedAt) || (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? '', shownLocale()))
   const named = withWorktree.filter(th => words.includes(th.title) || words.includes(th.id))
   const others = withWorktree.filter(th => !named.includes(th))
   return [...new Set([...inThreads(named), own, ...inThreads(others)])].slice(0, MAX_PLACES)

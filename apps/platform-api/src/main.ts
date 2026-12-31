@@ -413,6 +413,7 @@ import { registerCommentsDeletionStep } from './specs/comments-privacy.ts'
 import { registerPageAlertsDeletionStep } from './specs/page-alerts/privacy.ts'
 import { registerQuestionSetsDeletionStep } from './specs/question-sets/privacy.ts'
 import { registerSubprocessorListJobs } from './legal/subprocessor-list.ts'
+import { speaksFor } from './languages/index.ts'
 import { registerAccountEmailJob } from './privacy/account-email.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
@@ -1633,6 +1634,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       limits: { perRecipientPerHour: config.email.maxPerPersonHour },
       unsubscribeKey: config.notifications.unsubscribeKey,
       tellsPeople: (orgId) => deps.flags.isEnabled(TOLD_FLAG, { orgId }),
+      speaks: speaksFor(deps.flags),
     })
     // EVR-1: messages on phones and computers
     registerPushJobs(registry, () => deps.push.sender(deps.runnerCalls))
@@ -1653,6 +1655,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       from: config.email.from,
       replyTo: config.email.replyTo,
       publicUrl: config.publicUrl,
+      speaks: speaksFor(deps.flags),
     })
     // PLT-11: runner time, members, quota warnings and stops, rollup reconciliation, retention
     registerUsageJobs(registry, deps.usage, deps.runners)

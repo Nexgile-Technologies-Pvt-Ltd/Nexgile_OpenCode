@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Download, FileUp, Radar, ScanSearch, Search, Settings } from 'lucide-react'
 import { CODE_FINDING_LIMITS as L, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, CODE_FINDING_STATES, isEndedCoworkThread, type CodeFindingGroup, type CodeFindingNumbers, type CodeFindingRow, type CodeFindingState } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
+import { hintRoom } from '../../languages/hint-room'
 import { formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -98,7 +99,7 @@ function Filters({ asked, numbers, onAsked }: { asked: Asked; numbers: CodeFindi
   return (
     <search className="flex min-w-0 flex-col gap-3" data-finding-filters="">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="relative flex w-full min-w-0 sm:w-72">
+        <span className="relative flex w-full min-w-0 sm:w-72" style={hintRoom(t('web.security.filter.find'))}>
           <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" />
           <input type="search" value={words} maxLength={200} dir="auto" aria-label={t('web.security.filter.find')} placeholder={t('web.security.filter.find')} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8`} data-find="" />
         </span>

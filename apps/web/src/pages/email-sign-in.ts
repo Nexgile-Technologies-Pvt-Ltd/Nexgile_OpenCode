@@ -12,6 +12,8 @@
 import { EMAIL_SIGN_IN_CODE_LENGTH, EMAIL_SIGN_IN_CODE_PATTERN, EMAIL_SIGN_IN_CODE_REASONS, EMAIL_SIGN_IN_REFUSALS, type EmailSignInCodeReason, type EmailSignInRefusal, type PlatformClient, type SignInMethods } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailString, invalidFields, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
 import { pendingLink } from '../shell/invite-token'
+import { pageLanguage } from '../languages/app-language'
+import { offerLanguages } from '../languages/offered'
 import { safeReturnTo } from '../shell/return-to'
 
 type Client = Pick<PlatformClient, 'call'>
@@ -21,7 +23,9 @@ export const FALLBACK_METHODS: SignInMethods = { email: false, account: true }
 
 export async function loadSignInMethods(client: Client): Promise<SignInMethods> {
   try {
-    return await client.call('auth.methods', {})
+    const methods = await client.call('auth.methods', {})
+    offerLanguages(methods.languages === true)
+    return methods
   } catch {
     return FALLBACK_METHODS
   }
@@ -170,7 +174,7 @@ export async function startEmailSignIn(client: Client, email: string, returnTo: 
     // discovery is a courtesy: the organisation's routes ask for its own sign-in anyway (`sso_required`)
   }
   try {
-    const answer = await client.call('auth.email.start', { body: { email: address, ...(back === '/' ? {} : { returnTo: back }), ...(link ? { link } : {}) } })
+    const answer = await client.call('auth.email.start', { body: { email: address, ...(back === '/' ? {} : { returnTo: back }), ...(link ? { link } : {}), ...pageLanguage() } })
     return { kind: 'sent', email: address, expiresInSeconds: answer.expiresInSeconds }
   } catch (error) {
     return startProblem(error)

@@ -17,6 +17,8 @@
  * PUT    /api/v1/orgs/:orgId/settings/describe-pictures     orgs.describePictures.set org.update (DRD-8)
  * GET    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.get         org.read (TRC-4)
  * PUT    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.set         org.update (TRC-4)
+ * GET    /api/v1/orgs/:orgId/settings/language              orgs.language.get         org.read (EVR-5)
+ * PUT    /api/v1/orgs/:orgId/settings/language              orgs.language.set         org.update (EVR-5)
  * GET    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.get  org.read (DRD-9)
  * PUT    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.set  org.update (DRD-9)
  * GET    /api/v1/orgs/:orgId/settings/accept-one-by-one     orgs.acceptOneByOne.get     org.read (BIG-3)
@@ -118,6 +120,8 @@ export function orgHandlers(
   'orgs.describePictures.set': HandlerDef<Routes['orgs.describePictures.set']>
   'orgs.timeZone.get': HandlerDef<Routes['orgs.timeZone.get']>
   'orgs.timeZone.set': HandlerDef<Routes['orgs.timeZone.set']>
+  'orgs.language.get': HandlerDef<Routes['orgs.language.get']>
+  'orgs.language.set': HandlerDef<Routes['orgs.language.set']>
   'orgs.refuseSecretFiles.get': HandlerDef<Routes['orgs.refuseSecretFiles.get']>
   'orgs.refuseSecretFiles.set': HandlerDef<Routes['orgs.refuseSecretFiles.set']>
   'orgs.acceptOneByOne.get': HandlerDef<Routes['orgs.acceptOneByOne.get']>
@@ -328,6 +332,25 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         return { timeZone: await store.setTimeZone(orgScope(ctx).tx, actorOf(ctx), body.timeZone) }
+      },
+    },
+
+    // EVR-5: the language of whoever chose none
+    'orgs.language.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { language: await store.language(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.language.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { language: await store.setLanguage(orgScope(ctx).tx, actorOf(ctx), body.language) }
       },
     },
 
@@ -699,5 +722,7 @@ export async function meOrganisations(store: OrgStore, ctx: RequestContext) {
       ...(m.rights ? { rights: m.rights } : {}),
     })),
     currentOrgId,
+    /** EVR-5: for `myLanguages`; no part of the answer. */
+    standards: memberships,
   }
 }

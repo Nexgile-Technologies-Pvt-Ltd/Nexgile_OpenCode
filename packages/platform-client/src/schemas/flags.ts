@@ -71,6 +71,8 @@ export const FLAG_KEYS = [
   'cloud.message_rules',
   // CLI-10: the settings of an organisation through the API
   'cloud.settings_api',
+  // EVR-5: the app in other languages
+  'cloud.languages',
   // CTL-7: sources that each person signs in to with their own account
   'cloud.personal_sign_ins',
   'cloud.previews',

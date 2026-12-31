@@ -82,6 +82,8 @@ describe('the registry', () => {
       ['cloud.message_rules', false, '2027-06-28'],
       // CLI-10: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.settings_api', false, '2027-06-28'],
+      // EVR-5: off until the plan "Cowork without gaps" (#2293) is done
+      ['cloud.languages', false, '2027-06-28'],
       // SHW-1: addresses for the apps of workspaces, off until the owner has their domain
       ['cloud.previews', false, '2027-06-20'],
       ['cloud.shared_chats', false, '2027-06-28'],
@@ -1184,6 +1186,9 @@ describe('the registry', () => {
       'network.systems.uses',
       'orgs.containers.get',
       'orgs.containers.set',
+      // EVR-5: the language of the app for an organisation
+      'orgs.language.get',
+      'orgs.language.set',
       'orgs.members.rights',
       // EVR-1: messages on phones (what a person calls about their own devices asks the flag itself)
       'orgs.people.change', 'orgs.people.file', 'orgs.people.get', 'orgs.people.list', 'orgs.people.setShown', 'orgs.push.get',

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { Check, Plus } from 'lucide-react'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
@@ -57,7 +58,7 @@ export function filterContextItems(items: InlineContextItem[], filter: string): 
     )
     if (score > 0) scored.push({ item, score })
   }
-  scored.sort((a, b) => b.score - a.score || a.item.label.localeCompare(b.item.label))
+  scored.sort((a, b) => b.score - a.score || a.item.label.localeCompare(b.item.label, shownLocale()))
   return scored.map(s => s.item)
 }
 
@@ -138,7 +139,7 @@ export function filterSessionStatuses(states: SessionStatus[], filter: string): 
     }
   }
 
-  scored.sort((a, b) => b.score - a.score || a.state.label.localeCompare(b.state.label))
+  scored.sort((a, b) => b.score - a.score || a.state.label.localeCompare(b.state.label, shownLocale()))
   return scored.map(s => s.state)
 }
 

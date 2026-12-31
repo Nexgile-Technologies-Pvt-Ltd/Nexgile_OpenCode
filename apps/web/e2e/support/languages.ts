@@ -1,0 +1,76 @@
+/**
+ * EVR-5: the app in another language, in a browser test.
+ *
+ * `englishLeft` finds what a page still says in English: a text that is a whole English text of `en.json` whose translation differs, or that has words which only English
+ * has. What a person or an agent wrote is no text of the app, so whoever calls it names those places.
+ */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { APIRequestContext, Page } from '@playwright/test'
+import { setFlag } from './admin.ts'
+import type { TestOrg } from './fixtures.ts'
+import { REPO_ROOT } from './people.ts'
+import { platformClient } from './platform.ts'
+
+export const LANGUAGES_FLAG = 'cloud.languages'
+const messages = (code: string) => JSON.parse(readFileSync(join(REPO_ROOT, `packages/shared/src/i18n/locales/${code}.json`), 'utf8')) as Record<string, string>
+export const english = messages('en')
+const read = new Map<string, Record<string, string>>()
+export function wordsIn(code: string): Record<string, string> {
+  const there = read.get(code) ?? messages(code)
+  read.set(code, there)
+  return there
+}
+/** A text of the app in a language, with its variables. */
+export function said(code: string, key: string, values: Record<string, string | number> = {}): string {
+  const text = wordsIn(code)[key] ?? english[key]
+  if (text === undefined) throw new Error(`en.json has no ${key}`)
+  return text.replace(/\{\{(\w+)[^}]*\}\}/g, (_all, name: string) => String(values[name] ?? ''))
+}
+
+/** Turns the switch on for this organisation and waits until the platform says so; `false` turns it off. */
+export async function setLanguages(request: APIRequestContext, org: TestOrg, isOn: boolean): Promise<void> {
+  await setFlag(LANGUAGES_FLAG, ...(isOn ? ['--enabled', 'true', '--allow-org', org.slug] : ['--remove-allow-org', org.slug]))
+  const client = platformClient(request)
+  const until = Date.now() + 40_000
+  while (Date.now() < until) {
+    const me = await client.call('me.get', {})
+    if ((me.languages !== undefined && org.id in me.languages.orgs) === isOn) return
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+  throw new Error(`${LANGUAGES_FLAG} is not ${isOn ? 'on' : 'off'} for ${org.slug}`)
+}
+
+/** Words that no other language of the app has as a word of its own. */
+const ENGLISH_WORDS = ['the', 'and', 'of', 'to', 'is', 'are', 'your', 'you', 'with', 'for', 'this', 'that', 'from', 'not', 'yet', 'be', 'has', 'have', 'it', 'no', 'nothing', 'new', 'all', 'add', 'open', 'close', 'search', 'settings', 'started', 'ago', 'when', 'which', 'who', 'what', 'can', 'will']
+
+/** The texts that somebody sees or hears on the page now and that are still in English. `except`: places with what people, agents and programs wrote. */
+export async function englishLeft(page: Page, code: string, except = ''): Promise<string[]> {
+  const theirs = wordsIn(code)
+  const whole = [...new Set(Object.entries(english).filter(([key, text]) => theirs[key] !== undefined && theirs[key] !== text && /[A-Za-z]{2}/.test(text) && !text.includes('{{')).map(([, text]) => text.trim()))]
+  const same = new Set(Object.values(theirs).map((text) => text.trim()))
+  const seen = await page.evaluate(({ except }) => {
+    const skip = `script, style, noscript, code, pre, [lang="en"], [data-user-text], .monaco-editor, .xterm${except ? `, ${except}` : ''}`
+    const found = new Set<string>()
+    const add = (text: string | null | undefined) => { const words = text?.replace(/\s+/g, ' ').trim(); if (words) found.add(words) }
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const parent = node.parentElement
+      if (!parent || parent.closest(skip) || !parent.checkVisibility()) continue
+      add(node.textContent)
+    }
+    for (const element of document.querySelectorAll('[aria-label], [placeholder], [title], [alt]')) {
+      if (element.closest(skip) || !element.checkVisibility()) continue
+      for (const name of ['aria-label', 'placeholder', 'title', 'alt']) add(element.getAttribute(name))
+    }
+    return [...found]
+  }, { except })
+  const known = new Set(whole)
+  return seen.filter((text) => {
+    if (same.has(text)) return false
+    if (known.has(text)) return true
+    const words = text.toLowerCase().match(/[\p{L}'’]+/gu) ?? []
+    const isEnglish = words.filter((word) => ENGLISH_WORDS.includes(word)).length
+    return isEnglish >= (words.length > 3 ? 2 : 1)
+  })
+}

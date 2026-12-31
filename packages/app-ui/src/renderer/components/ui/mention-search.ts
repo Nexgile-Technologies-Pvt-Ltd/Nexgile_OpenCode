@@ -1,6 +1,7 @@
 /** What the `@` menu lists for the words typed so far: skills, sources, the files that the runner found, and what it found in Specs. */
 
 import { FILE_SEARCH_LIMIT, rankFileMatches, searchItems, searchRelevance } from '@nexgile/shared/search'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { CoworkSpecsFound } from '@nexgile/shared/specs/cowork-specs'
 import type { FileSearchResult } from '../../../shared/types'
 import type { MentionItem, MentionSection } from './mention-menu'
@@ -57,7 +58,7 @@ export function filterSections(sections: MentionSection[], filter: string): Ment
   const found = (id: string) => sections.filter(section => section.id === id).flatMap(section => section.items)
   const specs = found('specs')
   const others = searchItems(
-    sections.filter(section => section.id !== 'files' && section.id !== 'specs').flatMap(section => section.items).sort((a, b) => a.label.localeCompare(b.label)),
+    sections.filter(section => section.id !== 'files' && section.id !== 'specs').flatMap(section => section.items).sort((a, b) => a.label.localeCompare(b.label, shownLocale())),
     lowerFilter, item => [item.label, item.id, item.description],
   )
   const named = others.filter(item => searchRelevance(lowerFilter, item.label, item.id) > 0)
