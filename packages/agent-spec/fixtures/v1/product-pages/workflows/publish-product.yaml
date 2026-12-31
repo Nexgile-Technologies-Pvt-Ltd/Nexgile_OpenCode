@@ -1,6 +1,6 @@
 id: publish-product
 title: Page of a product
-description: An agent writes the text. Programs make the page, the data for the shop, the lines for the store and the feed for a price comparison.
+description: An agent writes the text, and the shop lead looks at the page before it goes on. Programs make the page, the data for the shop, the lines for the store and the feed for a price comparison.
 time_zone: Europe/Berlin
 case: { key: "${input.sku}", keep: 365d }
 triggers:
@@ -29,27 +29,53 @@ input:
           pieces: { type: integer, title: Pieces in the store, minimum: 0 }
         required: [size, pieces]
   required: [sku, name, facts, price, new, front, side, sole, sizes]
+kept:
+  price:
+    description: The price that stands on the page. The shop lead can change it until the page is right.
+    schema: { type: string, format: decimal }
+    begin: "0.00"
+    key: ${run.caseId}
+    keep: 7d
 steps:
   - { id: text, title: Write about the product, kind: agent, agent: shop-writer, with: { name: "${input.name}", facts: "${input.facts}" } }
+  - { id: first-price, title: Begin with the price that came, kind: remember, name: price, set: "${input.price}" }
 
-  - id: page
-    title: Make the page
-    description: The pictures stand in the file, so it can be opened anywhere.
-    kind: write-file
-    name: ${input.name}
-    template: product.html
-    language: en
-    with:
-      sku: ${input.sku}
-      name: ${input.name}
-      price: ${input.price}
-      before: ${input.before}
-      new: ${input.new}
-      front: ${input.front}
-      side: ${input.side}
-      sole: ${input.sole}
-      sizes: ${input.sizes}
-      story: ${steps.text.output.story}
+  - id: until-it-is-right
+    title: Make the page until it is right
+    kind: repeat
+    until: ${steps.look.output.answer} == 'right'
+    max: 5
+    steps:
+      - { id: price, title: Which price counts now?, kind: remember, name: price, look: true }
+      - id: page
+        title: Make the page
+        description: The pictures stand in the file, so it can be opened anywhere. With another price it is the next version of the same file.
+        kind: write-file
+        name: ${input.name}
+        template: product.html
+        language: en
+        with:
+          sku: ${input.sku}
+          name: ${input.name}
+          price: ${steps.price.output.value}
+          before: ${input.before}
+          new: ${input.new}
+          front: ${input.front}
+          side: ${input.side}
+          sole: ${input.sole}
+          sizes: ${input.sizes}
+          story: ${steps.text.output.story}
+      - id: look
+        title: Is the page right?
+        kind: ask
+        to: role:shop-lead
+        question: Version ${steps.page.output.version} of the page for ${input.name} says ${steps.price.output.value} euros. Is it right? The page is ${steps.page.output.file}.
+        form:
+          - { id: answer, label: Is it right?, kind: choice, required: true, options: [{ value: right, label: "Yes, it can go to the shop" }, { value: price, label: "No, it needs another price" }] }
+          - { id: price, label: The other price in euros, kind: number, min: "0.01" }
+        deadline: 2d
+      - { id: new-price, title: Take the other price, kind: remember, when: "not is_missing(${steps.look.output.price})", name: price, set: "${steps.look.output.price}" }
+    output: { page: "${steps.page.output.file}", version: "${steps.page.output.version}", price: "${steps.price.output.value}" }
 
   - id: data
     title: Write the same for the shop
@@ -59,7 +85,7 @@ steps:
     value:
       sku: ${input.sku}
       name: ${input.name}
-      price: { amount: "${input.price}", currency: EUR }
+      price: { amount: "${steps.until-it-is-right.output.price}", currency: EUR }
       text: ${steps.text.output.story}
       sizes: ${input.sizes}
     shape:
@@ -104,11 +130,11 @@ steps:
     kind: write-file
     name: ${input.sku}
     template: feed.xml
-    with: { sku: "${input.sku}", name: "${input.name}", price: "${input.price}", before: "${input.before}", sizes: "${input.sizes}" }
+    with: { sku: "${input.sku}", name: "${input.name}", price: "${steps.until-it-is-right.output.price}", before: "${input.before}", sizes: "${input.sizes}" }
 output:
-  page: ${steps.page.output.file}
-  version: ${steps.page.output.version}
+  page: ${steps.until-it-is-right.output.page}
+  version: ${steps.until-it-is-right.output.version}
   data: ${steps.data.output.file}
   lines: ${steps.lines.output.file}
   feed: ${steps.feed.output.file}
-deadline: 1d
+deadline: 7d

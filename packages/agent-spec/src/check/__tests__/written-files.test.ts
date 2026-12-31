@@ -114,7 +114,7 @@ describe('pages of HTML, blocks, JSON and XML', () => {
     expect(lost.map(({ code, message }) => `${code} ${message}`)).toEqual(['TAKEN_OUT_OF_PAGE In line 46: a script will not be in the file: <script>', 'TAKEN_OUT_OF_PAGE In line 47: a picture from outside will not be in the file: https://pictures.example.com/a.png'])
     expect(lost[0]!.fix).toContain('html: { scripts: true }')
     expect(lost[1]!.fix).toContain('html: { pictures_from: [pictures.example.com] }')
-    const rules = (html: string): [string, string, string] => [PUBLISH, '    template: product.html\n', `    template: product.html\n    html: ${html}\n`]
+    const rules = (html: string): [string, string, string] => [PUBLISH, '        template: product.html\n', `        template: product.html\n        html: ${html}\n`]
     expect(says([PAGE, ...SCRIPT], rules('{ scripts: true, pictures_from: [pictures.example.com] }'))).toEqual([])
     expect(says([PAGE, ...SCRIPT], rules('{ pictures_from: [pictures.example.com] }')).map(({ message }) => message)).toEqual(['In line 46: a script will not be in the file: <script>'])
     // a value never becomes a part of a script
@@ -122,10 +122,10 @@ describe('pages of HTML, blocks, JSON and XML', () => {
   })
 
   test('a picture is a file of the case, unless the package names a server', () => {
-    const [wrong, ...rest] = says([PUBLISH, '      front: ${input.front}\n', '      front: ${input.name}\n'])
-    expect([short(wrong!), rest]).toEqual([`PLACE_NOT_FILLED ${PUBLISH} steps[1].template`, []])
+    const [wrong, ...rest] = says([PUBLISH, '          front: ${input.front}\n', '          front: ${input.name}\n'])
+    expect([short(wrong!), rest]).toEqual([`PLACE_NOT_FILLED ${PUBLISH} steps[2].steps[1].template`, []])
     expect(wrong!.message).toContain('{{front}} is a picture, and this is a text. Give it a file of the case')
-    expect(says([PUBLISH, '      front: ${input.front}\n', '      front: ${input.name}\n'], [PUBLISH, '    template: product.html\n', '    template: product.html\n    html: { pictures_from: [pictures.example.com] }\n'])).toEqual([])
+    expect(says([PUBLISH, '          front: ${input.front}\n', '          front: ${input.name}\n'], [PUBLISH, '        template: product.html\n', '        template: product.html\n        html: { pictures_from: [pictures.example.com] }\n'])).toEqual([])
   })
 
   test('a block that has a mistake is named', () => {
@@ -140,16 +140,16 @@ describe('pages of HTML, blocks, JSON and XML', () => {
 
   test('a value has to fit its shape, as far as anybody knows before a run', () => {
     const at = (...change: readonly [string, string]) => says([PUBLISH, ...change]).map((one) => `${short(one)}: ${one.message}`)
-    expect(at('      sizes: ${input.sizes}\n    shape:', '      sizes: ${input.name}\n    shape:')).toEqual([expect.stringMatching(/^wrong_type .* steps\[2\]\.value\.sizes: This has to be a list, and it is a text\./)])
-    expect(at('      text: ${steps.text.output.story}\n', '')).toEqual([expect.stringContaining('steps[2].value: The field "text" is needed here.')])
-    expect(at('amount: "${input.price}"', 'amount: "${input.before}"')).toEqual([expect.stringContaining('may be missing, and "amount" is needed here')])
+    expect(at('      sizes: ${input.sizes}\n    shape:', '      sizes: ${input.name}\n    shape:')).toEqual([expect.stringMatching(/^wrong_type .* steps\[3\]\.value\.sizes: This has to be a list, and it is a text\./)])
+    expect(at('      text: ${steps.text.output.story}\n', '')).toEqual([expect.stringContaining('steps[3].value: The field "text" is needed here.')])
+    expect(at('amount: "${steps.until-it-is-right.output.price}"', 'amount: "${input.before}"')).toEqual([expect.stringContaining('may be missing, and "amount" is needed here')])
     // a field that the shape does not name is left out of a whole result, and is a mistake where somebody has written it
     expect(at('              pieces: { type: integer }\n            required: [size, pieces]', '            required: [size]')).toEqual([])
     expect(at('price: { amount:', 'title: ${input.name}\n      price: { amount:')).toEqual([expect.stringContaining('unknown_field')])
   })
 
   test('a place in XML, and what an agent gives to its file of JSON', () => {
-    expect(says(['templates/feed.xml', '{{name}}', '{{nam}}']).map(short)).toEqual([`PLACE_NOT_FILLED ${PUBLISH} steps[4].template`, `VALUE_NOT_PLACED ${PUBLISH} steps[4].with.name`])
+    expect(says(['templates/feed.xml', '{{name}}', '{{nam}}']).map(short)).toEqual([`PLACE_NOT_FILLED ${PUBLISH} steps[5].template`, `VALUE_NOT_PLACED ${PUBLISH} steps[5].with.name`])
     expect(says(['templates/feed.xml', '</Name>', '']).map(short)[0]).toBe('TEMPLATE_BROKEN templates/feed.xml')
     expect(says([BOOKKEEPER, 'currency: EUR }', 'currency: "${input.sales}" }']).map(short)).toEqual([])
     expect(says([BOOKKEEPER, 'currency: EUR }', 'currency: CHF }']).map(short)).toEqual([`wrong_value ${BOOKKEEPER} write_files.data[0].with.currency`])

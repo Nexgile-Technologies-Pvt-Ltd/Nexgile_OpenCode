@@ -1,7 +1,7 @@
 /** packages/agent-spec/fixtures/v1/product-pages in TypeScript: files for a shop and for programs, as HTML, JSON and XML (BLD-5). */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { agent, agentPackage, boolean, date, decimal, file, integer, isMissing, list, money, oneOf, optional, role, template, testCase, text, workflow, type TextExpr } from '@nexgile/adk'
+import { agent, agentPackage, boolean, date, decimal, file, integer, isMissing, kept, list, money, oneOf, optional, role, template, testCase, text, workflow, type TextExpr } from '@nexgile/adk'
 
 const TEMPLATES = join(import.meta.dir, '../../../../../agent-spec/fixtures/v1/product-pages/templates')
 const HEAD = role('shop-lead')
@@ -28,9 +28,14 @@ Do not write its price or its sizes: a program puts them on the page.
   maxModelCalls: 4,
 })
 
+const priceNow = kept('price', {
+  description: 'The price that stands on the page. The shop lead can change it until the page is right.',
+  holds: decimal(), begin: '0.00', key: '${run.caseId}', keep: '7d',
+})
+
 export const publishProduct = workflow('publish-product', {
   title: 'Page of a product',
-  description: 'An agent writes the text. Programs make the page, the data for the shop, the lines for the store and the feed for a price comparison.',
+  description: 'An agent writes the text, and the shop lead looks at the page before it goes on. Programs make the page, the data for the shop, the lines for the store and the feed for a price comparison.',
   timeZone: 'Europe/Berlin',
   case: { key: ({ input }) => input.sku, keep: '365d' },
   triggers: [{ id: 'by-hand', kind: 'manual' }, { id: 'from-the-shop', kind: 'api' }],
@@ -46,15 +51,34 @@ export const publishProduct = workflow('publish-product', {
     sole: picture('Picture of the sole'),
     sizes: list({ size: text({ title: 'Size', maxLength: 20 }), pieces: integer({ title: 'Pieces in the store', minimum: 0 }) }, { title: 'Sizes', maxItems: 100 }),
   },
-  deadline: '1d',
+  kept: [priceNow],
+  deadline: '7d',
 }, (w) => {
-  const { sku, name, facts, price, before, front, side, sole } = w.input
+  const { sku, name, facts, before, front, side, sole } = w.input
   const written = w.agent('text', writer, { name, facts }, { title: 'Write about the product' })
-  const page = w.writeFile('page', {
-    title: 'Make the page', description: 'The pictures stand in the file, so it can be opened anywhere.',
-    name, template: productPage, language: 'en',
-    with: { sku, name, price, before, new: w.input.new, front, side, sole, sizes: w.input.sizes, story: written.output.story },
+  w.remember('first-price', priceNow, { set: w.input.price, title: 'Begin with the price that came' })
+  const right = w.repeat('until-it-is-right', { title: 'Make the page until it is right', max: 5 }, (b) => {
+    const now = b.remember('price', priceNow, { look: true, title: 'Which price counts now?' }).output.value
+    const { file: page, version } = b.writeFile('page', {
+      title: 'Make the page',
+      description: 'The pictures stand in the file, so it can be opened anywhere. With another price it is the next version of the same file.',
+      name, template: productPage, language: 'en',
+      with: { sku, name, price: now, before, new: w.input.new, front, side, sole, sizes: w.input.sizes, story: written.output.story },
+    }).output
+    const look = b.ask('look', {
+      title: 'Is the page right?',
+      to: HEAD,
+      question: `Version ${version} of the page for ${name} says ${now} euros. Is it right? The page is ${page}.`,
+      form: [
+        { id: 'answer', label: 'Is it right?', kind: 'choice', required: true, options: [{ value: 'right', label: 'Yes, it can go to the shop' }, { value: 'price', label: 'No, it needs another price' }] },
+        { id: 'price', label: 'The other price in euros', kind: 'number', min: '0.01' },
+      ],
+      deadline: '2d',
+    })
+    b.remember('new-price', priceNow, { set: look.output.price, title: 'Take the other price', when: look.output.price.isMissing().not() })
+    return { until: look.output.answer.is('right'), output: { page, version, price: now } }
   })
+  const { page, version, price } = right.output
   const data = w.writeFile('data', {
     title: 'Write the same for the shop', description: 'The shop takes the names in this order, and refuses a file with others.',
     name: sku,
@@ -67,7 +91,7 @@ export const publishProduct = workflow('publish-product', {
   })
   const lines = w.writeFile('lines', { title: 'Write a line for each size', name: `${sku}-sizes`, value: w.input.sizes, shape: list(sizes), as: 'jsonl' })
   const xml = w.writeFile('feed', { title: 'Write the feed', name: sku, template: feed, with: { sku, name, price, before, sizes: w.input.sizes } })
-  return { page: page.output.file, version: page.output.version, data: data.output.file, lines: lines.output.file, feed: xml.output.file }
+  return { page, version, data: data.output.file, lines: lines.output.file, feed: xml.output.file }
 })
 
 const CURRENCY = text({ title: 'Currency', oneOf: ['EUR', 'GBP', 'USD'] })
@@ -154,15 +178,20 @@ export const turnover = workflow('turnover', {
 const isThere = (file: TextExpr) => isMissing(file).not()
 
 const shoe = testCase('a-shoe-with-three-pictures', {
-  title: 'A shoe gets its page, its data, its lines and its place in the feed',
+  title: 'The shop lead wants another price, and the page, the data and the feed have it',
   workflow: publishProduct,
   input: {
     sku: 'S-0815', name: 'Trail shoe Fjord', facts: 'Light, firm on wet stone, made of recycled yarn.', price: '89.90', new: true,
     front: { name: 'front.png' }, side: { name: 'side.png' }, sole: { name: 'sole.png' },
     sizes: [{ size: '42', pieces: 3 }, { size: '43', pieces: 0 }],
   },
+  answers: [
+    { step: 'look', by: HEAD, value: { answer: 'price', price: '79.90' } },
+    { step: 'look', by: HEAD, value: { answer: 'right' } },
+  ],
   expect: {
-    output: [({ output }) => output.version.is(1), ({ output }) => isThere(output.page).and(isThere(output.data)).and(isThere(output.lines)).and(isThere(output.feed))],
+    output: [({ output }) => output.version.is(2), ({ output }) => isThere(output.page).and(isThere(output.data)).and(isThere(output.lines)).and(isThere(output.feed))],
+    kept: [{ name: 'price', key: '${run.caseId}', is: '79.90' }],
   },
 })
 

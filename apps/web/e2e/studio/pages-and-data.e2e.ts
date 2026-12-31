@@ -32,7 +32,7 @@ const products = example('product-pages')
 const flow = products.find(({ path }) => path === FLOW)!.content
 const withFlow = (content: string): TextFile[] => products.map((file) => (file.path === FLOW ? { ...file, content } : file))
 /** The page has no template and no values yet. */
-const NO_PAGE = flow.replace(/ {4}template: product\.html\n/, '').replace(/ {4}with:\n(?: {6}.*\n)+/, '')
+const NO_PAGE = flow.replace(/ {8}template: product\.html\n/, '').replace(/ {8}with:\n(?: {10}.*\n)+/, '')
 
 const step = (page: Page) => page.locator('[data-step-form]')
 const field = (at: Locator, name: string) => at.locator(`[data-field="${name}"]`)

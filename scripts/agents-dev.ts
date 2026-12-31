@@ -509,6 +509,7 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
       purchasing-head: { people: [admin@acme.test] }
       data-team: { people: [owner@acme.test] }
       data-head: { people: [admin@acme.test] }
+      shop-lead: { people: [owner@acme.test] }
       shop-team: { people: [owner@acme.test] }
       shop-head: { people: [admin@acme.test] }
       # and those of the projects of the app store for the IT desk

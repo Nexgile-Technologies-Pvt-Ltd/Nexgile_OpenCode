@@ -22,7 +22,7 @@ test('a page from a template, one from blocks, JSON, its lines and a feed in XML
   if (!mine.ok || !theirs.ok) throw new Error('One of the two cannot be read.')
   expect(describeChanges(theirs.package, mine.package)).toMatchObject({ changes: [], unreadable: [] })
   // the names of the shape come in the order of the code, because the file has them in this order
-  const [, , data] = mine.package.model.workflows['publish-product']!.steps
+  const [, , , data] = mine.package.model.workflows['publish-product']!.steps
   expect(Object.keys((data as { shape: { properties: object } }).shape.properties)).toEqual(['sku', 'name', 'price', 'text', 'sizes'])
 })
 
