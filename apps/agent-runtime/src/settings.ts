@@ -19,6 +19,7 @@ import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVE
 import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
 import { connectionsIn, EMBEDDING_ROLE, FACTS_ID, type FactsOfArea, labelProblems, labelsOfModels, modelFacts, modelSettings, type ModelSettings, MOST_FACTS, partOfRole, twiceInFacts } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
+import { PLACE_NAMES, type PlaceName } from '@nexgile/agent-runtime/outside-places'
 import { QUALITY_ID, type QualityOfArea, type QualityRounds, qualityRoundsSchema, qualitySchema, twiceIn, USUAL_QUALITY_ROUNDS } from '@nexgile/agent-runtime/quality'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { azureAccess, azureSignIn, KEY_SERVICES, MOST_SECRETS, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
@@ -152,6 +153,8 @@ export interface AreaSettings {
   work: WorkLook
   /** Which fields of an input name a person who signs in here, and by what, and which memory services of other companies the area may use. It counts where the feature `memory` is on. */
   memory: MemoryOfArea
+  /** The places outside of this network in which its code and browsers may run (`outsidePlaces`). Null: each that an administrator connects. Empty: none, only the own boxes. */
+  outside: { places: PlaceName[] | null }
   /** How long the sums of what agents cost stay, whether they name people, and the cost centres. It counts where the feature `usage` is on. */
   usage: UsageRules
   /** How much is read on the pages of files that are pictures, who does it, and for how much money (BLD-4). It counts where the feature `files` is on. */
@@ -686,6 +689,7 @@ function schemas({ folder, env }: SettingsSource) {
     improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     memory: memorySchema,
+    outside: z.strictObject({ places: z.array(z.enum(PLACE_NAMES, { error: `is one of ${PLACE_NAMES.join(', ')}` })).max(PLACE_NAMES.length).refine((names) => new Set(names).size === names.length, 'names a place twice').nullish().transform((v) => v ?? null) }).nullish().transform((v) => v ?? { places: null }),
     usage: AREA_VALUES.usage.nullish().transform((v): UsageRules => v ?? USUAL_USAGE),
     pageReading: AREA_VALUES.pageReading.nullish().transform((v): PageReading => v ?? USUAL_PAGE_READING),
     runQuestions: AREA_VALUES.runQuestions.nullish().transform((v): RunQuestionsSetting => v ?? USUAL_RUN_QUESTIONS),

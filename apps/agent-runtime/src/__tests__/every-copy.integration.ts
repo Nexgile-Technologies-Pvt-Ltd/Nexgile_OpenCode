@@ -72,6 +72,7 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   modelFacts: [['one', { connection: 'house', model: 'changed', prices: { input: '2.40', output: '12.00' }, ends: '2027-06-30', instead: 'larger' }]],
   models: [['main', { connection: 'house', model: 'changed' }], ['embedding', { connection: 'house', model: 'changed' }]],
   observationDays: [[null, 77]],
+  outsidePlaces: [['e2b', { key: { named: 'shop-key' }, uses: 'first', atOnce: 8, leavesTheNetwork: true, template: 'nexgile-box' }]],
   callMakers: [[null, ['administrator', 'it']]],
   pageOwners: [[null, ['it']]],
   pageReading: [[null, { level: 'text', by: 'here', moneyOfDay: '3.00', moneyOfFile: '1.00', pagesOfFile: 50, atOnce: 2, sends: 'checked' }]],

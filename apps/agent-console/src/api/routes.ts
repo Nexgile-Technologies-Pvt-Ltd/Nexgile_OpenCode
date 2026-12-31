@@ -1419,7 +1419,7 @@ export interface ApiRoutes {
         usedAt: string | null
         uses: Array<{
           id: string
-          of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service"
+          of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service" | "outside_place"
           title: string
           page: string | null
           part: string | null
@@ -1585,7 +1585,7 @@ export interface ApiRoutes {
       usedAt: string | null
       uses: Array<{
         id: string
-        of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service"
+        of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service" | "outside_place"
         title: string
         page: string | null
         part: string | null
@@ -9793,6 +9793,12 @@ export interface ApiRoutes {
             title: string
           }>
         } | null
+        outside: {
+          places: Array<{
+            id: string
+            title: string
+          }>
+        } | null
       } | null
       notHeld: Array<{
         what: string
@@ -9847,6 +9853,12 @@ export interface ApiRoutes {
         } | null
         memory: {
           services: Array<{
+            id: string
+            title: string
+          }>
+        } | null
+        outside: {
+          places: Array<{
             id: string
             title: string
           }>
@@ -9908,6 +9920,12 @@ export interface ApiRoutes {
         } | null
         memory: {
           services: Array<{
+            id: string
+            title: string
+          }>
+        } | null
+        outside: {
+          places: Array<{
             id: string
             title: string
           }>
@@ -19806,7 +19824,7 @@ export interface ApiRoutes {
       } | null
       service: "there" | "none" | "silent"
       state: {
-        way: "gvisor" | "container" | null
+        way: "gvisor" | "container" | "e2b" | null
         why: string | null
         limits: {
           seconds: number
@@ -19855,7 +19873,7 @@ export interface ApiRoutes {
       } | null
       service: "there" | "none" | "silent"
       state: {
-        way: "gvisor" | "container" | null
+        way: "gvisor" | "container" | "e2b" | null
         why: string | null
         limits: {
           seconds: number
@@ -24909,6 +24927,95 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       pages: number
+    }
+  }
+  /** Where the code and the browsers of the area run now: how the own boxes are, which places outside could take over with an account of the company, which ones do and why, and what leaves the network with them. */
+  'outside_places.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      code: {
+        is: "works" | "off" | "silent" | "none"
+        why: string | null
+        atWork: number
+        most: number
+      } | null
+      browsers: {
+        is: "works" | "off" | "silent" | "none"
+        why: string | null
+        atWork: number
+        most: number
+      } | null
+      places: Array<{
+        id: "e2b" | "browserbase"
+        title: string
+        runs: "code" | "browsers"
+        leaves: "code_and_files" | "pages_and_pictures"
+        address: string
+        keyAt: string
+        pricesAt: string
+        regions: Array<string>
+        forbiddenBy: "organization" | "settings_file" | null
+        whyNot: string | null
+        now: {
+          address: string
+          key: {
+            in: "named" | "vault" | "aws" | "azure" | "google"
+            at: string
+          }
+          uses: "first" | "steps_in"
+          atOnce: number
+          template: string | null
+          project: string | null
+          region: string | null
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+          reason: string
+          open: number
+          state: {
+            works: boolean
+            why: string | null
+            triedAt: string | null
+          } | null
+        } | null
+        change: number | null
+        waits: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+      }>
+      canChange: boolean
+      timeZone: string
+    }
+  }
+  /** Begins one machine in the account of the company, has a program of the Runtime try from the inside what no program of an agent may do there, and ends it again. Nothing of the area goes there. It costs what a machine costs for some seconds. */
+  'outside_places.try': {
+    params: {
+      area: string
+      place: string
+    }
+    query: undefined
+    body: {
+      settings?: Record<string, unknown>
+    }
+    answer: {
+      works: boolean
+      why: string | null
+      trials: Array<{
+        about: "network" | "files" | "secrets" | "rights"
+        what: string
+        refused: boolean
+      }>
+      ms: number
     }
   }
   /** How much is read on the pages of the area that are pictures, who reads it and where that is, what it costs and may cost, who else could read them, and how well it went with made-up pages. */
@@ -34178,6 +34285,8 @@ files.pages ~/files/{file}/pages
 .correct_piece +~/files/{file}/pages/{page}/pieces/{piece}
 .set_reading =~/files/{file}/reading
 .read_page +~/files/{file}/pages/{page}/read
+outside_places.get ~/outside-places boua
+.try +~/outside-places/{place}/try a
 page_reading.get ~/page-reading boua
 .try +~/page-reading/try a
 .begin_test +~/page-reading/tests a

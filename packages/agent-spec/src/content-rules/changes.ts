@@ -7,7 +7,7 @@ import { sourcesRuleOf } from './sources.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, harmLevels, type HarmLevel, type HarmRule, ORDER_MARKS, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES } from './words.ts'
 
 /** Which part of the rules a change is in. The words are stored nowhere, and the page has a sentence for each. */
-export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'not_kept', 'hidden_as', 'outside', 'sources', 'sources_below', 'only_topic', 'only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says', 'sense', 'sense_least', 'sense_says', 'severity_then', 'severity_asks', 'severity_of', 'judged_question', 'judged_own', 'judged_places', 'judged_model', 'judged_away', 'judged_usd', 'judged_seconds', 'check', 'model', 'label', 'maker_not', 'place_not', 'memory', 'memory_service', 'set', 'set_edition', 'set_answer', 'set_value', 'set_day', 'set_lawyer'] as const
+export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'not_kept', 'hidden_as', 'outside', 'sources', 'sources_below', 'only_topic', 'only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says', 'sense', 'sense_least', 'sense_says', 'severity_then', 'severity_asks', 'severity_of', 'judged_question', 'judged_own', 'judged_places', 'judged_model', 'judged_away', 'judged_usd', 'judged_seconds', 'check', 'model', 'label', 'maker_not', 'place_not', 'memory', 'memory_service', 'outside_places', 'outside_place', 'set', 'set_edition', 'set_answer', 'set_value', 'set_day', 'set_lawyer'] as const
 export type RulesPart = (typeof RULES_PARTS)[number]
 
 export interface RulesChange {
@@ -99,9 +99,10 @@ export function changesOfRules(before: OrganizationRules, after: OrganizationRul
     for (const what of new Set([...(old ?? []), ...(now ?? [])])) line({ part, what }, old?.includes(what) ? 'yes' : null, now?.includes(what) ? 'yes' : null)
   }
   // no word: each area decides. An empty list is a word of its own: nowhere outside
-  const [stays, goes] = [before.memory?.services, after.memory?.services]
-  line({ part: 'memory' }, whereOf(stays), whereOf(goes))
-  for (const what of new Set([...(stays ?? []), ...(goes ?? [])])) line({ part: 'memory_service', what }, stays?.includes(what) ? 'yes' : null, goes?.includes(what) ? 'yes' : null)
+  for (const [whole, one, stays, goes] of [['memory', 'memory_service', before.memory?.services, after.memory?.services], ['outside_places', 'outside_place', before.outside?.places, after.outside?.places]] as const) {
+    line({ part: whole }, whereOf(stays), whereOf(goes))
+    for (const what of new Set([...(stays ?? []), ...(goes ?? [])])) line({ part: one, what }, stays?.includes(what) ? 'yes' : null, goes?.includes(what) ? 'yes' : null)
+  }
   return changes
 }
 type Line = (change: Omit<RulesChange, 'before' | 'after'>, old: string | null | undefined, now: string | null | undefined) => void
@@ -149,7 +150,7 @@ function changesOfJudged(before: Content['judged'], after: Content['judged'], li
   line({ part: 'judged_seconds' }, old && String(old.most.seconds), now && String(now.most.seconds))
 }
 
-const whereOf = (services: readonly string[] | undefined): string | null => (services === undefined ? null : services.length === 0 ? 'nowhere' : 'some')
+const whereOf = (names: readonly string[] | undefined): string | null => (names === undefined ? null : names.length === 0 ? 'nowhere' : 'some')
 
 type Harm = NonNullable<Content['harm']>
 function changesOfHarm(before: Content['harm'], after: Content['harm'], line: (change: Omit<RulesChange, 'before' | 'after'>, old: string | null | undefined, now: string | null | undefined) => void, changes: RulesChange[]): void {

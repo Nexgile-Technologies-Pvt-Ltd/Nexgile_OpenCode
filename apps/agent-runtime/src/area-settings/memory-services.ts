@@ -19,6 +19,11 @@ const addressesOf = (kind: MemoryServiceKind, settings: MemoryServiceSettings): 
 
 /** Whether the rules of the organisation let any area use this service. It is asked each time, because a new version of them holds within seconds. Null: they do. */
 export type OrganizationAbove = (service: string) => string | null
+/** By what it is asked about: a memory service, or a place outside in which code and browsers run. */
+export interface OrganizationRulesAbove {
+  memory?: OrganizationAbove
+  outside?: OrganizationAbove
+}
 export interface Forbidden {
   by: 'organization' | 'settings_file'
   message: string

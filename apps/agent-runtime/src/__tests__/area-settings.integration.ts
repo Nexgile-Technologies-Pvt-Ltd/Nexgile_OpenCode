@@ -367,6 +367,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   callMakers: { value: ['finance-lead'] },
   pageOwners: { value: ['finance-lead'] },
   pageReading: { value: { level: 'text', by: 'here', moneyOfDay: '3.00', moneyOfFile: '1.00', pagesOfFile: 50, atOnce: 2, sends: 'checked' } },
+  outsidePlaces: { key: 'e2b', value: { key: { vault: 'agents/e2b#key' }, uses: 'first', atOnce: 8, leavesTheNetwork: true, template: 'nexgile-box' } },
   pageServices: { key: 'azure-document-intelligence', value: { address: 'https://pages.cognitiveservices.azure.com', key: { vault: 'agents/pages#key' }, extras: ['formulas'], priceOf1000: '16.00', pagesLeaveTheNetwork: true } },
   parts: { key: 'outside_index', value: true },
   reports: { key: 'each-monday', value: { what: { time: 'last_week', beside: 'before', by: 'cost_centre', then: 'agent' }, each: 'monday', at: '07:00', to: { by: 'email', roles: ['administrator'], as: 'xlsx', language: 'en' } } },

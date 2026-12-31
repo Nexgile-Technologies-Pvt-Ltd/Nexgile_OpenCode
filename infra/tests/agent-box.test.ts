@@ -8,6 +8,9 @@
  *
  * NEXGILE_BOX_GVISOR=1 makes a machine without gVisor a mistake, and not a reason to leave its part out.
  *
+ * The same walls are made in a whole machine of another company as well (APP-4, #2149), here in a container with the rights of one. Its image is built from the
+ * recipe of `nexgile-agent-runtime boxes template`; NEXGILE_BOX_TEMPLATE=<image> takes one that is there.
+ *
  * NEXGILE_BOX_CLUSTER=<name of a cluster of kind> runs them in pods of it as well, behind the rules of the chart. It needs helm and kubectl, and
  * infra/agent-runtime/kind/gvisor.sh says how gVisor comes into the cluster.
  */
@@ -30,9 +33,14 @@ import type { Store } from '../../packages/agent-runtime/src/store/index.ts'
 import { MemoryGateway, MemoryWorkflows } from '../../packages/agent-runtime/src/testing/index.ts'
 import { type BoxFile, BoxKeeper, type BoxMaker, DockerBoxes, type BoxCall, type BoxEnd } from '../../packages/agent-runtime/src/box/index.ts'
 import type { OpenBox } from '../../packages/agent-runtime/src/box/maker.ts'
+import { E2bApi, templateDockerfile } from '../../packages/agent-runtime/src/outside-places/index.ts'
+import { E2bBoxes } from '../../packages/agent-runtime/src/outside-places/e2b/maker.ts'
+import { MadeUpSessions } from '../../packages/agent-runtime/src/outside-places/testing/index.ts'
 import { BoxSession } from '../../packages/agent-runtime/src/box/session.ts'
 import { BILLS, QUESTIONS, TABLE, tableOf } from '../../packages/agent-runtime/src/calculations/__tests__/thirty/questions.ts'
 import { type Attack, ATTACK_LIMITS, attacks, ESCAPED } from '../agent-runtime/box/attacks.ts'
+import { type FakePlaces, PLACE_KEYS, startFakePlaces, TEMPLATES } from '../dev/fake-places.ts'
+import { inContainers } from '../dev/fake-places/machines.ts'
 import { startFakeWeb } from '../dev/fake-web.ts'
 import { ROOT } from '../image-rules.ts'
 import { parseThirdPartyList, readPolicy } from '../../scripts/licenses/collect.ts'
@@ -150,10 +158,29 @@ print(inside.network(), round((time.monotonic() - began) * 1000))`
   }, 60_000)
 })
 
-type Way = 'container' | 'gvisor' | 'cluster'
+type Way = 'container' | 'gvisor' | 'cluster' | 'machine'
 const dockerBoxes = (way: Way): BoxMaker => new DockerBoxes({ address: SOCKET, gvisor: way === 'gvisor' ? 'runsc' : null, image: IMAGE, installation: `attacks-${way}-${process.pid}`, limits: ATTACK_LIMITS, processors: 1 })
 
-for (const way of ['container', 'gvisor', 'cluster'] as const) {
+/** The image that the recipe of the template makes. Behind a proxy that opens the lines, SSL_CERT_FILE names its authority for this build. */
+function templateImage(): string {
+  const [given, tag] = [process.env.NEXGILE_BOX_TEMPLATE, 'nexgile/box-template:attacks']
+  if (given) return given
+  const files = Object.fromEntries((['inside.py', 'outside.py', 'packages.txt'] as const).map((name) => [name, readFileSync(join(ROOT, 'infra/agent-runtime/box', name), 'utf8')])) as Parameters<typeof templateDockerfile>[0]
+  const authority = process.env.SSL_CERT_FILE
+  const recipe = authority ? templateDockerfile(files).replaceAll(/^RUN /gm, 'RUN --mount=type=secret,id=extra_ca PIP_CERT=/run/secrets/extra_ca SSL_CERT_FILE=/run/secrets/extra_ca ') : templateDockerfile(files)
+  const built = run('docker', ['build', '-q', '-t', tag, ...(authority ? ['--secret', `id=extra_ca,src=${authority}`] : []), '-'], recipe)
+  if (built.status !== 0) throw new Error(`The template could not be built: ${built.stderr.slice(-2_000)}`)
+  return tag
+}
+/** Machines of a made-up E2B: containers with the rights of a machine, and the real walls in them. */
+let places: FakePlaces | null = null
+const machineBoxes = (): BoxMaker => {
+  places = startFakePlaces({ run: inContainers(templateImage()) })
+  const api = new E2bApi({ fetch, address: places.e2bUrl, key: async () => PLACE_KEYS.e2b[0] })
+  return new E2bBoxes({ api, template: TEMPLATES.box, limits: ATTACK_LIMITS, sessions: new MadeUpSessions(api) })
+}
+
+for (const way of ['container', 'gvisor', 'cluster', 'machine'] as const) {
   if (way === 'gvisor' && ENABLED && !hasGvisor && process.env.NEXGILE_BOX_GVISOR !== '1') console.log('No gVisor here: Docker has no runtime "runsc". Its part of the attacks does not run.')
   describe.skipIf(!ENABLED || (way === 'gvisor' && !hasGvisor && process.env.NEXGILE_BOX_GVISOR !== '1') || (way === 'cluster' && CLUSTER === ''))(`the walls of a box, ${way} (NEXGILE_IMAGE_TESTS=1, ${IMAGE})`, () => {
     const abstract = `nexgile-attack-${way}-${process.pid}`
@@ -176,7 +203,7 @@ for (const way of ['container', 'gvisor', 'cluster'] as const) {
       const address = Object.values(networkInterfaces()).flat().find((one) => one && !one.internal && one.family === 'IPv4')?.address ?? '172.17.0.1'
       list = attacks({ port: (tcp.address() as { port: number }).port, abstract, address, datagrams: datagrams.port })
       cluster = way === 'cluster' ? clusterBoxes({ cluster: CLUSTER, release: `box-attacks-${process.pid}`, image: IMAGE, as: 'registry.acme.test/nexgile/agent-box:attacks', limits: ATTACK_LIMITS, processors: 1 }) : null
-      maker = cluster?.maker ?? dockerBoxes(way)
+      maker = cluster?.maker ?? (way === 'machine' ? machineBoxes() : dockerBoxes(way))
       const log = { info: () => {}, warn: (event: string, details: object) => console.warn(way, event, details) }
       keeper = new BoxKeeper({ maker, clock: { now: () => new Date() }, limits: ATTACK_LIMITS, most: 4, warm: 2, waitMs: 120_000, log, againMs: 500 })
       keeper.start()
@@ -192,6 +219,11 @@ for (const way of ['container', 'gvisor', 'cluster'] as const) {
       tcp?.close()
       unix?.close()
       datagrams?.close()
+      if (way === 'machine') {
+        await places?.close()
+        for (const end = performance.now() + 20_000; docker('ps', '-q', '--filter', 'name=nexgile-made-up-machine-').stdout !== '' && performance.now() < end; ) await Bun.sleep(200)
+        return expect([places?.e2b.machines.size, docker('ps', '-aq', '--filter', 'name=nexgile-made-up-machine-').stdout.trim()]).toEqual([0, ''])
+      }
       // nothing of it stays on the machine
       if (!cluster) return expect(docker('ps', '-aq', '--filter', `label=nexgile.agent-box=attacks-${way}-${process.pid}`).stdout.trim()).toBe('')
       for (const end = performance.now() + 40_000; cluster.left() !== '' && performance.now() < end; ) await Bun.sleep(500)
@@ -360,7 +392,8 @@ except OSError as error: print("CERTIFICATE_VERIFY_FAILED" in str(error) and "no
           const ends = await Promise.all([own.run(call(python, { sites })), own.run(call(javascript, { sites, language: 'javascript' })), own.run(call(python))])
           expect(ends.map((end) => outputOf(end).trim().split('\n').at(-1)!.toLowerCase())).toEqual([said, said, 'false'])
           expect(outputOf(ends[0]!)).toStartWith(`True ${authorities !== '' ? 'True' : 'False'}\n`)
-          expect(outputOf(ends[2]!)).toStartWith('False False\n')
+          // in the system of a machine the usual ones lie where Python looks by itself, and without a site they open nothing
+          expect(outputOf(ends[2]!)).toStartWith(`${way === 'machine' ? 'True' : 'False'} False\n`)
           await own.stop()
         }
       } finally {

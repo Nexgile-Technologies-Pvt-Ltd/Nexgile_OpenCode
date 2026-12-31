@@ -87,7 +87,7 @@ describe('on the page', () => {
     expect({ status, body }).toEqual({
       status: 200,
       body: {
-        version: { number: 8, organization: 'Acme', approvedAt: '2027-01-01T00:00:00.000Z', reason: 'why 8', writtenBy: ['person:adam@acme.test'], approvedBy: 'person:olivia@acme.test', digest: expect.stringMatching(/^[0-9a-f]{64}$/), takenAt: expect.any(String), through: { kind: 'person', name: 'admin' }, models: null, memory: null },
+        version: { number: 8, organization: 'Acme', approvedAt: '2027-01-01T00:00:00.000Z', reason: 'why 8', writtenBy: ['person:adam@acme.test'], approvedBy: 'person:olivia@acme.test', digest: expect.stringMatching(/^[0-9a-f]{64}$/), takenAt: expect.any(String), through: { kind: 'person', name: 'admin' }, models: null, memory: null, outside: null },
         notHeld: [], takes: null, isLocked: false, choice: null, studio: null, offered: null, mayDecide: true,
       },
     })
