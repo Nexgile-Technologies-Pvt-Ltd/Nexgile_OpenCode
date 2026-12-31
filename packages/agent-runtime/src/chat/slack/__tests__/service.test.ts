@@ -1,6 +1,6 @@
 /** What an answer of Slack means for a message (CHN-3): tried again soon, later, with another token, or never. */
 import { describe, expect, test } from 'bun:test'
-import type { Fetch } from '../../../http/index.ts'
+import type { Fetch } from '../../http.ts'
 import { ChannelProblem } from '../../channel.ts'
 import { SlackService } from '../service.ts'
 

@@ -5,6 +5,8 @@
 import { getOverflowPatterns } from '@earendil-works/pi-ai/utils/overflow'
 import type { ModelFailure } from '../contracts/index.ts'
 
+export { retryAfterOf } from '../chat/http.ts'
+
 export interface Trouble {
   /** The status of the last answer, or null when none came. */
   status: number | null
@@ -61,17 +63,6 @@ export function failureOf(trouble: Trouble): ModelFailure {
 }
 
 const isTooLong = (text: string): boolean => getOverflowPatterns().some(pattern => pattern.test(text))
-
-/** What the vendor asks to wait, from `Retry-After` in seconds or as a date, or null. */
-export function retryAfterOf(headers: Headers, now: Date): number | null {
-  const inMs = headers.get('retry-after-ms')
-  if (inMs !== null && /^\d+(\.\d+)?$/.test(inMs.trim())) return Math.ceil(Number(inMs))
-  const value = headers.get('retry-after')?.trim()
-  if (!value) return null
-  if (/^\d+(\.\d+)?$/.test(value)) return Math.ceil(Number(value) * 1000)
-  const time = Date.parse(value)
-  return Number.isNaN(time) ? null : Math.max(0, time - now.getTime())
-}
 
 /** Google writes the wait into its answer, and not into a header (https://aistudio.google.com/docs/troubleshooting). */
 export function retryAfterIn(said: string): number | null {

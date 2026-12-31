@@ -71,6 +71,7 @@ Accepted on 2026-12-25 as proposed in AFD-1. "Not taken" names what was consider
 | Describes an outside system that many companies have: how one signs in, its actions, their rights and examples, without calling it | `packages/agent-connectors` |
 | Computes or draws a workflow as a picture, for the pages of Studio and of the Console | `packages/agent-picture` |
 | Is needed while a case runs: engine, models, record, triggers, people, limits | `packages/agent-runtime` |
+| Reads what a chat program sends, writes messages and cards for it, or calls it, for an agent and for Cowork alike | `packages/agent-runtime/src/chat`, which imports nothing else of the Runtime |
 | Speaks to a business system | `packages/agent-runtime/src/connectors`, and only `src/gateway` calls it for an action |
 | Settings, routes or start of the program at the customer | `apps/agent-runtime` |
 | A page for an approver or an operator | `apps/agent-console` |

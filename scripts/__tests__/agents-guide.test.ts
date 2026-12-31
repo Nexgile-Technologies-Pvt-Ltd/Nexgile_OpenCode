@@ -22,7 +22,7 @@ const all = new Set(['packages/shared/src/i18n/locales/en.json', 'apps/agent-con
 const isInTheProduct = (name: string) => all.has(form(name)) || all.has(`${form(name)} (…)`)
 
 /** What the bot says in Slack, Teams and Telegram, with its cards and its page. */
-const ofTheBot = new Set(['packages/agent-runtime/src/channels/words.ts', 'apps/agent-runtime/src/inbox/cards/words.ts', 'apps/agent-runtime/src/sign-in/channel-pages.ts']
+const ofTheBot = new Set(['packages/agent-runtime/src/channels/words.ts', 'packages/agent-runtime/src/chat/words.ts', 'apps/agent-runtime/src/inbox/cards/words.ts', 'apps/agent-runtime/src/sign-in/channel-pages.ts']
   .flatMap((path) => [...readFileSync(join(ROOT, path), 'utf8').matchAll(/'([^'\n]+)'/g)].map(([, text]) => text!)))
 /** Names with a value, such as "Make the app in {{channel}}". Without enough words of its own, one would fit everything. */
 const withValues = [...all].filter((text) => text.includes('…') && text.replaceAll(/[^a-z]/g, '').length >= 8)

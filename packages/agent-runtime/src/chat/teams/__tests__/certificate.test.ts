@@ -4,7 +4,7 @@ import { $ } from 'bun'
 import { beforeAll, describe, expect, test } from 'bun:test'
 import { decodeProtectedHeader, jwtVerify } from 'jose'
 import { assertionOf, readCertificate } from '../certificate.ts'
-import { certificate } from './world.ts'
+import { certificate } from '../../testing/shown.ts'
 
 const NOW = new Date('2027-01-04T09:00:00Z')
 let [both, other] = ['', '']

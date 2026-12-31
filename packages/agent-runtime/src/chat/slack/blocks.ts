@@ -11,7 +11,7 @@ import { forSlack } from '@nexgile/agent-connectors/messages'
 import { fieldId } from '../calls.ts'
 import type { AskCard, Button, CardField, HomePage, Message } from '../channel.ts'
 import { addressIn, elsewhere, markdownLinks, namedIn, plainText } from '../markdown.ts'
-import { say, type Words } from '../words.ts'
+import { say } from '../words.ts'
 
 export type Block = { type: string; block_id?: string } & Record<string, unknown>
 type Piece = { type: 'text'; text: string; style?: object } | { type: 'link'; url: string; text: string }
@@ -127,7 +127,7 @@ export function wordsOf({ text, agent, buttons = [] }: Message, { isAll = false 
 
 export function homeOf({ language, text, agents, waiting, buttons }: HomePage): Block[] {
   const more = agents.length - MOST_AGENTS
-  const said = (word: keyof Words, values?: Record<string, string>): string => plainText(say(language, word, values))
+  const said = (word: Parameters<typeof say>[1], values?: Record<string, string>): string => plainText(say(language, word, values))
   return [
     rich([words(plainText(text))]),
     ...buttonsOf(buttons),

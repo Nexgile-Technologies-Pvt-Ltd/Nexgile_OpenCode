@@ -5,8 +5,7 @@
  * Read on 28 December 2026: https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-api-reference,
  * https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/rate-limit and .../how-to/bots-filesv4
  */
-import type { Fetch } from '../../http/index.ts'
-import { retryAfterOf } from '../../models/failures.ts'
+import { type Fetch, retryAfterOf } from '../http.ts'
 import { addressOf, answerIn, askFor, bytesOf, hostOf } from '../calls.ts'
 import { ChannelProblem } from '../channel.ts'
 import { assertionOf, readCertificate } from './certificate.ts'

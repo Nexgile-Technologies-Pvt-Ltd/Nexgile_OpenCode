@@ -6,7 +6,7 @@ import { blocksProblem } from '../../../../../../infra/dev/fake-apps/slack.ts'
 import type { HomePage, Message } from '../../channel.ts'
 import { piecesOf } from '../../markdown.ts'
 import { blocksOf, homeOf, markdownOf, MOST_OF_A_PART, wordsOf } from '../blocks.ts'
-import { buttonsIn, wordsIn } from './world.ts'
+import { buttonsIn, wordsIn } from '../../testing/shown.ts'
 
 const said = (message: Message): string[] => {
   const blocks = blocksOf(message, 'm1')

@@ -1,5 +1,5 @@
 /** What the calls to every chat program share: where it lies, an answer of any size, and a line that is gone. */
-import type { Fetch } from '../http/index.ts'
+import type { Fetch } from './http.ts'
 import { ChannelProblem } from './channel.ts'
 
 const MOST_BYTES = 1_000_000

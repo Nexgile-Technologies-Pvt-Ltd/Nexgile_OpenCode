@@ -8,7 +8,7 @@
  * - Microsoft Entra gives one to the program of a person who is signed in there:
  *   https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/authentication/bot-sso-overview
  */
-import { bearerIn, KeysNotRead, readToken, SigningKeys } from '../../http/signing-keys.ts'
+import { bearerIn, KeysNotRead, readToken, SigningKeys } from '../signing-keys.ts'
 import { ChannelProblem, type Proof } from '../channel.ts'
 
 export { SigningKeys }

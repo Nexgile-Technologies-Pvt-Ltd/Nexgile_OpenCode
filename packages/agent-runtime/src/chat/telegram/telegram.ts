@@ -10,7 +10,7 @@
  * https://core.telegram.org/bots/faq
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import type { Fetch } from '../../http/index.ts'
+import type { Fetch } from '../http.ts'
 import { addressOf, answerIn, askFor, bytesOf, type Json, listIn, objectIn, readObject, wordIn } from '../calls.ts'
 import { type AtOnce, type Button, type Channel, type ChannelEvent, ChannelProblem, type Message, type OutgoingFile, type Proof, type RawEvent, type Read, type ReceivedFile } from '../channel.ts'
 import { addressIn, flatOf, inPieces, namedIn, piecesOf, type Run, wordsOf } from '../markdown.ts'

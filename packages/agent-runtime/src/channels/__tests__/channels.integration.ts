@@ -1,7 +1,7 @@
 /** Who is who, what is said where, and nothing twice (CHN-1), against a chat program in memory and a real database. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { listChannels, listWhoIsWho, putPerson, StoreError } from '../../store/index.ts'
-import type { ChannelEvent } from '../channel.ts'
+import type { ChannelEvent } from '../../chat/index.ts'
 import type { ChannelOfArea } from '../desk.ts'
 import { MOST_CODE_TRIES, OFFER_MS } from '../links.ts'
 import { MadeUpChannel, saying } from '../testing/index.ts'

@@ -5,8 +5,7 @@
  * Read on 28 December 2026: https://docs.slack.dev/apis/web-api, https://docs.slack.dev/apis/web-api/rate-limits and
  * https://docs.slack.dev/messaging/working-with-files
  */
-import type { Fetch, OpenSocket } from '../../http/index.ts'
-import { retryAfterOf } from '../../models/failures.ts'
+import { type Fetch, type OpenSocket, retryAfterOf } from '../http.ts'
 import { addressOf, answerIn, askFor, bytesOf, hostOf, type Json, objectIn, wordIn } from '../calls.ts'
 import { ChannelProblem, type ChannelProblemCode } from '../channel.ts'
 

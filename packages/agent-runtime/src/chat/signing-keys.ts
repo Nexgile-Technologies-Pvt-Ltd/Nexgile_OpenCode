@@ -1,6 +1,6 @@
 /** The keys with which a service signs its tokens (JSON Web Key Set), as it publishes them. They are kept for a day. */
 import { createLocalJWKSet, decodeProtectedHeader, errors, jwtVerify, type JWK, type JWTPayload } from 'jose'
-import type { Fetch } from './index.ts'
+import type { Fetch } from './http.ts'
 
 /** "All implementations should refresh their keys at least once a day" */
 const KEPT_MS = 24 * 3_600_000
