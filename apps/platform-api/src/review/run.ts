@@ -17,6 +17,8 @@ import { defaultConnectionFacts, readAiPolicy } from '../modules/ai-settings/ser
 import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
 import { reviewSubject } from '../modules/runners/line/subjects.ts'
 import { placeOrRest, type Place } from '../modules/runners/line/work.ts'
+import { budgetEnded } from '../modules/usage/budget-gate.ts'
+import { BUDGET_ENDED } from '../modules/usage/runner-spending.ts'
 import { askDay, lockOrgAgentJobs } from '../specs/agent-jobs/limits.ts'
 import { decideReadiness } from '../specs/agent-jobs/readiness.ts'
 import { runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
@@ -138,6 +140,11 @@ async function mayBegin(env: ReviewEnv, tx: OrgTx, row: ReviewRow): Promise<bool
   const connection = usesAi ? await defaultConnectionFacts(tx, row.workspaceId) : null
   if (!decideReadiness({ flagOn: true, connection }, false).ready) {
     await finishReview(env, tx, row.id, { status: 'skipped', reason: 'no_ai_connection' })
+    return false
+  }
+  // CTL-1: nobody asked for a review that begins by itself, so it counts for the organisation alone
+  if (await budgetEnded(tx, { userId: null, work: 'review' })) {
+    await finishReview(env, tx, row.id, { status: 'skipped', reason: BUDGET_ENDED })
     return false
   }
   const { spend } = await askDay(tx, env.orgDailyCostUsd, Math.max(0, row.maxCostUsd - row.costUsd), now)

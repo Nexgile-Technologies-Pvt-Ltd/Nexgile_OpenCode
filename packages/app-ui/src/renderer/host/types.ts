@@ -174,6 +174,13 @@ export interface HostOrganisation {
   name: string
 }
 
+export interface HostPullRequestReviewProps {
+  /** Its address at the code host. */
+  url: string
+  /** It can still change: not merged and not closed. */
+  isOpen: boolean
+}
+
 /** Where an answer of a chat can go on: another part of the product takes its text (the web host's Specs and Studio). */
 export interface HostAnswerHandoff {
   id: string
@@ -229,6 +236,11 @@ export interface AppHost {
    * of the signed-in cloud account instead.
    */
   libraryOrganisation?: HostOrganisation
+  /**
+   * What the automatic review says of a pull request (PRQ-1), under each card that shows one. It draws nothing for a pull request that nobody reviews. Not
+   * set on desktop: the review belongs to an organisation in the cloud.
+   */
+  PullRequestReview?: ComponentType<HostPullRequestReviewProps>
   /** A React hook: where the newest answer can go on, for this person now. Not set on desktop, which has no such place in its window. */
   useAnswerHandoffs?: () => readonly HostAnswerHandoff[]
   /**

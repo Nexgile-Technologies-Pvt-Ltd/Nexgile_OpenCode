@@ -178,6 +178,13 @@ export async function payerIn(tx: OrgTx, workspaceId: string, payer: string | nu
   return isOwn && (await isHere(tx, workspace.ownerId)) ? workspace.ownerId : null
 }
 
+/** The automatic review of pull requests (PRQ-1) is an agent's job like those of Specs for its runner; the workspace says which it is. */
+async function workIn(tx: OrgTx, workspaceId: string, work: SpendWork): Promise<SpendWork> {
+  if (work !== 'specs') return work
+  const [workspace] = await tx.named('spend.work_workspace')<{ kind: string }>`select kind from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
+  return workspace?.kind === 'review_agent' ? 'review' : work
+}
+
 export function createBudgetService(o: BudgetServiceOptions): BudgetService {
   /** How the budgets that hold for this work stand. `without`: a purse whose own amounts the caller adds. */
   async function standingsFor(tx: OrgTx, rows: readonly BudgetRow[], what: SpendFor, purses: readonly Purse[], timeZone: string, now: Date): Promise<Standing[]> {
@@ -227,7 +234,7 @@ export function createBudgetService(o: BudgetServiceOptions): BudgetService {
       open.push(had)
       return had
     }
-    const purse: Purse = { id: asked.id, workspaceId: runner.workspaceId, userId: await payerIn(tx, runner.workspaceId, asked.payer), work: asked.work, granted: 0, told: 0, measured: 0, most: 0, recorded: 0, gap: 0 }
+    const purse: Purse = { id: asked.id, workspaceId: runner.workspaceId, userId: await payerIn(tx, runner.workspaceId, asked.payer), work: await workIn(tx, runner.workspaceId, asked.work), granted: 0, told: 0, measured: 0, most: 0, recorded: 0, gap: 0 }
     const made = await tx.named('spend.purse_open')`
       insert into spend_purses (org_id, id, workspace_id, runner_instance_id, user_id, work, opened_at, seen_at)
       values (${tx.orgId}, ${purse.id}, ${purse.workspaceId}, ${runner.runnerInstanceId}, ${purse.userId}::uuid, ${purse.work}, ${now}, ${now}) on conflict (org_id, id) do nothing returning id`

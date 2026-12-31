@@ -11,13 +11,13 @@
  * `contextBridge` before any renderer code runs, so on desktop it stays as it is (and the desktop
  * host's `api` is that same object).
  */
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostPullRequestReviewProps, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostPullRequestReviewProps, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -153,6 +153,11 @@ const useNoHandoffs = () => NO_HANDOFFS
 export function useAnswerHandoffs(): readonly HostAnswerHandoff[] {
   const useThem = peekAppHost()?.useAnswerHandoffs ?? useNoHandoffs
   return useThem()
+}
+
+/** What draws the automatic review of a pull request under its card (PRQ-1); null on desktop. The host is set once, before the app mounts. */
+export function usePullRequestReview(): ComponentType<HostPullRequestReviewProps> | null {
+  return peekAppHost()?.PullRequestReview ?? null
 }
 
 /** The organisation a skill page publishes to on this host (SAG-03); undefined on desktop. */

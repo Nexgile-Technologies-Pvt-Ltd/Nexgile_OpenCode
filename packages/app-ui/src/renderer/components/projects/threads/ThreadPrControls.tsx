@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { usePullRequestReview } from '@/host'
 import type { ProjectChatEntry, ThreadPr, ThreadRecord } from '@nexgile/shared/threads/types'
 import { threadState } from '@nexgile/shared/threads/state'
 import { requestHostName, threadPrButtonKeys, threadPrButtons, threadPrLabelKeys, threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
@@ -121,9 +122,12 @@ export function PrCardSwitches({ workspaceId, projectSlug, thread }: { workspace
   )
 }
 
+const canChange = (pr: Pick<ThreadPr, 'state'>): boolean => pr.state === 'open' || pr.state === 'draft'
+
 /**
  * THR-15: a thread's pull request under its card. The entry names the PR; its state, buttons and
  * switches come from the thread's record as it is now, so the card follows the PR each time it is read.
+ * In the cloud it also shows what the automatic review found (PRQ-1).
  */
 export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
   entry: Extract<ProjectChatEntry, { kind: 'pr_card' }>
@@ -133,6 +137,7 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
   onAction: (action: ThreadPrButton) => void | Promise<void>
 }) {
   const { t } = useTranslation()
+  const Review = usePullRequestReview()
   // THR-13: a PR in another of the thread's repositories: its state, read only (buttons and switches act on the thread's own PR).
   if (entry.repo) {
     const other = thread?.repos?.find(r => r.folder === entry.repo)?.pr
@@ -147,6 +152,7 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
         <div className="truncate text-label-sm text-tertiary">{t('threads.pr.inRepo', { repo: repoPr?.repo || entry.repo })}</div>
         {repoPr && <div className="text-label-sm text-secondary" data-testid="pr-card-status">{threadPrStatusKeys(repoPr).map(key => t(key)).join(' · ')}</div>}
         {entry.by === 'person' && <div className="text-label-sm text-tertiary">{t('threads.pr.openedByYou')}</div>}
+        {Review && repoPr && <Review url={entry.url} isOpen={canChange(repoPr)} />}
       </li>
     )
   }
@@ -163,6 +169,7 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
       {pr && <div className="text-label-sm text-secondary" data-testid="pr-card-status">{threadPrStatusKeys(pr).map(key => t(key)).join(' · ')}</div>}
       {entry.by === 'person' && <div className="text-label-sm text-tertiary">{t('threads.pr.openedByYou')}</div>}
       {!thread && <div className="text-label-sm text-tertiary">{t('threads.pr.gone')}</div>}
+      {Review && pr && <Review url={entry.url} isOpen={canChange(pr)} />}
       {thread && pr && <PrCardSwitches workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />}
       {thread && pr && <ThreadPrButtons thread={thread} onAction={onAction} />}
     </li>

@@ -16,6 +16,7 @@ import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { orgGitSettings } from '../modules/git/git-settings.ts'
 import { personRepositoryAccess } from '../modules/git/person-access.ts'
 import { cut } from '../modules/identity/store.ts'
+import { requireBudget } from '../modules/usage/budget-gate.ts'
 import { reviewEnv, type ReviewEnv } from './env.ts'
 import { finishReview } from './finish.ts'
 import { fixesOf, fixJson, startFix, type FixThread } from './fix.ts'
@@ -159,6 +160,7 @@ export function reviewHandlers(deps: AppDeps): Handlers<typeof REVIEW_ROUTES> {
         await deps.db.withOrg(
           params.orgId,
           async (tx) => {
+            await requireBudget(tx, { userId, work: 'review' })
             await deps.auditSink.record({ action: 'review.requested', orgId: tx.orgId, actor: { type: 'user', id: userId }, target: { type: 'repository', id: repository.id }, outcome: 'success', details: { pr_number: body.number }, ...sourceOf(ctx) }, tx)
             await enqueuePullRequestJob(deps, tx.orgId, { repositoryId: repository.id, prNumber: body.number, headSha: null, deliveryId: ctx.requestId, trigger: 'person', requestedBy: userId }, tx)
           },

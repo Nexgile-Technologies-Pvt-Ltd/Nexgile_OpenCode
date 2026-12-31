@@ -293,6 +293,8 @@ describe('what counts, and for whom', () => {
     expect(await one({ workspaceId: specs, payer: null })).toEqual([null, 'specs'])
     expect(await one({ workspaceId: specs, payer: ctx.members.B.owner.userId })).toEqual([null, 'specs'])
     expect(await one({ workspaceId: await workspace({ owner, kind: 'studio_agent' }), userId: viewer.userId })).toEqual([viewer.userId, 'studio'])
+    // Nobody asked for the review of a pull request that reviews itself (PRQ-1)
+    expect(await one({ workspaceId: await workspace({ owner, kind: 'review_agent' }) })).toEqual([null, 'review'])
   })
 
   test('somebody who left costs the organisation, and nobody else; an exception for them is not in the list any more', async () => {
@@ -423,6 +425,18 @@ describe('the end of a budget', () => {
     expect(await call('specs:runAgentJob', { userId: ctx.members.A.viewer.userId })).toBe('went')
     expect(await call('specs:runAgentJob', { automation: 'nightly' })).toBe('went')
     expect(calls).toEqual(['specs:runAgentJob', 'specs:cancelAgentJob', 'specs:runAgentJob', 'specs:runAgentJob'])
+  })
+
+  test('a review of a pull request has the budget for reviews, and not that of Specs, though its runner knows only an agent’s job (PRQ-1)', async () => {
+    const guarded = withBudgets({ callRunner: (async () => 'went') as never, subscribeRunner: (() => {}) as never, openConnections: () => 0, close: () => {} }, { db: w.t.db, budgets: services().budgets })
+    const ws = await workspace({ kind: 'review_agent' })
+    const look = () => guarded.callRunner({ orgId: A(), workspaceId: ws }, 'specs:runAgentJob', [], { service: 'specs-agent', actingFor: { automation: 'auto-review' } }).then(() => 'went', (e: { detail: string }) => e.detail)
+    await add({ scope: 'organization', work: 'specs', period: 'day', amountUsd: 0 })
+    expect(await look()).toBe('went')
+    expect((await askOne(ws, asked({ work: 'specs', payer: null, needMicrousd: usd(0.1) }))).state).toBe('granted')
+    await add({ scope: 'organization', work: 'review', period: 'day', amountUsd: 0 })
+    expect(await look()).toBe(BUDGET_ENDED)
+    expect((await askOne(ws, asked({ work: 'specs', payer: null, needMicrousd: usd(0.1) }))).state).toBe('ended')
   })
 })
 

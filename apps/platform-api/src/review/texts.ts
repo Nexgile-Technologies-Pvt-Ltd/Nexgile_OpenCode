@@ -129,6 +129,7 @@ const NOT_READ_WORDS: Readonly<Record<NotReadWhy, string>> = {
 const REASON_WORDS: Readonly<Record<string, string>> = {
   cost_limit: 'It reached the cost that one review may have.',
   day_cost_limit: 'The agents of this organisation reached what they may cost today. It starts again with the next commit, or when somebody runs this check again tomorrow.',
+  budget_ended: 'The budget of this organisation is used up. The review starts again with the next commit, or when somebody runs this check again, once the budget has room.',
   timeout: 'It took too long.',
   turn_failed: 'The AI model did not give an answer that could be used.',
   unreadable_answer: 'The AI model did not give an answer that could be used.',

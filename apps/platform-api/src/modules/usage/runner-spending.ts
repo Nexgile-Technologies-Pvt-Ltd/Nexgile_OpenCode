@@ -114,8 +114,8 @@ export function workOfCall(service: string, channel: string): SpendWork | null {
   return channels && Object.hasOwn(channels, channel) ? (channels[channel] ?? null) : null
 }
 
-/** Studio's assistant uses the channels of the agent of Specs. */
-const inStudio = (kind: string | undefined): boolean => kind === 'studio_agent'
+/** Studio's assistant and the automatic review of pull requests use the channels of the agent of Specs. */
+const workOfAgent = (kind: string | undefined): SpendWork => (kind === 'studio_agent' ? 'studio' : kind === 'review_agent' ? 'review' : 'specs')
 
 /** `detail` of the refusal. */
 export const BUDGET_ENDED = 'budget_ended'
@@ -132,7 +132,7 @@ export function withBudgets(calls: RunnerCalls, o: { db: Db; budgets: Pick<Budge
           userId = automation?.userId ?? null
         }
         const [workspace] = work === 'specs' ? await tx.named('spend.call_workspace')<{ kind: string }>`select kind from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}` : []
-        return o.budgets.endFor(tx, { userId, work: inStudio(workspace?.kind) ? 'studio' : work })
+        return o.budgets.endFor(tx, { userId, work: work === 'specs' ? workOfAgent(workspace?.kind) : work })
       },
       { name: 'spend.call' },
     )

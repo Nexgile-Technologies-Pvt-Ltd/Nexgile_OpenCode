@@ -153,7 +153,7 @@ export async function ensureHistory(tx: OrgTx, now: Date): Promise<boolean> {
     with copied as (
       insert into spend_entries (org_id, key, at, user_id, workspace_id, work, model, connection_kind, microusd)
       select e.org_id, regexp_replace(e.idempotency_key, ':ai\\.cost_estimate_microusd$', ''), e.occurred_at, m.user_id, e.workspace_id,
-        case w.kind when 'specs_agent' then 'specs' when 'studio_agent' then 'studio' else 'other' end,
+        case w.kind when 'specs_agent' then 'specs' when 'studio_agent' then 'studio' when 'review_agent' then 'review' else 'other' end,
         left(coalesce(nullif(e.dimensions->>'model', ''), 'unknown'), 200), case when e.dimensions->>'connectionKind' = 'platform' then 'platform' else 'byok' end, e.quantity
       from usage_events e
       left join workspaces w on w.org_id = e.org_id and w.id = e.workspace_id

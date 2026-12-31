@@ -59,7 +59,8 @@ last. The summary names each file that was not read.
 ## What it costs
 
 A review may cost at most 2 US dollars, and counts in what the organisation's agents may cost in a day
-([Settings, AI](organisation-ai.md)). At most 3 reviews of an organisation run at the same time; the others wait. Rules for a repository and limits of your own
+([Settings, AI](organisation-ai.md)). At most 3 reviews of an organisation run at the same time; the others wait. With [budgets in money](budgets.md) it counts as the
+work "reviews", for the organisation and for no person, because nobody asked for it. **Review again** is refused when the budget of the person who presses it is used up. Rules for a repository and limits of your own
 come with [PRQ-2](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2316).
 
 ## Safety
@@ -81,7 +82,7 @@ come with [PRQ-2](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCo
 | GitHub is away or refuses because of too many calls | It waits as long as GitHub says, and tries again for about an hour. The finished work of the agents is kept. |
 | GitHub refuses a comment because the line is gone | The comment goes to the file, or into the summary. |
 | Nexgile itself is restarted | Another copy goes on with the step that was open. Nothing is written twice. |
-| The limit of the day is reached | The check says so. The review starts again with the next commit, or with **Re-run**. |
+| The limit of the day, or a budget, is reached | The check says so. The review starts again with the next commit, or with **Re-run**. |
 
 ## For developers
 

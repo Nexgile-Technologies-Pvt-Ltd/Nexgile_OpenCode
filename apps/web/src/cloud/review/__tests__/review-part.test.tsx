@@ -1,0 +1,133 @@
+/** PRQ-1: the review of a pull request as Cowork's cards draw it. What a press does at the platform is in review-store.test.ts and the browser tests. */
+import { describe, expect, test } from 'bun:test'
+import { createElement } from 'react'
+import { render, textOf } from '../../../specs/__tests__/fixtures'
+import { FindingCard, type FindingCardProps } from '../FindingCard'
+import { ReviewPart, type ReviewPartProps } from '../ReviewPart'
+import { changeLines, pullRequestAt, standKey } from '../review-words'
+import { answerOf, findingOf, fixOf, PR_URL, reviewOf } from './fixtures'
+
+const plain = (s: string) => textOf(s).replace(/[\u2066-\u2069]/g, '')
+const no = async () => null
+const store = { load: async () => {}, again: no, setStatus: no, fix: no }
+const part = (answer: ReturnType<typeof answerOf> | null, over: Partial<ReviewPartProps> = {}) =>
+  render(createElement(ReviewPart, { url: PR_URL, isOpen: true, state: { answer, problem: null, isReading: false, isOff: false }, store, mayWrite: true, canStart: true, ...over }))
+const card = (finding = findingOf(), over: Partial<FindingCardProps> = {}) => render(createElement(FindingCard, { finding, host: 'GitHub', isOpen: true, onStatus: no, onFix: no, ...over }))
+
+describe('the part under a card', () => {
+  test('says how much is open, what the change does and how much was read', () => {
+    const html = part(answerOf({ findings: [findingOf(), findingOf({ severity: 'note' }), findingOf({ severity: 'note' }), findingOf({ status: 'solved' }), findingOf({ status: 'closed', severity: 'should' })] }))
+    const text = plain(html)
+    expect(text).toContain('Nexgile review 1 must be fixed 2 notes Review again')
+    expect(text).toContain('Rounds once instead of per line, which repairs the cent that was missing. Read 3 of 3 files at 9f3ab21. Show 5 findings')
+    expect(html).toContain('aria-expanded="false"')
+    // the findings are drawn when somebody opens the list
+    expect(html).not.toContain('data-review-finding')
+  })
+
+  test('nothing for a repository that nobody turned on, or before the answer is there', () => {
+    expect(part(null)).toBe('')
+    expect(part(answerOf({ isOn: false, review: null, findings: [] }))).toBe('')
+    // switched off later: what was found stays readable
+    const later = part(answerOf({ isOn: false }))
+    expect(plain(later)).toContain('1 must be fixed')
+    expect(later).not.toContain('data-review-again')
+  })
+
+  test('where a review stands, and why it did not come to its end', () => {
+    const says = (review: Parameters<typeof reviewOf>[0]) => plain(part(answerOf({ review: reviewOf(review), findings: [] })))
+    expect(says({ status: 'queued' })).toBe('Nexgile review The review waits for its turn.')
+    expect(says({ status: 'running', step: 'look' })).toContain('An agent reads the change now.')
+    expect(says({ status: 'running', step: 'write' })).toContain('The comments are written at GitHub now.')
+    expect(says({ status: 'failed', reason: 'timeout' })).toContain('it took too long.')
+    expect(says({ status: 'skipped', reason: 'no_ai_connection' })).toContain('Settings, AI')
+    expect(says({ status: 'failed', reason: 'constructor' })).toContain('The review did not come to its end.')
+    expect(says({})).toContain('Nothing was found that has to be repaired.')
+    expect(plain(part(answerOf({ review: null, findings: [] })))).toContain('Not reviewed yet.')
+    expect(standKey(reviewOf())).toBeNull()
+  })
+
+  test('who only reads, and a pull request that is merged, get no buttons', () => {
+    expect(part(answerOf(), { mayWrite: false, canStart: false })).not.toContain('data-review-again')
+    expect(part(answerOf(), { isOpen: false })).not.toContain('data-review-again')
+    expect(part(answerOf({ review: reviewOf({ status: 'running' }) }))).not.toContain('data-review-again')
+  })
+
+  test('a read that failed keeps what is known, and offers to try again', () => {
+    const html = part(answerOf(), { state: { answer: answerOf(), problem: { key: 'cloud.common.offline' }, isReading: false, isOff: false } })
+    expect(html).toContain('role="alert"')
+    expect(plain(html)).toContain('Try again')
+    expect(plain(html)).toContain('1 must be fixed')
+  })
+})
+
+describe('a finding', () => {
+  test('its place, how bad and how sure, why, the change with its lines, and three buttons', () => {
+    const html = card()
+    expect(plain(html)).toBe(
+      'src/cart/total.ts:43 Must be fixed sure A basket without a voucher crashes. voucher may be missing, line 43 reads .amount of it. checkout.ts:88 calls it that way. 43 − Old line: return round(sum - voucher.amount) 43 + New line: return round(sum - (voucher?.amount ?? 0)) Take this change over (opens GitHub in a new tab) Let an agent fix it Not a problem',
+    )
+    expect(html).toContain(`href="${PR_URL}#discussion_r7"`)
+    expect(html).toContain('rel="noopener noreferrer"')
+    expect(html).toContain('aria-label="Proposed change"')
+  })
+
+  test('only what this person can do, and only where it can be done', () => {
+    const reader = card(findingOf(), { onStatus: undefined, onFix: undefined })
+    expect(reader).not.toContain('<button')
+    expect(reader).toContain('data-finding-take')
+    // no comment of its own at the host: there is nothing to press there
+    expect(card(findingOf({ url: null }))).not.toContain('data-finding-take')
+    const plainCode = card(findingOf({ suggestion: null }))
+    expect(plainCode).not.toContain('data-finding-take')
+    expect(plain(plainCode)).not.toContain('Old line')
+    expect(plain(plainCode)).toContain('Open at GitHub')
+    const merged = card(findingOf(), { isOpen: false })
+    expect(merged).not.toContain('<button')
+    expect(plain(merged)).toContain('Open at GitHub')
+  })
+
+  test('one line when a commit solved it, or somebody said that it is no problem', () => {
+    const solved = card(findingOf({ status: 'solved', solvedSha: '9f3ab21'.padEnd(40, 'a') }))
+    expect(plain(solved)).toBe('src/cart/total.ts:43 Solved in 9f3ab21 A basket without a voucher crashes. Open at GitHub')
+    const closed = card(findingOf({ status: 'closed' }))
+    expect(plain(closed)).toBe('src/cart/total.ts:43 Not a problem A basket without a voucher crashes. It is a problem after all Open at GitHub')
+  })
+
+  test('while an agent works on it nobody else is sent, and its repair and its thread are one press away', () => {
+    const works = card(findingOf({ fix: fixOf() }))
+    expect(plain(works)).toContain('An agent works on it. Open the thread')
+    expect(works).not.toContain('data-finding-give')
+    const done = card(findingOf({ fix: fixOf({ state: 'finished', pullRequest: { url: 'https://github.com/acme/shop/pull/215', number: 215, state: 'open', checks: 'passing' } }) }))
+    expect(plain(done)).toContain('An agent repaired it: Pull request #215 Open the thread')
+    expect(done).not.toContain('data-finding-give')
+    for (const state of ['failed', 'stopped', 'finished'] as const) expect(card(findingOf({ fix: fixOf({ state }) }))).toContain('data-finding-give')
+    expect(plain(card(findingOf({ fix: fixOf({ state: 'needs_you' }) })))).toContain('The agent has a question.')
+  })
+
+  test('strange words stay words', () => {
+    const html = card(findingOf({ title: '<img src=x onerror=alert(1)> ' + 'Ü'.repeat(300), reason: '<b>bold</b> \u202e', path: 'src/<script>.ts', url: 'javascript:alert(1)', suggestion: null, fix: fixOf({ link: 'javascript:alert(2)' }) }))
+    expect(html).not.toContain('<img')
+    expect(html).not.toContain('<b>')
+    expect(html).not.toContain('javascript:')
+    expect(html).toContain('dir="auto"')
+  })
+})
+
+describe('words', () => {
+  test('which pull request an address names', () => {
+    expect(pullRequestAt(PR_URL)).toEqual({ repository: 'acme/shop', number: 214 })
+    expect(pullRequestAt(`${PR_URL}/files?w=1`)).toEqual({ repository: 'acme/shop', number: 214 })
+    for (const other of ['https://gitlab.com/acme/shop/-/merge_requests/7', 'https://dev.azure.com/acme/shop/_git/shop/pullrequest/7', 'https://github.com/acme/shop', 'https://github.com/acme/shop/pull/0', 'javascript:alert(1)', ''])
+      expect(pullRequestAt(other)).toBeNull()
+  })
+
+  test('the lines before and after, with their numbers', () => {
+    expect(changeLines({ line: 11, startLine: 10, code: 'a\nb', suggestion: 'a\n\nc\n' })).toEqual([
+      { kind: 'old', number: 10, text: 'a' }, { kind: 'old', number: 11, text: 'b' }, { kind: 'new', number: 10, text: 'a' }, { kind: 'new', number: 11, text: '' }, { kind: 'new', number: 12, text: 'c' },
+    ])
+    // an empty proposal takes the lines away, and none shows only the lines
+    expect(changeLines({ line: 1, startLine: null, code: 'a', suggestion: '' })).toEqual([{ kind: 'old', number: 1, text: 'a' }])
+    expect(changeLines({ line: 1, startLine: null, code: '', suggestion: null })).toEqual([])
+  })
+})

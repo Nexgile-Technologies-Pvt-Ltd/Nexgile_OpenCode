@@ -8,6 +8,7 @@
 import type { SpecAgentJobRequest, SpecAgentJobResult, SpecAgentJobStart, SpecAgentJobStop } from '@nexgile/spec-model'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { RunnerCallError, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
+import { BUDGET_ENDED } from '../modules/usage/runner-spending.ts'
 import { CHECKOUT_CALL_TIMEOUT_MS, resultOfPush } from '../specs/agent-jobs/dispatcher.ts'
 import { forgetRunnerWorkspace, isUnreachableForGood, runnerWorkspaceId, unreachableCode } from '../specs/agent-jobs/runner-workspace.ts'
 import type { ReviewEnv } from './env.ts'
@@ -84,6 +85,7 @@ const isFull = (err: unknown): boolean => {
 /** Why a workspace cannot be had, or a runner not be reached. */
 export function noAnswerOf(err: unknown): NoAnswer {
   const detail = err instanceof RunnerCallError ? `${err.reason}${err.detail ? `:${err.detail}` : ''}`.slice(0, 200) : err instanceof Error ? err.name : 'error'
+  if (err instanceof RunnerCallError && err.detail === BUDGET_ENDED) return new NoAnswer('end', BUDGET_ENDED, detail)
   const reason = unreachableCode(err)
   if (reason === 'running_limit' || isFull(err)) return new NoAnswer('wait', 'running_limit', detail)
   if (err instanceof RunnerCallError && err.reason === 'runner_error') return new NoAnswer(/no_room|memory/i.test(`${err.detail} ${err.message}`) ? 'wait' : 'runner', 'runner_unavailable', detail)

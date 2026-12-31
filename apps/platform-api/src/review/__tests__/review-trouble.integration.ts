@@ -9,7 +9,9 @@ import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
 import { forgetRunnerWorkspace } from '../../specs/agent-jobs/runner-workspace.ts'
 import { agentSpendToday } from '../../specs/agent-jobs/limits.ts'
-import { ask, NoAnswer } from '../ask.ts'
+import { useBudgets } from '../../modules/usage/budget-gate.ts'
+import { BUDGET_ENDED } from '../../modules/usage/runner-spending.ts'
+import { ask, NoAnswer, noAnswerOf } from '../ask.ts'
 import { forgetOldReviews } from '../retention.ts'
 import { handOnReviews, resetReviewsForTests, reviewsHere, reviewsIdle, runReview } from '../run.ts'
 import { fencedJson, isLook, REPO, ReviewWorld, type Said } from './review-world.ts'
@@ -123,6 +125,23 @@ describe('the model', () => {
     expect((await world.rows(pr))[0]).toMatchObject({ status: 'skipped', reason: 'no_ai_connection', costUsd: 0 })
     expect(world.checks(pr).map((c) => c.conclusion)).toEqual(['skipped'])
     expect([world.requests, world.summaries(pr)]).toEqual([[], []])
+  })
+
+  test('a budget in money that is used up: the review is left out and says why, before it began and in the middle (CTL-1)', async () => {
+    const end = { scope: 'organization', work: 'review', period: 'month', amountUsd: 5, resetsAt: new Date(world.now()).toISOString(), timeZone: 'UTC' } as const
+    const asked: unknown[] = []
+    useBudgets({ endFor: async (_tx, what) => (asked.push(what), end as never), requireRoom: async () => {} })
+    try {
+      const pr = await world.open(change('budget'))
+      await toTheEnd(pr)
+      expect((await world.rows(pr))[0]).toMatchObject({ status: 'skipped', reason: 'budget_ended', costUsd: 0 })
+      expect(asked[0]).toEqual({ userId: null, work: 'review' })
+      expect([world.requests, world.checks(pr).map((c) => c.conclusion)]).toEqual([[], ['skipped']])
+      expect(world.checks(pr)[0]!.output?.summary).toContain('The budget of this organisation is used up.')
+    } finally {
+      useBudgets(null)
+    }
+    expect(noAnswerOf(new RunnerCallError('refused', 'The budget of the organisation is used up.', BUDGET_ENDED))).toMatchObject({ kind: 'end', reason: 'budget_ended' })
   })
 
   test('the limit of a day: a review waits while others hold the rest, and is left out when the day is spent', async () => {
