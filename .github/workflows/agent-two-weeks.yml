@@ -73,6 +73,11 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
+      # The Runtime serves it, and half of the steps are its pages
+      - name: Build the Console
+        if: matrix.file == 'two-weeks.integration'
+        run: bun run --cwd apps/agent-console build
+
       - name: Play it
         run: bun run test:platform studio/runtimes/__tests__/${{ matrix.file }}
         env:
