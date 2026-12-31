@@ -218,6 +218,24 @@ describe('one that is open', () => {
     expect((await come().ask('GET')).status).toBe(200)
   })
 
+  test('a thousand of them, each with visitors of today, are there in less than a second', async () => {
+    await t.owner`insert into people (id, issuer, subject, name, created_at)
+      select p.id || '-' || n, p.issuer, p.subject || '-' || n, p.name, p.created_at from people p join public_agents a on a.person_id = p.id, generate_series(1, 999) n where a.id = ${id}`
+    await t.owner`insert into public_agents select (jsonb_populate_record(a, jsonb_build_object('id', a.id || '-' || n, 'name', 'help-' || n, 'agent', 'help-' || n, 'person_id', a.person_id || '-' || n))).* from public_agents a, generate_series(1, 999) n where a.id = ${id}`
+    await t.owner`insert into public_counts select a.area_id, a.id, c.day, c.what, c.who, c.count from public_agents a, public_counts c where c.public_id = ${id} and a.id <> ${id}`
+    const took: number[] = []
+    for (let n = 0; n < 20; n++) {
+      const from = performance.now()
+      const { status, body } = await ask(ada, 'GET', '')
+      took.push(performance.now() - from)
+      expect([status, body.agents.length]).toEqual([200, 1_000])
+    }
+    took.sort((a, b) => a - b)
+    console.log(`[tlk-2] a list of 1,000 opened agents: ${took[10]!.toFixed(0)} ms in the middle, ${took[18]!.toFixed(0)} ms for 95 of 100`)
+    expect(took[18]!).toBeLessThan(1_000)
+    await t.owner`delete from public_agents where id like ${`${id}-%`}`
+  })
+
   test('the name of another one is taken, and one that is not there is not found', async () => {
     expect((await ask(ada, 'PUT', '/nothing', { ...TERMS, version: 1, reason: 'Mine' })).status).toBe(404)
     expect((await ask(ada, 'POST', '/nothing/close', {})).status).toBe(404)
