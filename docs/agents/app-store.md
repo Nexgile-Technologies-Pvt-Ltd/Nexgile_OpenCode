@@ -27,6 +27,7 @@ There are two kinds:
 | Finance | Check an expense report | Reads each receipt, and code holds it against your limits. A person in finance looks only at what does not fit | |
 | IT | Help desk to talk with | People ask in a chat, on their page or in Teams. An agent answers from your guides and names them, opens a ticket after the yes of the person, and orders a device after the yes of the IT lead | A [knowledge base](knowledge-bases.md) and a service desk |
 | IT | Sort the tickets of the IT desk | Reads a ticket, a table says how urgent it is, and the person on call hears of it when everybody is stopped | A service desk |
+| IT | Repair a small mistake | Begins with an issue of your Git server, repairs what is small on a branch of its own, and opens a pull request after a yes. Everything else goes to the team | [A Git server](repositories.md#from-an-issue-to-a-pull-request) |
 | Operations | A delivery comes late | Finds over several documents which orders wait for a part. A table says how bad it is, and the planner decides | Your lists |
 | Law | Check a contract against your rules | Quotes what a contract says about five points and holds each against your rules. A lawyer reads only what does not fit | |
 | Law | Somebody asks for their data | Finds out what a person wants, checks the address they write from, and lists what has to be done until when | |

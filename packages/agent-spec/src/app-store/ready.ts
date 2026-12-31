@@ -13,7 +13,7 @@ import type { NewPartsGroup } from '../new-parts/index.ts'
 import type { ToChange } from './what-to-change.ts'
 
 /** Those that are no templates. The folder of each is `packages/agent-spec/ready/<id>`. */
-export const OWN_READY_IDS = ['help-answers', 'enquiries', 'offer', 'prepare-visit', 'leave-request', 'expenses', 'help-desk', 'it-tickets', 'late-delivery', 'contract-check', 'data-request', ...INDUSTRY_READY_IDS] as const
+export const OWN_READY_IDS = ['help-answers', 'enquiries', 'offer', 'prepare-visit', 'leave-request', 'expenses', 'help-desk', 'it-tickets', 'repair-mistake', 'late-delivery', 'contract-check', 'data-request', ...INDUSTRY_READY_IDS] as const
 export type ReadyId = TemplateId | (typeof OWN_READY_IDS)[number]
 
 export interface Ready {
@@ -111,6 +111,13 @@ export const READY: readonly Ready[] = [
     description: 'A new ticket comes in. An agent reads it, a decision table says how urgent it is, and the ticket gets its category, its priority and a note that says why. When something stops everybody from working, the person on call hears of it at once.',
   },
   {
+    id: 'repair-mistake',
+    area: 'it',
+    title: 'Repair a small mistake',
+    needs: ['cnx', 'sbx'],
+    description: 'Somebody writes an issue. An agent reads it, and a small mistake is repaired on a branch of its own, with a test that shows it. A person sees every changed line before a pull request is opened, and nothing is ever merged by itself. What is larger than a small mistake, or what nobody can find out, goes to the team.',
+  },
+  {
     id: 'late-delivery',
     area: 'operations',
     title: 'A delivery comes late',
@@ -141,6 +148,7 @@ const FILES: Readonly<Record<Exclude<(typeof OWN_READY_IDS)[number], IndustryRea
   expenses: () => import('./files/expenses.ts'),
   'help-desk': () => import('./files/help-desk.ts'),
   'it-tickets': () => import('./files/it-tickets.ts'),
+  'repair-mistake': () => import('./files/repair-mistake.ts'),
   'late-delivery': () => import('./files/late-delivery.ts'),
   'contract-check': () => import('./files/contract-check.ts'),
   'data-request': () => import('./files/data-request.ts'),

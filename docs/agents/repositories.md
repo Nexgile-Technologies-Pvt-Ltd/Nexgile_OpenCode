@@ -128,6 +128,28 @@ fetched or pushed holds up no other one. `${steps.repair.output.repositories}` l
 | `branch`, `commit`, `pull_request`, `address` | What was pushed, and where the pull request is |
 | `why` | Why it failed |
 
+### From an issue to a pull request
+
+The ready project **Repair a small mistake** in the [app store](app-store.md) begins with an issue:
+
+1. An agent reads the issue and says what it is: a mistake, a wish or a question, small or large, and whether it is clear.
+2. A table says who goes on. A small mistake that is clear is repaired at once. A wish, a large one and an unclear one go to the team, which lets an agent
+   try it, adds what it has to know, or does it itself. A question stays with a person.
+3. A second agent repairs it on the branch `agent/issue-<number>`: first a test that fails, then the repair, then all tests.
+4. Somebody of the team sees every changed line and says yes. Then the pull request is opened, and the agent waits for its checks, repairs what is red up to
+   three times, and answers comments.
+5. It ends as `repaired` with green checks, as `for-the-team` with a note that says what somebody has to know, or as `open` when nobody has answered. Merging
+   stays with people.
+
+To take it into use:
+
+1. Switch on `sealed_box`, `web`, `workbench` and `connections` for the area, and connect the Git server as `code` and the places for packages as `computers`.
+2. Press "Use it" in the app store, put your roles in the place of `role:dev-team` and `role:dev-lead`, and choose the [image](workbench.md) with your language.
+3. Start it by hand with the address of an issue, or let the server start it: switch on `event_addresses`, open the address of the start "A label on an issue"
+   under **Starts**, and copy it with its [secret](event-addresses.md#connect-a-system) into a webhook of the repository that sends its issues. With GitHub, take
+   only the event `issues.labeled`, and let the run get `repository` from `body.repository.full_name`, `issue` from `body.issue.html_url` and `label` from
+   `body.label.name`. Whoever puts the label `small-repair` on an issue hands it to the agents. Any other label begins a run that ends at once and costs nothing.
+
 ## On the workbench
 
 The Runtime puts a copy of each repository into a folder of its own, such as `/work/shop`, before the agent begins. It is a short copy, only with the last

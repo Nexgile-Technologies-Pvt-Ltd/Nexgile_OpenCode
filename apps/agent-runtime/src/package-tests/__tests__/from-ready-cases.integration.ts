@@ -38,8 +38,8 @@ afterAll(async () => {
 
 const says = ({ result, problem, failures, notes }: TestResult) => ({ result, problem, failures: failures.map(({ check, message }) => `${check}: ${message}`), notes })
 
-// the conversations of the help desk make no test: a test begins with a workflow
-test.each(OWN_READY_IDS.filter((id) => id !== 'help-desk'))('%s: a case of it and a try of it become tests that pass', async (id) => {
+// the conversations of the help desk make no test: a test begins with a workflow. What lay in a repository is in no case, so whoever makes a test of one writes the files
+test.each(OWN_READY_IDS.filter((id) => !['help-desk', 'repair-mistake'].includes(id)))('%s: a case of it and a try of it become tests that pass', async (id) => {
   const read = readPackage(await filesOfReady(id))
   if (!read.ok) throw new Error(read.problems.map(({ file, message }) => `${file}: ${message}`).join('\n'))
   const { model } = read.package

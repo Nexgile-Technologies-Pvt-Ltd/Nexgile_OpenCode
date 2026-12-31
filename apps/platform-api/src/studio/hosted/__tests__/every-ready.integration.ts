@@ -78,7 +78,15 @@ async function inTrial(browser: Browser, to: string) {
   return { ask, settled }
 }
 
-test.each([...READY_IDS])('%s', async (id) => {
+test('one whose agent works at a shell is not offered for a trial, and says why', async () => {
+  const { projectId, release } = await released('repair-mistake')
+  const trial = `${all.studio}/projects/${projectId}/releases/${release.id}/trial`
+  const { app, c: { members: { A } } } = all
+  expect(StudioTrialOffer.parse(ok(await app.call(A.editor, 'GET', trial)))).toMatchObject({ refusal: 'cannot', sent: null, plan: { obstacles: ['code'] } })
+  expect((await app.call(A.editor, 'POST', trial, {})).status).toBe(409)
+}, 60_000)
+
+test.each(READY_IDS.filter((id) => id !== 'repair-mistake'))('%s', async (id) => {
   const { app, studio, c: { members: { A } }, until } = all
   const { projectId, release } = await released(id)
   const trial = `${studio}/projects/${projectId}/releases/${release.id}/trial`

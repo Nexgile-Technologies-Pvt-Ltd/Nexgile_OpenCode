@@ -103,7 +103,13 @@ const started = () => lines.filter(({ event }) => event === 'trial_changed').len
 const versions = async (pkg: string): Promise<Array<[string, boolean]>> => (await (await reader())('/releases')).releases.filter((one: any) => one.package === pkg).map((one: any) => [one.version, one.isActive])
 
 describe('every ready project', () => {
-  test.each([...READY_IDS])('%s is installed and active, and each of its made-up systems answers', async (id) => {
+  // An agent at a shell needs a sealed box, which a trial does not have
+  const NEEDS_A_BOX: readonly string[] = ['repair-mistake']
+  test.each(NEEDS_A_BOX)('%s cannot be here, and Studio hears why', async (id) => {
+    expect(await send(await publish({ files: await filesOfReady(id as (typeof READY_IDS)[number]) }))).toMatchObject({ ok: false, why: 'cannot', obstacles: ['code'] })
+  }, 30_000)
+
+  test.each(READY_IDS.filter((id) => !NEEDS_A_BOX.includes(id)))('%s is installed and active, and each of its made-up systems answers', async (id) => {
     const digest = await publish({ files: await filesOfReady(id) })
     const answer = await send(digest)
     expect(answer).toMatchObject({ ok: true })

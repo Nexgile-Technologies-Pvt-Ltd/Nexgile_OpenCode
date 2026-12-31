@@ -1,0 +1,26 @@
+id: get-comments
+title: Comments in a pull request
+connection: code
+call: { git: comments, limit: 200 }
+input:
+  type: object
+  properties:
+    repository: { type: string, title: Repository }
+    pull_request: { type: string, title: Pull request }
+  required: [repository, pull_request]
+output:
+  type: array
+  maxItems: 200
+  items:
+    type: object
+    properties:
+      id: { type: string }
+      author: { type: string }
+      text: { type: string }
+      file: { type: string }
+      line: { type: integer, nullable: true }
+    required: [id, text]
+state: approved
+source: { kind: person, ref: "role:dev-team" }
+owner: role:dev-team
+valid: { from: 2026-01-01, until: null }
