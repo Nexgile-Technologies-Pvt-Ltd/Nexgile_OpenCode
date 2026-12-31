@@ -32,6 +32,7 @@ import { doingWords, helperName, leftBy, minutesOf, needsOf, PAUSED_WORK_REFRESH
 import { LINE_SHEET, LineButton, LineChip, lineSheet, useStateWords, type LinePlace } from './RunReportLines'
 import { LineSheet } from './RunReportSheet'
 import { useAskLine, useReportStore, useSaid } from './use-report-store'
+import { runWords } from './tree-words'
 
 /** Rows of the list of pages, and questions, before somebody asks for more. */
 const PAGES_SHOWN = 8
@@ -167,7 +168,7 @@ function HelperCard({ helper, isNew, pages, press }: { helper: RecoveryHelper; i
         ? [t('specs.recovery.work.left.pages', { count: left.pages, number: formatNumber(left.pages) }), t('specs.recovery.work.left.requirements', { count: left.requirements, number: formatNumber(left.requirements) })].join(', ')
         : helper.pages > 0 ? t('specs.recovery.work.left.pages', { count: helper.pages, number: formatNumber(helper.pages) }) : t('specs.recovery.work.left.done')
       : state === 'failed'
-        ? t(areaErrorKey(error ?? 'turn_failed', helper.kind !== 'features' ? 'page' : helper.wanted === null ? 'area' : 'branch'))
+        ? runWords(t, 'tree')(areaErrorKey(error ?? 'turn_failed', helper.kind !== 'features' ? 'page' : helper.wanted === null ? 'area' : 'branch'))
         : failed > 0 ? t('specs.recovery.work.again', { count: failed, number: formatNumber(failed) }) : t('specs.recovery.work.waiting')
   return (
     <li ref={card} tabIndex={-1} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-1.5 px-3.5 py-3 text-label-sm outline-none`} data-work-helper={helper.id} data-work-helper-state={state} data-work-doing={doing?.what}>

@@ -47,6 +47,7 @@ import { RunSources } from './SourcesRead'
 import { TreeApproval } from './TreeApproval'
 import { ModelFact, ModelsAway, ModelsDid } from './WorkModel'
 import { WritingBoard } from './WritingBoard'
+import { runWords, useRunWords } from './tree-words'
 
 /** How often a run is read again while the agent works, and otherwise. */
 export const WORKING_REFRESH_MS = 5_000
@@ -145,10 +146,11 @@ function useCheckText(userId: string) {
 
 /** What the run is doing, or waits for, in a sentence or two; the person it works for is told what it is ready with. */
 export function useStateText(userId: string) {
-  const { t } = useTranslation()
+  const { t: words } = useTranslation()
   const checkText = useCheckText(userId)
   return (run: RecoveryRun): string => {
     if (isCheckRun(run)) return checkText(run)
+    const t = runWords(words, run.way)
     const { state, areas, allowed, pages } = run
     // WHL-7: a product without code
     const isNew = run.isNew === true
@@ -169,7 +171,7 @@ export function useStateText(userId: string) {
 }
 
 export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pagesHref = null, model = null, onReview }: { /** TIM-3: how strong its models are. */ model?: ReactNode;  run: RecoveryRun; /** The map of the system. */ mapHref?: string | null; /** BIG-2: where the pages that it wrote are read and taken over. */ pagesHref?: string | null; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
-  const { t } = useTranslation()
+  const t = useRunWords(run.way)
   const person = usePersonName()
   const { estimate, timeLeft, toReview } = run
   const hasNoPrice = withoutPrice(run) || (isUnpriced && run.spentUsd === 0)
@@ -239,8 +241,8 @@ export function NoRoom({ room, featuresHref }: { room: NonNullable<RecoveryRun['
 }
 
 /** DGN-2: how many pages of the system's design are written; before the run starts, how many it will write. */
-export function PagesProgress({ pages, isStarted }: { pages: NonNullable<RecoveryRun['pages']>; isStarted: boolean }) {
-  const { t } = useTranslation()
+export function PagesProgress({ pages, isStarted, way }: { pages: NonNullable<RecoveryRun['pages']>; isStarted: boolean; way?: RecoveryRun['way'] }) {
+  const t = useRunWords(way)
   const { total, ended } = pagesOf({ pages })
   if (!isStarted) return <p className="text-label-sm" data-recovery-pages-progress={`0/${total}`}>{t('specs.recovery.pages.planned', { count: total, number: formatNumber(total) })}</p>
   const text = t('specs.recovery.pages.progress', { count: total, done: formatNumber(ended), number: formatNumber(total) })
@@ -273,7 +275,7 @@ export function GonePages({ pages, href }: { pages: NonNullable<RecoveryRun['map
  * named, with the page on which a person puts them back (`unusedHref`; null while that is turned off).
  */
 export function LeftOut({ repositories, unusedHref = null, tree = false }: { repositories: readonly RecoveryRepository[]; unusedHref?: ((repositoryId: string) => string) | null; tree?: boolean }) {
-  const { t } = useTranslation()
+  const t = useRunWords(tree ? 'tree' : undefined)
   if (repositories.length === 0) return null
   return (
     <details className="min-w-0 text-label-sm" data-recovery-left-out="">
@@ -444,7 +446,8 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const total = areasOf(run)
   const design = pagesOf(run)
   const ended = run.areas.done + run.areas.failed
-  const progress = t('specs.recovery.progress', { count: total, done: formatNumber(ended), areas: formatNumber(total) })
+  const say = runWords(t, run.way)
+  const progress = say('specs.recovery.progress', { count: total, done: formatNumber(ended), areas: formatNumber(total) })
   const readProgress = run.reading ? t('specs.recovery.readProgress', { count: run.reading.parts, read: formatNumber(run.reading.read), parts: formatNumber(run.reading.parts) }) : ''
   const common = { client, params, run, onClose: () => setOpen(null), onStale: readAgain, onSaved: saved }
   const stopped = lastStopped(areas ?? [])
@@ -488,11 +491,11 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
     <>
       {run.state !== 'planning' && total > 0 && (
         <div className="flex min-w-0 flex-col gap-1">
-          <p className="text-label-sm" data-recovery-progress={`${ended}/${total}`}>{[progress, ...(run.files > 0 ? [t('specs.recovery.progressFiles', { count: run.files, done: formatNumber(run.filesDone), files: formatNumber(run.files) })] : []), ...(run.areas.failed > 0 ? [t('specs.recovery.progressFailed', { count: run.areas.failed, areas: formatNumber(run.areas.failed) })] : [])].join(' ')}</p>
-          <ProgressBar done={ended} of={total} label={t('specs.recovery.progressLabel')} text={progress} />
+          <p className="text-label-sm" data-recovery-progress={`${ended}/${total}`}>{[progress, ...(run.files > 0 ? [t('specs.recovery.progressFiles', { count: run.files, done: formatNumber(run.filesDone), files: formatNumber(run.files) })] : []), ...(run.areas.failed > 0 ? [say('specs.recovery.progressFailed', { count: run.areas.failed, areas: formatNumber(run.areas.failed) })] : [])].join(' ')}</p>
+          <ProgressBar done={ended} of={total} label={say('specs.recovery.progressLabel')} text={progress} />
         </div>
       )}
-      {pages && design.total > 0 && !isBeforePlan(run) && <PagesProgress pages={pages} isStarted={run.startedAt !== null} />}
+      {pages && design.total > 0 && !isBeforePlan(run) && <PagesProgress pages={pages} isStarted={run.startedAt !== null} way={run.way} />}
       {run.map && run.map.gone.length > 0 && <GonePages pages={run.map.gone} href={(name) => designDocPath(org.slug, project.key, name)} />}
       {run.state !== 'planning' && (run.state !== 'failed' || run.spentUsd > 0) && (
         <RunFacts
@@ -527,7 +530,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
           {areas ? (
             <AreaList run={run} areas={areas} owners={owned} peopleOf={peopleOf} query={query} userId={userId} mayCreate={projectAllows(project, 'document.edit')} chatHref={(chatId) => askPath(org.slug, project.key, chatId)} designHref={(name) => designDocPath(org.slug, project.key, name)} onQuery={onQuery} onAsk={onAsk} />
           ) : (
-            !problem && <SkeletonRows rows={4} label={t('specs.recovery.areas.loading')} />
+            !problem && <SkeletonRows rows={4} label={say('specs.recovery.areas.loading')} />
           )}
         </div>
       )}

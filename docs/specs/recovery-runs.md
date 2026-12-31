@@ -813,7 +813,8 @@ nobody has to: the run goes on without an answer. An answer goes where it is nee
 - **What is ready,** a page as soon as it is finished, with its requirements, criteria, flags and questions; the page of its design stands in the row of its feature.
   **Read** opens it. The page of features that needs somebody first is first.
 - **What is left to do** and, at the side, **What waits for you:** questions and differences that can be decided already. The run does not wait for an answer.
-- **Everything else of the run** is folded at the end: its areas, its settings, its messages.
+- **Everything else of the run** is folded at the end: its areas, its settings, its messages. A run along the tree speaks of
+  families of features there, never of areas of code: the words are in `apps/web/src/specs/recovery/tree-words.ts`.
 
 It reads the first of the two routes every 1.25 seconds while the tab is seen (every ten seconds while the run is paused) and the second one only when `mark` is new,
 so it is at most two seconds behind. A screen reader is told what changed once a minute. After two reads that failed the page says since when it shows old numbers.
