@@ -8,7 +8,7 @@ import type { PastWorkItem } from '@nexgile/platform-client'
 import { answersOf } from '../specs-depth/answers.ts'
 import { buildLongHistory } from '../specs-depth/material/long-history.ts'
 import { readHistory } from '../specs-depth/material/shop-repository.ts'
-import { compareHistory, featureNames, readHistorySheet, sayCompared, type HistorySheet, type PastWorkResult } from '../specs-depth/past-work.ts'
+import { compareHistory, featureNames, readHistorySheet, sayCompared, sayItems, type HistorySheet, type PastWorkResult } from '../specs-depth/past-work.ts'
 
 const scratch = mkdtempSync(join(tmpdir(), 'nexgile-past-work-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
@@ -46,6 +46,13 @@ describe('the result beside the sheet', () => {
     // half of the works of a phase are not more than half of them
     expect(got.phases.map((p) => p.found)).toEqual([null, null])
     expect(sayCompared(got)).toContain('NOT found')
+  })
+
+  test('what somebody took out by hand was told by the agent: it is not lost, and the list says who took it out', () => {
+    const out = { ...item('Points', 'Loyalty', '1'), takenOut: true, sources: [{ kind: 'commit', title: 'Points', name: 'abc1234' }] } as PastWorkItem
+    const result: PastWorkResult = { phases: [{ ...phase('1'), from: '2025-01-13T00:00:00Z', to: '2025-03-10T00:00:00Z' }], items: [out], leftOut: ['Products', 'A basket', 'Tidy up', 'Pay by card'].map(left) }
+    expect(compareHistory(sheet, result, ids).lost).toEqual([])
+    expect(sayItems(result)).toBe('Phase 1, 2025-01-13 to 2025-03-10\n- Points [Loyalty] (abc1234), taken out by hand')
   })
 })
 

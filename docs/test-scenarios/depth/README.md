@@ -70,7 +70,8 @@ bun run specs:depth past-work --project=SHF --start    # costs about 4 cents wit
 `past-work` prints the [finished items and phases](../../specs/work-items.md#the-work-that-is-already-done) that the agent made of the
 60 commits, beside [`shop-history.json`](shop-history.json). That sheet says for each commit which feature it belongs to, or that nobody outside
 of the team would notice it, and where the four phases begin and end. It was written before a model had read the history. A phase counts
-as found when more than half of its commits are in one phase that stands for no other one. `--start` reads what is new, `--again` everything. The switch
+as found when more than half of its commits are in one phase that stands for no other one. What somebody took out by hand on the page counts
+as told, because the agent told it. `--start` reads what is new, `--again` everything. The switch
 `specs.full_depth` has to be on.
 
 `bun run specs:depth long-history <folder>` makes a repository of 20,000 merged pull requests over twelve years, with reverts, releases and
