@@ -14,6 +14,8 @@ It is behind the switch `cloud.local_folder` (off by default) and a setting of t
    the usual.
 4. Write in a chat of yours in the cloud, in the web app, on the phone or in the desktop app: "read budget.xlsx on my computer".
 
+In the web app the computer stands in the list of a chat's sources, with whether it can be reached now.
+
 While it is open, the sign of the app in the bar of the system has a dot, and its menu says what was used last, with **Stop**.
 
 | What | Where it is asked |
@@ -48,6 +50,12 @@ mail, a program or another thread began it, the chat has no computer. It says wh
 - A command runs in the sandbox of the app: it sees the picked folders and the programs, not the rest of your home folder, and it gets no
   key of your environment. Where the system has no sandbox, the question says that the command can reach all that you can, and it is not run
   when the settings of the app allow commands in the sandbox only.
+
+### What stays in the cloud
+
+What a chat reads becomes part of the chat, as if you had pasted it. A file that it read whole has a copy in the folder of the chat in the
+workspace, so that programs there can open it. Who can open the chat can read both. They go when the chat is deleted; **Stop** does not
+delete them. The names of the folders stand nowhere on the platform itself, only in the chat.
 
 One file can be 25 MB for reading and 10 MB for writing. A folder on a network drive works while the drive is there.
 

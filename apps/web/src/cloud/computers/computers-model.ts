@@ -1,6 +1,6 @@
 /** CLI-7: what the pages of people's own computers say, without drawing them. */
 import type { TFunction } from 'i18next'
-import { type Computer, COMPUTER_REACHES, type ComputerReach } from '@nexgile/platform-client'
+import { type Computer, COMPUTER_REACHES, type ComputerList, type ComputerReach } from '@nexgile/platform-client'
 import { dateTimeFormat, formatRelative } from '../../format'
 import { reasonOf } from '../../shell/errors'
 import type { SettingsProblem } from '../../settings/settings-errors'
@@ -40,3 +40,13 @@ export const usedWords = ({ usedAt }: Pick<Computer, 'usedAt'>, locale: string, 
 
 export const computersProblem = (error: unknown): SettingsProblem =>
   reasonOf(error) === 'changed' ? { key: 'cloud.computers.problem.changed' } : agentsProblem(error)
+
+/** So many computers stand in the list of a chat's sources; the page shows them all. */
+const SOURCES_SHOW = 3
+
+/** The computers in the list of a chat's sources, those that can be reached first, and how many more there are. None where nobody may use one. */
+export function computersForSources({ reach, computers }: Pick<ComputerList, 'reach' | 'computers'>): { shown: Computer[]; more: number } {
+  if (reach === 'off') return { shown: [], more: 0 }
+  const sorted = [...computers].sort((one, other) => Number(other.isThere) - Number(one.isThere))
+  return { shown: sorted.slice(0, SOURCES_SHOW), more: Math.max(0, sorted.length - SOURCES_SHOW) }
+}

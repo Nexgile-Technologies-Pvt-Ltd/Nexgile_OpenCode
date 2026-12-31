@@ -76,7 +76,7 @@ export default function ShareFoldersDialog({ offers, share, onClose }: { offers:
               <label id={`${id}-org`} className="font-medium">{t('chat.localFolders.for')}</label>
               <Select value={orgId} onValueChange={setOrgId} disabled={isBusy}>
                 <SelectTrigger aria-labelledby={`${id}-org`} data-testid="share-folders-organisation"><SelectValue /></SelectTrigger>
-                <SelectContent>{open.map(one => <SelectItem key={one.id} value={one.id}>{one.name}</SelectItem>)}</SelectContent>
+                <SelectContent className="z-floating-menu">{open.map(one => <SelectItem key={one.id} value={one.id}>{one.name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
           )}
@@ -93,7 +93,7 @@ export default function ShareFoldersDialog({ offers, share, onClose }: { offers:
                     onValueChange={value => setFolders(current => current.map(one => (one.path === folder.path ? { ...one, write: value === 'write' } : one)))}
                   >
                     <SelectTrigger className="w-auto" aria-label={t('chat.localFolders.form.mayOf', { folder: shown })}><SelectValue /></SelectTrigger>
-                    <SelectContent>
+                    <SelectContent className="z-floating-menu">
                       <SelectItem value="read">{t('chat.localFolders.readOnly')}</SelectItem>
                       <SelectItem value="write">{t('chat.localFolders.readWrite')}</SelectItem>
                     </SelectContent>
@@ -118,7 +118,7 @@ export default function ShareFoldersDialog({ offers, share, onClose }: { offers:
             <label id={`${id}-hours`} className="font-medium">{t('chat.localFolders.form.howLong')}</label>
             <Select value={String(hours)} onValueChange={value => setHours(Number(value))} disabled={isBusy}>
               <SelectTrigger className="w-auto" aria-labelledby={`${id}-hours`} data-testid="share-folders-hours"><SelectValue /></SelectTrigger>
-              <SelectContent>{SHARE_HOURS.map(one => <SelectItem key={one} value={String(one)}>{t(HOUR_WORDS[one]!)}</SelectItem>)}</SelectContent>
+              <SelectContent className="z-floating-menu">{SHARE_HOURS.map(one => <SelectItem key={one} value={String(one)}>{t(HOUR_WORDS[one]!)}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           {problem && (

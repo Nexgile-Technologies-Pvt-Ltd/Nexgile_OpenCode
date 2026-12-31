@@ -36,6 +36,7 @@ import {
   ChatReplyContext,
   type ChatReply,
   currentActivity,
+  waitsAtComputer,
   describeActivityNow,
   turnFileChanges,
   isSessionUiPreview,
@@ -2262,6 +2263,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       activityLabel={running ? describeActivityNow(running) : undefined}
                       activeTodo={activeTodo}
                       waitingFor={waitingFor}
+                      waitingThere={lastTurn?.type === 'assistant' ? waitsAtComputer(lastTurn.activities) : undefined}
                     />
                   )
                 })()}

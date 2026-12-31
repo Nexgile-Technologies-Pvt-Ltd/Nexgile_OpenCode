@@ -159,6 +159,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'computers', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.computersFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'databases', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.databasesFn;

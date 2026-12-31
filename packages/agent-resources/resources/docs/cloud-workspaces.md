@@ -144,6 +144,8 @@ once it is turned on for your organisation, and an administrator allowed it unde
 - Nothing outside of the picked folders can be reached, and folders with keys such as `~/.ssh` stay closed.
 - **Stop** ends it at once: in the bar of your system, in the settings, or in the web app under **Own computers**.
 - When the computer sleeps or the app is closed, the chat says so and goes on without it.
+- What a chat read stays in the chat, and a copy of each file that it read whole lies in the folder of the chat, until you delete the chat.
+- In the web app the computer stands in the list of a chat's sources, with whether it can be reached now.
 
 ## Limits
 

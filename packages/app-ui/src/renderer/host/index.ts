@@ -13,7 +13,7 @@
  */
 import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostChatShares, HostComputer, HostDatabases, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPublishing, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTaskStarts, HostThreadMachines, HostWebEditor, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostCapabilities, HostChatShares, HostComputer, HostDatabases, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPublishing, HostPullRequestReviewProps, HostRules, HostOwnComputers, HostSourceSignIns, HostTaskStarts, HostThreadMachines, HostWebEditor, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import type { HostDictation } from '../dictation/source'
 import { callNeeds, mayUseChannel, missingRights } from '@nexgile/shared/protocol/cloud-rights'
@@ -350,4 +350,9 @@ function exposeApi(host: AppHost): void {
   // Already set (the desktop preload's read-only property, or an entry that set its own first):
   // keep it. The screens use window.electronAPI, so it must be the host's API.
   host.logger.warn('[app-host] window.electronAPI was already set to another client API; keeping it')
+}
+
+/** CLI-7: what draws the person's own computers in the list of a chat's sources; undefined on desktop. The host is set once, before the app mounts. */
+export function ownComputersOfHost(): HostOwnComputers | undefined {
+  return peekAppHost()?.ownComputers
 }

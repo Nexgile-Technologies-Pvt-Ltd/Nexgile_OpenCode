@@ -68,6 +68,8 @@ export interface SharedAppHostExtras {
   chatShares?: AppHost['chatShares']
   /** CTL-6: the rules that hold in it, and what makes them so (`rule-sets/host-rules.tsx`). */
   rules?: AppHost['rules']
+  /** CLI-7: its person's own computers (`cloud/computers/host-computers.tsx`). */
+  ownComputers?: AppHost['ownComputers']
   /** CLI-8: the way to the list of all work (`cloud/all-work/waiting.ts`). */
   allWork?: AppHost['allWork']
 }
@@ -103,6 +105,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities' | 'uplo
     ...(extras.databases ? { databases: extras.databases } : {}),
     ...(extras.chatShares ? { chatShares: extras.chatShares } : {}),
     ...(extras.rules ? { rules: extras.rules } : {}),
+    ...(extras.ownComputers ? { ownComputers: extras.ownComputers } : {}),
     ...(extras.allWork ? { allWork: extras.allWork } : {}),
     // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)
     ...(endpointHosts.length > 0 ? { devEndpointHosts: endpointHosts } : {}),

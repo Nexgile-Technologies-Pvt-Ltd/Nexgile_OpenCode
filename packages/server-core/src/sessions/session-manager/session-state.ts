@@ -22,6 +22,7 @@ import { invalidateSkillsCache } from '@nexgile/shared/skills'
 import { invalidateContextFileCache } from '@nexgile/shared/prompts/system'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { clearActiveCheckpointTurn } from '@nexgile/shared/checkpoints'
+import { offerComputers } from '@nexgile/shared/computers/offered'
 import { areDatabasesOffered } from '@nexgile/shared/databases/offered'
 import { normalizeAgentId } from '@nexgile/shared/agents'
 import { getModeBySlug, listedModes, getAllModes, normalizeSessionModeSlug, isBuiltInExploreHelper, exploreHelperSwitchRefusal } from '@nexgile/shared/modes'
@@ -44,6 +45,7 @@ import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nex
 import { normalizeAdditionalDirectories } from '@nexgile/shared/protocol'
 import { sourcesOnForSession, sourceSlugsOnForSession } from './project-tools'
 import { forgetTurnPersons } from './turn-persons'
+import { stopComputerCalls } from './computers'
 import { stopDatabaseQuestions } from './databases'
 import { setTurnFromOwner } from '@nexgile/shared/agent/owner-settings-guard'
 import { setSharedChatTurn } from '@nexgile/shared/agent/shared-chat-guard'
@@ -661,6 +663,8 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   const workspaceRootPath = managed.workspace.rootPath
 
   stopDatabaseQuestions(sessionId)
+  stopComputerCalls(sessionId)
+  offerComputers(sessionId, false)
   // If processing is in progress, force-abort via Query.close() and wait for cleanup
   if (managed.isProcessing && managed.agent) {
     managed.agent.forceAbort(AbortReason.UserStop)

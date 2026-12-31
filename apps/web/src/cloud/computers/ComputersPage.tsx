@@ -50,7 +50,7 @@ function Computers({ client }: { client: VisitClient }) {
     }
   }, [refresh])
   const list = state.status === 'ready' ? state.data : null
-  const toRules = list?.mayChangeRules ? <>{' '}<ShellLink href={computerRulePath(org.slug)} className="text-accent underline underline-offset-4" data-computer-rule-link="">{t('cloud.computers.toRule')}</ShellLink></> : null
+  const toRules = list?.mayChangeRules ? <>{' '}<ShellLink href={computerRulePath(org.slug)} className="text-accent underline underline-offset-4 max-sm:flex max-sm:min-h-11 max-sm:items-center" data-computer-rule-link="">{t('cloud.computers.toRule')}</ShellLink></> : null
   return (
     <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 px-4 pt-4 pb-8 font-sans text-foreground sm:px-8 sm:pt-6" data-own-computers={list?.computers.length ?? ''}>
       <ShellLink href={coworkPath(org.slug)} className={`${PROJECT_BACK} self-start max-sm:min-h-11`}><ArrowLeft aria-hidden="true" className="size-4" />{t('web.titles.cowork')}</ShellLink>

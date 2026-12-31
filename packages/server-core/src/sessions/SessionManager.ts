@@ -70,6 +70,7 @@ import * as coworkSpecs from './session-manager/cowork-specs'
 import * as personGit from './session-manager/person-git'
 import * as ownSignIns from './session-manager/own-sign-ins'
 import { setOwnSignInAsker, setOwnSignIns, type OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
+import { lookForComputers, type ComputersHost } from './session-manager/computers'
 import { lookForDatabases, type DatabasesHost } from './session-manager/databases'
 import { lookForRepositoryWiki, takeRepositoryWikiNote, type RepositoryWikiHost } from './session-manager/repository-wiki'
 import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait, stopTurnAtBudget } from './session-manager/budget-end'
@@ -312,6 +313,8 @@ export class SessionManager implements ISessionManager {
   repositoryWikiHost: RepositoryWikiHost | null = null
   /** Where the databases of the organisation are asked (WIS-4): the cloud runner sets it. */
   databasesHost: DatabasesHost | null = null
+  /** Folders of people's own computers, for their own chats (CLI-7): the cloud runner sets it. */
+  computersHost: ComputersHost | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
   computerUseControllers = new Map<string, ComputerUseController>()
   private stopRevokingComputerUseGrants: (() => void) | null = null
@@ -658,6 +661,15 @@ export class SessionManager implements ISessionManager {
   /** The databases that the people of this Cowork workspace may ask (WIS-4). */
   setDatabasesHost(host: DatabasesHost | null): void {
     this.databasesHost = host
+  }
+
+  /** The computers of whose folders the people of this Cowork workspace let their own chats use some (CLI-7). */
+  setComputersHost(host: ComputersHost | null): void {
+    this.computersHost = host
+  }
+
+  lookForComputers(managed: ManagedSession): Promise<void> {
+    return lookForComputers(this.computersHost, managed, id => this.sessions.get(id))
   }
 
   lookForDatabases(managed: ManagedSession): Promise<void> {

@@ -96,6 +96,7 @@ import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom
 import { evaluateSessionModeToolUse, getSessionMode } from '../../modes/policy.ts';
 import { browserAskPrompt, browserCommandRefusal } from '../../modes/browser-modes.ts';
 import { browserCommandNames, normalizeBrowserCommand } from '../browser-tool-runtime.ts';
+import { computerApprovalPrompt, computerCommand, isDecidedForComputer } from './computer-approval.ts';
 import { delegationApprovalPrompt, delegationToolKind } from './delegation-approval.ts';
 import { getDelegationAutoApprovals } from '../../config/storage/preferences.ts';
 import { isManualPermissionMode } from '../mode-types.ts';
@@ -1254,6 +1255,12 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     const threadGrant = isThreadSession(sessionId) ? getThreadApprovals(sessionId) : undefined;
     const allRules = threadGrant ? [...rules, ...threadApprovalRules(threadGrant)] : rules;
     ruleDecision = evaluatePermissionRules(toolName, expandToolPaths(toolName, input).input, allRules, ruleContext);
+    // CLI-7: what a chat may not run here it may not have run on the person's own computer either
+    const there = computerCommand(toolName, input);
+    if (there !== null && ruleDecision?.effect !== 'deny') {
+      const asCommand = evaluatePermissionRules('Bash', { command: there }, allRules, ruleContext);
+      if (asCommand?.effect === 'deny') ruleDecision = asCommand;
+    }
   } catch (error) {
     onDebug?.(`Permission rules not evaluated: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -1411,6 +1418,18 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     onDebug?.(`Mode switch / delegation: asking before ${toolName}`);
     return { type: 'prompt', ...delegationPrompt };
   }
+
+  // ============================================================
+  // 1f. THE PERSON'S OWN COMPUTER (CLI-7): a change of a file there asks here, in every mode but Bypass
+  // permissions; a command asks at the computer each time, so it does not ask here once more.
+  // ============================================================
+  const computerPrompt = computerApprovalPrompt(toolName, input, effectivePermissionMode, key => permissionManager.isCommandWhitelisted(key));
+  if (computerPrompt) {
+    onDebug?.(`Own computer: asking before ${toolName}`);
+    return { type: 'prompt', ...computerPrompt };
+  }
+  const isDecided = isDecidedForComputer(toolName);
+  if (isDecided) planPrompt = false;
 
   // ============================================================
   // 2. SOURCE BLOCKING (inactive MCP sources)
@@ -1800,7 +1819,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
         remember: { kind: 'command', key: toolName },
       };
     }
-  } else if (isManualPermissionMode(effectivePermissionMode) && !acceptedEdit) {
+  } else if (isManualPermissionMode(effectivePermissionMode) && !acceptedEdit && !isDecided) {
     // Browser steps (Coding Agent `browserApproval`): run unasked in the testing modes; elsewhere a
     // step that acts on the page asks; JavaScript in the page asks in every mode
     const browserPrompt = browserAskPrompt(

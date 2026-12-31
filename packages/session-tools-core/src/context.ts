@@ -441,6 +441,12 @@ export interface SessionToolContext {
   databases?(tool: string, args: Record<string, unknown>): Promise<string>;
 
   /**
+   * What the person's own computer answers (`computer_folders`, `computer_list`, `computer_read`, `computer_search`, `computer_write`, `computer_run`). Gives the
+   * text for the model, also when it refuses. Injected by backend (SessionManager).
+   */
+  computers?(tool: string, args: Record<string, unknown>): Promise<string>;
+
+  /**
    * Put the content of a file kept in Git LFS in the place of its pointer (`fetch_large_file`). Gives the text for the
    * model, also when the file is not fetched. Injected by backend (SessionManager).
    */

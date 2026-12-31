@@ -341,6 +341,15 @@ export interface HostSourceSignIns {
 }
 
 /**
+ * CLI-7: the person's own computers whose folders their chats in the cloud may use (docs/desktop/share-a-folder.md), in the list of a chat's sources. Which there
+ * are only the platform knows, so the host draws them. On desktop a chat has the folders of the computer anyway.
+ */
+export interface HostOwnComputers {
+  /** Rows below the sources; draws nothing where there is no computer. `isTouch`: the rows of a phone. `onLeave`: the list closes, since a row leads away. */
+  Rows: ComponentType<{ isTouch: boolean; onLeave(): void }>
+}
+
+/**
  * WIS-4: the databases of the organisation that this person can ask in a chat (docs/cloud/data-connections.md), beside the chat. Only the platform knows which there
  * are, what is hidden and what was asked, so the host draws it.
  */
@@ -540,6 +549,8 @@ export interface AppHost {
   chatShares?: HostChatShares
   /** CTL-6: the rules that hold here, on the page Permissions. Not set on desktop, whose workspaces have no organisation. */
   rules?: HostRules
+  /** CLI-7: the person's own computers in the list of a chat's sources. Not set on desktop. */
+  ownComputers?: HostOwnComputers
   /** CLI-8: the list of all work. Not set on desktop, which has its own. */
   allWork?: HostAllWork
   /**

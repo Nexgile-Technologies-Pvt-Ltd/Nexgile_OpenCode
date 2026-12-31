@@ -342,7 +342,8 @@ export interface InfoEvent {
   type: 'info'
   sessionId: string
   message: string
-  statusType?: 'compaction_complete'
+  /** `computer_waits`: a step waits for a yes at the person's own computer (CLI-7); `computer_answered`: it does not any more */
+  statusType?: 'compaction_complete' | 'computer_waits' | 'computer_answered'
   level?: 'info' | 'warning' | 'error' | 'success'
   /** Timestamp from main process for consistent ordering */
   timestamp?: number

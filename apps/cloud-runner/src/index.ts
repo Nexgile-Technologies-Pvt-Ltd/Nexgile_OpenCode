@@ -590,6 +590,7 @@ const [
   { createWorkspacePeople, STALE_MS },
   { personRefusal, setPersonRights, stillMay },
   { createRepositoryWiki },
+  { createComputers },
   { createDatabases },
   { EnvironmentBuilds },
   { MovedFolders, RunnerChatMoves },
@@ -663,6 +664,7 @@ const [
   import('./workspace-people.ts'),
   import('@nexgile/shared/agent/person-rights'),
   import('./repository-wiki.ts'),
+  import('./computers.ts'),
   import('./databases.ts'),
   import('./environment/channels.ts'),
   import('./chat-moves.ts'),
@@ -799,6 +801,10 @@ const repositoryWiki = platformApi && session
 // WIS-4: the databases of the organisation, for the agent's tools; a turn waits until it is known whether there is one
 const databases = platformApi && session && !building
   ? createDatabases({ api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 3_000 }), token: session.token })
+  : null
+// CLI-7: folders of people's own computers, for their own chats; a turn waits until it is known whether there is one
+const computers = platformApi && session && !building
+  ? createComputers({ api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 3_000 }), token: session.token })
   : null
 setDiskFullSource(() => disk.state().full)
 // OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
@@ -2104,6 +2110,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     if (cloudSignIns) sessionManager.setCloudSignInHost(cloudSignIns)
     if (repositoryWiki) sessionManager.setRepositoryWikiHost(repositoryWiki)
     if (databases) sessionManager.setDatabasesHost(databases)
+    if (computers) sessionManager.setComputersHost(computers)
     if (personSources) {
       await personSources.begin()
       sessionManager.setOwnSignInsHost(personSources)

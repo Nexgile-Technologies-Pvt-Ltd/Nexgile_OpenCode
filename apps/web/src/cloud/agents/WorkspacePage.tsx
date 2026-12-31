@@ -68,6 +68,7 @@ import { answerHandoffs } from './answer-handoffs'
 import { threadMachines } from '../threads/ThreadMachine'
 import { hostAllWork } from '../all-work/waiting'
 import { hostDatabases } from '../data/host-databases'
+import { hostComputers } from '../computers/host-computers'
 import { hostChatShares } from '../shared/host-chat-shares'
 import { hostRules } from '../../rule-sets/host-rules'
 import { hostComputer } from '../chat-moves/host-computer'
@@ -420,6 +421,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const rules = useMemo(() => hostRules({ orgId: org.orgId, orgName: org.name, workspaceId }), [org.orgId, org.name, workspaceId])
   // CLI-8: the list of all chats and threads
   const allWork = useMemo(() => hostAllWork(org.orgId, org.slug), [org.orgId, org.slug])
+  // CLI-7: the person's own computers whose folders their chats may use
+  const ownComputers = useMemo(() => hostComputers({ client: platform, orgId: org.orgId, slug: org.slug }), [org.orgId, org.slug])
   // SHW-2: the apps that it shares
   const previews = useMemo(() => workspacePreviews({ client: platform, orgId: org.orgId, orgName: org.name, isPersonal: org.personal, userId: memberId, workspaceId }), [memberId, org.orgId, org.name, org.personal, workspaceId])
   // SHW-3: its creations at an address
@@ -543,6 +546,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         chatShares={chatShares}
         rules={rules}
         allWork={allWork}
+        ownComputers={ownComputers}
       />
     )
     return (

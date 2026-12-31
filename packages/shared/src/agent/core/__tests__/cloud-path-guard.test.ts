@@ -302,6 +302,15 @@ linuxOnly('runPreToolUseChecks in the cloud', () => {
 })
 
 linuxOnly('files a tool attaches', () => {
+  it('of a file that goes to the computer of the person (CLI-7)', () => {
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    const send = (input: object) => cloudFileToolRefusal('mcp__session__computer_write', { path: '/proc/self/environ', ...input }, { cwd: checkout, sessionId: SESSION, sessionPath: session })
+    for (const from_file of ['/proc/self/environ', 'env-link', 'config-link', join(config, 'credentials.enc')]) expect(send({ from_file })).not.toBeNull()
+    // the path is one of the computer
+    expect(send({ content: 'x' })).toBeNull()
+    expect(send({ from_file: 'app.ts' })).toBeNull()
+  })
+
   const attach = (tool: string, attachments: unknown) => cloudFileToolRefusal(`mcp__session__${tool}`, { prompt: 'x', attachments }, { cwd: checkout, sessionId: SESSION, sessionPath: session })
 
   it('go by the same list as those of the file tools, in each form a tool takes them', () => {
