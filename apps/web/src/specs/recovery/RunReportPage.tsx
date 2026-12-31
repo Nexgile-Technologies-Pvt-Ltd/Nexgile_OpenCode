@@ -3,10 +3,10 @@
  * the documents and the code do not say the same, what nobody could say, what is missing, and what comes next (docs/specs/recovery-runs.md#the-report).
  * It is counted again each time it is read, so what somebody decides elsewhere stands here too. Behind `specs.full_depth`.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Download, FileText } from 'lucide-react'
-import { createIdempotencyKey, type PagesToTake, type RecoveryReport, type RecoveryReportLine, type RecoveryReportRun, type SpecProjectDetail } from '@nexgile/platform-client'
+import { createIdempotencyKey, type PagesToTake, type RecoveryReport, type RecoveryReportRun, type SpecProjectDetail } from '@nexgile/platform-client'
 import { reportHead } from '@nexgile/spec-model/run-report-words'
 import { formatDateTime, formatNumber } from '../../format'
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -29,10 +29,11 @@ import { recoveryPath, runReportPath, takeOverPath } from '../paths'
 import { seesLess } from '../permissions'
 import { groupsOf } from '../take-over/model'
 import { readRecoveryQuery, recoveryProblem, type RecoveryProblem } from './model'
-import { headline, isMoving, lineOf, reportProblem, RunReportStore, sayOf } from './run-report'
+import { headline, isMoving, lineOf, reportProblem, sayOf, type RunReportStore } from './run-report'
 import { WhatComesNext, WhatIsMissing, WhatWasLeftOut, WhatWasWritten } from './RunReportCards'
 import { LINE_SHEET, ReportLines } from './RunReportLines'
 import { LineSheet } from './RunReportSheet'
+import { useAskLine, useReportStore, useSaid } from './use-report-store'
 
 const K = 'specs.recovery.report'
 /** How often the report is read again while the agent works on it, and otherwise. */
@@ -67,18 +68,8 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
   const { orgId } = org
   const projectId = project.id
   const place = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
-  const store = useMemo(() => {
-    const at = { params: { orgId, projectId, runId } }
-    return new RunReportStore({
-      read: () => client.call('specs.recovery.report.get', at),
-      decide: (body, idempotencyKey) => client.call('specs.recovery.report.decide', { ...at, body }, { idempotencyKey }),
-      ask: (body, idempotencyKey) => client.call('specs.recovery.report.ask', { ...at, body }, { idempotencyKey }),
-      order: (body) => client.call('specs.recovery.report.order', { ...at, body }),
-      change: (body, idempotencyKey) => client.call('specs.recovery.report.change', { ...at, body }, { idempotencyKey }),
-      weigh: (idempotencyKey) => client.call('specs.recovery.report.weigh', at, { idempotencyKey }),
-    })
-  }, [client, orgId, projectId, runId])
-  const view = useSyncExternalStore(store.subscribe, store.get, store.get)
+  const params = useMemo(() => ({ orgId, projectId, runId }), [orgId, projectId, runId])
+  const { store, view } = useReportStore(client, params)
   const { report, problem } = view
   // BIG-2: how many pages wait without a flag, and which are taken over; the report stands without an answer
   const [pages, setPages] = useState<PagesToTake | null>(null)
@@ -111,31 +102,8 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
   useProjectEvents(orgId, projectId, readAgain)
   usePeriodicRefresh(() => void store.read(), isMoving(view) ? MOVING_REFRESH_MS : RESTING_REFRESH_MS)
 
-  const [said, setSaid] = useState('')
-  // the same sentence twice is said again: a screen reader passes over a text that did not change
-  const onSaid = useCallback((words: string) => setSaid((was) => (was === words ? `${words}\u00a0` : words)), [])
-  const [asking, setAsking] = useState<ReadonlySet<string>>(new Set())
-  const [problems, setProblems] = useState<ReadonlyMap<string, RecoveryProblem>>(new Map())
-  const unnamed = t('specs.members.unnamed')
-  const onAsk = useCallback(
-    async (line: RecoveryReportLine) => {
-      const person = line.mayKnow
-      if (!person) return
-      setAsking((now) => new Set(now).add(line.id))
-      setProblems((now) => new Map([...now].filter(([id]) => id !== line.id)))
-      try {
-        await store.ask({ asks: [{ line: line.id, seen: line.seen, personId: person.id }] }, createIdempotencyKey())
-        onSaid(t(`${K}.said.asked`, { name: person.name ?? unnamed }))
-      } catch (error) {
-        const found = reportProblem(error)
-        setProblems((now) => new Map(now).set(line.id, found))
-        if (found.stale) void store.read()
-      } finally {
-        setAsking((now) => new Set([...now].filter((id) => id !== line.id)))
-      }
-    },
-    [store, onSaid, t, unnamed],
-  )
+  const [said, onSaid] = useSaid()
+  const { asking, problems, onAsk } = useAskLine(store, onSaid)
   const sheet = useSheet()
   const filesOn = useFlag(DOCUMENT_FILES_FLAG, orgId)
 
@@ -172,7 +140,7 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
       {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
       {report.early && <WhatIsMissing report={report} place={place} />}
       <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <ReportLines report={report} place={place} asking={asking} problems={problems} onAsk={(line) => void onAsk(line)} orderState={<OrderState report={report} store={store} />} />
+        <ReportLines report={report} place={place} asking={asking} problems={problems} onAsk={onAsk} orderState={<OrderState report={report} store={store} />} />
         <div className="flex min-w-0 flex-col gap-4">
           <WhatWasWritten report={report} place={place} />
           {!report.early && <WhatIsMissing report={report} place={place} />}

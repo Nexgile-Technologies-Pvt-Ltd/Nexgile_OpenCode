@@ -84,7 +84,8 @@ export interface LinesProps {
 
 const ROW_BUTTON = 'min-h-8 max-w-full px-2.5 py-1 text-label-sm pointer-coarse:min-h-11'
 
-function LineButton({ line, report, place, asking, onAsk }: Omit<LinesProps, 'problems'> & { line: RecoveryReportLine }) {
+/** The one button of a line. */
+export function LineButton({ line, report, place, asking, onAsk }: Omit<LinesProps, 'problems'> & { line: RecoveryReportLine }) {
   const { t } = useTranslation()
   const may = (what: RecoveryReport['allowed'][number]) => report.allowed.includes(what)
   const of = (action: string) => t('specs.recovery.report.actionOf', { action, title: line.title.slice(0, 120) })

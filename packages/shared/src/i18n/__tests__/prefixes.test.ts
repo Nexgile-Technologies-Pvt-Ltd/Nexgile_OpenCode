@@ -209,6 +209,7 @@ describe("prefix registry", () => {
       "specs.variants.checks.*": "packages/spec-model/src/checks.ts",
       "web.budgets.work.*": "apps/platform-api/src/notifications/email/templates/index.ts",
       "specs.recovery.report.*": "packages/spec-model/src/run-report-words.ts",
+      "specs.recovery.work.*": "apps/web/src/specs/recovery/WritingBoard.tsx",
       "specs.tries.cost.*": "apps/web/src/specs/connection-tries/tries-model.ts",
       "specs.tries.costs.*": "apps/web/src/specs/connection-tries/tries-model.ts",
       "specs.tries.need.*": "apps/web/src/specs/connection-tries/TryPlacePage.tsx",

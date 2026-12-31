@@ -635,6 +635,24 @@ nobody has to: the run goes on without an answer. An answer goes where it is nee
   puts the words of before there, as long as nobody changed them since.
 - **Somebody took the page over:** the agent suggests the change there, as after the end.
 
+**What the page shows** (`WritingBoard.tsx`, `run-work.ts` of `apps/web`), in this order, while the run writes or is paused:
+
+- **The numbers:** features with a page of all, requirements, acceptance criteria and how many of them are for errors and limits, rules checked with the code, rules
+  that differ, and the cost of the budget.
+- **The helpers at work,** at most six cards: what each writes, what it does at this moment, how far it is and for how long. The others are counted. **Stop** ends one of them
+  (`specs.recovery.updateArea` with `stopped`): what it wrote stays, the others go on, and **Try again** puts it into the line again. A page of the design, and a part of
+  the code without a tree, are not stopped alone; one that spent its own limit needs another limit, in the list below.
+- **What is ready,** a page as soon as it is finished, with its requirements, criteria, flags and questions; the page of its design stands in the row of its feature.
+  **Read** opens it. The page of features that needs somebody first is first.
+- **What is left to do** and, at the side, **What waits for you:** questions and differences that can be decided already. The run does not wait for an answer.
+- **Everything else of the run** is folded at the end: its areas, its settings, its messages.
+
+It reads the first of the two routes every 1.25 seconds while the tab is seen (every ten seconds while the run is paused) and the second one only when `mark` is new,
+so it is at most two seconds behind. A screen reader is told what changed once a minute. After two reads that failed the page says since when it shows old numbers.
+
+**On the home of the project and in the menu** the same stands small (`run-writing.ts`): "Agents at work" says how many features have their page, with a bar, and how
+many helpers are at work; beside Requirements in the menu a mark turns while a run writes. Whoever has a part of the project only, or is a guest, has no such mark.
+
 ### Look through what an area proposed
 
 **Create all of this area** shows once what the area proposed, in the order in which it is created: a feature before the ones that go

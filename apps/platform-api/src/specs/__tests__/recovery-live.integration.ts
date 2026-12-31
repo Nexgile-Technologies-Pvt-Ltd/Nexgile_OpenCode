@@ -10,7 +10,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { SPECS_RECOVERY_REPORT_ROUTES, SPECS_RECOVERY_WORK_ROUTES, type AgentChatQuestion, type RecoveryAreaState, type RecoveryReport, type RecoveryRunState, type RecoveryWork, type RecoveryWorkPages } from '@nexgile/platform-client'
+import { AgentsAtWork, ProjectMenuCounts, SPECS_RECOVERY_REPORT_ROUTES, SPECS_RECOVERY_WORK_ROUTES, type AgentChatQuestion, type RecoveryAreaState, type RecoveryReport, type RecoveryRunState, type RecoveryWork, type RecoveryWorkPages } from '@nexgile/platform-client'
 import { treeOfDraft } from '@nexgile/spec-model/product-tree'
 import { addKnowledgeFile, readByOnly } from '../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
@@ -278,6 +278,29 @@ const box = Bun.randomUUIDv7()
   })
 })
 
+describe('one helper is stopped on its card (WHL-4)', () => {
+  test('with the version that its card has; the others go on, what it wrote stays, and it can go on again', async () => {
+    const ids = await aRun([
+      { name: 'Ordering', state: 'running', features: ['Ordering', 'Returns'], pages: [{ title: 'Ordering' }] },
+      { name: 'Paying', state: 'running', features: ['Paying'] },
+      { name: 'Stock', state: 'running' },
+    ])
+    const change = (who: Person, name: string, body: object) => on.call(who, 'PATCH', `/api/v1/orgs/${A}/spec-projects/${ids.projectId}/recovery-runs/${ids.runId}/areas/${ids.areas[['Ordering', 'Paying', 'Stock'].indexOf(name)]}`, body)
+    const first = card(await work(ids), 'Ordering')
+    for (const who of [P.viewer, P.stranger, P.outsider]) expect((await change(who, 'Ordering', { version: first.version, stopped: true })).status).toBeGreaterThanOrEqual(403)
+    // a part of the code without a tree is not stopped alone; its card has no button (`pressOf`)
+    expect((await change(P.editor, 'Stock', { version: card(await work(ids), 'Stock').version, stopped: true })).status).toBe(400)
+    expect((await change(P.editor, 'Ordering', { version: first.version! + 1, stopped: true })).body.error.code).toBe('version_conflict')
+    await ok(await change(P.editor, 'Ordering', { version: first.version, stopped: true }))
+    const stopped = await work(ids)
+    expect(card(stopped, 'Ordering')).toMatchObject({ state: 'failed', error: 'canceled', pages: 1, version: first.version! + 1, doing: null })
+    expect([card(stopped, 'Paying').state, card(stopped, 'Stock').state, stopped.features.written]).toEqual(['running', 'running', 1])
+    await ok(await change(P.editor, 'Ordering', { version: first.version! + 1, leftOut: false }))
+    expect(card(await work(ids), 'Ordering')).toMatchObject({ state: 'waiting', error: null, failed: 0, pages: 1 })
+    // its answer ends with the next look of the run; nobody holds it here
+  })
+})
+
 describe('the finished pages (WHL-4)', () => {
   const FLAG = 'WHEN a shopper adds a product THEN the shop SHALL keep it for 30 days'
   const three = () => aRun([
@@ -438,5 +461,66 @@ describe('who may what (WHL-4)', () => {
       const off = await call(P.editor, name, ids, undefined, w)
       expect([off.status, off.body.error.code]).toEqual([403, 'feature_disabled'])
     }
+  })
+})
+
+describe('on the home of the project and in the menu (WHL-4)', () => {
+  // both are read with a transaction at hand, not with the person's flags
+  const isOn = (orgId: string) => orgId === A
+  beforeAll(() => useFullDepthSwitch(isOn))
+  afterAll(() => useFullDepthSwitch(() => false))
+  const read = async (what: 'agents-at-work' | 'menu-counts', ids: Ids, who: Person, app: WorldApp = on) => {
+    const res = await app.call(who, 'GET', `/api/v1/orgs/${A}/spec-projects/${ids.projectId}/${what}`)
+    expect(res.status).toBe(200)
+    return res.body
+  }
+  const home = async (ids: Ids, who = P.editor, app?: WorldApp) => {
+    const line = AgentsAtWork.parse(await read('agents-at-work', ids, who, app)).items.find((i) => i.kind === 'recovery_run')
+    if (line?.kind !== 'recovery_run') throw new Error('no line of the run')
+    return line
+  }
+  const menu = async (ids: Ids, who = P.editor, app?: WorldApp) => ProjectMenuCounts.parse(await read('menu-counts', ids, who, app)).writing
+
+  test('three numbers, the same in both, which follow the run', async () => {
+    const ids = await aRun([
+      { state: 'done', features: ['Ordering'], pages: [{ title: 'Ordering' }] },
+      { state: 'running', features: ['Paying', 'Refunds'], pages: [{ title: 'Paying' }, { title: 'Paying design', isDesign: true }] },
+      { state: 'running', features: ['Returns'] },
+      { state: 'waiting', features: ['Stock'] },
+      { state: 'left_out', features: ['Old things'] },
+    ])
+    const writing = { written: 2, all: 5, helpers: 2 }
+    for (const who of [P.editor, P.viewer]) expect([(await home(ids, who)).writing, await menu(ids, who)]).toEqual([writing, writing])
+    // what a page of the run says of itself
+    expect((await work(ids)).features).toEqual({ written: 2, all: 5 })
+    await addPage(ids, 1, { title: 'Refunds' })
+    expect([(await home(ids)).writing?.written, (await menu(ids))?.written]).toEqual([3, 3])
+    // it stands: the home says how far it came, and the mark of the menu, which turns, is gone
+    await w.t.admin`update recovery_runs set state = 'paused', pause = 'person' where id = ${ids.runId}`
+    await w.t.admin`update recovery_jobs set state = 'done', finished_at = now() where run_id = ${ids.runId}`
+    expect([(await home(ids)).writing, await menu(ids)]).toEqual([{ written: 3, all: 5, helpers: 0 }, undefined])
+    await w.t.admin`update recovery_runs set state = 'done', pause = null, ended_at = now() where id = ${ids.runId}`
+    expect([(await home(ids)).writing, await menu(ids)]).toEqual([undefined, undefined])
+  })
+
+  test('a run without a tree: nobody knows how many there will be; more pages than the tree has are never "6 of 5"', async () => {
+    const plain = await aRun([{ state: 'running', pages: [{ title: 'Basket' }] }])
+    expect([(await home(plain)).writing, await menu(plain)]).toEqual([{ written: 1, all: null, helpers: 1 }, { written: 1, all: null, helpers: 1 }])
+    const more = await aRun([{ state: 'running', features: ['Basket'], pages: [{ title: 'Basket' }, { title: 'Wishes' }] }])
+    expect(await menu(more)).toEqual({ written: 2, all: 2, helpers: 1 })
+  })
+
+  test('not before the go-ahead, not for a check of the code, and not without the switch', async () => {
+    const planned = await aRun([{ state: 'waiting', features: ['Basket'] }], 'planned')
+    const checks = await aRun([{ state: 'running' }], 'running', 'check')
+    for (const ids of [planned, checks]) expect([(await home(ids)).writing, await menu(ids)]).toEqual([undefined, undefined])
+    const ids = await aRun([{ state: 'running', features: ['Basket'] }])
+    useFullDepthSwitch(() => false)
+    try {
+      expect([(await home(ids)).writing, await menu(ids)]).toEqual([undefined, undefined])
+    } finally {
+      useFullDepthSwitch(isOn)
+    }
+    expect(await menu(ids)).toEqual({ written: 0, all: 1, helpers: 1 })
   })
 })

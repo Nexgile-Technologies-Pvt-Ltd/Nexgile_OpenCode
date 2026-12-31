@@ -568,6 +568,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.budgets.work.*': 'apps/platform-api/src/notifications/email/templates/index.ts',
   // WHL-5: the sentences that the report of a long run and its file have in common, by why, what and who.
   'specs.recovery.report.*': 'packages/spec-model/src/run-report-words.ts',
+  // WHL-4: a number of the run, the state of a helper, what waits, each by its name.
+  'specs.recovery.work.*': 'apps/web/src/specs/recovery/WritingBoard.tsx',
   // DFT-3: the names of the sides of a difference in a sentence, what a side says when it says nothing, and why an answer was not kept.
   'specs.differences.again.*': 'apps/web/src/specs/differences/follows.ts',
   'specs.differences.answers.change.*': 'apps/web/src/specs/differences/DifferenceView.tsx',

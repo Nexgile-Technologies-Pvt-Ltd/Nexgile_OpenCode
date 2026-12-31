@@ -14,8 +14,9 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleCheck, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, X, type LucideIcon } from 'lucide-react'
+import { CircleCheck, LoaderCircle, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, X, type LucideIcon } from 'lucide-react'
 import type { ProjectMenuCounts, SpecProjectDetail } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { showDialog } from '../../settings/components/show-dialog'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -154,6 +155,7 @@ function MenuBody({ org, project, current, places, counts, userId, firstSteps, o
   const row = (place: Place | undefined, count?: ReactNode) => place && (
     <li key={place.id}>
       <Row href={place.path(org.slug, project)} icon={place.icon} name={t(place.name)} isCurrent={place.id === current} id={place.id} onFollow={onFollow}>
+        {place.id === 'specs' && counts?.writing && <Writes writing={counts.writing} />}
         {count ?? (place.counter && <Counter of={place.counter} counts={counts} />)}
       </Row>
     </li>
@@ -246,6 +248,18 @@ function useShown(list: RefObject<HTMLElement | null>, current: PlaceId | null):
 }
 /** How a person moves the list: the wheel, a finger, the bar beside it, the keyboard. */
 const HANDS = ['wheel', 'touchmove', 'pointerdown', 'focusin'] as const
+
+/** WHL-4: agents write the specification now. The mark turns, or stands still for whoever wants less movement. */
+function Writes({ writing: { written, all } }: { writing: NonNullable<ProjectMenuCounts['writing']> }) {
+  const { t } = useTranslation()
+  const words = all === null ? t('specs.menu.writes') : t('specs.menu.writesOf', { count: all, done: formatNumber(written), all: formatNumber(all) })
+  return (
+    <span className="project-menu-writes" title={words} data-menu-writes={all === null ? written : `${written}/${all}`}>
+      <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+      <span className="sr-only">{words}</span>
+    </span>
+  )
+}
 
 function Counter({ of, counts }: { of: PlaceCounter; counts: ProjectMenuCounts | null }) {
   const { t } = useTranslation()
