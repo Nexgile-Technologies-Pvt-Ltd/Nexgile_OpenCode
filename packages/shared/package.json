@@ -19,6 +19,7 @@
     "./agent/thinking-levels": "./src/agent/thinking-levels.ts",
     "./agent/intent": "./src/agent/intent.ts",
     "./agent/extra-env": "./src/agent/extra-env.ts",
+    "./agent/workspace-machine": "./src/agent/workspace-machine.ts",
     "./agent/secret-output": "./src/agent/secret-output.ts",
     "./agent/key-broker": "./src/agent/key-broker.ts",
     "./agent/connection-env-keys": "./src/agent/connection-env-keys.ts",

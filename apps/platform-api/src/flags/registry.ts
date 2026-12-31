@@ -3341,6 +3341,18 @@ export const FLAGS = [
     enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/screen/screen.ts)',
   },
   {
+    key: 'cloud.side_services',
+    description:
+      'PostgreSQL, MySQL and Redis beside a cloud workspace, without Docker (MCH-6): the card in the environment of a workstream, the servers in the runner, the variables that every command gets, and a database of its own for each thread. Off by default until the owner opens it. While it is off no command finds a server; what a workspace had chosen, and its data, stay on its disk.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-20',
+    gates: { rpcChannels: [C.sideServices.SET, C.sideServices.EMPTY, C.sideServices.LOG] },
+    enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/side-services/service.ts)',
+  },
+  {
     key: 'studio.enabled',
     description: 'Studio (STU-1): every Studio route and the Studio area of the web app, where teams of business agents are built. Off by default until the owner opens it; it is turned on for one organisation at a time.',
     owner: OWNER,

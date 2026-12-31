@@ -1193,6 +1193,15 @@ export const RPC_CHANNELS = {
     RESET_PACKAGES: 'containers:reset-packages',
     STATE_CHANGED: 'containers:state-changed',
   },
+
+  /** Databases beside the workspace (MCH-6, `side-services.ts`). */
+  sideServices: {
+    STATE: 'side-services:state',
+    SET: 'side-services:set',
+    EMPTY: 'side-services:empty',
+    LOG: 'side-services:log',
+    STATE_CHANGED: 'side-services:state-changed',
+  },
   /** Cookie import into the built-in browser (issue #74) */
   browserCookies: {
     LIST_SOURCES: 'browser-cookies:list-sources',

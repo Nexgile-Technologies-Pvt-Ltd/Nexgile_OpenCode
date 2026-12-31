@@ -1009,6 +1009,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'containers:reset-packages': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'Takes all system packages that were added away: the system is the image\'s again.' },
   'containers:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: Docker started, ended or uses more, or the system packages changed.' },
 
+  // side-services (5): PostgreSQL, MySQL and Redis beside the workspace (MCH-6), behind the switch cloud.side_services.
+  'side-services:state': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Which databases the workspace has, whether they run, what they take of its disk and what filled them. No password.' },
+  'side-services:set': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'Turns one on or off, or changes its version, its port, the file that fills it and the variables that name it. The organisation is told who did it.' },
+  'side-services:empty': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'Deletes everything in one, of all threads, and fills it again.' },
+  'side-services:log': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'The last lines that one printed. A line may quote a statement of the workspace.' },
+  'side-services:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: a database started, ended, was filled or changed.' },
+
   // browserCookies (2): Cookies of browser profiles on the person's computer.
   'browser-cookies:list-sources': { host: 'none', status: 'available', kind: 'invoke', note: 'Browser profiles and the Chrome of the person\'s computer.' },
   'browser-cookies:import': { host: 'none', status: 'available', kind: 'invoke', note: 'Browser profiles and the Chrome of the person\'s computer.' },

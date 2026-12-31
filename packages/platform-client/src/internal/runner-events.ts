@@ -8,7 +8,7 @@
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
  * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
  * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`; MCH-5
- * `containers.used` and `containers.changed`.
+ * `containers.used` and `containers.changed`, and `side_service.changed` (MCH-6).
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -417,6 +417,16 @@ export const ContainersChangedData = z.strictObject({
   count: z.number().int().min(1).optional(),
 })
 
+/**
+ * MCH-6: a person turned a database beside the workspace on or off, changed its version, port, file or variables, or emptied it; the event's `userId` is the
+ * person. Audit row `workspace.side_service_changed`.
+ */
+export const SideServiceChangedData = z.strictObject({
+  service: z.enum(['postgres', 'mysql', 'redis']),
+  change: z.enum(['on', 'off', 'changed', 'emptied']),
+  version: z.string().min(1).max(20),
+})
+
 /** Every event type and the schema of its `data`. */
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
@@ -451,6 +461,7 @@ export const RUNNER_EVENT_TYPES = {
   'task_limits.changed': TaskLimitsChangedData,
   'containers.used': ContainersUsedData,
   'containers.changed': ContainersChangedData,
+  'side_service.changed': SideServiceChangedData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

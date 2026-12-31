@@ -202,6 +202,12 @@ export type RunnerLogEvent =
   | 'system_packages.again'
   | 'system_packages.reset'
   | 'containers.host_refused'
+  // MCH-6: the databases beside the workspace (side-services/): their start with the time it took, why one ended, how long a file took to fill one; never a
+  // name, an address or a line of the file
+  | 'side_services.started'
+  | 'side_services.failed'
+  | 'side_services.filled'
+  | 'side_services.stopped'
   // A recording that ended (browser.ts, RUN-18): its format, who stopped it, the result, its length and size, never a
   // file name or a page
   | 'browser.recording'

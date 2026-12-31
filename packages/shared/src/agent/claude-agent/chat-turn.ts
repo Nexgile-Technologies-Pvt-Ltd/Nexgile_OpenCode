@@ -408,7 +408,7 @@ export async function* chatTurn(
 
     this.secretsGiven = forChat(sessionId, () => Object.keys(getSecretCommandEnv()))
     const options: Options = {
-      ...forChat(sessionId, () => getDefaultOptions(cliEnvOverrides(sessionId, this.config.envOverrides), this.connectionEnv ?? undefined)),
+      ...forChat(sessionId, () => getDefaultOptions(cliEnvOverrides(sessionId, resolvedCwd, this.config.envOverrides), this.connectionEnv ?? undefined)),
       model: effectiveModel,
       // Compact earlier than the SDK default (the model's full window, 1M on first-party Opus even
       // without the [1m] suffix): every call re-reads the whole context. Subagents inherit it.

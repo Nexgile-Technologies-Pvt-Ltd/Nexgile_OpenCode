@@ -18,7 +18,7 @@
 import { spawn } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { cp, rm } from 'node:fs/promises'
-import { dirname, join, sep } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import {
   commandText,
   emptyDescription,
@@ -32,6 +32,7 @@ import {
   readOrganisationEnvironment,
   sameRepository,
   type EnvironmentFiles,
+  type EnvironmentServices,
   type EnvironmentStep,
   type FetchedFeature,
   type ReadEnvironment,
@@ -46,13 +47,16 @@ import {
   type EnvironmentBuildRequest,
   type EnvironmentBuildStatus,
   type EnvironmentBuildStep,
+  SIDE_SERVICE_KINDS,
+  SIDE_SERVICE_NAMES,
+  SIDE_SERVICE_VERSIONS,
 } from '@nexgile/shared/protocol'
 import { getCommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { BuildLog } from './build-log.ts'
 import { FEATURE_MINUTES, FeatureError, fetchFeatures, installCommand, installWords, type WantedFeature } from './features.ts'
 import { packagesOf } from './installed.ts'
 import { writeMarker } from './marker.ts'
-import { runCommand, type CommandRun, type RunningCommand } from './run-command.ts'
+import { runCommand, type CommandOptions, type CommandRun, type RunningCommand } from './run-command.ts'
 import { PATH_BEFORE_ENV } from './start.ts'
 import { searchDiskFile, type SearchRequest, type SearchResult } from './secret-search.ts'
 import { whyFailed } from './why-failed.ts'
@@ -96,6 +100,15 @@ export interface BuildHost {
     /** The Debian packages beside those of the image. */
     debianPackages?(): Promise<Array<{ name: string; version: string; isAsked: boolean }>>
   }
+  /** The databases beside the workspace (MCH-6); none in a runner whose commands have no sandbox. */
+  services?: {
+    /** Null once the organisation is known to have them, else why there are none. */
+    whyNot(): Promise<string | null>
+    /** They run, filled; throws with what went wrong. `say` gets what they print meanwhile. */
+    have(wanted: EnvironmentServices, say: (line: string) => void, signal: AbortSignal): Promise<void>
+    /** Ends them, with everything written. The folder of their files, which no command sees. */
+    end(): Promise<string>
+  }
   search?(request: SearchRequest): Promise<SearchResult>
   run?: typeof runCommand
   log?(event: 'environment.build', fields: Record<string, unknown>, level?: 'info' | 'warn' | 'error'): void
@@ -108,6 +121,7 @@ export interface BuildHost {
 const DISK_FULL_AT = 0.97
 const SEARCH_MS = 15 * 60_000
 const PACKAGES_MINUTES = 20
+const SERVICES_MINUTES = 30
 const FETCH_MINUTES = 10
 /** Of what Git prints: enough for the paths of a repository with a million files. */
 const GIT_CHARS = 100_000_000
@@ -136,7 +150,7 @@ export class EnvironmentBuild {
   private phaseFrom = performance.now()
   private readonly times: EnvironmentBuildStatus['times'] = {}
   private readonly steps: EnvironmentBuildStep[] = []
-  private readonly plans: Array<{ step: EnvironmentStep; checkout: BuildCheckout; cwd: string; feature?: FetchedFeature }> = []
+  private readonly plans: Array<{ step: EnvironmentStep; checkout: BuildCheckout; cwd: string; feature?: FetchedFeature; services?: EnvironmentServices }> = []
   /** In the order in which they are installed. */
   private features: FetchedFeature[] = []
   private isInstallingFeature = false
@@ -158,6 +172,7 @@ export class EnvironmentBuild {
   /** Why this machine installs no packages, or null when it does. */
   private noPackages: string | null = 'This runner has no system packages.'
   private noDocker: string | null = 'This runner has no Docker.'
+  private noServices: string | null = 'This runner has no databases.'
   private commandEnv: Record<string, string> = {}
   private featureEnv: Record<string, string> = {}
   private readonly ended: Promise<void>
@@ -278,6 +293,7 @@ export class EnvironmentBuild {
       this.noDocker = this.host.machine.whyNoDocker()
     }
     const parts = this.read(checkouts)
+    await this.lookForServices(parts)
     try {
       this.takeSecrets(parts)
       await this.fetchFeatures(parts)
@@ -382,6 +398,16 @@ export class EnvironmentBuild {
     return parts
   }
 
+  /** An organisation without them builds as before: the description may be older than the day on which they were turned off. */
+  private async lookForServices(parts: Part[]): Promise<void> {
+    const { services } = this.merged(parts)
+    if (!services) return
+    this.noServices = await this.host.services?.whyNot() ?? (this.host.services ? null : this.noServices)
+    if (this.noServices === null) return
+    this.reading!.notes = this.reading!.notes.map((n) => (n.field === 'services' ? { ...n, state: 'not_used' as const, detail: this.noServices! } : n))
+    this.log.say(`Not used: services. ${this.noServices}`)
+  }
+
   /** Whether the image or the workspace has what the feature would install. */
   private readonly hasIt = (feature: WantedFeature['feature']): boolean => hasFeature(feature, this.noDocker === null)
 
@@ -453,7 +479,9 @@ export class EnvironmentBuild {
     const all = parts.map((p) => p.read.description)
     const ofFeatures = this.features.map((f) => f.read.description)
     const unique = <T>(list: T[], key: (x: T) => unknown = (x) => x) => [...new Map(list.map((x) => [key(x), x])).values()]
+    const services: EnvironmentServices = Object.assign({}, ...parts.map((p) => this.servicesOf(p)))
     return {
+      ...(Object.keys(services).length > 0 ? { services } : {}),
       name: all.at(-1)?.name ?? all.find((d) => d.name)?.name,
       packages: unique(all.flatMap((d) => d.packages)),
       features: unique(
@@ -471,6 +499,14 @@ export class EnvironmentBuild {
     }
   }
 
+  /** What a repository says of a file that fills one begins in its described folder; the runner looks for it from the folder of the workspace. */
+  private servicesOf({ read, checkout, folder, texts }: Part): EnvironmentServices {
+    const { services = {} } = read.description
+    if (!texts) return services
+    const at = relative(this.host.workspaceRoot, join(checkout.path, folder)).split(sep).join('/')
+    return Object.fromEntries(Object.entries(services).map(([kind, one]) => [kind, { ...one, ...(one.fill ? { fill: `${at}/${one.fill}` } : {}) }]))
+  }
+
   private takeSecrets(parts: Part[]): void {
     const offered = this.host.secrets()
     for (const name of this.merged(parts).secrets) {
@@ -483,16 +519,17 @@ export class EnvironmentBuild {
 
   private plan(parts: Part[], checkouts: BuildCheckout[]): void {
     const all = this.merged(parts)
-    const add = (kind: EnvironmentBuildStep['kind'], part: Part, step: EnvironmentStep, feature?: FetchedFeature) => {
+    const add = (kind: EnvironmentBuildStep['kind'], part: Part, step: EnvironmentStep, more: { feature?: FetchedFeature; services?: EnvironmentServices } = {}) => {
       const checkout = step.repository ? checkouts.find((c) => sameRepository(c.fullName, step.repository!)) : part.checkout
       if (!checkout) throw new BuildError('description', `The step "${step.label}" names ${step.repository}, which is not one of the repositories of this environment.`)
       const folder = [checkout === part.checkout ? part.folder : '', step.folder].filter(Boolean).join('/')
-      this.plans.push({ step, checkout, cwd: join(checkout.path, folder), ...(feature ? { feature } : {}) })
+      this.plans.push({ step, checkout, cwd: join(checkout.path, folder), ...more })
       this.steps.push({ kind, label: this.masked(step.label), repository: checkout.fullName, folder, minutes: step.minutes, state: 'waiting' })
     }
     if (all.packages.length > 0) add('step', parts[0]!, { label: 'System packages', command: { argv: ['apt-get', 'install', '-y', ...all.packages] }, minutes: PACKAGES_MINUTES, folder: '' })
     // As the format has it: all are installed, then their commands run, then those of the repository
-    for (const f of this.features) add('step', parts[0]!, { label: `Feature ${f.id}`, command: { argv: installCommand(f) }, minutes: FEATURE_MINUTES, folder: '' }, f)
+    for (const f of this.features) add('step', parts[0]!, { label: `Feature ${f.id}`, command: { argv: installCommand(f) }, minutes: FEATURE_MINUTES, folder: '' }, { feature: f })
+    if (all.services && this.noServices === null) add('step', parts[0]!, { label: `Databases: ${servicesText(all.services)}`, command: { line: servicesText(all.services) }, minutes: SERVICES_MINUTES, folder: '' }, { services: all.services })
     for (const f of this.features) for (const step of f.read.description.steps) add('step', parts[0]!, step)
     for (const part of parts) for (const step of part.read.description.steps) add('step', part, step)
     for (const part of parts) if (part.read.description.check) add('check', part, part.read.description.check)
@@ -521,12 +558,12 @@ export class EnvironmentBuild {
 
   private async step(index: number, deadline: number): Promise<void> {
     const shown = this.steps[index]!
-    const { step, checkout, cwd, feature } = this.plans[index]!
+    const { step, checkout, cwd, feature, services } = this.plans[index]!
     if (!isFolderIn(checkout.path, cwd)) {
       shown.state = 'failed'
       throw new BuildError(shown.kind === 'check' ? 'check_failed' : 'step_failed', `The step "${shown.label}" runs in the folder "${shown.folder}", which ${checkout.fullName} does not have.`, index)
     }
-    const command = feature ? installWords(feature) : commandText(step.command)
+    const command = feature ? installWords(feature) : services ? shown.label : commandText(step.command)
     this.isInstallingFeature = feature !== undefined
     this.log.say(`${shown.kind === 'check' ? 'Check' : `Step ${index + 1}`}: ${shown.label === command ? command : `${shown.label}: ${command}`}${shown.folder ? ` (in ${shown.folder})` : ''}`, index)
     shown.state = 'running'
@@ -538,7 +575,8 @@ export class EnvironmentBuild {
     const writable = this.host.checkouts().map((c) => c.path)
     this.diskFull = false
     const runs = singles.map((single) => {
-      const one = (this.host.run ?? runCommand)(single, { cwd, env: feature ? this.featureEnv : this.commandEnv, writable, timeoutMs: Math.min(minutesMs, left), onOutput: (chunk) => output.write(chunk) })
+      const o = { cwd, env: feature ? this.featureEnv : this.commandEnv, writable, timeoutMs: Math.min(minutesMs, left), onOutput: (chunk: Uint8Array) => output.write(chunk) }
+      const one = services ? haveServices(this.host.services!, services, o) : (this.host.run ?? runCommand)(single, o)
       this.running.add(one)
       return one
     })
@@ -586,6 +624,7 @@ export class EnvironmentBuild {
     }
     shown.state = failed.timedOut ? 'timeout' : 'failed'
     if (failed.exitCode !== null) shown.exitCode = failed.exitCode
+    if (services && !failed.timedOut) throw new BuildError('step_failed', this.masked(last).slice(0, 500), index)
     if (failed.problem) throw new BuildError('internal', `The step "${shown.label}" could not be started: ${this.masked(failed.problem).slice(0, 300)}`, index)
     if (failed.timedOut && left < minutesMs) throw new BuildError('build_timeout', `The build did not end within ${LIMITS.minutes} minutes and was stopped at "${shown.label}".`, index)
     const why = whyFailed({ label: shown.label, command, kind: shown.kind, exitCode: failed.exitCode, timedOut: failed.timedOut, minutes: step.minutes, output: this.masked(output.text()), last: this.masked(last), hasPackages: this.noPackages === null })
@@ -687,7 +726,8 @@ export class EnvironmentBuild {
       ...checkouts.flatMap((c) => ['objects', 'modules'].map((d) => join(c.path, '.git', d))),
     ]
     const docker = await this.host.machine?.endDocker() ?? null
-    const search = this.host.search ?? ((r: SearchRequest) => searchInSandbox(this.host, r))
+    const databases = await this.host.services?.end()
+    const search = this.host.search ?? ((r: SearchRequest) => searchInSandbox(this.host, r, databases))
     let result: SearchResult
     try {
       result = await search({ root: this.host.dataDir, skip, secrets, deadlineMs: SEARCH_MS * this.scale })
@@ -722,13 +762,40 @@ export class EnvironmentBuild {
   }
 }
 
-/** The search as a process of its own, in the sandbox of a command, without a network. */
-async function searchInSandbox(host: BuildHost, request: SearchRequest): Promise<SearchResult> {
+/** `PostgreSQL 16, Redis 7` */
+const servicesText = (services: EnvironmentServices): string => SIDE_SERVICE_KINDS.flatMap((kind) => (services[kind] ? [`${SIDE_SERVICE_NAMES[kind]} ${services[kind].version ?? SIDE_SERVICE_VERSIONS[kind].usual}`] : [])).join(', ')
+
+/** The databases start and are filled as a command of the build runs: with its time, its output, and an end when somebody stops the build. */
+function haveServices(host: NonNullable<BuildHost['services']>, wanted: EnvironmentServices, o: Pick<CommandOptions, 'timeoutMs' | 'onOutput'>): RunningCommand {
+  const work = new AbortController()
+  const state = { timedOut: false, stopped: false }
+  const say = (text: string) => o.onOutput(Buffer.from(`${text}\n`))
+  const timer = setTimeout(() => {
+    state.timedOut = true
+    work.abort(new Error('It took too long.'))
+  }, o.timeoutMs)
+  return {
+    ended: host.have(wanted, say, work.signal).then(
+      () => ({ exitCode: 0, ...state }),
+      (error: unknown) => {
+        say(error instanceof Error ? error.message : String(error))
+        return { exitCode: 1, ...state }
+      },
+    ).finally(() => clearTimeout(timer)),
+    stop() {
+      state.stopped = true
+      work.abort(new Error('The build was stopped.'))
+    },
+  }
+}
+
+/** The search as a process of its own, in the sandbox of a command, without a network. `readable`: a folder that commands do not see. */
+async function searchInSandbox(host: BuildHost, request: SearchRequest, readable?: string): Promise<SearchResult> {
   const worker = join(import.meta.dir, 'search-worker.ts')
   const launcher = getCommandLauncher()
   const env = host.env()
   const plan = launcher
-    ? await launcher({ command: process.execPath, args: [worker], cwd: host.workspaceRoot, env, purpose: 'other', network: 'blocked' })
+    ? await launcher({ command: process.execPath, args: [worker], cwd: host.workspaceRoot, env, purpose: 'other', network: 'blocked', ...(readable ? { readable: [readable] } : {}) })
     : { file: process.execPath, args: [worker], env }
   return await new Promise<SearchResult>((done, fail) => {
     const child = spawn(plan.file, plan.args, { cwd: host.workspaceRoot, env: plan.env, stdio: ['pipe', 'pipe', 'pipe'], detached: true })

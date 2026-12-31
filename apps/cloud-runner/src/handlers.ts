@@ -9,7 +9,7 @@
  *
  * Load it only after the runner's config folder is set (it loads the engine).
  */
-import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost, IContainersHost, IScreenHost } from '@nexgile/server-core/handlers'
+import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost, IContainersHost, IScreenHost, ISideServicesHost } from '@nexgile/server-core/handlers'
 import { cleanupRpcClientResources, registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
 import { registerCodeGraphHandlers, type CodeUsesSource } from '@nexgile/server-core/handlers/rpc/code-graph'
 import { registerCodeHistoryHandlers, type CodeHistorySource } from '@nexgile/server-core/handlers/rpc/code-history'
@@ -19,6 +19,7 @@ import { registerCodeReleaseHandlers, type CodeReleases } from '@nexgile/server-
 import { registerSpecAgentWebHandlers, type SpecAgentWebReader } from '@nexgile/server-core/handlers/rpc/spec-agent-web'
 import { registerBrowserLiveViewHandlers, registerBrowserPaneHandlers, type BrowserPaneHandlerLog } from '@nexgile/server-core/handlers/rpc/browser-pane'
 import { registerContainersHandlers } from '@nexgile/server-core/handlers/rpc/containers'
+import { registerSideServicesHandlers } from '@nexgile/server-core/handlers/rpc/side-services'
 import { registerScreenHandlers } from '@nexgile/server-core/handlers/rpc/screen'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { getCredentialManager } from '@nexgile/shared/credentials'
@@ -32,6 +33,7 @@ import { registerTrustHandlers } from './trust/channels.ts'
 import { registerSandboxHandlers } from './handlers/sandbox.ts'
 import { registerArtifactHandlers } from './artifacts.ts'
 import { noMachine } from './containers/none.ts'
+import { noSideServices } from './side-services/none.ts'
 import { noScreen } from './screen/none.ts'
 import { registerUnavailableTerminalHandlers, type RunnerTerminals } from './terminal.ts'
 import { registerUnavailableEditorHandlers, type RunnerEditorServices } from './editor-services.ts'
@@ -78,6 +80,8 @@ export interface RunnerHandlerOptions {
   screen?: IScreenHost | null
   /** MCH-5: the workspace's Docker and system packages; without a sandbox for the commands there is neither. */
   machine?: IContainersHost | null
+  /** MCH-6: the databases beside the workspace; without a sandbox for the commands there are none. */
+  sideServices?: ISideServicesHost | null
   /** Where a panel call's failure is written (default: the runner's log, URLs without query or path). */
   browserLog?: BrowserPaneHandlerLog
   /** RUN-07: the runner's terminals; without them each terminal channel answers `CAPABILITY_UNAVAILABLE`. */
@@ -174,6 +178,8 @@ export function registerRunnerHandlers(
   registerScreenHandlers(guarded, options.screen ?? noScreen())
   // MCH-5: Docker and the system packages, on the same guard (their state needs viewer, the rest editor)
   registerContainersHandlers(guarded, options.machine ?? noMachine())
+  // MCH-6: the databases beside the workspace, on the same guard (their state needs viewer, the rest editor)
+  registerSideServicesHandlers(guarded, options.sideServices ?? noSideServices())
   // RUN-18: recorded workflows, one recorder per member, on the same browsers (start, stop and the saves need editor)
   registerRunnerBrowserWorkflowHandlers(guarded, options.browser, deps)
   // RUN-07: the terminal channels on the same guard (list, getOutput and the pushes need viewer; the rest editor),

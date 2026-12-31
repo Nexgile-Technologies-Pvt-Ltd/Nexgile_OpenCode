@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1041 channels.
+1046 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 812 | 0 |
+| Served by runner | 817 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 164 | |
@@ -1619,6 +1619,20 @@ Works in the cloud:
 | `containers:remove-packages` | Served by runner | editor and up, with `cowork.settings` | Removes system packages that were added. |
 | `containers:reset-packages` | Served by runner | editor and up, with `cowork.settings` | Takes all system packages that were added away: the system is the image's again. |
 | `containers:state-changed` | Served by runner | sent to clients | To every client of the runner: Docker started, ended or uses more, or the system packages changed. |
+
+### sideServices
+
+5 channels: 5 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `side-services:state` | Served by runner | viewer and up | Which databases the workspace has, whether they run, what they take of its disk and what filled them. No password. |
+| `side-services:set` | Served by runner | editor and up, with `cowork.settings` | Turns one on or off, or changes its version, its port, the file that fills it and the variables that name it. The organisation is told who did it. |
+| `side-services:empty` | Served by runner | editor and up, with `cowork.settings` | Deletes everything in one, of all threads, and fills it again. |
+| `side-services:log` | Served by runner | editor and up, with `cowork.settings` | The last lines that one printed. A line may quote a statement of the workspace. |
+| `side-services:state-changed` | Served by runner | sent to clients | To every client of the runner: a database started, ended, was filled or changed. |
 
 ### browserCookies
 

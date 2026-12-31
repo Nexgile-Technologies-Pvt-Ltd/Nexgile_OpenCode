@@ -1526,6 +1526,17 @@ export interface ElectronAPI {
     onStateChanged(callback: (state: import('@nexgile/shared/protocol').WorkspaceMachineState) => void): () => void
   }
 
+  /** The databases beside a cloud workspace (MCH-6). The desktop's main process answers none of these. */
+  sideServices: {
+    state(): Promise<import('@nexgile/shared/protocol').SideServicesState>
+    /** Answers at once; the state says how it goes on. `seen`: what the person had before them; when somebody else changed it meanwhile, it is refused */
+    set(kind: import('@nexgile/shared/protocol').SideServiceKind, choice: import('@nexgile/shared/protocol').SideServiceChoice, seen?: import('@nexgile/shared/protocol').SideServiceChoice): Promise<import('@nexgile/shared/protocol').SideServicesState>
+    /** Deletes what is in it, of all threads, and fills it again */
+    empty(kind: import('@nexgile/shared/protocol').SideServiceKind): Promise<import('@nexgile/shared/protocol').SideServicesState>
+    log(kind: import('@nexgile/shared/protocol').SideServiceKind): Promise<import('@nexgile/shared/protocol').SideServiceLog>
+    onStateChanged(callback: (state: import('@nexgile/shared/protocol').SideServicesState) => void): () => void
+  }
+
   // Cookie import into the built-in browser (issue #74)
   browserCookies: {
     listSources(): Promise<CookieImportSource[]>

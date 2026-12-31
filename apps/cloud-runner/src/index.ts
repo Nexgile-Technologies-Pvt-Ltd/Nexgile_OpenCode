@@ -961,7 +961,7 @@ if (environment) setPlainCommandEnv(() => environment.variables)
 const environmentBuilds = building && github && workspaceSecrets
   ? new EnvironmentBuilds({
     newDisk: volume?.firstStart ?? false,
-    host: buildHost(cfg, { github, secrets: () => workspaceSecrets.commandEnv(), diskUsed: () => disk.check().data.usedRatio, machine: () => machine }),
+    host: buildHost(cfg, { github, secrets: () => workspaceSecrets.commandEnv(), diskUsed: () => disk.check().data.usedRatio, machine: () => machine, services: () => sideServices }),
   })
   : null
 if (environmentBuilds) setExtraCommandEnv(() => environmentBuilds.secretEnv())
@@ -980,6 +980,8 @@ let screen: import('./screen/screen.ts').WorkspaceScreen | null = null
 let offerComputerUse: typeof import('./screen/computer-use-host.ts').offerComputerUse
 // MCH-5: Docker in the workspace, and the system packages that were added to it
 let machine: import('./containers/index.ts').WorkspaceMachine | null = null
+// MCH-6: PostgreSQL, MySQL and Redis beside the workspace
+let sideServices: import('./side-services/service.ts').SideServices | null = null
 // SHW-6: the editors in the browser, one for each person who opens it
 let webEditors: import('./web-editor/editors.ts').WebEditors | null = null
 const refusedDevServers = refusalLog()
@@ -1002,6 +1004,11 @@ if (sandboxForced) {
     { systemFolder },
     { prepareCard },
     { editorFolder },
+    { databasesInstalled, RUNNER_SERVICES_FOLDER, servicesDataFolder, servicesFiles },
+    { SideServices },
+    { scriptRunner },
+    { hasContainers, SIDE_SERVICES_FEATURE },
+    { setWorkspaceMachine },
   ] = await Promise.all([
     import('./sandbox-launcher.ts'),
     import('@nexgile/shared/sandbox/command-launcher'),
@@ -1020,6 +1027,11 @@ if (sandboxForced) {
     import('./system/packages.ts'),
     import('./graphics.ts'),
     import('./web-editor/folder.ts'),
+    import('./side-services/folder.ts'),
+    import('./side-services/service.ts'),
+    import('./side-services/run-script.ts'),
+    import('@nexgile/shared/protocol'),
+    import('@nexgile/shared/agent/workspace-machine'),
   ])
   const folderFailed = (folder: string, error: unknown) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn')
   makeToolFolders(cfg.homeDir, folderFailed)
@@ -1043,6 +1055,7 @@ if (sandboxForced) {
     ...(ScreenServer.installed() ? { screenSocketDir: SCREEN_SOCKET_DIR } : {}),
     dockerFolder: dockerFiles(RUNNER_DOCKER_FOLDER).shared,
     systemFolder: systemFolder(cfg.dataDir),
+    servicesFolder: servicesFiles(RUNNER_SERVICES_FOLDER).shared,
   }
   if (platformApi && session && !building) {
     const { InnerSystems, innerSystemsFolder } = await import('./inner-systems/index.ts')
@@ -1050,6 +1063,7 @@ if (sandboxForced) {
     innerSystems = new InnerSystems({
       folder: paths.systemsFolder,
       dockerPorts: dockerFiles(RUNNER_DOCKER_FOLDER).ports,
+      services: paths.servicesFolder,
       system: paths.systemFolder,
       card: card?.devices,
       api: platformApi,
@@ -1085,7 +1099,7 @@ if (sandboxForced) {
   setCloudDenyList([
     ...cloudDenyList({ dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir }),
     { path: '/run/nexgile-dev', pathClass: 'run', kind: 'tree' },
-    ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!, editorFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
+    ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!, editorFolder(cfg.dataDir), RUNNER_SERVICES_FOLDER, servicesDataFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
     ...tokenFiles.map(path => ({ path, pathClass: 'run' as const, kind: 'file' as const })),
   ])
   // The home folder is the workspace's, not a person's: reading it, or writing where a build keeps its files, asks nothing
@@ -1098,6 +1112,7 @@ if (sandboxForced) {
   const backend = await getSandboxBackend()
   logEvent('runner.sandbox', { backend: backend.kind ?? null, ...(backend.kind ? {} : { reason: backend.reason, effect: 'every command fails until the host allows user namespaces' }) }, backend.kind ? 'info' : 'error')
   registerReadinessCheck('sandbox', () => backend.kind === 'bwrap')
+  if (platformApi) keepEnabledFeaturesIn(join(cfg.configDir, 'enabled-features.json'))
   if (paths.screenSocketDir && backend.kind === 'bwrap') {
     const workspaceScreen = new WorkspaceScreen({
       launch: launcher.launch, memoryMb: cgroupLimitMb() ?? totalmem() / 1024 / 1024, timeScale: cfg.timeScale,
@@ -1108,7 +1123,6 @@ if (sandboxForced) {
     ;({ offerComputerUse } = await import('./screen/computer-use-host.ts'))
     // In every command's sandbox from the first on, with a socket in it once the screen is offered
     mkdirSync(paths.screenSocketDir, { recursive: true, mode: 0o755 })
-    if (platformApi) keepEnabledFeaturesIn(join(cfg.configDir, 'enabled-features.json'))
     const offer = () => { void workspaceScreen.setOn(!platformApi || isFeatureEnabled(SCREEN_FEATURE)) }
     onEnabledFeaturesChanged(offer)
     offer()
@@ -1127,6 +1141,27 @@ if (sandboxForced) {
       : null,
   })
   await machine.prepare()
+  sideServices = new SideServices({
+    launch: launcher.launch, dataDir: cfg.dataDir, workspaceId: session?.registration.workspace.id ?? 'dev', workspaceRoot: cfg.workspaceRoot, worktrees: join(cfg.configDir, 'worktrees'),
+    isOffered: () => !platformApi || isFeatureEnabled(SIDE_SERVICES_FEATURE),
+    unsupported: backend.kind !== 'bwrap' ? 'This machine cannot keep the programs of a workspace apart, so it has no databases.' : databasesInstalled() ? null : 'The runner of this workspace has no databases.',
+    runScript: scriptRunner(),
+    containerPorts: () => machine?.state().docker.ports ?? [],
+    timeScale: cfg.timeScale,
+    ...(session ? { tell: (event) => {
+      enqueueRunnerEvents([event])
+      eventsFlusher?.kick()
+    } } : {}),
+  })
+  await sideServices.prepare()
+  onEnabledFeaturesChanged(() => sideServices?.look())
+  setWorkspaceMachine(() => {
+    const { docker, packages } = machine!.state()
+    return {
+      docker: hasContainers(docker.status), packages: packages.status === 'ready' || packages.status === 'working',
+      databases: sideServices!.running()?.map(one => ({ ...one, name: `${one.name} ${one.version}` })) ?? null,
+    }
+  })
   if (platformApi && session && !building) {
     const [{ WebEditors }, { Layers }, { WEB_EDITOR_LAYER }, { WEB_EDITOR_FEATURE }, { loadEditorSettingsState }, { isFolderTrusted }, { TERMINAL_FEATURE }] = await Promise.all([
       import('./web-editor/editors.ts'), import('./layers/layer.ts'), import('./web-editor/version.ts'), import('./web-editor/way.ts'), import('@nexgile/shared/editor-settings/storage'), import('@nexgile/shared/config/trusted-folders'),
@@ -1790,6 +1825,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     browser: browserHost.manager,
     screen,
     machine,
+    sideServices,
     terminals,
     editorServices,
     fileTransfers,
@@ -2019,8 +2055,8 @@ const shutdown = createShutdown({
     {
       name: 'engine',
       run: async () => {
-        // MCH-5: Docker writes everything to the disk while the chats end
-        const machineEnds = machine?.shutdown()
+        // MCH-5, MCH-6: Docker and the databases write everything to the disk while the chats end
+        const machineEnds = Promise.all([machine?.shutdown(), sideServices?.shutdown()])
         const instance = await boot.catch(() => null)
         await instance?.stop()
         await machineEnds

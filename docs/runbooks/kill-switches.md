@@ -3531,6 +3531,18 @@ turned off as a kill switch is.
 - **Back on**: `bun run admin flags set cloud.desktop_screen --enabled true …`; the next program that opens a window
   starts the screen again.
 
+### cloud.side_services
+
+Not a kill switch but one that is off until the owner opens it (MCH-6, [databases-in-a-workspace.md](../cloud/databases-in-a-workspace.md)): for everybody with
+`set cloud.side_services --enabled true --percent 100`, for one organisation with `--enabled true --allow-org <slug>`.
+
+- **When**: the databases take the memory or the disk that the rest of a workspace needs, or one of the servers has a weakness that is used.
+- **Command**: `bun run admin flags set cloud.side_services --enabled false …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: with the next heartbeat (30 seconds) the servers write everything to the disk and end, and the card goes. A command that starts then has no
+  `DATABASE_URL` of ours, and finds nothing at the ports. One that is connected loses its connection.
+- **What keeps working**: everything else in the workspace, Docker with databases of its own too.
+- **Back on**: `bun run admin flags set cloud.side_services --enabled true …`. What was chosen is on again with its data, and starts with the next connection.
+
 ### cloud.handoff
 
 Off by default until the owner turns it on (`set cloud.handoff --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of

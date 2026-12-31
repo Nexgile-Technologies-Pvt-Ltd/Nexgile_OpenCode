@@ -96,6 +96,9 @@ infra/
 # MCH-5: the changes and settings of the Linux that Docker runs in, and the notices of its programs
 !infra/runner/engine/
 !infra/notices/docker.txt
+# MCH-6: the script that gathers the databases beside a workspace, and the notices of their programs
+!infra/runner/databases/
+!infra/notices/databases.txt
 # ...and the AI provider hosts the egress gateway allows (RUN-11, egress-allow-list.ts)
 !infra/runner/security/provider-hosts.json
 # OPS-13: the abuse detector's blocklist (platform-api image)

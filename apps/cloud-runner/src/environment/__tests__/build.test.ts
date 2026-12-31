@@ -386,6 +386,63 @@ check: grep hello node_modules/lib/said
     expect((await build(m)).error?.code).toBe('internal')
   })
 
+  /** The databases beside the workspace, which say what was asked of them. */
+  function databases(have: (say: (line: string) => void, signal: AbortSignal) => Promise<void> = async () => {}, why: string | null = null) {
+    const asked: unknown[] = []
+    let ends = 0
+    const services: NonNullable<BuildHost['services']> = {
+      whyNot: async () => why,
+      have: async (wanted, say, signal) => { asked.push(wanted); await have(say, signal) },
+      end: async () => { ends++; return '/nowhere' },
+    }
+    return { services, asked, ends: () => ends }
+  }
+
+  test('databases are a step of their own, after the packages and before the first command; their files are searched when they have ended', async () => {
+    const d = databases(async (say) => { say('Start PostgreSQL 16'); say(`CREATE USER x PASSWORD '${SECRET}'`) })
+    const m = machine([
+      { fullName: 'acme-dev/mono', files: { 'apps/shop/.nexgile/environment.yaml': 'secrets: [NPM_TOKEN]\nservices:\n  postgres: { version: 16, fill: db/seed.sql }\n  redis: {}\nsteps:\n  - run: "true"\n' } },
+    ], { services: d.services })
+    const s = await build(m, { folder: 'apps/shop' })
+    expect(s.error).toBeNull()
+    expect(s.steps.map((x) => [x.kind, x.label, x.state])).toEqual([['step', 'Databases: PostgreSQL 16, Redis 7', 'done'], ['step', 'true', 'done']])
+    expect(d.asked).toEqual([{ postgres: { version: '16', fill: 'acme-dev/mono/apps/shop/db/seed.sql' }, redis: {} }])
+    expect(d.ends()).toBe(1)
+    expect(text(s)).toContain('Start PostgreSQL 16')
+    expect(text(s)).not.toContain(SECRET)
+    // Two repositories: each names its own file
+    const two = machine([
+      { fullName: 'acme-dev/api', files: { '.nexgile/environment.yaml': 'services:\n  postgres: { fill: a.sql }\n' } },
+      { fullName: 'acme-dev/web', files: { '.nexgile/environment.yaml': 'services: { mysql: { fill: b.sql } }\n' } },
+    ], { services: d.services })
+    expect((await build(two, { description: 'repositories: [acme-dev/api, acme-dev/web]\nservices: { redis: {} }\n' })).error).toBeNull()
+    expect(d.asked[1]).toEqual({ postgres: { fill: 'acme-dev/api/a.sql' }, mysql: { fill: 'acme-dev/web/b.sql' }, redis: {} })
+  })
+
+  test('a database that does not start or fill ends the build with its own words; one that never ends is stopped', async () => {
+    const bad = machine([yaml('services: [mysql]\nsteps:\n  - run: touch after\n')], { services: databases(async () => { throw new Error('db/seed.sql, line 300: Unknown column "x"') }).services })
+    const s = await build(bad)
+    expect(s.error).toMatchObject({ code: 'step_failed', step: 0, message: 'db/seed.sql, line 300: Unknown column "x"' })
+    expect(s.steps.map((x) => x.state)).toEqual(['failed', 'skipped'])
+    const hangs = databases((say, signal) => { say('Filling'); return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason))) })
+    const m = machine([yaml('services: [postgres]\n')], { services: hangs.services })
+    const one = new EnvironmentBuild(m.request, m.host)
+    while (!text(one.status()).includes('Filling')) await Bun.sleep(10)
+    await one.stop()
+    expect([one.status().phase, one.status().error]).toEqual(['stopped', null])
+  })
+
+  test('an organisation or a runner without them builds as before, and says so', async () => {
+    const d = databases(undefined, 'Your organisation has no databases beside workspaces.')
+    for (const [services, why] of [[d.services, 'Your organisation has no databases beside workspaces.'], [undefined, 'This runner has no databases.']] as const) {
+      const s = await build(machine([yaml('services: [postgres]\nsteps:\n  - run: "true"\n')], services ? { services } : {}))
+      expect([s.error, s.steps.map((x) => x.label)]).toEqual([null, ['true']])
+      expect(s.reading!.notes).toContainEqual(expect.objectContaining({ field: 'services', state: 'not_used', detail: why }))
+      expect(text(s)).toContain(`Not used: services. ${why}`)
+    }
+    expect(d.asked).toEqual([])
+  })
+
   test('a step that fails stops the build: its last lines are in the log, the rest is skipped', async () => {
     const m = machine([yaml('steps:\n  - run: echo before; echo "no such library" >&2; exit 3\n  - run: touch after\ncheck: "true"\n')])
     const s = await build(m)

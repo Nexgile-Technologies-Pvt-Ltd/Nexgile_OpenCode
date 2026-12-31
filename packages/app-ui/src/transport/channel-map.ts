@@ -889,6 +889,11 @@ export const CHANNEL_MAP = {
   'containers.removePackages': invoke(RPC_CHANNELS.containers.REMOVE_PACKAGES),
   'containers.resetPackages': invoke(RPC_CHANNELS.containers.RESET_PACKAGES),
   'containers.onStateChanged': listener(RPC_CHANNELS.containers.STATE_CHANGED),
+  'sideServices.state': invoke(RPC_CHANNELS.sideServices.STATE),
+  'sideServices.set': invoke(RPC_CHANNELS.sideServices.SET),
+  'sideServices.empty': invoke(RPC_CHANNELS.sideServices.EMPTY),
+  'sideServices.log': invoke(RPC_CHANNELS.sideServices.LOG),
+  'sideServices.onStateChanged': listener(RPC_CHANNELS.sideServices.STATE_CHANGED),
 
   // Cookie import into the built-in browser
   'browserCookies.listSources': invoke(RPC_CHANNELS.browserCookies.LIST_SOURCES),
