@@ -72,6 +72,7 @@ export const usedWords = (t: TFunction, lastUsedAt: string | null, now: number):
 
 const LIMITS: Readonly<Record<string, string>> = {
   studio_registry_folders: 'studio.registry.refused.folders', studio_agent_tags: 'studio.registry.refused.tags', studio_registry_views: 'studio.registry.refused.views', studio_registry_outside: 'studio.registry.refused.outside',
+  studio_registry_fields: 'studio.registry.refused.fields', studio_agent_notes: 'studio.registry.refused.own',
 }
 const CARD: Readonly<Record<string, string>> = {
   not_reached: 'studio.registry.card.notReached', not_allowed: 'studio.registry.card.notAllowed', sign_in: 'studio.registry.card.signIn', not_found: 'studio.registry.card.notFound', no_card: 'studio.registry.card.noCard', too_large: 'studio.registry.card.tooLarge',
@@ -82,17 +83,21 @@ const NAMED = 3
 export const conflictOf = (error: unknown): StudioRegistryConflict | null => (codeOf(error) === 'conflict' ? StudioRegistryConflict.safeParse(detailsOf(error)).data ?? null : null)
 
 /** `items`: the agents that the request was about. The service names an agent by its file, and the person knows it by its name. */
-export function registryProblem(t: TFunction, error: unknown, items: readonly StudioRegistryItem[] = []): { text: string } | StudioProblem {
+export function registryProblem(t: TFunction, error: unknown, items: readonly StudioRegistryItem[] = [], names?: ReadonlyMap<string, string>): { text: string } | StudioProblem {
   const conflict = conflictOf(error)
   if (conflict?.reason === 'changed') {
     const { agents, total } = conflict
-    const known = (name: string): string => { const item = items.find((one) => one.kind === 'own' && one.agent.id === name); return item ? nameOfItem(item) : written(name) }
+    const known = (name: string): string => { const item = items.find((one) => one.kind === 'own' && one.agent.id === name); return item ? nameOfItem(item) : written(names?.get(name) ?? name) }
     const people = [...new Set(agents.map(({ by }) => written(by?.name ?? t('studio.registry.somebody'))))]
     return { text: t('studio.registry.refused.changed', { count: total, number: formatNumber(total), who: formatList(people.slice(0, NAMED)), agents: formatList(agents.slice(0, NAMED).map(({ name }) => known(name))) }) }
   }
   if (conflict?.reason === 'name_taken') return { text: t('studio.registry.refused.nameTaken', { name: written(conflict.name) }) }
+  if (conflict?.reason === 'field_changed') return { text: t('studio.registry.refused.fieldChanged', { name: written(conflict.name) }) }
+  if (conflict?.reason === 'other_values') return { text: t('studio.registry.refused.otherValues') }
   if (conflict?.reason === 'renamed') return { text: t('studio.registry.refused.renamed', { name: written(conflict.name) }) }
   const reason = reasonOf(error)
+  if (reason === 'field_right') return { text: t('studio.registry.refused.fieldRight', { name: written(detailString(error, 'field') ?? '') }) }
+  if (reason === 'no_field') return { text: t('studio.registry.refused.noField') }
   if (reason === 'no_agent') return { text: t('studio.registry.refused.noAgent') }
   if (codeOf(error) === 'validation_failed') {
     if (reason === 'secret') return { text: t('studio.registry.refused.secret') }

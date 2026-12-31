@@ -188,7 +188,12 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
   'studio.map.start.waitingView_other': 'team',
+  'studio.registry.fieldBy.manages': 'team',
+  'studio.registry.fields.managersToo': 'team',
+  'studio.registry.misfit.no_member': 'team',
+  'studio.registry.refused.fieldRight': 'team',
   'studio.registry.refused.owner': 'team',
+  'studio.registry.todo.others': 'team',
   // The connected Runtimes: what somebody below admin is told
   'studio.repository.not.person': 'thirdParty',
   'studio.runtimes.emptyView': 'team',

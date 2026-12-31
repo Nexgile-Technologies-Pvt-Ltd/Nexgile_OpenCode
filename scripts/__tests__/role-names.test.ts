@@ -122,6 +122,8 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/web/src/specs/differences/asked.ts': { count: 2, why: 'why somebody is asked, no role' },
   'apps/web/src/specs/standards/StandardsPage.tsx': { count: 1, why: OWNER_OF },
   'apps/web/src/studio/table-library/TableView.tsx': { count: 1, why: OWNER_OF },
+  'apps/web/src/studio/agents/register/RegistryPage.tsx': { count: 1, why: OWNER_OF },
+  'apps/web/src/studio/agents/register/filter-words.ts': { count: 1, why: OWNER_OF },
   'apps/web/src/studio/agents/register/registry-words.ts': { count: 1, why: OWNER_OF },
 }
 

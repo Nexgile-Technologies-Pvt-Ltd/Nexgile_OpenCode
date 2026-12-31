@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { excelFile } from '@nexgile/file-readers/testing/excel-file'
 import {
-  STUDIO_VALUES_LIMITS as V, StudioAgentNotes, StudioFieldKept, StudioFields, StudioRegistryList, StudioValuesFileLooked, StudioValuesFileTaken, StudioValuesOffered, StudioValuesSet,
+  STUDIO_VALUES_LIMITS as V, StudioAgentNotes, StudioFieldKept, StudioFields, StudioRegistryConflict, StudioRegistryList, StudioValuesFileLooked, StudioValuesFileTaken, StudioValuesOffered, StudioValuesSet,
   type StudioAgentRef, type StudioFieldInput, type StudioProjectRight,
 } from '@nexgile/platform-client'
 import type { ExportPartContext } from '../../../privacy/index.ts'
@@ -98,7 +98,12 @@ describe('a note of one agent', () => {
     ok(await set(r.admin, change(book(), 'Room', ['4712'])))
     expect(await noted('Room')).toMatchObject({ revision: 3, value: { values: ['4712'] } })
     expect(why(await set(r.editor, change(book(), 'Room', ['4713'], 1)))).toEqual([409, 'conflict', 'changed'])
-    expect(why(await set(r.editor, change(book(), 'Room', ['4713'])))).toEqual([409, 'conflict', 'changed'])
+    const late = await set(r.editor, change(book(), 'Room', ['4713']))
+    expect(why(late)).toEqual([409, 'conflict', 'changed'])
+    // it says what stands there now, and with that number the next try goes through
+    const conflict = StudioRegistryConflict.parse(late.body.error.details)
+    expect(conflict).toMatchObject({ total: 1, notes: [{ nth: 0, revision: 3, value: { values: ['4712'], changedBy: { id: r.admin.userId } } }] })
+    ok(await set(r.editor, change(book(), 'Room', ['4713'], 3)))
   })
 
   test('letters of every writing, an emoji, markup and 2,000 characters stay as they are; more, nothing, hidden signs and a key are refused', async () => {

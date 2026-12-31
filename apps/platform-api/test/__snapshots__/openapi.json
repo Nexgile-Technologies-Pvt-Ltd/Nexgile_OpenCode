@@ -211744,6 +211744,17 @@
             }
           },
           {
+            "name": "timeZone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "UTC",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
             "name": "after",
             "in": "query",
             "required": false,
@@ -217049,6 +217060,17 @@
                 "semicolon",
                 "semicolon_point"
               ]
+            }
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "UTC",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
             }
           }
         ],
