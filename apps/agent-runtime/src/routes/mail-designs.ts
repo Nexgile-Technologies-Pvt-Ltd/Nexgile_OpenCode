@@ -126,7 +126,6 @@ export const mailDesignRoutes = [
     feature: FEATURE,
     summary: 'Allows that this page of the organisation stands in front of the page for answers, where a design names it. The link behind it and the code stay as they are.',
     body: z.strictObject({ address: Front, reason: Why }),
-    anyText: 'the address is checked before anything is kept, and is refused with words for the page',
     answer: Written,
     async handle(ctx) {
       const { runtime, area, caller, body } = ctx
