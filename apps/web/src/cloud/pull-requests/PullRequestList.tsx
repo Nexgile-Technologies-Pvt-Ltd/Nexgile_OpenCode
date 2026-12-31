@@ -17,6 +17,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { CARD, FIELD, FOCUS, LABEL, LINK } from '../looks'
+import { RightsNote } from '../repository-rights/RightsNote'
 import { useStep } from '../use-step'
 import { askedOf, findPath, isAddress, isNarrowed, listPath, pullRequestPath, type Asked } from './address'
 import { ChecksPill, NotRead, Pill, ReviewPill, Size, StatePill } from './parts'
@@ -155,6 +156,7 @@ export function PullRequestList({ client, isWrongAddress, onOff }: { client: Pul
       </header>
       {isWrongAddress && <Notice>{t('web.pullRequests.sought.about')}</Notice>}
       {hidden && <Notice tone="info">{t(hidden === 'not_linked' ? 'web.pullRequests.hidden.notLinked' : 'web.pullRequests.hidden.host')}{hidden === 'not_linked' && <> {account}</>}</Notice>}
+      {hidden === null && <RightsNote orgId={orgId} onlyProblems onLooked={again} />}
       {isMine && hidden !== 'not_linked' && unknownHosts.map((host) => <Notice key={host} tone="info"><span data-unknown-at="">{t('web.pullRequests.account.unknown', { host })} {account}</span></Notice>)}
       <section aria-label={t('web.pullRequests.title')} className={`${CARD} flex flex-col`} data-ready={items !== null && !isOther ? '' : undefined}>
         <nav aria-label={t('web.pullRequests.views')} className="flex min-w-0 flex-wrap gap-1 px-3 pt-3 sm:px-4" data-views="">

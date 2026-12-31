@@ -39,6 +39,7 @@ import type { ShellPageProps } from '../../shell/routes'
 import { agentsProblem, QUOTA_SIZE_KEY, type AgentsProblem } from './agents-errors'
 import { agentsPath, canCreateWorkspace, canInstallApp, gitSettingsPath, workspacePath } from './agents-model'
 import { ProblemNotice } from './ProblemNotice'
+import { RightsNote } from '../repository-rights/RightsNote'
 import { CopyLinkButton } from './CopyLinkButton'
 import { RequestError } from '../../notifications/RequestError'
 import { formatList, zoneName } from '../../format'
@@ -508,6 +509,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                       </span>
                     </Notice>
                   )}
+                  <RightsNote orgId={org.orgId} onLooked={() => void browser.reload()} />
                   {relayStop && <Notice><span data-relay-problem="">{t(relayStop.key, relayStop.values)} {t('cloud.newWorkspace.installations.relayStops')}</span></Notice>}
                   {syncNote && (syncNote.key === 'cloud.newWorkspace.refresh.queued' ? <Notice tone="info">{t(syncNote.key, syncNote.values)}</Notice> : <RequestError problem={syncNote} />)}
                 </>

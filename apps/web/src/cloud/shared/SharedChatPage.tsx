@@ -19,6 +19,8 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { FOCUS } from '../looks'
 import type { VisitClient } from '../published/visit'
+import { ClosedReason } from '../repository-rights/ClosedForYou'
+import { closedOf, useMyRights } from '../repository-rights/my-rights'
 import { SharedChatFollow, type Followed } from './follow'
 import { sharedChatsPath } from './paths'
 import { SharedChatComposer, UnsentWords } from './SharedChatComposer'
@@ -34,6 +36,7 @@ export function SharedChatPage({ client, sharedChatId }: { client: VisitClient; 
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const heading = usePageHeadingFocus()
+  const { isLooking, look } = useMyRights(orgId)
   const [follow] = useState(() => {
     const userId = sessionStore.snapshot().session?.user.id
     const page = currentReturnTo()
@@ -47,13 +50,21 @@ export function SharedChatPage({ client, sharedChatId }: { client: VisitClient; 
   const chat = state.status === 'open' ? state.chat : null
   const title = chat ? chat.share.title || t('cloud.sharedChat.untitled') : null
   useShellTitle(title === null ? 'web.titles.sharedChat' : 'cloud.sharedChat.reader.title', title === null ? undefined : { title: shortName(title, 80) })
+  // CTL-5: its workspace works with a repository that the reader may not read at its Git host
+  const closed = state.status === 'failed' ? closedOf(state.error) : null
   const problem = state.status === 'over' ? { key: 'cloud.sharedChat.problem.over', values: undefined, silent: false } : state.status === 'failed' ? sharedProblem(state.error) : null
   return (
     <div className="mx-auto flex min-h-full w-full max-w-5xl min-w-0 flex-col gap-4 px-4 pt-4 font-sans text-foreground sm:px-8 sm:pt-6" data-shared-chat={sharedChatId} data-shared-state={state.status}>
       <ShellLink href={sharedChatsPath(slug)} className={`${PROJECT_BACK} self-start`}><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('web.titles.sharedChats')}</ShellLink>
       <h1 ref={heading} tabIndex={-1} dir="auto" className={`${PAGE_TITLE} wrap-anywhere`}>{title === null ? t('web.titles.sharedChat') : shortName(title, 200)}</h1>
       {state.status === 'loading' && <SettingsLoading />}
-      {problem && !problem.silent && (
+      {closed && (
+        <div className="flex flex-col items-center gap-4 pb-8 text-center" data-closed-for-you="">
+          <ClosedReason closed={closed} ownerHelps={false} isLooking={isLooking} onLook={() => void look().then(() => follow.again())} />
+          <UnsentWords text={draft} />
+        </div>
+      )}
+      {problem && !closed && !problem.silent && (
         <div className="flex flex-col items-start gap-3 pb-8">
           <Notice>{t(problem.key, problem.values)}</Notice>
           {state.status === 'failed' && <SecondaryButton onClick={() => follow.again()}>{t('cloud.sharedChat.reader.again')}</SecondaryButton>}

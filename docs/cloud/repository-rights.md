@@ -19,15 +19,14 @@ Under **Settings**, **Git**, the card **Which repositories does a person see?** 
 Before the second answer is saved, the page says how many people have linked an account. Whoever has linked none sees only public repositories from that moment, and the workspaces
 in which they work close for them until they link one. They get a message that asks for it. So tell your people first, and let them link their accounts.
 
-An Owner or Admin changes the rule, here or through the [settings API](settings-api.md) (`git.repositories`). Each change has an entry in the [audit log](audit-log.md).
+An Owner or Admin changes the rule, here or through the [settings API](/guides/settings-api) (`git.repositories`). Each change has an entry in the audit log.
 
 ## Link your account
 
 Under **Account**, **Git accounts**, press **Link** beside the Git server, sign in there, and allow the access. Your closed workspaces open at once when that account may read what is in
 them. At GitHub, the account that you linked for "Agents read only repositories the person can open" is enough in an organisation with up to 200 private repositories.
 
-For GitLab, Azure DevOps and Bitbucket an Owner or Admin first enters an application of that server, under **Settings**, **Git**
-([GitHub](github-app.md), [GitLab](gitlab.md), [Azure DevOps](azure-devops.md), [Bitbucket](bitbucket.md)). Without one nobody can say what a person may read there, so its private
+For GitLab, Azure DevOps and Bitbucket an Owner or Admin first enters an application of that server, under **Settings**, **Git**. Without one nobody can say what a person may read there, so its private
 repositories stay closed for everybody, and the card names the server.
 
 ## What the host is asked
@@ -55,7 +54,7 @@ With the rights of each person, these name and take only what the person may rea
 
 - the choice of repositories for a new workspace, a search over the code, a wiki, an environment and a task that listens to a repository;
 - the pull requests, the reviews and their numbers, the wikis, the code index, the findings of the security scans;
-- threads and tasks, from whichever door they start: the page, the [API](api-threads.md), [Slack](slack.md) and [Teams](teams.md), a comment, a ticket, [other AI tools](threads-from-other-tools.md), a schedule
+- threads and tasks, from whichever door they start: the page, the [API](/guides/api-threads), [Slack](/guides/cowork-slack) and [Teams](/guides/cowork-teams), a comment, a ticket, other AI tools, a schedule
   or a push.
 
 What a person may not read is answered as if it were not there. A page never says how many there are.
@@ -64,7 +63,7 @@ It is one limit for all of them: the database gives a page only the rows that it
 without rights and fails when one names a repository.
 
 **Who runs the organisation** still sees every repository where a rule is set for one: the connections, cost limits, machines, sets of rules, sign-ins for clouds. A rule for a repository
-that they cannot see would hold unseen. They do not see its code there. The description of an [environment](environments.md) is their text, and shown as they wrote it.
+that they cannot see would hold unseen. They do not see its code there. The description of an environment is their text, and shown as they wrote it.
 
 **Specs** asks the same question before it shows code or gives it to an agent: the wiki, answers from the code, coverage and checks. The settings of a spec project name its repositories to
 the people of the project, as before.
@@ -96,10 +95,9 @@ The pill on the card says how many workspaces hold a repository that somebody on
 
 ## Switch it off
 
-The rule back to **The list that we choose** opens every place that was closed, within a minute. The operator's switch `cloud.repository_rights` does the same for everybody at once
-([kill switches](../runbooks/kill-switches.md)).
+The rule back to **The list that we choose** opens every place that was closed, within a minute. The operator's switch `cloud.repository_rights` does the same for everybody at once.
 
 ## What is kept
 
 For each person and repository: that they may read it or not, and when the host said so. For each person and Git server: when it was asked, and why it did not answer. It is in the export of the
-person's data, and it goes when they leave the organisation or unlink the account ([what we keep](../privacy/data-inventory.md)).
+person's data, and it goes when they leave the organisation or unlink the account.

@@ -36,6 +36,7 @@ export const GUIDE_FILES = {
   'connect-git-server': 'docs/cloud/git-server.md',
   'connect-git-relay': 'docs/cloud/git-relay.md',
   'signed-commits': 'docs/cloud/signed-commits.md',
+  'repository-rights': 'docs/cloud/repository-rights.md',
   'inner-systems': 'docs/cloud/inner-systems.md',
   'allowed-addresses': 'docs/cloud/allowed-addresses.md',
   'message-rules': 'docs/cloud/message-rules.md',

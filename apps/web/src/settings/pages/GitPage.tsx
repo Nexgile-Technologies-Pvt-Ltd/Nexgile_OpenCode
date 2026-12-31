@@ -16,6 +16,8 @@
  * (`ReviewSwitch.tsx`), which owners and admins press and everybody else reads. DOR-9: while `cloud.comment_commands` and `cloud.start_outside` are on, it has the
  * switch of the commands in comments too, with a dialog for what a command may cost and who stands for unknown people (`CommandSwitch.tsx`, `CommandLimitsDialog.tsx`).
  *
+ * CTL-5: while `cloud.repository_rights` is on, a card says which repositories a person sees (`repository-rights/RepositoryRightsPanel.tsx`). The lists of this page name all of them.
+ *
  * WIS-1: while `cloud.platform_code_index` is on, a card shows of which commit the platform has an index of each repository (`code-index/CodeIndexPanel.tsx`).
  *
  * A colleague who was handed this step (`org.handedStep`, docs/cloud/setup.md) sees what is connected and connects a host;
@@ -30,7 +32,7 @@ import { BookOpen, Cable, GitBranch, Globe, KeyRound, LockKeyhole, Plus, Refresh
 import { useTranslation } from 'react-i18next'
 import { serverNow } from '../../server-clock'
 import { SettingsLoading } from '../components/SettingsLoading'
-import { GIT_CONNECTION_REPOSITORIES_MAX, type GitInstallation, type Repository } from '@nexgile/platform-client'
+import { GIT_CONNECTION_REPOSITORIES_MAX, type GitInstallation, type RepositoriesBy, type Repository } from '@nexgile/platform-client'
 import { canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
 import { InstallButton } from '../../cloud/agents/InstallButton'
 import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -51,6 +53,7 @@ import { OwnApprovalsPanel } from '../OwnApprovalsPanel'
 import { PersonAccessPanel } from '../PersonAccessPanel'
 import { SignedCommitsPanel } from '../signing/SignedCommitsPanel'
 import { RepositoryTemplatesPanel } from '../RepositoryTemplatesPanel'
+import { RepositoryRightsPanel } from '../repository-rights/RepositoryRightsPanel'
 import { commandsOf, useCommandRepositories, type CommandRepositories } from '../command-repositories'
 import { CommandLimitsDialog } from '../CommandLimitsDialog'
 import { CommandSwitch } from '../CommandSwitch'
@@ -66,6 +69,7 @@ import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { useWayBack } from '../components/WayBack'
 import { wayBackWords } from '../../shell/way-back'
+import { wholeList } from '../../shell/whole-list'
 import { formatDollars, formatNumber } from '../../format'
 import { formatDate } from '../format'
 import { settingsPath } from '../registry'
@@ -146,6 +150,8 @@ export default function GitPage() {
   const hasCodeIndex = useSetFlag('cloud.platform_code_index', org.orgId)
   const [hasNames, setHasNames] = useState(false)
   const [hasKeys, setHasKeys] = useState(false)
+  const byRights = useSetFlag('cloud.repository_rights', org.orgId)
+  const [rule, setRule] = useState<RepositoriesBy>('list')
   const on: Record<DialogHost, boolean> = { gitlab: true, generic: true, azure_devops: useFlag('cloud.azure_devops', org.orgId), bitbucket: useFlag('cloud.bitbucket', org.orgId), relay: flagsStore.isSetOn(org.orgId, 'cloud.git_relay') }
   // a relay is chosen from the organisation's own, which stay with its people
   const offered = DIALOG_HOSTS.filter(host => on[host] && !(handed && host === 'relay'))
@@ -333,6 +339,9 @@ export default function GitPage() {
       {/* PRQ-7: the key that signs what agents commit */}
       {!handed && signs && hasRoute('git.signing.get') && <SignedCommitsPanel canEdit={canManage} connections={installations?.length ?? 0} onKeys={setHasKeys} />}
 
+      {/* CTL-5: the repositories of the list for everybody, or what each person may read at the Git host */}
+      {!handed && byRights && hasRoute('git.settings.get') && <RepositoryRightsPanel canEdit={canManage} connections={installations?.length ?? 0} onRule={setRule} />}
+
       {/* ... and the commits, with their names and signatures */}
       {!handed && canManage && ((names && hasNames) || (signs && hasKeys)) && hasRoute('git.commits.list') && <LastCommitsPanel />}
 
@@ -340,7 +349,7 @@ export default function GitPage() {
       {!handed && hasPullRequests && hasRoute('git.settings.get') && <OwnApprovalsPanel canEdit={canManage} />}
 
       {/* BRN-4: whose access the agent reads with */}
-      {!handed && usesAi && hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} />}
+      {!handed && usesAi && hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} isIncluded={byRights && rule === 'person'} />}
 
       {connecting && (
         <Connect
@@ -447,12 +456,12 @@ function InstallationSection({ inst, name, canManage, relaysOn, reviews, command
   const locale = i18n.language || 'en'
   const titleId = `installation-${inst.id}`
   const [repositories, list] = usePagedList<Repository>(`repositories:${org.orgId}:${inst.id}`, cursor =>
-    platform.call('repositories.list', { params: { orgId: org.orgId }, query: { installationId: inst.id, limit: 50, ...(cursor ? { cursor } : {}) } }),
+    platform.call('repositories.list', { params: { orgId: org.orgId }, query: { ...wholeList(org.orgId), installationId: inst.id, limit: 50, ...(cursor ? { cursor } : {}) } }),
   )
   // Not all of them are loaded: a search asks the server, which has up to 2,000 of one connection
   const [wanted, setWanted] = useState('')
   const [found, foundList] = usePagedList<Repository>(`repositories:${org.orgId}:${inst.id}:${wanted}`, async cursor =>
-    wanted === '' ? { items: [], nextCursor: null } : platform.call('repositories.list', { params: { orgId: org.orgId }, query: { installationId: inst.id, query: wanted, limit: 50, ...(cursor ? { cursor } : {}) } }),
+    wanted === '' ? { items: [], nextCursor: null } : platform.call('repositories.list', { params: { orgId: org.orgId }, query: { ...wholeList(org.orgId), installationId: inst.id, query: wanted, limit: 50, ...(cursor ? { cursor } : {}) } }),
   )
   const [shown, shownList] = wanted === '' ? [repositories, list] : [found, foundList]
   const typing = useRef<ReturnType<typeof setTimeout> | null>(null)

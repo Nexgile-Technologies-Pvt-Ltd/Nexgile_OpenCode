@@ -18,6 +18,7 @@ import { flagsStore } from '../../shell/flags'
 import { LoadingRows } from '../../shell/LoadingState'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { ShellLink } from '../../shell/ShellLink'
+import { wholeList } from '../../shell/whole-list'
 import { type RepositoryChoice, repositoriesOf } from '../repositories'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
@@ -109,7 +110,7 @@ export function ScannersPage({ client, orgId, slug }: { client: SecurityClient; 
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [said, setSaid] = useState('')
   const mustPlace = (value?.mayManage && value.items.some(({ kind }) => !isByRepository(kind))) ?? false
-  const repositories = useAnswer(mustPlace ? orgId : null, (signal) => repositoriesOf(client, orgId, signal))
+  const repositories = useAnswer(mustPlace ? orgId : null, (signal) => repositoriesOf(client, orgId, signal, wholeList(orgId)))
   usePeriodicRefresh(again, value?.items.some(({ isReading }) => isReading) ? REFRESH_READS_MS : REFRESH_MS)
   const isOff = read.error !== null && securityProblem(read.error).isOff === true
   useEffect(() => {
