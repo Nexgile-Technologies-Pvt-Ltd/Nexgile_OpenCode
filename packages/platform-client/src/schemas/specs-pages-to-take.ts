@@ -33,6 +33,8 @@ export const TAKE_OVER_LIMITS = {
   flags: 200,
   /** People that are named as those who may take a page over. */
   names: 5,
+  /** Pages that were there before a long run, with what it suggested in them. */
+  there: 50,
 } as const
 
 const Count = z.number().int().min(0)
@@ -109,6 +111,18 @@ export const PageToTake = z.strictObject({
 })
 export type PageToTake = z.infer<typeof PageToTake>
 
+/** WLK-2: a page that was there before a long run, on which what the run found waits as suggestions: the overview of the system, a page of the product. */
+export const PageWithChanges = z.strictObject({
+  documentId: Id,
+  documentType: z.enum(['product', 'steering', 'system_design', 'feature']),
+  name: z.string().max(200),
+  title: z.string().max(200),
+  /** How many wait, and the first of them. */
+  waiting: z.number().int().min(1),
+  suggestionId: Id,
+})
+export type PageWithChanges = z.infer<typeof PageWithChanges>
+
 export const PagesToTake = z.strictObject({
   projectId: Id,
   /** The chat's title; null for a run. */
@@ -119,6 +133,8 @@ export const PagesToTake = z.strictObject({
   /** Whether the reader may take one over, and who may when they may not. */
   mayTake: z.boolean(),
   whoMay: z.array(z.string()).max(TAKE_OVER_LIMITS.names),
+  /** Of a long run: the pages that were there before, with what it suggested in them and nobody decided. Absent: none. */
+  there: z.array(PageWithChanges).max(TAKE_OVER_LIMITS.there).optional(),
   /** BIG-3: the reader's last press on many of these pages, while it works and as long as it can be taken back. */
   take: PageTake.nullable(),
 })

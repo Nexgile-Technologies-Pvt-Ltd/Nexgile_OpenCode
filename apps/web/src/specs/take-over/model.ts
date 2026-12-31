@@ -142,6 +142,7 @@ const REASON_KEYS: Record<Exclude<PageFlagReason, 'said'>, string> = {
 export function flagWords(flag: PageFlag, t: T): string {
   if (flag.reason === 'said') return flag.text
   if (flag.reason === 'sources' && flag.text === '') return t('specs.takeOver.flag.sourceGone')
+  if (flag.reason === 'rule' && flag.kind === 'unclear') return t('specs.takeOver.flag.ruleUnclear', { text: flag.text })
   if (flag.reason === 'edited' && flag.text === '') return t('specs.takeOver.flag.editedBySomebody')
   return t(REASON_KEYS[flag.reason], { text: flag.text })
 }
