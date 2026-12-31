@@ -9194,6 +9194,7 @@ export interface ApiRoutes {
           output: string
           outputBytes: number
         }>
+        place: string
         repositories: Array<{
           connection: string
           repository: string
@@ -9208,6 +9209,7 @@ export interface ApiRoutes {
           mostTries: number
           waitsSince: string | null
           why: string | null
+          unsent: string | null
         }>
         files: Array<{
           id: string

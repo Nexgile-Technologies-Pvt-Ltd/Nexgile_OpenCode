@@ -444,6 +444,7 @@ bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/small-repa
 2. Sign in as Olivia Owner, who is in the team of the shop. The question "Open a pull request" stands in the inbox and beside the work under **Workbench**, with the lines that change.
 3. After a yes the server checks for 20 seconds, and no box is there meanwhile. The first checks are red, because the text of the shop still has the old price. The agent repairs that and pushes once more.
 4. http://127.0.0.1:4174/acme/shop shows the pull request as somebody sees it there.
+5. For two pull requests out of one run, take a copy of the project whose step names a list (`repository: "${input.repositories}"`): `acme/outlet` has the same mistake.
 
 http://127.0.0.1:4174/_dev lists what the server has and who asked for what. `POST /_dev/fault` with `{ "fault": "down" }`, `"slow"`, `"loses_answers"` or `"refuses_token"` makes it fail, `null` ends that, and `POST /_dev/comment` with `{ "repository": "acme/shop", "number": "215", "text": "…" }` writes a comment as a person would.
 

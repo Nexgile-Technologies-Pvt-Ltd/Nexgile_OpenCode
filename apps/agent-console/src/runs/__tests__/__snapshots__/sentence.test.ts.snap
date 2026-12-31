@@ -1093,6 +1093,12 @@ exports[`every event has a sentence in every language en 1`] = `
     What came out: Ada Example;Exampletown"
 ,
   
+"workbench.did: The Runtime did this on the workbench: fetch a repository.
+    (plain)
+    What it was: acme/shop
+    What came out: Ada Example;Exampletown"
+,
+  
 "workbench.did: “Letter reader” did this on the workbench: run a command.
     (plain)
     Command: grep "Ada Example" letters.csv
@@ -4849,6 +4855,12 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Was es war: letters/ada-example.txt
     Begründung: Ada Example wants it.
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: Die Runtime hat das an der Werkbank getan: ein Repository holen.
+    (plain)
+    Was es war: acme/shop
     Was herauskam: Ada Example;Exampletown"
 ,
   

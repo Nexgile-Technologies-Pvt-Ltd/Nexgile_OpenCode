@@ -42,7 +42,7 @@ import { type Difference, hiddenIn } from './changes.ts'
 import { BenchFolder, FolderGone, isFolderLost, type KeptEntry } from './folder.ts'
 import { benchRules, commandWords, endWords, HOW_TO_LOAD, outputForModel, shownOutput, sizeWords, titleOfAsked, type WantedOfGit, type WantedOnBench, benchSignal, isOfGit } from './words.ts'
 import { type DeskOfGit, type Fetched, GitOnBench, type GitOnBenchOptions, type WaysToGit } from './git-desk.ts'
-import { beginRepositories, type BenchRepository, checksOf, hears, keepRepository, outputOf, repositoriesOf, stateAfter } from './repositories.ts'
+import { beginRepositories, type BenchRepository, checksOf, hears, keepRepository, outputOf, repositoriesOf, stateAfter, unsentOf } from './repositories.ts'
 import type { BenchPlace, WorkOnBench } from './work.ts'
 
 export interface WorkbenchesOptions {
@@ -136,6 +136,8 @@ export interface RepositoryNow {
   /** Since then it waits for the checks, without a box. */
   waitsSince: Date | null
   why: string | null
+  /** The commit on which its folder stands, when it is not on the server (`unsentOf`). */
+  unsent: string | null
 }
 
 /** A command that is at work, as people see it. */
@@ -182,6 +184,8 @@ export interface WorkbenchNow {
   /** For what it waits: a package beside the named ones, or an action of the agent, such as a pull request. */
   asksFor: 'package' | 'action' | null
   running: RunningNow[]
+  /** The folder in which the next command begins. */
+  place: string
   /** What the agent has handed out, by the numbers of the files. */
   files: Array<{ id: string; name: string; size: number }>
   /** Empty: the package names none. */
@@ -1126,14 +1130,14 @@ export class StoredWorkbenches {
       const live = row.endedAt === null && row.box !== null ? await this.live(at, row, { ...found, caseKey }, signal) : { running: [], memory: null }
       const repositories = work.repositories === undefined ? [] : (await store.inArea(areaId, (tx) => repositoriesOf(tx, at, caseKey), 'workbenches.repositories')).map((one): RepositoryNow => {
         const { connection, repository, folder, state, checks, own, branch, into, pullRequest, address, tries, waitsSince, why } = one
-        return { connection, repository, folder, state, checks, branch: branch ?? own, into, pullRequest, address, tries, mostTries: checksOf(work.bench).tries, waitsSince: waitsSince === null ? null : new Date(waitsSince), why }
+        return { connection, repository, folder, state, checks, branch: branch ?? own, into, pullRequest, address, tries, mostTries: checksOf(work.bench).tries, waitsSince: waitsSince === null ? null : new Date(waitsSince), why, unsent: unsentOf(one) }
       })
       const files = await store.inArea(areaId, async (tx) => Promise.all((await filesOfComputer(tx, { runId, field: benchSignal(row.step), keys: [row.step] })).map((id) => getFile(tx, id))), 'workbenches.files')
-      const { step, title, image, times, acts, commands, mostCommands, mostMs, mostUsd, costUsd, allowed, refused, entries, bytes, startedAt, endedAt, keepUntil, keepMs, takenBy, approvalId } = row
+      const { step, title, image, times, acts, commands, mostCommands, mostMs, mostUsd, costUsd, allowed, refused, entries, bytes, startedAt, endedAt, keepUntil, keepMs, takenBy, approvalId, place } = row
       return {
         step, title, image, state: action !== null && stateOfWorkbench(row) !== 'taken' ? 'asks' : stateOfWorkbench(row), ...(await this.reachOf({ areaId, runId }, work.bench, row.endedAt !== null)), allowed, refused,
         times, acts, commands, mostCommands, activeMs: activeMsOf(row, now), mostMs, costUsd, mostUsd, processors: work.bench.processors ?? USUAL_WORKBENCH.processors, memoryMb: mbOf(work.bench).memory, diskMb: mbOf(work.bench).disk,
-        ...live, bytes, entries, startedAt, endedAt, keepUntil, keepMs, isFolderGone: row.folderGoneAt !== null, takenBy, mayTake, mayDecide, approvalId: approvalId ?? action, asksFor: approvalId !== null ? 'package' : action !== null ? 'action' : null, files: files.flatMap((file) => (file ? [{ id: file.id, name: file.name, size: file.size }] : [])), repositories,
+        ...live, place, bytes, entries, startedAt, endedAt, keepUntil, keepMs, isFolderGone: row.folderGoneAt !== null, takenBy, mayTake, mayDecide, approvalId: approvalId ?? action, asksFor: approvalId !== null ? 'package' : action !== null ? 'action' : null, files: files.flatMap((file) => (file ? [{ id: file.id, name: file.name, size: file.size }] : [])), repositories,
       }
     }))
   }

@@ -77057,6 +77057,9 @@
                               "additionalProperties": false
                             }
                           },
+                          "place": {
+                            "type": "string"
+                          },
                           "repositories": {
                             "type": "array",
                             "items": {
@@ -77144,6 +77147,12 @@
                                     "string",
                                     "null"
                                   ]
+                                },
+                                "unsent": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
@@ -77159,7 +77168,8 @@
                                 "tries",
                                 "mostTries",
                                 "waitsSince",
-                                "why"
+                                "why",
+                                "unsent"
                               ],
                               "additionalProperties": false
                             }
@@ -77227,6 +77237,7 @@
                           "approval",
                           "asksFor",
                           "running",
+                          "place",
                           "repositories",
                           "files"
                         ],

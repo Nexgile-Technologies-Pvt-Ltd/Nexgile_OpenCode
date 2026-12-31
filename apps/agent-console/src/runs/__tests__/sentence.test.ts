@@ -217,6 +217,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
     packages: times === 1 ? [] : [{ from: 'pypi', host: 'pypi.example.test', only: ['pandas', 'numpy'] }, { from: 'npm', host: 'npm.example.test', only: null }], entries: 3, ms: 2100,
   })),
   ...BENCH_DOES.map((act): [Actor, RunEvent] => [letterReader, worked({ act, ...(act !== 'run' && act !== 'start' && { on: 'letters/ada-example.txt', folder: null, code: null }), ...((act === 'write' || act === 'ask_for_package') && { with: 'Ada Example wants it.' }) })]),
+  [{ kind: 'system' }, worked({ act: 'fetch_repository', on: 'acme/shop', folder: null })],
   ...BENCH_ENDS.map((end): [Actor, RunEvent] => [letterReader, worked({ end, code: end === 'failed' ? 1 : null, says: 'Ada Example says no.', reached: ['files.example.test'], refused: [{ what: 'ada.example.test', why: 'It is not on the list.' }], files: ['file-7', 'file-9'] })]),
   [person, worked({ output: null })],
   ...[1, 2].map((count): RunEvent => ({
@@ -619,6 +620,12 @@ test('a table with variants: which one decided, by which value it was chosen, an
   expect(said({}, { values: 'hidden' })).toEqual(['The rule “Which refund needs a person?”, in its variant “Austria”, decided by its row “medium”: Austria asks its own people.', 'About this variant: A small team.'])
   // a variant that the package has no more, and one that is called like a part of the language
   expect(said({ variant: 'constructor' })[0]).toStartWith('The rule “Which refund needs a person?”, in its variant “constructor”, decided')
+})
+
+test('what the Runtime itself does on a workbench has somebody who did it, too', () => {
+  const [fetched] = views([[{ kind: 'system' }, worked({ act: 'fetch_repository', on: 'acme/shop' })]])
+  expect(sentenceOf(fetched!, other, wordsFor('en', events)).text).toBe('The Runtime did this on the workbench: fetch a repository.')
+  expect(sentenceOf(fetched!, other, wordsFor('de', events)).text).toMatch(/^Die Runtime hat das an der Werkbank getan: /)
 })
 
 test('names that nobody knows are said by their ids, and an id cannot be a part of the language', () => {
