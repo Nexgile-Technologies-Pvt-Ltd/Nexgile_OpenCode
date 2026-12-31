@@ -7,6 +7,9 @@
  * - "Create service token" opens WEB-15's `CreateTokenDialog` with a Role select (Admin, Editor, Viewer; none above
  *   the person's role). The token's scopes follow its role. The secret shows once in `TokenRevealDialog`, which says it
  *   will not be shown again, and leaves this page's state when that dialog closes.
+ * - While `cloud.start_outside` is on (DOR-2): a service token with a right for threads gets **Workspaces**, the ones in which it may use it
+ *   (`TokenWorkspacesDialog`), which opens by itself after such a token was made; and below stand the hosts that hear of changes
+ *   (`CallbackHostsCard`).
  * - Refusals (`api-tokens-model.ts`): `role_above_creator` under the Role select, `name_taken` under Name, the
  *   service-token limit with a link to Usage; `reauth_required` sends the person to sign in again and back here.
  */
@@ -19,9 +22,10 @@ import { useTranslation } from 'react-i18next'
 import type { ApiToken } from '@nexgile/platform-client'
 import { CreateTokenDialog, TOKEN_FIELD, type CreateTokenBody } from '../../account/tokens/CreateTokenDialog'
 import { TokenRevealDialog } from '../../account/tokens/TokenRevealDialog'
-import { expiresSoon, SERVICE_TOKEN_SCOPES, type CreatedToken } from '../../account/tokens/token-form'
+import { expiresSoon, isForThreads, SERVICE_TOKEN_SCOPES, type CreatedToken } from '../../account/tokens/token-form'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -31,6 +35,8 @@ import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { formatDate } from '../format'
 import { settingsPath } from '../registry'
+import { CallbackHostsCard } from './CallbackHostsCard'
+import { TokenWorkspacesDialog } from './TokenWorkspacesDialog'
 import { defaultTokenRole, listOrgTokens, namelessKey, personName, revokeOrgToken, serviceTokenProblem, TOKEN_ROLE_KEYS, tokenRolesFor, type ServiceTokenRole, type TokenListKind } from './api-tokens-model'
 
 const TABS: readonly TokenListKind[] = ['service', 'personal']
@@ -52,6 +58,8 @@ export default function ApiTokensPage() {
   const [tokenRole, setTokenRole] = useState<ServiceTokenRole>(() => defaultTokenRole(org))
   const [revealed, setRevealed] = useState<CreatedToken | null>(null)
   const [revoking, setRevoking] = useState<ApiToken | null>(null)
+  const [naming, setNaming] = useState<ApiToken | null>(null)
+  const threads = useSetFlag('cloud.start_outside', org.orgId)
   const createButton = useRef<HTMLButtonElement>(null)
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
 
@@ -91,6 +99,17 @@ export default function ApiTokensPage() {
     </SecondaryButton>
   )
 
+  const serviceActions = (token: ApiToken) => (
+    <div className="flex flex-wrap gap-2 xl:justify-end">
+      {threads && isForThreads(token) && (
+        <SecondaryButton onClick={() => setNaming(token)} aria-label={t('web.settings.apiTokens.workspaces.actionOf', { name: token.name })} className="!text-label-sm max-sm:w-full" data-org-token-workspaces="">
+          {t('web.settings.apiTokens.workspaces.action')}
+        </SecondaryButton>
+      )}
+      {revokeCell(token)}
+    </div>
+  )
+
   const serviceColumns: Column<ApiToken>[] = [
     { key: 'name', header: t('web.apiTokens.list.name'), cell: nameCell },
     { key: 'scopes', header: t('web.apiTokens.list.scopes'), wideOnly: 'xl', cell: token => <span className="[overflow-wrap:anywhere] font-mono text-caption text-secondary">{token.scopes.join(', ')}</span> },
@@ -109,7 +128,7 @@ export default function ApiTokensPage() {
         </span>
       ),
     },
-    { key: 'revoke', header: <span className="sr-only">{t('web.apiTokens.list.actions')}</span>, cell: revokeCell },
+    { key: 'revoke', header: <span className="sr-only">{t('web.apiTokens.list.actions')}</span>, cell: serviceActions },
   ]
 
   const personalColumns: Column<ApiToken>[] = [
@@ -138,8 +157,11 @@ export default function ApiTokensPage() {
 
   const closeReveal = () => {
     // The token leaves this page's state with the dialog
+    const token = revealed?.apiToken
     setRevealed(null)
     createButton.current?.focus()
+    // without a workspace it can start no thread
+    if (token && threads && isForThreads(token)) setNaming(token)
     void serviceList.refresh()
   }
 
@@ -220,6 +242,9 @@ export default function ApiTokensPage() {
         </div>
       </SettingsCard>
 
+      {threads && <CallbackHostsCard />}
+
+      {naming && <TokenWorkspacesDialog token={naming} onClose={() => setNaming(null)} />}
       {creating && (
         <CreateTokenDialog
           orgId={org.orgId}

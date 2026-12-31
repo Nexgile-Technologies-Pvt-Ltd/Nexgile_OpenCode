@@ -851,6 +851,12 @@ export const AUDIT_ACTIONS = {
     description: 'An API token reached its expiry (recorded by the daily job).',
     sample: { kind: 'service' },
   },
+  'api_token.workspaces_named': {
+    targetType: 'api_token',
+    details: z.strictObject({ added: z.array(Uuid).max(100), removed: z.array(Uuid).max(100), total: Count }),
+    description: 'An administrator named the workspaces in which a service token starts threads (DOR-2). It works there in the name of that administrator, and with their right in the workspace.',
+    sample: { added: ['01a2273d-97a2-7000-9e62-918f72541cb2'], removed: [], total: 1 },
+  },
   'auth.api_token_rejected': {
     targetType: 'api_token',
     details: z.strictObject({ kind: z.enum(['personal', 'service']), reason: z.enum(['expired', 'revoked']) }),
@@ -5251,6 +5257,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ runId: Uuid, item: WorkItemDetails.shape.item, previousAssigneeId: Uuid }),
     description: 'A cloud run took over a work item assigned to someone else, who was told.',
     sample: { runId: '01a2273d-97a2-7000-9e62-918f72541cb1', item: 'NEX-4', previousAssigneeId: '01a2273d-97a2-7000-9e62-918f72541cb4' },
+  },
+  // DOR-2: the hosts whose addresses may hear of the changes of threads. Neither the address nor the secret is ever in a row.
+  'callback_host.added': {
+    targetType: 'callback_host',
+    details: z.strictObject({ host: z.string().max(253) }),
+    description: 'An administrator allowed a host to hear of the changes of threads that are started with an address there. Its secret was shown once.',
+    sample: { host: 'ci.example.com' },
+  },
+  'callback_host.renewed': {
+    targetType: 'callback_host',
+    details: z.strictObject({ host: z.string().max(253) }),
+    description: 'An administrator made the secret of such a host anew. The old one signs too for a day.',
+    sample: { host: 'ci.example.com' },
+  },
+  'callback_host.removed': {
+    targetType: 'callback_host',
+    details: z.strictObject({ host: z.string().max(253) }),
+    description: 'An administrator took such a host away: nothing is sent there any more, also not for threads that work already.',
+    sample: { host: 'ci.example.com' },
   },
   // DOR-1: threads of Cowork that start outside the app.
   'cowork_thread.requested': {

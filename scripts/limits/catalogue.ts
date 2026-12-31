@@ -16,6 +16,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   CLOUD_RUN_LIMITS,
+  COWORK_THREAD_API_LIMITS,
+  COWORK_THREAD_LIMITS,
   CODE_RULE_LIMITS,
   DATA_DEFAULTS,
   DATA_LIMITS,
@@ -285,6 +287,7 @@ import { WHY_FRESH_MS } from '../../apps/platform-api/src/specs/rule-why/service
 import { QUESTION_LIMITS } from '../../apps/platform-api/src/pull-requests/explain/question.ts'
 import { OPEN_MAX } from '../../apps/platform-api/src/pull-requests/jobs.ts'
 import { REPOSITORIES_MAX } from '../../apps/platform-api/src/pull-requests/store.ts'
+import { WAITING_PER_CALLER, WAITING_PER_PROGRAM } from '../../apps/platform-api/src/cowork/threads/api/follow.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
 import { PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
 import { bytesInWords } from '../../packages/shared/src/databases/index.ts'
@@ -485,6 +488,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['pullRequests.*', 'PRQ-4'],
   ['wiki.*', 'WIS-3'],
   ['data.*', 'WIS-4'],
+  ['threads.*', 'DOR-2'],
+  ['callbackHosts.*', 'DOR-2'],
   ['orgs.personalData.*', 'DSI-6'],
   ['orgs.describePictures.*', 'DRD-8'],
   ['orgs.refuseSecretFiles.*', 'DRD-9'],
@@ -492,6 +497,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.keepRecordings.*', 'DRD-14'],
   ['orgs.realTestData.*', 'OLD-8'],
   ['orgs.apiTokens.*', 'PLT-14'],
+  ['orgs.apiTokens.workspaces.*', 'DOR-2'],
   ['orgs.restore', 'OPS-07'],
   ['orgs.exports.*', 'OPS-07'],
   ['invitations.*', 'PLT-04'],
@@ -2427,6 +2433,40 @@ function dataArea(): LimitArea {
   }
 }
 
+/** DOR-1 and DOR-2: threads that somebody starts from outside the app. Money and threads at once are those of cloud runs, counted together. */
+function threadsArea(c: PlatformConfig): LimitArea {
+  const [t, a, h] = [COWORK_THREAD_LIMITS, COWORK_THREAD_API_LIMITS, c.handoff]
+  const usd = (n: number) => `${n.toFixed(2)} USD`
+  const row = (what: string, key: string, limit: string, window: string, over: string, owner = 'DOR-2', variable?: string): Limit => ({ what, key, limit: variable ? withVariable(limit, variable) : limit, window, over, owner, ...(variable && { variables: [variable] }) })
+  const named = (status: string, limitKey: string) => `${status} (\`details.limitKey\`: ${code(limitKey)}) with \`details.resetsAt\``
+  const invalid = '400 `validation_failed`'
+  return {
+    title: 'Threads from outside',
+    intro:
+      'DOR-1 ([threads-from-outside.md](threads-from-outside.md)) and DOR-2 ([api-threads.md](api-threads.md)): every way to start a thread from outside the app has the same limits. ' +
+      'The budgets and the threads at once are those of cloud runs of work items, and both are counted together.',
+    limits: [
+      row('Threads that one API token starts', 'token', num(c.coworkThreads.tokenLimits.perHour), '1 h', named('429 `rate_limited`', 'cowork_threads.token_hour'), 'DOR-2', 'COWORK_THREADS_PER_TOKEN_PER_HOUR'),
+      row('Threads that one API token starts', 'token', num(c.coworkThreads.tokenLimits.perDay), '1 day', named('429 `rate_limited`', 'cowork_threads.token_day'), 'DOR-2', 'COWORK_THREADS_PER_TOKEN_PER_DAY'),
+      row('Threads and cloud runs that one person starts', 'person', num(h.personRunsPerHour), '1 h', named('429 `rate_limited`', 'cowork_threads.person_hour'), 'DOR-1', 'HND_CLOUD_RUNS_PER_PERSON_PER_HOUR'),
+      row("A thread's budget when the call names none", 'thread', usd(h.defaultBudgetUsd), '—', 'the thread stops at it', 'DOR-1', 'HND_CLOUD_RUN_DEFAULT_BUDGET_USD'),
+      row("A thread's budget", 'thread', usd(h.maxBudgetUsd), '—', '422 `budget_invalid` (`details.max`)', 'DOR-1', 'HND_CLOUD_RUN_MAX_BUDGET_USD'),
+      row('Cost of threads and cloud runs', 'organisation', usd(h.orgDailyBudgetUsd), '1 day (UTC)', named('402 `quota_exceeded`', 'cowork_threads.daily_budget'), 'DOR-1', 'HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD'),
+      row('Threads and cloud runs at work', 'organisation', num(h.activePerOrg), 'at once', 'the next one waits, as `queued`', 'DOR-1', 'HND_CLOUD_RUNS_ACTIVE_PER_ORG'),
+      row('Threads and cloud runs that wait', 'organisation', num(t.waitingPerOrg), 'at once', '402 `quota_exceeded` (`details.limitKey`: `cowork_threads.waiting`)', 'DOR-1'),
+      row('Messages that wait for one thread', 'thread', num(t.waitingMessages), 'at once', '409 `conflict` (`details.reason`: `too_many_waiting`)', 'DOR-1'),
+      row('How long `waitFor=change` waits', 'call', `${num(a.waitMax)} s; ${num(a.wait)} s when the call names none`, '—', `${invalid}; at the end of the time the thread comes back as it stands`),
+      row('Calls that wait for a change', 'caller', num(WAITING_PER_CALLER), 'at once', '429 `rate_limited` (`details.limitKey`: `cowork_threads.waiting_calls`)'),
+      row('Calls that wait for a change', 'instance', num(WAITING_PER_PROGRAM), 'at once', 'the same'),
+      row('Workspaces of a service token', 'token', num(a.tokenWorkspaces), '—', invalid),
+      row('Hosts that may hear of changes', 'organisation', num(a.callbackHosts), '—', '409 `conflict` (`details.reason`: `too_many_hosts`)'),
+      row('The length of `callbackUrl`', 'thread', `${num(a.callbackUrl)} characters`, '—', invalid),
+      row('How long the address of a caller has to answer', 'call', '10 s', '—', 'the call is tried again'),
+      row('How long a call that nobody takes is tried again', 'change', '1 day: after 10 s, 30 s, 1, 5, 15 and 30 minutes, then each hour', '—', 'it is given up, and the list of calls says so'),
+    ],
+  }
+}
+
 function studioArea(): LimitArea {
   const s = STUDIO_PROJECT_LIMITS
   const m = STUDIO_MAP_LIMITS
@@ -3228,6 +3268,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     pullRequestArea(),
     wikiArea(),
     dataArea(),
+    threadsArea(config),
     studioArea(),
   ]
 }

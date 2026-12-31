@@ -12,6 +12,7 @@ import { notConnectedDb } from '../database.ts'
 import { FlagService } from '../flags/flags.ts'
 import { hostedModelGate } from '../modules/ai-settings/hosted-model.ts'
 import { dbFlagSource } from '../flags/store.ts'
+import { ThreadFollowers } from '../cowork/threads/api/follow.ts'
 import { Lifecycle } from '../lifecycle.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
 import type { Logger } from '../observability/logger.ts'
@@ -206,6 +207,8 @@ export interface AppDeps {
   ownMachines: OwnMachineServices
   /** SRC-10: the relays in the customers' networks. */
   relays: RelayService
+  /** DOR-2: the calls that wait for the next change of a thread. */
+  threadFollowers: ThreadFollowers
   /** Studio's requests that read whole packages wait here, so that they never hold every connection to the database (#1544). */
   packagePlaces: PackagePlaces
   /** STU-12: the Runtimes in the customers' networks that are connected with Studio. */
@@ -582,6 +585,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),
     { db: ownDb, budgets: usage.budgets },
   )
+  const lifecycle = overrides.lifecycle ?? new Lifecycle()
+  const threadFollowers = overrides.threadFollowers ?? new ThreadFollowers({ db, logger, isDraining: () => lifecycle.draining })
   const threadCopies = overrides.threadCopies ?? new ThreadCopies({ db, queue: runners.queue, runners, callRunner: runnerCalls.callRunner, logger, metrics, now })
   return {
     knowledgeConnectors,
@@ -622,7 +627,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     audit: overrides.audit ?? logAuditHook(logger),
     auditSink,
     readiness: overrides.readiness ?? new ReadinessRegistry(),
-    lifecycle: overrides.lifecycle ?? new Lifecycle(),
+    lifecycle,
     ...(overrides.knowledgeExtractor ? { knowledgeExtractor: overrides.knowledgeExtractor } : {}),
     db,
     now: overrides.now ?? Date.now,
@@ -659,6 +664,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     knowledgeConnections,
     serviceFiles: overrides.serviceFiles ?? (config.knowledge.connectionsFakeUrl ? developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: FAKE_SERVICE_FILE_HOSTS }]) : {}),
     relays,
+    threadFollowers,
     ownMachines,
     packagePlaces,
     studioLink,

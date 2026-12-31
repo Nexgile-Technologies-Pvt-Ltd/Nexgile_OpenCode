@@ -97,6 +97,7 @@ import { automationOfferHandlers, compareElsewhere } from './automations/offers/
 import { automationOverviewHandlers } from './automations/overview-routes.ts'
 import { skillProposalHandlers } from './specs/skill-learning/routes.ts'
 import { automationHandlers } from './automations/routes.ts'
+import { coworkThreadHandlers } from './cowork/threads/api/routes.ts'
 import { handoffHandlers } from './handoff/handlers.ts'
 import { handoverHandlers } from './handover/routes.ts'
 import { pushHandlers } from './notifications/push/handlers.ts'
@@ -259,6 +260,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...skillProposalHandlers(deps),
     ...handoverHandlers(deps),
     ...handoffHandlers(deps),
+    ...coworkThreadHandlers(deps),
     ...storageHandlers(deps),
     ...fileTransferHandlers(deps),
     ...previewHandlers(deps),

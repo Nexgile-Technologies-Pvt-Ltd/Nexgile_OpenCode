@@ -114,7 +114,7 @@ export const CoworkThread = z.strictObject({
   state: z.enum(COWORK_THREAD_STATES),
   /** Since when it is in this state. */
   since: Timestamp,
-  /** Rises with each change: two answers with the same version say the same. */
+  /** Rises with each change: two answers with the same version say the same, but for what it cost (`costUsd`, `updatedAt`), which grows while it works. */
   version: z.int().min(1),
   door: z.enum(COWORK_THREAD_DOORS),
   /** The token, channel or tool it came from, and a page to go back to. */

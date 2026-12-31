@@ -72,6 +72,8 @@ of the token's scopes.
 | `pull_requests:read` | `GET …/pull-requests`, `GET …/repositories/:repositoryId/pull-requests/:number` with its commits, files, differences and pictures: what the [page of a pull request](read-pull-requests.md) shows, so also code. A token made before with `repos:read` does not have it. Where only people who may open a repository at its Git host may read it, the token of a person reads what that person may, and a service token nothing | viewer |
 | `wiki:read` | `GET …/wikis`, `GET …/repositories/:repositoryId/wiki` with its pages and its search: what the [wiki of a repository](repository-wiki.md) says. Where only people who may open a repository at its Git host may read it, that holds here too, and a service token then reads none | viewer |
 | `data:read` | `GET …/data-connections` and below: the [databases that a chat can ask](data-connections.md), with the names of their tables and columns, what is hidden in them and, for a person's token, the questions that the person asked. No token can ask a database or change a connection | editor |
+| `threads:read` | `GET …/threads`, one thread (also with `waitFor=change`), its `…/messages`, `…/changes` and `…/calls` ([the API for threads](api-threads.md); DOR-2). Only threads of workspaces that its person may open; for a service token, of the workspaces that an administrator named for it | viewer |
+| `threads:write` | `POST …/threads`, `…/threads/:threadId/messages` and `…/stop`: start a thread in the cloud, send it a message and stop it (DOR-2). A thread works with the rights of a person and within the [limits](limits.md#threads-from-outside) of threads. Approving and merging are for people | editor |
 
 **Studio** ([studio-for-programs.md](../agents/studio-for-programs.md)) takes only the token of a person: what is done there counts as
 somebody's, who then may not approve it. A service token cannot be made with a right for Studio (400) and is refused there (403). While
@@ -114,6 +116,8 @@ The token routes are session-only: a token cannot list, create or revoke tokens,
 | `GET /api/v1/orgs/:orgId/api-tokens?kind=service\|personal` | owners and admins (`api_token.service.manage`) | the service tokens and the members' personal tokens: name, owner, scopes, role, expiry, last use, `creatorIsMember`, never the secret |
 | `POST /api/v1/orgs/:orgId/api-tokens` | owners and admins | `{ name, scopes, role, expiresInDays }` → 201 `{ token, apiToken }` |
 | `DELETE /api/v1/orgs/:orgId/api-tokens/:tokenId` | owners and admins | revoke a service token or any member's personal token (204) |
+| `GET`, `PUT /api/v1/orgs/:orgId/api-tokens/:tokenId/workspaces` | owners and admins | the workspaces in which a service token starts and reads [threads](api-threads.md) (DOR-2). It works there with the rights of whoever named them, so one names only workspaces that one may change |
+| `GET`, `POST /api/v1/orgs/:orgId/callback-hosts`, `POST …/:hostId/secret`, `DELETE …/:hostId` | owners and admins | the hosts that threads may call with their changes, each with its secret, which is shown once (DOR-2) |
 
 **Creating a token:**
 - The secret is in the 201 answer only, with `Cache-Control: no-store`, and `Idempotency-Key` is refused on both

@@ -746,6 +746,35 @@ const taskFixture = (of: (t: StartableTaskOfA) => { params?: Record<string, stri
   },
 })
 
+/** DOR-2: a thread of A that started outside the app, with the address that hears of it, a call there, and a service token that has its workspace. */
+let outsideThreadOfA: Promise<{ ids: string[]; workspaceId: string; threadId: string; tokenId: string; hostId: string }> | undefined
+const anOutsideThread = (ctx: TwoOrgContext) =>
+  (outsideThreadOfA ??= (async () => {
+    const ws = await aWorkspace(ctx)
+    const token = await aToken(ctx, 'service')
+    const [threadId, hostId, callId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const [org, owner, at] = [ctx.orgA.id, ctx.members.A.owner.userId, new Date(ctx.world.clock.now)]
+    const { admin } = ctx.world.t
+    await admin`
+      insert into cowork_threads (id, org_id, workspace_id, acts_for, door, door_key, title, workspace_choice, budget_usd, state, report, created_at, ended_at)
+      values (${threadId}, ${org}, ${ws.id}, ${owner}, 'api', 'a-secret-key', 'A secret thread', 'named', 5, 'finished', 'A secret report', ${at}, ${at})`
+    await admin`insert into cowork_callback_hosts (id, org_id, host, secret_encrypted, secret_ends, added_by, created_at) values (${hostId}, ${org}, 'a-secret-host.example', ${new Uint8Array([1])}, 'zq9X', ${owner}, ${at})`
+    await admin`insert into cowork_thread_callbacks (org_id, thread_id, host_id, host, url_encrypted, created_at) values (${org}, ${threadId}, ${hostId}, 'a-secret-host.example', ${new Uint8Array([1])}, ${at})`
+    await admin`
+      insert into cowork_thread_calls (id, org_id, thread_id, n, from_state, to_state, changed, version, state, created_at, ended_at)
+      values (${callId}, ${org}, ${threadId}, 1, 'working', 'finished', '{state}', 2, 'taken', ${at}, ${at})`
+    await admin`insert into api_token_workspaces (org_id, token_id, workspace_id, named_by, named_at) values (${org}, ${token.id}, ${ws.id}, ${owner}, ${at})`
+    return { ids: [threadId, ws.id, token.id, hostId, callId, 'A secret thread', 'A secret report', 'a-secret-key', 'a-secret-host.example', 'zq9X'], workspaceId: ws.id, threadId, tokenId: token.id, hostId }
+  })())
+type OutsideThreadOfA = Awaited<ReturnType<typeof anOutsideThread>>
+const outsideThreadFixture = (of: (t: OutsideThreadOfA) => { params?: Record<string, string>; body?: unknown }): IsolationFixture => ({
+  setup: async (ctx) => {
+    const t = await anOutsideThread(ctx)
+    const { params, ...rest } = of(t)
+    return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: t.ids, ...(params && { mixed: { params: { orgId: B(ctx), ...params }, ...rest } }) }
+  },
+})
+
 /** Project keys of this run: `I`, two random letters, then a counter (unique across the suite's fixtures). */
 const KEY_PREFIX = `I${Math.random().toString(36).slice(2, 4).toUpperCase().replace(/[^A-Z]/g, 'Q')}`
 const nextKey = () => `${KEY_PREFIX}${(++n % 46_656).toString(36).toUpperCase().padStart(3, '0')}`
@@ -6178,6 +6207,26 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     },
   },
   // AUT-1: the scheduled tasks of A's workspace, what starts them and what came in
+  'threads.list': outsideThreadFixture(() => ({})),
+  'threads.start': {
+    setup: async (ctx) => {
+      const t = await anOutsideThread(ctx)
+      const body = { workspaceId: t.workspaceId, task: 'Read what the other organisation builds.' }
+      return { input: { params: { orgId: A(ctx) }, body }, ids: t.ids, mixed: { params: { orgId: B(ctx) }, body } }
+    },
+  },
+  'threads.read': outsideThreadFixture((t) => ({ params: { threadId: t.threadId } })),
+  'threads.messages': outsideThreadFixture((t) => ({ params: { threadId: t.threadId } })),
+  'threads.send': outsideThreadFixture((t) => ({ params: { threadId: t.threadId }, body: { text: 'Go on.' } })),
+  'threads.changes': outsideThreadFixture((t) => ({ params: { threadId: t.threadId } })),
+  'threads.calls': outsideThreadFixture((t) => ({ params: { threadId: t.threadId } })),
+  'threads.stop': outsideThreadFixture((t) => ({ params: { threadId: t.threadId } })),
+  'orgs.apiTokens.workspaces.read': outsideThreadFixture((t) => ({ params: { tokenId: t.tokenId } })),
+  'orgs.apiTokens.workspaces.set': outsideThreadFixture((t) => ({ params: { tokenId: t.tokenId }, body: { workspaceIds: [] } })),
+  'callbackHosts.list': outsideThreadFixture(() => ({})),
+  'callbackHosts.add': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { host: 'intruder.example' } }, ids: [] }) },
+  'callbackHosts.renew': outsideThreadFixture((t) => ({ params: { hostId: t.hostId } })),
+  'callbackHosts.remove': outsideThreadFixture((t) => ({ params: { hostId: t.hostId } })),
   'tasks.list': taskFixture(() => ({})),
   'tasks.read': taskFixture((t) => ({ params: { taskId: t.taskId } })),
   'tasks.address.make': taskFixture((t) => ({ params: { taskId: t.taskId }, body: { madeAt: t.madeAt } })),

@@ -23,6 +23,9 @@
   "ai_test_sets": {
     "optional": true
   },
+  "api_token_workspaces": {
+    "optional": true
+  },
   "api_tokens": {
     "optional": true
   },
@@ -174,6 +177,15 @@
     "optional": true
   },
   "control_states": {
+    "optional": true
+  },
+  "cowork_callback_hosts": {
+    "optional": true
+  },
+  "cowork_thread_callbacks": {
+    "optional": true
+  },
+  "cowork_thread_calls": {
     "optional": true
   },
   "cowork_thread_changes": {

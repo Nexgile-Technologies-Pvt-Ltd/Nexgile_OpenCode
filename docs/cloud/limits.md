@@ -64,6 +64,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `budgets.mine` (GET /api/v1/orgs/:orgId/budgets/mine) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.people` (GET /api/v1/orgs/:orgId/budgets/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.update` (PATCH /api/v1/orgs/:orgId/budgets/:budgetId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `callbackHosts.add` (POST /api/v1/orgs/:orgId/callback-hosts) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `callbackHosts.list` (GET /api/v1/orgs/:orgId/callback-hosts) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `callbackHosts.remove` (DELETE /api/v1/orgs/:orgId/callback-hosts/:hostId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `callbackHosts.renew` (POST /api/v1/orgs/:orgId/callback-hosts/:hostId/secret) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `chatMoves.ask` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.begin` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.drop` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
@@ -283,6 +287,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.apiTokens.create` (POST /api/v1/orgs/:orgId/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `orgs.apiTokens.list` (GET /api/v1/orgs/:orgId/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `orgs.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
+| `orgs.apiTokens.workspaces.read` (GET /api/v1/orgs/:orgId/api-tokens/:tokenId/workspaces) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `orgs.apiTokens.workspaces.set` (PUT /api/v1/orgs/:orgId/api-tokens/:tokenId/workspaces) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `orgs.containers.get` (GET /api/v1/orgs/:orgId/settings/containers) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-5 |
 | `orgs.containers.set` (PUT /api/v1/orgs/:orgId/settings/containers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-5 |
 | `orgs.coworkSpecs.get` (GET /api/v1/orgs/:orgId/settings/cowork-specs) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CWK-1 |
@@ -2496,6 +2502,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `threadMachines.start` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threadMachines.stop` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threadMachines.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
+| `threads.calls` (GET /api/v1/orgs/:orgId/threads/:threadId/calls) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.changes` (GET /api/v1/orgs/:orgId/threads/:threadId/changes) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.list` (GET /api/v1/orgs/:orgId/threads) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.messages` (GET /api/v1/orgs/:orgId/threads/:threadId/messages) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.read` (GET /api/v1/orgs/:orgId/threads/:threadId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.send` (POST /api/v1/orgs/:orgId/threads/:threadId/messages) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.start` (POST /api/v1/orgs/:orgId/threads) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.stop` (POST /api/v1/orgs/:orgId/threads/:threadId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `ticketStarts.list` (GET /api/v1/orgs/:orgId/ticket-starts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
 | `ticketStarts.read` (GET /api/v1/orgs/:orgId/ticket-starts/:trackerId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
 | `ticketStarts.update` (PATCH /api/v1/orgs/:orgId/ticket-starts/:trackerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
@@ -3910,6 +3924,30 @@ WIS-4 ([data-connections.md](data-connections.md)): an Owner or Admin sets the l
 | Rules for hidden columns | connection | 500 | — | 400 `validation_failed` | WIS-4 |
 | Schemas and single tables that may be seen | connection | 500 and 2,000 | — | 400 `validation_failed` | WIS-4 |
 | How long the record of the questions is kept | question | 180 days | — | it is deleted | WIS-4 |
+
+## Threads from outside
+
+DOR-1 ([threads-from-outside.md](threads-from-outside.md)) and DOR-2 ([api-threads.md](api-threads.md)): every way to start a thread from outside the app has the same limits. The budgets and the threads at once are those of cloud runs of work items, and both are counted together.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Threads that one API token starts | token | 30 (`COWORK_THREADS_PER_TOKEN_PER_HOUR`) | 1 h | 429 `rate_limited` (`details.limitKey`: `cowork_threads.token_hour`) with `details.resetsAt` | DOR-2 |
+| Threads that one API token starts | token | 200 (`COWORK_THREADS_PER_TOKEN_PER_DAY`) | 1 day | 429 `rate_limited` (`details.limitKey`: `cowork_threads.token_day`) with `details.resetsAt` | DOR-2 |
+| Threads and cloud runs that one person starts | person | 20 (`HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`) | 1 h | 429 `rate_limited` (`details.limitKey`: `cowork_threads.person_hour`) with `details.resetsAt` | DOR-1 |
+| A thread's budget when the call names none | thread | 5.00 USD (`HND_CLOUD_RUN_DEFAULT_BUDGET_USD`) | — | the thread stops at it | DOR-1 |
+| A thread's budget | thread | 50.00 USD (`HND_CLOUD_RUN_MAX_BUDGET_USD`) | — | 422 `budget_invalid` (`details.max`) | DOR-1 |
+| Cost of threads and cloud runs | organisation | 200.00 USD (`HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD`) | 1 day (UTC) | 402 `quota_exceeded` (`details.limitKey`: `cowork_threads.daily_budget`) with `details.resetsAt` | DOR-1 |
+| Threads and cloud runs at work | organisation | 20 (`HND_CLOUD_RUNS_ACTIVE_PER_ORG`) | at once | the next one waits, as `queued` | DOR-1 |
+| Threads and cloud runs that wait | organisation | 100 | at once | 402 `quota_exceeded` (`details.limitKey`: `cowork_threads.waiting`) | DOR-1 |
+| Messages that wait for one thread | thread | 20 | at once | 409 `conflict` (`details.reason`: `too_many_waiting`) | DOR-1 |
+| How long `waitFor=change` waits | call | 50 s; 30 s when the call names none | — | 400 `validation_failed`; at the end of the time the thread comes back as it stands | DOR-2 |
+| Calls that wait for a change | caller | 200 | at once | 429 `rate_limited` (`details.limitKey`: `cowork_threads.waiting_calls`) | DOR-2 |
+| Calls that wait for a change | instance | 5,000 | at once | the same | DOR-2 |
+| Workspaces of a service token | token | 100 | — | 400 `validation_failed` | DOR-2 |
+| Hosts that may hear of changes | organisation | 20 | — | 409 `conflict` (`details.reason`: `too_many_hosts`) | DOR-2 |
+| The length of `callbackUrl` | thread | 2,000 characters | — | 400 `validation_failed` | DOR-2 |
+| How long the address of a caller has to answer | call | 10 s | — | the call is tried again | DOR-2 |
+| How long a call that nobody takes is tried again | change | 1 day: after 10 s, 30 s, 1, 5, 15 and 30 minutes, then each hour | — | it is given up, and the list of calls says so | DOR-2 |
 
 ## Studio
 

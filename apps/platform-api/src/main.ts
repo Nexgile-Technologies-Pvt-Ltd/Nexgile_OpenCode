@@ -247,7 +247,8 @@ import { registerHandoverJobs, startHandover } from './handover/index.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { registerRunChangesExportPart } from './handoff/privacy.ts'
 import { registerCoworkThreadJobs } from './cowork/threads/dispatcher.ts'
-import { coworkThreadsEnvOf, registerCoworkThreadHooks } from './cowork/threads/env.ts'
+import { configureCallbacks, registerCallbackJob } from './cowork/threads/api/callbacks.ts'
+import { callbacksEnvOf, coworkThreadsEnvOf, registerCoworkThreadHooks } from './cowork/threads/env.ts'
 import { registerCoworkThreadsExportPart } from './cowork/threads/privacy.ts'
 import { configureCoworkThreads } from './cowork/threads/service.ts'
 import { registerTaskAddressesExportPart } from './cowork/task-starts/privacy.ts'
@@ -544,6 +545,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
   deps.lifecycle.onShutdown('orgs.member_days', () => deps.memberDays.settled())
   deps.lifecycle.onShutdown('relay.waiting', () => deps.relays.close())
+  deps.lifecycle.onShutdown('cowork_threads.followers', () => deps.threadFollowers.close())
   deps.lifecycle.onShutdown('studio_link.waiting', () => deps.studioLink.close())
   deps.lifecycle.onShutdown('own_machines.connections', () => deps.ownMachines.close())
   // LNG-1.3: the model that reads a question takes seconds to load; the first search would not wait for it
@@ -857,6 +859,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     configureHandoff(handoffEnvOf(deps))
     // DOR-1: threads that start outside the app (asked for by the API, taken to their runners by the worker)
     configureCoworkThreads(coworkThreadsEnvOf(deps))
+    // DOR-2: the addresses that hear of each change of them
+    configureCallbacks(callbacksEnvOf(deps))
     // SPC-05: after each new revision, comment threads whose text is gone are marked orphaned (where the rooms are)
     const stopComments = startComments(commentsEnv(deps))
     deps.lifecycle.onShutdown('specs.comments', async () => stopComments())
@@ -1150,6 +1154,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerHandoffJobs(registry)
     // DOR-1: cowork_threads.work, .stop, .watchdog, .resync and .room
     registerCoworkThreadJobs(registry)
+    // DOR-2: cowork_threads.tell
+    registerCallbackJob(registry)
     // AUT-1: cowork.start_tasks (what came in for the tasks of a workspace goes to its runner), its sweep and the daily cleanup
     registerTaskStartJobs(registry, () => taskStartsEnvOf(deps))
     // CWK-5: the videos of the runs whose days are over, once a day

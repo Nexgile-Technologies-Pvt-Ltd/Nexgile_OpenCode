@@ -47,6 +47,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'control_proofs.created_by',
     'control_proofs.updated_by',
     'cutover_entries.by_user',
+    'cowork_callback_hosts.added_by',
     'cowork_thread_messages.sent_by',
     'cowork_threads.stopped_by',
     'cutover_plans.created_by',
@@ -592,6 +593,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'question_sets.sent_by',
   ],
   [ACCOUNT]: [
+    'api_token_workspaces.named_by',
     'api_tokens.created_by',
     'api_tokens.user_id',
     'ended_api_tokens.user_id',

@@ -2487,6 +2487,10 @@ The base tables:
   Knowledge (`found_on` and `stays` 'file'). Expand only: one more word in two lists.
 - `0700_studio_map_variants.sql` (STP-2, [the review of the business map](../agents/map-review.md#a-variant-of-a-decision-table)) lets `studio_map_entries` and `studio_map_decisions` have
   the kind `variant`, with the name of the rule and its own in `entry_id`. Expand only: wider checks.
+- `0704_cowork_threads_api.sql` (DOR-2, [the API for threads](api-threads.md)) adds four tables on the tenant convention: `api_token_workspaces`, the workspaces that a
+  service token may use for threads and the administrator with whose rights it does; `cowork_callback_hosts`, the hosts of callers that an administrator allowed, each
+  with the secret that signs the calls there, encrypted; `cowork_thread_callbacks`, the caller's address of a thread, encrypted; and `cowork_thread_calls`, each change
+  that such an address hears of with what it answered, and no text of the thread. The last two go with their thread. Expand only: four new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

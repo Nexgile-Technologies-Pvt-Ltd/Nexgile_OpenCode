@@ -380,6 +380,33 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from cowork_thread_messages where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  // DOR-2: the workspaces that service tokens may use, the hosts of callers, which thread tells which of them, and what was sent there. Without the
+  // secrets, and without the address: it may hold a key of the caller
+  api_token_workspaces: {
+    columns: ['org_id', 'token_id', 'workspace_id', 'named_by', 'named_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_api_token_workspaces')<Row>`
+      select org_id, token_id, workspace_id, named_by, named_at from api_token_workspaces
+      where org_id = ${tx.orgId} and (${afterId(after, 'token_id')}::uuid is null or (token_id, workspace_id) > (${afterId(after, 'token_id')}::uuid, ${afterId(after, 'workspace_id')}::uuid))
+      order by token_id, workspace_id limit ${limit}`,
+  },
+  cowork_callback_hosts: {
+    columns: ['id', 'org_id', 'host', 'old_secret_until', 'added_by', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cowork_callback_hosts')<Row>`
+      select id, org_id, host, old_secret_until, added_by, created_at, updated_at from cowork_callback_hosts
+      where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid) order by id limit ${limit}`,
+  },
+  cowork_thread_callbacks: {
+    columns: ['org_id', 'thread_id', 'host_id', 'host', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cowork_thread_callbacks')<Row>`
+      select org_id, thread_id, host_id, host, created_at from cowork_thread_callbacks
+      where org_id = ${tx.orgId} and (${afterId(after, 'thread_id')}::uuid is null or thread_id > ${afterId(after, 'thread_id')}::uuid) order by thread_id limit ${limit}`,
+  },
+  cowork_thread_calls: {
+    columns: ['id', 'org_id', 'thread_id', 'n', 'from_state', 'to_state', 'changed', 'version', 'state', 'tries', 'created_at', 'ended_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cowork_thread_calls')<Row>`
+      select id, org_id, thread_id, n, from_state, to_state, changed, version, state, tries, created_at, ended_at from cowork_thread_calls
+      where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid) order by id limit ${limit}`,
+  },
   // MCH-1: the machines of threads; `workspace_id` is the machine, `parent_id` the workspace. The copies of disks (`workspace_copies`) are gone after minutes
   thread_machines: {
     columns: ['workspace_id', 'org_id', 'parent_id', 'thread_id', 'started_by', 'problem', 'created_at', 'began_at', 'disk_at', 'ready_at', 'over_at', 'delete_at', 'kept_at', 'kept_by', 'gone_at'],
@@ -922,6 +949,10 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     workspace_line: ['org_id', 'project_id', 'kind', 'state', 'user_id', 'asked_at', 'started_at', 'ended_at'],
     // threads-from-outside.json (DOR-1's part, cowork/threads/privacy.ts): the threads that work for the person
     cowork_threads: ['id', 'org_id', 'workspace_id', 'door', 'from_name', 'from_url', 'title', 'state', 'report', 'branch', 'pr_url', 'created_at', 'ended_at'],
+    cowork_thread_callbacks: ['host'],
+    // threads-from-outside-settings.json (DOR-2's part, the same file): the workspaces that they named for service tokens, and the hosts that they allowed
+    api_token_workspaces: ['org_id', 'token_id', 'workspace_id', 'named_at'],
+    cowork_callback_hosts: ['org_id', 'host', 'created_at'],
     // source-sign-ins.json (CTL-7's part, modules/person-sources/privacy.ts): where the person signed in with their own account
     person_source_sign_ins: ['org_id', 'id', 'source_id', 'user_id', 'account', 'signed_in_at', 'expires_at', 'renews', 'ended_at', 'used_at'],
     person_sources: ['kind', 'name', 'address'],

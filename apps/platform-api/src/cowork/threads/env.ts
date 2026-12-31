@@ -4,6 +4,8 @@ import { registerOnMemberRoleChanged, registerOnRightsLost } from '../../modules
 import { onAccessChanged, placeFor } from '../../modules/runners/access.ts'
 import { createWorkspace } from '../../modules/runners/create.ts'
 import { onWorkspaceDeleted } from '../../modules/runners/store.ts'
+import { noteChanges, type CallbacksEnv } from './api/callbacks.ts'
+import { tellFollowers } from './api/follow.ts'
 import { accessEnded, type CoworkThreadsEnv, rightsEnded, workspaceDeleted } from './service.ts'
 import { registerCoworkThreadsEventSink } from './sync.ts'
 import { mayThere } from '@nexgile/platform-client'
@@ -14,6 +16,7 @@ export function coworkThreadsEnvOf(deps: AppDeps): CoworkThreadsEnv {
     db: deps.db,
     config: deps.config.handoff,
     startTimeoutSeconds: deps.config.runners.startTimeoutSeconds,
+    tokenLimits: deps.config.coworkThreads.tokenLimits,
     publicUrl: deps.config.publicUrl,
     audit: deps.auditSink,
     now: deps.now,
@@ -27,10 +30,24 @@ export function coworkThreadsEnvOf(deps: AppDeps): CoworkThreadsEnv {
   }
 }
 
-/** The runner's events, and the moments at which a workspace goes or somebody loses it. The answer takes them away again. */
+/** DOR-2: the calls to the addresses of callers. */
+export function callbacksEnvOf(deps: AppDeps): CallbacksEnv {
+  return {
+    env: deps.config.env,
+    now: deps.now,
+    logger: deps.logger,
+    encryptForOrg: (tx, context, plaintext) => deps.keys.encryptForOrg(tx, context, plaintext),
+    decryptForOrg: (tx, context, value) => deps.keys.decryptForOrg(tx, context, value),
+    calls: deps.metrics.coworkThreadCalls,
+  }
+}
+
+/** The runner's events, who follows a thread (DOR-2), and the moments at which a workspace goes or somebody loses it. The answer takes them away again. */
 export function registerCoworkThreadHooks(): () => void {
   const removers = [
     registerCoworkThreadsEventSink(),
+    tellFollowers(),
+    noteChanges(),
     onAccessChanged('cowork.threads', async (tx, workspaceId, userId) => {
       if (!mayThere(await placeFor(tx, workspaceId, userId), 'cowork.threads.start')) await accessEnded(tx, userId, workspaceId)
     }),

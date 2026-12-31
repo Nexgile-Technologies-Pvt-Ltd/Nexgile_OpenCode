@@ -107,6 +107,7 @@ Keys belong to the caller: a person (`user:<id>`) or a token (`token:<id>`), nev
 
 A route whose answer holds a secret refuses the header with 400:
 - token creation (the token);
+- a host that threads may call, and its new secret (the secret);
 - invitation create and resend (the invitation link).
 
 **Failure mode:** a stored answer lost with a database restore means a retried request runs again.
