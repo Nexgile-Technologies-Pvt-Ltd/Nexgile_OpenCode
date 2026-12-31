@@ -36,6 +36,7 @@ export const LATE = [
   'bases.known',
   'bases.measured',
   'bases.sources',
+  'bases.sources.news',
   'bases.test',
   'bases.together',
   'bases.whole',

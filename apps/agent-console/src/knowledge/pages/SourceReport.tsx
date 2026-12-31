@@ -1,5 +1,7 @@
 /** What became of each page of a website, or of each file of a document system, with the last reading, the last readings, and the way back for a page that somebody has taken out. */
 import { useId, useRef } from 'react'
+import { withLateTexts } from '../../i18n/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
@@ -24,6 +26,7 @@ import { SystemForm } from './SystemForm.tsx'
 import { useAskAgain } from './use-ask-again.ts'
 
 const [ON_A_PAGE, READINGS] = [50, 10]
+const NEWS = { path: 'knowledge-bases/news-of-source', load: async () => (await withLateTexts(import('./SourceNews.tsx'), 'bases', 'bases.sources', 'bases.sources.news', 'inside', 'sending')).NewsOfSource }
 const isGroup = (word: string): word is PageGroup => (GROUPS as readonly string[]).includes(word)
 
 /** `connections`: to document systems, for whoever may choose a place in them. */
@@ -43,6 +46,7 @@ export function SourceReport({ connections, noBrowser, ...of }: OfSource & { con
           {isOfSystem(source) && source.may.set && <SystemForm {...of} source={source} connections={connections} />}
         </section>
       </div>
+      {isOfSystem(source) && <OpenPage page={NEWS} area={area} base={base} source={source} known={of.known} />}
       {isWebsite(source) && source.may.set && <HowPagesAreRead {...of} source={source} noBrowser={noBrowser} />}
       {source.last ? <Pages {...of} /> : <p className="text-label">{t('bases.sources.report.notYet')}</p>}
       <Readings area={area} base={base} source={source} />

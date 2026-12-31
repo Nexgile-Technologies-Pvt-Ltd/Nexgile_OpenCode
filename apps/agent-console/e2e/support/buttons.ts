@@ -4861,6 +4861,20 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: button('Save'), written, words: 'Guides of the IT', shows: isGone(button('Save')), count: async () => ((await sources())[0].title === 'Guides of the IT' ? 1 : 0) }
     },
   },
+  'notices that a system is asked for again': {
+    route: 'knowledge_bases.ask_for_notices',
+    hears: /^SharePoint is asked for notices again\./,
+    async open(bench, context) {
+      const { page, button, sources } = await withLibrary(bench, context, true)
+      const [{ id, title }] = await sources()
+      await expect.poll(async () => (await sources())[0].news.state, { timeout: 30_000 }).toBe('arrive')
+      expect(await bench.tell('notReached', { area: DOCUMENT_AREA, source: id })).toEqual({ isSet: true })
+      await page.reload()
+      await expect(main(page).locator('[data-news]')).toContainText('Microsoft cannot reach this Runtime from the internet.')
+      const again = button(`Try again: ${title}`)
+      return { page, button: again, shows: () => expect(again()).toHaveCount(0, { timeout: 30_000 }), count: async () => ((await sources())[0].news.state === 'looks' ? 0 : 1) }
+    },
+  },
   'which pages of a website are read': {
     route: 'knowledge_bases.set_source',
     hears: /^The source is saved, and it is being read now\./,

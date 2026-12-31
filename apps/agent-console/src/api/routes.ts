@@ -15949,6 +15949,23 @@ export interface ApiRoutes {
           rights: "there" | "base"
         } | null
         repeats: string | null
+        atOnce: boolean | null
+        news: {
+          state: "arrive" | "asked" | "looks" | "off"
+          why: string | null
+          aboutWhy: string | null
+          message: string | null
+          address: string | null
+          since: string | null
+          noticeAt: string | null
+          renewsAt: string | null
+          taken: number
+          refused: number
+          repeated: number
+          lookedAt: string | null
+          lookAt: string | null
+          rightsAt: string | null
+        } | null
         nextAt: string | null
         pausedAt: string | null
         pausedBy: {
@@ -15980,6 +15997,10 @@ export interface ApiRoutes {
           pages: Record<string, number> | null
           marked: number
           change: number | null
+          because: "notice" | "look" | null
+          heard: number
+          rights: number
+          groups: number
         } | null
         open: {
           number: number
@@ -15999,6 +16020,10 @@ export interface ApiRoutes {
           pages: Record<string, number> | null
           marked: number
           change: number | null
+          because: "notice" | "look" | null
+          heard: number
+          rights: number
+          groups: number
           asked: number
           known: number
         } | null
@@ -16055,6 +16080,7 @@ export interface ApiRoutes {
         place: string
         rights?: "there" | "base"
       }
+      atOnce?: boolean
     }
     answer: {
       id: string
@@ -16082,6 +16108,23 @@ export interface ApiRoutes {
         rights: "there" | "base"
       } | null
       repeats: string | null
+      atOnce: boolean | null
+      news: {
+        state: "arrive" | "asked" | "looks" | "off"
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        address: string | null
+        since: string | null
+        noticeAt: string | null
+        renewsAt: string | null
+        taken: number
+        refused: number
+        repeated: number
+        lookedAt: string | null
+        lookAt: string | null
+        rightsAt: string | null
+      } | null
       nextAt: string | null
       pausedAt: string | null
       pausedBy: {
@@ -16113,6 +16156,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
       } | null
       open: {
         number: number
@@ -16132,6 +16179,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
         asked: number
         known: number
       } | null
@@ -16264,6 +16315,23 @@ export interface ApiRoutes {
         rights: "there" | "base"
       } | null
       repeats: string | null
+      atOnce: boolean | null
+      news: {
+        state: "arrive" | "asked" | "looks" | "off"
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        address: string | null
+        since: string | null
+        noticeAt: string | null
+        renewsAt: string | null
+        taken: number
+        refused: number
+        repeated: number
+        lookedAt: string | null
+        lookAt: string | null
+        rightsAt: string | null
+      } | null
       nextAt: string | null
       pausedAt: string | null
       pausedBy: {
@@ -16295,6 +16363,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
       } | null
       open: {
         number: number
@@ -16314,6 +16386,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
         asked: number
         known: number
       } | null
@@ -16360,6 +16436,7 @@ export interface ApiRoutes {
         place?: string
         rights?: "there" | "base"
       }
+      atOnce?: boolean
       seen?: string
     }
     answer: {
@@ -16388,6 +16465,23 @@ export interface ApiRoutes {
         rights: "there" | "base"
       } | null
       repeats: string | null
+      atOnce: boolean | null
+      news: {
+        state: "arrive" | "asked" | "looks" | "off"
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        address: string | null
+        since: string | null
+        noticeAt: string | null
+        renewsAt: string | null
+        taken: number
+        refused: number
+        repeated: number
+        lookedAt: string | null
+        lookAt: string | null
+        rightsAt: string | null
+      } | null
       nextAt: string | null
       pausedAt: string | null
       pausedBy: {
@@ -16419,6 +16513,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
       } | null
       open: {
         number: number
@@ -16438,6 +16536,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
         asked: number
         known: number
       } | null
@@ -16505,6 +16607,23 @@ export interface ApiRoutes {
         rights: "there" | "base"
       } | null
       repeats: string | null
+      atOnce: boolean | null
+      news: {
+        state: "arrive" | "asked" | "looks" | "off"
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        address: string | null
+        since: string | null
+        noticeAt: string | null
+        renewsAt: string | null
+        taken: number
+        refused: number
+        repeated: number
+        lookedAt: string | null
+        lookAt: string | null
+        rightsAt: string | null
+      } | null
       nextAt: string | null
       pausedAt: string | null
       pausedBy: {
@@ -16536,6 +16655,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
       } | null
       open: {
         number: number
@@ -16555,6 +16678,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
         asked: number
         known: number
       } | null
@@ -16607,6 +16734,23 @@ export interface ApiRoutes {
         rights: "there" | "base"
       } | null
       repeats: string | null
+      atOnce: boolean | null
+      news: {
+        state: "arrive" | "asked" | "looks" | "off"
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        address: string | null
+        since: string | null
+        noticeAt: string | null
+        renewsAt: string | null
+        taken: number
+        refused: number
+        repeated: number
+        lookedAt: string | null
+        lookAt: string | null
+        rightsAt: string | null
+      } | null
       nextAt: string | null
       pausedAt: string | null
       pausedBy: {
@@ -16638,6 +16782,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
       } | null
       open: {
         number: number
@@ -16657,6 +16805,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
         asked: number
         known: number
       } | null
@@ -16709,6 +16861,23 @@ export interface ApiRoutes {
         rights: "there" | "base"
       } | null
       repeats: string | null
+      atOnce: boolean | null
+      news: {
+        state: "arrive" | "asked" | "looks" | "off"
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        address: string | null
+        since: string | null
+        noticeAt: string | null
+        renewsAt: string | null
+        taken: number
+        refused: number
+        repeated: number
+        lookedAt: string | null
+        lookAt: string | null
+        rightsAt: string | null
+      } | null
       nextAt: string | null
       pausedAt: string | null
       pausedBy: {
@@ -16740,6 +16909,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
       } | null
       open: {
         number: number
@@ -16759,6 +16932,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
         asked: number
         known: number
       } | null
@@ -16871,8 +17048,201 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
       }>
     }
+  }
+  /** What came in from a source: only the readings that have brought something, or after which other people may read a document, the newest first, with one of the documents and how long it took until it was found. For whoever changes the documents of the base. */
+  'knowledge_bases.source_news': {
+    params: {
+      area: string
+      base: string
+      source: string
+    }
+    query: {
+      after?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      news: Array<{
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
+        title: string | null
+        what: "put" | "remove" | null
+        foundAfterMs: number | null
+      }>
+    }
+  }
+  /** Asks the document system of a source for notices once more, in the background: after somebody has opened the address of this Runtime, or has given the account the right for it. For whoever changes the documents of the base. */
+  'knowledge_bases.ask_for_notices': {
+    params: {
+      area: string
+      base: string
+      source: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      kind: string
+      title: string
+      website: {
+        start: Array<string>
+        take: Array<string>
+        leave: Array<string>
+        depth: number
+        most: number
+        files: boolean
+        connection: string | null
+        read: "plain" | "browser" | "auto"
+        waitsFor: string | null
+        leavesOut: string | null
+        places: Array<string>
+      } | null
+      system: {
+        connection: string
+        place: string
+        placeKind: string
+        names: Array<string>
+        url: string | null
+        rights: "there" | "base"
+      } | null
+      repeats: string | null
+      atOnce: boolean | null
+      news: {
+        state: "arrive" | "asked" | "looks" | "off"
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        address: string | null
+        since: string | null
+        noticeAt: string | null
+        renewsAt: string | null
+        taken: number
+        refused: number
+        repeated: number
+        lookedAt: string | null
+        lookAt: string | null
+        rightsAt: string | null
+      } | null
+      nextAt: string | null
+      pausedAt: string | null
+      pausedBy: {
+        id: string
+        name: string | null
+      } | null
+      failures: number
+      documents: number
+      closed: Array<{
+        why: string
+        message: string
+        count: number
+      }>
+      last: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
+      } | null
+      open: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
+        asked: number
+        known: number
+      } | null
+      madeBy: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      madeAt: string
+      changedAt: string
+      seen: string
+      may: {
+        change: boolean
+        set: boolean
+      }
+    }
+  }
+  /** Takes what Microsoft Graph says about a change in SharePoint, so that the sources of knowledge bases there ask at once what is new. The Runtime gives Microsoft this address by itself. */
+  'notices.sharepoint': {
+    params: undefined
+    query: {
+      area?: string
+      channel?: string
+      validationToken?: string
+    }
+    body: Blob
+    answer: unknown
+  }
+  /** Takes what Google says about a change in Google Drive, so that the sources of knowledge bases there ask at once what is new. Everything stands in the headers `X-Goog-…`. The Runtime gives Google this address by itself. */
+  'notices.drive': {
+    params: undefined
+    query: {
+      area?: string
+      channel?: string
+    }
+    body: Blob
+    answer: null
   }
   /** What agents remember, the memory that changed last first, 50 at a time. Without those of tries. */
   'memory.list': {
@@ -32863,6 +33233,10 @@ knowledge_bases.sources ~/knowledge-bases/{base}/sources
 .source_pages ~/knowledge-bases/{base}/sources/{source}/pages
 .take_page_again +~/knowledge-bases/{base}/sources/{source}/take-again
 .source_readings ~/knowledge-bases/{base}/sources/{source}/readings
+.source_news ~/knowledge-bases/{base}/sources/{source}/news
+.ask_for_notices +~/knowledge-bases/{base}/sources/{source}/notices
+notices.sharepoint +/api/v1/notices/sharepoint - application/json
+.drive +/api/v1/notices/drive - application/json
 memory.list ~/memory ou
 .entries ~/memory-list ou
 .kinds ~/memory-kinds ou

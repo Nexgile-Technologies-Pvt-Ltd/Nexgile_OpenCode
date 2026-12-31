@@ -7,7 +7,7 @@ import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { changedPlace, type SystemConnection, type WrittenPlace, type WrongPlace, writtenPlace, wrongPlace } from '../document-systems.ts'
 import type { SystemSource } from '../sources.ts'
 import { useAct } from './act.tsx'
-import { ConnectionField, PlaceField, PlaceMore, RightsField } from './PlaceFields.tsx'
+import { AtOnceField, ConnectionField, PlaceField, PlaceMore, RightsField } from './PlaceFields.tsx'
 import { DeleteSource, type OfSource } from './SourceCard.tsx'
 
 /** `connections`: null for whoever may not choose a place, because its names are those that the account sees. */
@@ -55,6 +55,7 @@ export function SystemForm({ connections, ...of }: OfSource & { source: SystemSo
       <div ref={form} className="space-y-4">
         <div key={round} className="max-w-3xl space-y-4">
           <PlaceMore {...fields} />
+          <AtOnceField {...fields} />
           {connections === null ? (
             <p className="text-label text-secondary">{t('bases.sources.place.byAdministrator')}</p>
           ) : (
