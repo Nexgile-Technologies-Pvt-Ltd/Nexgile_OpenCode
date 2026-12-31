@@ -46,6 +46,9 @@ class Sessions {
   dies = false
   /** The chat takes no message. */
   fails = false
+  /** The agents started ahead, and those of them that were ready when the task came. */
+  readonly warmed: string[] = []
+  readonly warm: string[] = []
   spentUsd = 0
   usage: { spentUsd: number; reached: boolean } | null = null
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
@@ -66,6 +69,11 @@ class Sessions {
       this.sent.push({ sessionId, text, ...(options ? { options } : {}) })
       this.add(sessionId, 'user', text, { ...(options?.hidden ? { hidden: true } : {}), ...(options?.author ? { author: options.author } : {}), ...(options?.outside ? { outside: options.outside } : {}) })
       return new Promise<void>(() => {})
+    },
+    warmAgent: async (id: string) => {
+      this.warmed.push(id)
+      await Bun.sleep(300)
+      if (this.to(id).length === 0) this.warm.push(id)
     },
     onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
       this.complete.add(listener)
@@ -201,6 +209,13 @@ async function reports(thread: ThreadRecord, over: Record<string, unknown> = {})
 }
 
 describe('a thread from outside', () => {
+  it('has its agent started beside the last preparations, and gives it the task when it is there', async () => {
+    const thread = await working()
+    expect(sessions.warmed).toEqual([thread.sessionId!])
+    expect(sessions.warm).toEqual([thread.sessionId!])
+    expect(sessions.to(thread.sessionId!)).toHaveLength(1)
+  })
+
   it('is an ordinary thread in the workstream of the checkout, with where it came from on its record', async () => {
     const now = ok(await start({ url: 'https://ci.example.test/runs/7' }))
     expect(now).toMatchObject({ outsideId: 'o1', projectSlug: slug(), threadId: record().id, spentUsd: 0 })

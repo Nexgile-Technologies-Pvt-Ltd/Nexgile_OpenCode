@@ -26,6 +26,8 @@ import { getSpecDefaultWorkflow } from '../../config/storage/preferences.ts';
 import { sanitizePromptLine } from '../../prompts/prompt-sanitize.ts';
 import { getDateTimeContext, getWorkingDirectoryContext } from '../../prompts/system.ts';
 import {
+  askGitAhead,
+  type GitAnswers,
   formatStableGitDeveloperContext,
   formatVolatileGitDeveloperContext,
 } from '../../prompts/developer-context.ts';
@@ -59,6 +61,7 @@ export class PromptBuilder {
   private config: PromptBuilderConfig;
   private workspaceRootPath: string;
   private pinnedPreferencesPrompt: string | null = null;
+  private gitAnswers: GitAnswers | undefined;
   private stableDeveloperContextCache: { workingDirectory: string | undefined; value: string | null } | null = null;
   /** The selected custom agent's context block (E9-7), provided by the agent. */
   private customAgentContextProvider: (() => string | null) | null = null;
@@ -274,6 +277,21 @@ export class PromptBuilder {
     return this.config.session?.workingDirectory;
   }
 
+  /** What Git says of the folder, asked beside whatever else the turn waits for. Give it to {@link withGit}. */
+  askGit(): Promise<GitAnswers> {
+    return askGitAhead(this.getSelectedWorkingDirectory());
+  }
+
+  /** Builds with these answers: Git is not asked again, which would stop the whole process. Only for this turn: the next one asks anew. */
+  withGit<T>(answers: GitAnswers | undefined, build: () => T): T {
+    this.gitAnswers = answers;
+    try {
+      return build();
+    } finally {
+      this.gitAnswers = undefined;
+    }
+  }
+
   getStableDeveloperContext(): string | null {
     const workingDirectory = this.getSelectedWorkingDirectory();
     const cached = this.stableDeveloperContextCache;
@@ -281,7 +299,7 @@ export class PromptBuilder {
       return cached.value;
     }
 
-    const value = formatStableGitDeveloperContext(workingDirectory);
+    const value = formatStableGitDeveloperContext(workingDirectory, this.gitAnswers);
     this.stableDeveloperContextCache = { workingDirectory, value };
     return value;
   }
@@ -302,7 +320,7 @@ export class PromptBuilder {
         // No ignore files could be read: the sample is unfiltered, as before
       }
     }
-    return formatVolatileGitDeveloperContext(workingDirectory, isIgnored);
+    return formatVolatileGitDeveloperContext(workingDirectory, isIgnored, this.gitAnswers);
   }
 
   // ============================================================

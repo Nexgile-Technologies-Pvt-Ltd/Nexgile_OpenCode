@@ -287,6 +287,14 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   const env = buildPiSubprocessEnv({ envOverrides: this.config.envOverrides, awsEnv, providerEnv, sessionDir });
   if (keyGrant) Object.assign(env, keyProxyEnv(env, keyGrant));
 
+  // Ended while the credentials were read: nobody would stop the process
+  if (this.isEnded) {
+    keyGrant?.revoke();
+    const ended = new Error('The agent was ended while its process started');
+    this.subprocessReadyReject?.(ended);
+    throw ended;
+  }
+
   // Spawn the subprocess (through the cloud runner's process limits for the agent when it set them, RUN-09 and RUN-16)
   const launch = wrapChildCommand(nodePath, args, 'agent');
   let child: ReturnType<typeof spawn>;

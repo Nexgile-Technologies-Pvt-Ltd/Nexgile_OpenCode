@@ -1,6 +1,6 @@
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import {
   escapePromptXmlAttr,
   redactPromptUrlCredentials,
@@ -11,6 +11,24 @@ import {
 const DEVELOPER_CONTEXT_TAGS = ['developer_context'] as const;
 const MAX_CHANGED_FILE_SAMPLE = 20;
 const GIT_TIMEOUT_MS = 700;
+/** Asked ahead, Git holds up nobody else, so it may take longer (a `status` of a very large repository). */
+const GIT_AHEAD_TIMEOUT_MS = 1500;
+
+/**
+ * What Git answered to the questions of this file, asked ahead (`askGitAhead`), by folder and arguments. Null is an answer too:
+ * there is none (no `origin`, no upstream).
+ */
+export type GitAnswers = ReadonlyMap<string, string | null>;
+
+const TOPLEVEL = ['rev-parse', '--show-toplevel'];
+const ORIGIN = ['remote', 'get-url', 'origin'];
+const DEFAULT_BRANCH = ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'];
+const BRANCH = ['branch', '--show-current'];
+const HEAD_COMMIT = ['rev-parse', '--short', 'HEAD'];
+const UPSTREAM = ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'];
+const STATUS = ['status', '--porcelain=v1', '--branch', '--untracked-files=all'];
+/** How many commits the local copy of the default branch is behind `origin`. */
+const behindArgs = (branch: string) => ['rev-list', '--count', `refs/heads/${branch}..refs/remotes/origin/${branch}`];
 
 export interface GitDeveloperContextIdentity {
   repoRoot: string;
@@ -73,12 +91,13 @@ export function collectGitDeveloperContext(workingDirectory?: string): GitDevelo
 function collectGitDeveloperIdentity(
   workingDirectory: string | undefined,
   includeRemoteDetails: boolean,
+  answers?: GitAnswers,
 ): GitDeveloperContextIdentity | null {
   const discoveredRoot = findGitRepositoryRoot(workingDirectory);
   if (!discoveredRoot || !workingDirectory) return null;
 
   const selectedWorkingDirectory = realPathOrResolve(workingDirectory);
-  const gitRoot = runGit(selectedWorkingDirectory, ['rev-parse', '--show-toplevel']) ?? discoveredRoot;
+  const gitRoot = runGit(selectedWorkingDirectory, TOPLEVEL, answers) ?? discoveredRoot;
   const repoRoot = realPathOrResolve(gitRoot);
   const repoParent = dirname(repoRoot);
   const selectedPathWithinRepo = normalizeRelativePath(relative(repoRoot, selectedWorkingDirectory)) || '.';
@@ -92,10 +111,10 @@ function collectGitDeveloperIdentity(
     };
   }
 
-  const originRaw = runGit(repoRoot, ['remote', 'get-url', 'origin']);
+  const originRaw = runGit(repoRoot, ORIGIN, answers);
   const originUrl = originRaw ? redactPromptUrlCredentials(originRaw) : undefined;
   const defaultBranch = normalizeDefaultBranch(
-    runGit(repoRoot, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
+    runGit(repoRoot, DEFAULT_BRANCH, answers)
   );
 
   return {
@@ -108,30 +127,45 @@ function collectGitDeveloperIdentity(
   };
 }
 
-function collectGitDeveloperStatus(repoRoot: string): GitDeveloperContextStatus {
-  const branch = runGit(repoRoot, ['branch', '--show-current']) || undefined;
-  const detachedHead = branch ? undefined : runGit(repoRoot, ['rev-parse', '--short', 'HEAD']) || undefined;
-  const upstream = runGit(repoRoot, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']) || undefined;
-  const status = parseStatus(runGit(repoRoot, ['status', '--porcelain=v1', '--branch', '--untracked-files=all']));
+function collectGitDeveloperStatus(repoRoot: string, answers?: GitAnswers): GitDeveloperContextStatus {
+  const output = runGit(repoRoot, STATUS, answers);
+  const { branch, upstream } = output === null
+    // The repository is too large for a quick status: its branch is still known at once
+    ? { branch: runGit(repoRoot, BRANCH, answers) || undefined, upstream: runGit(repoRoot, UPSTREAM, answers) || undefined }
+    : branchOfStatus(output);
+  const detachedHead = branch ? undefined : runGit(repoRoot, HEAD_COMMIT, answers) || undefined;
 
   return {
     branch,
     detachedHead,
     upstream,
-    staleDefaultBranch: staleDefaultBranch(repoRoot),
-    ...status,
+    staleDefaultBranch: staleDefaultBranch(repoRoot, answers),
+    ...parseStatus(output),
   };
 }
 
-function staleDefaultBranch(repoRoot: string): GitDeveloperContextStatus['staleDefaultBranch'] {
-  const branch = normalizeDefaultBranch(runGit(repoRoot, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']));
+/**
+ * The branch and its upstream from the first line of `status --porcelain=v1 --branch`, which Git never translates: `## feature`,
+ * `## feature...origin/main [ahead 1, behind 2]`, `## feature...origin/gone [gone]`, `## No commits yet on main`, `## HEAD (no branch)`.
+ * No branch name holds two dots after each other, a space or a bracket.
+ */
+export function branchOfStatus(output: string): { branch?: string; upstream?: string } {
+  const head = /^## (?:No commits yet on )?(.*)$/m.exec(output)?.[1] ?? '';
+  if (!head || head === 'HEAD (no branch)') return {};
+  const [names = '', track = ''] = head.split(' ');
+  const [branch, upstream] = names.split('...');
+  return { branch: branch || undefined, upstream: track === '[gone]' ? undefined : upstream || undefined };
+}
+
+function staleDefaultBranch(repoRoot: string, answers?: GitAnswers): GitDeveloperContextStatus['staleDefaultBranch'] {
+  const branch = normalizeDefaultBranch(runGit(repoRoot, DEFAULT_BRANCH, answers));
   if (!branch) return undefined;
-  const behind = Number(runGit(repoRoot, ['rev-list', '--count', `refs/heads/${branch}..refs/remotes/origin/${branch}`]) ?? 0);
+  const behind = Number(runGit(repoRoot, behindArgs(branch), answers) ?? 0);
   return behind > 0 ? { branch, behind } : undefined;
 }
 
-export function formatStableGitDeveloperContext(workingDirectory?: string): string | null {
-  const ctx = collectGitDeveloperIdentity(workingDirectory, true);
+export function formatStableGitDeveloperContext(workingDirectory?: string, answers?: GitAnswers): string | null {
+  const ctx = collectGitDeveloperIdentity(workingDirectory, true, answers);
   if (!ctx) return null;
 
   const lines = [
@@ -170,10 +204,11 @@ export function formatStableGitDeveloperContext(workingDirectory?: string): stri
 export function formatVolatileGitDeveloperContext(
   workingDirectory?: string,
   isIgnored?: (absolutePath: string) => boolean,
+  answers?: GitAnswers,
 ): string | null {
-  const identity = collectGitDeveloperIdentity(workingDirectory, false);
+  const identity = collectGitDeveloperIdentity(workingDirectory, false, answers);
   if (!identity) return null;
-  const ctx = collectGitDeveloperStatus(identity.repoRoot);
+  const ctx = collectGitDeveloperStatus(identity.repoRoot, answers);
   if (isIgnored) {
     ctx.changedFilesSample = ctx.changedFilesSample.filter((entry) =>
       // A rename reads `old -> new`; leave it out when either side is ignored.
@@ -218,20 +253,53 @@ export function formatVolatileGitDeveloperContext(
   return lines.join('\n');
 }
 
-function runGit(cwd: string, args: string[]): string | null {
-  // --no-optional-locks: this runs before each message and is stopped after GIT_TIMEOUT_MS. A `git status` holds
-  // index.lock while it looks for untracked files; one stopped there can leave the lock, and it makes a commit that
-  // runs at the same moment fail.
-  const result = spawnSync('git', ['--no-optional-locks', '-c', 'core.quotePath=false', '-C', cwd, ...args], {
-    encoding: 'utf8',
-    timeout: GIT_TIMEOUT_MS,
-    maxBuffer: 128 * 1024,
-    windowsHide: true,
-  });
+const asked = (cwd: string, args: readonly string[]) => `${cwd}\0${args.join('\0')}`;
 
+// --no-optional-locks: this runs before each message and is stopped after GIT_TIMEOUT_MS. A `git status` holds
+// index.lock while it looks for untracked files; one stopped there can leave the lock, and it makes a commit that
+// runs at the same moment fail.
+const gitArgs = (cwd: string, args: readonly string[]) => ['--no-optional-locks', '-c', 'core.quotePath=false', '-C', cwd, ...args];
+const GIT_OPTIONS = { encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: 128 * 1024, windowsHide: true } as const;
+
+/** The answer given ahead, or Git's own now: the process waits for it, for as long as Git takes. */
+function runGit(cwd: string, args: readonly string[], answers?: GitAnswers): string | null {
+  const known = answers?.get(asked(cwd, args));
+  if (known !== undefined) return known;
+  const result = spawnSync('git', gitArgs(cwd, args), GIT_OPTIONS);
   if (result.error || result.status !== 0) return null;
-  const output = result.stdout.trim();
-  return output.length > 0 ? output : null;
+  return result.stdout.trim() || null;
+}
+
+/**
+ * Asks Git everything that the blocks of this file say of a folder, at the same time and without holding up the process: ten questions
+ * one after the other took over half a second in a cloud workspace, where each Git runs in a sandbox, and stopped everybody's work there.
+ * Whatever went wrong is no answer, as with `runGit`.
+ */
+export async function askGitAhead(workingDirectory?: string): Promise<GitAnswers> {
+  const answers = new Map<string, string | null>();
+  const discoveredRoot = findGitRepositoryRoot(workingDirectory);
+  if (!discoveredRoot || !workingDirectory) return answers;
+  const ask = (cwd: string, args: readonly string[]) => new Promise<string | null>((resolve) => {
+    execFile('git', gitArgs(cwd, args), { ...GIT_OPTIONS, timeout: GIT_AHEAD_TIMEOUT_MS }, (error, stdout) => {
+      const answer = error ? null : stdout.trim() || null;
+      answers.set(asked(cwd, args), answer);
+      resolve(answer);
+    });
+  });
+  const root = realPathOrResolve(discoveredRoot);
+  await Promise.all([
+    ask(realPathOrResolve(workingDirectory), TOPLEVEL),
+    ask(root, ORIGIN),
+    ask(root, STATUS).then(async (status) => {
+      const [branch] = status === null ? await Promise.all([ask(root, BRANCH), ask(root, UPSTREAM)]) : [branchOfStatus(status).branch];
+      if (!branch) await ask(root, HEAD_COMMIT);
+    }),
+    ask(root, DEFAULT_BRANCH).then((ref) => {
+      const branch = normalizeDefaultBranch(ref);
+      return branch ? ask(root, behindArgs(branch)) : null;
+    }),
+  ]);
+  return answers;
 }
 
 function parseStatus(statusOutput: string | null): Pick<GitDeveloperContextStatus,

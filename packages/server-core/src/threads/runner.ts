@@ -210,7 +210,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'personsOf' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'warmAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -2498,6 +2498,8 @@ export class ThreadRunner {
     })
     this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} "${thread.title}" started in ${modeSlug} mode (session ${sessionId})`)
     this.host.changed(workspaceId, config.id)
+    // Its first message needs the repository's host and a snapshot of its folder: meanwhile its agent starts
+    const warm = this.host.sessions.warmAgent?.(sessionId)
 
     const personMessage = thread.fromEntryId
       ? readProjectChat(root, config.slug).find(e => e.id === thread.fromEntryId && e.kind === 'user_message')
@@ -2556,6 +2558,7 @@ export class ThreadRunner {
     }), ...(started.runSteps ? [runStepsSection({ opensPullRequest: !!own && !thread.noPullRequest, checks: started.runSteps.steps.some(row => row.step === 'check'), triesOut: this.triesOut(started), files: thread.worktree ?? started.worktree ? placedRunFiles((started.worktree ?? thread.worktree)!) : [] })] : []), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
     const message = thread.task.length < THREAD_TASK_FILE_MIN ? firstMessage() : this.keptAsFile(sessionFolderOf(root, sessionId), firstMessage)
     await this.markTurnStart(workspaceId, project, thread.id)
+    await warm
     // The brief is for the thread's model only: hidden, so its chat starts with the thread's own work.
     // The first thread started for a message in the project chat shows that message in its place.
     // One from outside shows what came from there (DOR-1).

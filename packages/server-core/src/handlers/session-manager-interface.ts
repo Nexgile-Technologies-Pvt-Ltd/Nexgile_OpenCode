@@ -356,6 +356,12 @@ export interface ISessionManager {
    * when the session is working or has no agent running.
    */
   releaseSessionAgent?(sessionId: string, reason: string): Promise<boolean>
+  /**
+   * Makes the agent of a session whose first message comes in a moment and starts its program, which takes seconds, beside what is left
+   * to do before that. Resolves once the message may be sent, and never rejects: the turn starts what could not be started here, and
+   * says what is wrong.
+   */
+  warmAgent?(sessionId: string): Promise<void>
   /** What a background task of the session has written so far, digested; null when there is nothing to read. */
   getBackgroundTaskOutput(sessionId: string, taskId: string, kind?: 'agent' | 'shell' | 'workflow'): Promise<BackgroundTaskOutput | null>
   /** Stop one background task (shell, agent or workflow) of the session through its live agent. */

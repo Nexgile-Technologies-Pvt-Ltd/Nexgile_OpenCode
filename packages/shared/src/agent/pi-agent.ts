@@ -121,6 +121,8 @@ export class PiAgent extends BaseAgent {
   subprocessCwd: string | null = null;
   /** The start of the subprocess under way, which every caller of ensureSubprocess waits for */
   subprocessStarting: Promise<void> | null = null;
+  /** The agent was ended (`destroy`, `disposeForRestart`): a start still under way must leave no process behind */
+  isEnded = false;
 
   subprocessReadyResolve: (() => void) | null = null;
 
@@ -559,6 +561,10 @@ export class PiAgent extends BaseAgent {
 
   requestRuntimeConfigUpdate(update: BackendRuntimeUpdate): Promise<boolean> {
     return subprocessRequests.requestRuntimeConfigUpdate.call(this, update)
+  }
+
+  startAhead(): Promise<void> {
+    return this.ensureSubprocess()
   }
 
   override ensureBranchReady(): Promise<void> {

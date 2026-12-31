@@ -412,7 +412,7 @@ export const actingFor = (row: Pick<ThreadRow, 'id' | 'actsFor'>, userId: string
 export const startDeadlineMs = (env: Pick<CoworkThreadsEnv, 'startTimeoutSeconds'>): number => env.startTimeoutSeconds * 1000 + CLONE_MS + START_GRACE_MS
 
 export async function enqueueWork(tx: OrgTx, threadId: string, why: string, runAt?: Date): Promise<void> {
-  await IN_TX.enqueue({ kind: WORK_JOB, payload: { threadId }, dedupeKey: `cowork-thread:${threadId}:${why}`, maxAttempts: WORK_ATTEMPTS, ...(runAt ? { runAt } : {}) }, tx)
+  await IN_TX.enqueue({ kind: WORK_JOB, payload: { threadId }, dedupeKey: `cowork-thread:${threadId}:${why}`, maxAttempts: WORK_ATTEMPTS, ...(runAt ? { runAt } : { isSoon: true }) }, tx)
 }
 
 /** `after`: the job that looked too early and asks for the next look, which the key of the first must not swallow. */
@@ -422,7 +422,7 @@ export async function enqueueWatchdog(tx: OrgTx, threadId: string, deadline: num
 
 export async function enqueueStop(env: CoworkThreadsEnv, tx: OrgTx, threadId: string): Promise<void> {
   // one for each second at most, however often the runner says that the thread still works
-  await IN_TX.enqueue({ kind: STOP_JOB, payload: { threadId }, dedupeKey: `cowork-thread-stop:${threadId}:${Math.floor(env.now() / 1000)}`, maxAttempts: 5 }, tx)
+  await IN_TX.enqueue({ kind: STOP_JOB, payload: { threadId }, dedupeKey: `cowork-thread-stop:${threadId}:${Math.floor(env.now() / 1000)}`, maxAttempts: 5, isSoon: true }, tx)
 }
 
 /**

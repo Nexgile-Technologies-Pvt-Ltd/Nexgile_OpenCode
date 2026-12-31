@@ -587,6 +587,9 @@ export interface AgentBackend {
    */
   ensureBranchReady(): Promise<void>;
 
+  /** Starts the agent's own program before its first message. A backend that starts it with each message has nothing to do ahead. */
+  startAhead?(): Promise<void>;
+
   /**
    * Check if currently processing a query.
    */

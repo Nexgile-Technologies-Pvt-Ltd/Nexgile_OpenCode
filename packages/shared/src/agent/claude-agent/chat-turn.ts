@@ -1037,6 +1037,9 @@ This is a branched conversation. All prior messages in this conversation are par
       debug('[chat] Injected SDK-fork branch context hint into first message');
     }
 
+    // The message says how the folder's repository stands. A command goes as it is, without that
+    const git = isSlashCommand ? undefined : await this.promptBuilder.askGit();
+
     // Create the query - handle slash commands, binary attachments, or regular messages.
     //
     // WS2 keep-alive: ride ONE persistent streaming-input query for both normal
@@ -1055,7 +1058,7 @@ This is a branched conversation. All prior messages in this conversation are par
       turnMessageSource = await this.beginPersistentTurn(sdkMessage, optionsWithAbort, thinkingOptions);
       persistentTurn = this.activeTurnState;
     } else if (this.keepBackgroundTasksAlive && !isSlashCommand) {
-      const sdkMessage = this.buildSDKUserMessage(effectiveUserMessage, attachments);
+      const sdkMessage = this.promptBuilder.withGit(git, () => this.buildSDKUserMessage(effectiveUserMessage, attachments));
       turnMessageSource = await this.beginPersistentTurn(sdkMessage, optionsWithAbort, thinkingOptions);
       persistentTurn = this.activeTurnState;
     } else if (isSlashCommand) {
@@ -1065,7 +1068,7 @@ This is a branched conversation. All prior messages in this conversation are par
       this.currentQuery = query({ prompt: trimmedMessage, options: optionsWithAbort });
       turnMessageSource = this.currentQuery;
     } else if (hasBinaryAttachments) {
-      const sdkMessage = this.buildSDKUserMessage(effectiveUserMessage, attachments);
+      const sdkMessage = this.promptBuilder.withGit(git, () => this.buildSDKUserMessage(effectiveUserMessage, attachments));
       async function* singleMessage(): AsyncIterable<SDKUserMessage> {
         yield sdkMessage;
       }
@@ -1073,7 +1076,7 @@ This is a branched conversation. All prior messages in this conversation are par
       turnMessageSource = this.currentQuery;
     } else {
       // Simple string prompt for text-only messages (may include text file contents)
-      const prompt = this.buildTextPrompt(effectiveUserMessage, attachments);
+      const prompt = this.promptBuilder.withGit(git, () => this.buildTextPrompt(effectiveUserMessage, attachments));
       this.currentQuery = query({ prompt, options: optionsWithAbort });
       turnMessageSource = this.currentQuery;
     }

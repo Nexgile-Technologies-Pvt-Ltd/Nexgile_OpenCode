@@ -2,7 +2,8 @@
  * The measurements of DOR-1 (#2306) in a real workspace container (`NEXGILE_DEV_RUNNERS=provider`; skipped otherwise), beside the walks of
  * thread-from-outside.e2e.ts:
  *
- * - 30 starts in a workspace that runs: from the call at the door to the first step of the thread, its first question to the model.
+ * - 30 starts in a workspace that runs and has nothing else to do: from the call at the door to the first step of the thread, its first
+ *   question to the model. From the 21st on a start also takes away the oldest worktree (MAX_THREAD_WORKTREES_PER_REPO).
  * - 30 threads whose runner is killed (`docker kill`) at a random moment of their work, three at a time: each is one thread that ends with its
  *   whole work, no shell call runs that the model did not ask for, and what the platform says of it is what the runner says.
  */
@@ -11,7 +12,7 @@ import { spawnSync } from 'node:child_process'
 import { expect, test } from './support/fixtures.ts'
 import { bash, commitsOf, containerOf, inContainer, ownersDoor, plays, report, turnDoors } from './support/door.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
-import { createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 // more starts than one person may make in an hour; the door of this worker reads it when it opens
 process.env.HND_CLOUD_RUNS_PER_PERSON_PER_HOUR = '1000'
@@ -30,13 +31,18 @@ test('from the call to the first step in under 5 s, p95 of 30 @perf', async ({ p
   const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model })
   await turnDoors(org, true)
   const door = ownersDoor(org)
+  // nobody looks: the browser of a person works on their own computer, here it would take the processor from the runner
+  await page.goto('about:blank')
   const took: number[] = []
   for (let n = 1; n <= 30; n++) {
     const at = Date.now()
     const { thread } = await door.start({ key: `measure-${n}`, task: `Measure ${n}.`, workspaceId: workspace.id })
     await expect.poll(() => first.has(String(n)), { timeout: 60_000, intervals: [100] }).toBe(true)
     took.push(first.get(String(n))! - at)
+    console.log(`[threads from outside] start ${n}: ${took.at(-1)} ms`)
     await expect.poll(async () => (await door.read(thread.id)).state, { timeout: 60_000 }).toBe('finished')
+    // the project's chat answers to its end; the next start is measured in a workspace that has nothing else to do
+    await new Promise(resolve => setTimeout(resolve, 3_000))
   }
   took.sort((a, b) => a - b)
   const said = `median ${took[14]} ms, p95 ${took[28]} ms, longest ${took[29]} ms`
@@ -62,9 +68,12 @@ test('30 threads whose runner is killed at a random moment lose nothing and do n
   }))
   const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
   const slug = route.split('/').at(-1)!
+  const workspaceState = () => asOwner(org, async client => (await client.call('workspaces.get', { params: { orgId: org.id, workspaceId: workspace.id } })).workspace.state)
   await turnDoors(org, true)
   const door = ownersDoor(org)
   const seconds: string[] = []
+  // all of them are looked at: one that went wrong says less than which ones did
+  const wrong: string[] = []
   for (let n = 1; n <= RUNS; n += 3) {
     const threads = await Promise.all([n, n + 1, n + 2].map(async one => ({ name: String(one), id: (await door.start({ key: `kill-${one}`, task: `Kill ${one}.`, title: `Kill ${one}`, workspaceId: workspace.id })).thread.id })))
     const wait = randomInt(0, 9_000)
@@ -73,13 +82,23 @@ test('30 threads whose runner is killed at a random moment lose nothing and do n
     spawnSync('docker', ['kill', containerOf(workspace.id)])
     seconds.push(`${wait} ms: ${states.join(', ')}`)
     for (const one of threads) {
-      await expect.poll(async () => (await door.read(one.id)).state, { timeout: 300_000, message: `thread ${one.name}, killed after ${wait} ms (${states.join(', ')})` }).toBe('finished')
-      const now = await door.read(one.id)
-      expect(now.report).toContain(`All of ${one.name}.`)
-      expect(now.error).toBeNull()
-      expect(commitsOf(workspace.id, now.branch!).sort()).toEqual(STEPS.map(step => `Step ${one.name}${step}`))
+      try {
+        await expect.poll(async () => {
+          // the fourth crash in a row ends the workspace (RUNNER_MAX_RESTARTS); its owner presses Start
+          if (await workspaceState() === 'failed') await asOwner(org, client => client.call('workspaces.start', { params: { orgId: org.id, workspaceId: workspace.id } }))
+          return (await door.read(one.id)).state
+        }, { timeout: 180_000, intervals: [2_000] }).toBe('finished')
+        const now = await door.read(one.id)
+        expect(now.report).toContain(`All of ${one.name}.`)
+        expect(now.error).toBeNull()
+        expect(commitsOf(workspace.id, now.branch!).sort()).toEqual(STEPS.map(step => `Step ${one.name}${step}`))
+      } catch (error) {
+        wrong.push(`thread ${one.name}, killed after ${wait} ms (${states.join(', ')}): ${error instanceof Error ? error.message : String(error)}`)
+        console.log(`[threads from outside] ${wrong.at(-1)}`)
+      }
     }
   }
+  expect(wrong).toEqual([])
   testInfo.annotations.push({ type: 'killed after', description: seconds.join('; ') })
   console.log(`[threads from outside] killed after ${seconds.join('; ')}`)
   // nothing ran that the model did not ask for
