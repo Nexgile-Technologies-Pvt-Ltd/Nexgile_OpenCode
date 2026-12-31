@@ -1971,8 +1971,8 @@ export class SessionManager implements ISessionManager {
     return moves.tellBeside.call(this, sessionId, mark)
   }
 
-  markChatMoved(sessionId: string, moveId: string, mark: ChatMoveMark | null): void {
-    moves.markChatMoved.call(this, sessionId, moveId, mark)
+  markChatMoved(sessionId: string, moveId: string, mark: ChatMoveMark | null): Promise<void> {
+    return moves.markChatMoved.call(this, sessionId, moveId, mark)
   }
 
   exportSession(sessionId: string, workspaceId: string): Promise<SessionBundle | null> {

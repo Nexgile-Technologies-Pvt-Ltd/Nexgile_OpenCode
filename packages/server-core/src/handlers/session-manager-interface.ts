@@ -560,8 +560,8 @@ export interface ISessionManager {
   /** Says in a chat that went on here that the other half of it came as a chat of its own. */
   tellBeside(sessionId: string, mark: import('@nexgile/core/types').ChatMoveMark): Promise<void>
 
-  /** Keeps with a chat that it went on elsewhere; null takes the mark away. */
-  markChatMoved(sessionId: string, moveId: string, mark: import('@nexgile/core/types').ChatMoveMark | null): void
+  /** Keeps with a chat that it went on elsewhere; null takes the mark away. It ends when that is on the disk. */
+  markChatMoved(sessionId: string, moveId: string, mark: import('@nexgile/core/types').ChatMoveMark | null): Promise<void>
 
   /**
    * Import a session bundle into a target workspace.

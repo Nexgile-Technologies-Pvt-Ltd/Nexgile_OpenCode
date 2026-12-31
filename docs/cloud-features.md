@@ -17,14 +17,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1024 channels.
+1032 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 808 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 151 | |
+| Not offered | 159 | |
 
 ### Planned, by issue
 
@@ -2152,6 +2152,23 @@ Not offered:
 | `chatToCloud:goOn` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
 | `chatToCloud:stop` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
 | `chatToCloud:changed` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
+
+### chatToComputer
+
+8 channels: 0 work, 8 not offered.
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `chatToComputer:getOverview` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
+| `chatToComputer:look` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
+| `chatToComputer:folder` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
+| `chatToComputer:bring` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
+| `chatToComputer:goOn` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
+| `chatToComputer:stopStep` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
+| `chatToComputer:stop` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
+| `chatToComputer:changed` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
 
 ### workItems
 

@@ -260,6 +260,14 @@ export const CHANNEL_MAP = {
   goOnWithChatToCloud: invoke(RPC_CHANNELS.chatToCloud.GO_ON),
   stopChatToCloud: invoke(RPC_CHANNELS.chatToCloud.STOP),
   onChatsToCloudChanged: listener(RPC_CHANNELS.chatToCloud.CHANGED),
+  getChatsToComputer: invoke(RPC_CHANNELS.chatToComputer.GET_OVERVIEW),
+  lookAtCloudChat: invoke(RPC_CHANNELS.chatToComputer.LOOK),
+  lookInFolderForCloudChat: invoke(RPC_CHANNELS.chatToComputer.FOLDER),
+  bringCloudChat: invoke(RPC_CHANNELS.chatToComputer.BRING),
+  goOnWithCloudChat: invoke(RPC_CHANNELS.chatToComputer.GO_ON),
+  stopStepOfCloudChat: invoke(RPC_CHANNELS.chatToComputer.STOP_STEP),
+  stopCloudChat: invoke(RPC_CHANNELS.chatToComputer.STOP),
+  onChatsToComputerChanged: listener(RPC_CHANNELS.chatToComputer.CHANGED),
 
   // Work items from Nexgile Cloud, run on this computer (HND-03)
   listWorkItems: invoke(RPC_CHANNELS.workItems.LIST),

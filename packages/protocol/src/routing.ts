@@ -496,6 +496,16 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatToCloud.STOP,
   RPC_CHANNELS.chatToCloud.CHANGED,
 
+  // chatToComputer — a chat of a cloud workspace comes into a folder of this computer, with this computer's Nexgile Cloud account (CLI-6)
+  RPC_CHANNELS.chatToComputer.GET_OVERVIEW,
+  RPC_CHANNELS.chatToComputer.LOOK,
+  RPC_CHANNELS.chatToComputer.FOLDER,
+  RPC_CHANNELS.chatToComputer.BRING,
+  RPC_CHANNELS.chatToComputer.GO_ON,
+  RPC_CHANNELS.chatToComputer.STOP_STEP,
+  RPC_CHANNELS.chatToComputer.STOP,
+  RPC_CHANNELS.chatToComputer.CHANGED,
+
   // workItems — Nexgile Cloud's work items on this computer, run in its local projects (HND-03)
   RPC_CHANNELS.workItems.LIST,
   RPC_CHANNELS.workItems.GET,

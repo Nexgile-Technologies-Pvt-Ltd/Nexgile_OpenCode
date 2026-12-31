@@ -316,6 +316,7 @@ describe('the workspace', () => {
   test('too old, not to be started, broken, nonsense: each is said, and "again" with the same number begins anew', async () => {
     const cases = [
       [() => { throw new RunnerCallError('refused', 'no channel', 'CHANNEL_NOT_FOUND') }, 'outdated', 409, 'workspace_outdated'],
+      [() => { throw new RunnerCallError('refused', 'not offered', 'NOT_OFFERED_IN_CLOUD') }, 'outdated', 409, 'workspace_outdated'],
       [() => { throw new RunnerCallError('workspace_unavailable', 'no', 'failed') }, 'workspace', 409, 'workspace_unavailable'],
     ] as const
     for (const [breaks, failure, status, reason] of cases) {

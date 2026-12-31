@@ -1356,6 +1356,16 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'chatToCloud:stop': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already.' },
   'chatToCloud:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already.' },
 
+  // chatToComputer (8): a chat of the cloud comes to a person's computer (CLI-6).
+  'chatToComputer:getOverview': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
+  'chatToComputer:look': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
+  'chatToComputer:folder': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
+  'chatToComputer:bring': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
+  'chatToComputer:goOn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
+  'chatToComputer:stopStep': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
+  'chatToComputer:stop': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
+  'chatToComputer:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it.' },
+
   // workItems (8): Work items on the desktop (HND-03).
   'workItems:list': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
   'workItems:get': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },

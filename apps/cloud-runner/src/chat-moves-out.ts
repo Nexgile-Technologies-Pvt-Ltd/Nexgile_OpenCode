@@ -101,7 +101,7 @@ export class RunnerChatMovesOut {
     this.giving.delete(moveId)
     const leaving = await this.leaving(moveId)
     if (!leaving) return { isTold: false }
-    this.mark(leaving, chatId)
+    await this.mark(leaving, chatId)
     await rm(this.pathOf(moveId), { force: true })
     return { isTold: true }
   }
@@ -112,7 +112,7 @@ export class RunnerChatMovesOut {
     for (const moveId of moveIds) {
       if (!there.has(`${moveId}.json`)) continue
       const leaving = await this.leaving(moveId)
-      if (leaving) this.mark(leaving)
+      if (leaving) await this.mark(leaving)
       await rm(this.pathOf(moveId), { force: true })
     }
   }
@@ -129,8 +129,9 @@ export class RunnerChatMovesOut {
     return true
   }
 
-  private mark({ moveId, chatId, lastMessageId }: Leaving, there?: string): void {
-    engineOf(this.o).markChatMoved(chatId, moveId, { id: moveId, way: 'out', at: Date.now(), lastMessageId, other: { side: 'computer', ...(there ? { chatId: there } : {}) } })
+  /** It is on the disk when this ends: the record of the move goes after it. */
+  private mark({ moveId, chatId, lastMessageId }: Leaving, there?: string): Promise<void> {
+    return engineOf(this.o).markChatMoved(chatId, moveId, { id: moveId, way: 'out', at: Date.now(), lastMessageId, other: { side: 'computer', ...(there ? { chatId: there } : {}) } })
   }
 
   private pathOf(moveId: string, kind: 'json' | 'move' = 'json'): string {

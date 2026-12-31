@@ -42,7 +42,7 @@ export interface ChosenPlace {
 }
 
 /** Chooses names that are free here. `checkout`: the folder of the same repository here, or null. */
-export async function choosePlace(packed: PackedFolder, { checkout, parent, worktrees, taken = [] }: { checkout: string | null; parent: string; worktrees?: string; taken?: readonly string[] }): Promise<ChosenPlace> {
+export async function choosePlace(packed: Pick<PackedFolder, 'name'> & { git: Pick<PackedGit, 'head' | 'branch'> | null }, { checkout, parent, worktrees, taken = [] }: { checkout: string | null; parent: string; worktrees?: string; taken?: readonly string[] }): Promise<ChosenPlace> {
   const isFree = (path: string) => !existsSync(path) && !taken.includes(path)
   const name = safeName(packed.name)
   const source = packed.git

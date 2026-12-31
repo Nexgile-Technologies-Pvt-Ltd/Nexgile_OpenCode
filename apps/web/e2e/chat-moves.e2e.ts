@@ -9,74 +9,27 @@
  *   reads once where it is now, the ignored files and the key stayed, and nothing was pushed to the Git host.
  * - A chat with a folder without Git goes on in a folder of its own.
  */
-import { spawn, execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { appendFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { ChatMoveMark } from '@nexgile/core/types'
 import type { MoveLook } from '@nexgile/shared/chat-moves/types'
 import type { MoveTargets, MoveUnderWay } from '@nexgile/shared/chat-moves/to-cloud'
 import { autoModeVerdict, lastMessageRole, offeredToolName, toolResultTexts, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
+import { computer, conversation } from './support/computer.ts'
 import { expect, test } from './support/fixtures.ts'
-import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabFiles, fakeGitlabToken, NEEDS_FAKE_GITLAB } from './support/gitlab.ts'
+import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabToken, NEEDS_FAKE_GITLAB } from './support/gitlab.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, hasTools } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { asOwner, deleteWorkspaces, runnerCall, trustAndOpen } from './support/workspace.ts'
 
-const PROGRAM = fileURLToPath(new URL('../../../packages/server-core/src/chat-moves/__tests__/move-program.ts', import.meta.url))
 const KEY = `sk_live_${'a1B2c3D4'.repeat(3)}`
 const MOVED_WITHIN_MS = 60_000
 
 interface Sent { look: MoveLook; targets: MoveTargets; move: MoveUnderWay; ms: number; marks: ChatMoveMark[] }
-
-/** A computer: its home, its Git with the fake GitLab's certificate and token, and the desktop app's engine. */
-function computer() {
-  const home = mkdtempSync(join(tmpdir(), 'nexgile-e2e-computer-'))
-  const settings: Record<string, string> = {
-    'http.sslCAInfo': fakeGitlabFiles().certFile,
-    'http.extraHeader': `Authorization: Basic ${Buffer.from(`oauth2:${fakeGitlabToken()}`).toString('base64')}`,
-    'user.name': 'Olivia Owner', 'user.email': 'owner@acme.test', 'init.defaultBranch': 'main',
-  }
-  const env: Record<string, string> = {
-    PATH: process.env.PATH!, HOME: home, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', NO_PROXY: 'localhost,127.0.0.1',
-    GIT_CONFIG_COUNT: String(Object.keys(settings).length),
-    ...Object.fromEntries(Object.entries(settings).flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])),
-  }
-  const git = (folder: string, ...args: string[]) => execFileSync('git', ['-C', folder, ...args], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-  const put = (folder: string, path: string, content: string | Buffer) => {
-    mkdirSync(dirname(join(folder, path)), { recursive: true })
-    writeFileSync(join(folder, path), content)
-  }
-  const app = (mode: 'make' | 'send', more: Record<string, unknown>, token = '') => new Promise<unknown>((resolve, reject) => {
-    const base = join(home, 'desktop')
-    const child = spawn('bun', [PROGRAM, mode, JSON.stringify({ base, ...more })], { env: { ...env, NEXGILE_CONFIG_DIR: join(base, 'settings'), CHAT_MOVE_TOKEN: token }, stdio: ['ignore', 'pipe', 'pipe'] })
-    let out = ''
-    let errors = ''
-    child.stdout.on('data', chunk => { out += chunk })
-    child.stderr.on('data', chunk => { errors += chunk })
-    child.on('error', reject)
-    child.on('close', (code) => {
-      if (code === 0) resolve(JSON.parse(out.trimEnd().split('\n').at(-1)!))
-      else reject(new Error(`the desktop app's program ended with ${code}: ${errors.slice(-1_500)}`))
-    })
-  })
-  return { home, git, put, app }
-}
-
-/** 400 steps, some of them with paths of the computer. */
-function conversation(cue: string) {
-  const attachments = Array.from({ length: 5 }, (_, i) => ({ id: `a${i}`, type: 'text', name: `file ${i}.txt`, mimeType: 'text/plain', size: 13, storedPath: `<chat>/attachments/file ${i}.txt` }))
-  return [
-    { id: 'm-0', type: 'user', content: `${cue} Look at <folder>/README.md.`, timestamp: 1_000, attachments },
-    ...Array.from({ length: 400 }, (_, i) => ({ id: `t-${i}`, type: 'tool', content: '', toolName: 'Read', toolUseId: `u${i}`, toolInput: { file_path: '<folder>/README.md' }, toolResult: `line ${i} of <folder>/README.md`, toolStatus: 'completed', timestamp: 1_001 + i, turnId: 'x' })),
-    { id: 'm-end', type: 'assistant', content: 'The voucher is counted in <folder>/src/voucher.ts now.', timestamp: 2_000 },
-  ]
-}
 
 let fakeGitlab = false
 test.beforeAll(async () => {

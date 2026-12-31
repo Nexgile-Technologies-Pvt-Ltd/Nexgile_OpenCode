@@ -19,6 +19,12 @@ export const PROBLEM_WORDS: Record<MoveProblem, string> = {
   no_chat: 'chat.toCloud.problem.noChat',
   too_late: 'chat.toCloud.problem.tooLate',
   failed: 'chat.toCloud.problem.failed',
+  app_outdated: 'chat.toCloud.problem.appOutdated',
+  // Only on the way to the computer
+  folder_changed: 'chat.toCloud.problem.failed',
+  in_the_way: 'chat.toCloud.problem.failed',
+  no_access: 'chat.toCloud.problem.failed',
+  no_space: 'chat.toCloud.problem.failed',
 }
 
 export const STEP_WORDS: Record<Exclude<MoveStep, 'failed' | 'stopped'>, string> = {
@@ -43,6 +49,12 @@ export const STAYS_WORDS: Record<MoveFolderStays['why'], string> = {
   too_large: 'chat.toCloud.stays.tooLarge',
   too_many_files: 'chat.toCloud.stays.tooManyFiles',
 }
+
+/** What stays where the chat was: on this computer (`toCloud`), or in the workspace. */
+export const LEFT_WORDS = {
+  toCloud: { stays: 'chat.toCloud.kind.stays', ignored: 'chat.toCloud.stays.ignored', hidden: 'chat.toCloud.stays.hidden', nested: 'chat.toCloud.stays.nested', stashes: 'chat.toCloud.stashes' },
+  toComputer: { stays: 'chat.toComputer.kind.stays', ignored: 'chat.toComputer.stays.ignored', hidden: 'chat.toComputer.stays.hidden', nested: 'chat.toComputer.stays.nested', stashes: 'chat.toComputer.stashes', folder: 'chat.toComputer.stays.folder' },
+} as const
 
 export const FILE_WORDS: Record<MoveChangedFile['what'], string> = {
   new: 'chat.toCloud.file.new',

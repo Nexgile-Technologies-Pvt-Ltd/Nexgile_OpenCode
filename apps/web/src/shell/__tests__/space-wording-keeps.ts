@@ -45,6 +45,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // where a chat goes on in the cloud (the name of a space of the person), the app's updates, and a computer's managed settings
   'chat.toCloud.newPlace': 'desktop',
   'chat.toCloud.place': 'desktop',
+  'chat.toComputer.which': 'desktop',
   'settings.about.updateChannelManaged': 'desktop',
   'settings.about.updatesOff': 'desktop',
   'settings.about.updatesOffDesc': 'desktop',

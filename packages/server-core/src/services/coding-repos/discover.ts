@@ -189,7 +189,7 @@ export async function workTreesBelow(dir: string, depth = 2): Promise<string[]> 
   return (await findRepoDirs(roots)).filter(folder => existsSync(join(folder, '.git'))).sort((a, b) => a.localeCompare(b))
 }
 
-async function mapLimited<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+export async function mapLimited<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = new Array(items.length)
   let next = 0
   const worker = async () => {

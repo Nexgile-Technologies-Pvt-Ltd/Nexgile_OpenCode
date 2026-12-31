@@ -66,6 +66,7 @@ import { hostOwnUse } from '../../budgets/OwnUse'
 import { answerHandoffs } from './answer-handoffs'
 import { threadMachines } from '../threads/ThreadMachine'
 import { hostDatabases } from '../data/host-databases'
+import { hostComputer } from '../chat-moves/host-computer'
 import { workspacePreviews } from '../previews/ShareApp'
 import { agentsGonePath, agentsPath, workspacePath } from './agents-model'
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
@@ -406,6 +407,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const databases = useMemo(() => hostDatabases({ client: platform, orgId: org.orgId, slug: org.slug, workspaceId, mayAsk }), [org.orgId, org.slug, workspaceId, mayAsk])
   // SHW-2: the apps that it shares
   const previews = useMemo(() => workspacePreviews({ client: platform, orgId: org.orgId, orgName: org.name, isPersonal: org.personal, userId: memberId, workspaceId }), [memberId, org.orgId, org.name, org.personal, workspaceId])
+  // CLI-6: its chats go on at the person's computer
+  const computer = useMemo(() => hostComputer({ client: platform, orgId: org.orgId, orgSlug: org.slug, workspaceId }), [org.orgId, org.slug, workspaceId])
   const openApp = useCallback(() => {
     // Whoever opens the workspace here stays in it: a reload does not send them back
     if (backTo) forgetTrustReturn()
@@ -517,6 +520,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
               dictation={dictation}
               threadMachines={ofThreads}
               previews={previews}
+              computer={computer}
               sourceSignIns={sourceSignIns}
               databases={databases}
             />

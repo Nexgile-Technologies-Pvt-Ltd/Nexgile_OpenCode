@@ -3472,7 +3472,7 @@ turned off as a kill switch is.
 ### cloud.handoff
 
 Off by default until the owner turns it on (`set cloud.handoff --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of
-[chats that go on in the cloud](../cloud/move-a-chat.md).
+[chats that go on in the cloud, and of those that come back to a computer](../cloud/move-a-chat.md).
 
 - **When**: a workspace takes chats that it should not take, a move fills the disks of workspaces or the storage, or a chat arrives in another state than it left.
 - **Command and back on**: `set cloud.handoff --enabled false`, or `set cloud.handoff --deny-org <slug>` for one organisation, then

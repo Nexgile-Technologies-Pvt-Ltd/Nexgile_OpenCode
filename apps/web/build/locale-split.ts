@@ -16,7 +16,7 @@
  * - `locale-en-specs-<hash>.js`: every other key a module of the Specs area names. The area's page and these strings load
  *   together (`shell/routes.tsx`, `loadSpecsStrings` of `src/app-strings.ts`).
  * - `locale-en-studio-<hash>.js`: the same for the Studio area (STU-1, `loadStudioStrings`).
- * - `locale-en-cowork-<hash>.js`: the same for the pages of Cowork that not everybody opens: Security (SCN-1), the wikis of repositories (WIS-3), chat programs (DOR-4), the card that shares an app (SHW-2) and a person's own sign-in at a source (CTL-7; `withCoworkStrings`).
+ * - `locale-en-cowork-<hash>.js`: the same for the pages of Cowork that not everybody opens: Security (SCN-1), the wikis of repositories (WIS-3), chat programs (DOR-4), the card that shares an app (SHW-2), the question of a chat that goes on at the person's computer (CLI-6) and a person's own sign-in at a source (CTL-7; `withCoworkStrings`).
  * - `locale-en-settings-<hash>.js`: the same for the settings of an organisation and the account, a quarter of the shell's strings
  *   on 31 Dec 2026 (`withSettingsStrings`).
  * - `locale-en-app-<hash>.js`: every other key, and those of the areas that the shared app may show too: all but the
@@ -82,7 +82,7 @@ export const STUDIO_BOUNDARIES: readonly string[] = [
   '/apps/web/src/studio/mail-designs/DesignsPage.tsx',
 ]
 /** The pages of Cowork that not everybody opens, with everything they open, loaded the same way (`withCoworkStrings`): Security (SCN-1), the searches (SCN-2) and the wikis (WIS-3) of repositories, their pull requests (PRQ-4), the databases that a chat can ask (WIS-4), the card that shares an app (SHW-2) and a person's own sign-in at a source (CTL-7). */
-export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx', '/apps/web/src/cloud/searches/SearchesPage.tsx', '/apps/web/src/cloud/wiki/WikiPage.tsx', '/apps/web/src/cloud/chat-programs/ConnectChatPage.tsx', '/apps/web/src/cloud/pull-requests/PullRequestsPage.tsx', '/apps/web/src/cloud/data/DataPage.tsx', '/apps/web/src/cloud/chat-programs/ChatProgramsPage.tsx', '/apps/web/src/cloud/data/DataPanel.tsx', '/apps/web/src/cloud/previews/ShareCard.tsx', '/apps/web/src/cloud/source-sign-ins/CardSignIn.tsx', '/apps/web/src/cloud/source-sign-ins/OfSource.tsx']
+export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx', '/apps/web/src/cloud/searches/SearchesPage.tsx', '/apps/web/src/cloud/wiki/WikiPage.tsx', '/apps/web/src/cloud/chat-programs/ConnectChatPage.tsx', '/apps/web/src/cloud/pull-requests/PullRequestsPage.tsx', '/apps/web/src/cloud/data/DataPage.tsx', '/apps/web/src/cloud/chat-programs/ChatProgramsPage.tsx', '/apps/web/src/cloud/data/DataPanel.tsx', '/apps/web/src/cloud/previews/ShareCard.tsx', '/apps/web/src/cloud/chat-moves/ToComputerQuestion.tsx', '/apps/web/src/cloud/source-sign-ins/CardSignIn.tsx', '/apps/web/src/cloud/source-sign-ins/OfSource.tsx']
 /**
  * The settings of an organisation and the account, which the route table loads with their strings (`withSettingsStrings`). The pages of
  * the settings are here too: the shell's links to them come from the list that also loads them (`settings/pages/index.ts`), so they would

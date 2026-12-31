@@ -2235,7 +2235,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       )}
                       </TurnFrame>
                     )
-                  }), moveCards)}
+                  }), moveCards, session?.moves)}
                     </div>
                     )}
                 </div>

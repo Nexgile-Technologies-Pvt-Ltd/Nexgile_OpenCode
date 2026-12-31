@@ -1,12 +1,12 @@
-/** What of a chat goes along into the cloud, what stays, and the keys that the person decides about (CLI-5). */
+/** What of a chat goes along into the cloud (CLI-5) or to this computer (CLI-6), what stays, and the keys that the person decides about. */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Check, X } from 'lucide-react'
 import { formatFileSize } from '@nexgile/ui'
-import type { KeyDecision, MoveFolderLook, MoveKeyFinding, MoveLook } from '@nexgile/shared/chat-moves/types'
+import type { KeyDecision, MoveFolderLook, MoveFolderStays, MoveKeyFinding, MoveLook } from '@nexgile/shared/chat-moves/types'
 import { Button } from '@/components/ui/button'
 import { TypedTextTrans } from '@/components/ui/typed-text-trans'
-import { BLOCK_WORDS, FILE_WORDS, STAYS_WORDS } from './words'
+import { BLOCK_WORDS, FILE_WORDS, LEFT_WORDS, STAYS_WORDS } from './words'
 
 const CODE = { code: <code className="break-all font-mono text-label-sm" /> }
 /** More names than this are said as a number. */
@@ -14,15 +14,19 @@ const NAMES = 4
 
 type Kind = 'goes' | 'stays' | 'asks'
 const ICONS = { goes: Check, stays: X, asks: AlertTriangle } as const
+/** Where the chat goes: what stays, stays on this computer or in the workspace. */
+type Way = keyof typeof LEFT_WORDS
+const WayContext = React.createContext<Way>('toCloud')
 
 function Line({ kind, children, actions }: { kind: Kind; children: React.ReactNode; actions?: React.ReactNode }) {
   const { t } = useTranslation()
+  const way = React.useContext(WayContext)
   const Icon = ICONS[kind]
   return (
     <li data-kind={kind} className="flex flex-wrap items-start gap-x-2 gap-y-1.5 border-b border-subtle py-2 last:border-b-0">
       <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${kind === 'goes' ? 'text-accent' : kind === 'asks' ? 'text-info' : 'text-tertiary'}`} />
       <span className={`min-w-0 flex-1 basis-40 break-words text-label ${kind === 'stays' ? 'text-secondary' : 'text-foreground'}`}>
-        <span className="sr-only">{t(`chat.toCloud.kind.${kind}`)} </span>
+        <span className="sr-only">{t(kind === 'stays' ? LEFT_WORDS[way].stays : `chat.toCloud.kind.${kind}`)} </span>
         {children}
       </span>
       {actions && <span className="flex shrink-0 gap-1.5">{actions}</span>}
@@ -40,17 +44,19 @@ function Names({ names, count, of }: { names: readonly string[]; count: number; 
   const shown = names.slice(0, NAMES)
   const more = count - shown.length
   const { t } = useTranslation()
+  const way = React.useContext(WayContext)
   return (
     <>
       {shown.map((name, index) => <React.Fragment key={name}>{index > 0 && ', '}<code className="break-all font-mono text-label-sm">{name.replace(/\/$/, '')}</code></React.Fragment>)}
       {more > 0 && ` ${t('chat.toCloud.andMore', { count: more })}`}
-      {': '}{t(`chat.toCloud.stays.${of}`)}
+      {': '}{t(LEFT_WORDS[way][of])}
     </>
   )
 }
 
 function Folder({ look, isNamed }: { look: MoveFolderLook; isNamed: boolean }) {
   const { t } = useTranslation()
+  const way = React.useContext(WayContext)
   if (look.blocked) {
     return <Line kind="asks"><TypedTextTrans i18nKey={BLOCK_WORDS[look.blocked]} values={{ folder: look.name }} components={CODE} /></Line>
   }
@@ -91,7 +97,7 @@ function Folder({ look, isNamed }: { look: MoveFolderLook; isNamed: boolean }) {
       {look.ignored.length > 0 && <Line kind="stays"><Names names={look.ignored} count={look.ignoredCount} of="ignored" /></Line>}
       {look.hidden.length > 0 && <Line kind="stays"><Names names={look.hidden} count={look.hidden.length} of="hidden" /></Line>}
       {look.nested.length > 0 && <Line kind="stays"><Names names={look.nested} count={look.nested.length} of="nested" /></Line>}
-      {look.stashes > 0 && <Line kind="stays">{t('chat.toCloud.stashes', { count: look.stashes })}</Line>}
+      {look.stashes > 0 && <Line kind="stays">{t(LEFT_WORDS[way].stashes, { count: look.stashes })}</Line>}
     </>
   )
 }
@@ -122,15 +128,43 @@ function Key({ found, answer, onAnswer }: { found: MoveKeyFinding; answer: KeyDe
   )
 }
 
-export function WhatGoesAlong({ look, answers, onAnswer }: { look: MoveLook; answers: Readonly<Record<string, KeyDecision>>; onAnswer: (id: string, answer: KeyDecision) => void }) {
+/** "The chat with 48 steps and 2 pictures". */
+function Chat({ chat }: { chat: { steps: number; pictures: number; files?: number } }) {
   const { t } = useTranslation()
   const list = useList()
-  const { chat, lacks } = look
-  const chatParts = [
+  const parts = [
     ...(chat.steps ? [t('chat.toCloud.steps', { count: chat.steps })] : []),
     ...(chat.pictures ? [t('chat.toCloud.pictures', { count: chat.pictures })] : []),
     ...(chat.files ? [t('chat.toCloud.files', { count: chat.files })] : []),
   ]
+  return <Line kind="goes">{parts.length ? t('chat.toCloud.chat', { parts: list(parts) }) : t('chat.toCloud.onlyChat')}</Line>
+}
+
+function Folders({ folders, stays }: { folders: readonly MoveFolderLook[]; stays: readonly MoveFolderStays[] }) {
+  const way = React.useContext(WayContext)
+  return (
+    <>
+      {folders.map(folder => <Folder key={folder.folder} look={folder} isNamed={folders.length > 1} />)}
+      {stays.map(folder => <Line key={folder.folder} kind="stays"><TypedTextTrans i18nKey={way === 'toCloud' ? STAYS_WORDS[folder.why] : LEFT_WORDS.toComputer.folder} values={{ folder: folder.folder }} components={CODE} /></Line>)}
+    </>
+  )
+}
+
+/** The same for a chat that comes to this computer: the workspace asked about keys before they went there. */
+export function WhatComesAlong({ chat, folders, stays }: { chat: { steps: number; pictures: number }; folders: readonly MoveFolderLook[]; stays: readonly MoveFolderStays[] }) {
+  return (
+    <WayContext.Provider value="toComputer">
+      <ul className="flex flex-col" data-testid="chat-to-computer-along">
+        <Chat chat={chat} />
+        <Folders folders={folders} stays={stays} />
+      </ul>
+    </WayContext.Provider>
+  )
+}
+
+export function WhatGoesAlong({ look, answers, onAnswer }: { look: MoveLook; answers: Readonly<Record<string, KeyDecision>>; onAnswer: (id: string, answer: KeyDecision) => void }) {
+  const { t } = useTranslation()
+  const { chat, lacks } = look
   const notes = [
     ...lacks.sources.map(source => t('chat.toCloud.lacks.source', { name: source.name })),
     ...(lacks.browser ? [t('chat.toCloud.lacks.browser')] : []),
@@ -140,9 +174,8 @@ export function WhatGoesAlong({ look, answers, onAnswer }: { look: MoveLook; ans
   return (
     <>
       <ul className="flex flex-col" data-testid="chat-to-cloud-along">
-        <Line kind="goes">{chatParts.length ? t('chat.toCloud.chat', { parts: list(chatParts) }) : t('chat.toCloud.onlyChat')}</Line>
-        {look.folders.map(folder => <Folder key={folder.folder} look={folder} isNamed={look.folders.length > 1} />)}
-        {look.stays.map(folder => <Line key={folder.folder} kind="stays"><TypedTextTrans i18nKey={STAYS_WORDS[folder.why]} values={{ folder: folder.folder }} components={CODE} /></Line>)}
+        <Chat chat={chat} />
+        <Folders folders={look.folders} stays={look.stays} />
         {look.keys.map(found => <Key key={found.id} found={found} answer={answers[found.id]} onAnswer={answer => onAnswer(found.id, answer)} />)}
         {look.hiddenInChat > 0 && <Line kind="stays">{t('chat.toCloud.hiddenInChat', { count: look.hiddenInChat })}</Line>}
         {look.notSearched.map(path => <Line key={path} kind="asks"><TypedTextTrans i18nKey="chat.toCloud.notSearched" values={{ path }} components={CODE} /></Line>)}

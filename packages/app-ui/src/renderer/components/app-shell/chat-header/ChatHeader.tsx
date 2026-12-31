@@ -41,6 +41,7 @@ import { ChatHeaderStatusButton } from './ChatHeaderStatusButton'
 import { ChatHeaderLabels } from './ChatHeaderLabels'
 import { ChatExportMenu } from './ChatExportMenu'
 import { ChatToCloudButton } from '@/components/chat-to-cloud/ChatToCloudButton'
+import { ChatToComputerButton } from '@/components/chat-to-computer/ChatToComputerButton'
 import { useOpenChatToCloud } from '@/hooks/useChatsToCloud'
 import { chatToCloudPaneAtom } from '@/atoms/chats-to-cloud'
 import { CHAT_HEADER_CODING_MAX_LABELS } from './label-strip-layout'
@@ -372,6 +373,7 @@ export const ChatHeader = React.memo(function ChatHeader({
   const actions = (
     <div className="flex items-center gap-1">
       {item && !compact && <ChatToCloudButton item={item} onToggle={toggleToCloud} />}
+      {item && !compact && <ChatToComputerButton item={item} />}
       {isTaskOrchestrator && (
         <PanelHeaderCenterButton
           icon={<Pencil className="h-4 w-4" />}

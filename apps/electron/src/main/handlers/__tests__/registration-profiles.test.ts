@@ -147,6 +147,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     threadsOutside,
     repositorySurvey,
     chatToCloud,
+    chatToComputer,
     workItems,
     cloudSpecs,
     coworkSpecs,
@@ -204,6 +205,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     import('@nexgile/server-core/handlers/rpc/threads-outside'),
     import('@nexgile/server-core/handlers/rpc/repository-survey'),
     import('@nexgile/server-core/handlers/rpc/chat-to-cloud'),
+    import('@nexgile/server-core/handlers/rpc/chat-to-computer'),
     // HND-03: the desktop's Work items and its Nexgile Cloud sign-in
     import('@nexgile/server-core/handlers/rpc/work-items'),
     import('@nexgile/server-core/handlers/rpc/cloud-specs'),
@@ -237,6 +239,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     ...threadsOutside.HANDLED_CHANNELS,
     ...repositorySurvey.HANDLED_CHANNELS,
     ...chatToCloud.HANDLED_CHANNELS,
+    ...chatToComputer.HANDLED_CHANNELS,
     ...workItems.HANDLED_CHANNELS,
     ...cloudSpecs.HANDLED_CHANNELS,
     ...coworkSpecs.HANDLED_CHANNELS,
