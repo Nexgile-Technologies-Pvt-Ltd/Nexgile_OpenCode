@@ -58,7 +58,7 @@ docker rm -f pw-browsers   # when you are done
 
 **Several companies at the same moment** need room in PostgreSQL: each Runtime opens up to 21 connections, and the tests of a draft as many again. The server of the local stack has 100 in all, and Studio uses 40 of them.
 
-In CI, company A, company G and the ways of the companies E and F through Studio run in the job "Phase 4 acceptance journey" of `web-e2e.yml`, and the companies B, C, D, E and F in `agents-e2e.yml`, in three browsers.
+In CI, company A, company G and the ways of the companies E and F through Studio run in the job "Phase 4 acceptance journey" of `web-e2e.yml`, and the companies B, C, D, E and F in `agents-e2e.yml`, in three browsers. Company G also runs by itself every night, in `agent-first-week.yml`.
 
 ## What was played
 
