@@ -182,6 +182,7 @@ export const StudioToolTextsEstimate = z.strictObject({
 })
 export type StudioToolTextsEstimate = z.infer<typeof StudioToolTextsEstimate>
 export const StudioToolTextsWork = z.strictObject({ do: z.enum(['stop', 'go_on', 'measure']) })
+export type StudioToolTextsWork = z.infer<typeof StudioToolTextsWork>
 export const StudioToolTextsStarted = z.strictObject({ round: StudioToolTextsRound })
 export type StudioToolTextsStarted = z.infer<typeof StudioToolTextsStarted>
 

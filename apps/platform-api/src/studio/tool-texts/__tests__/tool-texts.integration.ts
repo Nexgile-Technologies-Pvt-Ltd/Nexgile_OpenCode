@@ -125,6 +125,9 @@ test('by hand: other texts than the proposed ones, with a name that nobody has',
   const taken = await t.take(project, { calls: [{ ...one(call), written: { name: 'order-state', title, words: ['Bestellung', 'Bestellung', ' '], fields: [{ place: 'output.st', text: 'How far the order is' }] } }] })
   expect(taken.renamed).toEqual([{ kind: 'read', from: STATE, to: 'order-state' }])
   expect(await t.callNow(project, 'order-state')).toMatchObject({ state: 'taken', now: { name: 'order-state', title, words: ['Bestellung'], fields: expect.arrayContaining([{ place: 'output.st', text: 'How far the order is' }]) } })
+  // the words of the person count as theirs, and what they took over as it was proposed does not
+  expect((await t.callNow(project, 'order-state')).mine).toEqual(['output.st', 'title', 'words'])
+  expect((await t.look(project)).written).toMatchObject({ texts: 3, people: [{ id: editor.userId }] })
   // pressed twice: the second one is about something else now
   expect(t.refused(await send({ title }))).toBe('not_there')
 })
