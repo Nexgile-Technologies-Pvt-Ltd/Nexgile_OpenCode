@@ -8,6 +8,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { ENGINE_PROTOCOL, readEndpoint, type EngineEndpoint } from '@nexgile/server-core/bootstrap/engine-endpoint'
 import { EXIT_ALREADY_RUNS } from './exit'
+import { isAsking } from './key-store/asking'
 
 export type EngineProblem = 'desktop-too-old' | 'program-too-old' | 'engine-too-old' | 'did-not-start' | 'no-answer'
 
@@ -22,6 +23,8 @@ export class EngineError extends Error {
 const ENGINE_ENV = new Set([
   'HOME', 'USER', 'LOGNAME', 'SHELL', 'PATH', 'LANG', 'LANGUAGE', 'TZ', 'TMPDIR', 'TEMP', 'TMP',
   'DISPLAY', 'WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'SSH_AUTH_SOCK',
+  // By these the key store of the desktop is chosen, as the app does
+  'DESKTOP_SESSION', 'GNOME_DESKTOP_SESSION_ID', 'KDE_FULL_SESSION', 'KDE_SESSION_VERSION',
   'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'NODE_EXTRA_CA_CERTS', 'NODE_USE_SYSTEM_CA', 'SSL_CERT_FILE', 'SSL_CERT_DIR',
   'USERPROFILE', 'USERNAME', 'USERDOMAIN', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432',
   'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATHEXT', 'OS', 'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS', 'PSMODULEPATH',
@@ -104,6 +107,8 @@ export interface StartOptions {
   timeoutMs?: number
   /** An engine is being started (it takes some seconds): once at most. */
   onStart?: () => void
+  /** The system asks the person whether the engine may read the saved keys: once at most. */
+  onAsking?: () => void
   signal?: AbortSignal
   /** This one was called and does not answer: its process is gone and another one has its number, or it hangs. */
   isSilent?: (at: EngineEndpoint) => boolean
@@ -120,8 +125,8 @@ function speaksOurs(at: EngineEndpoint): EngineEndpoint {
 }
 
 /** Where the engine answers. Starts one where none runs, and waits for one that starts or ends at this moment. */
-export async function openEngine({ configDir, launch = launchOf(installedLib()), timeoutMs = 60_000, onStart, signal, isSilent }: StartOptions): Promise<EngineEndpoint> {
-  const until = Date.now() + timeoutMs
+export async function openEngine({ configDir, launch = launchOf(installedLib()), timeoutMs = 60_000, onStart, onAsking, signal, isSilent }: StartOptions): Promise<EngineEndpoint> {
+  let until = Date.now() + timeoutMs
   let child: { exit: number | null } | null = null
   let isLockedSince: number | null = null
   let logFrom = 0
@@ -130,6 +135,12 @@ export async function openEngine({ configDir, launch = launchOf(installedLib()),
     const at = readEndpoint(configDir)
     const silent = at && isSilent?.(at) ? at : null
     if (at && !silent) return speaksOurs(at)
+    if (isAsking(configDir)) {
+      onAsking?.()
+      onAsking = undefined
+      until = Date.now() + timeoutMs
+      isLockedSince = null
+    }
     if (child?.exit === EXIT_ALREADY_RUNS) {
       // Somebody holds the lock and says nothing about where: another engine that starts or ends, or an app from before this program
       isLockedSince ??= Date.now()

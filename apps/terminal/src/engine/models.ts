@@ -46,6 +46,10 @@ export function keysInEnv(env: NodeJS.ProcessEnv): KeyInEnv[] {
   })
 }
 
+export const LOCKED = 'The saved keys are locked: the key store of this system, which protects them, does not open here. nexgile doctor says what to do.'
+
+export const areKeysLocked = (api: EngineApi): Promise<boolean> => api.getCredentialStorageStatus().then((storage) => storage?.mode === 'locked', () => false)
+
 export interface ModelChoice {
   model: string
   name: string

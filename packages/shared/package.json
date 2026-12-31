@@ -113,6 +113,7 @@
     "./computer-use/types": "./src/computer-use/types.ts",
     "./computer-use/screen-geometry": "./src/computer-use/screen-geometry.ts",
     "./credentials": "./src/credentials/index.ts",
+    "./credentials/chromium-cipher": "./src/credentials/chromium-cipher.ts",
     "./credentials/os-protection": "./src/credentials/os-protection.ts",
     "./decisions": "./src/decisions/index.ts",
     "./decisions/types": "./src/decisions/types.ts",

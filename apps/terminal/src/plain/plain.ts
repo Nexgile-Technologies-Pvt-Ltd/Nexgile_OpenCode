@@ -18,6 +18,7 @@ import { submit, type Face } from '../talk/commands'
 import type { Dialog } from '../talk/dialog'
 import { withMentions } from '../talk/files'
 import type { Talk } from '../talk/talk'
+import { ASKING } from '../engine/key-store/asking'
 import { Prompter } from './prompt'
 
 /** The terminal breaks the lines itself: a screen reader then reads a sentence as one. */
@@ -134,7 +135,8 @@ export async function runPlain(here: Here, args: Args, message: string): Promise
     if (isOver) return
     if (talk.state === 'ready' && talk.head !== head) { head = talk.head; write([head]) }
     if (talk.lostWords !== lost) {
-      write([talk.lostWords === null ? 'The engine is there again.' : clean(talk.lostWords)])
+      if (talk.lostWords !== null) write([clean(talk.lostWords)])
+      else if (lost !== ASKING) write(['The engine is there again.'])
       lost = talk.lostWords
     }
     if (talk.notice && talk.notice !== notice) write([clean(talk.notice.text)])

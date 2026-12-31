@@ -6,6 +6,7 @@ import { doctor } from './commands/doctor'
 import { login } from './commands/login'
 import { mcp } from './commands/mcp'
 import { sessions } from './commands/sessions'
+import { ASKING } from './engine/key-store/asking'
 import { EngineError } from './engine/start'
 import { EXIT, type ExitCode } from './exit-codes'
 import { openHere } from './here'
@@ -31,6 +32,7 @@ async function work(args: Args, env: Record<string, string>, output: Output): Pr
   if (!args.isKept && args.command !== 'print') throw new UsageError('--no-save goes with -p.')
 
   const here = openHere({ env, ...(args.folder ? { folder: args.folder } : {}) })
+  here.engine.onAsking = () => output.note(ASKING)
   try {
     switch (args.command) {
       case 'print': return await runPrint(here, args, output)

@@ -110,12 +110,22 @@ export async function examine(here: Here): Promise<Report> {
   return reportOf(out)
 }
 
+/** As the app calls them in its settings */
+const STORES: Record<string, string> = { keychain: 'the Keychain of macOS', dpapi: 'Windows', gnome_libsecret: 'the keyring of the desktop', kwallet: 'the KDE wallet', kwallet5: 'the KDE wallet', kwallet6: 'the KDE wallet' }
+
 async function keys({ engine, configDir }: Here): Promise<Finding[]> {
-  const health = await engine.api.getCredentialHealth().catch(() => null)
-  if (health && !health.healthy) return [{ id: 'keys', state: 'bad', what: `The saved keys cannot be read: ${health.issues.map((issue) => issue.message).join(' ')}`, todo: 'nexgile login saves a key again.' }]
   const file = join(configDir, 'credentials.enc')
+  const [health, storage] = await Promise.all([engine.api.getCredentialHealth().catch(() => null), engine.api.getCredentialStorageStatus().catch(() => null)])
+  if (storage?.mode === 'locked') {
+    return [{
+      id: 'keys', state: 'bad', what: 'The saved keys are locked: the key store of the system, which protects them, does not open here.',
+      todo: `Open the keyring, or sign in on the screen of this computer, and try again. If its key is gone, move ${file} away and set the keys again with nexgile login.`,
+    }]
+  }
+  if (health && !health.healthy) return [{ id: 'keys', state: 'bad', what: `The saved keys cannot be read: ${health.issues.map((issue) => issue.message).join(' ')}`, todo: 'nexgile login saves a key again.' }]
   if (process.platform !== 'win32' && existsSync(file) && (statSync(file).mode & 0o077) !== 0) return [{ id: 'keys', state: 'warn', what: `Others on this computer can read ${file}.`, todo: `Take that right away: chmod 600 ${file}` }]
-  return [{ id: 'keys', state: 'good', what: 'The saved keys can be read.' }]
+  if (storage?.mode === 'os-keychain') return [{ id: 'keys', state: 'good', what: `The saved keys can be read. They are protected by ${STORES[storage.store ?? ''] ?? 'the key store of the system'}.` }]
+  return [{ id: 'keys', state: 'good', what: 'The saved keys can be read. They are in a file that only you can read.' }]
 }
 
 async function model({ engine, env }: Here): Promise<Finding[]> {
