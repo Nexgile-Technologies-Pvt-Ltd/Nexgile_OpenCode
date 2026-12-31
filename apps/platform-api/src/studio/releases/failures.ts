@@ -3,7 +3,7 @@
  * Pure: it runs in a process of its own (`run.ts`).
  *
  * Of a locked case only the number of those that did not pass is here. The report has no words about one, and the rules of the release name
- * it by a number; such a sentence stays out too. A real run that is a row of a test set (EVA-6) is no secret: it is here with its test, because no file has it.
+ * it by a number; such a sentence stays out too. An open case of a test set (EVA-6, #2412) is no secret: it is here with its test, because no file has it.
  */
 import { namedBy } from '@nexgile/agent-spec/changes'
 import { type PackageModel, writeFile } from '@nexgile/agent-spec/files'
@@ -26,7 +26,7 @@ export interface FailedCase {
   runs: number
   passed: number
   failed: FailedRuns[]
-  /** The test of a real run, as a file would have it. */
+  /** The test of a case of a test set, as a file would have it. */
   test?: string
 }
 
@@ -36,9 +36,9 @@ export interface Failures {
   cases: number
   /** Those that did not pass in every run, first the ones that have to. */
   notPassed: FailedCase[]
-  /** Locked cases that did not pass in every run. Without `knowsRows` also real runs. */
+  /** Locked cases that did not pass in every run. Without `knowsRows` also open ones of test sets. */
   locked: number
-  /** The report ran the same real runs as the project has now, so each has its name. */
+  /** The report ran the same cases of test sets as the project has now, so each open one has its name. */
   knowsRows: boolean
   /** What the rules of the release say that does not hold, in sentences. */
   broken: string[]
@@ -82,7 +82,7 @@ const failedRuns = (runs: readonly ReportRun[]): FailedRuns[] => {
   return all
 }
 
-/** `model` is the package as it is now. `rows`: the real runs in this report by their numbers, and `outside` has their tests. */
+/** `model` is the package as it is now. `rows`: the open cases of test sets in this report by their numbers, and `outside` has their tests. */
 export function failuresOf(report: TestReportFile, model: PackageModel, rows: ReadonlyMap<string, RowOfRelease> = new Map(), outside: readonly unknown[] = []): Failures {
   const { cases, first_run_at: testedAt, decision } = mainPart(report)
   const bad = cases.filter(({ runs }) => runs.length === 0 || runs.some(({ result }) => result !== 'passed'))

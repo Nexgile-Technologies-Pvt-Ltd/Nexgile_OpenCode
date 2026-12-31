@@ -115,6 +115,7 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.tests.get': { says: 'The sets of tests of a project, and how the last run went.' },
   'studio.tests.files': { says: 'The tests as files of the package.' },
   'studio.tests.cases': { says: 'The cases of a set.' },
+  'studio.tests.withRelease': { says: 'Which cases of a set run with the tests of a release, how often each of them runs, and what that would be with all cases of the set.' },
   'studio.tests.createSet': { says: 'Make a set of tests for a rule, an agent or a workflow.' },
   'studio.tests.make': { says: 'Make the cases that the files of the package ask for, such as one for each row of a decision table.' },
   'studio.tests.lookPast': { says: 'Read a table of past cases and say how it would be understood. It keeps nothing.' },

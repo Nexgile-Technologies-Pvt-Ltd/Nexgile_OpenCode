@@ -10080,6 +10080,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.tests.lookPast': studioTestsFixture({ ofSet: true, body: { content: 'YSxiCjEsMgo=' } }),
   'studio.tests.keepPast': studioTestsFixture({ ofSet: true, body: { content: 'YSxiCjEsMgo=', reading: {}, seen: 'x' } }),
   'studio.tests.cases': studioTestsFixture({ ofSet: true }),
+  'studio.tests.withRelease': studioTestsFixture({ ofSet: true }),
   'studio.tests.decide': studioTestsFixture({ ofCase: true, body: { revision: 1, who: 'nobody' } }),
   'studio.tests.lock': studioTestsFixture({ ofSet: true, body: { share: 10 } }),
   'studio.tests.change': studioTestsFixture({ ofSet: true, ofRuns: true }),

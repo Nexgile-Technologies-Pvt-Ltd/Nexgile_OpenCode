@@ -249,7 +249,7 @@ The last 20 reports of a project stay, and those of a release as long as the rel
 ### Started from here
 
 `POST …/projects/:projectId/test-runs` with a version, a Runtime and an area starts the tests there. The Runtime gets the files of the
-version, the locked cases, the [real runs that were taken in as rows](test-sets.md#sets-of-real-runs), and the release that the new one is compared with ([the messages](connect-studio.md#for-developers)). It runs every case
+version, the locked cases, the [real runs that were taken in as rows](test-sets.md#sets-of-real-runs), the open cases of the [sets of which all cases run](test-sets.md#what-runs-where), and the release that the new one is compared with ([the messages](connect-studio.md#for-developers)). It runs every case
 three times and sends its report.
 
 - **Where:** only in an area for tests of a connected Runtime whose [settings](connect-studio.md#the-tests-of-a-draft) take `tests`. The page names those Runtimes, and says of one

@@ -18,6 +18,7 @@
  * GET    /sets/:setId/cases            studio.tests.cases      studio.project.view
  * POST   /sets/:setId/cases/:caseId    studio.tests.decide     studio.entry.approve
  * POST   /sets/:setId/locks            studio.tests.lock       studio.entry.approve
+ * GET    /sets/:setId/release          studio.tests.withRelease studio.project.view (which of its cases run with the tests of a release)
  *
  * Of sets out of real runs, and of every set as a file (EVA-6, ./studio-test-sets.ts), behind `studio.gaps.qua`:
  *
@@ -56,6 +57,12 @@ export const STUDIO_TESTS_LIMITS = {
   requestBytes: 15 * MiB,
   /** Bytes of what went into one case, as JSON. */
   caseBytes: 64 * 1024,
+  /**
+   * Cases of test sets that one run of the tests of a release has room for, and the bytes of their tests as JSON, when somebody lets all cases of a set
+   * run (#2412). The locked cases and the real runs always run and take their room first. The report keeps up to 1.5 kB of a case for each model.
+   */
+  releaseCases: 2_000,
+  releaseBytes: 6 * MiB,
   /** Bytes of a real run with everything that went into it, as JSON (EVA-6). */
   runBytes: 6 * MiB,
   /** Rows, cases, unusable rows and names in the answer to a look at a file. */
@@ -111,6 +118,8 @@ export const StudioTestSet = z.strictObject({
   results: z.strictObject({ open: StudioTestResults, locked: StudioTestResults }).nullable(),
   /** What a person said about the last file. */
   reading: Fields.nullable(),
+  /** Somebody said that its open cases run with a release too, and not only the locked ones (#2412). Left out: nobody did. */
+  allWithRelease: z.literal(true).optional(),
   /** Of a set out of real runs: where it comes from, and how far it is on its way into the project. */
   runs: StudioSetOfRuns.nullable(),
 })
@@ -165,11 +174,15 @@ export const StudioTestsMade = z.strictObject({
 })
 export type StudioTestsMade = z.infer<typeof StudioTestsMade>
 
-/** `release`: those that the tests of a release run beside the files of the package, for whoever runs them with a program of their own (`nexgile-agents test --locked`): the locked cases, and the rows of the sets of real runs. */
+/** `release`: those that the tests of a release run beside the files of the package, for whoever runs them with a program of their own (`nexgile-agents test --locked`): the locked cases, the rows of the sets of real runs, and the open cases of the sets of which all run. */
 const Part = z.enum(['open', 'locked', 'release'])
 export const StudioTestFilesQuery = z.strictObject({ part: Part.default('open') })
 /** The cases that are ready as tests, in the form of `tests/<id>.yaml` of a package. */
-export const StudioTestFiles = z.strictObject({ version: Version, part: Part, tests: z.array(Fields).max(L.cases) })
+export const StudioTestFiles = z.strictObject({
+  version: Version, part: Part, tests: z.array(Fields).max(L.cases),
+  /** Of `release`: open cases that should run with it, and for which one run of the tests has no room (`STUDIO_TESTS_LIMITS.releaseCases`). Left out: there are none. */
+  noRoom: Count.optional(),
+})
 export type StudioTestFiles = z.infer<typeof StudioTestFiles>
 
 export const StudioTestSetCreate = z.strictObject({
@@ -179,8 +192,34 @@ export const StudioTestSetCreate = z.strictObject({
   ownerId: Id.optional(),
 })
 export type StudioTestSetCreate = z.input<typeof StudioTestSetCreate>
-export const StudioTestSetUpdate = z.strictObject({ title: Title.optional(), ownerId: Id.optional() })
+export const StudioTestSetUpdate = z.strictObject({
+  title: Title.optional(), ownerId: Id.optional(),
+  /** Whether its open cases run with the tests of a release too. Not for a set of real runs, which always does. */
+  allWithRelease: z.boolean().optional(),
+})
 export type StudioTestSetUpdate = z.input<typeof StudioTestSetUpdate>
+
+/** Which cases of a set run with the tests of a release, and what they are if somebody says that all of them do (#2412). */
+export const StudioSetWithRelease = z.strictObject({
+  /** Cases that are tests of the project: ready, and of a set of real runs those that somebody has taken into it and that are no file. */
+  ready: Count,
+  /** Those of them that run with a release now. */
+  locked: Count,
+  open: Count,
+  /** Open ones that should run, and for which one run of the tests has no room. */
+  noRoom: Count,
+  /** Those that the newest version cannot run, because it does not have what they test. */
+  notThere: Count,
+  /** The same with all cases of this set, as somebody sees it before they say so. Null for a set of real runs: all of it runs already. */
+  ifAll: z.strictObject({ open: Count, noRoom: Count }).nullable(),
+  /** So often each case runs each time: `runs` times with every model, and in the active version too. */
+  times: z.number().int().min(1),
+  /** Cases of all sets of the project that run with a release now. */
+  inAll: Count,
+  /** The last tests in which open cases of this set ran, by the cases that are still as they were then. Null: there were none. */
+  last: z.strictObject({ report: Id, version: Version, at: Timestamp, cases: Count, passed: Count }).nullable(),
+})
+export type StudioSetWithRelease = z.infer<typeof StudioSetWithRelease>
 
 // ── settled cases from a file ────────────────────────────────────────────────
 
@@ -331,6 +370,8 @@ export const StudioTestCase = z.strictObject({
   now: z.strictObject({ decision: Fields.nullable(), row: z.string().nullable(), rows: Rows, variant: Variant, result: z.enum(['passed', 'failed', 'could_not_run']).nullable(), message: z.string().nullable() }).nullable(),
   /** Of a real run. `said` then has one entry, how the run ended, and `right` has the same form: `result` or `state`, `actions`, and `text` in a person's words. */
   run: StudioCaseRun.nullable(),
+  /** What came out of an open case in the last tests of a release in which it ran: in which version, and how many of its runs passed. `why`: what went wrong. Left out: it did not run since it was changed. */
+  lastTests: z.strictObject({ report: Id, at: Timestamp, version: Version, runs: Count, passed: Count, why: z.string().nullable() }).optional(),
 })
 export type StudioTestCase = z.infer<typeof StudioTestCase>
 
@@ -391,6 +432,7 @@ export const STUDIO_TESTS_ROUTES = {
   'studio.tests.cases': defineRoute({ ...studioRead, id: 'studio.tests.cases', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${TESTS}/sets/:setId/cases`, params: ofSet, query: StudioTestCasesQuery, response: StudioTestCases }),
   'studio.tests.decide': defineRoute({ ...studioPeople('unlock'), id: 'studio.tests.decide', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${TESTS}/sets/:setId/cases/:caseId`, params: ofSet.extend({ caseId: z.string().regex(/^[0-9a-f]{16}$/) }), body: StudioCaseDecide, response: StudioTestCase, idempotency: 'supported' }),
   'studio.tests.lock': defineRoute({ ...studioPeople('unlock'), id: 'studio.tests.lock', method: 'POST', path: `${TESTS}/sets/:setId/locks`, params: ofSet, body: StudioCasesLock, response: StudioCasesLocked }),
+  'studio.tests.withRelease': defineRoute({ ...studioRead, id: 'studio.tests.withRelease', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${TESTS}/sets/:setId/release`, params: ofSet, response: StudioSetWithRelease }),
   'studio.tests.change': defineRoute({ ...studioRead, id: 'studio.tests.change', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${TESTS}/sets/:setId/change`, params: ofSet, response: StudioSetChange }),
   'studio.tests.ask': defineRoute({ ...studioWrite, id: 'studio.tests.ask', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${TESTS}/sets/:setId/change`, params: ofSet, body: StudioSetAsk, response: StudioTestSet }),
   'studio.tests.takeBack': defineRoute({ ...studioWrite, id: 'studio.tests.takeBack', ...STUDIO_PACKAGE_WORK, method: 'DELETE', path: `${TESTS}/sets/:setId/change`, params: ofSet, response: StudioTestSet }),

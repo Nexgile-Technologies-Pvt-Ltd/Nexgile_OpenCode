@@ -2565,6 +2565,10 @@ The base tables:
 - `0729_cowork_thread_levels.sql` (DOR-3, [no chains](threads-from-other-tools.md#the-rules)) adds `cowork_threads.level`, how many threads from outside stand
   above this one with itself, and `started_in`, the thread in which it was started. `without_price`: its model has no price, so what it cost is not known. Rows from
   before have level 1 and known costs. Expand only.
+- `0730_sets_with_a_release.sql` (EVA, #2412, [what runs where](../agents/test-sets.md#what-runs-where)) lets all cases of a test set run with the tests of a release.
+  `studio_test_sets` gets `all_with_release`, that somebody has said so (never of a set of real runs), and `studio_test_cases` gets `last_tests`: of an open case, which
+  report it ran for last, how many of its runs passed and which kinds of things went wrong, without a word of a run. A locked case has none. Expand only: a constant and
+  an empty column in every row from before.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -8553,8 +8553,8 @@ export const AUDIT_ACTIONS = {
   },
   'studio.tests.set_changed': {
     targetType: 'studio_project',
-    details: z.strictObject({ setId: Uuid, changed: z.array(z.enum(['title', 'ownerId'])).min(1), ownerId: Uuid.nullable() }),
-    description: 'A person gave a set of settled cases another title or another owner. `ownerId`: who owns it now.',
+    details: z.strictObject({ setId: Uuid, changed: z.array(z.enum(['title', 'ownerId', 'allWithRelease'])).min(1), ownerId: Uuid.nullable(), allWithRelease: z.boolean().optional() }),
+    description: 'A person gave a set of settled cases another title or another owner, or said whether all its cases run with a release. `ownerId`: who owns it now. `allWithRelease`: true when the open cases run too, and not only the locked ones.',
     sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', changed: ['ownerId'], ownerId: '01a2273d-97a2-7000-9e62-918f72541c98' },
   },
   'studio.tests.set_deleted': {

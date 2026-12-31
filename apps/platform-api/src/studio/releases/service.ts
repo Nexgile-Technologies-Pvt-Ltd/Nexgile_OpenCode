@@ -34,7 +34,8 @@ import { judgeFiles, releaseSeverities } from '../judges/severity.ts'
 import { findProject, person, readAgentFiles, readFiles, type ProjectRow } from '../projects/store.ts'
 import { noProjectRight, releaseApprovalOf, requireSecondPerson } from '../rights.ts'
 import { releasesChanged } from '../runtimes/releases.ts'
-import { casesOfRelease } from '../tests/service.ts'
+import { casesOfRelease, noRoomIn } from '../tests/service.ts'
+import { keepLastTests } from '../tests/store.ts'
 import { changesSinceRelease, type Change } from './editors.ts'
 import { idOf } from '../agents/service.ts'
 import { agentsWithOwner, ownersNeeded } from '../registry/store.ts'
@@ -117,6 +118,8 @@ interface Situation {
   /** Who may approve it: they have the right, and changed nothing in it. Nobody in a personal space. */
   others: string[]
   unit: UnitSays
+  /** Open cases of test sets for which one run of the tests has no room. Null: nobody has counted them, because there is no report. */
+  noRoom: number | null
   facts: ReleaseFacts
 }
 
@@ -169,7 +172,7 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, { approve
     const approved = await findReport(tx, project.id, approvedReport)
     if (approved) rows.unshift(approved)
   }
-  const outside = newest ? await casesOfRelease(tx, project) : { locked: [] }
+  const outside = newest ? await casesOfRelease(tx, project) : { locked: [], rows: [], noRoom: null }
   const days = await reportDays(tx)
   const look = (report: Uint8Array | null) => runRelease({ task: 'look', files, digest, report, ...outside, now: env.now() })
   const looks = rows.length === 0 ? [await look(null)] : await Promise.all(rows.map(({ report }) => look(report)))
@@ -189,7 +192,7 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, { approve
   const same = again === null && newest && env.signsAgain(tx.orgId) ? numbers.find((one) => one.isHere && !one.forTests && !one.isTakenBack && one.version === named!.version && one.digest === digest) : undefined
   const branch = await ownBranch(tx, project.id)
   return {
-    project, digest, files, looked, editors, others, unit,
+    project, digest, files, looked, editors, others, unit, noRoom: outside.noRoom,
     report: newest && { row: newest, shown: looked.report && reportJson(newest, looked.report, reasonsWith(looked, days), days), reasons },
     facts: {
       digest, package: named, errors: looked.errors, findings: looked.findings, warnings: looked.warnings, warned: looked.warned, notApproved: looked.notApproved,
@@ -228,6 +231,7 @@ export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
   const open = await openReleases(tx, projectId)
   const again = await releasedAs(env, tx, projectId, digest)
   const wrote = again ? await editorsOf(tx, projectId, again.projectVersion, again.id) : editors
+  const noRoom = at.noRoom ?? (await noRoomIn(tx, project))
   const facts = { ...at.facts, isApproved: open.some((row) => row.state === 'approved' && !row.forTests && row.againOf === null && row.digest === digest) }
   return {
     version: project.version,
@@ -240,7 +244,7 @@ export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     approvers: facts.isPersonal ? [] : await approversOf(tx, projectId, editors, unit, (facts.severity?.lowered.length ?? 0) > 0),
     places: await workPlacesOf(env, tx),
     report: report?.shown ?? null,
-    tests: { places: await placesOf(env, tx), last: await lastRun(env, tx, projectId) },
+    tests: { places: await placesOf(env, tx), last: await lastRun(env, tx, projectId), ...(noRoom > 0 && { noRoom }) },
     open: open.toSorted((a, b) => Number(a.forTests) - Number(b.forTests)).map((row) => releaseJson(row, digest)),
     may: {
       ask: mayEdit(actor), askForTests: mayManage(actor), addReport: mayEdit(actor),
@@ -601,6 +605,7 @@ export async function keepReport(
   const row: NewReport = { id: await nextReportId(tx, projectId), projectVersion: project.version, digest, source, orderId: order?.id ?? null, addedBy: actor.userId, tokenId: order ? order.tokenId : tokenIdOf(actor), addedAt: new Date(env.now()), report: bytes }
   await insertReport(tx, projectId, row)
   await insertNumbers(tx, projectId, { ...row, projectVersion: project.version }, looked.kept)
+  await keepLastTests(tx, projectId, { report: row.id, at: new Date(testedAt).toISOString(), version: project.version }, looked.came)
   await record(env, tx, actor, 'studio.test_report.added', projectId, { reportId: row.id, projectVersion: project.version, digest, source, result: shown.result })
   const days = await reportDays(tx)
   return reportJson((await findReport(tx, projectId, row.id))!, shown, reasonsWith(looked, days), days)

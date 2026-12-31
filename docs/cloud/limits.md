@@ -2512,6 +2512,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.tests.saved` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/file) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.takeBack` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/change) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.updateSet` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.withRelease` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/release) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.texts.create` (POST /api/v1/orgs/:orgId/studio/texts) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
 | `studio.texts.delete` (DELETE /api/v1/orgs/:orgId/studio/texts/:textId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
 | `studio.texts.get` (GET /api/v1/orgs/:orgId/studio/texts/:textId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
@@ -4154,6 +4155,7 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | A set of real runs that a Runtime began to send and whose other parts do not come | set | 1 | 90 days | deleted with the next set for the project. The Runtime can send it again | EVA-6 |
 | Cases of the sample that a person looks at, and unusable rows and possible names in the answer | answer | 20, 200 and 200 | — | the answer counts all of them | EVL-4 |
 | Cases on one page, and cases that one click locks | request | 50 and 1,000 | — | 400 `validation_failed` | EVL-4 |
+| Open cases of test sets that run with the tests of a release, together with the locked ones and the real runs, and their size | run of the tests | 2,000 and 6 MiB | — | the locked ones and the real runs run all the same; open ones without room do not run, and the page of the set and of the releases count them (`noRoom`) | EVA-6 |
 | Reading a file, running the cases of the rules, or making the tests of the rules | request | 25 seconds | — | 400 `validation_failed` (`details.reason`: `too_long`); the page is shown without what no test touches | EVL-4 |
 | Characters of what somebody writes about a release, and of the name of a signing key | request | 2,000 and 100 | — | 400 `validation_failed` | STU-8 |
 | A test report that somebody adds | file | 10 MiB | — | 400 `validation_failed`; 413 `payload_too_large` for a request over 15 MiB | STU-8 |
