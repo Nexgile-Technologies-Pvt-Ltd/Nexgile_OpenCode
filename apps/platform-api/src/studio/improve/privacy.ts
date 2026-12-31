@@ -7,6 +7,7 @@ import type { OrgTx } from '@nexgile/db'
 import { unpackEncrypted, type DecryptForOrg } from '../../notifications/email-data.ts'
 import { redactExportValue } from '../../privacy/export-archive.ts'
 import type { ExportPartFn } from '../../privacy/index.ts'
+import { uuidList } from '../lists.ts'
 import { EVENT_LABEL, type EventBody, NAME_LABEL, type Needs, NEEDS_LABEL } from './findings-store.ts'
 import { open } from './sealed.ts'
 import { DECISION_LABEL, type DecisionBody } from './store.ts'
@@ -119,7 +120,7 @@ export function findingsPart(decryptForOrg: DecryptForOrg): ExportPartFn {
       where org_id = ${tx.orgId} and (${after}::uuid is null or id > ${after}::uuid) order by id limit ${PAGE}`
     const events = await tx.named('studio.findings.export_words')<{ id: string; findingId: string; what: string; at: Date; body: Uint8Array }>`
       select id, finding_id as "findingId", what, at, body_encrypted as body from studio_finding_events
-      where org_id = ${tx.orgId} and body_encrypted is not null and finding_id in (select jsonb_array_elements_text(${JSON.stringify(rows.map(({ id }) => id))}::text::jsonb)::uuid) order by at, id`
+      where org_id = ${tx.orgId} and body_encrypted is not null and finding_id = any(${uuidList(tx, rows.map(({ id }) => id))}) order by at, id`
     const words = await Promise.all(events.map(async ({ id, findingId, what, at, body }) => ({ findingId, what, at: at.toISOString(), ...(await open<EventBody>(env, tx, EVENT_LABEL, id, body)) })))
     return Promise.all(rows.map(async ({ name, needs, ...row }) => ({
       ...row, name: await open<string>(env, tx, NAME_LABEL, row.id, name), needs: needs && (await open<Needs>(env, tx, NEEDS_LABEL, row.id, needs)),
