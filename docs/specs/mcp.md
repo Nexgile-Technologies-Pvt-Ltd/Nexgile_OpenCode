@@ -1861,7 +1861,8 @@ person accepts it, that thread is resolved with a note naming the change. A thre
 document is `invalid_input`, and `forbidden` while operators turn the link off (`specs.suggestion_answers`); each
 message says to suggest the change without it. `insteadOf` (up to 20 ids) names waiting suggestions of the caller that this one
 is written in place of, for example after a person decided something about them: they are withdrawn right before the new one is
-made, so their numbers are free. One of somebody else, of another document, or that was decided refuses the call
+made, so their numbers are free. DPH-4: in full depth so are the ids of the requirements that they hold. When the new one is refused after that, the message says that
+they are gone. One of somebody else, of another document, or that was decided refuses the call
 (`invalid_input`), and nothing is withdrawn; one that is withdrawn already is passed over. DBR-2: a source may name one value of a [configuration table](#read_config_tables) in place of a file (`cell`: the `table`, its `system` when several
 have the name, the `row` by its key columns, the `column` and the `value`): a table, a row or a value that is not there refuses the
 call. REG-4: a source may name an assumption by its key (`point`: `OP-12`) in
@@ -1881,7 +1882,9 @@ begins with, `path`, `lineFrom`, `lineTo`, `quote`, the lines as they are in the
 source does (`details.evidence`: `index`, `problem`, and `places`, the lines where the words stand). DBR-7: lines of a test are
 evidence too; those of a test that is switched off are refused (`test_off`, `places` says the line that does it). A text for a
 feature may begin a line only with the id of that rule or with one that was never given, and keeps the id of a rule that
-stays: else it is `invalid_input`, and the message names the next free id or the one left out. The answer counts the evidence that is not checked yet and the rules that have
+stays: else it is `invalid_input`, and the message names the next free id or the one left out. DPH-4: in full depth the id that the template of this page shows as its example is free, an id that waits
+in another suggestion of the caller is refused with that suggestion's id, for `insteadOf`, and a requirement may be written while the heading of its section still waits in an earlier
+suggestion: a page is written in parts. The answer counts the evidence that is not checked yet and the rules that have
 none (`specs.rule_evidence` turns both off). RUL-2: `states` (up to 200, for a feature, not with `delete`) says which rules
 the agent read and which it concluded ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): `rule`, its
 id, `state`, `read` or `concluded`, and with `concluded` a `reason` of one sentence, at most 300 characters. `read`

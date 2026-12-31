@@ -300,7 +300,7 @@ does not know in `rules` is listed as `SKILL_RULES_UNKNOWN` in the section **Che
 While the switch `specs.full_depth` is on for an organisation (off by default), whatever an agent of ours writes as a requirement follows the same
 rules, however somebody asked for it (DPH-4, issue #2239):
 
-- **A part of its own in the rules.** The requirements writing rules (version 12) and Reverse engineering (version 43) have a section
+- **A part of its own in the rules.** The requirements writing rules (version 13) and Reverse engineering (version 44) have a section
   **In full depth**: first the list of the requirements, each one thing that somebody does, with its limits, rights and errors as its criteria and
   not as requirements of their own, then each one through the project's
   [list of cases](templates.md#the-cases), what no source answers as an open question at its requirement, a source for each
@@ -321,7 +321,8 @@ rules, however somebody asked for it (DPH-4, issue #2239):
   each requirement, and the agent hands that requirement in again. One that says nothing of its cases is named when it has fewer than eight criteria,
   and asked for them otherwise. One that has fewer than eight criteria and leaves out more than three cases for a reason is named with those cases, so
   that the agent looks at them once more: that no source speaks of a case is a question, not a reason. Three or more such requirements of a page may
-  be the limits, rights or errors of one action: the agent is asked to make them one then. What it leaves out again stays out. Nobody else reads this list: the second agent, which
+  be the limits, rights or errors of one action: the agent is asked to make them one then. Words that no test can check ("fast", "as the person
+  is used to it") are named with their requirement in the same answer. What it leaves out again stays out. Nobody else reads this list: the second agent, which
   [looks whether the page is complete](checks.md#is-it-complete), judges the text itself.
 - **What rests on nothing says so.** The agent names what it concluded itself as concluded, with the reason. A rule of a feature's page for which it
   names nothing at all is [marked as concluded by the server](rule-evidence.md#read-concluded-or-confirmed), and the tool's answer says which.
@@ -382,7 +383,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 
 | Built-in skill | Story that writes it | Shipped |
 |---|---|---|
-| Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 12 (since DPH-4 with a part for [requirements in full depth](#requirements-in-full-depth)), design at 4 (since DGN-2 with the pages of the whole system: a part that runs and a shared piece, each with an example), work items at 8 |
+| Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 13 (since DPH-4 with a part for [requirements in full depth](#requirements-in-full-depth)), design at 4 (since DGN-2 with the pages of the whole system: a part that runs and a shared piece, each with an example), work items at 8 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
 | Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 13 (DPH-7, #2242: one page for each feature where `specs.full_depth` is on; version 12, WHL-7, #2250: with more than one feature it offers to have the whole product written in one go; version 11, HLP-2, #1888: the section "A new change", by which the page **New change** is answered; version 8, #1111: starts from the project's description, and a proposed document has a row for each measure; version 4, RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |

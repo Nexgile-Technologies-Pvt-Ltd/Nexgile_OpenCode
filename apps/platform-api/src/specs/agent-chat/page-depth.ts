@@ -7,6 +7,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { casedRequirementsOf, hasCases, type CasedRequirement } from '@nexgile/spec-model/cased-requirements'
+import { DEFAULT_SPEC_LANGUAGE, vagueWords, type SpecLanguage, type VagueKind } from '@nexgile/spec-model/ears-languages'
 import { sameTitle } from '@nexgile/spec-model/written-pieces'
 import { casesFor } from '../requirement-cases/list.ts'
 import { fitText } from '../fit-text.ts'
@@ -20,8 +21,12 @@ export const FEW_REASONS = 3
 const MANY_SHORT = 3
 /** Requirements and rules that one answer names. */
 const NAMED = 12
+/** A text that begins with a heading below the sections of a page. */
+const IS_REQUIREMENT_HEADING = /^\s*#{3,6}[ \t]/
 /** The part of the longest text of a call that a page may have to be handed in again whole, with what is missing. */
 const ROOM_TO_GROW = 0.6
+/** Vague words of these kinds are named: the agent takes them over from a brief. The other kinds ("an order with several invoices") are mostly right. */
+const UNTESTABLE: ReadonlySet<VagueKind> = new Set(['speed', 'usability', 'quality'])
 
 export interface ShallowText {
   /** Requirements with fewer criteria than {@link FEW_CRITERIA}, of whose cases the agent said nothing. */
@@ -34,6 +39,8 @@ export interface ShallowText {
   unsaid: string[]
   /** Rules of one line beside requirements that have criteria: each says one case of one of them. */
   lines: string[]
+  /** Requirements with words that no test can check ("as the person is used to it"), each word once. */
+  vague: Array<{ title: string; words: string[] }>
 }
 
 /** What the agent was asked to say of the cases. Left out where it cannot say anything: a suggestion to a page. */
@@ -42,8 +49,8 @@ export interface SaidOfCases {
   cases: readonly AskedCase[]
 }
 
-/** What `markdown` says too little of. `before`: the page as it was, whose requirements were named already. */
-export function shallowOf(markdown: string, kind: string, before: string | null = null, about: SaidOfCases | null = null): ShallowText {
+/** What `markdown` says too little of. `before`: the page as it was, whose requirements were named already. `language`: of the project's documents. */
+export function shallowOf(markdown: string, kind: string, before: string | null = null, about: SaidOfCases | null = null, language: SpecLanguage = DEFAULT_SPEC_LANGUAGE): ShallowText {
   const known = before === null ? [] : casedRequirementsOf(before, kind)
   const all = casedRequirementsOf(markdown, kind)
   const fresh = all.filter((r) => !known.some((k) => sameTitle(k.title, r.title)))
@@ -57,6 +64,10 @@ export function shallowOf(markdown: string, kind: string, before: string | null 
     open: whole.flatMap(({ title, cases }) => (cases && cases.unsaid.length > 0 ? [{ title, cases: cases.unsaid }] : [])),
     excused: whole.flatMap(({ title, criteria, cases }) => (cases && criteria < FEW_CRITERIA && cases.excused.length > FEW_REASONS ? [{ title, criteria, cases: cases.excused }] : [])),
     unsaid: about ? whole.filter((r) => r.cases === null && r.criteria >= FEW_CRITERIA).map((r) => r.title) : [],
+    vague: fresh.flatMap(({ title, criteria }) => {
+      const words = [...new Set(criteria.flatMap((c) => vagueWords(c.text, language).flatMap((v) => (UNTESTABLE.has(v.kind) ? [v.word] : []))))]
+      return words.length > 0 ? [{ title, words }] : []
+    }),
     lines: hasForm ? fresh.filter(isLine).map((r) => r.title) : [],
   }
 }
@@ -69,9 +80,9 @@ const quoted = (words: string) => `"${words.length > 90 ? `${fitText(words, 89)}
  * The note in words; empty when nothing is shallow or the project asks for no case. `where`: how the agent adds what is missing: on the card of a new
  * page, piece by piece or (`whole`) with all of its text, or as suggestions in a page that exists.
  */
-export function shallowNote({ few, open, excused, unsaid, lines }: ShallowText, cases: readonly string[], where: 'pieces' | 'whole' | 'page'): string {
+export function shallowNote({ few, open, excused, unsaid, lines, vague }: ShallowText, cases: readonly string[], where: 'pieces' | 'whole' | 'page'): string {
   const isThin = few.length > 0 || open.length > 0 || excused.length > 0 || unsaid.length > 0
-  if (cases.length === 0 || (!isThin && lines.length === 0)) return ''
+  if (cases.length === 0 || (!isThin && lines.length === 0 && vague.length === 0)) return ''
   const isAsked = few.length > 0 || unsaid.length > 0
   const mayBeOne = where === 'pieces' && few.length + excused.length >= MANY_SHORT
   return [
@@ -90,10 +101,13 @@ export function shallowNote({ few, open, excused, unsaid, lines }: ShallowText, 
         ]
       : []),
     ...(lines.length > 0 ? [`${lines.length === 1 ? 'This rule stands' : 'These rules stand'} as a line of its own: ${named(lines.map(quoted))}. Write each as a criterion of the requirement that it limits.`] : []),
+    ...(vague.length > 0
+      ? [`No test can check these words: ${named(vague.map((r) => `of ${quoted(r.title)} ${r.words.map(quoted).join(' and ')}`))}. Write in their place the number, the setting or the message that decides it, or ask for it.`]
+      : []),
     ...(mayBeOne ? ['Are some of them limits, rights or errors of the same action? Then they are one requirement: hand in the whole page once more with goesOn: false, with one for them. If not:'] : []),
     where === 'page'
       ? 'Suggest what is missing after the last criterion of its requirement, or suggest the requirement again and name this suggestion in insteadOf.'
-      : where === 'whole' || !isThin
+      : where === 'whole' || (!isThin && vague.length === 0)
         ? 'Then hand in the page once more with goesOn: false and all of its text, without those lines.'
         : `${mayBeOne ? 'hand' : 'Then hand'} in each requirement that changes once more, whole, with goesOn: true and the same type and title: it takes the place of the one that is there.`,
     ...(few.length > 0 ? ['When the person asked for a short page, leave it as it is and name the cases that you left out.'] : []),
@@ -103,8 +117,8 @@ export function shallowNote({ few, open, excused, unsaid, lines }: ShallowText, 
 /** {@link shallowNote} for the page on a card, `before` as it was, with what the agent said of its cases. */
 export async function depthOfCard(tx: OrgTx, projectId: string, page: { markdown: string; kind: string; cases?: SaidCases | undefined }, before: string | null): Promise<string> {
   if (!hasCases(page.kind)) return ''
-  const { cases } = await casesFor(tx, projectId)
-  const found = shallowOf(page.markdown, page.kind, before, { said: page.cases, cases })
+  const { cases, language } = await casesFor(tx, projectId)
+  const found = shallowOf(page.markdown, page.kind, before, { said: page.cases, cases }, language)
   // the lines go away only with the whole page, which has to fit into one call
   const lines = page.markdown.length <= SPECS_MCP_LIMITS.proposalMarkdownChars * ROOM_TO_GROW ? found.lines : []
   return shallowNote({ ...found, lines }, namesOf(cases), lines.length > 0 ? 'whole' : 'pieces')
@@ -114,7 +128,10 @@ const namesOf = (cases: readonly AskedCase[]) => cases.map((c) => c.name)
 
 /** {@link shallowNote} for requirements that were suggested in a page that exists: only those that have criteria, since such a page keeps its form. */
 export async function depthOfSuggested(tx: OrgTx, projectId: string, text: string, kind: string): Promise<string> {
-  const { few } = shallowOf(text, kind)
-  if (few.length === 0) return ''
-  return shallowNote({ few, open: [], excused: [], unsaid: [], lines: [] }, namesOf((await casesFor(tx, projectId)).cases), 'page')
+  if (!hasCases(kind)) return ''
+  const { cases, language } = await casesFor(tx, projectId)
+  // requirements that go into a feature's page come without the heading of the section that they go under
+  const page = kind === 'feature' && IS_REQUIREMENT_HEADING.test(text) ? `## Requirements\n\n${text.trimStart()}` : text
+  const { few, vague } = shallowOf(page, kind, null, null, language)
+  return shallowNote({ few, open: [], excused: [], unsaid: [], lines: [], vague }, namesOf(cases), 'page')
 }
