@@ -85,6 +85,9 @@ describe('the full screen', () => {
     engine.say(step('t3', 'Edit', { file_path: '/work/shop/src/tax.ts', old_string: 'net * RATE', new_string: '(net - off) * RATE' }))
     engine.say(done('t3', 'Edit', 'ok'))
     engine.say({ type: 'text_complete', text: 'The basket takes the **voucher** off now.', turnId: 'turn', timestamp: 7 })
+    // Less than a cent is not nothing
+    engine.say({ type: 'complete', tokenUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, contextTokens: 1, costUsd: 0.004 } })
+    expect(shown.rows()[0]).toMatch(/under 0\.01 US dollars$/)
     engine.say({ type: 'complete', tokenUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, contextTokens: 1, costUsd: 0.18 } })
     const text = shown.text()
     expect(text).toMatch(/▸ .*1 failed/)

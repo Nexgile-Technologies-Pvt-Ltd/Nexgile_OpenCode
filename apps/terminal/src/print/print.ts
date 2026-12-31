@@ -9,7 +9,7 @@ import { describeStep } from '@nexgile/ui/chat/work-log-summary'
 import type { ActivityItem } from '@nexgile/ui/chat/turn-utils'
 import { Chat, type Ask } from '../chat/chat'
 import type { EngineConnection } from '../engine/connection'
-import { EXIT, type ExitCode } from '../exit-codes'
+import { EXIT, type ExitCode, FailedError } from '../exit-codes'
 import { clean } from '../screen/text'
 import type { Given } from './input'
 
@@ -178,9 +178,6 @@ export async function print(options: PrintOptions): Promise<ExitCode> {
   if (failure && !limit && !isJson) throw new FailedError(clean(failure))
   return code
 }
-
-/** The work itself failed; the message says why, and nothing more is known. */
-export class FailedError extends Error {}
 
 function whatOf(request: PermissionRequest): string {
   return clean(request.command ?? request.description ?? request.toolName).split('\n')[0]!.slice(0, 300)

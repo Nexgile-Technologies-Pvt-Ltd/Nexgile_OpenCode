@@ -16,3 +16,6 @@ export const EXIT = {
 } as const
 
 export type ExitCode = (typeof EXIT)[keyof typeof EXIT]
+
+/** The work itself failed; the message says why, and nothing more is known. */
+export class FailedError extends Error {}

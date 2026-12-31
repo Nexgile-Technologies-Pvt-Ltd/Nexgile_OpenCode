@@ -7,7 +7,7 @@
  * at a time. The file lies there only as long as the move needs it, and only its owner can read it.
  */
 import type { ChatMoveMark } from '@nexgile/core/types'
-import { CHAT_MOVE_LIMITS, CHAT_MOVE_PART_TYPE, chatMoveParts, type ChatMove } from '@nexgile/platform-client'
+import { CHAT_MOVE_LIMITS, CHAT_MOVE_PART_TYPE, chatMoveParts, type ChatMove } from '@nexgile/platform-client/schemas/chat-moves'
 import type { ChatMovePack, MoveLook } from '@nexgile/shared/chat-moves/types'
 import type { MoveOverview, MoveProblem, MoveRequest, MoveStep, MoveTargets, MoveUnderWay } from '@nexgile/shared/chat-moves/to-cloud'
 import { createHash, randomUUID } from 'node:crypto'

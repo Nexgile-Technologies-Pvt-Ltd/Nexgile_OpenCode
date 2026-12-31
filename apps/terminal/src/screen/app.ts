@@ -4,6 +4,7 @@ import { commandLookedFor, fitting, menuOf, submit, type Face, type MenuItem } f
 import type { Dialog } from '../talk/dialog'
 import { asWritten, fileLookedFor, withMentions, writtenPath } from '../talk/files'
 import { chatName } from '../talk/chats'
+import { dollars } from '../talk/money'
 import type { Talk } from '../talk/talk'
 import { Conversation, workingWords } from './conversation'
 import { Editor } from './editor'
@@ -141,7 +142,7 @@ export class App implements Face {
   private head(columns: number): Line {
     const { usd, limit } = this.talk.cost
     const { path, branch, model, effort, mode } = this.talk.place
-    let cost = usd > 0 || limit !== null ? `${usd.toFixed(2)}${limit === null ? '' : ` of ${limit.toFixed(2)}`} US dollars` : ''
+    let cost = usd > 0 || limit !== null ? `${dollars(usd)}${limit === null ? '' : ` of ${dollars(limit)}`} US dollars` : ''
     let room = columns - width(cost) - (cost ? 2 : 0)
     // In a narrow window everything goes before the mode does: it says what the agent may do without asking
     if (width(mode) > room) { cost = ''; room = columns }
