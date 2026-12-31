@@ -481,7 +481,8 @@ feature, from when to when, and in which pull requests, commits and tickets it c
 ### The page
 
 **Work that is already done** (`/items/past`) is in the menu of the page **Work**. An empty list of work items offers it as **List the work already done**,
-and so does the report of a run that has written down what the code does.
+and so does the report of a run that has written down what the code does. Once the history was read, both lead to what was found, and the home of the person who
+started the reading says so in [Waits for you](getting-started.md#waits-for-you), until the finished items are taken over or taken out.
 
 - **The phases** stand one below the other with their months and the number of their items; the newest one is open. Each item is one line: its title, the feature
   that it made, what it was written from, its last day and, where its requirement is known, for how many of the criteria code is named.

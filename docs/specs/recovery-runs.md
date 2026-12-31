@@ -892,7 +892,7 @@ out, and what comes next. The page reads the report again when something changes
   **Find out who asked for each requirement** leads to the page that compares the tickets and change requests with them
   ([Why the rules are as they are](rule-evidence.md#why-the-rules-are-as-they-are)), once pages of the run are pages of the project.
   **List the work already done** leads to the page of the finished work ([work items](work-items.md#the-page)), which starts the reading of the history after it said
-  what that costs; it is offered until somebody let the history be read.
+  what that costs. While the history is read the line says so, and afterwards how many finished items wait to be taken over; with none it is gone.
 - The code is `apps/web/src/specs/recovery/RunReport*.tsx`; `run-report.ts` holds the report, and sends one decision for a page at a time.
 
 Whoever may not read the whole project, with a [role on a part of it](areas.md) or as a guest, gets the report of the pages that they may open: how much is in these and

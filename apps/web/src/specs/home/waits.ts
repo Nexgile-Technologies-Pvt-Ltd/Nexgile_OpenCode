@@ -6,7 +6,7 @@
  * is in view, the proposal is open in its panel.
  */
 import { dateInTimeZone } from '@nexgile/platform-client'
-import type { FindingKind, HomePageAlert, LongRunNeed, ProjectWait, ProjectWaitAction, ProjectWaitKind, SkillProposalKind } from '@nexgile/platform-client'
+import type { FindingKind, HomePageAlert, LongRunNeed, PastWorkNeed, ProjectWait, ProjectWaitAction, ProjectWaitKind, SkillProposalKind } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { browserTimeZone, formatDateTime, formatNumber, startSentence } from '../../format'
 import { shortText } from '../../short-text'
@@ -18,7 +18,7 @@ import { sawWords } from '../automations/proposals-model'
 import { DELIVERY_KEYS, demandsHref, todayOf } from '../demands/model'
 import { STEP_KEYS } from '../old-system/model'
 import { NO_FILTERS, POINT_KIND_KEYS, pointFiltersSearch } from '../open-points/model'
-import { alertHref, askedApprovalPath, askPath, assignBugPath, assignItemPath, automationRunPath, differencePath, feedbackConnectPath, lateItemsPath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, projectPath, recoveryPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, takeOverPath, testBugPath, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
+import { alertHref, askedApprovalPath, askPath, assignBugPath, assignItemPath, automationRunPath, differencePath, feedbackConnectPath, lateItemsPath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, pastWorkPath, projectPath, recoveryPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, takeOverPath, testBugPath, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
 import { dayWords } from '../urgent/model'
 import { homeDocumentLabel, PHASE_DOCUMENT_KEYS, type HomePlace } from './home-model'
 
@@ -64,6 +64,7 @@ export const CHIP_KEYS: Readonly<Record<Exclude<ProjectWaitKind, 'page_alert'> |
   meeting: 'specs.project.waits.chip.meeting',
   old_system: 'specs.project.waits.chip.oldSystem',
   long_run: 'specs.project.waits.chip.longRun',
+  past_work: 'specs.project.waits.chip.pastWork',
   written_page: 'specs.project.waits.chip.sentPage',
   suggestion: 'specs.project.waits.chip.suggestion',
   proposed_point: 'specs.project.waits.chip.openPoint',
@@ -107,6 +108,7 @@ export const KIND_KEYS: Readonly<Record<ProjectWaitKind, string>> = {
   page_alert: 'specs.project.waits.kind.pageAlert',
   old_system: 'specs.project.waits.kind.oldSystem',
   long_run: 'specs.project.waits.kind.longRun',
+  past_work: 'specs.project.waits.kind.pastWork',
   written_page: 'specs.project.waits.kind.writtenPage',
   suggestion: 'specs.project.waits.kind.suggestion',
   proposed_point: 'specs.project.waits.kind.proposedPoint',
@@ -181,6 +183,8 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
       return oldSystemStepPath(orgSlug, projectKey, wait.systemId, wait.step)
     case 'long_run':
       return wait.needs === 'pages' ? takeOverPath(orgSlug, projectKey, { run: wait.runId }) : recoveryPath(orgSlug, projectKey)
+    case 'past_work':
+      return pastWorkPath(orgSlug, projectKey)
     case 'suggestion':
       return suggestionHref(pathOf(wait.document), wait.suggestionId)
     case 'status_proposal':
@@ -250,6 +254,8 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
       return wait.title ?? t(CHIP_KEYS[wait.kind])
     case 'long_run':
       return t(RUN_KEYS[wait.needs].title)
+    case 'past_work':
+      return t(PAST_KEYS[wait.needs].title)
   }
 }
 
@@ -258,6 +264,12 @@ const RUN_KEYS: Readonly<Record<LongRunNeed, { title: string; why: string }>> = 
   tree: { title: 'specs.project.waits.longRun.tree', why: 'specs.project.waits.longRun.treeWhy' },
   go_on: { title: 'specs.project.waits.longRun.goOn', why: 'specs.project.waits.longRun.goOnWhy' },
   pages: { title: 'specs.project.waits.longRun.pages', why: 'specs.project.waits.writtenPages' },
+}
+
+/** PAS-2: the finished work of the past. How many items there are says its page, to whoever may see them. */
+const PAST_KEYS: Readonly<Record<PastWorkNeed, { title: string; why: string }>> = {
+  go_on: { title: 'specs.project.waits.pastWork.goOn', why: 'specs.project.waits.longRun.goOnWhy' },
+  items: { title: 'specs.project.waits.pastWork.items', why: 'specs.project.waits.pastWork.itemsWhy' },
 }
 
 const LEARNED_KEYS: Readonly<Record<SkillProposalKind, string>> = {
@@ -364,6 +376,8 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
       return [...(wait.title ? [{ text: t('specs.project.waits.inChat', { title: shortText(wait.title, 60) }) }] : []), { text: when }]
     case 'long_run':
       return [{ text: t(RUN_KEYS[wait.needs].why, { count: wait.waiting, n: formatNumber(wait.waiting) }) }, { text: when }]
+    case 'past_work':
+      return [{ text: t(PAST_KEYS[wait.needs].why) }, { text: when }]
     case 'page_alert':
       return [{ text: t(ALERT_KEYS[wait.alert].why, { count: wait.count }) }, { text: when }]
     case 'old_system':

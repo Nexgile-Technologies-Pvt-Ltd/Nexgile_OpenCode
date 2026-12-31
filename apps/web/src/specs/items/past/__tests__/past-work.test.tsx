@@ -8,6 +8,7 @@ import { PAST_WORK_LEFT_OUT, PAST_WORK_PAUSES, PAST_WORK_STATES } from '@nexgile
 import { en, i18n, PROJECT_ID, render, textOf } from '../../../__tests__/fixtures'
 import { budgetOffered, countOf, everyYear, isAtWork, LEFT_OUT_KEYS, mayCorrect, monthsOf, PAST_SHOWS, pastWorkProblem, PAUSE_KEYS, queryOf, seenOf, sourceBrief, sourceWords, stateWords, toTakeOver, type PastShow, type Reading } from '../model'
 import { PhaseSection } from '../PhaseSection'
+import { nextOfPast } from '../use-past-next'
 import type { ItemsPlace } from '../PastItems'
 import { ReadingState } from '../ReadingState'
 import { SidePanels } from '../SidePanels'
@@ -55,6 +56,20 @@ describe('what an item was written from', () => {
     expect(['2026-11-01T03:59:00.000Z', '2026-11-01T04:00:00.000Z', '2026-12-01T04:59:00.000Z', '2026-12-01T05:00:00.000Z'].map((at) => month(at, 'America/New_York'))).toEqual(['Oct 2026', 'Nov 2026', 'Nov 2026', 'Dec 2026'])
     // in Berlin they went forward on 29 March 2026: the month ends two hours before UTC's and began one before
     expect(['2026-02-28T22:59:00.000Z', '2026-02-28T23:00:00.000Z', '2026-03-31T21:59:00.000Z', '2026-03-31T22:00:00.000Z'].map((at) => month(at, 'Europe/Berlin'))).toEqual(['Feb 2026', 'Mar 2026', 'Mar 2026', 'Apr 2026'])
+  })
+})
+
+describe('what a page that leads there says of it', () => {
+  const allowed = (...a: PastWork['allowed']) => a
+  test('offered until somebody had it read, and only to who may; then that it goes on, that it waits, how many items wait, or nothing', () => {
+    expect([nextOfPast(past({ reading: null, allowed: allowed('start') })), nextOfPast(past({ reading: null, allowed: [] }))]).toEqual([{ is: 'offer' }, null])
+    for (const state of ['collecting', 'reading', 'phases'] as const) expect(nextOfPast(past({ reading: reading({ state }), allowed: allowed('stop') }))).toEqual({ is: 'reading' })
+    // it goes on by itself the next day; for every other pause a person has to say so
+    expect(PAST_WORK_PAUSES.map((pause) => [pause, nextOfPast(past({ reading: reading({ state: 'paused', pause }), allowed: allowed('start', 'takeOver') }))?.is])).toEqual([['budget', 'paused'], ['daily_limit', 'reading'], ['failures', 'paused'], ['agent_unavailable', 'paused']])
+    const items = { ...past().items, all: 40, takenOver: 3 }
+    for (const state of ['done', 'stopped'] as const) expect(nextOfPast(past({ reading: reading({ state }), items, allowed: allowed('start', 'correct', 'takeOver') }))).toEqual({ is: 'items', count: 37 })
+    // all of them are work items, or this person may not take them over
+    expect(nextOfPast(past({ items, allowed: allowed('start') }))).toEqual({ is: 'read' })
   })
 })
 

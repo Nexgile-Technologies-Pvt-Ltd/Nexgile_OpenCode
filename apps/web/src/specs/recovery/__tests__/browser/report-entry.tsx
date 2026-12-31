@@ -31,7 +31,16 @@ const first = {
   ...(query.has('order') ? { order: { state: query.get('order') as never, error: null } } : {}),
 }
 const service = new ReportService(first)
-if (query.has('past')) service.past = query.get('past') === 'read' ? { reading: { state: 'done' }, allowed: ['start'] } : { reading: null, allowed: [] }
+const PASTS: Record<string, ReportService['past']> = {
+  items: { reading: { state: 'done', pause: null }, items: { all: 1_249, takenOver: 9 }, allowed: ['start', 'correct', 'takeOver'] },
+  one: { reading: { state: 'stopped', pause: null }, items: { all: 1, takenOver: 0 }, allowed: ['start', 'correct', 'takeOver'] },
+  reading: { reading: { state: 'reading', pause: null }, items: { all: 12, takenOver: 0 }, allowed: ['stop'] },
+  paused: { reading: { state: 'paused', pause: 'budget' }, items: { all: 12, takenOver: 0 }, allowed: ['start', 'correct', 'takeOver'] },
+  read: { reading: { state: 'done', pause: null }, items: { all: 9, takenOver: 9 }, allowed: ['start'] },
+  refused: { reading: null, items: { all: 0, takenOver: 0 }, allowed: [] },
+}
+const past = PASTS[query.get('past') ?? '']
+if (past) service.past = past
 if (query.has('reasons')) service.reasons = { compared: { waiting: 0, allowed: ['compare', 'decide'], state: 'done' }, running: { waiting: 40, allowed: ['stop', 'decide'], state: 'running' }, refused: { waiting: 161, allowed: [] } }[query.get('reasons')!]!
 if (query.has('gone')) service.before = (name) => { if (name === 'specs.recovery.report.get') throw refusedWith('not_found', undefined, 404) }
 const org = { orgId: treeId(0xa1), slug: 'acme-dev' } as CurrentOrg

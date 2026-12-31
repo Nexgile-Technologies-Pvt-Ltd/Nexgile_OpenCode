@@ -1,7 +1,7 @@
 /** The order of "Waits for you" and the word on each button (SHL-3): the one table that says both, and the words of a comment. */
 import { describe, expect, test } from 'bun:test'
 import { HOME_PAGE_ALERTS, PAGE_ALERT_KINDS, PROJECT_WAIT_ACTIONS, PROJECT_WAIT_KINDS, PROJECT_WAIT_WEIGHTS, type HomePageAlert } from '@nexgile/platform-client'
-import { comparePlaces, inOrder, placeOf, WAIT_TABLE, weighed, weighedAlert, weighedRun } from '../order.ts'
+import { comparePlaces, inOrder, placeOf, WAIT_TABLE, weighed, weighedAlert, weighedPast, weighedRun } from '../order.ts'
 import { nextDay } from '../put-off.ts'
 import { cut, firstLine } from '../words.ts'
 
@@ -40,15 +40,19 @@ describe('the order', () => {
       ...HOME_PAGE_ALERTS.toReversed().map((kind, i) => alert(kind, i)),
       { id: 'chat_question:1', weight: weighed('chat_question').weight, chatId: '1', since: at(8) },
       { id: 'long_run:1', weight: weighedRun('pages').weight, runId: '1', since: at(12) },
+      { id: 'past_work:items', weight: weighedPast('items').weight, since: at(3) },
+      { id: 'past_work:go_on', weight: weighedPast('go_on').weight, since: at(13) },
       { id: 'comment:1', weight: weighed('comment', { isFlag: true }).weight, since: at(1) },
       { id: 'difference:pages', weight: differs, since: at(2), sides: [{ kind: 'requirement' as const, value: null }, { kind: 'design' as const, value: null }] },
       { id: 'difference:code', weight: differs, since: at(9), sides: [{ kind: 'requirement' as const, value: null }, { kind: 'code' as const, value: null }] },
       { id: 'reworded_item:1', weight: weighed('reworded_item').weight, since: at(11) },
       { id: 'approval:1', weight: weighed('approval').weight, since: at(10) },
     ]
-    expect(inOrder(entries).map((e) => e.id)).toEqual(['approval:1', 'difference:code', 'difference:pages', 'comment:1', 'reworded_item:1', 'long_run:1', 'chat_question:1', ...HOME_PAGE_ALERTS.map((kind) => `page_alert:${kind}`), 'old_system:1', 'suggestion:1'])
+    expect(inOrder(entries).map((e) => e.id)).toEqual(['approval:1', 'difference:code', 'difference:pages', 'comment:1', 'reworded_item:1', 'long_run:1', 'chat_question:1', ...HOME_PAGE_ALERTS.map((kind) => `page_alert:${kind}`), 'old_system:1', 'past_work:go_on', 'suggestion:1', 'past_work:items'])
     expect(HOME_PAGE_ALERTS.map((kind) => [weighedAlert(kind).weight, weighedAlert(kind).action])).toEqual([['unfinished', 'read'], ['unfinished', 'draft_tests'], ['unfinished', 'read'], ['unfinished', 'read'], ['unfinished', 'read'], ['unfinished', 'read'], ['unfinished', 'ask_approval']])
     expect((['tree', 'go_on', 'pages'] as const).map((needs) => [weighedRun(needs).weight, weighedRun(needs).action])).toEqual([['unfinished', 'decide'], ['unfinished', 'go_on'], ['unfinished', 'read']])
+    // finished items are a proposal; a reading that stands still is something that is not finished
+    expect([weighedPast('items'), weighedPast('go_on')]).toEqual([{ weight: 'proposed', action: 'read' }, { weight: 'unfinished', action: 'go_on' }])
     // the same order as the cards beside the page
     expect(HOME_PAGE_ALERTS.map((kind) => PAGE_ALERT_KINDS.indexOf(kind))).toEqual([3, 4, 5, 6, 7, 8, 9])
   })

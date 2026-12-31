@@ -387,7 +387,8 @@ export type ProjectStageRows = z.infer<typeof ProjectStageRows>
  * A `page_alert` is one of the alerts beside a page that the person looks after (PGE-6): those of `HOME_PAGE_ALERTS`, because the heavier
  * ones are there as a `difference` or a `comment`. A `chat_question` is a chat of the person with the agent that ended with questions to
  * them (GRN-2): the agent goes on once they answered. A `written_page` is a chat of theirs with pages that the agent wrote and nobody took over yet (BIG). A `long_run` is one of theirs that
- * writes the product and does not go on without them, or whose pages nobody took over yet (WLK-1). An `open_point` is one that somebody gave the person to decide (REG-1);
+ * writes the product and does not go on without them, or whose pages nobody took over yet (WLK-1). `past_work` is the reading of the work already done that they started: it does not go on
+ * without them, or its finished items wait for somebody who takes them over (PAS-2). An `open_point` is one that somebody gave the person to decide (REG-1);
  * `proposed_point` is one entry for all that their agent proposed and nobody accepted yet.
  */
 export const PROJECT_WAIT_KINDS = [
@@ -413,6 +414,7 @@ export const PROJECT_WAIT_KINDS = [
   'page_alert',
   'old_system',
   'long_run',
+  'past_work',
   'meeting',
   'written_page',
   'suggestion',
@@ -425,6 +427,10 @@ export type ProjectWaitKind = (typeof PROJECT_WAIT_KINDS)[number]
 /** What a long run needs of its person: a yes to its tree, that it goes on after a pause, or somebody who takes its pages over. */
 export const LONG_RUN_NEEDS = ['tree', 'go_on', 'pages'] as const
 export type LongRunNeed = (typeof LONG_RUN_NEEDS)[number]
+
+/** What the reading of the work already done needs of its person: that it goes on after a pause, or somebody who looks at the finished items and takes them over. */
+export const PAST_WORK_NEEDS = ['go_on', 'items'] as const
+export type PastWorkNeed = (typeof PAST_WORK_NEEDS)[number]
 
 /** The alerts beside a page that are lines of their own on the home, in the same order (`PAGE_ALERT_KINDS`). */
 export const HOME_PAGE_ALERTS = ['value_elsewhere', 'untested', 'source_changed', 'summary_behind', 'design_behind', 'work_behind', 'ready'] as const satisfies readonly PageAlertKind[]
@@ -551,6 +557,8 @@ export const ProjectWait = z.discriminatedUnion('kind', [
   z.strictObject({ ...WaitFields, kind: z.literal('page_alert'), alert: z.enum(HOME_PAGE_ALERTS), document: WaitDocument, count: z.number().int().min(1) }),
   /** OLD-1: an old system that does not go on without a person. `title` is its name, `step` the one that is next; `differences`: so many between the old handbook and the code are to be decided there. */
   z.strictObject({ ...WaitFields, kind: z.literal('long_run'), runId: Id, needs: z.enum(LONG_RUN_NEEDS), waiting: z.number().int().min(0) }),
+  /** No number of the items: which of them the person may see is asked on the Git host, and the page of the finished work says it. */
+  z.strictObject({ ...WaitFields, kind: z.literal('past_work'), needs: z.enum(PAST_WORK_NEEDS) }),
   z.strictObject({ ...WaitFields, kind: z.literal('old_system'), systemId: Id, step: z.enum(OLD_SYSTEM_STEPS), differences: z.number().int().min(1).optional() }),
   z.strictObject({ ...WaitFields, kind: z.literal('suggestion'), document: WaitDocument, suggestionId: Id, pending: z.number().int().min(1) }),
   /** REG-1.2: `title` and `number` are those of the point when there is one alone. */
