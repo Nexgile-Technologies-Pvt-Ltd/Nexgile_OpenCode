@@ -16,6 +16,7 @@ import { sessionLog, sessionRuntimeHooks, turnTimeLimitMs } from './runtime'
 import { endBudgetWait } from './budget-end'
 import { translated } from './project-usage'
 import type { ManagedSession } from './managed-session'
+import { thisProcess } from './process-mark'
 import { lastError, lastErrorText, type SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
@@ -38,7 +39,7 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
   if (!was && processing) {
     sessionRuntimeHooks.onSessionStarted()
     startTurnLimit.call(this, managed)
-    managed.turnInFlight = { startedAt: Date.now(), pid: process.pid }
+    managed.turnInFlight = { startedAt: Date.now(), ...thisProcess() }
     endBudgetWait(this, managed)
     beginTurnSignIns.call(this, managed)
     this.persistSession(managed)
