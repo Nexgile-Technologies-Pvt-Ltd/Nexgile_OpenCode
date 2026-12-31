@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>{{name}}</title>
+<style>
+  :root { color-scheme: light }
+  body { font: 16px/1.6 system-ui, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1b1a; background: #fff; margin: 0 }
+  main { max-width: 60rem; margin: 0 auto; padding: 1.5rem }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 .25rem }
+  .number { color: #55524d; margin: 0 }
+  .new { display: inline-block; background: #1f5d3a; color: #fff; border-radius: 1rem; padding: .1rem .75rem; font-size: .875rem; margin: 0 0 .5rem }
+  .price { font-size: 1.5rem; font-weight: 600 }
+  .price del { color: #55524d; font-size: 1rem; font-weight: 400 }
+  .pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin: 1.5rem 0; padding: 0; list-style: none }
+  .pictures img { width: 100%; border-radius: .5rem; display: block }
+  table { border-collapse: collapse; min-width: 16rem }
+  caption { text-align: start; font-weight: 600; margin-bottom: .25rem }
+  th, td { border-bottom: 1px solid #d8d4cd; padding: .4rem 1rem .4rem 0; text-align: start }
+  td.pieces, th.pieces { text-align: end }
+  @media print { main { max-width: none; padding: 0 } .pictures { grid-template-columns: repeat(3, 1fr) } }
+</style>
+</head>
+<body>
+<main>
+  {{#new}}<p class="new">New</p>{{/new}}
+  <h1>{{name}}</h1>
+  <p class="number">Article {{sku}}</p>
+  <p class="price">{{price}} EUR{{#before}} <del>{{before}} EUR</del>{{/before}}</p>
+  <ul class="pictures">
+    <li><img src="{{front}}" alt="{{name}}, from the front"></li>
+    <li><img src="{{side}}" alt="{{name}}, from the side"></li>
+    <li><img src="{{sole}}" alt="The sole of {{name}}"></li>
+  </ul>
+  <h2>About it</h2>
+  <p>{{free story}}</p>
+  <table>
+    <caption>Sizes</caption>
+    <thead><tr><th scope="col">Size</th><th scope="col" class="pieces">In the store</th></tr></thead>
+    <tbody>
+      {{#sizes}}
+      <tr><td>{{size}}</td><td class="pieces">{{pieces}}</td></tr>
+      {{/sizes}}
+    </tbody>
+  </table>
+</main>
+</body>
+</html>

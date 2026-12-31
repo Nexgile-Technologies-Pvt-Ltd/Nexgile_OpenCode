@@ -27,6 +27,8 @@ import { Kbd } from '@/components/ui/kbd'
 import { ComposerAttachButton, ComposerCard, ComposerTextarea } from '@/components/app-shell/input/ComposerCard'
 import { SendButton } from '@/components/app-shell/input/SendButton'
 import { NoConnectionNotice } from '@/components/app-shell/input/NoConnectionNotice'
+import { ChatPromptHint } from '@/components/app-shell/input/ChatPromptHint'
+import { withoutEmptyFormLines } from '@/components/app-shell/input/PromptHintLine'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
 import { CoworkSpecsLine } from '@/components/app-shell/input/CoworkSpecsLine'
@@ -59,7 +61,7 @@ function readAsBase64(file: File): Promise<string> {
   })
 }
 
-export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, onCommand, paused, runningElsewhere, leading, toolbar, working, onStop, onSent, replyKey, browserDockId, coordinatorSessionId }: {
+export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, onCommand, paused, runningElsewhere, leading, toolbar, working, onStop, onSent, replyKey, browserDockId, coordinatorSessionId, isFirst }: {
   workspaceId: string
   projectSlug: string
   folder: string | null
@@ -89,6 +91,8 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   /** The workstream's Browser panel and its coordinator's chat: what is sent to chat from the panel comes into this box. */
   browserDockId?: string
   coordinatorSessionId?: string
+  /** Nothing was said in the workstream yet: what is written now is its first message (EVR-6's hint) */
+  isFirst?: boolean
 }) {
   const { t } = useTranslation()
   const locked = !!paused || !!runningElsewhere
@@ -118,6 +122,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   const [commandIndex, setCommandIndex] = useState(0)
   const [commandsDismissed, setCommandsDismissed] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
   const { sends, typed, spellCheck } = useMessageBox()
   const [replyDrafts, setReplyDrafts] = useAtom(replyDraftsAtom)
   const replyTo = replyKey ? replyDrafts[replyKey] : undefined
@@ -268,7 +273,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
     }
   })
   const send = async () => {
-    const message = text.trim()
+    const message = withoutEmptyFormLines(text).trim()
     if (!message && files.length === 0) return
     // THR-09: a side question goes to the side pane; the attached files stay with the draft.
     const question = parseBtwQuestion(message)
@@ -372,6 +377,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
 
   return (
     <form
+      ref={formRef}
       className="relative space-y-1.5"
       onSubmit={(event) => { event.preventDefault(); void send() }}
       data-testid="project-chat-composer"
@@ -426,6 +432,18 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
             stopTestId="project-chat-stop"
           />
         }
+        hint={isFirst && (
+          <ChatPromptHint
+            key={replyKey}
+            text={text}
+            isWanted={!locked && !working && !replyTo}
+            files={files.length}
+            box={formRef}
+            onInsert={(value, caret) => { setText(value); placeCaret(caret) }}
+            onFocusBox={() => inputRef.current?.focus()}
+            className="px-1.5"
+          />
+        )}
         toolbarStart={leading}
         toolbarEnd={toolbar}
         toolbarOverlay={working && showEscapeOverlay && (

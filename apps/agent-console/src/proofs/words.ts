@@ -3,6 +3,7 @@ import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { lengthIn } from '../runs/lengths.ts'
 import { visible } from '../ui/outside.ts'
+import { longDateIn } from '../ui/time.ts'
 import type { ProofKind } from './address.ts'
 
 export type Look = Answer<'proofs.look'>
@@ -41,12 +42,17 @@ export function stepWords(texts: Texts, { step, about }: Pick<Result, 'step' | '
   return t(`proofs.step.${step}`, about === null ? { about: '' } : { about: aboutWords(texts, about) })
 }
 
+/** Codes for which somebody can do something. Another one stays as it is: whoever knows the system can look it up. */
+const CODES = ['model_gone', 'no_access', 'no_connection', 'no_field', 'no_index', 'no_login', 'no_secret', 'not_allowed', 'not_encrypted', 'not_reachable', 'not_trusted', 'sign_in_needed'] as const
+/** With the last step of a model, the day on which its maker takes it away stands here. */
+const codeWords = ({ t, language }: Texts, code: string): string => (isOneOf(CODES, code) ? t(`proofs.because.${code}`) : /^\d{4}-\d{2}-\d{2}$/.test(code) ? longDateIn(language, Date.parse(code), 'UTC') : visible(code))
+
 /** Why it was refused or not tried. Beside "something before it did not work" stands which step that was. */
 export function whyWords(texts: Texts, { step, why, because }: Pick<Result, 'step' | 'why' | 'because'>): string | null {
   const { t } = texts
   const words = why === null ? null : why === 'sign_in' && step === 'sign_in' ? t('proofs.why.sign_in') : isMore(why) ? t(`proofs.why.${why}`) : t(`connections.check.why.${why}`)
   if (because === null) return words
-  const said = because === 'no_index' ? t('proofs.because.no_index') : why === 'before' ? stepWords(texts, { step: because as Result['step'], about: null }) : visible(because)
+  const said = why === 'before' ? stepWords(texts, { step: because as Result['step'], about: null }) : codeWords(texts, because)
   return words === null ? said : t('connections.check.why.about', { why: words, about: said })
 }
 

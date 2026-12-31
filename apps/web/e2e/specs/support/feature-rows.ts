@@ -46,8 +46,8 @@ function textOf({ title, letters, sentence, requirements = 0, criteria = 0 }: Fe
 const AT_ONCE = 40
 const batches = <T>(rows: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, (i + 1) * size))
 
-/** Makes them in this order; the answer has the id of each by its name. */
-export async function putFeatures(team: Pick<SpecsTeam, 'orgId' | 'owner'>, project: Pick<SpecProjectDetail, 'id'>, rows: readonly FeatureRow[]): Promise<Record<string, string>> {
+/** Makes them in this order; the answer has the id of each by its name. `repository`: where their code is, when that is connected. */
+export async function putFeatures(team: Pick<SpecsTeam, 'orgId' | 'owner'>, project: Pick<SpecProjectDetail, 'id'>, rows: readonly FeatureRow[], repository: { fullName: string } | null = null): Promise<Record<string, string>> {
   const [org, projectId, owner] = [team.orgId, project.id, team.owner.userId].map(literal)
   const ids = new Map(rows.map((f) => [f.title, randomUUID()]))
   const values = (f: FeatureRow, i: number) => {
@@ -71,7 +71,7 @@ export async function putFeatures(team: Pick<SpecsTeam, 'orgId' | 'owner'>, proj
     const id = literal(ids.get(f.title)!)
     const flags = Array.from({ length: f.flags ?? 0 }, (_, i) => `insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, status, created_by, created_at, updated_at, kind) values (gen_random_uuid(), ${org}, ${projectId}, ${id}, '{"type":"document"}', 'open', ${owner}, now(), now(), ${literal(['contradicts', 'missing', 'unclear'][i % 3]!)})`)
     const code = (f.code ?? []).map((path) => `with s as (insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at) values (gen_random_uuid(), ${org}, ${projectId}, ${id}, 'REQ-${f.letters}-001', 'Part 1', 'code', repeat('b', 64), 'agent', now(), now()) returning id)
-      insert into requirement_source_code (source_id, org_id, project_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at) select id, ${org}, ${projectId}, 'octo/shop', ${literal(path)}, 1, 2, repeat('a', 40), 'x', 'checked', now() from s`)
+      insert into requirement_source_code (source_id, org_id, project_id, repository_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at) select id, ${org}, ${projectId}, ${repository ? `(select id from spec_project_repositories where project_id = ${projectId} limit 1)` : 'null'}, ${literal(repository?.fullName ?? 'octo/shop')}, ${literal(path)}, 1, 2, repeat('a', 40), 'x', 'checked', now() from s`)
     return [...flags, ...code]
   })
   for (const batch of batches(beside, 60)) await systemSql(batch)

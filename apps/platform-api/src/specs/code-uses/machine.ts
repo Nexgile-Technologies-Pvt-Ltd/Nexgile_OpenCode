@@ -90,7 +90,7 @@ export interface AgentStart {
   projectId: string
   userId: string
   /** What the statements are called. */
-  name: 'specs.code_uses' | 'specs.impact' | 'specs.api_callers' | 'specs.code_repositories' | 'specs.past_work'
+  name: 'specs.code_uses' | 'specs.impact' | 'specs.api_callers' | 'specs.code_repositories' | 'specs.past_work' | 'specs.rule_reasons'
   /** BRN-4: what the person may have the agent read (`personScopeCheck`): the workspace of those repositories starts. */
   scope?: PersonScope | null
 }

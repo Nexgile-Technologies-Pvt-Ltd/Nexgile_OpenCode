@@ -151,6 +151,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
       case 'file.came':
       case 'file.made':
       case 'file.written':
+      case 'file.not_written':
         // without the right to it, the name is empty
         if (event.name !== '') files.set(event.file, event.name)
         break

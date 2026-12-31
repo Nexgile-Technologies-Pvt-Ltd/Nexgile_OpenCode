@@ -26,6 +26,8 @@
  *   PRQ-8: `/pipelines/:id/jobs` (the newest try of each job), `/trigger_jobs` and `/bridges` (the pipelines that a job started),
  *   `/test_report`, and `/jobs/:id/trace` with the log as it is; 404 without one, 403 while `refuseLogs`
  *   (https://docs.gitlab.com/api/jobs/, https://docs.gitlab.com/api/pipelines/, read 2026-12-31).
+ *   PRQ-11: `merge_requests_template` of a project and `/templates/merge_requests(/:name)` with those of the repository and of its
+ *   groups (https://docs.gitlab.com/api/project_templates/, read 2026-12-31).
  *   Writing needs the `api` scope (`read_api` gets 403 `insufficient_scope`). The tests set the pipeline, approvals,
  *   notes and merge status (`setPipeline`, `approve`, `addNote`, `setMergeStatus`), make the next answers fail
  *   (`failNext`), and read what the API saw at most at once (`maxConcurrentApi`).
@@ -133,6 +135,10 @@ export interface FakeGitLabProject {
   /** PRQ-6: the rules for branches, in which `*` stands for any letters (the default branch), and for tags (none). */
   protectedBranches?: string[]
   protectedTags?: string[]
+  /** PRQ-11: "Default description template for merge requests" of the project's settings. */
+  mergeRequestsTemplate?: string
+  /** PRQ-11: the templates that the project takes over from its groups: name to text. */
+  groupTemplates?: Record<string, string>
 }
 
 /** RUN-19: one note of a merge request's discussion. */
@@ -407,6 +413,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   const projectJson = (p: FakeGitLabProject) => ({
     id: p.id,
     squash_option: p.squashOption ?? 'default_off',
+    ...(p.mergeRequestsTemplate !== undefined ? { merge_requests_template: p.mergeRequestsTemplate } : {}),
     merge_method: 'merge',
     name: p.path,
     path: p.path,
@@ -571,6 +578,14 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (!p || !reached(tok).includes(p)) return notFound()
       if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
       return m[4] === undefined ? pipelineRoute(url, p, Number(m[2]), m[3]!) : traceRoute(p, Number(m[4]))
+    }
+    // PRQ-11: https://docs.gitlab.com/api/project_templates/: those of the repository and those of its groups, by name
+    m = /^\/projects\/([^/]+)\/templates\/merge_requests(?:\/([^/]+))?$/.exec(api)
+    if (m) {
+      const p = projectOf(m[1]!)
+      if (!p || !reached(tok).includes(p)) return notFound()
+      if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      return templateRoute(p, m[2] === undefined ? undefined : decodeURIComponent(m[2]))
     }
     // DBR-3.2: the merge requests of a commit, and issues
     m = /^\/projects\/([^/]+)\/(?:repository\/commits\/([^/]+)\/merge_requests|issues\/(\d+))$/.exec(api)
@@ -1184,6 +1199,16 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     if (!job) return notFound('Job')
     if (logsRefused) return json({ message: '403 Forbidden' }, { status: 403 })
     return job.log === null ? notFound('Job') : new Response(logBytes(job.log ?? ''), { headers: { 'content-type': 'text/plain' } })
+  }
+
+  function templateRoute(p: FakeGitLabProject, key: string | undefined): Response {
+    const folder = '.gitlab/merge_request_templates/'
+    const branch = p.defaultBranch ?? 'main'
+    const own = seeded.has(p.id) ? git(['ls-tree', '--name-only', branch, folder], { cwd: repoDir(p) }).stdout.split('\n').filter((path) => path.endsWith('.md')).map((path) => path.slice(folder.length, -3)) : []
+    const names = [...new Set([...own, ...Object.keys(p.groupTemplates ?? {})])]
+    if (key === undefined) return json(names.sort().map((name) => ({ key: name, name })))
+    if (!names.includes(key)) return notFound('Template')
+    return json({ name: key, content: own.includes(key) ? git(['show', `${branch}:${folder}${key}.md`], { cwd: repoDir(p) }).stdout : p.groupTemplates![key] })
   }
 
   async function mergeRequestRoute(req: Request, url: URL, tok: FakeGitLabToken, p: FakeGitLabProject, iid: number | null, rest: string | null, noteId: number | null = null): Promise<Response> {

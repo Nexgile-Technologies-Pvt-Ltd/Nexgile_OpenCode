@@ -8,19 +8,20 @@
  * - two people at one budget: the second is told and keeps what was typed; one that is there already; two presses make one;
  * - an answer that fails, and a line that is cut while saving;
  * - a name that is long, written from right to left or looks like HTML; a personal space;
- * - 1,000 people with an exception (the answers are made here, as the platform pages them): shown in under a second, and searched;
+ * - 1,000 people with an exception: shown in under a second, and searched; the names of every kind are in answers that are made here;
+ * - with the keyboard only, at a zoom of 200 %;
  * - the price that an organisation agreed on, at a connection;
  * - the switch off: the page of the usage is as before, and nothing asks for budgets.
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { BUDGET_PEOPLE_PAGE, type Budget, type BudgetList } from '@nexgile/platform-client'
 import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { budgetsOn, seedSpend } from './support/budgets.ts'
+import { budgetsOn, seedPeople, seedSpend } from './support/budgets.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { localStack } from './support/notifications.ts'
 import { signedInRequestContext } from './support/people.ts'
-import { budgetCounts, percentile } from './support/perf.ts'
+import { budgetCounts, percentile, pressToShown } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
@@ -339,18 +340,22 @@ test('1,000 people with an exception are shown in under a second and searched; n
   await search.fill('nobody at all')
   await expect(card(page)).toContainText(b('table.nobody'))
 
+  // the same with 1,000 people of the platform: answers made here would keep the browser from using what it has loaded before
+  await page.unrouteAll()
+  await seedPeople(org, 1_000, 10)
+  await openBudgets(page, org)
+  await expect(card(page)).toContainText(b('table.shown', { shown: BUDGET_PEOPLE_PAGE, total: '1,000' }))
   const { value: times } = await alone(async () => {
     const taken: number[] = []
     for (let i = 0; i < 20; i++) {
-      await page.goto('about:blank')
-      await page.goto(usagePage(org), { waitUntil: 'commit' })
-      await expect(page.locator('tr[data-budget]')).toHaveCount(BUDGET_PEOPLE_PAGE)
-      taken.push(await page.evaluate(() => performance.now()))
+      await page.locator(`a[href="/o/${org.slug}/settings/general"]`).first().click()
+      await expect(card(page)).toHaveCount(0)
+      taken.push(await pressToShown(page, `a[href="${usagePage(org)}"]`, 'tr[data-budget]', BUDGET_PEOPLE_PAGE))
     }
     return taken
   })
-  const p95 = percentile(times, 95)
-  test.info().annotations.push({ type: 'the page with 1,000 exceptions (p95)', description: `${Math.round(p95)} ms` })
+  const p95 = percentile(times, 0.95)
+  console.log(`[budgets] 1,000 people, from the press in the menu to the rows: p50 ${percentile(times, 0.5)} ms, p95 ${p95} ms`)
   if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
 })
 
@@ -377,6 +382,67 @@ test('a personal space has its own words, and only a budget for itself', async (
   const [made] = (await client.call('budgets.list', { params: { orgId: space.id } })).budgets
   await client.call('budgets.delete', { params: { orgId: space.id, budgetId: made!.id }, query: { expectedVersion: made!.version } })
   await context.close()
+})
+
+test('with the keyboard only, at a browser zoom of 200 %: add, change, leave with Escape and remove; the focus is seen and never lost', async ({ page, org, addMember }) => {
+  await addMember(org, 'member@acme.test', 'editor')
+  await budgetsOn(org)
+  // 1280 by 800 at 200 %
+  await page.setViewportSize({ width: 640, height: 400 })
+  await openBudgets(page, org)
+  await fits(page)
+  const focused = page.locator(':focus')
+  /** Tab until `wanted` has the focus. */
+  const tabTo = async (wanted: Locator) => {
+    for (let i = 0; i < 80; i++) {
+      if (await wanted.evaluate(el => el === document.activeElement).catch(() => false)) return
+      await page.keyboard.press('Tab')
+    }
+    await expect(wanted).toBeFocused()
+  }
+  await tabTo(page.locator('[data-budget-add]'))
+  await expect(focused).toBeInViewport()
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toBeVisible()
+  await fits(page)
+  await tabTo(dialog(page).locator('[data-budget-scope-field]'))
+  await page.keyboard.press('ArrowDown')
+  await tabTo(dialog(page).locator('[data-budget-amount-field]'))
+  await expect(focused).toBeInViewport()
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(page.locator('[data-budget-add]')).toBeFocused()
+
+  await page.keyboard.press('Enter')
+  await tabTo(dialog(page).locator('[data-budget-amount-field]'))
+  await page.keyboard.type('12.50')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(row(page, b('eachPerson'))).toContainText('12.50')
+  await expect(page.locator('[data-budget-add]')).toBeFocused()
+
+  await tabTo(page.locator('[data-budget-change]').first())
+  await expect(focused).toBeInViewport()
+  await page.keyboard.press('Enter')
+  await tabTo(dialog(page).locator('[data-budget-amount-field]'))
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('30')
+  await page.keyboard.press('Enter')
+  await expect(row(page, b('eachPerson'))).toContainText('30')
+  await expect(page.locator('[data-budget-change]').first()).toBeFocused()
+
+  await page.keyboard.press('Tab')
+  await expect(page.locator('[data-budget-remove]').first()).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(removal(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-budget-remove]').first()).toBeFocused()
+  await page.keyboard.press('Enter')
+  await tabTo(removal(page).getByRole('button', { name: b('remove.confirm'), exact: true }))
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-budgets-empty]')).toBeVisible()
+  // what had the focus is gone: it is on something of the page, not lost
+  await expect(page.locator('body')).not.toBeFocused()
 })
 
 test('the price that an organisation agreed on with a provider is entered at the connection, and is there after a reload', async ({ page, org }) => {

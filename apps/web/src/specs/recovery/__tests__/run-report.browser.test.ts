@@ -62,7 +62,8 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     expect(await text(page, '[data-report-left-out]')).toBe('What was left out Only a plan, no code: Gift cards. 3 files (docs/gift-cards.md) Pictures, fonts and other files without text. 271 files')
     await page.locator('[data-report-next-step="in-step"]').waitFor()
     await page.locator('[data-report-next-step="past-work"]').waitFor()
-    expect(await page.locator('[data-report-next-step]').evaluateAll((all) => all.map((one) => [...one.querySelectorAll('span, button')].map((part) => part.textContent).join(' | ')))).toEqual(['Draft tests for 1,284 criteria | about $3.10 | Start', 'List the work already done | at most $3 | Start', 'Send the 3 questions to Kim Fulfilment and Adam Orders | free | Start', 'Keep pages and code in step from now on | about $4 a month | Start'])
+    await page.locator('[data-report-next-step="rule-reasons"]').waitFor()
+    expect(await page.locator('[data-report-next-step]').evaluateAll((all) => all.map((one) => [...one.querySelectorAll('span, button')].map((part) => part.textContent).join(' | ')))).toEqual(['Draft tests for 1,284 criteria | about $3.10 | Start', 'List the work already done | at most $3 | Start', 'Find out who asked for each requirement | at most $2.50 | Start', 'Send the 3 questions to Kim Fulfilment and Adam Orders | free | Start', 'Keep pages and code in step from now on | about $4 a month | Start'])
     expect(await text(page, '[data-report-accept]')).toBe('Accept what is not flagged, 2 pages')
     // each number leads somewhere
     expect(await page.locator('[data-report-number]').evaluateAll((all) => all.every((one) => (one as HTMLAnchorElement).getAttribute('href')!.startsWith('/o/acme-dev/specs/SHOP/')))).toBe(true)
@@ -243,6 +244,20 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
         await page.locator('[data-report-next-step="in-step"]').waitFor()
         expect(await page.evaluate(() => (window as unknown as InPage).service.calls.filter((c) => c.name === 'specs.pastWork.get').length)).toBe(1)
         expect(await page.locator('[data-report-next-step="past-work"]').count()).toBe(0)
+      })
+  }, 60_000)
+
+  test('SOU-5: why the requirements are as they are: its button leads to the page, which asks what it may cost', () => open('', async (page) => {
+    await page.locator('[data-report-start="rule-reasons"]').click()
+    await page.waitForURL('**/o/acme-dev/specs/SHOP/requirements/reasons?start=1')
+  }), 60_000)
+
+  test('it is not offered while all are compared or a comparison is at work, nor to who may not', async () => {
+    for (const reasons of ['compared', 'running', 'refused'])
+      await open(`?reasons=${reasons}`, async (page) => {
+        await page.locator('[data-report-next-step="past-work"]').waitFor()
+        expect(await page.evaluate(() => (window as unknown as InPage).service.calls.filter((c) => c.name === 'specs.ruleReasons.get').length)).toBeGreaterThan(0)
+        expect(await page.locator('[data-report-next-step="rule-reasons"]').count()).toBe(0)
       })
   }, 60_000)
 

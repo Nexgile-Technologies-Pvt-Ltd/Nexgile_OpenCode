@@ -23,11 +23,15 @@ export interface WikiRepository {
   id: string
   fullName: string
 }
-/** The shop, connected to the organisation. No wiki comes by itself: a test says when one is written. */
-export async function connectShop(request: APIRequestContext, org: TestOrg, fakeGithub: FakeGithubHelpers): Promise<WikiRepository> {
+/** A test says when a wiki is written. */
+export async function noWikiByItself(request: APIRequestContext, org: TestOrg): Promise<void> {
   const client = platformClient(request)
   const { version, settings } = await client.call('wiki.org.get', { params: { orgId: org.id } })
   if (settings.isAutomatic) await client.call('wiki.org.put', { params: { orgId: org.id }, body: { expectedVersion: version, isAutomatic: false, monthlyUsd: settings.monthlyUsd } })
+}
+/** The shop, connected to the organisation. */
+export async function connectShop(request: APIRequestContext, org: TestOrg, fakeGithub: FakeGithubHelpers): Promise<WikiRepository> {
+  await noWikiByItself(request, org)
   const { repositories: [shop] } = await fakeGithub.installApp(org, { repositories: ['shop-demo'] })
   return shop!
 }

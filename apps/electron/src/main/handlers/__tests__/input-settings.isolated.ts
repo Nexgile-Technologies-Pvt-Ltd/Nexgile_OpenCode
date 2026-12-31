@@ -3,7 +3,7 @@ import { RPC_CHANNELS } from '@nexgile/app-ui/shared/types'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 
-let saved = { autoCapitalisation: false, spellCheck: false, sendMessageKey: 'enter' }
+let saved = { autoCapitalisation: false, spellCheck: false, sendMessageKey: 'enter', promptHints: false }
 const storage = await import('@nexgile/shared/config/storage')
 mock.module('@nexgile/shared/config/storage', () => ({
   ...storage,
@@ -13,6 +13,8 @@ mock.module('@nexgile/shared/config/storage', () => ({
   setSpellCheck: (value: boolean) => { saved.spellCheck = value },
   getSendMessageKey: () => saved.sendMessageKey,
   setSendMessageKey: (value: string) => { saved.sendMessageKey = value },
+  getPromptHintsEnabled: () => saved.promptHints,
+  setPromptHintsEnabled: (value: boolean) => { saved.promptHints = value },
 }))
 
 it('input setters broadcast the saved snapshot to all open windows', async () => {
@@ -58,10 +60,12 @@ it('input setters broadcast the saved snapshot to all open windows', async () =>
     [RPC_CHANNELS.input.SET_AUTO_CAPITALISATION, true],
     [RPC_CHANNELS.input.SET_SPELL_CHECK, true],
     [RPC_CHANNELS.input.SET_SEND_MESSAGE_KEY, 'cmd-enter'],
+    [RPC_CHANNELS.input.SET_PROMPT_HINTS, true],
   ] as const) {
     await handlers.get(channel)!({ clientId: 'settings-window' }, value)
     expect(pushes.at(-1)).toEqual([RPC_CHANNELS.input.SETTINGS_CHANGED, { to: 'all' }, saved])
   }
-  expect(pushes).toHaveLength(3)
-  expect(saved).toEqual({ autoCapitalisation: true, spellCheck: true, sendMessageKey: 'cmd-enter' })
+  expect(pushes).toHaveLength(4)
+  expect(saved).toEqual({ autoCapitalisation: true, spellCheck: true, sendMessageKey: 'cmd-enter', promptHints: true })
+  expect(await handlers.get(RPC_CHANNELS.input.GET_PROMPT_HINTS)!({ clientId: 'settings-window' })).toBe(true)
 })

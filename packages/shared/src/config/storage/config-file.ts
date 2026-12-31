@@ -49,6 +49,7 @@ export interface StoredConfig {
   spellCheck?: boolean;  // Enable spell check in input (default: false)
   agentReactions?: boolean;  // Settings → Input → Agent reacts to your messages: the agent reacts to the person's message with one emoji its utility model picks, or none (default: true, unset)
   promptSuggestions?: boolean;  // Settings → Input → Suggest next message: after a reply the empty message box shows a guess at the next message (default: true, unset)
+  promptHints?: boolean;  // Settings → Input → Hints for a first message: a line under the box when it leaves out something important (EVR-6; default: false, unset)
   // Power settings
   keepAwakeWhileRunning?: boolean;  // Prevent screen sleep while sessions are running (default: false)
   // Background running (tray / menu bar)

@@ -41,6 +41,8 @@ export const FLAG_KEYS = [
   'cloud.own_machines',
   // EVR-1: messages on phones and computers
   'cloud.push',
+  // EVR-6: a hint for a first message that leaves out something important
+  'cloud.prompt_hints',
   // CTL-1: budgets in money for a person and for the organisation
   'cloud.person_budgets',
   'cloud.previews',

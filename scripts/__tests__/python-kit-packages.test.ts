@@ -49,6 +49,8 @@ const opened = async (folder: string) => {
 test.skipIf(!uv).each([
   ['refund', 'examples/refund/refund.py'],
   ['everything', 'tests/packages/everything.py'],
+  // files of HTML, JSON and XML, from templates, from blocks and from a value
+  ['product-pages', 'tests/packages/product_pages.py'],
   // an agent that asks helpers, and a budget for a whole case
   ['credit', 'tests/packages/credit.py'],
   // documents that a workflow puts into a knowledge base, and takes out again

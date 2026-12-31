@@ -33,7 +33,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
     units.create units.sight units.get units.rename units.lookAtMove units.move units.lookAtClose units.close units.people units.find units.addPerson units.changePerson units.removePerson
     units.rules units.setRules units.placeProject units.placeRuntime units.placeText units.placeEntry
     branches.rules findings.people`,
-  unlock: 'locks.lock locks.unlock tests.updateSet tests.deleteSet tests.decide tests.lock',
+  unlock: 'locks.lock locks.unlock tests.updateSet tests.deleteSet tests.decide tests.lock tests.accept tests.decline',
   marks: 'judges.mark rounds.judge classes.add classes.mark answers.mark answers.unmark answers.done',
   store: 'store.delete store.withdraw store.bringBack store.decide given.report giving.allow giving.send giving.takeBack',
   skills: 'skills.decide skills.decideAll',
@@ -46,7 +46,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   assistant: `
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
     improve.take improve.refuse improve.allow`,
-  settings: 'registry.settings skills.allow parts.stops parts.turn parts.ask judges.severity contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin mailDesigns.create mailDesigns.delete mailDesigns.save mailDesigns.discard mailDesigns.goBack mailDesigns.test mailDesigns.use mailDesigns.statement mailDesigns.sign mailDesigns.withdraw mailDesigns.allowFront mailDesigns.removeFront findings.told findings.setTold findings.fixTold findings.addChat findings.changeChat findings.deleteChat findings.tryChat builders.setPeople',
+  settings: 'registry.settings builders.setPeople skills.allow parts.stops parts.turn parts.ask judges.severity contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin mailDesigns.create mailDesigns.delete mailDesigns.save mailDesigns.discard mailDesigns.goBack mailDesigns.test mailDesigns.use mailDesigns.statement mailDesigns.sign mailDesigns.withdraw mailDesigns.allowFront mailDesigns.removeFront findings.told findings.setTold findings.fixTold findings.addChat findings.changeChat findings.deleteChat findings.tryChat',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */
 const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.signAgain', 'studio.releases.withdraw']
@@ -157,6 +157,8 @@ const REFUSED_TO_HIM: Record<string, number> = {
   'studio.registry.deleteView': 404,
   // the request asks for the locked cases, which are for whoever may approve
   'studio.tests.files': 403,
+  // somebody else has proposed the change
+  'studio.tests.takeBack': 403,
   // the request names a try that nobody has started
   'studio.tryPins.add': 404,
   // no Runtime for tests stands ready

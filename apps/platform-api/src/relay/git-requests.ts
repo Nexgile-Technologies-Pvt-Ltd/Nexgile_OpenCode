@@ -112,6 +112,8 @@ const GITLAB_RULES: readonly Rule[] = [
   // why a check failed (PRQ-8): the jobs of a pipeline and the log of one; no artefact, no variable, and nothing that starts one
   { method: 'GET', rest: new RegExp(`^/pipelines/${N}/(?:jobs|trigger_jobs|bridges|test_report)$`) },
   { method: 'GET', rest: new RegExp(`^/jobs/${N}/trace$`) },
+  // the team's text for a new merge request (PRQ-11)
+  { method: 'GET', rest: /^\/templates\/merge_requests(?:\/[^/]+)?$/ },
   { method: 'POST', rest: /^\/merge_requests$/ },
   { method: 'PUT', rest: new RegExp(`^/merge_requests/${N}(?:/merge)?$`) },
   { method: 'POST', rest: new RegExp(`^/merge_requests/${N}/notes$`) },

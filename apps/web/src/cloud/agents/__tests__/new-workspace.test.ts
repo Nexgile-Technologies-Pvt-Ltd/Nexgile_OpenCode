@@ -242,6 +242,13 @@ describe('creating', () => {
     expect(requests[0]!.headers['idempotency-key']).toBe('key-1')
   })
 
+  test('where it runs is sent only where there was a choice (MCH-9)', async () => {
+    const { f, requests } = form([{ status: 201, body: { workspace: created } }, { status: 201, body: { workspace: created } }])
+    await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC', size: 'small' })
+    await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC', size: 'small', runsOn: 'own_machines' })
+    expect(requests.map(r => (r.body as { runsOn?: string }).runsOn)).toEqual([undefined, 'own_machines'])
+  })
+
   test('a workspace that was given another zone than the one the page starts with is not asked about its clock', async () => {
     const asked: string[] = []
     const make = async (timeZone: string) => {

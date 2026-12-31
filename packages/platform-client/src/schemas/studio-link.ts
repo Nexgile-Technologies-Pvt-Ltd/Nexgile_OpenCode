@@ -31,6 +31,8 @@ export const STUDIO_LINK_ROUTES = {
   'studioLink.now': defineRoute({ id: 'studioLink.now', method: 'POST', path: '/api/v1/studio-link/now', response: Message, rawBody: { contentTypes: JSON_BODY, timeoutSeconds: 30 }, maxBodyBytes: 2 * MiB, ...signed }),
   'studioLink.proofs': defineRoute({ id: 'studioLink.proofs', method: 'POST', path: '/api/v1/studio-link/proofs', response: Message, rawBody: { contentTypes: JSON_BODY, timeoutSeconds: 60 }, maxBodyBytes: 2 * MiB, ...signed }),
   'studioLink.cases': defineRoute({ id: 'studioLink.cases', method: 'POST', path: '/api/v1/studio-link/cases', response: Message, rawBody: { contentTypes: JSON_BODY, timeoutSeconds: 60 }, maxBodyBytes: 3 * MiB, ...signed }),
+  /** A part of a set has up to 4 MB of tests, and JSON writes some of their signs with more bytes. */
+  'studioLink.caseSets': defineRoute({ id: 'studioLink.caseSets', method: 'POST', path: '/api/v1/studio-link/case-sets', response: Message, rawBody: { contentTypes: JSON_BODY, timeoutSeconds: 60 }, maxBodyBytes: 8 * MiB, ...signed }),
   'studioLink.tests': defineRoute({ id: 'studioLink.tests', method: 'POST', path: '/api/v1/studio-link/tests', response: Message, rawBody: { contentTypes: JSON_BODY, timeoutSeconds: 30 }, maxBodyBytes: 4096, ...signed }),
   'studioLink.release': defineRoute({ id: 'studioLink.release', method: 'GET', path: '/api/v1/studio-link/releases/:digest', params: z.strictObject({ digest: z.string().regex(/^[0-9a-f]{64}$/) }), response: PACKAGE, ...signed }),
   'studioLink.contentRules': defineRoute({ id: 'studioLink.contentRules', method: 'GET', path: '/api/v1/studio-link/content-rules/:digest', params: z.strictObject({ digest: z.string().regex(/^[0-9a-f]{64}$/) }), response: PACKAGE, ...signed }),

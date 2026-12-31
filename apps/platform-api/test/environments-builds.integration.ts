@@ -12,6 +12,9 @@ import { changed, CHANGED_JOB, noteChange, pushed } from '../src/environments/pu
 import { VolumeCopyError } from '../src/modules/runners/volume-copies.ts'
 import { COMMIT, environmentsWorld, goesWell, GOOD, lineOf, refuses, silent, stepsOf, type EnvironmentsWorld } from './helpers/environments-world.ts'
 
+/** How long a machine may take to its start in this world (helpers/environments-world.ts). */
+const START_LIMIT_MS = 60_000
+
 let e: EnvironmentsWorld
 const A = () => e.ctx.orgA.id
 
@@ -121,6 +124,19 @@ describe('a machine that is lost', () => {
     expect(new Set(e.machines.of('start').map((a) => a.workspaceId)).size).toBe(2)
     await passes(4)
     expect(await living()).toEqual([])
+  })
+
+  test('one that ends before it is ready: a fresh one at once, without the wait for the start limit', async () => {
+    e.fake.unhealthyNext(1)
+    const { id } = await e.environment(A())
+    const runner = async () => { const ws = (await living())[0]; return ws ? e.fake.activeRunnerOf(ws.id) : undefined }
+    await until(async () => (await runner())?.phase === 'running')
+    expect((await builds(id))[0]).toMatchObject({ state: 'starting' })
+    const from = e.w.clock.now
+    e.fake.kill((await runner())!.providerRef)
+    expect(await e.finish(id)).toMatchObject({ number: 1, state: 'good' })
+    expect((await builds(id))[0]!.attempt).toBe(2)
+    expect(e.w.clock.now - from).toBeLessThan(START_LIMIT_MS / 2)
   })
 
   test('each one lost: the build fails after three, says so, and nothing is left', async () => {

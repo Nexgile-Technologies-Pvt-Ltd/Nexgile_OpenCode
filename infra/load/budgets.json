@@ -212,6 +212,27 @@
         { "id": "agents-reports-missing", "metric": "agents.reports_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "reports that were not written" }
       ],
       "record": ["agents.console.p50_ms", "agents.console_slowest_page.p95_ms", "agents.answers", "agents.answer.p50_s", "agents.answer_added.p95_ms", "agents.events", "agents.event_taken.p95_ms", "agents.sums", "agents.sum.p95_s", "agents.reports", "agents.report.p95_s", "agents.gateway.p95_ms", "agents.orders_behind", "agents.drain_s", "agents.memory_mib", "agents.processors", "agents.postgres_processors"]
+    },
+    "S1": {
+      "title": "Specs: forty people in a very large product, with three kills",
+      "thresholds": [
+        { "id": "specs-pages-over", "metric": "specs.pages_over", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "pages whose p95 is a second or more" },
+        { "id": "specs-routes-over", "metric": "specs.routes_over", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "routes whose p95 is a second or more" },
+        { "id": "specs-page-p95", "metric": "specs.page.p95_ms", "op": "<", "value": 1000, "unit": "ms", "source": "driver", "describe": "a page of the large product is there, p95 of all pages" },
+        { "id": "specs-errors", "metric": "specs.error_ratio", "op": "<", "value": 0.001, "unit": "ratio", "source": "driver", "describe": "requests that ended with an error, without those during a kill" },
+        { "id": "specs-memory", "metric": "specs.memory_growth", "op": "<", "value": 0.05, "unit": "ratio", "source": "driver", "describe": "what the API keeps in memory at the end, beside a sixth of the time" },
+        { "id": "specs-connections", "metric": "specs.connections_growth", "op": "<=", "value": 2, "unit": "count", "source": "driver", "describe": "connections to the database at the end, more than at a sixth of the time" },
+        { "id": "specs-lost", "metric": "specs.lost", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "comments, items, questions and typed lines that are gone" },
+        { "id": "specs-doubled", "metric": "specs.doubled", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "the same, there twice" },
+        { "id": "specs-tree", "metric": "specs.tree_problems", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "mistakes in the tree of the features" },
+        { "id": "specs-leaks", "metric": "specs.leaks", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "routes that answered somebody of another organisation" },
+        { "id": "specs-answers-missing", "metric": "specs.answers_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "questions to the agent without an answer" },
+        { "id": "specs-neighbour-p95", "metric": "specs.neighbour.p95_ms", "op": "<", "value": 1000, "unit": "ms", "source": "driver", "describe": "a page of the other organisation beside the forty people, p95" },
+        { "id": "specs-runs", "metric": "specs.runs", "op": "==", "value": 3, "unit": "count", "source": "driver", "describe": "long runs that came to their end beside the forty people" },
+        { "id": "specs-run-pages", "metric": "specs.run_pages_wrong", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "pages of these runs that are missing, there twice or at a wrong place" },
+        { "id": "specs-run-problems", "metric": "specs.run_problems", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "pages of these runs that nobody could take over, and runs that stopped" }
+      ],
+      "record": ["specs.page.p50_ms", "specs.page.p99_ms", "specs.slowest_page.p95_ms", "specs.slowest_route.p95_ms", "specs.requests", "specs.failed_while_away", "specs.neighbour_alone.p95_ms", "specs.export_ms", "specs.answers", "specs.answer.p95_ms", "specs.comments", "specs.items", "specs.questions", "specs.typed", "specs.api_kept_mib", "specs.api_memory_mib", "specs.api_memory_growth", "specs.worker_memory_mib", "specs.worker_memory_growth", "specs.api_processors", "specs.worker_processors", "specs.connections", "specs.connections_memory_mib", "specs.run_pages", "specs.run_branches", "specs.take_over_ms"]
     }
   }
 }

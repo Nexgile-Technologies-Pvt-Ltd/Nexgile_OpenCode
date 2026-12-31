@@ -103,3 +103,42 @@ describe('the columns that tell the rows of a table apart', () => {
     expect(key([['a","b', 'c'], ['a', 'b","c'], ['a', 'c'], ['a","b', 'b","c']])).toEqual(['a', 'b'])
   })
 })
+
+describe('a file of JSON', () => {
+  const EXPORT = { exported: '2027-03-01', orders: [{ id: 1, total: 12.5, lines: [{ sku: 'a', pieces: 1 }, { sku: 'a', pieces: 1 }] }, { id: 2, total: '7,00', lines: [] }] }
+
+  test('gives each list as a table, says which rows belong to which, and names what stands beside the lists as an extra', () => {
+    const { sheets } = look(JSON.stringify(EXPORT), 'export.json')
+    expect(sheets.map(({ at, sheet, isExtra, within, ok }) => [at, sheet, isExtra, within, ok])).toEqual([
+      [1, null, true, undefined, true], [2, 'orders', undefined, undefined, true], [3, 'orders.lines', undefined, { at: 2, column: 'id', of: 'id' }, true],
+    ])
+    const [, orders, lines] = sheets.map((sheet) => (sheet.ok ? sheet.table : null))
+    expect([orders!.key, orders!.columns.map(({ name, letter, type }) => [name, letter, type]), orders!.rows]).toEqual([['id'], [['id', 'A', 'whole'], ['total', 'B', 'decimal']], [['1', '12.5'], ['2', '7.00']]])
+    // the same part twice on one order: no column tells the lines apart
+    expect([lines!.key, lines!.rows]).toEqual([[], [['1', 'a', '1'], ['1', 'a', '1']]])
+  })
+
+  test('is written as the rows of a package, table by table', () => {
+    const answer = asked(JSON.stringify(EXPORT), 'export.json')({ do: 'write', name: 'export.json', zone: ZONE, sheets: [{ at: 2, names: ['id', 'total'], how: {} }, { at: 3, names: ['order_id', 'sku', 'pieces'], how: {} }] })
+    expect(answer).toEqual({ do: 'write', texts: [['id,total\n1,12.5\n2,7.00\n'], ['order_id,sku,pieces\n1,a,1\n1,a,1\n']] })
+  })
+
+  test('asks how a number is meant, and takes a column with odd values as texts when a person says so', () => {
+    const odd = JSON.stringify(Array.from({ length: 30 }, (_, index) => ({ no: index, pieces: index === 7 ? 'soon' : index })), null, 1)
+    const [refused] = look(odd, 'a.json').sheets
+    expect(!refused!.ok && refused!.problem).toEqual({ code: 'odd', cells: [{ line: 30, letter: null, heading: 'pieces', shown: 'soon', others: 'whole' }], count: 1 })
+    const [taken] = look(odd, 'a.json', { 1: { oddAsText: true } }).sheets
+    expect(taken!.ok && taken!.table.columns.map(({ type }) => type)).toEqual(['whole', 'text'])
+  })
+
+  test('with one broken line names it, and one without a list says what it needs', () => {
+    const [broken] = look('{"a":1}\n{"a":2}\n{"a":\n{"a":4}\n', 'a.jsonl').sheets
+    expect(!broken!.ok && broken!.problem).toEqual({ code: 'broken_json', line: 3, column: 6 })
+    expect(look('{}', 'a.json').sheets).toEqual([{ at: 1, sheet: null, ok: false, problem: { code: 'no_list' } }])
+  })
+
+  test('with more than thirty lists says how many more there are', () => {
+    const { sheets, more } = look(JSON.stringify(Object.fromEntries(Array.from({ length: 34 }, (_, index) => [`list${index}`, [{ a: 1 }]]))), 'a.json')
+    expect([sheets.length, more]).toEqual([30, 4])
+  })
+})

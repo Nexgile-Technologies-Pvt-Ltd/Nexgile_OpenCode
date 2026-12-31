@@ -8,7 +8,7 @@
  * - A WebSocket goes to the runner's own port on this machine, with the token that the platform signed. The runner checks it as everywhere.
  */
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { CallAnswer, HealthAnswer, MachineCall, readAs, WS_HEADERS, type CallFailure, type CallResult, type MachineSpec, type MachineWork } from '../../platform-api/src/modules/own-machines/wire/messages.ts'
+import { CallAnswer, HealthAnswer, MachineCall, readAs, WS_HEADERS, WS_OPENED, type CallFailure, type CallResult, type MachineSpec, type MachineWork } from '../../platform-api/src/modules/own-machines/wire/messages.ts'
 import { CLOSED, type MuxStream } from '../../platform-api/src/modules/own-machines/wire/mux.ts'
 import type { RunnerEndpoint, RunnerProvider, RunnerSpec } from '../../platform-api/src/modules/runners/provider.ts'
 import { snapshotTags, SnapshotError, type VolumeSnapshots } from '../../platform-api/src/modules/runners/volume-snapshots.ts'
@@ -230,7 +230,11 @@ export class Work {
     socket.binaryType = 'arraybuffer'
     const opened = new Promise<void>((resolve) => {
       const late = setTimeout(() => socket.close(), OPEN_MS)
-      socket.addEventListener('open', () => (clearTimeout(late), resolve()))
+      socket.addEventListener('open', () => {
+        clearTimeout(late)
+        stream.send(WS_OPENED)
+        resolve()
+      })
       socket.addEventListener('close', () => (clearTimeout(late), resolve()))
     })
     stream.handle({

@@ -36,8 +36,10 @@ function placesOf(element: Element, root: Element): Place[] {
 }
 
 const isShown = (element: Element): boolean => element.checkVisibility({ visibilityProperty: true })
+/** What a person writes in an editor. The editor takes every mark from its text again, and the focus with it. */
+const isWritten = (element: Element): boolean => element instanceof HTMLElement && element.isContentEditable
 const firstIn = (element: Element | null, what: string): HTMLElement | null =>
-  element === null ? null : [element, ...element.querySelectorAll(what)].find((one): one is HTMLElement => one.matches(what) && isShown(one)) ?? null
+  element === null ? null : [element, ...element.querySelectorAll(what)].find((one): one is HTMLElement => one.matches(what) && isShown(one) && !isWritten(one)) ?? null
 
 /** Whether something stands before the place, in the order of the page. */
 function isBefore(one: Element, { parent, before, after }: Place): boolean {
@@ -62,7 +64,7 @@ function insteadOf(places: readonly Place[], area: Element): HTMLElement | null 
   // Several headings: the page says with a `tabindex` which one gets the focus
   const came = inPlace === after ? null : firstIn(inPlace, `${HEADING}[tabindex="-1"]`) ?? firstIn(inPlace, `${WRONG}:not(:empty)`) ?? firstIn(inPlace, HEADING)
   if (came) return came
-  const above = [...area.querySelectorAll<HTMLElement>(`${HEADING}, ${TAKES_FOCUS}`)].filter((one) => isBefore(one, place) && isShown(one))
+  const above = [...area.querySelectorAll<HTMLElement>(`${HEADING}, ${TAKES_FOCUS}`)].filter((one) => isBefore(one, place) && isShown(one) && !isWritten(one))
   const heading = above.findLastIndex((one) => one.matches(HEADING))
   return (heading >= 0 && above.length - heading <= NEAR ? above[heading] : above.at(-1)) ?? firstIn(area, HEADING)
 }

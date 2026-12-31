@@ -30,6 +30,7 @@ export type RunEvent =
   | FileDeleted
   | FileMade
   | FileWritten
+  | FileNotWritten
   | SheetMade
   | FileRead
   | FileReadWhole
@@ -311,6 +312,19 @@ interface FileWritten2 extends Omit<FileWritten1, 'v'> {
 }
 
 type FileWritten = FileWritten1 | FileWritten2
+
+/** A file of JSON was not written, because what it was to hold does not fit the shape that the package says (BLD-5). What came is kept for people to look at, and nothing gets it. */
+interface FileNotWritten {
+  type: 'file.not_written'
+  v: 1
+  step: string
+  /** What came, with all that does not fit. The next one of this step with the same name takes its place. */
+  file: string
+  /** With the signs of what the area hides, as everywhere in the record. */
+  name: string
+  /** So many values do not fit, up to 50. */
+  misfits: number
+}
 
 /** An agent has put something beside a chat, or made its next version (TLK-1). What stands in it lies with the conversation, and the record names it alone. */
 interface SheetMade {
@@ -1680,6 +1694,7 @@ export const RUN_EVENTS = {
   'file.deleted': [1],
   'file.made': [1],
   'file.written': [1, 2],
+  'file.not_written': [1],
   'sheet.made': [1],
   'file.read': [1, 2],
   'file.rows': [1],

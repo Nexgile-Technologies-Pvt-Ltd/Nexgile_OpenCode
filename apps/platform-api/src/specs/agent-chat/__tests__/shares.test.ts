@@ -34,6 +34,7 @@ function row(over: Partial<AgentChatMessageRow>): AgentChatMessageRow {
     model: null,
     knowledgeRead: [],
     modelFallback: false,
+    answerModel: null,
     keptFiles: [],
     givenFiles: [],
     privateFiles: [],

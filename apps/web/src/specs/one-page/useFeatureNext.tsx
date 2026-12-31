@@ -18,10 +18,12 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { NewWorkItemDialog } from '../items/NewWorkItem'
 import { statusLabel } from '../items/statuses'
 import { specPath, workItemPath } from '../paths'
-import { projectAllows } from '../permissions'
+import { projectAllows, seesLess } from '../permissions'
 import { FactList, FACTS_LISTED, type T } from '../product-docs/facts'
 import { useProjectPeople } from '../project-people'
+import type { SpecsProblem } from '../specs-errors'
 import { nextCard, nextCardKey, type NextCard } from './next-card'
+import { useOnePair } from './useFeaturePairs'
 
 /** The built-in skill that makes work items of a page. */
 export const WORK_ITEMS_SOURCE = 'builtin/extract-work-items'
@@ -49,17 +51,23 @@ export function useFeatureNext({ on, client, org, project, feature, design, writ
   const read = useCallback(async (): Promise<FeatureNext | null> => (on ? client.call('specs.features.next', { params: { orgId, documentId: feature.id } }) : null), [client, feature.id, on, orgId])
   const { state } = useQuietRead(read, orgId, on ? project.id : null)
   const next = state.status === 'ready' ? state.value : null
-  const card = next && nextCard(next, design, { edits: projectAllows(project, 'document.edit'), makesItems: projectAllows(project, 'workItem.write'), agentDrafts: drafts })
+  const card = next && nextCard(next, design, { edits: projectAllows(project, 'document.edit'), seesAll: !seesLess(project), makesItems: projectAllows(project, 'workItem.write'), agentDrafts: drafts })
   const [isClosed, close] = useClosedAlert(nextCardKey(feature.id, card))
+  const pair = useOnePair({ org, project, client, featureId: feature.id })
   const ask = () =>
     askAtOnce({
       orgId, projectId: project.id, request: t('specs.onePage.next.askWorkItems', { title: feature.title }), source: WORK_ITEMS_SOURCE,
       context: { kind: 'document', documentId: feature.id }, from: document.activeElement,
     })
-  useDocumentAlerts('feature-next', [card !== null && !isClosed && alertOf(card, { orgSlug, projectKey: project.key }, { ask, write: () => setWriting(true), writeDesign, close }, t)])
+  useDocumentAlerts('feature-next', [card !== null && !isClosed && alertOf(card, { orgSlug, projectKey: project.key }, { ask, write: () => setWriting(true), writeDesign, close, join: pair.open }, t, pair.problem)])
   return {
     fact: next && next.counts.items > 0 ? workFact(next, { orgSlug, projectKey: project.key }, t) : null,
-    dialog: isWriting && <FirstItem client={client} org={org} project={project} documentId={feature.id} onClose={() => setWriting(false)} />,
+    dialog: (
+      <>
+        {pair.dialog}
+        {isWriting && <FirstItem client={client} org={org} project={project} documentId={feature.id} onClose={() => setWriting(false)} />}
+      </>
+    ),
   }
 }
 
@@ -68,21 +76,26 @@ interface Presses {
   write(): void
   writeDesign(): Promise<unknown>
   close(): void
+  /** Shows what would go where. */
+  join(): Promise<void>
 }
 
 /** The words of a card and its buttons. */
-export function alertOf(card: NextCard, { orgSlug, projectKey }: { orgSlug: string; projectKey: string }, { ask, write, writeDesign, close }: Presses, t: T): DocumentAlert {
+export function alertOf(card: NextCard, { orgSlug, projectKey }: { orgSlug: string; projectKey: string }, { ask, write, writeDesign, close, join }: Presses, t: T, problem: SpecsProblem | null = null): DocumentAlert {
   const notNow = { label: t('specs.frame.alert.notNow'), onPress: close }
   const about = { id: 'feature-next', weight: WEIGHT, kind: 'info' as const }
   switch (card.kind) {
-    case 'pair':
+    case 'pair': {
+      const open = { label: t('specs.onePage.next.pair.open'), href: specPath(orgSlug, projectKey, card.pair.slug, 'requirements'), data: { 'data-next-pair': card.pair.slug } }
       return {
         ...about,
         title: t('specs.onePage.next.pair.title'),
         text: t('specs.onePage.next.pair.text', { title: card.pair.title }),
-        main: { label: t('specs.onePage.next.pair.open'), href: specPath(orgSlug, projectKey, card.pair.slug, 'requirements'), data: { 'data-next-pair': card.pair.slug } },
-        quiet: notNow,
+        main: card.joins ? { label: t('specs.onePage.next.pair.join'), onPress: join, data: { 'data-next-pair-join': '' } } : open,
+        quiet: card.joins ? open : notNow,
+        ...(problem && !problem.silent ? { problem: t(problem.key, problem.values) } : {}),
       }
+    }
     case 'items':
       return {
         ...about,

@@ -356,7 +356,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const params: RunParams = useMemo(() => ({ orgId: org.orgId, projectId: project.id, runId }), [org.orgId, project.id, runId])
   const isUnpriced = useWithoutPrice(project.id)
   // TIM-3: how strong the models are
-  const words = useModelWords(client, org.orgId, treeOn ? project.id : null)
+  const words = useModelWords(client, org.orgId, treeOn ? project.id : null, 'agent')
   const { run, areas, problem, read, show } = useRun(client, params)
   const readAgain = useCallback(() => void read(), [read])
   const { busy, problem: refused, send } = useSend(readAgain)
@@ -487,7 +487,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
           run={run}
           isUnpriced={isUnpriced}
           areas={areas}
-          model={run.model && (run.model.word !== null || changesModel) && (mayChooseModel(words) || run.model.did.length > 0) ? <ModelFact model={run.model} words={words} onChange={changesModel ? () => setOpen({ dialog: 'model' }) : null} /> : null}
+          model={run.model && (run.model.word !== null || changesModel) && (mayChooseModel(words) || run.model.did.length > 0) ? <ModelFact model={run.model} onChange={changesModel ? () => setOpen({ dialog: 'model' }) : null} /> : null}
           mapHref={designPath(org.slug, project.key)}
           pagesHref={treeOn ? takeOverPath(org.slug, project.key, { run: runId }) : null}
           onReview={() => {

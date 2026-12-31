@@ -677,6 +677,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'input:setSendMessageKey': { host: 'web', status: 'available', kind: 'invoke', note: 'Kept per browser by the web app: how a person types is not the workspace\'s.' },
   'input:getSpellCheck': { host: 'web', status: 'available', kind: 'invoke', note: 'Kept per browser by the web app: how a person types is not the workspace\'s.' },
   'input:setSpellCheck': { host: 'web', status: 'available', kind: 'invoke', note: 'Kept per browser by the web app: how a person types is not the workspace\'s.' },
+  'input:getPromptHints': { host: 'web', status: 'available', kind: 'invoke', note: 'Kept per browser by the web app: how a person types is not the workspace\'s.' },
+  'input:setPromptHints': { host: 'web', status: 'available', kind: 'invoke', note: 'Kept per browser by the web app: how a person types is not the workspace\'s.' },
   'input:getPromptSuggestions': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'input:setPromptSuggestions': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: SAME },
   'input:getAgentReactions': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },

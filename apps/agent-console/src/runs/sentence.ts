@@ -178,6 +178,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const text = !isNew ? sentence('runs.story.fileWrittenSame', values) : lookedBy === null ? sentence('runs.story.fileWrittenNotLooked', values) : sentence('runs.story.fileWritten', { ...values, program: lookedBy })
       return say('good', text, fact('runs.fact.file', name || null), fact('runs.fact.template', template))
     }
+    case 'file.not_written':
+      return say('bad', sentence('runs.story.fileNotWritten', { step: words.step(event.step), count: event.misfits }), fact('runs.fact.file', event.name || null))
     case 'sheet.made': {
       const { sheet, version, kind, basedOn, size } = event
       const values = { step: words.step(event.step), kind: words.t(`runs.value.sheet.${kind}`), version, size: sizeOf(words.texts.language, size) }

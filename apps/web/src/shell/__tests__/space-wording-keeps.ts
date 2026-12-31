@@ -128,6 +128,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.github.team.account': 'team',
   'cloud.github.team.hint': 'team',
   'cloud.github.team.title': 'team',
+  'cloud.workspace.machine.refused.notTrusted': 'team',
   'cloud.workspace.reason.owner_left': 'team',
   'cloud.workspace.startup.ownerLeft': 'team',
 
@@ -193,6 +194,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.tableLibrary.noneTextView': 'team',
   'studio.tests.case.whoDecides': 'team',
   'studio.tests.refused.owner': 'team',
+  'studio.tests.runs.into.whyNot.own_change': 'team',
+  'studio.tests.runs.into.whyNot.role': 'team',
+  'studio.tests.runs.keysOfReader': 'team',
+  'studio.tests.saved.marksLeft_one': 'team',
+  'studio.tests.saved.marksLeft_other': 'team',
   'studio.tests.search.notLocked_one': 'team',
   'studio.tests.search.notLocked_other': 'team',
   'studio.tests.sets.noOwner': 'team',
@@ -433,6 +439,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.general.leaveTitle': 'team',
   'web.settings.general.transferDescription': 'team',
   'web.settings.git.askAdmin': 'team',
+  'web.settings.machines.people.hint': 'team',
+  'web.settings.machines.people.none': 'team',
   // an Azure DevOps organisation (RPO-3), not the space
   'web.settings.git.azure.connectHelp': 'thirdParty',
   'web.settings.git.azure.organisation': 'thirdParty',
@@ -480,6 +488,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The open space's name inside a sentence, or its other people: what a personal space cannot be asked or told.
   // Cloud workspaces and the shared app
   'cloud.newWorkspace.askAdmin': 'team',
+  'cloud.newWorkspace.place.problem.notTrusted': 'team',
   'settings.account.cloud.description': 'desktop',
   'specs.workItems.desktop.signInDescription': 'desktop',
 

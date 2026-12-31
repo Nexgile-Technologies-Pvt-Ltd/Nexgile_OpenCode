@@ -48,6 +48,7 @@ import type { ListSnapshot } from '../list-store'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useChoicesInAddress } from '../hooks/useInAddress'
 import { BegunSays, useBegunChange } from '../new-change/BegunSays'
+import { useFeaturePairs } from '../one-page/useFeaturePairs'
 import { featuresPath, specPath, startChangePath } from '../paths'
 import { canCreateProject, projectAllows, seesLess } from '../permissions'
 import { flowWords, PHASE_FILTERS, phaseChoices, phaseFilterWords, phaseOf, phaseWords, TYPE_KEYS, type PhaseFilter } from '../phase'
@@ -275,6 +276,8 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   // HLP-2: one door for a new change
   const create = (folderId: string | null) => (navigateShell(startChangePath(org.slug, project.key, { folderId })))
   const urgent = useUrgentFix({ org, project, client })
+  // DPH-7: features from before one page was enough
+  const pairs = useFeaturePairs({ org, project, client, onChanged: refresh })
   const repo = useRepoEntries({ client, orgId: org.orgId, project, onImported: refresh, isOff: part })
   /** The line of the project's lists; what shows below it puts its search and its filters in there. */
   const [line, setLine] = useState<HTMLElement | null>(null)
@@ -288,6 +291,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
       mayFolders && !isBare && { id: 'folders', label: t('specs.contents.setUp.open'), icon: ListTree, data: { 'data-set-up-folders': '' }, onSelect: () => setSettingUp(true) },
       hasSpecs && { id: 'oneFile', label: t('specs.repo.combined.button'), icon: FileDown, data: { 'data-to-downloads': '' }, onSelect: showDownloads },
       ...(repo.entries ?? []),
+      pairs.entry,
       mayCopy && { id: 'copy', label: t('specs.project.copy.open'), icon: Copy, data: { 'data-copy-project-open': '' }, onSelect: () => setCopying(true) },
     ],
   }
@@ -314,6 +318,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
         </>
       )}
       {contents.status === 'ready' && <RoomNotice of="features" room={contents.contents.room} org={org} project={project} client={client} onChanged={() => void reloadContents()} />}
+      {pairs.notice}
       <SpecList
         orgSlug={org.slug}
         projectKey={project.key}

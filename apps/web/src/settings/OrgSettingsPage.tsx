@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { lazyCode } from '@nexgile/ui/lazy-part'
 import {
   Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, FileLock2, GitBranch,
-  Globe, KeyRound, ListChecks, LockKeyhole, Mail, Package, PackageOpen, Settings2, ShieldCheck, Sparkles, UserRoundPlus, Users, Zap, type LucideIcon,
+  Globe, KeyRound, ListChecks, LockKeyhole, Mail, Package, PackageOpen, Server, Settings2, ShieldCheck, Sparkles, UserRoundPlus, Users, Zap, type LucideIcon,
 } from 'lucide-react'
 import { SettingsTableSkeleton } from './components/SettingsLoading'
 import NotFoundPage from '../shell/NotFoundPage'
@@ -43,7 +43,7 @@ import { notAllowedKey, pageAllowed, PENDING_PAGES, settingsGroups, settingsPath
 const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
 
 const pageIcons: Record<string, LucideIcon> = {
-  setup: ListChecks, general: Settings2, data: Database, members: Users, guests: UserRoundPlus, workspaces: Boxes, environments: Package,
+  setup: ListChecks, general: Settings2, data: Database, members: Users, guests: UserRoundPlus, workspaces: Boxes, environments: Package, machines: Server,
   git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe,
   sso: ShieldCheck, 'api-tokens': KeyRound, usage: ChartColumn, billing: CreditCard,
   audit: ClipboardList, activity: Activity, knowledge: BookOpen, connections: Cable, 'unread-files': FileLock2, automations: Zap,

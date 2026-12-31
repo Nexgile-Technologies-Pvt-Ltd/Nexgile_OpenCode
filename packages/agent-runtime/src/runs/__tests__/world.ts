@@ -21,7 +21,7 @@ import { type PackageSource, peopleOfRuns, StoredFacts, StoredRulesInUse } from 
 import { createPrinter, type Printer } from '../../documents/index.ts'
 import { Files, USUAL_FILE_RULES, type VirusScanner } from '../../files/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
-import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles, tellsOfHarm } from '../../people/index.ts'
+import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles, StoredFilesToSend, tellsOfHarm } from '../../people/index.ts'
 import type { PictureModels } from '../../pictures/index.ts'
 import { StoredPlanTalk } from '../../plans/index.ts'
 import { recordRetry, type RuntimeKeys, StoredRunRecord } from '../../record/index.ts'
@@ -214,7 +214,7 @@ export class RunsWorld {
     const code = new CodeDesk({ store, clock, record, content, stops: this.stops, isHere: () => true, boxes: { state: nobody.state, run: call => (this.outside.boxes ?? nobody).run(call) } })
     const files = (this.files = new Files({ store, keys: KEYS, clock, rulesOf: () => ({ ...USUAL_FILE_RULES, scanner: this.outside.scanner ?? null }), onError: (error) => void this.warnings.push(String(error)) }))
     this.services = {
-      code, writtenFiles: new StoredWrittenFiles({ store, keys: KEYS, clock, files, isOn: () => this.outside.hasNoFiles !== true, office: null, printer: { print: (...args) => (this.outside.printer ?? this.printer).print(...args) } }), calculations: new StoredCalculations({ desk: code, store, keys: KEYS, clock, files, observations: this.observations }),
+      code, writtenFiles: new StoredWrittenFiles({ store, keys: KEYS, clock, files, given: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), rulesFor: async () => 'nothing' }), isOn: () => this.outside.hasNoFiles !== true, office: null, printer: { print: (...args) => (this.outside.printer ?? this.printer).print(...args) } }), calculations: new StoredCalculations({ desk: code, store, keys: KEYS, clock, files, observations: this.observations }),
       releases, record, journal, repeats: new StoredRepeatSupport({ store, record, releases: { load } }), engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, others, events: this.waits, plans: new StoredPlanTalk({ store, record, keys: KEYS, clock }), agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
       rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), room: this.desk, callsAtWork: new StoredCallsAtWork({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },

@@ -60,6 +60,12 @@ export function withoutEnd(spans: readonly WikiSpan[]): { spans: readonly WikiSp
   return last && end ? { spans: [...spans.slice(0, -1), { ...last, text: last.text.trimEnd().slice(0, -end.length) }], end } : { spans, end: '' }
 }
 
+/** Sentences that follow each other and are shown by the same lines name them once, behind the last one. */
+export const isShownWithNext = (claims: readonly WikiClaim[], n: number): boolean => {
+  const [own, next] = [claims[n]!.lines, claims[n + 1]?.lines]
+  return next !== undefined && own.length === next.length && own.every((line) => next.includes(line))
+}
+
 export const plainOf = (spans: readonly WikiSpan[]): string => spans.map(({ text }) => text).join('')
 
 const ROW_CHARS = 90

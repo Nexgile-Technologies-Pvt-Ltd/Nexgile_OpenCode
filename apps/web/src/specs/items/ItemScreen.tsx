@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Ban, Bot, FileText, GitPullRequest, Globe, Library, ListChecks, Paperclip, Pencil, Sparkles, Ticket, Zap } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { ProjectModelWords, WorkItemComment, WorkItemDetail, WorkItemLine } from '@nexgile/platform-client'
+import type { WorkItemComment, WorkItemDetail, WorkItemLine } from '@nexgile/platform-client'
 import { writtenFor } from '@nexgile/shared/specs/comment-author'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
@@ -33,6 +33,7 @@ import { TextSave } from '../components/TextSave'
 import { offerLinking } from '../connections/pressed-place'
 import { pasteMarkdown } from '../markdown-paste'
 import { MODEL_WORD_NAMES } from '../model-words/model-words'
+import type { ModelWordsHere } from '../model-words/use-model-words'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { FromPastMark, PAST_CHIP } from '../views/FromPastMark'
 import { phasesFor } from '../views/model/from-past'
@@ -65,7 +66,7 @@ export interface ItemScreenProps extends ItemViewProps {
   spec: { title: string; href: string } | null
   contextLinks: ItemContextState
   /** CWK-7: what stands behind Recommended, Strong and Quick; null: no choice of a model here. */
-  modelWords: ProjectModelWords | null
+  modelWords: ModelWordsHere | null
   /** The runs of the item. */
   run: ReactNode
   /** The button that starts one. An item that says nothing yet has none. */

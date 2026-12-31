@@ -5,6 +5,7 @@ import { addressOf, type Answer } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { DataLook } from '../../files/DataLook.tsx'
 import { TableLook } from '../../files/MadeFile.tsx'
 import { aboutWritten } from '../../files/written.ts'
 import { WrittenLook } from '../../files/WrittenLook.tsx'
@@ -241,6 +242,18 @@ function Chosen({ area, run, file, version, onVersion, page, events, values, wor
           goTo={goTo}
           {...(file.written.holds === null && { onCounted: () => void onCorrected() })}
         />
+      </Box>
+    )
+  // what does not fit the shape of a file is no file: somebody sees what came, and nobody saves it
+  if (file.madeBy !== null && file.state === 'refused')
+    return (
+      <Box>
+        {title}
+        <p className="mb-3 text-label text-secondary">{times.moment(file.addedAt)}</p>
+        <div className="space-y-3">
+          <Notice>{t('written.unfit.why')}</Notice>
+          <DataLook area={area} file={file} />
+        </div>
       </Box>
     )
   return (

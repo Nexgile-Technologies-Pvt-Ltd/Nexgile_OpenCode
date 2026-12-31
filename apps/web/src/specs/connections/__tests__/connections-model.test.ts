@@ -59,6 +59,9 @@ describe('the words of a box', () => {
     expect(say('design', { state: 'empty' })).toBe('Design, nothing written yet')
     expect(say('source', { source: 'comment', fact: { code: 'said', name: 'Mia', at: '2026-12-12T08:00:00Z' } })).toBe('A comment, Mia, today')
     expect(say('source', { source: 'web' })).toBe('A web page')
+    // SOU-5: compared with a rule, and nobody said yet that it is the reason
+    expect(say('source', { source: 'ticket', fact: { code: 'fits', fit: 94 } })).toContain('94 of 100')
+    expect(say('knowledge', { state: 'here', fact: { code: 'fits', fit: 88 } })).toContain('88 of 100')
     // the address of a phase or of an open point, whose name the platform found
     expect(say('source', { source: 'web', title: 'Payments', place: { url: PHASE } })).toBe('Phase')
     expect(say('source', { source: 'web', title: 'OP-3 Which bank?', place: { url: 'https://app.nexgile.test/o/acme/specs/SHOP/open-points/OP-3' } })).toBe('An open point')

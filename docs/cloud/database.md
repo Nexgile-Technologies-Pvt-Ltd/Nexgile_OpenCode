@@ -2352,14 +2352,29 @@ The base tables:
   that a person joined a feature with the spec of the same name, how far that is, and which number each requirement of the spec has on the page; the spec's old address leads
   to the feature by it, also when the spec is deleted for good. `feature_join_rows`: which rows of other tables went along, with what they were before, so that one press
   puts them back; they go 30 days later with the spec. Expand only: new tables.
-- `0652_studio_findings_of_all.sql` (EVA-8, [one page for the findings of all agents](../agents/improve.md#all-agents)) adds to `studio_findings` who looks after
+- `0652_studio_sets_of_runs.sql` (EVA-6, [test sets](../agents/test-sets.md)) lets a test set hold real runs. `studio_test_sets` gets the kind `runs`, what a Runtime said
+  of the set that it sent and whether all of its parts are here, who proposed its cases for the project, and who accepted or declined them. `studio_test_cases` gets the test
+  of the run, whether the case still waits for that, and the file that it became. Expand only: columns that are empty or have a value for every row from before, and wider
+  checks, which are validated after they are added.
+- `0653_chat_model_word.sql` (TIM-2, [models for hard and for simple work](organisation-ai.md#models-for-hard-and-for-simple-work)) adds
+  `spec_agent_chats.model_word`, Recommended, Strong or Quick in place of a named model, and how an answer came to its model at
+  `spec_agent_chat_messages.answer_model` and `agent_jobs.answer_model` (names of models only). Expand only: columns that may be empty.
+- `0654_agent_commits.sql` (PRQ-6, [person-git-tokens.md](../security/person-git-tokens.md#the-last-commits-with-the-name-on-each)) adds `agent_commits` on the tenant convention: the last
+  commits of an organisation's agents with whose name stands on each, for Settings, Git. A row goes with its workspace, its repository and its organisation, and after 90 days. A person
+  reads their own rows also outside of an organisation's transaction, for the export of their data. Expand only: a new table.
+- `0655_rule_reasons.sql` (SOU-5, [why the rules are as they are](../specs/rule-evidence.md#why-the-rules-are-as-they-are)) adds six tables on the tenant convention, with
+  `area_limit`, for the tickets and change requests that are the reasons of a project's rules. `rule_reason_checks`: the comparison, one of each project, with its state, its
+  budget and what it cost. `rule_reason_repositories`: how far the history of each repository was read. `rule_wishes`: what somebody asked for, a ticket, an entry of a file of
+  Knowledge, or merged work. `rule_reason_rules`: the rules that were compared, with the commits of their lines. `rule_reason_pairs`: a rule and what may be its reason, how
+  well it fits and why, and what a person said. `rule_reason_jobs`: the agent jobs and what each cost. Expand only: new tables.
+- `0656_studio_findings_of_all.sql` (EVA-8, [one page for the findings of all agents](../agents/improve.md#all-agents)) adds to `studio_findings` who looks after
   a finding (`given_to`) and until which day (`until`), and to its history to whom it was given and a note. Six new tables on the tenant convention:
   `studio_finding_choices`, how a person wants to hear of findings; `studio_finding_chats`, a chat or an address that hears of them, with its address and
   its secret encrypted by the organisation's key, and `studio_finding_sends`, what is on its way there; `studio_watch_limits`, one limit of money for the
   looks of many agents (`studio_agent_watches.limit_id`); `studio_look_costs`, what looks begun by hand have cost in a month, because their orders are
   deleted; and `notification_rules`, a way to be told that the organisation fixed for a kind of message. `studio_runtime_agent_numbers` gets what judges
   said of an agent's runs on a day. The sums of looks begun by hand until now are added up once. Expand only: new tables, empty columns, and a list of
-  words that is longer. `0653_studio_findings_of_all_indexes.sql` builds the indexes of the new columns while people write.
+  words that is longer. `0657_studio_findings_of_all_indexes.sql` builds the indexes of the new columns while people write.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2753,7 +2768,7 @@ that nobody needed for 30 s ends (`packages/db/src/pool.ts`).
 ### The memory of a connection
 
 A connection of the app pool keeps every statement that it has run ready, with its plan and the row rules in it, about 160 KB each, for
-as long as it lives (30 minutes at most, or until it was idle for 30 s). platform-api has more than 1,300 of them. So one that works all
+as long as it lives (15 to 30 minutes, each one for a time of its own, or until it was idle for 30 s). platform-api has more than 1,300 of them. So one that works all
 the time gets to about 200 MB after 8 minutes and 280 MB after 20; one of the system pool stays near 20 MB. New connections start at a
 few MB.
 

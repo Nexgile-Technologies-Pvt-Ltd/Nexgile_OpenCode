@@ -586,6 +586,8 @@ export const CHANNEL_MAP = {
   setPromptSuggestions: invoke(RPC_CHANNELS.input.SET_PROMPT_SUGGESTIONS),
   getAgentReactions: invoke(RPC_CHANNELS.input.GET_AGENT_REACTIONS),
   setAgentReactions: invoke(RPC_CHANNELS.input.SET_AGENT_REACTIONS),
+  getPromptHints: invoke(RPC_CHANNELS.input.GET_PROMPT_HINTS),
+  setPromptHints: invoke(RPC_CHANNELS.input.SET_PROMPT_HINTS),
   getVoiceEngines: invoke(RPC_CHANNELS.input.GET_VOICE_ENGINES),
   transcribeVoice: invoke(RPC_CHANNELS.input.TRANSCRIBE_VOICE),
 

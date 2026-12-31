@@ -79,6 +79,8 @@ export const ConnectionFact = z.discriminatedUnion('code', [
   z.strictObject({ code: z.literal('lines'), from: z.number().int().min(1), to: z.number().int().min(1).nullable() }),
   /** Who said it, and when. */
   z.strictObject({ code: z.literal('said'), name: z.string().max(200).nullable(), at: Timestamp }),
+  /** SOU-5: how well a ticket or a change request fits the rule that it may be the reason of, 0 to 100. Compared, and not said by a person. */
+  z.strictObject({ code: z.literal('fits'), fit: z.number().int().min(0).max(100) }),
   /** In a recorded meeting: so many seconds after its beginning. */
   z.strictObject({ code: z.literal('minute'), second: z.number().int().min(0) }),
   /** The project's own name of a status. */

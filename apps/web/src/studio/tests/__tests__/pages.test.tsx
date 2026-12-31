@@ -97,7 +97,7 @@ describe('all tests of a project', () => {
 
 describe('one set', () => {
   const show = (more: Partial<StudioTestSet> = {}, may: Partial<Pick<ComponentProps<typeof SetPage>, 'mayEdit' | 'mayDecide' | 'list' | 'search' | 'hrefOf'>> = {}) =>
-    whole(html(<SetPage {...shared} set={set(more)} testedTitle="When a refund is allowed" fields={fields} list={null} search="" onSearch={() => {}} mayEdit mayDecide version={3} onChanged={() => {}} onSay={() => {}} onDeleted={() => {}} {...may} />))
+    whole(html(<SetPage {...shared} set={set(more)} testedTitle="When a refund is allowed" fields={fields} list={null} search="" onSearch={() => {}} mayEdit mayDecide hasQuality version={3} onChanged={() => {}} onSay={() => {}} onDeleted={() => {}} {...may} />))
   const lists = (page: string) => [...page.matchAll(/data-case-list="(\w+)"/g)].map(([, name]) => name)
   const buttons = (page: string) => ['add-file', 'edit-set', 'delete-set', 'lock'].filter((name) => page.includes(`data-${name}=""`))
 

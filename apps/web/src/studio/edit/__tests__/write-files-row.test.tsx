@@ -47,8 +47,14 @@ describe('the row', () => {
     expect(html).not.toContain('data-field="kinds"')
   })
 
+  test('that is on names the pages and the files for programs too', () => {
+    const shape = { type: 'object', properties: { total: { type: 'integer' } }, required: ['total'] }
+    const html = formOf(withFiles({ kinds: ['html'], data: [{ id: 'turnover', name: 'Turnover', shape }, { id: 'lines', name: 'Lines', shape: { type: 'array', items: shape }, as: 'jsonl' }] }))
+    expect(textOf(html)).toContain('Write a file HTML, the JSON file turnover, and the file lines with an entry of JSON in each line Which ones')
+  })
+
   test('with nothing in it, or with half of it, says so and breaks nothing', () => {
-    for (const value of [{}, { kinds: [] }, { templates: [{}, null, 'x'] }, 'yes', null] as Json[]) expect(textOf(formOf(withFiles(value)))).toContain('Write a file Nothing is chosen')
+    for (const value of [{}, { kinds: [] }, { templates: [{}, null, 'x'] }, { data: [{}, null, 'x'] }, 'yes', null] as Json[]) expect(textOf(formOf(withFiles(value)))).toContain('Write a file Nothing is chosen')
   })
 
   test('is offered only where the group is on, and what the package has shows in any case', () => {

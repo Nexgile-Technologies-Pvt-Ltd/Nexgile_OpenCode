@@ -1,4 +1,5 @@
 /** What agents remember from one case for the next one (#1773), what people see and change of it (#2082), and how it is found (#2081). */
+export { type EntryInCall, KEEP_CALLS_DAYS, type MemoryActivity, MemoryCalls, type MemoryCounts, type Period, PERIODS, type ShownCall } from './calls.ts'
 export { type BegunDeletion, deleteOnward } from './deletions.ts'
 export { type EntriesOfArea, type FoundInMemory, type KindCounts, MemoryDesk, type MemoryDeed, type MemoryGrowth, type MemoryQuestion, type MemorySubject, type SameSubject, type ShownEntry, type ShownListed, type ShownMemory } from './desk.ts'
 export { type AgentMemory, type AgentMemoryOptions, fillMemory, type HowFound, type MemoryEntry, type MemoryPlace, MOST_ENTRIES, MOST_RECALLED, MOST_TEXT, type Recalled, type Remember, type Remembered, StoredAgentMemory, type Tried, type TriedEntry } from './memory.ts'
@@ -8,7 +9,7 @@ export { type ProposalAnswer, type ProposalDeed, ProposalDesk, type ShownProposa
 export { type HealthRules, type LookEnd, MemoryHealth, type MemoryHealthParts, nextLook, USUAL_HEALTH } from './health.ts'
 export { type MemoryHealthNow, MemoryRepairs, type Repair, type RepairDeed, type ShownFinding, whichStays } from './repairs.ts'
 export { type FoundFact, joined, type KnownBefore, MOST_WAITING, PROPOSAL_WAITS_MS, type ProposedAs, type ProposeFacts } from './propose.ts'
-export { type KindBy, kindByWords, kindsOfArea, kindsWithout, mayHave, type Reader, type Viewer } from './kinds.ts'
+export { type KindBy, kindByWords, kindsHiddenFrom, kindsOfArea, kindsWithout, mayHave, type Reader, type Viewer } from './kinds.ts'
 export { ENTRY_KINDS, type KindRule, type MemoryRules, NO_KIND_RULE, type OwnerKind, ownerKinds, USUAL_KINDS, USUAL_OWNERS } from './owners.ts'
 export * from './programs.ts'
 export { MemoryReader, type MemoryReaderParts } from './reader.ts'

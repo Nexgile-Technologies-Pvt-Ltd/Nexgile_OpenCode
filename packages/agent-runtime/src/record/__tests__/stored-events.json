@@ -2960,6 +2960,27 @@
       },
       "private": "AAFdBnAtD2g6HTQNs1pnpLTL6fi+UaNExxEjzsZx9jnIm9dsN3X+VT+PVcGwOUBtQlYaryTR7EMi/uU/hWdLl9WwWOh+5rn2Xt6AbktBfO5kA7GS5mdwF7lrUcn49bosDK//4YH/bC7kpJgjkMxvQ5Dvrd0P63yiE4rDBG4G",
       "digest": "5c9185602b4957b23e63bac428ed1a5fcba621bf26254f7b05fcaa0b559a25a0"
+    },
+    {
+      "number": 111,
+      "key": "example-111",
+      "at": "2026-12-04T10:01:51.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.not_written",
+      "v": 1,
+      "previousDigest": "5c9185602b4957b23e63bac428ed1a5fcba621bf26254f7b05fcaa0b559a25a0",
+      "details": {
+        "type": "file.not_written",
+        "v": 1,
+        "step": "books",
+        "file": "file-6",
+        "misfits": 1
+      },
+      "private": "AAHNH5RYHjmchgkOLZCPSdE3oqmL9xPH+oUvlMo4PdJSyOjE9vzZ0K8L3iItUuT8f0luXA1bfsZn6rsJ0A1FXIAvK6VX",
+      "digest": "4b7694049d7568b851e5f146d32e78c1ce8cdd823142f5a14b66efdf11ca14dd"
     }
   ]
 }

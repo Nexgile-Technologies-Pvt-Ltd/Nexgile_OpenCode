@@ -31,6 +31,7 @@ const WITHOUT: Record<string, string> = {
   git_token_credentials: 'the organisation\'s connections to a Git host; Owners and Admins',
   knowledge_never_copied: 'keys of files that must not come back from a source; read by jobs',
   library_skill_versions: 'skills of the organisation\'s library',
+  feature_join_rows: 'ids, numbers and the words of links to headings (DPH-7): no answer holds a row of it, only the join and its taking back read it',
   meeting_arrivals: 'the meetings of one person, which nobody else reads (KNW-6): the policy own_rows',
   meeting_choices: 'the same: which of their meetings a person lets into a project',
   org_word_templates: 'the organisation\'s Word template',

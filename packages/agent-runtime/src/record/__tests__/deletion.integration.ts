@@ -12,6 +12,7 @@ import {
   addConversation,
   addDecision,
   addMemoryEntry,
+  noteMemoryCalls,
   addMemoryProposal,
   addNotices,
   addAskedRound,
@@ -288,6 +289,7 @@ async function fullRun(): Promise<RunScope> {
     // both cases write into one memory, each an entry of its own
     const memory = await holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['c-17'], tryCase: null }, `memory-${runId}`)
     await addMemoryEntry(tx, memory!.id, { text: `${ADA} wants letters on paper`, by: { runId, requestKey: 'remember/1' }, at, until }, null)
+    await noteMemoryCalls(tx, [{ by: 'agent', package: 'refunds', agent: 'reader', run: { id: runId, requestKey: 'remember/1' }, memory: memory!.id, did: 'kept', count: 1, entries: [{ memory: memory!.id, number: 1, version: 1 }] }], at)
     // and what a model has found in the case waits for a yes
     await addMemoryProposal(tx, memory!.id, { id: `proposal-${runId}`, runId, requestKey: 'propose/1', caseId, kind: 'wishes', text: `${ADA} wants mails`, sentence: `Please write mails to ${ADA}.`, place: 'letter', said: 'd', keepMs: 1_000, overAt: null, against: null, at, expiresAt: until })
     // a workflow keeps one value for the next run, and which letters it has seen
@@ -341,6 +343,7 @@ const TABLES: Record<string, string> = {
   schedule_starts: 'x.run_id = $run',
   run_series: 'x.id = $run or x.run_id = $run',
   run_tries: 'x.run_id = $run',
+  agent_memory_calls: 'x.run_id = $run',
   agent_memory_entries: 'x.run_id = $run',
   agent_memory_proposals: 'x.run_id = $run',
   kept_changes: 'x.run_id = $run',
@@ -449,6 +452,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'source_answers.answered_by': 'who did something',
   'schedule_starts.*': 'what became of a time of a schedule, in words of ours',
   'run_series.*': 'when a run is tried again, and why no more, in words of ours',
+  'agent_memory_calls.*': 'names of the package and of memories, and words of ours: no text of an entry and nothing that was asked',
   'run_tries.*': 'the runs, how each ended in a word of ours, and the names of the step and of the connection',
   'cases.*': 'names of the package and of runs; the key is replaced and the data key is gone',
   'case_signs.*': 'letters and numbers by which values were replaced',
@@ -599,6 +603,9 @@ describe('the personal data of a case', () => {
     expect(rows.file_links).toEqual([])
     expect(rows.agent_memory_entries).toEqual([])
     expect(rows.agent_memory_proposals).toEqual([])
+    // that something was kept still counts, and what went with the case, and nothing says which run it was
+    expect(rows.agent_memory_calls).toEqual([])
+    expect((await w.sql`select did, why, count from agent_memory_calls where run_id is null order by did`).map((row: object) => ({ ...row }))).toEqual([{ did: 'deleted', why: 'case', count: 1 }, { did: 'kept', why: '', count: 1 }])
     // the history of a kept value no longer says what this run did. What the next run needs is still there
     expect(rows.kept_changes).toEqual([])
     expect(rows.kept_entries).toHaveLength(1)
@@ -936,7 +943,7 @@ describe('the time that records stay', () => {
     const rows = await rowsOf(old)
     // of an event, only that it came: its message and its id are gone, and the line itself goes after 30 days (cleaning.ts)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
-    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_entries', 'agent_memory_proposals', 'case_signs', 'cases', 'event_arrivals', 'kept_entries', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
+    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_calls', 'agent_memory_entries', 'agent_memory_proposals', 'case_signs', 'cases', 'event_arrivals', 'kept_entries', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
     // what an agent remembers stays for the time that its package says (docs/agents/memory.md), and the texts of the others are gone
     const { agent_memory_entries: remembered, agent_memory_proposals: waiting, ...others } = rows
     expect([remembered, waiting]).toEqual([[expect.any(String)], [expect.any(String)]])

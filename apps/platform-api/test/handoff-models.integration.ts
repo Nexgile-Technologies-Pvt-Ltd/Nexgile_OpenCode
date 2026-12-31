@@ -306,7 +306,8 @@ describe('which model did which step', () => {
   test('who only reads the project sees the models and not what they cost', async () => {
     const steps = (await shown(run.id, h.P.viewer)).steps as CloudRunStep[]
     expect(steps[1]!.models).toEqual([{ role: 'builder', kind: 'strong', model: BIG, costUsd: null, insteadOf: null }])
-    expect(JSON.stringify(steps)).not.toContain('1.5')
+    // no field of any step holds money (the times of the steps have digits of their own)
+    expect(JSON.stringify(steps).match(/"costUsd":[^n]/g)).toBeNull()
     expect((await h.get(h.P.outsider, run.id)).status).toBe(404)
   })
   test('one that did not answer is named with the one that did; a report without models keeps what was told', async () => {

@@ -198,16 +198,34 @@ export class GitLabClient {
 
   /**
    * `GET /projects/:id`: how the project merges (`squash_option`: `always`, `default_on`, `default_off`, `never`), its
-   * default branch and its visibility (`private`, `internal`, `public`).
+   * default branch, its visibility (`private`, `internal`, `public`) and the description that its settings give to a merge
+   * request (`merge_requests_template`, which only those who may change the project get, on a paid plan).
    */
-  async project(p: GitLabProjectRef): Promise<{ squashOption: string; defaultBranch: string | null; visibility: string | null }> {
+  async project(p: GitLabProjectRef): Promise<{ squashOption: string; defaultBranch: string | null; visibility: string | null; mergeRequestsTemplate: string | null }> {
     const a = await this.request('project', p.apiBase, 'GET', projectPathOf(p), undefined, p.projectPath)
     const o = (a.json ?? {}) as Record<string, unknown>
     return {
       squashOption: typeof o.squash_option === 'string' ? o.squash_option : 'default_off',
       defaultBranch: typeof o.default_branch === 'string' ? o.default_branch : null,
       visibility: typeof o.visibility === 'string' ? o.visibility : null,
+      mergeRequestsTemplate: typeof o.merge_requests_template === 'string' && o.merge_requests_template.trim() ? o.merge_requests_template : null,
     }
+  }
+
+  /**
+   * PRQ-11: `GET /projects/:id/templates/merge_requests`: the names of the templates that a merge request of the project can take,
+   * those of its groups and of the instance too (https://docs.gitlab.com/api/project_templates/, read 31 December 2026).
+   */
+  async mergeRequestTemplates(p: GitLabProjectRef): Promise<string[]> {
+    const { json } = await this.request('mr_templates', p.apiBase, 'GET', `${projectPathOf(p)}/templates/merge_requests?per_page=100`, undefined, p.projectPath)
+    return Array.isArray(json) ? json.flatMap((t: unknown) => (typeof (t as { key?: unknown } | null)?.key === 'string' ? [(t as { key: string }).key] : [])) : []
+  }
+
+  /** The text of one of them. */
+  async mergeRequestTemplate(p: GitLabProjectRef, key: string): Promise<string | null> {
+    const { json } = await this.request('mr_template', p.apiBase, 'GET', `${projectPathOf(p)}/templates/merge_requests/${encodeURIComponent(key)}`, undefined, p.projectPath)
+    const content = (json as { content?: unknown } | null)?.content
+    return typeof content === 'string' ? content : null
   }
 
   /**

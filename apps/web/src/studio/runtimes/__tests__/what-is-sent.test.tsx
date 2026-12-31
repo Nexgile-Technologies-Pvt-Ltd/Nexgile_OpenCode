@@ -9,7 +9,7 @@ import { SENT, WhatIsSent } from '../WhatIsSent'
 
 /** The messages that a Runtime sends, by the route that takes them. An answer is what somebody in Studio has asked for. */
 const MESSAGES: Record<string, keyof typeof link | null> = {
-  pair: 'StudioLinkPair', ask: 'StudioLinkAsk', numbers: 'StudioLinkNumbers', agents: 'StudioLinkAgents', now: 'StudioLinkNow', cases: 'StudioLinkCase', tests: 'StudioLinkTestsWanted', proofs: 'StudioLinkProofDays', use: 'StudioLinkUse', progress: null, answer: null,
+  pair: 'StudioLinkPair', ask: 'StudioLinkAsk', numbers: 'StudioLinkNumbers', agents: 'StudioLinkAgents', now: 'StudioLinkNow', cases: 'StudioLinkCase', caseSets: 'StudioLinkCaseSet', tests: 'StudioLinkTestsWanted', proofs: 'StudioLinkProofDays', use: 'StudioLinkUse', progress: null, answer: null,
 }
 /** What stands in a list of a message and has fields of its own. */
 const INSIDE = ['StudioLinkArea', 'StudioLinkDay', 'StudioLinkAgentDay', 'StudioLinkAgent', 'StudioLinkAreaNow', 'StudioLinkProofDay', 'StudioLinkFact', 'StudioLinkUseDay', 'StudioLinkUseLine', 'StudioLinkPayer', 'StudioLinkSteps'] as const
@@ -31,7 +31,7 @@ const SAID: Record<keyof typeof SENT, readonly string[]> = {
   rules: ['Ask.releases', 'Ask.rules', 'Ask.contentRules', 'Ask.mailDesigns', 'Ask.limits'],
   proofs: ['AreaNow.proofs', 'AreaNow.facts', 'ProofDays.days', ...['day', 'area', 'counts', 'facts', 'whole'].map((name) => `ProofDay.${name}`), ...['fact', 'value', 'changed'].map((name) => `Fact.${name}`)],
   asked: ['progress', 'answer'],
-  cases: ['Case.id', 'Case.package', 'Case.version', 'Case.digest', 'Case.test', ...['id', 'package', 'version', 'digest', 'area'].map((name) => `TestsWanted.${name}`)],
+  cases: ['Case.id', 'Case.package', 'Case.version', 'Case.digest', 'Case.test', ...['id', 'name', 'package', 'replaced', 'moved', 'tests', 'rows', 'isLast'].map((name) => `CaseSet.${name}`), ...['id', 'package', 'version', 'digest', 'area'].map((name) => `TestsWanted.${name}`)],
 }
 
 describe('everything that a Runtime sends', () => {

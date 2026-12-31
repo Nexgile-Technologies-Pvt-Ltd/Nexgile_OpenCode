@@ -119,6 +119,7 @@ export const AREA_OF_GROUP: Readonly<Record<string, SpecActivityArea | typeof OF
   rule: 'requirements',
   rule_change: 'requirements',
   rule_check: 'requirements',
+  rule_reasons: 'requirements',
   rule_sample: 'requirements',
   requirement_case: OF_ITS_DOCUMENT,
   requirement_cases: 'settings',

@@ -134,6 +134,8 @@ import { COMPOSER_CARD, COMPOSER_CARD_EDGE, COMPOSER_LIFT, COMPOSER_SURFACE, COM
 import { VoiceInputButton } from './VoiceInputButton'
 import { withDictation } from './voice-audio'
 import { withInserted } from '@/components/projects/threads/composer-inserts'
+import { ChatPromptHint } from './ChatPromptHint'
+import { withoutEmptyFormLines, type PromptHintLineProps } from './PromptHintLine'
 
 
 /** Default rotating placeholders are now generated inside FreeFormInput via useMemo + t() */
@@ -160,7 +162,12 @@ export interface FollowUpInputItem {
 
 export interface FreeFormInputProps {
   /** In a runner-free host, the host owns the file queue, draft and available tools. */
-  hostComposer?: { toolbar: React.ReactNode; onFile(file: File): void }
+  hostComposer?: {
+    toolbar: React.ReactNode
+    onFile(file: File): void
+    /** Hints for a first message (EVR-6): the host's switch, its files, and the repository while none is chosen. */
+    promptHints?: Pick<PromptHintLineProps, 'files' | 'code'> & { isOn: boolean }
+  }
   /** A console snippet was pasted (`$ cmd` lines or a fenced shell block): offer to run it in the background */
   onConsoleSnippetPaste?: (snippet: { command: string; text: string }) => void
   /** Placeholder text(s) for the textarea - can be array for rotation */
@@ -1356,7 +1363,8 @@ export function FreeFormInput({
 
   /** Send the box's text, or `textOverride` in its place (a next-message guess sent with Enter) */
   const submitMessage = React.useCallback((textOverride?: string) => {
-    const text = textOverride ?? input
+    // The lines of a hint's form that nobody filled in stay here (EVR-6)
+    const text = withoutEmptyFormLines(textOverride ?? input)
     const hasContent = text.trim() || attachments.length > 0 || followUpItems.length > 0 || (!!sessionId && getPendingContexts(sessionId).length > 0)
     if (!hasContent || disabled) return false
 
@@ -2020,6 +2028,21 @@ export function FreeFormInput({
     if (contentScrollRef.current) scrollFocusedCaretIntoView(contentScrollRef.current)
   }, [composerMaxHeight, attachments, followUpItems, showVisionWarning, isCollapsedInCompact])
 
+  // EVR-6: the form of a hint, below what was written; the caret goes to its first line
+  const handleHintInsert = (text: string, caret: number) => {
+    setInput(text)
+    syncToParent(text)
+    setTimeout(() => {
+      richInputRef.current?.focus()
+      richInputRef.current?.setSelectionRange(caret, caret)
+    }, 0)
+  }
+  /** Opens the choice of the folder, which the chip in the row below keeps. */
+  const folderToChoose = React.useMemo(() => ({
+    kind: 'folder' as const,
+    choose: () => containerRef.current?.querySelector<HTMLElement>('[data-composer-folder] button')?.click(),
+  }), [])
+
   const handleToggleSourceSlug = (slug: string) => {
     const isEnabled = optimisticSourceSlugs.includes(slug)
     const newSlugs = isEnabled
@@ -2307,6 +2330,23 @@ export function FreeFormInput({
         </div>
         </div>
 
+        {/* EVR-6: what a first message leaves out. Not in the box that edits a setting (compact, without its
+            own model picker), and not for an agent of its own, which may do something else than code. */}
+        {isEmptySession && (hostComposer || workspaceId) && (
+          <ChatPromptHint
+            key={sessionId ?? 'none'}
+            text={input}
+            isWanted={!isProcessing && !disabled && (!compactMode || enableCompactModelPicker) && (!agentId || agentId === 'default')}
+            isOn={hostComposer ? !!hostComposer.promptHints?.isOn : undefined}
+            code={hostComposer ? hostComposer.promptHints?.code : onWorkingDirectoryChange && !hasWorkingFolder ? folderToChoose : undefined}
+            files={attachments.length + (hostComposer?.promptHints?.files ?? 0)}
+            box={containerRef}
+            onInsert={handleHintInsert}
+            onFocusBox={() => richInputRef.current?.focus()}
+            className={detachedToolbar ? 'px-1.5' : 'px-3.5'}
+          />
+        )}
+
         {/* Bottom Row: Controls - never shrinks into the scrolling draft region. */}
         <div className="relative shrink-0" data-composer-actions data-composer-detached={detachedToolbar ? "" : undefined}>
           {/* Status slot overlay - escape interrupt (highest priority), browser status, etc. */}
@@ -2362,7 +2402,7 @@ export function FreeFormInput({
           )}
 
           {/* Working directory chip */}
-          {onWorkingDirectoryChange && (compactMode ? (
+          {onWorkingDirectoryChange && <span className="contents" data-composer-folder="">{compactMode ? (
             <CompactWorkingDirectorySelector
               workingDirectory={workingDirectory}
               onWorkingDirectoryChange={onWorkingDirectoryChange}
@@ -2379,7 +2419,7 @@ export function FreeFormInput({
               workspaceId={workspaceId}
               sessionId={sessionId}
             />
-          ))}
+          )}</span>}
 
           {/* No Coding chip here: Coding mode is chosen for new chats in Settings → Workspace
               ("Start new sessions in Coding mode"), since a chat's instructions and tools are fixed

@@ -2,12 +2,14 @@
  * Deletes once a day what has no use any more. The records of runs are not here: how long those stay is the settings' to say (RTM-8).
  * Several programs may do it at the same time; what one has deleted, another does not find.
  */
+import { KEEP_CALLS_DAYS } from '@nexgile/agent-runtime/agent-memory'
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
 import { MOST_KEEP_DAYS } from '@nexgile/agent-runtime/event-addresses'
-import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldKept, deleteOldMemory, deleteOldMemoryDeletions, deleteOldProofDays, deleteOldRefusals, deleteOldRunFiles, deleteOldScheduleStarts, deleteOldSeries, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldKept, deleteOldMemory, deleteOldMemoryCalls, deleteOldMemoryDeletions, deleteOldProofDays, deleteOldRefusals, deleteOldRunFiles, deleteOldScheduleStarts, deleteOldSeries, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import type { StoredWorkbenches } from '@nexgile/agent-runtime/workbenches'
+import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -54,8 +56,9 @@ export function cleaning({ settings, store, workbenches, clock, log }: { setting
     let refusals = 0
     for (const { id } of settings.areas) {
       troubles += await store.inArea(id, (tx) => deleteOldTroubles(tx, before(KEEP_TROUBLES_MS)), 'cleaning')
-      memories += await store.inArea(id, (tx) => deleteOldMemory(tx, clock.now()), 'cleaning')
+      memories += await store.inArea(id, (tx) => deleteOldMemory(tx, clock.now(), { isNoted: hasFeature(settings, id, 'memory') }), 'cleaning')
       await store.inArea(id, (tx) => deleteOldMemoryDeletions(tx, before(KEEP_TROUBLES_MS)), 'cleaning')
+      await store.inArea(id, (tx) => deleteOldMemoryCalls(tx, before(KEEP_CALLS_DAYS * DAY)), 'cleaning')
       // a run that is still going on holds on to what it found when it began
       kept += await store.inArea(id, (tx) => deleteOldKept(tx, before(KEEP_KEPT_MS)), 'cleaning')
       refusals += await store.inArea(id, (tx) => deleteOldRefusals(tx, before(KEEP_REFUSALS_MS)), 'cleaning')

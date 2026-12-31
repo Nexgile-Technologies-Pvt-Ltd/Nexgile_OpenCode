@@ -447,6 +447,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // RUL-9: all old specs of a folder or a source, compared with today's documents.
   oldSpecs: 'specs',
   pastWork: 'specs',
+  ruleReasons: 'specs',
   // OLD-1: an old system in seven steps, from its code to rules that experts trust.
   oldSystem: 'specs',
   // OLD-2: what each piece of code is about, business or technical.
@@ -906,6 +907,20 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.tables.written.*': 'apps/web/src/studio/tables/Findings.tsx',
   'studio.tables.ways.*': 'apps/web/src/studio/tables/ways.ts',
   'studio.tests.wrong.*': 'apps/web/src/studio/tests/parts.tsx',
+  // EVA-6: sets out of real runs, and a set as a file.
+  'studio.tests.runs.list.*': 'apps/web/src/studio/tests/SetPage.tsx',
+  'studio.tests.runs.none.*': 'apps/web/src/studio/tests/runs/RunsPage.tsx',
+  'studio.tests.runs.column.*': 'apps/web/src/studio/tests/runs/RunRow.tsx',
+  'studio.tests.runs.mark.*': 'apps/web/src/studio/tests/runs/RunRow.tsx',
+  'studio.tests.runs.say.*': 'apps/web/src/studio/tests/runs/RunRow.tsx',
+  'studio.tests.runs.did.*': 'apps/web/src/studio/tests/runs/RunRow.tsx',
+  'studio.tests.runs.says.*': 'apps/web/src/studio/tests/runs/RunRow.tsx',
+  'studio.tests.runs.state.*': 'apps/web/src/studio/tests/runs/end.ts',
+  'studio.tests.runs.kind.*': 'apps/web/src/studio/tests/runs/Replaced.tsx',
+  'studio.tests.runs.replaced.*': 'apps/web/src/studio/tests/runs/Replaced.tsx',
+  'studio.tests.runs.into.*': 'apps/web/src/studio/tests/runs/IntoProject.tsx',
+  'studio.tests.runs.refused.*': 'apps/web/src/studio/tests/problems.ts',
+  'studio.tests.saved.*': 'apps/web/src/studio/tests/SavedPage.tsx',
   'studio.tests.kinds.*': 'apps/web/src/studio/tests/SetForm.tsx',
   'studio.tests.sets.tests.*': 'apps/web/src/studio/tests/Overview.tsx',
   'studio.tests.package.why.*': 'apps/web/src/studio/tests/Overview.tsx',

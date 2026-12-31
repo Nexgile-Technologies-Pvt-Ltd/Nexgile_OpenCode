@@ -72,7 +72,7 @@ import { lookForRepositoryWiki, takeRepositoryWikiNote, type RepositoryWikiHost 
 import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait, stopTurnAtBudget } from './session-manager/budget-end'
 import { actsForOf, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import type { PersonGitHost } from '@nexgile/shared/git/person-git'
+import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as automations from './session-manager/automations'
@@ -509,6 +509,10 @@ export class SessionManager implements ISessionManager {
   personsOf(sessionId: string): readonly string[] {
     const managed = this.sessions.get(sessionId)
     return managed ? actsForOf(managed) : []
+  }
+
+  pullRequestName(by: OpenedFor, pull: { url: string; head: string; isBots?: boolean }): PullRequestName | undefined {
+    return this.personGitHost?.openedAs(by, pull) ?? undefined
   }
 
   /** A turn of this session asked for a model, and a budget in money is used up (CTL-1). */

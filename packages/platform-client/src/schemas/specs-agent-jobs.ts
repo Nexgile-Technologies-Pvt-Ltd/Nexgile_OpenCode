@@ -23,6 +23,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { AnswerModel, ModelWordChoice } from './model-words.ts'
 import { SUGGESTION_LIMITS } from './specs-suggestions.ts'
 
 /**
@@ -226,6 +227,8 @@ export const CreateAgentJobBody = z.strictObject({
       message: `the passages must be at most ${AGENT_JOB_LIMITS.sourcePassageBytes} bytes in all`,
     })
     .optional(),
+  /** TIM-2: Recommended, Strong or Quick; absent: the model that such jobs always took. */
+  model: ModelWordChoice.optional(),
 })
 export type CreateAgentJobBody = z.input<typeof CreateAgentJobBody>
 
@@ -249,6 +252,9 @@ export const AgentJob = z.strictObject({
   /** Whether the job is limited to a selected passage (Ask agent). False once the job is final: the passage is not kept. */
   hasSelection: z.boolean(),
   model: z.string().max(200).nullable(),
+  /** TIM-2: the word that was chosen for it, and what that word stood for when it began. */
+  modelWord: ModelWordChoice.optional(),
+  answerModel: AnswerModel.optional(),
   inputTokens: z.number().int().min(0).nullable(),
   outputTokens: z.number().int().min(0).nullable(),
   /** US dollars, when the runner reported it. */
@@ -692,6 +698,13 @@ export const PastWorkJobReport = z.object({
 })
 export type PastWorkJobReport = z.infer<typeof PastWorkJobReport>
 
+/** SOU-5's `match_tickets` report (how well tickets and change requests fit some rules): counts. How well each fits is in `specs.ruleReasons.rules`. */
+export const MatchTicketsJobReport = z.object({
+  kind: z.literal('match_tickets'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type MatchTicketsJobReport = z.infer<typeof MatchTicketsJobReport>
+
 /** OLD-3's `check_rules` and `rewrite_rules` reports (some rules of a recovery run): counts. What each rule came to is in `specs.ruleVerdicts.list`. */
 export const RuleVerdictJobReport = z.object({
   kind: z.enum(['check_rules', 'rewrite_rules']),
@@ -743,7 +756,7 @@ export const DraftJobReport = z.object({
 })
 export type DraftJobReport = z.infer<typeof DraftJobReport>
 
-export const AgentJobReport = z.union([DraftJobReport, DepthCheckJobReport, DesignUpdateJobReport, RequirementFormJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, MeetingCasesJobReport, CommentChecksJobReport, FeatureTreeJobReport, RunReportJobReport, ReportChangeJobReport, WordChangeJobReport, ValueChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, ProductReadingJobReport, DifferenceChangesJobReport])
+export const AgentJobReport = z.union([DraftJobReport, DepthCheckJobReport, DesignUpdateJobReport, RequirementFormJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, MeetingCasesJobReport, CommentChecksJobReport, FeatureTreeJobReport, RunReportJobReport, ReportChangeJobReport, WordChangeJobReport, ValueChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, MatchTicketsJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, ProductReadingJobReport, DifferenceChangesJobReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

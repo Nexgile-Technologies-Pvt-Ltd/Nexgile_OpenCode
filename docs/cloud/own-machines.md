@@ -7,8 +7,7 @@ everywhere until the steps that need a real machine and a real key for releases 
 
 > **State.** Tried with real containers of the runner image on one Linux machine, behind a made-up company proxy with a certificate of its own, and with a key for
 > releases made for the tests. What needs a machine of a customer, a small virtual machine for each workspace, a graphics card, or our real key for releases was not
-> tried yet: its steps stand on [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294). The page for machines is
-> [#2335](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2335); until it is there, a key is made over the API.
+> tried yet: its steps stand on [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294).
 
 1. [What stays on the machine, and what passes through us](#what-stays-on-the-machine-and-what-passes-through-us)
 2. [What the machine needs](#what-the-machine-needs)
@@ -69,14 +68,15 @@ cannot stop one workspace from filling it. A machine whose disk is 95 % full, or
 
 ## Set it up
 
-An Owner or Admin makes a key: it works once, for an hour, and looks like `NXM-7F2K-9QWD-3MXA-V8TR`.
+An Owner or Admin opens **Settings, Your own machines** and presses **Pair a machine**. The page makes a key, which works once, for an hour, and looks like
+`NXM-7F2K-9QWD-3MXA-V8TR`, and shows the commands below with the key in them. It says so as soon as the machine is there.
 
 ### As a service of Linux
 
 ```sh
-curl -fsSLO https://app.nexgileaidynamics.com/api/v1/machines/programs/nexgile-machine-linux-x64
-chmod +x nexgile-machine-linux-x64
-sudo ./nexgile-machine-linux-x64 pair NXM-…
+curl -fsSLo nexgile-machine "https://app.nexgileaidynamics.com/api/v1/machines/programs/nexgile-machine-linux-$(uname -m)"
+chmod +x nexgile-machine
+sudo ./nexgile-machine pair NXM-…
 ```
 
 `pair` looks at the machine, exchanges the key for a certificate, writes `/etc/nexgile-machine/settings.json`, copies the program to `/usr/local/bin/nexgile-machine`, and
@@ -94,10 +94,11 @@ for a machine that starts its services in another way: what has to run is `nexgi
 
 ### As a container
 
-The program can run in a container beside the ones that it makes. Write the settings first ([below](#the-settings), at least `{"server": "https://…"}`), then:
+The program can run in a container beside the ones that it makes. As root:
 
 ```sh
-install -d -m 700 -o 10001 -g 10001 /var/lib/nexgile-machine
+install -d /etc/nexgile-machine && install -d -m 700 -o 10001 -g 10001 /var/lib/nexgile-machine
+[ -f /etc/nexgile-machine/settings.json ] || echo '{ "server": "https://app.nexgileaidynamics.com" }' > /etc/nexgile-machine/settings.json
 docker run -d --name nexgile-machine --restart unless-stopped --network host \
   --group-add "$(stat -c %g /var/run/docker.sock)" -v /var/run/docker.sock:/var/run/docker.sock \
   -v /var/lib/nexgile-machine:/var/lib/nexgile-machine -v /etc/nexgile-machine:/etc/nexgile-machine:ro nexgile/machine:1.0.0

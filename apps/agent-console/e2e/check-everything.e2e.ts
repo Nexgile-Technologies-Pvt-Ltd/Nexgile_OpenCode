@@ -296,9 +296,58 @@ test('in an area for real work a check only reads, and the page says why', async
   expect((await bench.tell('indexesThere', {})).there).toEqual([])
 })
 
+test('what a system calls its own things is shown as it is: long, with <b>, from right to left, and with signs that nobody sees', async ({ page, context, bench }) => {
+  const strange = `<b>Größe</b> 🧾 فاتورة \u202Egnp.exe ${'Donaudampfschifffahrt'.repeat(8)}`.slice(0, 200)
+  await open(page, bench, context, SAFETY)
+  await toForm(page)
+  await begin(page)
+  await isOver(page)
+  await page.route(`**/api/v1${pathOf(SAFETY)}`, async (route) => {
+    const answer = await route.fetch()
+    const look = await answer.json()
+    const { results: all } = look.last.now
+    const about = all.findIndex((one: { about: string | null }) => one.about !== null)
+    const [first, second] = [0, 1, 2].filter((at) => at !== about) as [number, number]
+    all[about] = { ...all[about], about: strange }
+    all[first] = { ...all[first], state: 'refused', why: 'away', because: strange }
+    all[second] = { ...all[second], state: 'differs', differs: [{ what: 'value', at: strange, ours: 'a text', theirs: strange }] }
+    look.last.left = [strange]
+    await route.fulfill({ response: answer, json: look })
+  })
+  await page.reload()
+  await expect(main(page).getByRole('region', { name: /left over there$/ })).toContainText('<b>Größe</b> 🧾 فاتورة')
+  await expect(results(page).filter({ hasText: '<b>Größe</b>' })).toHaveCount(3)
+  // a sign that turns the letters round is written out, so that nobody reads another name
+  expect(await main(page).textContent()).not.toContain('\u202E')
+  await looksRight(page)
+  await german(page)
+  await looksRight(page)
+})
+
+test('the sign-in ends while somebody types the place of the store: nothing begins, and after signing in again it is still there', async ({ page, context, bench }) => {
+  await open(page, bench, context, HANDBOOKS)
+  await toForm(page)
+  await main(page).getByRole('radio', { name: 'Make an index of its own' }).check()
+  const place = main(page).getByRole('textbox', { name: /^Address of the store/ })
+  const { can } = await (await context.request.get(`${bench.address}/api/v1${pathOf(HANDBOOKS)}`)).json()
+  await place.fill(can.place)
+  const before = await lastProof(bench, context, HANDBOOKS)
+  const cookies = await context.cookies()
+  await context.clearCookies()
+  await begin(page)
+  await expect(main(page).getByRole('alert')).toContainText(/[Ss]ign/)
+  await expect(place).toHaveValue(can.place)
+  await looksRight(page)
+  await context.addCookies(cookies)
+  expect((await lastProof(bench, context, HANDBOOKS))?.id).toBe(before?.id)
+  await begin(page)
+  await isOver(page)
+  await expect(page.getByRole('heading', { name: 'Qdrant · handbooks' })).toBeVisible()
+})
+
 test('nobody but an administrator of the area has it, whatever their address says, and what is not there has a page that says so', async ({ page, context, bench }) => {
   const asked = async (one: Proved): Promise<number> => (await context.request.get(`${bench.address}/api/v1${pathOf(one)}`)).status()
-  for (const [person, role] of [['Eddie Editor', 'builder'], ['Olaf Operator', 'operator'], ['Aki Auditor', 'auditor'], ['Pia Approver', 'approver']] as const) {
+  for (const [person, role] of [['Eddie Editor', 'builder'], ['Olaf Operator', 'operator'], ['Aki Auditor', 'auditor'], ['Pia Approver', 'approver'], ['Clara Clerk', 'clerk']] as const) {
     await bench.signInAs(context, person, { [PROVED]: [role] })
     await page.goto(`${bench.address}${pathOf(SHOP)}`)
     await expect(page.getByRole('heading', { name: 'There is no such page' })).toBeVisible()

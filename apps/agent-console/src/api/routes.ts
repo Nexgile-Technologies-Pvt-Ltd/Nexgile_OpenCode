@@ -10809,7 +10809,7 @@ export interface ApiRoutes {
     query: {
       version?: number
       search?: string
-      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "json" | "xml" | "zip" | "email" | "sound" | "film" | "program" | "other"
       only?: "in_part" | "own_readers"
       after?: string
       limit?: number
@@ -10843,7 +10843,7 @@ export interface ApiRoutes {
         } | null
         version: number
         type: string
-        kind: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+        kind: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "json" | "xml" | "zip" | "email" | "sound" | "film" | "program" | "other"
         bytes: number
         parts: number
         words: number
@@ -10943,7 +10943,7 @@ export interface ApiRoutes {
       } | null
       version: number
       type: string
-      kind: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+      kind: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "json" | "xml" | "zip" | "email" | "sound" | "film" | "program" | "other"
       bytes: number
       parts: number
       words: number
@@ -11064,7 +11064,7 @@ export interface ApiRoutes {
         newer: string | null
         madeFrom: string | null
         holds: Array<{
-          what: "pages" | "sheets" | "rows" | "slides"
+          what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
           count: number
         }> | null
         standsIn: boolean
@@ -11134,7 +11134,7 @@ export interface ApiRoutes {
         newer: string | null
         madeFrom: string | null
         holds: Array<{
-          what: "pages" | "sheets" | "rows" | "slides"
+          what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
           count: number
         }> | null
         standsIn: boolean
@@ -11193,7 +11193,7 @@ export interface ApiRoutes {
       remove?: Array<string>
       removeAll?: {
         search?: string
-        kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+        kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "json" | "xml" | "zip" | "email" | "sound" | "film" | "program" | "other"
         only?: "in_part" | "own_readers"
       }
       seen?: number
@@ -16584,6 +16584,163 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** How often something was kept, read, changed, deleted and refused in the memory of the area: in the last 24 hours by the hour, or in the last 7 or 30 days by the day, and by the agent whose memory it was. */
+  'memory.activity': {
+    params: {
+      area: string
+    }
+    query: {
+      period?: "day" | "week" | "month"
+    }
+    body: undefined
+    answer: {
+      times: Array<{
+        at: string
+        counts: {
+          kept: number
+          read: number
+          changed: number
+          deleted: number
+          refused: number
+        }
+      }>
+      all: {
+        kept: number
+        read: number
+        changed: number
+        deleted: number
+        refused: number
+      }
+      agents: Array<{
+        package: string
+        agent: string
+        counts: {
+          kept: number
+          read: number
+          changed: number
+          deleted: number
+          refused: number
+        }
+      }>
+      timeZone: string
+    }
+  }
+  /** The last calls to the memory of the area, the newest first, 50 at a time, for 35 days: who has done what in which run, and what was found. It keeps no text and no question of its own. */
+  'memory.calls': {
+    params: {
+      area: string
+    }
+    query: {
+      did?: "kept" | "read" | "changed" | "deleted" | "refused" | "known" | "waits"
+      by?: "agent" | "program" | "person" | "runtime"
+      package?: string
+      agent?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      calls: Array<{
+        id: string
+        at: string
+        by: "agent" | "program" | "person" | "runtime"
+        who: {
+          id: string
+          name: string | null
+        } | null
+        package: string
+        agent: string
+        run: string | null
+        case: string | null
+        did: "kept" | "read" | "changed" | "deleted" | "refused" | "known" | "waits"
+        why: string
+        count: number
+        entries: Array<{
+          is: "there" | "gone" | "not_yours"
+          memory: string | null
+          number: number | null
+          version: number | null
+          about: {
+            field: string
+            is: "plain" | "hidden" | "long"
+            value: string | null
+          } | null
+          text: string | null
+          kind: string | null
+        }>
+      }>
+      next: string | null
+      timeZone: string
+    }
+  }
+  /** The agents of the active packages that have a memory, for a try: `field` is the field of the input that says whose memory it is. */
+  'memory.agents': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      agents: Array<{
+        package: string
+        agent: string
+        title: string
+        field: string | null
+      }>
+    }
+  }
+  /** What an agent would get from its memory at this moment for this sentence, in this order, with the score of each entry and with what it does not get because of its rights. Nothing is kept by it, and nothing counts as read. */
+  'memory.try': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      package: string
+      agent: string
+      about?: string
+      case?: string
+      words?: string
+    }
+    answer: {
+      entries: Array<{
+        entry: {
+          memory: string
+          number: number
+          version: number
+          text: string
+          at: string
+          kind: string | null
+          program: {
+            source: string
+          } | null
+        } | null
+        by: string | null
+        score: {
+          score: number
+          fits: number | null
+          worth: number
+          age: number
+        }
+        weight: {
+          today: number
+          worth: number
+          age: number
+          importance: "low" | "usual" | "high"
+          fades: "never" | "year" | "quarter" | "month"
+          by: "person" | "kind" | "area"
+          since: string
+          isRead: boolean
+        } | null
+      }>
+      all: number
+      without: string | null
+      leftOut: Array<{
+        kind: string | null
+        entries: number
+      }>
+    }
+  }
   /** What is wrong in the memory of the area, in numbers, and when the Runtime has looked for it. Without the kinds that the roles of whoever asks do not see. */
   'memory.health': {
     params: {
@@ -19814,7 +19971,7 @@ export interface ApiRoutes {
     query: {
       ids?: string
       search?: string
-      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "json" | "xml" | "zip" | "email" | "sound" | "film" | "program" | "other"
       origin?: "came" | "written"
       olderThanDays?: number
       only?: "held" | "personal" | "bank"
@@ -19910,7 +20067,7 @@ export interface ApiRoutes {
         newer: string | null
         madeFrom: string | null
         holds: Array<{
-          what: "pages" | "sheets" | "rows" | "slides"
+          what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
           count: number
         }> | null
         standsIn: boolean
@@ -19943,7 +20100,7 @@ export interface ApiRoutes {
     query: {
       ids?: string
       search?: string
-      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "json" | "xml" | "zip" | "email" | "sound" | "film" | "program" | "other"
       origin?: "came" | "written"
       olderThanDays?: number
       only?: "held" | "personal" | "bank"
@@ -20557,7 +20714,7 @@ export interface ApiRoutes {
         newer: string | null
         madeFrom: string | null
         holds: Array<{
-          what: "pages" | "sheets" | "rows" | "slides"
+          what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
           count: number
         }> | null
         standsIn: boolean
@@ -20634,7 +20791,7 @@ export interface ApiRoutes {
         newer: string | null
         madeFrom: string | null
         holds: Array<{
-          what: "pages" | "sheets" | "rows" | "slides"
+          what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
           count: number
         }> | null
         standsIn: boolean
@@ -20722,7 +20879,7 @@ export interface ApiRoutes {
           newer: string | null
           madeFrom: string | null
           holds: Array<{
-            what: "pages" | "sheets" | "rows" | "slides"
+            what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
             count: number
           }> | null
           standsIn: boolean
@@ -20914,6 +21071,39 @@ export interface ApiRoutes {
       lines: Array<string>
       isWhole: boolean
     }
+  }
+  /** A page of HTML, or a file of JSON or XML, as it is written: its beginning, to look at before it leaves. Of a file that was not written because a value does not fit its shape, what came, with each place that does not fit. For whoever may open the file. */
+  'files.text': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      kind: "html" | "json" | "jsonl" | "xml"
+      text: string
+      isWhole: boolean
+      page: {
+        title: string | null
+        language: string | null
+        outside: number
+      } | null
+      misfits: Array<{
+        place: string
+        message: string
+      }> | null
+    }
+  }
+  /** A page of HTML as a browser shows it, for whoever may open the file. The page is closed: it has no program, no origin of its own and no network, its links lead nowhere, and nothing can be sent from it. Only a frame gets it so; whoever opens the address by itself saves it. */
+  'files.shown': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: unknown
   }
   /** What is different between two versions of a written file: the lines that went and those that came. For whoever may open both. */
   'files.compare': {
@@ -25132,7 +25322,7 @@ export interface ApiRoutes {
         version: number | null
         newer: string | null
         holds: Array<{
-          what: "pages" | "sheets" | "rows" | "slides"
+          what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
           count: number
         }> | null
         lookedBy: string | null
@@ -25679,7 +25869,7 @@ export interface ApiRoutes {
           version: number | null
           newer: string | null
           holds: Array<{
-            what: "pages" | "sheets" | "rows" | "slides"
+            what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
             count: number
           }> | null
           lookedBy: string | null
@@ -26134,7 +26324,7 @@ export interface ApiRoutes {
           version: number | null
           newer: string | null
           holds: Array<{
-            what: "pages" | "sheets" | "rows" | "slides"
+            what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
             count: number
           }> | null
           lookedBy: string | null
@@ -26587,7 +26777,7 @@ export interface ApiRoutes {
           version: number | null
           newer: string | null
           holds: Array<{
-            what: "pages" | "sheets" | "rows" | "slides"
+            what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
             count: number
           }> | null
           lookedBy: string | null
@@ -26933,7 +27123,7 @@ export interface ApiRoutes {
           version: number | null
           newer: string | null
           holds: Array<{
-            what: "pages" | "sheets" | "rows" | "slides"
+            what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
             count: number
           }> | null
           lookedBy: string | null
@@ -29377,6 +29567,10 @@ my_memory.delete_entry POST ~/my-memory/{memory}/entries/{number}/delete -
 my_memory.delete POST ~/my-memory/delete -
 my_memory.object PUT ~/my-memory/objection -
 my_memory.end_objection DELETE ~/my-memory/objection -
+memory.activity GET ~/memory-activity operator,auditor
+memory.calls GET ~/memory-calls operator,auditor
+memory.agents GET ~/memory-try operator,auditor
+memory.try POST ~/memory-try operator,auditor
 memory.health GET ~/memory-health operator,auditor
 memory.findings GET ~/memory-findings operator,auditor
 memory.repair PUT ~/memory-findings/{finding} operator
@@ -29480,6 +29674,8 @@ files.table GET ~/files/{file}/table *
 files.correct_word POST ~/files/{file}/pages/{page}/words/{word} *
 files.versions GET ~/files/{file}/versions *
 files.lines GET ~/files/{file}/lines *
+files.text GET ~/files/{file}/text *
+files.shown GET ~/files/{file}/shown *
 files.compare GET ~/files/{file}/compare *
 conversations.agents GET ~/chat-agents *
 conversations.begin POST ~/conversations *

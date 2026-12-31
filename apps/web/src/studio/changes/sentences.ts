@@ -13,6 +13,7 @@ import type { StudioChange, StudioTextPiece } from '@nexgile/platform-client'
 import { resultWords } from '../data-words'
 import type { StepTitles } from '../words'
 import * as v from './values'
+import * as w from './written'
 import type { Phrase, Speaker } from './values'
 
 interface How {
@@ -198,10 +199,11 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['agent.sign_of_life', { as: v.question }],
   ['agent.team', { as: v.team }],
   ['agent.team.helpers', { as: v.helper, other: ({ kind, before, after }) => (kind === 'changed' && (of(before, 'package') !== undefined || of(after, 'package') !== undefined) ? 'other_package' : null) }],
-  ['agent.write_files', { as: v.writes }],
+  ['agent.write_files', { as: w.writes }],
   ['agent.write_files.kinds', { as: v.word('written') }],
   ['agent.write_files.language', { as: v.languageOf }],
-  ['agent.write_files.templates', { as: v.filled }],
+  ['agent.write_files.templates', { as: w.filled }],
+  ['agent.write_files.data', { as: w.dataFile }],
   ['connection', { facts: { kind: inside('kind', v.word('connection')), access: inside('access', v.word('access')) } }],
   ['data.enum.value', { as: v.any }],
   ['data.field', { as: v.field }],
@@ -234,6 +236,14 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['step.input', { as: v.fieldNames }],
   ['step.language', { as: v.languageOf }],
   ['step.as', { as: v.word('written') }],
+  ['step.blocks', { below: 'text', shown: w.blockLines }],
+  ['step.value', { as: v.any }],
+  ['step.shape', { as: w.shape }],
+  ['step.amounts', { as: v.word('amounts') }],
+  ['step.layout', { as: v.word('layout') }],
+  ['step.html', { as: w.pageRules }],
+  ['step.html.scripts', { as: v.yesNo }],
+  ['step.html.pictures_from', PLAIN],
   ['call.as', { as: v.word('sentFile') }],
   ['call.when_there', { as: v.word('when_there') }],
   ['step.columns', { as: v.columns }],

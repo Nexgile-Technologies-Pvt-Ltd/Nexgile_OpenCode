@@ -465,7 +465,7 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
 // A person's parts
 
 async function profilePart(ctx: ExportPartContext): Promise<void> {
-  const { user, identities, gitIdentities, gitAccounts, sessions } = await ctx.db.withUser(
+  const { user, identities, gitIdentities, gitAccounts, gitCommits, sessions } = await ctx.db.withUser(
     ctx.userId,
     async (tx: Tx) => ({
       user: (
@@ -480,6 +480,9 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
       // PRQ-6: their accounts for commits in their name, without the access that is kept of some
       gitAccounts: await tx.named('privacy.export_git_accounts')<{ org_id: string; provider: string; base_url: string; host_user_id: string; login: string; display_name: string; commit_email: string; state: string; linked_at: Date; updated_at: Date }>`
         select org_id, provider, base_url, host_user_id, login, display_name, commit_email, state, linked_at, updated_at from person_git_accounts where user_id = ${ctx.userId} order by org_id, base_url`,
+      // PRQ-6: the last commits that agents made with their name on it
+      gitCommits: await tx.named('privacy.export_git_commits')<{ id: string; org_id: string; workspace_id: string; repository_id: string; sha: string; session_id: string; title: string | null; named_as: string; user_id: string; why: string | null; committed_at: Date; created_at: Date }>`
+        select id, org_id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, why, committed_at, created_at from agent_commits where user_id = ${ctx.userId} order by committed_at, id`,
       sessions: await tx.named('privacy.export_sign_in_sessions')<{
         id: string
         created_at: Date
@@ -549,6 +552,15 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
       })),
     )
     ctx.count('gitAccounts', gitAccounts.length)
+  }
+  if (gitCommits.length > 0) {
+    ctx.archive.addJson(
+      'git-commits.json',
+      gitCommits.map((c) => ({
+        id: c.id, orgId: c.org_id, workspaceId: c.workspace_id, repositoryId: c.repository_id, commit: c.sha, sessionId: c.session_id, title: c.title, namedAs: c.named_as, why: c.why, committedAt: iso(c.committed_at), createdAt: iso(c.created_at),
+      })),
+    )
+    ctx.count('gitCommits', gitCommits.length)
   }
   ctx.count('identities', identities.length)
   ctx.count('signInSessions', sessions.length)

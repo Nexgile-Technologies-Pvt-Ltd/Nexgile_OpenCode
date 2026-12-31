@@ -120,7 +120,10 @@ test('why something was not tried is a sentence, and what stood before it is nam
   expect(whyWords(en, result({ step: 'near', why: 'before', because: 'make' }))).toContain(stepWords(en, { step: 'make', about: null }))
   expect(whyWords(en, result({ step: 'near' }))).toBeNull()
   // the day on which its maker takes a model away stands without a reason
-  expect(whyWords(en, result({ step: 'ends' as Result['step'], because: '2027-03-01' }))).toBe('2027-03-01')
+  expect(BOTH.map((one) => whyWords(one, result({ step: 'ends' as Result['step'], because: '2027-03-01' })))).toEqual(['1 March 2027', '1. März 2027'])
+  // what somebody can repair has words, and any other code stays as the system gave it
+  expect(BOTH.map((one) => whyWords(one, result({ state: 'refused', because: 'not_trusted' })))).toEqual(['its certificate is not trusted', 'das Zertifikat ist nicht vertrauenswürdig'])
+  expect(whyWords(en, result({ state: 'refused', because: 'ORA-01017' }))).toBe('ORA-01017')
 })
 
 test('what it measured is said with its unit, and what nobody knows is left out', () => {

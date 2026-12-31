@@ -12,6 +12,7 @@
 import { PlatformApiError, type NotificationPreference, type PlatformClient, type PushDevice, type PushSettings, type PushState } from '@nexgile/platform-client'
 import type { DeviceIs } from './device'
 import { isWithKey, keyBytes, subscriptionOf, type PushManagerLike, type SubscriptionLike } from './subscription'
+import { serverNow } from '../server-clock'
 
 /** What can be done in this browser. `install_first`: Safari on an iPhone has messages only for an app on the Home Screen. */
 export type Here = 'unsupported' | 'install_first' | 'blocked' | 'off' | 'on'
@@ -194,7 +195,7 @@ export class PushStore {
     const subscription = await (await browser.workers!.current())?.pushManager?.getSubscription()
     const isKnown = device && subscription && isWithKey(subscription, this.snap.state!.publicKey ?? '') === true && (await browser.markOf(subscription.endpoint)) === browser.readKept()?.mark
     const paused = browser.pausedUntil(user)
-    const isPausedAsTold = Math.abs((device?.pausedUntil ? Date.parse(device.pausedUntil) : 0) - (paused ?? 0)) < 1_000 || (paused === null && !!device?.pausedUntil && Date.parse(device.pausedUntil) <= Date.now())
+    const isPausedAsTold = Math.abs((device?.pausedUntil ? Date.parse(device.pausedUntil) : 0) - (paused ?? 0)) < 1_000 || (paused === null && !!device?.pausedUntil && Date.parse(device.pausedUntil) <= serverNow())
     if (isKnown && isPausedAsTold) return
     await this.subscribeHere(user)
     if (round === this.round) await this.load(true)

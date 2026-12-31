@@ -9,6 +9,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import { useTranslation } from 'react-i18next'
 import { Circle, CircleCheck, CircleX } from 'lucide-react'
 import type { RecoveryHelper, RecoveryReportLine, RecoveryRun, RecoveryWork, RecoveryWorkPages, RecoveryWrittenPage, SpecProjectDetail } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDateTime, formatNumber, formatPercent } from '../../format'
 import { Notice, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -154,7 +155,7 @@ function HelperCard({ helper, isNew, work, pages, press }: { helper: RecoveryHel
     await press.onPress(helper, what)
     // the button is gone when nothing can be pressed any more: the keyboard stays on the card
     requestAnimationFrame(() => {
-      if (document.activeElement === document.body) card.current?.focus({ preventScroll: true })
+      if (isFocusLost()) card.current?.focus({ preventScroll: true })
     })
   }
   const line = said
@@ -178,7 +179,7 @@ function HelperCard({ helper, isNew, work, pages, press }: { helper: RecoveryHel
       <div className="mt-auto flex min-w-0 items-center gap-2">
         <div className="min-w-0 flex-1"><Bar percent={state === 'done' ? 100 : helper.done} /></div>
         {may && (
-          <button type="button" className={`${SPECS_LINK_ACTION} shrink-0 text-foreground pointer-coarse:min-h-11 pointer-coarse:px-2`} aria-label={t(may === 'stop' ? 'specs.recovery.work.stopOf' : 'specs.recovery.work.goOnOf', { name })} aria-disabled={press.busy !== null} onClick={() => void onPress(may)} data-work-press={may}>
+          <button type="button" className={`${SPECS_LINK_ACTION} shrink-0 text-foreground pointer-coarse:min-h-11 pointer-coarse:px-2`} aria-label={press.busy === helper.id ? undefined : t(may === 'stop' ? 'specs.recovery.work.stopOf' : 'specs.recovery.work.goOnOf', { name })} aria-disabled={press.busy !== null} onClick={() => void onPress(may)} data-work-press={may}>
             {press.busy === helper.id ? t('specs.recovery.work.sending') : t(may === 'stop' ? 'specs.recovery.work.stop' : 'specs.recovery.work.goOn')}
           </button>
         )}

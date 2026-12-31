@@ -7,7 +7,7 @@
  * `llm_connection.deleted`; RUN-18 the browser's test accounts and project file (`browser_secret.*`,
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
  * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
- * AUT-1 `task_start.changed`.
+ * AUT-1 `task_start.changed`; PRQ-6 `session.committed`.
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -17,6 +17,7 @@ import { AI_CONNECTION_ERROR_CODES } from '../schemas/ai-settings.ts'
 import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS, CloudRunLeft, CloudRunStepNumbers } from '../schemas/cloud-run-steps.ts'
 import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
 import { COWORK_THREAD_LIMITS, COWORK_THREAD_NEEDS } from '../schemas/cowork-threads.ts'
+import { COMMIT_NAMES } from '../schemas/git-commits.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
 import { UsageSpendFields } from './spend.ts'
@@ -308,6 +309,20 @@ export const WorkItemThreadTriedData = CloudRunTry.omit({ why: true, recordingSe
 
 /** SHW-1: a chat was deleted whose app has or had a preview address (`sessionId` of the event): its previews end with it. */
 export const SessionDeletedData = z.strictObject({})
+
+/** The most commits that one `session.committed` tells of. */
+export const SESSION_COMMITTED_MAX = 50
+/**
+ * PRQ-6: commits that were made in a chat (`sessionId`, `title` of the event) and are at the Git server now, of one repository and in one
+ * name. The event's `userId` is the person whose name it is, or who stands beside our bot. `why`: why it is our bot's
+ * (`COMMIT_BOT_REASONS`; one that the platform does not know yet is left out). Sent again after a restart: a commit is kept once.
+ */
+export const SessionCommittedData = z.strictObject({
+  repositoryId: z.uuid(),
+  as: z.enum(COMMIT_NAMES),
+  why: Code.optional(),
+  commits: z.array(z.strictObject({ sha: CommitSha, at: iso })).min(1).max(SESSION_COMMITTED_MAX),
+})
 /**
  * AUT-1: how the run stands that something from outside started, at most one event every 2 seconds for each thread. `startId` is the
  * start that its latest run came from; the thread of a task whose runs continue one thread stands for the starts before it too. A run is
@@ -341,6 +356,7 @@ export const RUNNER_EVENT_TYPES = {
   'thread.wait_over': ThreadWaitOverData,
   'session.turn_finished': SessionTurnFinishedData,
   'session.deleted': SessionDeletedData,
+  'session.committed': SessionCommittedData,
   'task.finished': TaskFinishedData,
   'usage.ai_tokens': UsageAiTokensData,
   'runner.warning': RunnerWarningData,

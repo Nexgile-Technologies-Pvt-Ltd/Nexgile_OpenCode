@@ -26,6 +26,8 @@ import { idOf, kindOf, placeRef, type Start } from './refs.ts'
 /** What the person may read, besides the project's specs and documents. */
 export interface ConnectionsReader extends SourceReader {
   sources: boolean
+  /** SOU-5: also what may be the reason of a rule and nobody looked at (`specs.full_depth`). */
+  reasons?: boolean
   tests: boolean
   feedback: boolean
   /** Their token, if they came with one, may read knowledge files. */
@@ -105,7 +107,7 @@ function thingOf(tx: OrgTx, projectId: string, start: Start): SqlFragment {
  * link: PostgreSQL takes 60 ms to plan it and 5 to answer it, and plans it anew each time unless it is told to keep the plan. The things
  * of a step are one JSON value to it, so a plan made for their values would be no other one.
  */
-async function readStart(tx: OrgTx, projectId: string, userId: string, start: Start): Promise<{ ref: string; context: StepContext; roots: Pick<DesignRoots, 'specsRoot' | 'steeringRoot'>; hasPersonAccess: boolean; isGuest: boolean; slugs: ReadonlySet<string> }> {
+async function readStart(tx: OrgTx, projectId: string, { userId, reasons = false }: Pick<ConnectionsReader, 'userId' | 'reasons'>, start: Start): Promise<{ ref: string; context: StepContext; roots: Pick<DesignRoots, 'specsRoot' | 'steeringRoot'>; hasPersonAccess: boolean; isGuest: boolean; slugs: ReadonlySet<string> }> {
   const [row] = await tx.named('specs.connections.start')<StartRow>`
     select p.key as "projectKey", array(select g.slug from org_slugs g where g.org_id = p.org_id union select o.slug from organizations o where o.id = p.org_id) as slugs, ${firstRootsSql(tx, projectId)} as roots,
       coalesce((select g.agent_reads_person_access from org_git_settings g where g.org_id = p.org_id), false) as "hasPersonAccess",
@@ -124,7 +126,7 @@ async function readStart(tx: OrgTx, projectId: string, userId: string, start: St
   // a guest is shown no repository, and the files of the documents stand where they do for everybody
   const roots = row.roots ?? (row.isGuest ? await designRoots(tx, projectId) : DEFAULT_ROOTS)
   const paths = start.kind === 'place' ? [] : documents.flatMap((d) => (documentFilePath(roots, d) === null ? [] : [{ ref, documentId: d.id, path: documentFilePath(roots, d)! }]))
-  return { ref, context: { projectId, projectKey: row.projectKey, paths }, roots, hasPersonAccess: row.hasPersonAccess, isGuest: row.isGuest, slugs: new Set(row.slugs) }
+  return { ref, context: { projectId, projectKey: row.projectKey, paths, reasons }, roots, hasPersonAccess: row.hasPersonAccess, isGuest: row.isGuest, slugs: new Set(row.slugs) }
 }
 
 /** How a step goes on from what a row found: themes and what is only named are ends. */
@@ -171,7 +173,7 @@ export async function walkConnections(tx: OrgTx, reader: ConnectionsReader, proj
   if ((start.kind === 'test' && !reader.tests) || (start.kind === 'theme' && !reader.feedback)) throw new ApiError('not_found')
   const open = new Set(CONNECTION_PARTS.filter((p) => !closed.has(p)))
   const parts = new PartReader(tx, open, o.onFailure)
-  const { ref, context, roots, hasPersonAccess, isGuest, slugs } = await readStart(tx, projectId, reader.userId, start)
+  const { ref, context, roots, hasPersonAccess, isGuest, slugs } = await readStart(tx, projectId, reader, start)
   await parts.open()
 
   const found = new Map<string, number>([[ref, 0]])

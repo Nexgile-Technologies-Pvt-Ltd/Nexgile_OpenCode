@@ -35,7 +35,7 @@ Without an AI connection, or when the agent does not answer, everything is found
 "Each night all approved invoices go to the ledger in one file" became "After its last approval an invoice goes to the ledger at once". No value and no name
 was exchanged, and the other pages tell the old rule in words of their own: the goal "a nightly ledger file", a journey with "the next morning", a test
 that waits for the night. Once somebody took over what the meeting decided, the program picks the sentences, headings, cells, names, test cases and work
-items that speak of the same things, those that have most of the old rule first, and an agent reads at most 120 of them. It names the ones that still tell the old
+items that share two words with the rule, or one that few others have, those that have most of the old rule first, and an agent reads at most 120 of them. It names the ones that still tell the old
 rule, says why, and writes how each has to read then, with nothing that the decision does not say. Rules that were decided together are asked about together:
 a sentence that tells two of them is in the list of one, and its new words are right with everything that the meeting decided. It takes a few seconds and costs about a
 cent.
@@ -53,7 +53,8 @@ cent.
 
 After you accepted a suggestion, the tab **A value changed** opens beside the page, before the others. It says what is another one now, who decided it and
 when (with the place in the recording, if it was a meeting), and lists every other place with its page and its sentence. After typing in the text the tab
-opens by itself only when the side panel is open: nothing moves the lines while you write. As long as something waits, the bar above the page says
+opens by itself only when the side panel is open: nothing moves the lines while you write. A list that you ticked something in, or chose, stays when another one comes: the new
+one stands above it. As long as something waits, the bar above the page says
 **a value changed**, for everybody who may suggest or comment; press it to open the list.
 
 What means the same is ticked. What an agent was not sure of is not, and says why. **Look** opens the page of a place, marks the words, and keeps the list

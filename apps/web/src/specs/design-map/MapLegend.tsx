@@ -1,22 +1,23 @@
 /**
- * What the boxes of the map say (MAP-3): the switch State, Work, Tests, Changes, one at a time, and under it what the words that stand on the
+ * What the boxes of the map say (MAP-3): the switch Features (DGN-4), State, Work, Tests, Changes, one at a time, and under it what the words that stand on the
  * map now mean. It stands under the picture and over the list, and without the switch on paper. On a phone the list begins at the top:
  * the switch is in the foot of the page (`MapSwitch`), and what the words mean stands under the list.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DESIGN_MAP_SHOWS, type DesignMap, type DesignMapShow } from '@nexgile/platform-client'
+import type { DesignMap } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { legendOf, SHOW_KEYS } from './map-states'
-import type { ShownMap } from './map-model'
+import { MAP_SHOWS } from './map-address'
+import type { MapShow, ShownMap } from './map-model'
 
 export interface MapLegendProps {
   map: ShownMap
-  /** What this project has of the four. */
-  shows: readonly DesignMapShow[]
-  onShow(show: DesignMapShow): void
+  /** What this project has of these. */
+  shows: readonly MapShow[]
+  onShow(show: MapShow): void
   /** The release that the boxes are compared with. */
   release: DesignMap['release']
   /** What was asked for is not here yet; `failed`: and could not be read. */
@@ -27,11 +28,11 @@ export interface MapLegendProps {
   isBare?: boolean
 }
 
-export function MapSwitch({ show, shows, onShow }: { show: DesignMapShow } & Pick<MapLegendProps, 'shows' | 'onShow'>) {
+export function MapSwitch({ show, shows, onShow }: { show: MapShow } & Pick<MapLegendProps, 'shows' | 'onShow'>) {
   const { t } = useTranslation()
   return (
     <div className="map-switch" role="group" aria-label={t('specs.designMap.show.label')} data-print-hide="">
-      {DESIGN_MAP_SHOWS.filter((one) => shows.includes(one)).map((one) => <button key={one} type="button" aria-pressed={show === one} onClick={() => one !== show && onShow(one)} data-map-show={one}>{t(SHOW_KEYS[one])}</button>)}
+      {MAP_SHOWS.filter((one) => shows.includes(one)).map((one) => <button key={one} type="button" aria-pressed={show === one} onClick={() => one !== show && onShow(one)} data-map-show={one}>{t(SHOW_KEYS[one])}</button>)}
     </div>
   )
 }

@@ -1,0 +1,16 @@
+id: december
+title: The turnover of December is written for the books and for the shop lead
+workflow: turnover
+input:
+  month: 2026-12-01
+  sales: |
+    S-0815 3 pieces 269.70 EUR
+    S-0816 1 piece 45.00 EUR
+    S-0815 1 piece 89.90 EUR
+  chart: { name: december.png }
+  days:
+    - { day: 2026-12-19, sales: 3 }
+    - { day: 2026-12-23, sales: 2 }
+expect:
+  output:
+    - not is_missing(${output.report})

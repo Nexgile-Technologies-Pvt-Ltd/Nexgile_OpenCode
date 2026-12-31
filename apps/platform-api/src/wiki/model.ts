@@ -60,7 +60,7 @@ const PROBLEMS: Readonly<Record<ChatProblem['code'], WikiProblem>> = { credentia
 const tokensOf = (text: string): number => Math.ceil(Buffer.byteLength(text, 'utf8') / BYTES_OF_A_TOKEN)
 
 /** Its price is known, also when that is nothing. */
-interface Priced {
+export interface Priced {
   asked: ChatModel
   priced: boolean
 }
@@ -130,7 +130,7 @@ export function wikiModels(deps: Pick<AppDeps, 'db' | 'keys' | 'usage' | 'logger
   }
 }
 
-interface HowAsked {
+export interface HowAsked {
   apiKey: string
   fetch?: typeof fetch
   /** Before each question, with what it costs at most and in any case; answers the purse that holds it, or throws `ModelRefused`. */
@@ -139,7 +139,8 @@ interface HowAsked {
   counted: (usage: ChatReply['usage'] | null, usd: number, purseId: string | null) => Promise<void>
 }
 
-function modelOf(model: Priced, name: string, how: HowAsked): WikiModel {
+/** Its own for each provider; `__tests__/real-model.ts` asks one without an organisation. */
+export function modelOf(model: Priced, name: string, how: HowAsked): WikiModel {
   const { asked } = model
   const price = priceOf(model)
   const certainUsd = ({ instructions, message }: Question) => ((tokensOf(instructions) + tokensOf(message) + 100) * price.input) / 1_000_000

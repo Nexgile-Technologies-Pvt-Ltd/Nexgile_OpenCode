@@ -106,6 +106,18 @@ bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/turnover -
 
 Activate it as the help desk above, and ask as Mia Member: "Make me a chart of the turnover by month.", "Make the bars blue and add January 2025", "Make the lamps orange", "Show only the bulbs", "Now as a line", "The turnover of 2025 and 2026 as a table", "Write a report about the turnover from January to March 2026", "Show me how you do it, as a flow". A pie of June 2026 is refused, because more bulbs came back than were sold.
 
+## Pages and files for a shop
+
+`packages/agent-spec/fixtures/v1/product-pages` writes [pages of HTML, files of JSON and XML](written-files.md). It needs no made-up system, and the scripted model plays its writer and its bookkeeper.
+
+```sh
+bun run agents:dev --detach --features=chat,files
+bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/product-pages --released-by person:mia@acme.test \
+  --key-file infra/.data/agents-releases.pem --out infra/.data/agents-releases/finance/product-pages.tar.gz
+```
+
+Activate it as the help desk above. As Eddie Editor, start **Page of a product** under **Starts** with a number, a name, a price, three pictures and some sizes. Under **Files** of the run stand the page, the same as JSON, a line for each size, and the feed. Start it once more with the same number and another price, and compare the two versions. For **Turnover of a month**, write under "What was sold" a line for each sale, as "S-0815 3 pieces 269.70 EUR". With a comma in a number, the bookkeeper's first file does not fit its shape: the run shows the draft with the place, and the file that was repaired after it.
+
 ## With Studio on the same machine
 
 Everything from an empty organisation to an answer in Teams can be done on one machine: Studio is [`bun run local:dev --local-db`](../cloud/local-stack.md#without-docker), and the Runtime this command.

@@ -1,5 +1,5 @@
 /**
- * The example "targets", whose tables came as files with it, and which people may ask about CSV and Excel files of their own (DAT-6). Its model is made up and
+ * The example "targets", whose tables came as files with it, and which people may ask about CSV, Excel and JSON files of their own (DAT-6). Its model is made up and
  * follows a script (`helpdesk.ts`). No database and no secret is behind it.
  */
 import { exampleFiles } from '@nexgile/agent-runtime/releases/testing'

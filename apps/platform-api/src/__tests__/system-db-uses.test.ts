@@ -17,7 +17,7 @@ describe('SYSTEM_DB_USES.md', () => {
     expect(systemUseProblems(calls, readListedUses(markdown), SYSTEM_TASKS)).toEqual([])
   })
 
-  test('lists the tasks in use: jobs.claim, migrations, retention.sweep (PLT-02), idempotency (PLT-13), identity.lookup (PLT-03), invitations.lookup (PLT-04), audit.seal, audit.verify, audit.anchor, audit.retention (PLT-10), keys.master, keys.signing (PLT-09) git.installation.attach, git.sync, webhook.route (PLT-05), git.person_accounts (PRQ-6), runner.reconcile and settings.write (PLT-07), runner.auth (PLT-15), storage.demo (PLT-17), storage.sweep, storage.usage and storage.purge (PLT-17), flags and beta (OPS-16), security.findings (SCN-1), legal.subprocessor_list (OPS-14), backups.snapshots (OPS-06), email.send (PLT-12), usage.meter and plans (PLT-11), runners.capacity, environments (MCH-3), suspension, abuse.detect and abuse.list (OPS-13), auth.api_token_lookup, api_tokens.sweep and api_tokens.dev_script (PLT-14), billing.webhook and billing.sweep (PLT-16), file_transfers.sweep (WEB-14), previews.door and previews.sweep (SHW-1), source_sign_in.lookup and source_sign_ins.sweep (WEB-16), notifications.dev_script (WEB-15), sso.domains, sso.routing, sso.sessions, sso.cleanup, sso.saml_replay and sso.certificates (PLT-18), privacy.deletion and privacy.retention (OPS-07), oauth.clients and oauth.verify (HND-06), launch.status (OPS-10), specs.work_items.count (SPC-10), specs.pr_sync.reconcile (SPC-12), specs.work_items.seed (SPC-11), knowledge.chunks.count, knowledge.rollback (SAG-02), knowledge.reconvert (DRD-1), knowledge.sync (SRC-5), knowledge.personal_data (DSI-6), knowledge.recognise_due (DRD-5), knowledge.removals (SRC-19), specs.search.verify, specs.search.count and specs.search.reindex (SPC-14), search.languages (LNG-2), specs.skills.seed (SSK-2), specs.sources.from_notes (TRC-1), specs.approvals.remind (SGN-1), specs.theme_cases.due (SCP-8), REG-1, trackers.due (JSY-1), trackers.send_due and trackers.levels_due (JSY-2), specs.figma_due (DSI-5), relay (SRC-10), studio.runtimes (STU-12), studio.trials (HST-1), drift.differences (DFT-2), studio.registry (LIB-1), studio.skill_sources (BLD-7), db.server_stats (OPS-04), wiki.due (WIS-3)', () => {
+  test('lists the tasks in use: jobs.claim, migrations, retention.sweep (PLT-02), idempotency (PLT-13), identity.lookup (PLT-03), invitations.lookup (PLT-04), audit.seal, audit.verify, audit.anchor, audit.retention (PLT-10), keys.master, keys.signing (PLT-09) git.installation.attach, git.sync, webhook.route (PLT-05), git.person_accounts (PRQ-6), runner.reconcile and settings.write (PLT-07), runner.auth (PLT-15), storage.demo (PLT-17), storage.sweep, storage.usage and storage.purge (PLT-17), flags and beta (OPS-16), security.findings (SCN-1), legal.subprocessor_list (OPS-14), backups.snapshots (OPS-06), email.send (PLT-12), usage.meter and plans (PLT-11), runners.capacity, environments (MCH-3), suspension, abuse.detect and abuse.list (OPS-13), auth.api_token_lookup, api_tokens.sweep and api_tokens.dev_script (PLT-14), billing.webhook and billing.sweep (PLT-16), file_transfers.sweep (WEB-14), previews.door and previews.sweep (SHW-1), source_sign_in.lookup and source_sign_ins.sweep (WEB-16), notifications.dev_script (WEB-15), sso.domains, sso.routing, sso.sessions, sso.cleanup, sso.saml_replay and sso.certificates (PLT-18), privacy.deletion and privacy.retention (OPS-07), oauth.clients and oauth.verify (HND-06), launch.status (OPS-10), specs.work_items.count (SPC-10), specs.pr_sync.reconcile (SPC-12), specs.work_items.seed (SPC-11), knowledge.chunks.count, knowledge.rollback (SAG-02), knowledge.reconvert (DRD-1), knowledge.sync (SRC-5), knowledge.personal_data (DSI-6), knowledge.recognise_due (DRD-5), knowledge.removals (SRC-19), specs.collab.copies (WLK-4), specs.search.verify, specs.search.count and specs.search.reindex (SPC-14), search.languages (LNG-2), specs.skills.seed (SSK-2), specs.sources.from_notes (TRC-1), specs.approvals.remind (SGN-1), specs.theme_cases.due (SCP-8), REG-1, trackers.due (JSY-1), trackers.send_due and trackers.levels_due (JSY-2), specs.figma_due (DSI-5), relay (SRC-10), studio.runtimes (STU-12), studio.trials (HST-1), drift.differences (DFT-2), studio.registry (LIB-1), studio.skill_sources (BLD-7), db.server_stats (OPS-04), wiki.due (WIS-3)', () => {
     expect([...new Set(readListedUses(markdown).map((r) => r.task))].sort()).toEqual([
       'abuse.detect',
       'abuse.list',
@@ -82,6 +82,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'push.keys',
       'relay',
       'retention.sweep',
+      'rule_reasons.follow',
       'runner.auth',
       'runner.reconcile',
       'runners.capacity',
@@ -93,6 +94,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'specs.approvals.remind',
       'specs.closing.due',
       'specs.code_owners',
+      'specs.collab.copies',
       'specs.comments.kinds_from_labels',
       'specs.controls',
       'specs.document_facts',

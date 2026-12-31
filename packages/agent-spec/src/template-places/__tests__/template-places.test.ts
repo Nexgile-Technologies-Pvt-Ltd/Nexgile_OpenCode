@@ -49,6 +49,14 @@ describe('the places of a template', () => {
     `)
   })
 
+  test('of blocks are the same too, and blocks that are half written have none yet', () => {
+    const [pages, PAGES] = [good('product-pages'), 'workflows/publish-product.yaml']
+    const at = (blocks: Json): ReturnType<typeof placesAt> => placesAt(change(pages, { do: 'setField', file: PAGES, path: ['steps', 1, 'template'] }, { do: 'setField', file: PAGES, path: ['steps', 1, 'blocks'], value: blocks }), PAGES, ['steps', 1])
+    const table = { table: 'lines', columns: [{ field: 'part', heading: 'Part' }] }
+    expect(said(at([{ heading: 'About {{name}}' }, table, { picture: 'front', alt: 'From the front' }])!).map((one) => one.replace(/, \w+$/, ''))).toEqual(['name: value', 'lines: part (part)', 'front: value'])
+    for (const half of [[{}], 'x', [{ heading: 'About {{name}}' }, { table: 'lines' }], []] as Json[]) expect(at(half)).toBeNull()
+  })
+
   test('a step without a template and without a text has none, and neither has one whose template is not there', () => {
     expect(placesAt(files, FLOW, ['steps', 0])).toBeNull()
     expect(placesAt(change(files, { do: 'setField', file: FLOW, path: [...LETTER, 'template'], value: 'gone.docx' }), FLOW, LETTER)).toBeNull()

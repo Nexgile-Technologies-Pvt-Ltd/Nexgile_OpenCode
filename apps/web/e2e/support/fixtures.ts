@@ -76,7 +76,7 @@ export interface FakeGithubHelpers {
   /** Every file of `owner/repo` on `ref`, path → text, read the same way. */
   readFiles(repo: string, ref: string): Promise<Record<string, string>>
   /** Open and closed pull requests of `owner/repo`. */
-  pullRequests(repo: string): Promise<Array<{ number: number; title: string; state: string; head: { ref: string; sha: string }; base: { ref: string } }>>
+  pullRequests(repo: string): Promise<Array<{ number: number; title: string; body?: string | null; state: string; head: { ref: string; sha: string }; base: { ref: string } }>>
   /**
    * WEB-05's nightly journey, asked as a client asks GitHub: `GET /repos/:owner/:repo/pulls?head=<owner>:<branch>&state=open`,
    * the open pull requests from one branch.

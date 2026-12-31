@@ -17,8 +17,11 @@ const posts = async (bench: Bench, text: string): Promise<string[]> => (await be
 
 /** The accounts of the company are connected and the package runs there. A worker does it once. */
 let isReady = false
-async function ready(bench: Bench, context: BrowserContext, page: Page): Promise<void> {
+async function ready(bench: Bench, of: BrowserContext): Promise<void> {
   if (isReady) return
+  // a window of its own in English: the first test of a worker can be the one in German
+  const context = await of.browser()!.newContext({ locale: 'en-GB' })
+  const page = await context.newPage()
   const { id } = await bench.signInAs(context, 'Adam Admin', { [AREA]: ['administrator'] })
   await page.goto(`${bench.address}/areas/${AREA}/connections/ready/x/accounts`)
   await main(page).getByRole('link', { name: 'Connect an account' }).click()
@@ -26,6 +29,7 @@ async function ready(bench: Bench, context: BrowserContext, page: Page): Promise
   await page.getByRole('link', { name: /Mia/ }).click()
   await expect(main(page)).toContainText('Connected')
   await bench.tell('speaksForUs', { area: AREA, sponsor: id })
+  await context.close()
   isReady = true
 }
 const list = async (bench: Bench, page: Page, rest = '') => (await (await page.request.get(`${bench.address}/api/v1/areas/${AREA}/inbox?limit=100${rest}`)).json()).entries as Array<{ id: string; run: string }>
@@ -33,7 +37,7 @@ const see = (bench: Bench, page: Page, id: string) => page.goto(`${bench.address
 const decided = async (bench: Bench, page: Page, id: string) => (await (await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${id}`)).json()) as { state: string; goesAt: string | null; replacedBy: string | null; decisions: Array<{ answer: string; reason: string | null; wanted: object | null }> }
 /** A run wants to write this, and somebody who may decide opens the page. */
 async function asked(bench: Bench, context: BrowserContext, page: Page, text: string, name = 'Olivia Operator'): Promise<{ id: string; runId: string }> {
-  await ready(bench, context, page)
+  await ready(bench, context)
   const { runId } = await bench.tell('speaks', { area: AREA, workflow: 'tell', input: { text } })
   await bench.signInAs(context, name, { [AREA]: ['operator'] })
   let id = ''

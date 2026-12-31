@@ -70,7 +70,7 @@
  * - LIV-4: the answer's helpers come the same way, `helper` `{ messageId, seq, helper }` with one as it is now. What one told the
  *   agent is read when its card is opened (`readHelper`), once; `stopHelper` ends one alone. Both are kept in `helperNotes`.
  */
-import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMemory, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type AgentWrittenPage, type ApplyAgentChatProposalBody, type DepthCheck, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMemory, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type AgentWrittenPage, type ApplyAgentChatProposalBody, type DepthCheck, type KnowledgeReadingNote, type ModelWord, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { writtenSince } from '@nexgile/ui/after-sending'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
@@ -209,6 +209,8 @@ export interface ChatState {
   loadingMore?: boolean
   /** AGT-7: the model a new chat starts with (null or absent: the organisation's default); an open chat has its own. */
   model?: AgentChatModelChoice | null
+  /** TIM-2: the word that a new chat starts with, when no model is named; null or absent: Recommended. */
+  modelWord?: ModelWord | null
   /** GRN-7: the **Plan first** switch of the open chat (or of the new chat); absent: off. */
   planFirst?: boolean
   /** LIV-2: what the open chat's answers did, by the answer's id, as far as this page read it. */
@@ -243,6 +245,8 @@ export interface ChatStoreOptions {
   filesOn?: () => boolean
   /** AGT-7: a model may be chosen (the kill switch's answer; absent: yes): a new chat starts with the one chosen. */
   modelsOn?: () => boolean
+  /** TIM-2: a chat may have a word (`specs.full_depth`; absent: no): a new chat starts with the one chosen. */
+  wordsOn?: () => boolean
   /** GRN-7: Plan first may be used (the kill switch's answer; absent: yes): a question is sent with `planOnly` only then. */
   planOn?: () => boolean
   /** AGT-4.3: the upload's steps (tests). */
@@ -275,6 +279,8 @@ export interface ChatStore {
   setTask(task: { task: AgentChatTask; request: string } | null): void
   /** AGT-7: the open chat's model, or the one a new chat starts with (null: the default); a refusal's sentence is the caller's. */
   chooseModel(choice: AgentChatModelChoice | null): Promise<HistoryOutcome>
+  /** TIM-2: the same for a word, in place of a named model. */
+  chooseWord(word: ModelWord): Promise<HistoryOutcome>
   /** AGT-9: `delivery` while an answer streams: wait for it (`queue`) or go into it (`steer`, text only). */
   send(opts?: SendOptions, delivery?: AgentChatDelivery): Promise<boolean>
   /** TRC-9: asks the open chat something of its own (to write again without a source): what is in the box stays there. Waits for an answer that streams. `about`: HLP-2, what it is for and which page. */
@@ -391,8 +397,8 @@ export function steerable(state: Pick<ChatState, 'references' | 'files' | 'skill
 export function memoryKey(state: Pick<ChatState, 'chatId' | 'opening' | 'messages' | 'current'>): string | null {
   if (state.chatId === null || state.opening || state.messages.length === 0) return null
   const said = state.messages.filter((m) => m.status !== 'queued')
-  const model = state.current?.id === state.chatId ? state.current.model : null
-  return [state.chatId, said.length, streamingAnswer(said) !== null, said.at(-1)?.status, model?.connection, model?.model, said.findLast((m) => m.summary)?.editedAt].join(' ')
+  const { model, modelWord } = (state.current?.id === state.chatId ? state.current : null) ?? { model: null }
+  return [state.chatId, said.length, streamingAnswer(said) !== null, said.at(-1)?.status, model?.connection, model?.model, modelWord, said.findLast((m) => m.summary)?.editedAt].join(' ')
 }
 
 interface DeltaData {
@@ -488,6 +494,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     nextCursor: null,
     loadingMore: false,
     model: null,
+    modelWord: null,
     planFirst: false,
     steps: {},
     helperNotes: {},
@@ -1024,7 +1031,13 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         const startOn: AgentChatContext | null = opts.context !== undefined ? (opts.context ? chatContextOf(opts.context) : null) : o.documentId ? { kind: 'document', documentId: o.documentId } : null
         // AGT-7: the model chosen before the first question, while choosing one is on
         const model = state.model && o.modelsOn?.() !== false ? state.model : null
-        const made = await o.client.call('specs.agentChats.create', { params: scope, body: { ...(startOn ? { context: startOn } : {}), ...(model ? { model } : {}) } }, { idempotencyKey: newKey() })
+        const modelWord = !model && state.modelWord && o.wordsOn?.() ? state.modelWord : null
+        const create = (how: { model?: AgentChatModelChoice; modelWord?: ModelWord }) => o.client.call('specs.agentChats.create', { params: scope, body: { ...(startOn ? { context: startOn } : {}), ...how } }, { idempotencyKey: newKey() })
+        // TIM-2: the words were switched off a moment ago: the question goes all the same, as one without a choice
+        const made = await create({ ...(model ? { model } : {}), ...(modelWord ? { modelWord } : {}) }).catch((error: unknown) => {
+          if (!modelWord || codeOf(error) !== 'feature_disabled' || detailString(error, 'flag') !== 'specs.full_depth' || stopped) throw error
+          return create({})
+        })
         if (stopped) return null
         generation++
         // GRN-7: the switch set before the first question goes with the chat it starts; the next new chat starts off
@@ -1227,7 +1240,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   }
 
   /** AGT-5: Rename, Pin and Archive (and their undoing); AGT-7: the chat's model. */
-  const updateChat = async (chatId: string, change: UpdateAgentChatBody): Promise<HistoryOutcome> => {
+  const updateChat = async (chatId: string, change: UpdateAgentChatBody, says: (error: unknown) => AgentProblem = historyProblem): Promise<HistoryOutcome> => {
     if (stopped) return { ok: false, problem: null }
     try {
       const out = await o.client.call('specs.agentChats.update', { params: { orgId: o.orgId, chatId }, body: change })
@@ -1251,7 +1264,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         changedHere(chatId)
         set({ chats: (state.chats ?? []).filter((c) => c.id !== chatId) })
       }
-      return { ok: false, problem: problemOf(error, historyProblem) }
+      return { ok: false, problem: problemOf(error, says) }
     }
   }
 
@@ -1691,10 +1704,20 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (stopped) return { ok: false, problem: null }
       const chatId = state.chatId
       if (chatId === null) {
-        set({ model: choice, problem: null })
+        set({ model: choice, modelWord: null, problem: null })
         return { ok: true, problem: null }
       }
       return updateChat(chatId, { model: choice })
+    },
+
+    async chooseWord(word) {
+      if (stopped) return { ok: false, problem: null }
+      const chatId = state.chatId
+      if (chatId === null) {
+        set({ model: null, modelWord: word, problem: null })
+        return { ok: true, problem: null }
+      }
+      return updateChat(chatId, { modelWord: word }, (error) => (codeOf(error) === 'feature_disabled' ? { key: 'specs.agent.chat.model.off' } : historyProblem(error)))
     },
 
     async download(chatId) {
@@ -1904,6 +1927,7 @@ export function chatStoreFor(client: ChatClient, scope: { orgId: string; project
       filesOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_chat_attachments'),
       // AGT-7: a new chat starts with the model chosen while choosing one is on
       modelsOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_chat_models'),
+      wordsOn: () => flagsStore.isSetOn(scope.orgId, 'specs.full_depth') && flagsStore.isOn(scope.orgId, 'specs.model_words'),
       // GRN-7: a question is Plan first only while the kill switch is on
       planOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_plan_first'),
     })

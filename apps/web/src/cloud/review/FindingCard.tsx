@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import type { ReviewFinding } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Info_Badge, type BadgeColor } from '@/components/info/Info_Badge'
 import { Button } from '@/components/ui/button'
 import { isBeingFixed } from './review-store'
@@ -37,7 +38,7 @@ export function FindingCard({ finding, host, isOpen, onStatus, onFix }: FindingC
   useEffect(() => {
     if (busy !== null || !pressed.current) return
     pressed.current = false
-    if (document.activeElement === null || document.activeElement === document.body) card.current?.focus()
+    if (isFocusLost()) card.current?.focus()
   }, [busy, finding])
   const run = async (what: 'status' | 'fix', work: () => Promise<ReviewProblem | null>) => {
     if (busy) return

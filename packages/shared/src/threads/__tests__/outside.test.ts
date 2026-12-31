@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'bun:test'
 import {
   FROM_OUTSIDE_TAG,
+  isHeldFrom,
   isOutsideHeld,
   OUTSIDE_CONTEXT_TAG,
   outsideAddedToTask,
@@ -164,6 +165,10 @@ describe('a later message', () => {
     const held = outsideHeldWords(ORIGIN, 'Go on.')
     expect(held).toBe(`${outsideMessageNote(ORIGIN)}\nGo on.`)
     expect([isOutsideHeld(held), isOutsideHeld('Go on.'), isOutsideHeld('')]).toEqual([true, false, false])
+    // whose words they are: the person's own, and not those of an integration for them or of somebody else
+    const byService = outsideHeldWords({ ...ORIGIN, service: true }, 'Go on.')
+    expect([held, byService, 'Go on.'].map(note => isHeldFrom(note, ORIGIN.person))).toEqual([true, false, false])
+    expect(isHeldFrom(held, { ...ORIGIN.person, name: `${ORIGIN.person.name} the Second` })).toBe(false)
   })
 
   it('names its files by where they lie now', () => {

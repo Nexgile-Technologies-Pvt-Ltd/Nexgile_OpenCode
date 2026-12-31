@@ -28,6 +28,8 @@ export interface ArtifactSessionFacts {
 
 /** Events that mean "a scheduled task started this session". */
 const SCHEDULED_EVENTS = new Set(['SchedulerTick']);
+/** Whether an automation's event is its time, not something that happened. */
+export const isScheduled = (event: string | undefined): boolean => SCHEDULED_EVENTS.has(event ?? '');
 
 /**
  * The provenance and owner of an artifact written by an agent in the session
@@ -64,7 +66,7 @@ export function resolveArtifactProvenance(
 
   const project = facts.projectId ? { projectId: facts.projectId } : {};
   if (facts.triggeredBy) {
-    const scheduled = SCHEDULED_EVENTS.has(facts.triggeredBy.event ?? '');
+    const scheduled = isScheduled(facts.triggeredBy.event);
     return {
       provenance: {
         ...base,

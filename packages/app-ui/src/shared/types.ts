@@ -1083,6 +1083,9 @@ export interface ElectronAPI {
   /** Agent reactions: the agent reacts to the person's messages with one emoji its utility model picks */
   getAgentReactions(): Promise<boolean>
   setAgentReactions(enabled: boolean): Promise<void>
+  /** Hints for a first message that leaves out something important (EVR-6) */
+  getPromptHints(): Promise<boolean>
+  setPromptHints(enabled: boolean): Promise<void>
   /** Voice input: the connections that can transcribe speech, the default connection first. */
   getVoiceEngines(): Promise<import('@nexgile/server-core/services').VoiceEngine[]>
   /** Voice input: one recording to text, through a connection's speech-to-text endpoint. */

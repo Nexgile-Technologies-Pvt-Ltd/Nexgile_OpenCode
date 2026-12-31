@@ -130,7 +130,7 @@ test('a file from this computer, one that is no template, and one that is too la
   await field(form, 'template').getByRole('combobox').selectOption({ label: 'New…' })
   await dialog(page).getByRole('radio', { name: 'With a file from this computer' }).check()
   await dialog(page).getByRole('button', { name: 'Add it', exact: true }).click()
-  await expect(dialog(page).getByRole('alert').filter({ hasText: 'A template is made in Word, Excel or PowerPoint.' })).toBeVisible()
+  await expect(dialog(page).getByRole('alert').filter({ hasText: 'A template of Word, Excel or PowerPoint is made in its program.' })).toBeVisible()
   await dialog(page).locator('input[type=file]').setInputFiles({ name: 'huge.docx', mimeType: WORD, buffer: Buffer.alloc(1_100_000) })
   await expect(dialog(page)).toContainText('huge.docx')
   await dialog(page).getByRole('button', { name: 'Add it', exact: true }).click()

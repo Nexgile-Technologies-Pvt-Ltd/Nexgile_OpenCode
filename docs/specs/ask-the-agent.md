@@ -268,6 +268,31 @@ see it and can do something about it:
 
 ## Choosing the model
 
+### One word: how strong shall the model be?
+
+With *Specs in full depth* (`specs.full_depth`) the question box shows one word, beside the button that sends. Press it to choose another:
+
+- **Recommended** decides by what you ask: a strong model writes and checks, a quick one finds and sorts. It is chosen until you choose something
+  else.
+- **Strong** is for long and hard pages, **Quick** for questions and small changes.
+
+Beside each word stands about what it costs for what you have typed. "No price known" means that nobody entered a price for its model.
+
+- Your choice stays with the chat, and your next new chat in this tab begins with it. The chat keeps the word, not the model: when an owner or
+  admin puts a newer model behind a word, your next answer uses it.
+- **Details** has the names of the models, and there you can choose one of them by its name. The chat then shows that name.
+- Under an answer, **Details** says which model wrote it, and what was different: another model stood in for one that is away, or the word stands
+  for another model than at your answer before.
+- If your organisation has one model only, there is nothing to choose, and no picker is shown.
+- The same picker is beside a page (**Draft with agent**, **Refine**), in an automation, in a skill, at a work item and its cloud run, and at a
+  long run over your code.
+
+Which work takes which model: [organisation-ai.md](../cloud/organisation-ai.md#models-for-hard-and-for-simple-work).
+
+### The list of names
+
+This is how it is without *Specs in full depth*.
+
 A chat answers on the organisation's default shared AI connection and its model (AGT-7), unless you choose another in
 the question box's **Model**, beside **Ask**:
 

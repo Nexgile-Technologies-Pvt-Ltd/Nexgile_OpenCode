@@ -42,7 +42,7 @@ export function namedProxy(url: string | null): string | null {
 
 export function identityFor(settings: Settings): Identity {
   const identity = readIdentity(settings.folder)
-  if (!identity) throw new Problem('This machine is not paired yet. Make a key on the page "Machines" of your organisation\'s settings, and run: nexgile-machine pair <key>')
+  if (!identity) throw new Problem('This machine is not paired yet. Make a key on the page "Your own machines" of your organisation\'s settings, and run: nexgile-machine pair <key>')
   if (new URL(identity.server).origin !== settings.server) throw new Problem(`This machine was paired at ${identity.server}, and its settings name ${settings.server}. A key is of no use at another address: pair it there.`)
   return identity
 }
@@ -100,7 +100,7 @@ export async function work(settings: Settings, proxy: CompanyProxy | null, signa
     identity,
     keep: (mine) => writeIdentity(folder, mine),
     self: () => selfOf(settings, docker, facts),
-    report: async () => ({ load: load.now(), image: images.current, update: updates.state }),
+    report: async () => ({ load: load.now(), image: images.current, update: images.current ? updates.state : { ...updates.state, problem: updates.imageProblem ? oneLine(updates.imageProblem) : updates.state.problem } }),
     onAsked: (stream, header) => works.asked(stream, header),
     onConnected(welcome) {
       unknownSince = null
@@ -159,6 +159,8 @@ export async function work(settings: Settings, proxy: CompanyProxy | null, signa
   return isNew ? NEW_VERSION : 0
 }
 
+/** As the platform takes a line for an administrator. */
+const oneLine = (text: string): string => text.replace(/[\p{Cc}\p{Cf}\u2028\u2029\s]+/gu, ' ').trim().slice(0, 300)
 const stopped = (signal: AbortSignal): Promise<void> => new Promise((resolve) => (signal.aborted ? resolve() : signal.addEventListener('abort', () => resolve(), { once: true })))
 
 /** This machine is no longer one of the organisation: nothing of it runs here any more. The disks are the company's, and stay until it takes them away (`remove`). */

@@ -169,12 +169,27 @@ What **Recommended** takes, once an admin has chosen the models:
 | Sorting [feedback](../specs/feedback.md), what a theme says, the summary of a long chat | Quick |
 | Everything else that an automation does | The one between |
 
+With `specs.full_depth` the project's agent has the words too, in a chat, in a draft beside a page, in an automation and in a skill. What it does
+decides, in one answer:
+
+| Work of the project's agent | Model |
+|---|---|
+| Writing: a page, a design, a change, a draft or a refinement beside a page, and all longer work that writes | Strong |
+| Checking: contradictions, what is missing, a comparison, a check against the code | Strong |
+| Finding and listing something, sorting, grouping, a summary | Quick |
+| The helpers of an answer that writes or checks: they only find and read | Quick, while it is on the same connection |
+| Every other question | The one between |
+
+The words of the question say which it is (`packages/spec-model/src/question-work.ts`; English, German and French are read, any other language
+is taken as *every other question* unless it asks to write).
+
 - **Who chooses.** Owners and admins, once for the organisation; everybody else reads the card. The choice holds from the next run or answer
   on; what runs now is not changed.
 - **A start.** While nobody has chosen, the card shows a start that is worked out from the names of the models on offer: the largest for
   Strong, a small one for Quick, one between them for Recommended, and the default model wherever its size fits. An admin takes it as it is
   or changes it. Until then **Recommended leaves everything as it was**: each run, job and answer works with the model it always took.
-  **Strong** and **Quick**, where somebody chooses them, take the models of the start.
+  **Strong** and **Quick**, where somebody chooses them, take the models of the start. With `specs.full_depth` the project's agent takes the
+  start for Recommended too; a cloud run does not.
 - **What can be chosen.** Every model of a shared connection that the policy *Allowed models* lets through.
 - **One model.** Where the connections offer one model, all three words mean it, and nobody is asked to choose.
 - **A model that is no longer offered** (its connection was deleted, it was taken out of the list or of the policy): the next one that fits does
@@ -189,6 +204,21 @@ run](../specs/run-in-cloud.md#which-model-does-what), at **Build** on the Plan p
 [automation](../specs/automations.md#how-hard-its-work-is) and in a [skill](../specs/skills.md#how-hard-its-work-is). The name of the model is
 in the tooltip. Agent jobs that a person starts and questions in Ask the agent keep the default model, or the one that the person chose in the
 chat.
+
+### The picker with prices
+
+With `specs.full_depth` there is one picker for all of these places, for the chat, for a draft beside a page and for a
+[long run](../specs/recovery.md): one word, and behind it "How strong shall the model be?" with what each word is good for and about what
+it costs. Names of models are seen only under **Details**, of the picker and of an answer.
+
+- **The word is stored, never the name.** An admin who puts another model behind Strong changes the next answer of every chat that says Strong.
+  The answer says it under its Details: which model wrote it, which one it was before, and which one it stood in for.
+- **What it costs** comes from the connection: the price that somebody entered for a model of
+  [a server of your own](#the-models-of-a-server-of-your-own), or the one that its provider publishes. Once three answers of the same kind were
+  written with a model, the middle of what they did cost is said instead. Without a price it says "no price known", never $0. Guests see no
+  prices.
+- **A chat with a named model keeps it**, and one can still be named, under Details. When that model is no longer allowed, Recommended answers.
+- **One model only**: there is no picker, and all three words mean that model.
 
 The kill switch `specs.model_words` ([kill-switches.md](../runbooks/kill-switches.md)) takes the choice away everywhere: every run, job and
 answer then works with the model it took before there were words. What was chosen stays stored.

@@ -46,12 +46,13 @@ export class MachineReleases {
   }
 
   /** A file of the version that is served now, without its first `from` bytes. Any other name is unknown, whatever lies in the folder. */
-  async program(name: string, from = 0): Promise<{ stream: ReadableStream<Uint8Array>; bytes: number } | null> {
+  async program(asked: string, from = 0): Promise<{ stream: ReadableStream<Uint8Array>; bytes: number; name: string } | null> {
     const newest = await this.newest()
+    const name = asked.replace(/-x86_64$/, '-x64').replace(/-aarch64$/, '-arm64')
     const said = newest?.release.files[name]
     if (!said || !RELEASE_FILE.test(name)) return null
     const file = Bun.file(join(this.o.dir!, name))
     if (!(await file.exists()) || file.size !== said.bytes || from >= said.bytes) return null
-    return { stream: file.slice(from).stream(), bytes: said.bytes - from }
+    return { stream: file.slice(from).stream(), bytes: said.bytes - from, name }
   }
 }

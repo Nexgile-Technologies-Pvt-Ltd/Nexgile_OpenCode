@@ -287,6 +287,13 @@ describe('the test report', () => {
     expect(shown.match(/<details open=""><summary[^>]*>What came out/g)).toHaveLength(1)
     expect(show()).not.toContain('data-report-groups')
   })
+  test('real runs of a test set (EVA-6): how many, and the way to one that did not pass', () => {
+    const row = { setId: IDS.beta, caseId: 'c000000000000005' }
+    const shown = show(report({ counts: { cases: 5, must: 0, locked: 1, runs: 5, rows: 3 }, notPassed: [{ id: '4', title: 'A refund of 105 euros', must: false, locked: false, passed: 0, runs: 1, why: 'It ended with another result.', row }] }))
+    contains(shown, ['One of the cases is locked.', '3 of the cases are real runs of test sets.', 'A refund of 105 euros (passed 0 of 1 runs)', 'Open the run', 'It ended with another result.'])
+    expect(shown).toMatch(new RegExp(`href="[^"]*/tests\\?set=${row.setId}&amp;cases=ready&amp;search=${row.caseId}"`))
+    expect(show()).not.toContain('data-report-rows')
+  })
   test('that failed: which cases, a locked one only by its number, and an exception only where one can be given', () => {
     const shown = show(BROKEN)
     contains(shown, ['All cases that have to pass passed: no', 'Nothing got worse since the last release: not checked', '2 cases that didn’t pass every time', 'A refund <script>after</script> a year (passed 2 of 5 runs) It has to pass.', 'It said yes.', 'Locked case 3 (passed 0 of 5 runs)', 'Allow an exception from a rule'])

@@ -46,7 +46,7 @@ const bad = (text: string) => say(`✗ ${text}`)
 
 const HELP = `Nexgile Machine ${VERSION}
 
-  nexgile-machine pair <key>   pair this machine with the key from the page "Machines", and start it
+  nexgile-machine pair <key>   pair this machine with the key from the page "Your own machines", and start it
       --server <address>       Nexgile, as you open it (${DEFAULT_SERVER})
       --name <name>            how the page calls this machine (its host name)
       --label <label>          what it is good for; may be given more than once
@@ -139,7 +139,7 @@ async function startService(): Promise<void> {
 async function pair(command: Command, file: string, folder: string): Promise<number> {
   // people copy more than the key, and write it small
   const key = command.words.slice(1).join('').toUpperCase().replace(/[\s"'`]/g, '')
-  if (!MACHINE_KEY.test(key)) throw new Problem('The key looks like NXM-7F2K-9QWD-3MXA-V8TR. An owner or admin makes one on the page "Machines" of the organisation\'s settings.')
+  if (!MACHINE_KEY.test(key)) throw new Problem('The key looks like NXM-7F2K-9QWD-3MXA-V8TR. An owner or admin makes one on the page "Your own machines" of the organisation\'s settings.')
   const settings = settingsFor(command, file, folder)
   const proxy = takeProxy(settings)
   const docker = await dockerInfo(machineDocker)
@@ -215,7 +215,7 @@ async function check(settings: Settings, proxy: CompanyProxy | null): Promise<nu
   await look(() => {
     const identity = readIdentity(settings.folder)
     if (!identity) throw new Problem('This machine is not paired yet: nexgile-machine pair <key>')
-    if (Date.parse(identity.certificate.expiresAt) < Date.now()) throw new Problem('The certificate of this machine ended while it was away. Make a key for it on the page "Machines", and pair it again: it keeps its name and its workspaces.')
+    if (Date.parse(identity.certificate.expiresAt) < Date.now()) throw new Problem('The certificate of this machine ended while it was away. Make a key for it on the page "Your own machines", and pair it again: it keeps its name and its workspaces.')
     return identity
   }, (i) => `Paired with ${i.organisation} as "${i.name}"`)
   return wrong === 0 ? 0 : 1
@@ -225,10 +225,10 @@ async function check(settings: Settings, proxy: CompanyProxy | null): Promise<nu
 const REFUSED: Record<string, string> = {
   machine_removed: 'This machine was removed from the organisation. Pair it again with a new key, or take everything off it: nexgile-machine remove',
   certificate_unknown: 'Nexgile does not know the certificate of this machine. Pair it again with a new key.',
-  certificate_ended: 'The certificate of this machine ended. Make a key for it on the page "Machines", and pair it again: it keeps its name and its workspaces.',
+  certificate_ended: 'The certificate of this machine ended. Make a key for it on the page "Your own machines", and pair it again: it keeps its name and its workspaces.',
   another_copy: 'Another program with the same certificate is connected, for instance on a copy of this machine\'s disk. Each machine needs a key of its own.',
   feature_disabled: 'Machines of your own are switched off for your organisation.',
-  too_new: 'This program is newer than Nexgile there. Use the one that the page "Machines" gives you.',
+  too_new: 'This program is newer than Nexgile there. Use the one that the page "Your own machines" gives you.',
 }
 
 const UPDATE_WORDS: Record<string, string> = { signature: 'its signature is not one that this machine trusts', not_started: 'it did not start', not_connected: 'it found no way to Nexgile', no_space: 'the disk is full', fetch_failed: 'it could not be fetched' }
@@ -283,7 +283,7 @@ async function remove({ switches }: Command, folder: string): Promise<number> {
   const mine = `label=${MACHINE_LABEL}`
   const [containers, volumes, networks] = [await list(['ps', '--all', '--quiet', '--filter', mine]), await list(['volume', 'ls', '--quiet', '--filter', mine]), await list(['network', 'ls', '--filter', mine, '--format', '{{.Name}}'])]
   say(`This takes ${volumes.length} disk${volumes.length === 1 ? '' : 's'} of workspaces with everything on them, the snapshots, the images and ${folder} off this machine.`)
-  say('What was not pushed to your Git server is lost. Remove the machine on the page "Machines", too.')
+  say('What was not pushed to your Git server is lost. Remove the machine on the page "Your own machines", too.')
   if (!switches.has('yes')) {
     const asked = createInterface({ input: process.stdin, output: process.stdout })
     const answer = await asked.question('Type "remove" to go on: ')
@@ -345,7 +345,7 @@ export async function main(args: readonly string[]): Promise<number> {
     }
   } catch (err) {
     if (args.includes('run') || args.includes('work')) consoleLog.warn('program.cannot_work', errorWords(err))
-    else if (err instanceof Refused) bad(err.code === 'validation_failed' ? `${err.message} Make a new one on the page "Machines".` : err.message)
+    else if (err instanceof Refused) bad(err.code === 'validation_failed' ? `${err.message} Make a new one on the page "Your own machines".` : err.message)
     else if (err instanceof Problem || err instanceof NoWay) bad(err.message)
     else bad(err instanceof Error ? `${err.name}: ${err.message.split('\n')[0]}` : 'It failed.')
     return err instanceof Problem ? HOPELESS : 1

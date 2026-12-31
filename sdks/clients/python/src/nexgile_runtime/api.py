@@ -198,6 +198,10 @@ memory.find GET /api/v1/areas/{area}/memory-found
 memory.get GET /api/v1/areas/{area}/memory/{memory}
 memory.growth GET /api/v1/areas/{area}/memory-growth
 memory.unused GET /api/v1/areas/{area}/memory-unused
+memory.activity GET /api/v1/areas/{area}/memory-activity
+memory.calls GET /api/v1/areas/{area}/memory-calls
+memory.agents GET /api/v1/areas/{area}/memory-try
+memory.try POST /api/v1/areas/{area}/memory-try
 memory.health GET /api/v1/areas/{area}/memory-health
 memory.findings GET /api/v1/areas/{area}/memory-findings
 memory_entries.put POST /api/v1/areas/{area}/memory-entries
@@ -267,6 +271,8 @@ files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
 files.table GET /api/v1/areas/{area}/files/{file}/table
 files.versions GET /api/v1/areas/{area}/files/{file}/versions
 files.lines GET /api/v1/areas/{area}/files/{file}/lines
+files.text GET /api/v1/areas/{area}/files/{file}/text
+files.shown GET /api/v1/areas/{area}/files/{file}/shown
 files.compare GET /api/v1/areas/{area}/files/{file}/compare
 conversations.all GET /api/v1/areas/{area}/all-conversations
 runs.list GET /api/v1/areas/{area}/runs
@@ -889,7 +895,7 @@ class FileInfoProblem(TypedDict):
 class FileInfoWrittenHolds(TypedDict):
     """Of `files.get`."""
 
-    what: Literal["pages", "sheets", "rows", "slides"] | str
+    what: Literal["pages", "sheets", "rows", "slides", "script_out", "frame_out", "form_out", "style_out", "picture_out", "address_out", "link_out", "other_out"] | str
     count: int
 
 
@@ -986,7 +992,7 @@ class RunFileProblem(TypedDict):
 class RunFileWrittenHolds(TypedDict):
     """Of `runs.files`."""
 
-    what: Literal["pages", "sheets", "rows", "slides"] | str
+    what: Literal["pages", "sheets", "rows", "slides", "script_out", "frame_out", "form_out", "style_out", "picture_out", "address_out", "link_out", "other_out"] | str
     count: int
 
 

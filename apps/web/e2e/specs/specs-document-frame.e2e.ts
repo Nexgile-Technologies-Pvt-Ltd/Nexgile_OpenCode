@@ -428,9 +428,14 @@ test.describe('the page of a document', () => {
     await page.locator('[data-frame-open="history"]').press('Enter')
     await expect.poll(() => focused(page)).toBe('tab history')
     await round('Escape', ['open history'])
+    // With the agent the side menu folded, and unfolds after it: the page is as narrow as a phone's then, and has another button for the panel
     await round('Alt+j', ['agent'])
     await round('Escape', ['open history'])
     await expect(panel(page)).toBeHidden()
+    // With room again the panel stands there, and the button is gone
+    await page.setViewportSize({ width: 1440, height: 800 })
+    await expect(panel(page)).toBeVisible()
+    await expect.poll(() => focused(page)).toBe('tab history')
   })
 
   test('without room the parts fold by themselves and open over the text; on a phone as pages of their own', async ({ page, browser, specsTeam }) => {

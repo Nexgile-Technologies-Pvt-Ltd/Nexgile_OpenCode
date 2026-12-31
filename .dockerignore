@@ -63,6 +63,7 @@ Thumbs.db
 !/docs/agents/other-packages.md
 !/docs/agents/fairness-tests.md
 !/docs/agents/knowledge-bases.md
+!/docs/agents/written-files.md
 README*.md
 CONTRIBUTING*.md
 CHANGELOG*.md

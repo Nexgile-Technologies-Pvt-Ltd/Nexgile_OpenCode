@@ -303,6 +303,8 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('a new template', versionOf({}), template({ 'a.docx': 'One.' }))
   const writes = (one: object) => step({ kind: 'write-file', name: 'a', ...one })
   yield pair('a text in place of a template', writes({ template: 'a.docx' }), writes({ content: 'One.', as: 'md', language: 'de' }))
+  yield pair('blocks in place of a template', writes({ template: 'a.docx' }), writes({ blocks: [{ heading: 'One.' }], as: 'html', language: 'de' }))
+  yield pair('a value in a shape in place of a template', writes({ template: 'a.docx' }), writes({ value: '${input.question}', shape: { type: 'object', properties: { a: { type: 'string' } } } }))
   yield pair('a list in place of a text', writes({ content: 'One.' }), writes({ rows: '${input.a}', columns: [{ field: 'a' }] }))
   yield pair('no policy', policy('p', 'permit (principal, action, resource);'), versionOf({}))
 }

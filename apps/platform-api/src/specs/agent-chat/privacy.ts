@@ -166,6 +166,7 @@ interface ChatExportRow {
   last_read_at: Date
   model_connection: string | null
   model_id: string | null
+  model_word: string | null
 }
 
 interface MessageExportRow {
@@ -182,6 +183,7 @@ interface MessageExportRow {
   cost_usd: string | null
   model: string | null
   model_fallback: boolean
+  answer_model: unknown
   context: unknown
   refs: unknown
   questions: unknown
@@ -272,12 +274,12 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
       org_id,
       async (tx) => {
         const chats = await tx.named('specs.agent_chat.export_chats')<ChatExportRow>`
-          select id, org_id, project_id, user_id, title, context, continued_from, created_at, updated_at, pinned_at, archived_at, last_read_at, model_connection, model_id
+          select id, org_id, project_id, user_id, title, context, continued_from, created_at, updated_at, pinned_at, archived_at, last_read_at, model_connection, model_id, model_word
           from spec_agent_chats where org_id = ${tx.orgId} and user_id = ${ctx.userId} and deleted_at is null
           order by created_at, id`
         const rows = await tx.named('specs.agent_chat.export_messages')<MessageExportRow>`
           select m.id, m.org_id, m.chat_id, m.role, m.text, m.status, m.error_code, m.citations, m.proposals, m.tools_unreachable,
-                 m.cost_usd::text as cost_usd, m.model, m.model_fallback, m.context, m.refs, m.questions, m.answers, m.attachments, m.skill_ids,
+                 m.cost_usd::text as cost_usd, m.model, m.model_fallback, m.answer_model, m.context, m.refs, m.questions, m.answers, m.attachments, m.skill_ids,
                  m.delivery, m.steered_into, m.queued_at, m.plan_only, m.todo, m.written_pages, m.step_count, m.is_summary, m.edited_at, m.created_at, m.finished_at
           from spec_agent_chat_messages m join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
           where m.org_id = ${tx.orgId} and c.user_id = ${ctx.userId} and c.deleted_at is null
@@ -330,6 +332,8 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
         lastReadAt: iso(c.last_read_at),
         // AGT-7: the model the person chose for the chat (null: the default)
         model: c.model_connection !== null && c.model_id !== null ? { connection: c.model_connection, model: c.model_id } : null,
+        // TIM-2: or the word that they chose in place of one
+        modelWord: c.model_word,
         messages: own.map((m) => ({
           id: m.id,
           orgId: m.org_id,
@@ -345,6 +349,7 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           model: m.model,
           // AGT-7: the chat's model was no longer offered, and the default answered
           modelFallback: m.model_fallback,
+          answerModel: m.answer_model,
           // AGT-1: what a question was about (null for answers and for questions from before AGT-1)
           context: m.context ?? null,
           // AGT-4: what a question pointed the agent at, with the passages the person added (null: none)

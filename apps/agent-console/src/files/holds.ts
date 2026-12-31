@@ -39,10 +39,11 @@ export const whyText = ({ t }: Pick<Texts, 't'>, why: string): string => t(keyNa
 const IN_A_LIST = [...NOT_IN_TEXT, 'hidden_sheets', 'hidden_slides']
 
 /** The second line of a file in a list. */
-export function aboutFileOfCase(texts: Texts, file: Pick<FileOfCase, 'type' | 'size' | 'read' | 'recognised' | 'hasPassword' | 'state' | 'hasPictures'>): string {
+export function aboutFileOfCase(texts: Texts, file: Pick<FileOfCase, 'type' | 'size' | 'read' | 'recognised' | 'hasPassword' | 'state' | 'hasPictures' | 'madeBy'>): string {
   const { t, language } = texts
   const { type, size, read, recognised, hasPassword, state } = file
-  if (state === 'refused') return t('files.state.refused')
+  // what a step or an agent has made is only refused because it does not fit
+  if (state === 'refused') return t(file.madeBy === null ? 'files.state.refused' : 'files.state.unfit')
   if (state !== 'ready') return t('files.state.looks')
   const lacks = read === null ? [] : noticedTexts(texts, read.noticed.filter(({ code }) => IN_A_LIST.includes(code)))
   const isInside = read?.holds.some(({ what }) => what === 'files') === true

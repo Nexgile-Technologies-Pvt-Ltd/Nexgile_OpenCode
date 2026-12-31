@@ -121,7 +121,7 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
       {waits && <WaitingCards entries={home.waiting} total={home.waitingTotal} orgSlug={org.slug} now={now} />}
       {mayStart && (
         <StartBox
-          orgSlug={org.slug} draft={draft} onText={setText} files={files} product={fits} slim={waits}
+          orgId={org.orgId} orgSlug={org.slug} draft={draft} onText={setText} files={files} product={fits} slim={waits}
           code={hasCode || mayConnect ? { orgId: org.orgId, userId: person.id, mayConnect, onChoose: setRepository } : null}
         />
       )}

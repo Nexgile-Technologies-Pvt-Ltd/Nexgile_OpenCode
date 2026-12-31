@@ -86,7 +86,7 @@ export const MachineUpdate = z.strictObject({
   version: z.string().max(20).nullable(),
   /** When it begins, or when it went back. */
   at: Timestamp.nullable(),
-  /** One line for an administrator, in English: why it went back. */
+  /** One line for an administrator, in English: why it went back, or why there is no image for workspaces yet. */
   problem: line(300).nullable(),
 })
 export type MachineUpdate = z.infer<typeof MachineUpdate>
@@ -108,6 +108,8 @@ export const Machine = z.strictObject({
   system: z.enum(MACHINE_SYSTEMS),
   systemVersion: z.string().max(100),
   state: z.enum(MACHINE_STATES),
+  /** It has an image that starts. A new machine fetches it first, which takes minutes; `update.problem` says what is in the way. */
+  isReady: z.boolean(),
   /** Since when it is away; null while it is connected. */
   awaySince: Timestamp.nullable(),
   lastSeenAt: Timestamp.nullable(),
@@ -141,6 +143,8 @@ export type MachineKeyInfo = z.infer<typeof MachineKeyInfo>
 export const MachineList = z.strictObject({
   items: z.array(Machine),
   keys: z.array(MachineKeyInfo),
+  /** The keys that machines used in the last hour, so that the page on which one was made says when its machine is there. */
+  pairings: z.array(z.strictObject({ keyId: Id, machineId: Id })).max(100),
   /** The newest version of the program; null: this installation serves none. */
   newestVersion: z.string().max(20).nullable(),
 })
@@ -218,8 +222,11 @@ export type PairMachineResult = z.infer<typeof PairMachineResult>
 
 /** `release`: the text that was signed (apps/platform-api/src/modules/own-machines/wire/release.ts); `signature`: Ed25519, base64url. */
 export const MachineReleaseAnswer = z.strictObject({ release: z.string().max(65_536), signature: z.string().max(86) })
-/** `nexgile-machine-linux-x64`, `nexgile-runner-linux-x64.tar.gz`: a name that stands in the release. */
-export const MachineProgramParams = z.strictObject({ name: z.string().max(60).regex(/^nexgile-(?:machine|runner)(?:-[a-z0-9.-]+)?$/) })
+/**
+ * `nexgile-machine-linux-x64`, `nexgile-runner-linux-x64.tar.gz`: a name that stands in the release. Of a kind of processor also the name that the machine
+ * itself says (`uname -m`: x86_64, aarch64), so that one command fetches the right program everywhere.
+ */
+export const MachineProgramParams = z.strictObject({ name: z.string().max(60).regex(/^nexgile-(?:machine|runner)(?:-[a-z0-9._-]+)?$/) })
 
 /** `from`: so many bytes are there already, of a file that did not come whole. */
 export const MachineProgramQuery = z.strictObject({ from: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional() })

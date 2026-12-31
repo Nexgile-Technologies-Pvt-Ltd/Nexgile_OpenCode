@@ -1,5 +1,5 @@
 -- migrate: no-transaction
--- EVA-8 (#2193): what the columns of 0652_studio_findings_of_all.sql are looked for by.
+-- EVA-8 (#2193): what the columns of 0656_studio_findings_of_all.sql are looked for by.
 -- Built while people go on writing; a build that failed leaves an index that is not valid, so it goes first.
 drop index concurrently if exists studio_findings_given_to;
 create index concurrently studio_findings_given_to on studio_findings (given_to) where given_to is not null;

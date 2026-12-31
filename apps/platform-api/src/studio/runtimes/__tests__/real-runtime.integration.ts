@@ -1492,7 +1492,7 @@ test.skipIf(!hasOpenssl)('the use of the agents: Studio has the same numbers as 
   // ── both of them have an agent answer letters
   const editor = await r.fresh(c.members.A.editor)
   await r.m.save(project, [{ path: 'workflows/letter.yaml', content: LETTER }], [], editor)
-  const { digest } = await release('6.0.0')
+  const { digest } = await release('7.0.0')
   await until('the Runtime has the list', async () => (await ask(olga, 'GET', '/studio/releases')).releases.some((one: { digest: string }) => one.digest === digest))
   const { release: installed } = await ask(olga, 'POST', `/studio/releases/${digest}/install`)
   await ask(adele, 'PUT', '/identities/workflow/refund/refund', { sponsor: olga.id, until: new Date(w.clock.now + 90 * DAY).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } })

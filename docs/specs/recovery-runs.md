@@ -337,7 +337,7 @@ and as often as they like while it is planned or paused. Without the switch ever
 | Changing a page after the report (`change_page`) | strong |
 | [The second look](second-look.md) (`second_look`) | strong |
 | Sorting the code of a repository (`sort_code`) | quick |
-| Matching tickets with the rules (`match_tickets`) | quick |
+| [Matching tickets with the rules](rule-evidence.md#why-the-rules-are-as-they-are) (`match_tickets`) | quick |
 
 The table stands in one place, `packages/platform-client/src/schemas/long-work.ts`, and a test fails for a step that is not in it. Which model
 is the strong one and which the quick one, an owner or admin says under [Settings, AI](../cloud/organisation-ai.md); until then
@@ -736,6 +736,8 @@ out, and what comes next. The page reads the report again when something changes
 - **Accept what is not flagged** leads to the pages of the run that wait without a flag ([page by page](ask-the-agent.md)); nothing is accepted by one press here.
 - **What comes next** starts nothing by itself: tests for the pages that somebody took over are asked for in a chat with the agent, the questions are sent after you
   saw who gets each, and the automations that keep pages and code in step are switched on after a look at each.
+  **Find out who asked for each requirement** leads to the page that compares the tickets and change requests with them
+  ([Why the rules are as they are](rule-evidence.md#why-the-rules-are-as-they-are)), once pages of the run are pages of the project.
   **List the work already done** leads to the page of the finished work ([work items](work-items.md#the-page)), which starts the reading of the history after it said
   what that costs; it is offered until somebody let the history be read.
 - The code is `apps/web/src/specs/recovery/RunReport*.tsx`; `run-report.ts` holds the report, and sends one decision for a page at a time.

@@ -28,6 +28,29 @@ const input = `input:
 `
 
 type Names = (part: PartName, otherwise: string) => string
+const PAGE = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Write here what the page is about</title>
+<style>
+  body { font-family: sans-serif; max-width: 45rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Write here what the page is about</h1>
+  <p>Write here what it says. A value of the run stands in two braces.</p>
+</main>
+</body>
+</html>
+`
+const XML = `<?xml version="1.0" encoding="UTF-8"?>
+<Document>
+  <Title>Write here what the file says. A value of the run stands in two braces.</Title>
+</Document>
+`
+
 const STARTERS: Readonly<Record<PartName, (about: { id: string; title: string; owner: string; day: string; first: Names; connection: string }) => string>> = {
   manifest: ({ owner }) => `format: nexgile.agents/v1
 name: my-agent
@@ -196,8 +219,8 @@ Write here what an agent has to know.
 `,
   // whoever adds a file to a skill has it already, or writes it
   skillFiles: () => '',
-  // it is made in Word, Excel or PowerPoint
-  templates: () => '',
+  // a page and a file of XML are texts; the others are made in Word, Excel or PowerPoint
+  templates: ({ id }) => (id.endsWith('.html') ? PAGE : id.endsWith('.xml') ? XML : ''),
   // the first line has the names of the columns, and mostly a table comes from a file
   tables: () => 'name,amount\nWrite the first row here,0\n',
   facts: ({ id }) => `id: ${id}

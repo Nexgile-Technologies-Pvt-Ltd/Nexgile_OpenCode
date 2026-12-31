@@ -1080,6 +1080,10 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
   ([../specs/work-items.md](../specs/work-items.md#the-work-that-is-already-done)). Off, nobody starts it (403 `feature_disabled`), a reading that
   runs pauses before its next step (`agent_unavailable`), and what an agent at work answers then is not used; what was read can be read, stopped and
   deleted. Nothing of it is corrected or becomes a work item then (403 `feature_disabled`). Work items that were made of it stay, with their mark, and can be taken back.
+- **Why the rules are as they are**: the tickets and change requests are compared with every rule of the project
+  ([../specs/rule-evidence.md](../specs/rule-evidence.md#why-the-rules-are-as-they-are)). Off, nobody starts it and nobody keeps or refuses a reason (403
+  `feature_disabled`), a comparison at work pauses before its next step (`agent_unavailable`), and none goes on by itself with what is new. What was found can be read, and
+  a reason that somebody kept stays among the sources of its rule.
 - A value, a name or a rule that changed in a page is noticed, and the panel **A value changed** lists every other place of the project that still
   has the old one ([../specs/value-changes.md](../specs/value-changes.md)). While it is off nothing is kept of a text before its change, the routes
   below `/value-changes` answer 403 `feature_disabled`, no agent job of the kind `same_value` starts, and writing that is under way ends after the
@@ -3287,6 +3291,18 @@ Off by default until the owner turns it on (`set cloud.previews --enabled true`,
   address; the routes answer 403 `feature_disabled`.
 - **What keeps working**: the workspaces, their apps and the Browser panel. The addresses stay as they are and work again when it is back, if their time is
   not over.
+### cloud.prompt_hints
+
+- **For one organisation**: `bun run admin flags set cloud.prompt_hints --enabled true --allow-org <slug> …`
+- **When to take it away**: people say that the hints under the message box are wrong or in the way. One person ends them for
+  themselves with **Do not show again** in the line, or in a chat under Settings, Input.
+- **Command**: `bun run admin flags set cloud.prompt_hints --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.prompt_hints …`
+  for all. An open page follows within a minute.
+- **What people see**: the message boxes are as they were before, and the row "Hints for a first message" is gone from Settings, Input.
+- **What keeps working**: everything else. No route, no table and no model is behind it. What a person chose in Settings stays in their
+  browser.
+- **Back on**: the first command again.
+
 ### cloud.repository_wiki
 
 Off by default until the owner turns it on (`set cloud.repository_wiki --enabled true`, or `--allow-org <slug>` for some organisations). It is off as well

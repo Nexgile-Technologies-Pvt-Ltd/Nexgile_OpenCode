@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown, DatabaseZap, Folder, LoaderCircle, ShieldCheck, Terminal, X } from 'lucide-react'
 import { createIdempotencyKey, type CoworkModels } from '@nexgile/platform-client'
 import { FreeFormInput } from '@/components/app-shell/input/FreeFormInput'
+import { withoutEmptyFormLines } from '@/components/app-shell/input/PromptHintLine'
 import type { RichTextInputHandle } from '@/components/ui/rich-text-input'
 import { NewChatEmptyState } from '@/components/app-shell/chat-display/TranscriptStates'
 import { NewChatSuggestions } from '@/components/app-shell/chat-display/NewChatSuggestions'
@@ -12,6 +13,7 @@ import { AnswerMarkdown } from '../../specs/agent/chat/AnswerMarkdown'
 import { platform } from '../../shell/platform'
 import { navigateShell, workspaceVisibility } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
+import { useSetFlag } from '../../shell/flags'
 import { settingsPath } from '../../settings/registry'
 import { workspacePath, usagePath } from './agents-model'
 import { addFiles } from './chat-files'
@@ -49,6 +51,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   const input = useRef<RichTextInputHandle>(null)
   const transcript = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
+  const hasHints = useSetFlag('cloud.prompt_hints', orgId)
   const thread = book.current()
   const last = thread?.turns.at(-1)
   const busy = !!pending
@@ -184,7 +187,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
     </button>
     {draft.text.trim() && !busy && !repository && <button type="button" className="direct-action shrink-0"
       aria-label={t('cloud.cowork.direct.run')} title={t('cloud.cowork.direct.run')}
-      onClick={() => run(draft, offer?.question === draft.text ? offer : undefined)}>
+      onClick={() => run({ ...draft, text: withoutEmptyFormLines(draft.text) }, offer?.question === draft.text ? offer : undefined)}>
       <Terminal /><span className="hidden sm:inline">{t('cloud.cowork.direct.run')}</span>
     </button>}
     <div className="flex-1" />
@@ -197,7 +200,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   </>
 
   return (
-    <section className="flex h-full min-h-0 min-w-0 flex-col" data-direct-chat="" onKeyDown={event => {
+    <section className="flex h-full min-h-0 min-w-0 flex-col [@media(max-height:32rem)]:overflow-y-auto" data-direct-chat="" onKeyDown={event => {
       if (event.key === 'Escape' && panel) { setPanel(null); input.current?.focus() }
     }}>
       <DirectChatHeader slug={slug} thread={thread} model={model} repository={repository?.fullName}
@@ -316,7 +319,10 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
             if (pending?.line) leaveLineQuietly(orgId, pending.line)
             book.stop()
           }}
-          hostComposer={{ toolbar, onFile: file => {
+          hostComposer={{ toolbar, promptHints: {
+            isOn: hasHints, files: draft.files.length,
+            code: repository ? undefined : { kind: 'repository', choose: () => setPanel('repository') },
+          }, onFile: file => {
             const current = book.snapshot().draft
             const result = addFiles(current.files, [file])
             setFileError(result.problem ? t(result.problem.key, result.problem.values) : '')

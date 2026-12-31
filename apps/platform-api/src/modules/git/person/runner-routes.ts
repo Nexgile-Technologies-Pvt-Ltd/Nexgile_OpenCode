@@ -64,7 +64,8 @@ export function personGitRunnerHandlers(deps: AppDeps): {
         const p = runnerPrincipal(ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const userId = body.userId?.toLowerCase() ?? null
-        const reachable = (url: string) => deps.runners.provider?.reachableFromRunner(url) ?? url
+        const provider = deps.runners.providerOf({ orgId: p.orgId, ownMachineId: p.ownMachineId ?? null })
+        const reachable = (url: string) => provider?.reachableFromRunner(url) ?? url
         return db.withOrg(p.orgId, (tx) => personGitOf({ config: deps.config, people, now: deps.now(), reachable }, tx, p.homeWorkspaceId, userId), { ...(userId ? { userId } : {}), name: 'git.person.runner' })
       },
     },

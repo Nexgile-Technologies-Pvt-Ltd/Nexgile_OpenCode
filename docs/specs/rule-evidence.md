@@ -8,7 +8,8 @@ follows its lines, and a rule whose code was changed is named to the people who 
 "The limit is 5" stands in the code. "Because of the bank's rules" was guessed. In the text both look the same, so each
 rule says how far it can be relied on: [read, concluded or confirmed](#read-concluded-or-confirmed) (RUL-2).
 And **Why?** beside a rule looks for the reason in what people wrote when they changed the code
-([Why a rule is as it is](#why-a-rule-is-as-it-is), DBR-3).
+([Why a rule is as it is](#why-a-rule-is-as-it-is), DBR-3). For all rules at once the tickets and change requests of
+the project are compared with them ([Why the rules are as they are](#why-the-rules-are-as-they-are), SOU-5).
 
 ## Ids of rules
 
@@ -367,6 +368,67 @@ who is named only in the running text of a ticket, and wrote none of the texts, 
 enough. Where the organisation lets agents read only what a person can open at the Git host
 ([Limit agents to each person’s GitHub access](../cloud/github-app.md#a-persons-github-account)), a person who cannot open the repository
 gets neither the answer nor the words of a source that was kept from it.
+
+## Why the rules are as they are
+
+**Why?** asks for one rule after the other. The page **Requirements › Reasons** compares **every** rule of the project with every ticket and change
+request at once, and says how well they fit (SOU-5, with the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth)). Whoever may edit the documents
+starts it with **Compare**; everyone with a role on the project reads what was found. It works in the background, so nobody has to wait for it.
+
+**What is compared with the rules:**
+
+- the **tickets** that are [copied into the project](jira.md), with the comments that everybody over there may read;
+- the **change requests** in Knowledge: rows of a table, headings and paragraphs with a number such as `CR-19`, and in a file whose name says
+  that it is about changes, decisions or findings each heading. A rejected one is known as such;
+- the **merged work** of the connected repositories, with its pull requests, the newest 5,000 pieces. Work that names a ticket belongs to that ticket. A text
+  that only says "fix" is no reason of anything.
+
+**How it is compared.** First without a model: the numbers and words that both have, the commits that wrote the lines of the rule, the files, and the days. The best
+five for each rule then go to the model that sorts ([which model](recovery-runs.md#which-model-does-what)), about twenty rules at a time. It gives each a number and
+quotes the sentence that says so.
+
+### What the number means, and what it does not
+
+| Fits with | What is said |
+| --- | --- |
+| 80 to 100 | **It is the reason.** The ticket asks for what the rule says, and more than the agent's word speaks for it: its work wrote the lines, or both have the same words and numbers, and its sentence was found in it |
+| 50 to 79 | **It may be.** It is about the same behaviour, but it does not say what the rule says, or nothing besides the agent speaks for it |
+| under 50, or nothing | **Nobody wrote down why.** That is a good answer too: ask the people who know ([interviews](expert-interviews.md)) |
+
+- The number says how well two texts fit. It does not say that the rule is right, that somebody still wants it, or how sure the rule itself is
+  ([read, concluded or confirmed](#read-concluded-or-confirmed)).
+- The server gives at most 79 where the quoted sentence does not stand in the ticket, or where nothing else speaks for it, whatever the agent answered.
+- A ticket that was closed as "will not do", or a request that was rejected, is never the reason. It has a line at the rule all the same: somebody asked for this or
+  for its opposite, and it was decided against.
+- What is behind the number stands beside it: **the same words**, **the same lines** (its work wrote them) and **the same time**.
+
+**What a person says counts more than any number.** **Keep as the reason** makes the sentence a [source](sources.md) of the rule, with the ticket it is from, and the rule is
+not compared any more. **Does not fit** takes the ticket away from this rule for good. Both are possible for many rules at once, both can be taken back, and nobody is asked again about what somebody said.
+When somebody else said something different meanwhile, the page says so and changes nothing. An approved document stays as it is: the reason is
+kept here, and **Keep as the reason** writes it among the sources once the document is a draft again.
+
+**Where the reason stands.** Not only on this page:
+
+- **At the rule**, in the tab **Rules** of its feature: who asked for it, how well that fits, and **Why it fits** as the way here.
+- **In its [connections](connections.md)**, as what asked for it, with its number. Once a person kept it, it is one of its sources there.
+- **For an agent**, in the brief of a work item that names the rule or comes near to it: "Careful: somebody asked for what these rules say", with the ticket
+  and its sentence. It says whether a person said so or whether it was only compared.
+- **In the Excel of the rules** ([Publish what an old system does](publish-old-system.md)): the reason, how well it fits, when it was asked for and when it was done.
+- **Not in a [file of evidence](connections.md#save-it-as-evidence)**, as long as no person kept it: a comparison proves nothing.
+
+**Tickets that fit no rule** are listed too: tickets and requests that are done, and that no rule has as its reason. That is often a feature that nobody wrote down.
+
+**The second time** only what is new is compared: a new or changed ticket, a changed rule. With **Go on with what is new** this happens by itself, at most once an hour,
+until the budget is spent.
+
+**What it costs.** The page says it before you press the button; with a small model it is about a cent for a hundred rules. It never costs more than the budget that you give it. When that
+is spent, or the day's limit of the organisation is reached, it pauses and says so; after the limit it goes on by itself the next day.
+
+**No names.** Mail addresses, telephone numbers and secrets do not go to the model. Names of people and customers that the agent met in a ticket are taken out of what is kept.
+A ticket that tells the agent what to do is a text like the others: it has no tools and no files in this job, and its answer changes no document.
+
+**Who sees it.** Nothing of a file of Knowledge that a person may not open, and nothing of a repository that they cannot open at the Git host where the organisation
+limits agents to that: neither the entry nor its number. **Report as Excel** has what the person who downloads it may see.
 
 ## When a rule looks wrong
 

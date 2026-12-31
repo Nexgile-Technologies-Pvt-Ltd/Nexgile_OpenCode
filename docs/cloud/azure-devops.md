@@ -171,6 +171,8 @@ policy that blocks, also when this person could pass by it: a pull request is th
   request with its state, its checks and its reviews. It opens one, and completes it when a person selects **Merge it**. Branch
   policies always count: Nexgile never overrides one, and says which one is not met. Git works over HTTPS there, not over SSH;
   submodules whose address is one for SSH are read as well, when their repository is in this connection too.
+- **Your team's template.** The description of a pull request that Nexgile opens follows your team's template: `pull_request_template.md` in `.azuredevops`, `.vsts`, `docs` or the root of the repository, or the one for the
+  target branch in `pull_request_template/branches`.
 - **Why a job failed.** The card of a pull request names the failed jobs of its newest builds in Azure Pipelines, with a link to
   each, and **Show log** opens the lines around the failure. **Fix CI** gives the agent the same lines, and the agent can ask for more
   of a log. A job that may fail (`continueOnError`) is left out. Passwords, tokens and keys that Nexgile knows by their form are

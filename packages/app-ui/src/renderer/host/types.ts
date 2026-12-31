@@ -150,8 +150,11 @@ export interface HostWorkspaceMenu {
  */
 export type WorkspaceAccess = 'owner' | 'editor' | 'viewer'
 
-/** OPS-16's kill switches the shared screens follow (WEB-08): the workspace's terminal and its browser. */
-export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool'
+/**
+ * The switches that the shared screens follow. OPS-16's kill switches (WEB-08): the workspace's terminal and its browser,
+ * on until somebody turns them off. `cloud.prompt_hints` (EVR-6) is off until somebody turns it on.
+ */
+export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints'
 
 /**
  * Which of OPS-16's switches are on for the person (WEB-08). The platform's refusal (`FEATURE_DISABLED`) and the

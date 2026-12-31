@@ -10,6 +10,7 @@ import type { FixtureRepository } from './fixtures.ts'
 import { mergeIntoBase } from './git-data.ts'
 import { pullCounts, type Bases } from './rest.ts'
 import { isOutdated, threadsOf } from './reviews.ts'
+import { git } from './repos.ts'
 import { FakeGitHubError, type Actor, type CheckRun, type CommitStatus, type FakeState, type Pull } from './state.ts'
 
 export const SCHEMA_FILE = join(import.meta.dir, 'schema.graphql')
@@ -118,6 +119,17 @@ export async function handleGraphql(
     }
   }
 
+  // PRQ-11: the templates of the default branch, else those of the owner's public repository `.github`
+  // (https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file)
+  const templatesOf = (r: FixtureRepository): Record<string, unknown>[] => {
+    const cwd = state.gitDir(r.fullName)
+    const listed = git(['ls-tree', '-r', '--name-only', r.defaultBranch], { cwd })
+    const paths = listed.code === 0 ? listed.stdout.split('\n').filter(path => /^(?:\.github\/|docs\/)?pull_request_template(?:\/[^/]+)?\.(?:md|txt)$/i.test(path)) : []
+    const shared = paths.length ? undefined : state.repo(`${r.fullName.split('/')[0]}/.github`)
+    if (shared && shared !== r && !shared.private) return templatesOf(shared)
+    return paths.map(path => ({ filename: path.split('/').at(-1), body: git(['show', `${r.defaultBranch}:${path}`], { cwd }).stdout, repository: () => repoNode(r) }))
+  }
+
   const repoNode = (r: FixtureRepository): Record<string, unknown> => {
     const [owner, name] = r.fullName.split('/')
     const canPush = state.canWrite(actor, r.fullName)
@@ -136,6 +148,7 @@ export async function handleGraphql(
       defaultBranchRef: () => refNode(r.defaultBranch), parent: null,
       createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', pushedAt: '2026-01-01T00:00:00Z',
       ref: ({ qualifiedName }: Args) => refNode(String(qualifiedName).replace(/^refs\/heads\//, '')),
+      pullRequestTemplates: () => templatesOf(r),
       pullRequest: ({ number }: Args) => { const p = state.pull(r.fullName, Number(number)); return p ? prNode(p) : null },
       pullRequests: (args: Args) => {
         const states = (args.states as string[] | undefined) ?? []

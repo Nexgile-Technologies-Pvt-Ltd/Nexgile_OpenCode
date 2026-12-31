@@ -124,14 +124,17 @@ export function useBrowserPageView(): HostCapabilities['browserPageView'] {
 }
 
 const ALWAYS_ON: HostFeatureFlags = { useOn: () => true }
+const ALWAYS_OFF: HostFeatureFlags = { useOn: () => false }
 
 /**
  * Whether OPS-16's switch leaves `key` on for the person (WEB-08): the host's `featureFlags`, always on when it gives
  * none (the desktop) or before a host is installed. The host never changes once installed, so a screen always calls
- * the same hook.
+ * the same hook. `cloud.prompt_hints` waits for somebody to turn it on: a page of the web app that reads no switches has
+ * it off.
  */
 export function useFeatureOn(key: HostFeatureKey): boolean {
-  const flags = peekAppHost()?.featureFlags ?? ALWAYS_ON
+  const host = peekAppHost()
+  const flags = host?.featureFlags ?? (key === 'cloud.prompt_hints' && host?.capabilities.kind === 'web' ? ALWAYS_OFF : ALWAYS_ON)
   return flags.useOn(key)
 }
 

@@ -1283,6 +1283,30 @@ people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-
 - **Events** `specs.old_specs.changed`: ids, counts and codes. Kill switch `specs.old_specs`. Tests: `old-specs/__tests__/`,
   `packages/spec-model/src/__tests__/{old-specs,old-spec-kinds,old-spec-rules}.test.ts`.
 
+**Why the rules are as they are (SOU-5, `src/specs/rule-reasons/`, migration `0655_rule_reasons.sql`).** What people read about it:
+[docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md#why-the-rules-are-as-they-are). All paths are under `/spec-projects/:projectId/rule-reasons`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` | `specs.ruleReasons.get` | `specs.document.read` |
+| `GET …/rules`, `…/rules/:ruleId`, `…/wishes`, `…/report.xlsx` | `specs.ruleReasons.rules`, `.rule`, `.wishes`, `.report` | `specs.document.read` |
+| `POST …/compare`, `/stop` | `specs.ruleReasons.compare`, `.stop` | `specs.document.edit` |
+| `POST …/decisions` | `specs.ruleReasons.decide` | `specs.document.edit` |
+
+- **What is read** (`gather.ts`, job `specs.rule_reasons.gather`): the copied tickets, the entries of files of Knowledge (`packages/spec-model/src/change-requests.ts`), the merged
+  work with its pull requests, and which commits wrote the lines of each rule. Part by part, each written with where the next one begins; the second time from where it was.
+- **Near each other** (`rank.ts`, `packages/spec-model/src/rule-reasons.ts`): at most five for each rule, without a model. Only what is new waits for an agent.
+- **The agent** (`work.ts`, job `specs.rule_reasons.work`; `kind.ts`, agent jobs `match_tickets`): up to 20 rules a job on the model that sorts, up to six jobs at once and one place of the
+  organisation's left free. What an answer may say is checked in `packages/spec-model/src/rule-reasons-prompt.ts`.
+- **What people say** (`service.ts`): `decideReasons` keeps it and writes or takes away the source of the rule. With `seen`, the second of two people is told (409 `decided_meanwhile`).
+- **Who sees what** (`read.ts`): `hiddenFrom` leaves out closed files and repositories, also from the numbers.
+- **For agents** (`agent.ts`): the brief section `sou-5.rule-reasons`, "Why these rules are as they are". `read.ts`'s `bestReasons` gives it, the connections (`connections/links.ts`) and the Excel of
+  the rules (`old-system-files/collect.ts`) what fits a rule with 80 or more, or what a person kept.
+- **To try it out**: `scripts/seed-rule-reasons.ts` writes a comparison into a project of a database on this machine, without an agent. With a real model:
+  [bench/rule-reasons](bench/rule-reasons/README.md).
+- **What is new** (`follow.ts`, job `specs.rule_reasons.follow`, every 15 minutes, system task `rule_reasons.follow`): at most once an hour for a project.
+- **Events** `specs.rule_reasons.changed`: counts and codes. Switch `specs.full_depth`. Tests: `rule-reasons/__tests__/`, `packages/spec-model/src/__tests__/rule-reasons*.test.ts`.
+
 **The work that is already done (PAS-1 and PAS-2, `src/specs/past-work/`, migrations `0585_past_work.sql`, `0598_past_work_taken_over.sql`, `0599_past_work_taken_over_indexes.sql`).**
 What people read about it: [docs/specs/work-items.md](../../docs/specs/work-items.md#the-work-that-is-already-done). All paths are under
 `/spec-projects/:projectId/past-work`.

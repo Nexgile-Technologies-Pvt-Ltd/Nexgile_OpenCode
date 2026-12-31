@@ -30,6 +30,7 @@ import { KNOWLEDGE_LABEL_ROUTES } from './schemas/knowledge-label-routes.ts'
 import { SPECS_RESTRICTED_ROUTES } from './schemas/specs-restricted.ts'
 import { KNOWLEDGE_SHARED_ROUTES } from './schemas/knowledge-shared.ts'
 import { GIT_IDENTITY_ROUTES } from './schemas/git-identities.ts'
+import { GIT_COMMIT_ROUTES } from './schemas/git-commits.ts'
 import { GIT_SIGN_IN_ROUTES } from './schemas/git-sign-ins.ts'
 import { GUEST_ROUTES } from './schemas/guests.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
@@ -69,6 +70,7 @@ import { SPECS_DESIGN_DOCS_ROUTES } from './schemas/specs-design-docs.ts'
 import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
 import { SPECS_PARITY_ROUTES } from './schemas/specs-parity.ts'
 import { SPECS_PAST_WORK_ROUTES } from './schemas/specs-past-work.ts'
+import { SPECS_RULE_REASONS_ROUTES } from './schemas/specs-rule-reasons.ts'
 import { SPECS_TRANSITION_ROUTES } from './schemas/specs-transition.ts'
 import { SPECS_CLOSING_ROUTES } from './schemas/specs-closing.ts'
 import { SPECS_PRODUCT_MERGE_ROUTES } from './schemas/specs-product-merges.ts'
@@ -244,6 +246,7 @@ export const ROUTES = {
   ...GIT_ROUTES,
   ...GIT_CONNECTION_ROUTES,
   ...GIT_IDENTITY_ROUTES,
+  ...GIT_COMMIT_ROUTES,
   ...GIT_SIGN_IN_ROUTES,
   ...REPOSITORY_ROUTES,
   ...REVIEW_ROUTES,
@@ -295,6 +298,7 @@ export const ROUTES = {
   ...SPECS_OLD_SPECS_ROUTES,
   ...SPECS_CODE_SORTS_ROUTES,
   ...SPECS_PAST_WORK_ROUTES,
+  ...SPECS_RULE_REASONS_ROUTES,
   ...SPECS_RULE_VERDICT_ROUTES,
   ...SPECS_RULE_SAMPLE_ROUTES,
   ...SPECS_WORD_CHANGE_ROUTES,

@@ -13,6 +13,9 @@ export const PART_PAGES: ReadonlySet<SpecsRoute['page']> = new Set<SpecsRoute['p
 
 export const PART_TABS: ReadonlySet<ProjectTab> = new Set<ProjectTab>(['specs', 'items', 'tests', 'features', 'knowledge', 'ask'])
 
+/** DGN-4, with `specs.full_depth`: also the map, on which only the parts of their own features have a name (`design-map/PartMap.tsx`). The documents of the design stay closed. */
+export const PART_PAGES_IN_DEPTH: typeof PART_PAGES = new Set<SpecsRoute['page']>([...PART_PAGES, 'design'])
+
 /**
  * The same for a guest with a role on the whole project (SGN-10, `authz/guest-project-routes.ts`): also its test runs, bugs,
  * open points and every document. The page of a skill has no tab for them: the search and the project's home lead to it.

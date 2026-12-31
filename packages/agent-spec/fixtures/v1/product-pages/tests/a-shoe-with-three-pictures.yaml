@@ -1,0 +1,19 @@
+id: a-shoe-with-three-pictures
+title: A shoe gets its page, its data, its lines and its place in the feed
+workflow: publish-product
+input:
+  sku: S-0815
+  name: Trail shoe Fjord
+  facts: Light, firm on wet stone, made of recycled yarn.
+  price: "89.90"
+  new: true
+  front: { name: front.png }
+  side: { name: side.png }
+  sole: { name: sole.png }
+  sizes:
+    - { size: "42", pieces: 3 }
+    - { size: "43", pieces: 0 }
+expect:
+  output:
+    - ${output.version} == 1
+    - not is_missing(${output.page}) and not is_missing(${output.data}) and not is_missing(${output.lines}) and not is_missing(${output.feed})

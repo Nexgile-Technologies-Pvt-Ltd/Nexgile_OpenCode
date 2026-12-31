@@ -1,6 +1,6 @@
 /**
  * The money for the looks and proposals that begin by themselves, in the database (EVA-7, EVA-8): what the orders of a month have cost, and one limit that
- * several agents share (`studio_watch_limits`, migration 0652_studio_findings_of_all.sql). Rules are in watches.ts and all/many.ts.
+ * several agents share (`studio_watch_limits`, migration 0656_studio_findings_of_all.sql). Rules are in watches.ts and all/many.ts.
  */
 import { forNobody, type OrgTx } from '@nexgile/db'
 import { uuidList } from '../lists.ts'

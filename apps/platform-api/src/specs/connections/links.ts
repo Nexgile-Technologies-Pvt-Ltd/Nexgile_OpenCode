@@ -13,6 +13,7 @@
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { ConnectionMeaning, ConnectionPart } from '@nexgile/platform-client'
+import { RULE_FIT } from '@nexgile/spec-model/rule-reasons-prompt'
 import { ACCEPTED_LINKS, FITS } from '../../testing/rule-rows.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { documentRepositorySql, linkFilePathSql, linkFileRepositorySql } from '../design-docs/link-repository.ts'
@@ -38,6 +39,7 @@ export interface LinkRow {
 
 /** The source whose words a row has from a knowledge file, asked from the requirement and from the file. */
 export const passageOf = (r: Pick<LinkRow, 'q' | 'x'>): string | null => {
+  if (r.x?.fit !== undefined) return null
   const id = r.q === null ? null : r.x?.kind === 'knowledge' ? r.x.id : r.x?.passage
   return typeof id === 'string' ? id : null
 }
@@ -48,6 +50,8 @@ export interface StepContext {
   projectKey: string
   /** Where the documents of the thing asked about are in the repository: a link may name the path only. */
   paths: ReadonlyArray<{ ref: string; documentId: string; path: string }>
+  /** SOU-5: also the tickets and change requests that fit a rule so well that they are its reason, where no person said anything of them. */
+  reasons: boolean
 }
 
 /** Rows of one arm: a project has fewer, and an answer that has more says so by its counts only. */
@@ -246,6 +250,15 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
           'repositoryId', (select cr.git_repository_id from spec_project_repositories cr where r.kind = 'change' and cr.org_id = ${org} and cr.id = r.ref_id))
       from ${sources} r left join work_items wi on r.kind = 'work_item' and wi.org_id = ${org} and wi.id = r.ref_id and wi.project_id = ${c.projectId}
       where r.w in ('start', 'up') and r.kind <> 'code'` },
+    // SOU-5: what was compared with the rules of a feature. One that a person kept is a source of the rule already
+    ...(!c.reasons ? [] : [{ part: 'sources' as const, from: ['place'], ways: UP, sql: tx.fragment`
+      select pl.r, case when w.file_id is null then 'source:' || p.id else 'knowledge:' || w.file_id end, 'asked_by', 'up', p.quote, ${placeIfOther(tx.fragment`f.ref`)},
+        jsonb_build_object('id', p.id, 'fit', p.fit, 'kind', case w.kind when 'request' then 'knowledge' else w.kind end, 'fileId', w.file_id, 'label', case when w.file_id is null then btrim(w.name || ' ' || w.title) end, 'url', w.url,
+          'refId', w.repository_id, 'repositoryId', (select cr.git_repository_id from spec_project_repositories cr where cr.org_id = ${org} and cr.id = w.repository_id))
+      from pl join feature_rules f on f.org_id = ${org} and f.document_id = pl.doc and ${isOf(tx.fragment`f.ref`)} and f.gone_at is null
+        join rule_reason_pairs p on p.org_id = f.org_id and p.rule_id = f.id and p.decision is null and p.fit >= ${RULE_FIT.reason}
+        join rule_wishes w on w.org_id = p.org_id and w.id = p.wish_id and w.gone_at is null and w.outcome = 'done'
+      where pl.w in ('start', 'up')` }]),
     { part: 'sources', from: ['knowledge', 'work_item'], ways: START, sql: tx.fragment`
       select z.r, case when z.gone or z.anchor like '#%' then ${ref(d)} else 'place:' || d.id || '/' || z.anchor end, 'decided_in', 'down', z.quote, case when not z.gone and z.anchor like '#%' then z.anchor end, jsonb_strip_nulls(jsonb_build_object('passage', z.passage))
       from (select n.r, r.document_id, r.anchor, r.anchor_gone_at is not null as gone, r.quote, r.id as passage from n join requirement_sources r on r.org_id = ${org} and r.file_id = n.id where n.k = 'knowledge' and n.w = 'start' and r.removed_at is null and r.activated_at is not null

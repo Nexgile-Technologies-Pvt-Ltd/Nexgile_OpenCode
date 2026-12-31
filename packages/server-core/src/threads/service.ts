@@ -122,7 +122,7 @@ import {
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { ProjectCoordinator, ThreadStartRefusal, type CoordinatorSessions } from './coordinator'
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
-import { ThreadRunner, type PersonMessageExtra, type ThreadChatSend, type ThreadChecks, type ThreadRunnerSessions } from './runner'
+import { nobodyBehind, ThreadRunner, type PersonMessageExtra, type ThreadChatSend, type ThreadChecks, type ThreadRunnerSessions } from './runner'
 import { ThreadApps, type ThreadAppsDeps } from './apps'
 import type { TryOutBrowser } from './try-out'
 import type { DevServerHost } from '@nexgile/shared/dev-servers'
@@ -479,6 +479,7 @@ export class ThreadsService {
           notifyThread: (workspaceId, projectId, threadId, text) => this.runner.notifyFromGitHub(workspaceId, projectId, threadId, text),
           resolveThread: (workspaceId, projectId, threadId) => this.runner.resolveThread(workspaceId, projectId, threadId, 'coordinator'),
           endMergeGrant: (thread) => this.runner.endMergeGrant(thread.sessionId),
+          followTemplate: (workspaceId, projectId, threadId, target, base) => this.runner.followTemplate(workspaceId, projectId, threadId, target, base),
           changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
           log: this.host.log,
         },
@@ -1603,7 +1604,7 @@ export class ThreadsService {
         }
       })
       // What came from outside is the app's to hand on, never a bubble of the person's
-      this.runner.wakeWithNote(workspaceId, config.id, latest.id, text, input.start ? { sender: 'app' } : undefined)
+      this.runner.wakeWithNote(workspaceId, config.id, latest.id, text, { ...(input.start ? { sender: 'app' as const } : {}), actsFor: [nobodyBehind(input.trigger)] })
       this.changed(workspaceId, config.id)
       this.host.log?.info(`[threads] ${config.slug}: scheduled task ${input.taskId} (${input.trigger}) continued thread ${latest.id}`)
       return { threadId: latest.id, continued: true, before }

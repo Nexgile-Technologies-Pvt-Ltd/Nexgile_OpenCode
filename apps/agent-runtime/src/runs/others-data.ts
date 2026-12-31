@@ -124,6 +124,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'code.ended':
     case 'file.made':
     case 'file.written':
+    case 'file.not_written':
     case 'step.finished':
     case 'rule.decided':
     case 'answer.scored':
@@ -263,6 +264,7 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         case 'code.ended':
         case 'file.made':
         case 'file.written':
+        case 'file.not_written':
         // and what a step has put into a knowledge base has a title and a key
         case 'knowledge.kept':
         // what an agent has read goes into the forms of a site, and stands on its pages then
@@ -347,7 +349,7 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
       if (event.type === 'database.asked') return event.person === person && isBefore(number)
       if (event.type === 'question.answered' || event.type === 'plan.told') return event.person === person
       if (event.type === 'step.finished') return event.problem === null && ((isBefore(number) && steps.has(event.step)) || sentences.has(event.step.split('/')[0]!))
-      if (event.type === 'rule.decided' || event.type === 'answer.scored' || event.type === 'sentences.checked' || event.type === 'sources.compared' || event.type === 'file.written' || event.type === 'knowledge.kept') return isBefore(number) && steps.has(event.step)
+      if (event.type === 'rule.decided' || event.type === 'answer.scored' || event.type === 'sentences.checked' || event.type === 'sources.compared' || event.type === 'file.written' || event.type === 'file.not_written' || event.type === 'knowledge.kept') return isBefore(number) && steps.has(event.step)
       // a program names nothing on which it rests: it is theirs as long as nothing else has come into the run
       // and a plan neither
       if (event.type === 'plan.made' || event.type === 'job.asked' || event.type === 'plan.ended' || event.type === 'code.asked' || event.type === 'code.ended' || event.type === 'code.kept' || event.type === 'file.made' || event.type === 'computer.acted') return isBefore(number) && number < (foreign ?? Infinity)

@@ -90,7 +90,11 @@ test('each small change to a step changes the picture or its side page', () => {
     // ids are names for the file. There, a second attempt never comes, so the wait before it is none
     if (isSame(was, is)) unseen.push(...meaningOf(before, after, ['step.renamed', 'branch.renamed', 'form_field.renamed']).map((key) => `${key}: ${what}`)
       // which question and classes were measured says a digest, and the check of the package when it is another one by now
-      .filter((one) => !/set_right\.of = /.test(one)).filter((one) => !/steps\.1[23]\.retry\.wait /.test(one)))
+      .filter((one) => !/set_right\.of = /.test(one)).filter((one) => !/steps\.1[23]\.retry\.wait /.test(one))
+      // blocks become a page and a value becomes JSON, whether the file says so or not
+      .filter((one) => !/^step\.as\.removed: .*steps\.1[79]\.as gone/.test(one))
+      // a heading of a list of parts is a large one, whether the file says so or not
+      .filter((one) => !/^step\.blocks\.changed: .*steps\.17\.blocks\.0\.level gone/.test(one)))
   }
   expect(unseen).toEqual([])
   expect(tried).toBeGreaterThan(1_000)

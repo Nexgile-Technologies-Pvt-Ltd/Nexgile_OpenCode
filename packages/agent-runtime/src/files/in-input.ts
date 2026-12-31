@@ -134,6 +134,7 @@ const WHY_REFUSED: Record<NonNullable<FileRow['why']>, (finding: string) => stri
   not_looked_at: () => 'Nobody could look for viruses in this file, and this area takes none without. Send it again in a few minutes.',
   not_taken: (finding) => `The program that looks for viruses does not take this file. ${finding}`,
   lost: () => 'What arrived of this file is gone. Send it again.',
+  does_not_fit: () => 'What came does not fit the shape that the package says, so no file was written. People can look at it, and nothing gets it.',
 }
 export const whyRefused = ({ why, finding }: Pick<FileRow, 'why' | 'finding'>): string => WHY_REFUSED[why!](finding ?? '')
 

@@ -708,6 +708,9 @@
   "git_person_apps": {
     "optional": true
   },
+  "agent_commits": {
+    "optional": true
+  },
   "org_group_members": {
     "optional": true
   },
@@ -1119,6 +1122,24 @@
     "optional": true
   },
   "rule_samples": {
+    "optional": true
+  },
+  "rule_wishes": {
+    "optional": true
+  },
+  "rule_reason_rules": {
+    "optional": true
+  },
+  "rule_reason_repositories": {
+    "optional": true
+  },
+  "rule_reason_pairs": {
+    "optional": true
+  },
+  "rule_reason_jobs": {
+    "optional": true
+  },
+  "rule_reason_checks": {
     "optional": true
   },
   "old_system_publications": {

@@ -9,11 +9,12 @@ import { signsIn } from '../content-checks/signs.ts'
 import { startOfDay } from '../ledger/index.ts'
 import { spelled } from '../ledger/key.ts'
 import {
-  addMemoryProposal, type AreaTx, findMemoryEntryOfCall, holdMemory, isRunMarked, listMemoryEntries, type MemoryEntryRow, memoryProposalsOf, NO_ORIGIN, readMemoryProposals, restsOnPerson,
+  addMemoryProposal, type AreaTx, findMemoryEntryOfCall, holdMemory, isRunMarked, listMemoryEntries, type MemoryEntryRow, type MemoryEntryVersion, type MemoryOwner, memoryProposalsOf, NO_ORIGIN, readMemoryProposals, restsOnPerson,
 } from '../store/index.ts'
+import { callsOf, type MemoryDid, noteCalls } from './calls.ts'
 import { speakAgainst, whyNotTheSame } from './facts.ts'
 import { mayHave } from './kinds.ts'
-import { type AgentMemoryOptions, entryOf, hasObjected, kindOf, type MemoryEntry, type MemoryPlace, MOST_ENTRIES, newMemoryId, type OwnerFinder, writeEntry } from './memory.ts'
+import { type AgentMemoryOptions, entryOf, hasObjected, kindOf, type MemoryEntry, type MemoryPlace, MOST_ENTRIES, newMemoryId, ofAgent, type OwnerFinder, writeEntry } from './memory.ts'
 
 /** So long a proposal waits for an answer. */
 export const PROPOSAL_WAITS_MS = 30 * 86_400_000
@@ -79,6 +80,16 @@ export type ProposedAs =
 
 const numberOf = ({ number, version }: { number: number; version: number }): string => `${number}.${version}`
 
+/** For the list of what was done. */
+function whatBecame(one: ProposedAs, memory: string | null): Array<{ did: MemoryDid; why?: string; entry?: MemoryEntryVersion }> {
+  if (one.as === 'try') return []
+  if (one.as === 'left_out') return [{ did: 'refused', why: one.why }]
+  if (one.as === 'waits') return [{ did: 'waits' }]
+  if (one.as === 'waited') return [{ did: 'known' }]
+  const [number, version] = one.entry.split('.').map(Number) as [number, number]
+  return [{ did: one.as, ...(memory !== null && { entry: { memory, number, version } }) }]
+}
+
 export class Proposals {
   private readonly sealer: Sealer
 
@@ -108,8 +119,7 @@ export class Proposals {
     const { areaId, runId, caseId } = place.scope
     const refusals = await Promise.all(facts.map((fact) => this.whyNot(place, fact)))
     const subject = await this.owners.subjectOf(place)
-    const kept = await store.inArea(areaId, async (tx): Promise<{ memory: string | null; done: ProposedAs[] }> => {
-      const owner = await this.owners.ownerOf(tx, place, subject)
+    const propose = async (tx: AreaTx, owner: MemoryOwner): Promise<{ memory: string | null; done: ProposedAs[] }> => {
       const without = await whyNothing(tx, place, seen)
       if (without !== null) return { memory: null, done: facts.map(() => ({ as: 'left_out', why: without })) }
       if (owner.tryCase !== null) return { memory: null, done: facts.map((_, at) => (refusals[at] ? { as: 'left_out', why: refusals[at] } : { as: 'try' })) }
@@ -130,6 +140,13 @@ export class Proposals {
         else done.push(await this.keep(tx, memory, { fact, keepMs, timeZone, now, rows, waiting, refused, what: kindOf(this.options.rulesOf?.(areaId) ?? null, fact.text, fact.sort ?? null, place), by: { runId, caseId, requestKey: keyOf(at) } }))
       }
       return { memory, done }
+    }
+    const kept = await store.inArea(areaId, async (tx) => {
+      const owner = await this.owners.ownerOf(tx, place, subject)
+      const proposed = await propose(tx, owner)
+      const { memory } = proposed
+      if (owner.tryCase === null) await noteCalls(this.options, tx, callsOf(proposed.done.flatMap((one) => whatBecame(one, memory)), { ...ofAgent(place, requestKey), memory }))
+      return proposed
     }, 'memory.propose')
     if (kept.done.some(({ as }) => as === 'kept')) this.options.onWritten?.(areaId)
     return kept

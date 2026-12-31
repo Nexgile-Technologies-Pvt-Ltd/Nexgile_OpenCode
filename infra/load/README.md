@@ -43,6 +43,35 @@ bun run load:check infra/load/results/local/<file>.json
 `--env production`, or any target under the production domain (`NEXGILE_PRODUCTION_DOMAIN`, frames included) and not
 under the staging one, is refused before anything is sent.
 
+### A very large product
+
+S1 ([WLK-4](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2286)) needs no stack either: it makes a database of its own on a PostgreSQL on this machine, fills it in half a
+minute, starts platform-api twice (as `api` and as `worker`) and takes all of it away afterwards. No model is asked: a program
+answers as the agent does, with three calls of its tools.
+
+```bash
+export TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:5432/postgres
+bun run load:run --scenario S1 --env local --scale 1 --duration 1h
+```
+
+- **The people do what the browser does.** [specs/pages.json](specs/pages.json) holds what each page asks for when somebody opens it, in which
+  order: in a new tab, and for somebody who comes from another page of the app. It also holds what a page asks again when a colleague
+  changed something. [specs/people.ts](specs/people.ts) opens those pages, reads for 10 to 30 seconds, searches, comments, changes and
+  moves things, writes in documents with others and asks the agent. Each one listens to the project and holds the document of the
+  page open, as the web app does. `WALK_HURRY=1` lets them read for 3 to 13 seconds, to see how much is left.
+- **Three long runs write pages beside them** ([specs/runs.ts](specs/runs.ts)): 80 pages in the large product and 40 in each of two other ones, with up
+  to six branches at the same time in each run. In the middle somebody moves the feature above the 80 pages; the worker is killed while the
+  runs work; and at the end a person takes every page over. Each has to be there once, and at the place that the tree names.
+- **When pages changed, record them again** (the test `infra/load/__tests__/specs-walk.test.ts` says when a route is gone):
+  `bun infra/load/specs/record.ts --project <KEY>` opens every page of a project of the local stack in a browser and writes the file. It
+  takes ten minutes, and works with `bun run local:dev --local-db` too. Its first lines say how to make the project.
+- **On Linux each of the two programs gets one processor,** as on a machine of the product. For numbers that count, nothing else runs beside it.
+- **`WALK_PROFILE=<folder>`** writes there where each program spent its time.
+- `bun run test:platform infra/load/specs` is the same walk through a tenth of the product, in some five minutes. It asks whether
+  anything is lost, doubled or shown to the wrong person, not how fast the pages are.
+
+What it found is in [large-product.md](../../docs/test-scenarios/depth/walks/large-product.md).
+
 ### The Agent Runtime
 
 A1 to A7 ([SHP-5](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1441)) need no stack. Each starts an installation of its own: the real program, one or several, on a new database of a
@@ -188,6 +217,7 @@ toward PLT-08's limits for 25 s, so a run started within that time is refused 42
 | A5 Agent Runtime, a slow system | the archive needs 25 s, and 10 cases a second ask it; 5 refunds a second go on beside them | the same | a refund takes at most 1.2 times as long as before |
 | A6 Agent Runtime, a moved database | the database moves to a second, smaller server while cases are open | the same | every case goes on, and the gateway adds ≤ 100 ms p95 there |
 | A7 Agent Runtime, everything at once | 200 people talk with an agent, a shop sends 50 events a second, 20 programs are at work in sealed boxes, 10 reports are written, and a refund a second goes on beside them, for 5 minutes. Meanwhile somebody opens one page of the Console after the other | `--scale 0.1` | 95 of 100 answers of the Console are there within a second; no event, answer, sum, report or payment is lost or there twice |
+| S1 Specs, a very large product | 40 people work in a product with 1,000 features, 1,000 designs, 1,000 files and 5,000 items, beside 3 people of another organisation and three long runs that write 160 pages; then the API, the worker and the database are taken away, by hand for an hour with `--duration 1h` | `--scale 1`, 3 min | each page is there within a second for 95 of 100, errors < 0.1%, memory at the end < 5% above a sixth of the time, nothing that was written is lost or there twice, nobody of another organisation gets anything |
 
 The thresholds are in [budgets.json](budgets.json) (OPS-04's beta targets, [slo.md](../../docs/cloud/slo.md)). A
 `driver` threshold is measured by the driver; a `server` one comes from OPS-04's metrics store in staging, and a local

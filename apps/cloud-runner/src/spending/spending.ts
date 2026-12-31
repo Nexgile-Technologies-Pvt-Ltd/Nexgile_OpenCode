@@ -256,7 +256,7 @@ function budgetUsdOf(r: { connection: LlmConnection | null; price: KnownPrice | 
   // Requests that broke off are in no engine's sum, and were paid for
   if (r.measuredUsd !== null && r.measuredUsd > r.costUsd * 1.05 + 0.001) return r.measuredUsd
   if (r.price === null) return null
-  if (!isEntered && (r.costUsd > 0 || r.price.isFree)) return null
+  if (!isEntered && r.costUsd > 0) return null
   const counted = r.measuredUsd ?? costOf(r.price, r.tokens) / 1e6
   return Math.abs(counted - r.costUsd) < 1e-9 ? null : counted
 }

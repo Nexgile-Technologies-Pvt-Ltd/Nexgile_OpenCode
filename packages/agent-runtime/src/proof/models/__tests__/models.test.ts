@@ -1,7 +1,7 @@
 /** The check of a model against made-up vendors: every kind of connection, what a vendor does wrong, and the count of tokens read a second time. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { MARKER } from '../../../models/__tests__/setup.ts'
-import type { ModelChoice } from '../../../models/index.ts'
+import { type ConnectionSettings, endOfModel, type ModelChoice } from '../../../models/index.ts'
 import { CONTEXT, goodModel, type Kind, KINDS, modelToProve, usageOf } from '../../__tests__/to-prove/models.ts'
 import { goodAtTheTest, type MadeUpVendors, type SeenRequest, startVendors } from '../../../testing/vendors.ts'
 import { Proof } from '../../proof.ts'
@@ -14,7 +14,7 @@ beforeAll(async () => { vendors = await startVendors() })
 afterAll(() => vendors.close())
 beforeEach(() => vendors.reset())
 
-async function prove(kind: Kind, { mayCost = false, mostCalls = 12, ...more }: { mayCost?: boolean; mostCalls?: number; chosen?: Partial<ModelChoice> } = {}): Promise<ProofReport> {
+async function prove(kind: Kind, { mayCost = false, mostCalls = 12, ...more }: { mayCost?: boolean; mostCalls?: number; chosen?: Partial<ModelChoice>; today?: string } = {}): Promise<ProofReport> {
   return new Proof(modelPlan({ door: await modelToProve(vendors, kind, more), mayCost, mostCalls }), { patienceMs: 0 }).run()
 }
 const states = ({ results }: ProofReport): Record<string, string> => Object.fromEntries(results.map(({ step, state, why }) => [step, why ?? state]))
@@ -79,6 +79,25 @@ describe('what a model or its maker does wrong', () => {
   test('a model that calls no tool, and one whose settings say that it sees nothing', async () => {
     vendors.otherwise = (request) => (goodAtTheTest(request)?.kind === 'tool' ? { kind: 'text', text: ['I would look it up'], usage: usageOf(request) } : goodModel(request))
     expect(states(await prove('responses', { chosen: { sees: false } }))).toMatchObject({ answer: 'works', tool: 'differs', picture: 'not_there' })
+  })
+
+  test('a model that its maker takes away tomorrow is named with its day, and one that ends next year is not', async () => {
+    vendors.otherwise = goodModel
+    const known = 'claude-opus-4-5'
+    const { day } = endOfModel({ kind: 'anthropic' } as ConnectionSettings, known)!
+    const before = (days: number): string => new Date(Date.parse(day) - days * 86_400_000).toISOString().slice(0, 10)
+    const tomorrow = await prove('anthropic', { chosen: { knownAs: known }, today: before(1) })
+    expect(at(tomorrow, 'ends')).toMatchObject({ state: 'differs', because: day, facts: { days: 1 }, differs: [{ what: 'ends', theirs: '1 days' }] })
+    expect(states(tomorrow)).toMatchObject({ answer: 'works', tool: 'works' })
+    expect(at(await prove('anthropic', { chosen: { knownAs: known }, today: before(400) }), 'ends')).toMatchObject({ state: 'works', facts: { days: 400 } })
+  })
+
+  test('a region that does not have the model: the check ends with the first question and says that the model is not there', async () => {
+    vendors.otherwise = () => ({ kind: 'error', status: 404, message: 'Publisher Model `projects/acme/locations/europe-west1/publishers/google/models/made-up-1` was not found or your project does not have access to it.' })
+    const report = await prove('vertex')
+    expect(at(report, 'answer')).toMatchObject({ state: 'refused', because: 'model_gone' })
+    expect(report.results.filter(({ state }) => state === 'works')).toEqual([])
+    expect(JSON.stringify(report)).not.toContain('acme')
   })
 
   test('a count that is not that of the maker is shown for each call, with the difference of all', () => {

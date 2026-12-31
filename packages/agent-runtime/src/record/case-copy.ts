@@ -25,7 +25,7 @@ export interface CaseCopy extends ExportCount {
 
 /**
  * Writes one line for the case, one for each hidden value (`hidden-value`), then what `exportRecords` writes for its runs, with what was said in a conversation, and one for each file
- * (`file`) with one for each page of it that a program has read from a picture (`file-text`). `saveFile` gets the bytes of each and answers the name under which it keeps them; without it, the lines alone say that there are files.
+ * (`file`; `draft`: it did not fit the shape of its file, so nobody got it, and the copy has each place that did not) with one for each page of it that a program has read from a picture (`file-text`). `saveFile` gets the bytes of each and answers the name under which it keeps them; without it, the lines alone say that there are files.
  * A key or a password is named and never given out. Null: there is no such case.
  */
 export async function exportCase({ store, keys }: { store: Store; keys: RuntimeKeys }, { areaId, caseId }: { areaId: string; caseId: string }, write: (line: string) => Promise<void> | void, saveFile?: (file: Pick<QuestionFile, 'id' | 'name'>, bytes: Uint8Array) => Promise<string>): Promise<CaseCopy | null> {
@@ -73,8 +73,8 @@ export async function exportCase({ store, keys }: { store: Store; keys: RuntimeK
     }
   }
   for (const file of found.given) {
-    const { id, runId, field, name: fileName, type, digest, size, givenBy, lookedBy, addedAt, version, template, madeFrom, drawn } = file
-    await writeLine({ kind: 'file', runId, id, field, name: fileName, type, digest, size, givenBy: { ...givenBy }, lookedBy, at: addedAt.toISOString(), ...(version !== null && { version, template, madeFrom }), ...(drawn && { drawn: { ...drawn } }), ...(await save(file, () => parts.whole(areaId, file))) })
+    const { id, runId, field, name: fileName, type, digest, size, givenBy, lookedBy, addedAt, version, template, madeFrom, drawn, why } = file
+    await writeLine({ kind: 'file', runId, id, field, name: fileName, type, digest, size, givenBy: { ...givenBy }, lookedBy, at: addedAt.toISOString(), ...(version !== null && { version, template, madeFrom }), ...(drawn && { drawn: { ...drawn } }), ...(why && { draft: true, why }), ...(await save(file, () => parts.whole(areaId, file))) })
     await writePages(id)
   }
   for (const { runId, ...file } of found.files) {

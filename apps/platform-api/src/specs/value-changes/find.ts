@@ -10,8 +10,8 @@ import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { testCaseKey, VALUE_CHANGE_LIMITS, workItemKey, type TestDataPlan, type ValuePlaceFoundOn } from '@nexgile/platform-client'
 import { namePattern, valuePattern } from '@nexgile/spec-model/value-search'
 import { placesOfName, placesOfRule } from '@nexgile/spec-model/name-places'
-import { piecesWith, placeSays, placesOfValue, refsOf, stemsIn, textPieces, valueLanguageOf, type Place, type TextPiece, type ValueFit } from '@nexgile/spec-model/value-places'
-import { nearRule, tellingWords } from '@nexgile/spec-model/decided-rules'
+import { likeness, piecesWith, placeSays, placesOfValue, refsOf, stemsIn, textPieces, valueLanguageOf, type Place, type TextPiece, type ValueFit } from '@nexgile/spec-model/value-places'
+import { goneWords, nearRule, tellingWords } from '@nexgile/spec-model/decided-rules'
 import { splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { turnedFacts } from '@nexgile/spec-model/what-changed'
 import type { ValueLanguage } from '@nexgile/spec-model/written-values'
@@ -53,7 +53,13 @@ export function finderOf(facts: Facts): Finder {
     // a long one was cut when it was kept
     return rest === facts.text && !facts.now.endsWith('…') ? lead + facts.now : null
   }
-  return (pieces) => placesOfRule(pieces, facts).map(({ how, ...p }) => ({ ...p, nowText: how === 'says' ? now(p.written) : null, isGrammar: false, fit: how === 'says' ? 'like' : 'same' }))
+  // the page that was changed says what was decided, and often in almost the same words
+  const [before, after] = [stemsIn(facts.text), facts.now === undefined ? null : stemsIn(facts.now)]
+  const isNew = (written: string): boolean => {
+    const said = stemsIn(splitRuleRef(written).rest)
+    return after !== null && likeness(said, after) >= likeness(said, before)
+  }
+  return (pieces) => placesOfRule(pieces, facts).filter((p) => p.how !== 'says' || !isNew(p.written)).map(({ how, ...p }) => ({ ...p, nowText: how === 'says' ? now(p.written) : null, isGrammar: false, fit: how === 'says' ? 'like' : 'same' }))
 }
 
 /** What `textPieces` takes to read only what may have it; undefined: everything. */
@@ -65,8 +71,9 @@ function mayHave(tx: OrgTx, facts: Facts, isNear = false): (text: SqlFragment) =
   if (facts.kind === 'rule' && isNear) {
     const words = tellingWords(facts)
     const least = Math.max(1, Math.min(2, words.length))
-    // each word is asked for alone, and those that are there are counted
-    return (text) => tx.fragment`(select count(*) from unnest(string_to_array(${words.join(' ')}, ' ')) telling_word where telling_word <> '' and ${text} ~* telling_word) >= ${least}`
+    const has = (text: SqlFragment, some: readonly string[]) => tx.fragment`(select count(*) from unnest(string_to_array(${some.join(' ')}, ' ')) telling_word where telling_word <> '' and ${text} ~* telling_word)`
+    // each word is asked for alone, and those that are there are counted; one that only the old rule has is enough
+    return (text) => tx.fragment`(${has(text, words)} >= ${least} or ${has(text, goneWords(facts))} > 0)`
   }
   if (facts.kind !== 'rule') {
     const pattern = facts.kind === 'value' ? valuePattern(facts.was) : namePattern(facts.was)
@@ -237,7 +244,7 @@ export async function findNearPlaces(tx: OrgTx, projectId: string, facts: RuleFa
   const find: Finder = (pieces) => near.find(pieces).map((p) => ({ ...p, nowText: null, isGrammar: false, fit: 'like' }))
   const out = await placesInTexts(tx, projectId, { facts, may: mayHave(tx, facts, true), find, only: undefined, isNear: true }, origin)
   return out
-    .filter((p) => isForPeople(p) && !near.saysNew(p.written))
+    .filter((p) => isForPeople(p) && near.isNear(p.written) && !near.saysNew(p.written))
     .map((p, i) => ({ p, i, weight: near.weigh(p.written) }))
     .sort((a, b) => b.weight - a.weight || a.i - b.i)
     .slice(0, max)

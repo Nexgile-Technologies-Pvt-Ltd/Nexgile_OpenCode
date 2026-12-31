@@ -568,6 +568,11 @@ html[data-font="inter"] {
 }
 
 /* A notice comes unasked, often as the person is about to press what stands there. For its first moment the press goes to what is under it, not to
-   its own "View". The delay holds it, not the length: that is cut for whoever wants less motion, and the library takes every animation away for them. */
-@keyframes notice-comes { from { pointer-events: none; } }
-[data-sonner-toast]:not([data-swipe-out='true']) { animation: notice-comes 1ms 700ms backwards !important; }
+   its own "View". The delay holds it, not the length: that is cut for whoever wants less motion, and the library takes every animation away for them.
+   Where another notice stands already, it covers the page there: whoever presses that one as the next comes meant neither the page nor the new one, so
+   the press ends in the notice. The new one has its place at once: while it slid there from below, the page lay bare between the two (#2409). */
+@keyframes notice-comes { from { --notice-press: none; } }
+[data-sonner-toast]:not([data-swipe-out='true']) { animation: notice-comes 1ms 700ms backwards !important; pointer-events: var(--notice-press, auto); }
+[data-sonner-toast] :is([data-button], [data-close-button]) { pointer-events: var(--notice-press, auto); }
+[data-sonner-toast]:has(~ [data-sonner-toast]) { pointer-events: auto; }
+[data-sonner-toast][data-mounted='false']:has(~ [data-sonner-toast]) { --y: translateY(0); }

@@ -78,6 +78,7 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 65%, va
   box-shadow: 0 6px 20px -12px rgb(18 78 73 / .22);
 }
 .home-box:focus-within { border-color: var(--accent-solid); }
+.home-start [data-prompt-hint] { padding-inline: var(--home-inset); }
 @media (forced-colors: active) { .home-box:focus-within { outline: 2px solid Highlight; } }
 .home-box textarea {
   display: block;

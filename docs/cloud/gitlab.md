@@ -119,6 +119,8 @@ person's name to a protected branch, also when this person could: a merge reques
   rules work as well.
 - A workspace opens these projects: the agent and the people in it clone, pull, commit and push over HTTPS. The thread opens a
   merge request and shows its state.
+- **Your team's template.** The description of a merge request that Nexgile opens follows your team's template: the description template of the project's settings, else `.gitlab/merge_request_templates/Default.md`
+  in the repository, else a template of the project's groups. GitLab gives the settings only to a token with the role **Maintainer**.
 - **Why a job failed.** The card of a merge request names the failed jobs of its newest pipeline, with a link to each, and **Show log**
   opens the lines around the failure. **Fix CI** gives the agent the same lines, and the agent can ask for more of a log. Jobs that
   are allowed to fail are left out; the jobs of a child pipeline count when the job that started it failed. Passwords, tokens and keys

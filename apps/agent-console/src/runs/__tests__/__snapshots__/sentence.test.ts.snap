@@ -229,6 +229,16 @@ exports[`every event has a sentence in every language en 1`] = `
     Model: atelier-1"
 ,
   
+"file.not_written: “Read the letter” did not write a file, because 1 value does not fit its shape.
+    (bad)
+    File: Turnover of Ada Example.json"
+,
+  
+"file.not_written: “Read the letter” did not write a file, because 3 values do not fit its shape.
+    (bad)
+    File: Turnover of Ada Example.json"
+,
+  
 "sheet.made: “Read the letter” put a chart beside the chat (2 kB). What stands in it lies with the conversation.
     (good)
     Number beside the chat: 1"
@@ -3366,6 +3376,16 @@ exports[`every event has a sentence in every language de 1`] = `
     Datei: Way of Ada Example.png
     Was das Modell zeichnen sollte: The way of the parcel of Ada Example
     Modell: atelier-1"
+,
+  
+"file.not_written: „Read the letter“ hat eine Datei nicht geschrieben, weil 1 Wert nicht zu ihrer Form passt.
+    (bad)
+    Datei: Turnover of Ada Example.json"
+,
+  
+"file.not_written: „Read the letter“ hat eine Datei nicht geschrieben, weil 3 Werte nicht zu ihrer Form passen.
+    (bad)
+    Datei: Turnover of Ada Example.json"
 ,
   
 "sheet.made: „Read the letter“ hat ein Diagramm neben das Gespräch gelegt (2 kB). Der Inhalt liegt beim Gespräch.

@@ -241,6 +241,8 @@ export const MINI_AGENT_MCP_KEYS = ['session'] as const;
 
 /** How long the post-tool hook waits to pin a PR after `gh pr create` (it verifies the PR on GitHub). */
 const PIN_CREATED_PR_TIMEOUT_MS = 8_000;
+/** The file with a description that a person approved as it is (`specialist-modes.ts`). */
+const APPROVED_PR_BODY_FILE = '.nexgile-gh-pr-body.md';
 
 // ============================================================
 // BaseAgent Abstract Class
@@ -1464,12 +1466,14 @@ export abstract class BaseAgent implements AgentBackend {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const result = await Promise.race([
-        prWatch.bind({ ref: url, skipBranchPr: true }),
+        // a description that the person approved word for word stays as it is
+        prWatch.bind({ ref: url, skipBranchPr: true, opened: !command.includes(APPROVED_PR_BODY_FILE) }),
         new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), PIN_CREATED_PR_TIMEOUT_MS); }),
       ]);
-      if (!result?.ok || result.skipped) return null;
+      const template = result?.underTemplate && `The description of ${url} was put under the headings of the repository's template (${result.underTemplate}), with your words in it. Read it again before you change it.`;
+      if (!result?.ok || result.skipped) return template || null;
       this.debug(`[pr-watch] pinned ${url} after gh pr create`);
-      return `The PR you just opened (${url}) is now pinned to this session's PR carousel; there is no need to call pr_bind.`;
+      return [`The PR you just opened (${url}) is now pinned to this session's PR carousel; there is no need to call pr_bind.`, template].filter(Boolean).join('\n');
     } catch (error) {
       this.debug(`[pr-watch] could not pin ${url}: ${error instanceof Error ? error.message : String(error)}`);
       return null;

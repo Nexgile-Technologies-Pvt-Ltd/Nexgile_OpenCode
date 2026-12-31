@@ -117,9 +117,10 @@ person whose budget ended. A run of a task that did not begin yet is left out, w
 chat reads "the budget of the person whom this work is for". The amount is in the data of the chat, which everybody has who
 may open the workspace; it is never written into files of a project or a repository.
 
-**An older image of the runner** knows nothing of this. Its use is counted from its reports, and the platform refuses
-the calls that would begin new work at the end; a chat in it that works already is not stopped in the middle until its
-workspace has the new image. A new image with an older platform counts nothing and stops nothing.
+**An older image of the runner** knows nothing of this. Its use is counted from its reports, and at the end the platform
+refuses the calls of its own that would begin new work there (a run in the cloud, a job, a scheduled task). Chats that
+people write in go on, and are counted, until the workspace starts with the new image: on the page of the budgets such a
+person can stand over the end. A new image with an older platform counts nothing and stops nothing.
 
 ## The pages
 

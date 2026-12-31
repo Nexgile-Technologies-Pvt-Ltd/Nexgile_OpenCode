@@ -1,4 +1,4 @@
--- 0228_marks_of_agents: what judges said of the runs of each agent on each day, for Studio (EVA-8, #2193). docs/agents/connect-studio.md
+-- 0229_marks_of_agents: what judges said of the runs of each agent on each day, for Studio (EVA-8, #2193). docs/agents/connect-studio.md
 --
 -- It is added in the transaction that adds it to `studio_days`. A day that changes is told again as after each run. A program of before does not know these
 -- columns: a day that it counts on lacks its marks.

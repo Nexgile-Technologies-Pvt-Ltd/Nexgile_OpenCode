@@ -90,7 +90,7 @@ the same result, only what both need counts. So a step can be called untouched a
 # Tests from past cases
 
 A company has settled such cases for years, and its people know more than the rule says. A table of those cases, with what went in and what
-somebody decided, becomes tests. Studio keeps such cases in [test sets](test-sets.md). `readPastFile` and `readPastCases` of `packages/agent-spec/src/make-tests/past` read it. They ask no model.
+somebody decided, becomes tests. Studio keeps such cases in [test sets](test-sets.md), and saves each of them [as a file](test-sets.md#a-set-as-a-file) that it can take in again. `readPastFile` and `readPastCases` of `packages/agent-spec/src/make-tests/past` read it. They ask no model.
 
 ## The file
 

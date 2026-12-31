@@ -65,6 +65,56 @@ describe('the log of a build', () => {
     expect(lines.find((l) => l.startsWith('…'))).toContain('lines are left out')
   })
 
+  test('200 MB are read in moments, the runner answers meanwhile, and the end is there', async () => {
+    const secret = 'tK9-zQ4r+Lm7/xW2vB8nP5cY1hJ6sD3f'
+    const log = new BuildLog({ mask: () => createSecretMask({ NPM_TOKEN: secret }) })
+    const out = log.output(0)
+    const chunk = bytes(`0123456789012345678901234567890123456 é\nwith ${secret} in it\n`.repeat(800))
+    const began = performance.now()
+    let [size, count, longest] = [0, 0, 0]
+    while (size < 200_000_000) {
+      const one = performance.now()
+      // Cut at every place of a line, a character and the secret
+      const cut = count % chunk.length
+      out.write(chunk.subarray(0, cut))
+      out.write(chunk.subarray(cut))
+      longest = Math.max(longest, performance.now() - one)
+      size += chunk.length
+      count++
+    }
+    out.write(bytes('the last line\nAnd now? '))
+    expect(out.last()).toBe('And now? ')
+    out.end()
+    const lines = texts(log)
+    // Half a minute before; far below also on a computer that does ten other things
+    expect(performance.now() - began).toBeLessThan(10_000)
+    expect(longest).toBeLessThan(2_000)
+    expect(lines.slice(-2)).toEqual(['the last line', 'And now?'])
+    expect(lines.some((l) => l.includes(secret) || l.includes('\uFFFD'))).toBe(false)
+    expect(lines.slice(0, 2)).toEqual(['0123456789012345678901234567890123456 é', 'with [secret NPM_TOKEN] in it'])
+    // Every line is there or counted
+    const told = Number(/… (\d+) lines/.exec(lines.find((l) => l.startsWith('…'))!)![1])
+    expect(told + lines.length - 1).toBe(count * 1_600 + 2)
+  }, 30_000)
+
+  test('a flood that ends before anything of it had to go is whole, and one without any end of a line keeps its end', () => {
+    const log = new BuildLog({ mask: () => null, headChars: 100, tailChars: 50_000 })
+    const out = log.output(0)
+    const all = Array.from({ length: 2_000 }, (_, i) => `line ${i} €`)
+    const text = bytes(`${all.join('\n')}\n`)
+    for (let at = 0; at < text.length; at += 7) out.write(text.subarray(at, at + 7))
+    out.end()
+    expect(texts(log).filter((l) => !l.startsWith('…'))).toEqual(all)
+    const dots = new BuildLog({ mask: () => null, headChars: 100, tailChars: 1_000 })
+    const long = dots.output(0)
+    long.write(bytes('start\n'))
+    for (let i = 0; i < 100; i++) long.write(bytes('.'.repeat(64 * 1024)))
+    long.write(bytes('END'))
+    long.end()
+    expect(texts(dots)[0]).toBe('start')
+    expect(texts(dots).at(-1)!.endsWith('.END')).toBe(true)
+  })
+
   test('a secret is replaced, also where one line without an end is cut into pieces', () => {
     const secret = 'tK9-zQ4r+Lm7/xW2vB8nP5cY1hJ6sD3f'
     const log = new BuildLog({ mask: () => createSecretMask({ NPM_TOKEN: secret }), headChars: 10_000_000 })
@@ -88,10 +138,26 @@ describe('why a step failed', () => {
     ['npm ci', 'npm error code ENOTFOUND\nnpm error network request to https://registry.npmjs.org/left-pad failed, reason: getaddrinfo ENOTFOUND registry.npmjs.org', 'network', 'registry.npmjs.org'],
     ['curl x', 'curl: (6) Could not resolve host: example.test', 'network', 'example.test'],
     ['go build', 'dial tcp: lookup proxy.golang.org on 127.0.0.11:53: no such host', 'network', 'proxy.golang.org'],
-    ['npm ci', 'npm error E403\nnpm error 403 403 Forbidden - GET https://npm.internal.test/x', 'step_failed', 'npm.internal.test'],
+    ['npm ci', 'npm error E403\nnpm error 403 403 Forbidden - GET https://npm.internal.test/x', 'step_failed', 'got a "no" from npm.internal.test'],
+    ['npm ci', 'npm error code E401\nnpm error Incorrect or missing password for https://npm.internal.test/x', 'step_failed', 'Also for builds'],
+    ['npm ci', 'error: GET https://npm.internal.test/npm - 403', 'step_failed', 'got a "no" from npm.internal.test'],
+    ['npm ci', 'error: GET https://registry.npmjs.org/npm - 502', 'network', 'registry.npmjs.org'],
+    ['npm ci', 'error: ConnectionRefused downloading package manifest npm', 'network', 'an address on the internet'],
+    ['npm ci', 'npm error code E503\nnpm error 503 Service Unavailable - GET https://registry.npmjs.org/a/-/a-1.4.3.tgz\nnpm error A complete log', 'network', 'registry.npmjs.org'],
+    ['pnpm i', ' ERR_PNPM_FETCH_503  GET https://registry.npmjs.org/left-pad: Service Unavailable - 503', 'network', 'registry.npmjs.org'],
+    ['yarn', 'error Error: https://registry.yarnpkg.com/left-pad: Request failed "503 Service Unavailable"', 'network', 'registry.yarnpkg.com'],
+    ['pip install x', 'ERROR: HTTP error 502 while getting https://files.pythonhosted.org/packages/x.whl', 'network', 'files.pythonhosted.org'],
+    ['npm ci', 'http proxy: Blocked by the Nexgile network policy: npm.internal.test resolves to an address that may not be reached (private_address).', 'step_failed', 'network rules'],
+    ['npm test', 'expected 503 to be 200\n  - GET /cart', 'step_failed', 'exit code 1'],
     ['pip install x', "HTTPSConnectionPool(host='pypi.test', port=443): Max retries exceeded (Caused by ProxyError('Tunnel connection failed: 403 Forbidden'))\nhost='pypi.test' Tunnel connection failed: 403", 'step_failed', 'network rules'],
     ['make', 'write /x: no space left on device', 'disk_full', 'larger machine'],
     ['sudo apt-get install -y ffmpeg', 'bash: sudo: command not found', 'needs_admin', 'administrator'],
+    ['echo x > ~/.npmrc', '/bin/bash: line 1: /data/home/.npmrc: Read-only file system', 'step_failed', 'wanted to change /data/home/.npmrc, which no command may change'],
+    ['touch ~/a', "touch: cannot touch '/data/home/a': Read-only file system", 'step_failed', 'wanted to change /data/home/a,'],
+    ['node a.js', "Error: EROFS: read-only file system, open '/data/home/.npmrc'", 'step_failed', 'wanted to change /data/home/.npmrc,'],
+    ['python a.py', "OSError: [Errno 30] Read-only file system: '/data/home/.pypirc'", 'step_failed', 'wanted to change /data/home/.pypirc,'],
+    ['cp tool /usr/local/bin', "cp: cannot create regular file '/usr/local/bin/tool': Read-only file system", 'needs_admin', '/usr/local/bin/tool, which needs the rights of an administrator'],
+    ['npm ci', "npm warn EROFS: read-only file system, mkdir '/data/home/.x'\nnpm error code ENOTFOUND\nnpm error request to https://registry.npmjs.org/a failed, reason: getaddrinfo ENOTFOUND registry.npmjs.org", 'network', 'registry.npmjs.org'],
     ['apt-get update', 'E: List directory /var/lib/apt/lists/partial is missing. - Acquire (13: Permission denied)', 'needs_admin', 'administrator'],
     ['true', '', 'step_failed', 'exit code 1'],
   ] as const)('%s: %s', (command, output, code, says) => {

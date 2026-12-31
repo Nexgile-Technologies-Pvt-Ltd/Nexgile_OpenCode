@@ -27,6 +27,7 @@ import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
 import type { RequestsBy } from './pull-requests.ts'
 import { runModelsSchema } from './run-models.ts'
 import { threadRunStepsSchema } from './run-steps.ts'
+import { BOT_REASONS } from '../git/person-git.ts'
 
 /** The version of `threads.json`; a newer one is refused, never half-read or overwritten. */
 export const THREADS_STATE_VERSION = 1
@@ -275,6 +276,8 @@ export const threadPrSchema = z.object({
   /** PRQ-8: the right that the connection lacks to read the jobs and their logs, as its host names it: `Build (Read)`. */
   logsLack: z.string().optional(),
   at: isoTime,
+  /** A bot opened it, as the Git server says (GitHub only). */
+  isBots: z.literal(true).optional().catch(undefined),
   /**
    * THR-16: the PR card's switch **Tell the thread about failing checks and review comments**,
    * turned off by the person (absent: on). The card still follows the PR.
@@ -284,6 +287,12 @@ export const threadPrSchema = z.object({
   mergeWhenReady: z.literal(true).optional(),
 })
 export type ThreadPr = z.infer<typeof threadPrSchema>
+
+/** PRQ-6: `PullRequestName`. A reason that this app does not know is left out. */
+const pullRequestNameSchema = z.union([
+  z.object({ as: z.literal('person'), name: nonEmpty }),
+  z.object({ as: z.literal('bot'), why: z.enum(BOT_REASONS).optional().catch(undefined), beside: nonEmpty.optional() }),
+])
 
 /**
  * THR-13: one more repository of a thread across several: its worktree and branch there, and its
@@ -1116,6 +1125,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     by: z.literal('person').optional(),
     /** THR-13: the PR is in this one of the thread's other repositories (its folder), not its own. */
     repo: z.string().optional(),
+    /** PRQ-6: whose name it has at the Git server, where the organisation asked for that of the person. */
+    name: pullRequestNameSchema.optional().catch(undefined),
   }),
   entry('event', {
     event: z.enum([

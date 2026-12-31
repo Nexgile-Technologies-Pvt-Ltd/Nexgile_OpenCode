@@ -55,7 +55,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Approve or refuse an entry of the business map or a version of a [table in the library](decision-tables.md#the-library-of-the-organisation), and say how the map is reviewed | Whoever knows the business says what is right |
 | Set the key that signs releases, and say how long a test report counts | Whoever has the key can sign anything |
 | Say who sees a project and who may do what in it, change groups and [units](units.md) and what belongs to them, and look up whom a [note](notes.md) can name or to whom a [finding](improve.md#give-a-finding-to-somebody) can be given | A program could give itself more, and has no need for a list of people |
-| Lock and unlock tests, and say that a case is right | A program could take away the test that it fails |
+| Lock and unlock tests, say that a case is right, and accept or decline [real runs](test-sets.md#sets-of-real-runs) for the project | A program could take away the test that it fails, or let one in that nobody has looked at |
 | [Lock and unlock a project](project-locks.md) or a part of it. A program can ask for it | Whoever locked it has a reason, such as an audit |
 | Mark an answer, to see whether a [judge](judges.md) says the same as people do | A judge is measured against people, not against a program |
 | Accept, withdraw or delete something in the app store | Everybody builds on it |

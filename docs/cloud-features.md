@@ -15,12 +15,12 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-984 channels.
+986 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 777 | 0 |
-| Served by web host | 56 | 0 |
+| Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 144 | |
 
@@ -1013,7 +1013,7 @@ Works in the cloud:
 
 ### input
 
-13 channels: 13 work.
+15 channels: 15 work.
 
 Works in the cloud:
 
@@ -1030,6 +1030,8 @@ Works in the cloud:
 | `input:setPromptSuggestions` | Served by runner | owner and up | As on the desktop. |
 | `input:getAgentReactions` | Served by runner | viewer and up | As on the desktop. |
 | `input:setAgentReactions` | Served by runner | owner and up | As on the desktop. |
+| `input:getPromptHints` | Served by web host | any signed-in member | Kept per browser by the web app: how a person types is not the workspace's. |
+| `input:setPromptHints` | Served by web host | any signed-in member | Kept per browser by the web app: how a person types is not the workspace's. |
 | `input:getVoiceEngines` | Served by runner | viewer and up | Voice engines of the workspace's AI connections. |
 | `input:transcribeVoice` | Served by runner | editor and up | Voice transcription on the workspace's AI connections. |
 

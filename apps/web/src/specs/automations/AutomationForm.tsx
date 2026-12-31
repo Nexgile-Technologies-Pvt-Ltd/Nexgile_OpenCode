@@ -31,11 +31,12 @@ import {
   type AgentPromptToolPolicy,
   type AutomationActionType,
   type GitProvider,
-  type ProjectModelWords,
+  type ModelWork,
   type ReleaseBranch,
   bodyTemplateIsJson,
   isPhaseTriggerType,
 } from '@nexgile/platform-client'
+import { workOfQuestion } from '@nexgile/spec-model/question-work'
 import { formatNumber } from '../../format'
 import { WithoutPrice } from '../agent/without-price'
 import { ROLE_KEYS } from '../components/parts'
@@ -43,7 +44,8 @@ import { SPECS_SECTION } from '../components/specs-styles'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ITEM_TYPE_KEYS, STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import { mayChooseModel } from '../model-words/model-words'
-import { ModelWordSelect } from '../model-words/ModelWordSelect'
+import type { ModelWordsHere } from '../model-words/use-model-words'
+import { ModelWordPicker } from '../model-words/ModelWordPicker'
 import {
   ACTION_TYPE_KEYS,
   AUTOMATABLE_JOB_KINDS,
@@ -127,7 +129,7 @@ export interface AutomationFormProps {
   /** SYNC-5: the knowledge files an agent prompt may check against (null while they are read, or when they could not be). */
   knowledgeFiles?: readonly KnowledgeFileOption[] | null
   /** CWK-7: what stands behind Recommended, Strong and Quick; null: no choice of a model. */
-  modelWords?: ProjectModelWords | null
+  modelWords?: ModelWordsHere | null
   /** Nobody entered a price for the model that the project's agent works with when no other is chosen. */
   isUnpriced?: boolean
   /** AUTO-1.3: the tool the server refused at Allow (the person it runs as may not make that write). */
@@ -515,6 +517,10 @@ const MODEL_SAID_BY = {
   item: { label: 'specs.automations.editor.modelOfItem', hint: 'specs.automations.editor.modelOfItemHint' },
 } as const
 
+/** TIM-2: what a run of it does, for what the picker says it costs. */
+const workOfDraft = (d: AutomationDraft): ModelWork =>
+  d.actionType === 'cloud_task' ? 'build' : d.actionType === 'agent_job' ? (d.jobKind === 'refine' ? 'build' : 'check') : workOfQuestion(d.agentInstructions)
+
 export function AutomationForm(p: AutomationFormProps) {
   const { t, i18n } = useTranslation()
   const uid = useId()
@@ -743,10 +749,11 @@ export function AutomationForm(p: AutomationFormProps) {
         )}
         {d.actionType !== 'webhook' && mayChooseModel(modelWords) && (
           <div className="flex min-w-0 flex-col gap-1.5" data-automation-field="modelWord">
-            <ModelWordSelect
+            <ModelWordPicker
               id={`${uid}-model`}
               value={d.modelWord || (saidBy ? null : 'recommended')}
               words={modelWords}
+              work={workOfDraft(d)}
               unset={saidBy ? { label: t(MODEL_SAID_BY[saidBy].label), hint: t(MODEL_SAID_BY[saidBy].hint) } : undefined}
               disabled={off}
               selectClass={`h-9 border-border ${INPUT}`}

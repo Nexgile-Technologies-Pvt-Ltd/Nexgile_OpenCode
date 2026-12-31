@@ -56,7 +56,7 @@ import { saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { builtinSkillsDir } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf, loadSession as readStoredSession, type StoredSession } from '@nexgile/shared/sessions'
-import { isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText } from '@nexgile/shared/threads/outside'
+import { isHeldFrom, isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText } from '@nexgile/shared/threads/outside'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
 import { LONG_SIDE_REQUEST_MAX_TOKENS, setThreadApprovals, setThreadBranches, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
@@ -119,14 +119,15 @@ import {
   prBaseBranch,
   landingForReviewer,
   landingOfThread,
+  requestHostOf,
   THREAD_PR_INSTRUCTIONS,
-  threadPrBody,
+  THREAD_PR_SIGNATURE,
   threadPrButtons,
   threadPrInstruction,
   type ThreadPrButton,
 } from '@nexgile/shared/threads/pull-requests'
 import { insightsReason, isPersonsWords } from '@nexgile/shared/threads/pane'
-import { THREAD_MERGE_GRANT_MS, openPr, threadPrTargets } from '@nexgile/shared/threads/pr-watch'
+import { THREAD_MERGE_GRANT_MS, openPr, threadPrTargets, type ThreadPrTarget } from '@nexgile/shared/threads/pr-watch'
 import {
   approvedBudget,
   budgetReached,
@@ -166,6 +167,8 @@ import { RUN_SUMMARY_SYSTEM, runSummaryQuestion, writeRunSummary } from './run-s
 import { criteriaOfItemFile, keptRunFiles, placedRunFiles, placeRunFiles } from './run-files'
 import { runStepOf, type ThreadRunSteps } from '@nexgile/shared/threads/run-steps'
 import { runStepsSection } from '@nexgile/shared/threads/run-steps-prompt'
+import type { PullRequestName } from '@nexgile/shared/git/person-git'
+import { isScheduledContinue, type ScheduledRunTrigger } from '@nexgile/shared/threads/scheduled-tasks'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import { countAddressed, fileStamps, folderChanges, folderGitState, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
@@ -176,11 +179,12 @@ import { modeGroupNames } from '@nexgile/shared/modes/tool-groups'
 import type { DoneWhenProgressToolInput, MessageProjectToolInput, ReportToProjectToolInput, RequestFolderToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
-import type { SessionWork } from '../sessions/session-manager/turn-persons'
+import { nobodySince, throughService, type SessionWork } from '../sessions/session-manager/turn-persons'
 import { setSubtaskModels, type SubtaskModels } from '../sessions/subtask-models'
 import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
 import type { ShownJobLog } from '@nexgile/shared/threads/failed-jobs'
 import { cardJobLog, failedChecksAnswer, failedLogs, type CardJob, type OwnRequest } from './failed-checks'
+import { descriptionFor, putUnderTemplate } from './pr-template'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import { ThreadReviewGit } from './review'
 import { ThreadApps } from './apps'
@@ -205,7 +209,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'personsOf' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -403,14 +407,24 @@ const RUN_ROLE_OF_MODE: Partial<Record<string, RunModelRole>> = { [EXPLORE_MODE_
  */
 const FROM_THE_APP = { sender: 'app' } as const
 
+/** For whom a run of a scheduled task works: nobody, and which kind of start it was. */
+export const nobodyBehind = (trigger: ScheduledRunTrigger): string => nobodySince(trigger === 'schedule' || trigger === 'run_now' ? 'schedule' : 'event')
+
 /** DOR-1: where a thread came from, as its messages keep it. */
 const outsideOf = ({ door, from, service }: NonNullable<ThreadRecord['outside']>): NonNullable<SendMessageOptions['outside']> => ({ door, ...(from ? { from } : {}), ...(service ? { service: true } : {}) })
 /**
  * The same for a message that carries `notes`; one that holds the person's own words stays theirs. With words from outside among them it is
  * marked as from there, whatever else it holds.
  */
-const fromTheApp = (notes: readonly string[], thread?: Pick<ThreadRecord, 'outside'>): Pick<SendMessageOptions, 'sender' | 'author' | 'outside'> | undefined => {
-  if (thread?.outside && notes.some(isOutsideHeld)) return { author: thread.outside.person, outside: outsideOf(thread.outside) }
+const fromTheApp = (notes: readonly string[], thread?: Pick<ThreadRecord, 'outside' | 'scheduled'>): Pick<SendMessageOptions, 'sender' | 'author' | 'outside' | 'actsFor'> | undefined => {
+  const held = thread?.outside ? notes.filter(isOutsideHeld) : []
+  if (thread?.outside && held.length > 0) {
+    const { person } = thread.outside
+    // what somebody else or an integration sent is worked on with the rights of the thread's person, and not in their name (PRQ-6)
+    return { author: person, outside: outsideOf(thread.outside), ...(held.every(note => isHeldFrom(note, person)) ? {} : { actsFor: [throughService(person.id)] }) }
+  }
+  // a run that waited is still nobody's: it does not go on in the name of whoever wrote before it (PRQ-6)
+  if (thread?.scheduled && notes.some(isScheduledContinue)) return { ...FROM_THE_APP, actsFor: [nobodyBehind(thread.scheduled.trigger)] }
   return notes.some(note => isPersonsWords({ role: 'user', content: note })) ? undefined : FROM_THE_APP
 }
 
@@ -634,7 +648,7 @@ export class ThreadRunner {
   private readonly withSteps = new Map<string, { workspaceId: string; projectId: string }>()
   private readonly github: ThreadGitHost
   /** THR-15: a thread's PR lookups, one after another (`<projectId>/<threadId>`). */
-  private readonly prRefresh = new Map<string, Promise<ThreadRecord | undefined>>()
+  private readonly prRefresh = new Map<string, Promise<unknown>>()
   /** THR-13: the sets of linked PRs whose bodies already link each other (this run of the app). */
   private readonly linkedPrs = new Set<string>()
   /** THR-24: threads waiting to try a failed request again (`<projectId>/<threadId>`). */
@@ -1386,7 +1400,7 @@ export class ThreadRunner {
    * turn starts is kept before the message goes; `turnStarted(threadId)` resolves once it is and
    * the message is handed over.
    */
-  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string, options?: Pick<SendMessageOptions, 'sender' | 'author' | 'outside' | 'turnNote'>): boolean {
+  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string, options?: Pick<SendMessageOptions, 'sender' | 'author' | 'outside' | 'turnNote' | 'actsFor'>): boolean {
     const sessionId = thread.sessionId!
     if (this.holdForBudget(workspaceId, project, thread, message)) return false
     // THR-24: while the project is paused the message waits; Resume runs the thread with it.
@@ -2394,11 +2408,12 @@ export class ThreadRunner {
 
   /** For whom a new thread works, where several people share the workspace: whose message it was started for, or whose the thread that asked for it. */
   private personBehind(root: string, slug: string, thread: ThreadRecord): string | undefined {
-    if (thread.outside) return thread.outside.person.id
+    if (thread.outside) return thread.outside.service ? throughService(thread.outside.person.id) : thread.outside.person.id
     const entry = thread.fromEntryId ? readProjectChat(root, slug).find(e => e.id === thread.fromEntryId) : undefined
     if (entry?.kind === 'user_message') return entry.author?.id
     const asking = thread.askedBy && readThreadsIndex(root, slug).threads.find(t => t.id === thread.askedBy!.threadId)
-    return asking ? this.sentFor(asking).actsFor?.[0] : undefined
+    if (asking) return this.sentFor(asking).actsFor?.[0]
+    return thread.scheduled ? nobodyBehind(thread.scheduled.trigger) : undefined
   }
 
   /** Words of a thread are sent for the person it works for. */
@@ -3109,9 +3124,14 @@ export class ThreadRunner {
     } catch {
       return Promise.resolve(undefined)
     }
+    return this.afterLookups(project, threadId, () => this.lookUpPr(workspaceId, project, threadId))
+  }
+
+  /** One after another for one thread. */
+  private afterLookups<T>(project: LoadedProject, threadId: string, work: () => Promise<T>): Promise<T> {
     const key = `${project.config.id}/${threadId}`
     const previous = this.prRefresh.get(key) ?? Promise.resolve(undefined)
-    const next = previous.catch(() => undefined).then(() => this.lookUpPr(workspaceId, project, threadId))
+    const next = previous.catch(() => undefined).then(work)
     this.prRefresh.set(key, next)
     void next.catch(() => undefined).finally(() => { if (this.prRefresh.get(key) === next) this.prRefresh.delete(key) })
     return next
@@ -3139,7 +3159,7 @@ export class ThreadRunner {
             th.repos = th.repos?.map(r => r.worktree === repo.worktree ? { ...r, pr: { ...found, title: found.title ?? r.pr?.title ?? th.title }, pushed: true } : r)
           })
           if (isNew) {
-            appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId: thread.id, number: found.number, url: found.url, repo: repo.folder })
+            appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId: thread.id, number: found.number, url: found.url, repo: repo.folder, ...this.nameOfPr(thread, repo.branch, found) })
             this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} has pull request #${found.number} in ${repo.folder}`)
           }
           if (ended) this.host.prFound?.(workspaceId, project, thread.id)
@@ -3207,7 +3227,7 @@ export class ThreadRunner {
           head: thread.branch,
           ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
           title: thread.workItem && !thread.title.startsWith(`${thread.workItem.key}: `) ? `${thread.workItem.key}: ${thread.title}` : thread.title,
-          body: threadPrBody(thread),
+          body: await this.prDescription(project, thread, cwd, { head: thread.branch, base: thread.base }),
           ...(thread.sessionId ? { by: { sessionId: thread.sessionId } } : {}),
         })
         this.host.log?.info(`[threads] ${config.slug}: opened ${requestName(created.url, created.number)} for thread ${threadId}`)
@@ -3245,8 +3265,35 @@ export class ThreadRunner {
     clearTimeout(timer)
   }
 
+  /** PRQ-11: what a pull request that the app opens says: the team's template filled in, else the thread's own words. */
+  private prDescription(project: LoadedProject, thread: ThreadRecord, cwd: string, { head, base }: { head: string; base?: string }): Promise<string> {
+    return descriptionFor(this.github, cwd, thread, { head, title: thread.title, ...(base ? { base: prBaseBranch(base) } : {}) }, text => this.host.log?.warn(`[threads] ${project.config.slug}: ${text}`))
+  }
+
+  /**
+   * PRQ-11: puts the description of a pull request that the thread opened itself under the team's template, for the PR watcher. It takes its turn
+   * among the thread's lookups, whose links between several requests are in the same text.
+   */
+  followTemplate(workspaceId: string, projectIdOrSlug: string, threadId: string, target: ThreadPrTarget, base: string | undefined): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    // the requests of the other hosts are opened by the app
+    if (requestHostOf(target.pr.url)) return Promise.resolve()
+    return this.afterLookups(project, threadId, async () => {
+      const thread = this.threadOf(project, threadId)
+      const cwd = target.folder ? (target.worktree && existsSync(target.worktree) ? target.worktree : target.folder) : this.prPlace(project, thread)
+      const head = target.folder ? thread.repos?.find(r => r.folder === target.folder)?.branch : thread.branch
+      if (!cwd || !head) return
+      const changed = await putUnderTemplate(this.github, {
+        cwd, pr: target.pr, facts: thread,
+        change: { head, title: target.pr.title ?? thread.title, ...(base ? { base } : {}) },
+        isOurs: body => body.includes(THREAD_PR_SIGNATURE),
+      }, text => this.host.log?.warn(`[threads] ${project.config.slug}: ${text}`))
+      if (changed) this.host.log?.info(`[threads] ${project.config.slug}: the description of #${target.pr.number} follows the team's template now`)
+    })
+  }
+
   /** Puts `found` on the thread's record; a PR new to the thread gets its card (`by`: the person's Create PR opened it). */
-  private adoptPr(workspaceId: string, project: LoadedProject, threadId: string, found: ThreadPr, by?: 'person'): ThreadRecord | undefined {
+  private adoptPr(workspaceId: string, project: LoadedProject, threadId: string, found: ThreadPr, by?: 'person', personId?: string): ThreadRecord | undefined {
     const { workspaceRootPath: root, config } = project
     let isNew = false
     let ended = false
@@ -3273,6 +3320,7 @@ export class ThreadRunner {
         number: found.number,
         url: found.url,
         ...(by ? { by } : {}),
+        ...(saved?.branch ? this.nameOfPr(saved, saved.branch, found, personId) : {}),
       })
       this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} has pull request #${found.number}`)
     }
@@ -3284,6 +3332,13 @@ export class ThreadRunner {
     if (isNew || ended) this.host.prFound?.(workspaceId, project, threadId)
     this.host.changed(workspaceId, config.id)
     return saved
+  }
+
+  /** PRQ-6: whose name a new pull request has, for its card. `personId`: who pressed Create PR. */
+  private nameOfPr(thread: ThreadRecord, branch: string, pr: ThreadPr, personId?: string): { name?: PullRequestName } {
+    const by = personId ? { personId } : thread.sessionId ? { sessionId: thread.sessionId } : undefined
+    const name = by && this.host.sessions.pullRequestName?.(by, { url: pr.url, head: branch, ...(pr.isBots ? { isBots: true } : {}) })
+    return name ? { name } : {}
   }
 
   /** Whether the person opened the thread's pull request with **Create PR**: its card in the chat keeps it (`by`). */
@@ -3317,10 +3372,10 @@ export class ThreadRunner {
         head: thread.branch!,
         ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
         title: thread.title,
-        body: threadPrBody(thread),
+        body: await this.prDescription(project, thread, cwd, { head: thread.branch!, base: thread.base }),
         ...(personId ? { by: { personId } } : {}),
       })
-      this.adoptPr(workspaceId, project, threadId, created, 'person')
+      this.adoptPr(workspaceId, project, threadId, created, 'person', personId)
       // THR-13: one in each other repository whose branch is pushed, each linking the others.
       if (thread.repos?.length) await this.createRepoPrs(workspaceId, project, threadId, personId)
       return { pr: created }
@@ -3375,11 +3430,11 @@ export class ThreadRunner {
       if (repo.pr) continue
       const cwd = !repo.removedAt && existsSync(repo.worktree) ? repo.worktree : repo.folder
       if (!(await this.github.branchOnRemote(cwd, repo.branch).catch(() => false))) continue
-      const created = await this.github.prCreate(cwd, { head: repo.branch, base: prBaseBranch(repo.base), title: thread.title, body: threadPrBody(thread), ...(personId ? { by: { personId } } : {}) })
+      const created = await this.github.prCreate(cwd, { head: repo.branch, base: prBaseBranch(repo.base), title: thread.title, body: await this.prDescription(project, thread, cwd, { head: repo.branch, base: repo.base }), ...(personId ? { by: { personId } } : {}) })
       this.patch(project, threadId, th => {
         th.repos = th.repos?.map(r => r.worktree === repo.worktree ? { ...r, pr: created, pushed: true } : r)
       })
-      appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId, number: created.number, url: created.url, by: 'person', repo: repo.folder })
+      appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId, number: created.number, url: created.url, by: 'person', repo: repo.folder, ...this.nameOfPr(thread, repo.branch, created, personId) })
     }
     this.host.changed(workspaceId, config.id)
     await this.linkPullRequests(project, this.threadOf(project, threadId))
@@ -3431,7 +3486,7 @@ export class ThreadRunner {
    * end of its task, and in a paused project they wait for Resume. A resolved thread takes none.
    * `sender`: a script's text is the app's to hand on, never a bubble of the person's.
    */
-  wakeWithNote(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, from?: Pick<SendMessageOptions, 'sender'>): 'sent' | 'added' | 'held' | 'woken' {
+  wakeWithNote(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, from?: Pick<SendMessageOptions, 'sender' | 'actsFor'>): 'sent' | 'added' | 'held' | 'woken' {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
     if (thread.resolvedAt) throw new Error('The thread is resolved')

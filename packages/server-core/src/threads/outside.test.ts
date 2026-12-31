@@ -24,6 +24,7 @@ import { outsideMessageNote, type StartOutsideThreadRequest, type StartOutsideTh
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { threadState } from '@nexgile/shared/threads/state'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { throughService } from '../sessions/session-manager/turn-persons'
 import type { OutsideThreadChanged } from './outside-events'
 import { ThreadsService } from './service'
 import { ThreadWorktrees } from './worktrees'
@@ -360,6 +361,29 @@ describe('a message from outside', () => {
     expect(next.text).toContain('Go on.')
     expect(next.options).toMatchObject({ outside: { door: 'api', from: 'build' }, author: EDDIE })
     expect(next.options!.sender).toBeUndefined()
+  })
+
+  it('works in the name of the person only when it is they who sent the words (PRQ-6)', async () => {
+    settings = { ...settings, maxAtOnce: 9 }
+    await working()
+    expect(sessions.created.at(-1)!.worksFor).toBe(EDDIE.id)
+    await working({ id: 'o2', service: true })
+    expect(sessions.created.at(-1)!.worksFor).toBe(throughService(EDDIE.id))
+
+    // What waited is given to the chat by the app, and it is still not Eddie's when Mia or an integration sent it
+    const names: unknown[] = []
+    for (const [id, over] of Object.entries({ o3: {}, o4: { person: { id: 'user-mia', name: 'Mia Member' } }, o5: { service: true } })) {
+      sessions.spentUsd = 0
+      const thread = await working({ id, budgetUsd: 1 })
+      sessions.spentUsd = 1.2
+      await reports(thread)
+      await send('Go on.', { id, messageId: `held-${id}`, ...over })
+      await service.runner.answerBudget('ws', slug(), thread.id, true)
+      await until(() => sessions.to(thread.sessionId!).length === 2)
+      const { author, actsFor } = sessions.to(thread.sessionId!)[1]!.options!
+      names.push([author!.id, actsFor])
+    }
+    expect(names).toEqual([[EDDIE.id, undefined], [EDDIE.id, [throughService(EDDIE.id)]], [EDDIE.id, [throughService(EDDIE.id)]]])
   })
 
   it('waits for the next turn when the chat does not take it', async () => {

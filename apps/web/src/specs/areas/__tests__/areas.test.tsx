@@ -19,7 +19,7 @@ import { AreaPicker } from '../AreaPicker'
 import { PartsList } from '../AreasSettings'
 import { areaRows, areasProblem, moveChange, peopleOf, readerLabel, specChange, toggled } from '../model'
 import { SpecReaders } from '../PartReaders'
-import { GUEST_PAGES, GUEST_TABS, OpenPagesContext, PART_PAGES } from '../places'
+import { GUEST_PAGES, GUEST_TABS, OpenPagesContext, PART_PAGES, PART_PAGES_IN_DEPTH } from '../places'
 import { PersonSees, SEES_KEYS } from '../SeesDialog'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
@@ -175,6 +175,9 @@ describe('somebody with a role on a part', () => {
     const closed = ['NEX/settings', 'NEX/settings/members', 'NEX/product', 'NEX/design', 'NEX/skills', 'NEX/feedback', 'NEX/automations', 'NEX/history', 'NEX/open-points', 'NEX/releases', 'NEX/demands', 'NEX/changes', 'NEX/parity', 'NEX/tests/runs', 'NEX/tests/bugs']
     expect(closed.filter(page)).toEqual([])
     expect(closed.filter((path) => matchSpecsRoute(path).page === 'notFound')).toEqual([])
+    // DGN-4: the map alone; the documents of the design stay closed
+    const inDepth = (path: string) => PART_PAGES_IN_DEPTH.has(matchSpecsRoute(path).page)
+    expect([open.filter((path) => !inDepth(path)), closed.filter(inDepth), inDepth('NEX/design/overview')]).toEqual([[], ['NEX/design'], false])
   })
 
   // #1777: the search and the project's home name every document to a guest, whose pages were not found

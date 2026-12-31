@@ -46,6 +46,7 @@ import { createSessionAuth, startActiveSessionSampler } from './modules/identity
 import { KeyProviderProbeError, startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts'
 import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
+import { registerCommitsSink } from './modules/git/person/commits.ts'
 import { registerPersonGitHooks, registerPersonGitJobs } from './modules/git/person/jobs.ts'
 import { registerTokenJobs } from './modules/git/token-jobs.ts'
 import { registerTokenValidateJobs } from './modules/git/token-validate.ts'
@@ -101,6 +102,7 @@ import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
 import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-rechecks/index.ts'
 import { registerCodeSortsJobs, startCodeSorts } from './specs/code-sorts/index.ts'
 import { registerPastWorkJobs, startPastWork } from './specs/past-work/index.ts'
+import { registerRuleReasonsJobs, startRuleReasons } from './specs/rule-reasons/index.ts'
 import { ruleVerdictsEnv, startRuleVerdicts } from './specs/rule-verdicts/env.ts'
 import { startReading } from './specs/recovery/reading.ts'
 import { registerRuleVerdictJobs } from './specs/rule-verdicts/take-back.ts'
@@ -591,6 +593,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // AUT-1: how the runs stand that a message started (`task_start.changed`)
   const removeTaskStartSink = registerTaskStartSink(() => taskStartsEnvOf(deps))
   deps.lifecycle.onShutdown('cowork.task_start_sink', async () => removeTaskStartSink())
+  // PRQ-6: the commits that the workspaces tell of, with whose name stands on them (`session.committed`)
+  const removeCommitsSink = registerCommitsSink(deps)
+  deps.lifecycle.onShutdown('git.commits_sink', async () => removeCommitsSink())
   // the run of a story starts when the work it waits for is done
   watchWaitingRuns()
   // DOR-1: the runner's `outside_thread.changed` events move the threads from outside (the sink needs `configureCoworkThreads`,
@@ -882,6 +887,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // PAS-1: agents say what the merged work of a project was
     const stopPastWork = startPastWork(deps)
     deps.lifecycle.onShutdown('specs.past_work', async () => stopPastWork())
+    // SOU-5: agents say how well tickets and change requests fit the rules
+    const stopRuleReasons = startRuleReasons(deps)
+    deps.lifecycle.onShutdown('specs.rule_reasons', async () => stopRuleReasons())
     const stopRuleVerdicts = startRuleVerdicts(deps)
     const stopReading = startReading(deps)
     deps.lifecycle.onShutdown('specs.rule_verdicts', async () => stopRuleVerdicts())
@@ -1499,6 +1507,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.code_sorts.pushes', async () => removeCodeSortPushes())
     // PAS-1: the history of the code, read without an agent, and the agents that say what it was
     registerPastWorkJobs(registry, deps)
+    // SOU-5: what was asked for, compared with the rules of the features
+    registerRuleReasonsJobs(registry, deps)
     registerOldSystemJobs(registry, deps)
     registerOldSystemFilesJobs(registry, () => oldSystemFilesEnv(deps))
     registerProductForkJobs(registry, deps)

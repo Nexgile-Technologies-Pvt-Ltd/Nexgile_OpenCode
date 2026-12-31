@@ -18,7 +18,7 @@ function onScale(t: TFunction, result: number, { least, most }: { least: number;
 export const pointsOf = (t: TFunction, average: number | null, { least, most }: { least: number; most: number }): string =>
   average === null ? t('studio.releases.report.judges.dash') : least === 0 && most === 1 ? formatPercent(Math.round(average * 100)) : most === 100 ? formatPercent(Math.round(average)) : formatNumber(Math.round(average * 10) / 10)
 
-export function ReportJudges({ orgId, report: { judges, notGood, counts: { locked } } }: { orgId: string; report: Pick<StudioTestReport, 'judges' | 'notGood' | 'counts'> }) {
+export function ReportJudges({ orgId, report: { judges, notGood, counts: { locked, rows = 0 } } }: { orgId: string; report: Pick<StudioTestReport, 'judges' | 'notGood' | 'counts'> }) {
   const { t } = useTranslation()
   if (!useGap('qua', orgId) || judges.length === 0) return null
   const none = t('studio.releases.report.judges.dash')
@@ -50,7 +50,7 @@ export function ReportJudges({ orgId, report: { judges, notGood, counts: { locke
           ))}
         </tbody>
       </table>
-      {locked > 0 && <p className="text-label-sm text-secondary">{t('studio.releases.report.judges.locked')}</p>}
+      {locked + rows > 0 && <p className="text-label-sm text-secondary">{t(rows === 0 ? 'studio.releases.report.judges.locked' : 'studio.releases.report.judges.outside')}</p>}
       {notGood.length > 0 && (
         <details data-report-not-good={notGood.length}>
           <summary className={SUMMARY}>{t('studio.releases.report.judges.notGood', { count: notGood.length, number: formatNumber(notGood.length) })}</summary>

@@ -5,7 +5,7 @@
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
 import { CONTENT_HARMS, CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
-import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, fromPerson, judge, kept, link, list, money, number, object, optional, otherAgent, read, role, rule, sql, testCase, text, time, wish, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, fromPerson, judge, kept, link, list, money, number, object, optional, otherAgent, read, role, rule, sql, template, testCase, text, time, wish, workflow } from '@nexgile/adk'
 import type { ColumnSpec, Language, RuleSpec, Shape } from '@nexgile/adk'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
 import { COLUMN_TYPES, JUDGE_LANGUAGES, JUDGE_PERSONAL, READY_JUDGES } from '@nexgile/agent-spec/schema'
@@ -168,13 +168,14 @@ const elsewhere = otherAgent('store-room', 'packer', { release: '~2', input: { p
 export const asker = agent('asker', {
   role: 'You ask.', instructions: 'Ask the packer.', model: 'main', mode: 'act', tools: [], team: { helpers: [elsewhere] }, input: { part: 'text' }, output: { done: 'boolean' }, budget: { money: money('0.10', 'EUR') }, maxModelCalls: 2,
 })
+const partFeed = template('part.xml', '<Part id="{{partId}}"/>')
 export const keeper = agent('keeper', {
   role: 'You keep the store of spare parts.',
   instructions: 'Say with the tool read:has-part whether the part is there.',
   model: 'main',
   mode: 'read',
   tools: [hasPart],
-  writeFiles: { kinds: ['docx', 'xlsx', 'pptx', 'pdf', 'md', 'txt', 'csv'] },
+  writeFiles: { kinds: ['docx', 'xlsx', 'pptx', 'pdf', 'md', 'txt', 'csv', 'html'], data: [{ id: 'part', name: 'Part', shape: { there: 'boolean' }, as: 'json', amounts: 'text', layout: 'readable' }] },
   input: PART_ID,
   output: { there: 'boolean' },
   chat: { openTo: [role('employee')], timeZone: 'UTC', keep: '1d', maxTurns: 5, budget: { money: money('0.50', 'EUR') }, history: { older: 'left_out' }, examples: ['Is the part there?'] },
@@ -224,8 +225,11 @@ export const store = workflow(
       })
     }
     w.remember('count', counted, { put: 7 })
-    for (const as of ['docx', 'pdf', 'pptx', 'md', 'txt'] as const) w.writeFile(`text-${as}`, { name: 'Part', content: 'The part {{partId}}.', with: with_, as })
-    for (const as of ['xlsx', 'csv'] as const) w.writeFile(`table-${as}`, { name: 'Parts', rows: '${steps.find.output}', as })
+    for (const as of ['docx', 'pdf', 'pptx', 'md', 'txt', 'html'] as const) w.writeFile(`text-${as}`, { name: 'Part', content: 'The part {{partId}}.', with: with_, as })
+    for (const as of ['xlsx', 'csv', 'html'] as const) w.writeFile(`table-${as}`, { name: 'Parts', rows: '${steps.find.output}', as })
+    w.writeFile('part-html', { name: 'Part', blocks: [{ heading: 'The part {{partId}}' }, { heading: 'Where', level: 3 }, { heading: 'In the store', level: 4 }], with: with_ })
+    w.writeFile('part-xml', { name: 'Part', template: partFeed, with: with_, as: 'xml' })
+    w.writeFile('part-json', { name: 'Part', value: with_, shape: PART_ID, as: 'json', amounts: 'text', layout: 'readable' })
     w.end('stored')
   },
 )

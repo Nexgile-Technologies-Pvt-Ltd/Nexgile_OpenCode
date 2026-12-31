@@ -402,6 +402,8 @@ export function costRange({ lowUsd, highUsd }: Pick<ProductTreeEstimate, 'lowUsd
   const whole = highUsd >= 2
   return { low: formatDollars(whole ? Math.floor(lowUsd) : lowUsd, { short: true }), high: formatDollars(whole ? Math.ceil(highUsd) : highUsd, { short: true }) }
 }
+/** One number for a range, where there is room for one only. */
+export const middleOf = ({ lowUsd, highUsd }: Pick<ProductTreeEstimate, 'lowUsd' | 'highUsd'>): number => (lowUsd + highUsd) / 2
 export const money = (usd: number): string => formatDollars(usd, { short: true })
 
 /** "about 50 minutes", "about 3 hours". */

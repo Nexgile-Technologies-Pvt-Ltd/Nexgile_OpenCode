@@ -125,7 +125,7 @@ test('from nothing to a wiki whose sentences lead to their lines', async ({ page
   await page.reload()
   await expect(part(page, anchor).getByRole('heading', { level: 2 })).toBeInViewport()
   await page.locator('[data-search-wiki]').fill('nothing has these words')
-  await expect(tree(page).getByRole('status')).toHaveText(words('search.nothing'))
+  await expect(tree(page).locator('p[role="status"]')).toHaveText(words('search.nothing'))
   await page.locator('[data-search-wiki]').fill('')
   await expect(inTree(page, pages[0]!.title)).toBeVisible()
   await page.locator('[data-all-wikis]').click()

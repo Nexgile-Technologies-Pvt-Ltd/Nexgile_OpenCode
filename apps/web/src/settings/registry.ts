@@ -62,6 +62,7 @@ export const KNOWN_PAGE_ORDER: Readonly<Record<string, number>> = {
   members: 20,
   workspaces: 30,
   environments: 33,
+  machines: 36,
   git: 40,
   secrets: 45,
   ai: 50,

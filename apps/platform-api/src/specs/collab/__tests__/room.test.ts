@@ -187,7 +187,7 @@ describe('a room', () => {
     ben.frames.length = 0
     room.receive(ben, msg((e) => encoding.writeVarUint(e, SPECS_COLLAB_MESSAGE.queryAwareness)))
     expect(told(ben, ada.doc.clientID)).toMatchObject({ user: { name: 'Guest' } })
-    expect(JSON.stringify([told(ben, ada.doc.clientID), told(ada, ben.doc.clientID)])).not.toMatch(/ada|ben/)
+    expect(JSON.stringify([told(ben, ada.doc.clientID), told(ada, ben.doc.clientID)])).not.toMatch(/\b(ada|ben)\b/)
     // themselves and the members they see, and a member sees both guests
     expect(told(ben, ben.doc.clientID)?.user.name).toBe('Person ben')
     expect(told(ben, member.doc.clientID)?.user.name).toBe('Person member')

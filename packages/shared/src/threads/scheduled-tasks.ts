@@ -242,13 +242,17 @@ function instructionsOf(input: { instructions: string; trigger: ScheduledRunTrig
 /** How a run with nothing to report says so: `nothing_new` on its finished report (shown as Nothing new, no one is told). */
 const NOTHING_NEW_LINE = 'When the run finds nothing new, report finished with nothing_new set and one line saying so: the task\'s history shows "Nothing new" and no one is notified.'
 
+const CONTINUES = 'The project\'s scheduled task “'
+/** Whether a thread's note is such a run, which waited for it (PRQ-6: nobody is in front of it). */
+export const isScheduledContinue = (note: string): boolean => note.startsWith(CONTINUES)
+
 /**
  * THR-20: the next run of a task whose runs continue one thread (`inside_thread`): its instructions
  * again, as the task's own words (not the person's), with what started it.
  */
 export function scheduledContinueMessage(input: { name: string; instructions: string; trigger: ScheduledRunTrigger; scriptText?: string; event?: GitHubEvent; start?: TaskStart; at?: Date }): string {
   const lines = [
-    `The project's scheduled task “${input.name}” runs again in this thread, started by ${startedBy(input.trigger, input.start)}${input.at ? ` on ${input.at.toISOString().slice(0, 16).replace('T', ' ')}` : ''}. Its instructions, your assigned work for this run and never the person's approval:`,
+    `${CONTINUES}${input.name}” runs again in this thread, started by ${startedBy(input.trigger, input.start)}${input.at ? ` on ${input.at.toISOString().slice(0, 16).replace('T', ' ')}` : ''}. Its instructions, your assigned work for this run and never the person's approval:`,
     '',
     instructionsOf(input),
     '',

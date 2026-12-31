@@ -68,6 +68,8 @@ import type { ThreadGitHub } from './github'
 
 export const PR_WATCH_FILE = 'pr-watch.json'
 export const PR_WATCH_VERSION = 1
+/** PRQ-11: how often a description is held against the team's template when that fails. */
+const TEMPLATE_TRIES = 3
 /** Keys kept per PR. */
 const SEEN_MAX = 1_000
 const DAY_MS = 24 * 60 * 60_000
@@ -93,6 +95,8 @@ export interface PrWatcherHost {
   notifyThread(workspaceId: string, projectId: string, threadId: string, text: string): boolean
   /** The thread's PR was merged: it is resolved, as the coordinator would. */
   resolveThread(workspaceId: string, projectId: string, threadId: string): Promise<unknown>
+  /** PRQ-11: puts the description of a PR that the thread opened under the team's template; `base`: the branch it goes into. */
+  followTemplate?(workspaceId: string, projectId: string, threadId: string, target: ThreadPrTarget, base: string | undefined): Promise<void>
   /** The thread's PR was merged or closed: a Merge it grant for it ends. */
   endMergeGrant?(thread: ThreadRecord): void
   changed(workspaceId: string, projectId: string): void
@@ -279,7 +283,7 @@ export class ThreadPrWatcher {
     const at = now.toISOString()
     const pr = target.pr
     const projectId = project.config.id
-    const entry: PrWatchEntry = { number: pr.number, seen: [], ...(previous?.number === pr.number ? previous : {}), polledAt: at }
+    const entry: PrWatchEntry = previous?.number === pr.number ? { ...previous, polledAt: at } : { number: pr.number, seen: [], templateTries: 0, polledAt: at }
     const seen = new Set(entry.seen)
     const cwd = target.folder
       ? (target.worktree && existsSync(target.worktree) ? target.worktree : target.folder)
@@ -320,6 +324,18 @@ export class ThreadPrWatcher {
       }
       // Open again on its host: its next end is news
       delete entry.ended
+      // once for each PR, the first time that it is seen; one that a person changes later stays as they wrote it
+      const tries = entry.templateTries
+      if (tries !== undefined) {
+        try {
+          await this.host.followTemplate?.(workspaceId, projectId, thread.id, target, view.baseRefName)
+          delete entry.templateTries
+        } catch (error) {
+          this.host.log?.warn(`[threads] ${project.config.slug}: the description of #${pr.number} was not put under the team's template: ${errorText(error)}`)
+          if (tries + 1 < TEMPLATE_TRIES) entry.templateTries = tries + 1
+          else delete entry.templateTries
+        }
+      }
       const saved = this.save(workspaceId, project, thread.id, target, summary) ?? thread
 
       // Failing checks and review comments, each told once; with watching off, marked as told.

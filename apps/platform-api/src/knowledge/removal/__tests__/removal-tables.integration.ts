@@ -64,6 +64,9 @@ const GOES = [
   'old_spec_files',
   'old_spec_findings',
   'old_spec_rules',
+  // its entries as change requests, with the sentence that fits a rule (SOU-5)
+  'rule_wishes',
+  'rule_reason_pairs',
   // what an agent found in it that a meeting decided (KNW-4)
   'spec_meeting_readings',
   'spec_meeting_points',
@@ -113,6 +116,7 @@ const HOLDS_NONE: Record<string, string> = {
   'what a person asks for from outside of the app, with the files that they send along, and what became of it, and no knowledge file': `cowork_threads cowork_thread_messages cowork_thread_files cowork_thread_changes`,
   'the machines of threads and what is kept of a workspace, by ids and states': `thread_machines workspace_copies`,
   'the accounts of people on a Git host, and the app with which they connect one, with their keys encrypted': `git_person_apps person_git_accounts person_git_sign_ins`,
+  'the last commits of agents, by their hashes, with whose name stands on each and what the chat was called': `agent_commits`,
   'the phones and computers that get messages, and the keys for them': `push_devices push_deliveries push_keys push_settings`,
   'code and repositories': `studio_git_commits code_sort_repositories code_sort_files code_sort_pieces code_sort_jobs rule_verdict_jobs word_change_jobs code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
@@ -143,6 +147,8 @@ const HOLDS_NONE: Record<string, string> = {
     `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs`,
   'what another program sent to the address of a scheduled task, without its keys, which task it is for, and what became of it, and no knowledge file':
     `cowork_tasks cowork_task_starts cowork_task_messages cowork_task_queues`,
+  'how far the tickets and change requests of a project are compared with its rules, and what that cost':
+    `rule_reason_checks rule_reason_repositories rule_reason_rules rule_reason_jobs`,
   'numbers of tests, with their titles': `studio_test_numbers`,
   'the releases of agent packages, with the reports of their tests, what people wrote when they approved them, and the keys that sign them': `studio_releases studio_release_files studio_signing_keys studio_test_reports`,
   'what the merged work of a project was: the titles of its pull requests, commits and finished tickets, as its code and its tracker hold them, and what an agent makes of them': `past_work past_work_repositories past_work_sources past_work_items past_work_phases past_work_jobs`,
@@ -302,6 +308,12 @@ async function fileEverywhere(mark: string) {
   await sql`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${feature}, ${org}, ${project}, 'feature', ${`closing-${n}`}, 'Closing', '', ${KEY}, 0)`
   await sql`insert into feature_rules (id, org_id, project_id, document_id, section, text, position) values (${said}, ${org}, ${project}, ${feature}, 'requirements', 'A deal closes in May.', 1)`
   await sql`insert into old_spec_rules (id, org_id, project_id, plan_id, rule_id, text_key, state, plan_file_id, version, quote, heading_path, looked_at) values (gen_random_uuid(), ${org}, ${project}, ${plan}, ${said}, ${KEY}, 'same', ${compared}, 1, ${sentence}, ${`{"The ${mark} deal"}`}::text[], now())`
+  // SOU-5: an entry of the file as a change request, with the sentence that is the reason of a rule
+  const wish = Bun.randomUUIDv7()
+  await sql`insert into rule_wishes (id, org_id, project_id, kind, file_id, key, name, title, body, outcome, digest, created_at, updated_at)
+    values (${wish}, ${org}, ${project}, 'request', ${file}, 'CR-1', 'CR-1', 'A deal', ${sentence}, 'done', ${'a'.repeat(32)}, now(), now())`
+  await sql`insert into rule_reason_pairs (id, org_id, project_id, document_id, rule_id, wish_id, score, fit, waits, quote, rule_key, wish_digest, created_at, updated_at)
+    values (gen_random_uuid(), ${org}, ${project}, ${feature}, ${said}, ${wish}, 0.9, 90, false, ${sentence}, ${KEY}, ${'a'.repeat(32)}, now(), now())`
 
   const meeting = Bun.randomUUIDv7()
   await sql`insert into spec_meeting_readings (id, org_id, project_id, file_id, file_version, words_hash, parts, parts_read, started_at, updated_at) values (${meeting}, ${org}, ${project}, ${file}, 2, ${KEY}, 1, 1, now(), now())`
@@ -584,9 +596,8 @@ describe('what the report reads', () => {
     recovery_areas: 'repository_name name paths state commit_sha last_error words branch page page_key page_name',
       // `models` and `away`: the names of models and connections
     recovery_runs: 'state pause error repositories kind model_word way report models away',
-    recovery_report_lines: 'same_key costs weighed_by choice',
-    // `idea`: why the agent thinks of a feature that no document asks for
-    recovery_features: 'code places state changed changed_by idea page_name',
+    recovery_report_lines: 'same_key same_as costs weighed_by choice',
+    recovery_features: 'code places state changed changed_by page_name',
     recovery_tree_changes: 'changed_by state error',
     // names and paths of files and documents; what an agent found in them is read
     recovery_readings: 'kind commit_sha part state error model',

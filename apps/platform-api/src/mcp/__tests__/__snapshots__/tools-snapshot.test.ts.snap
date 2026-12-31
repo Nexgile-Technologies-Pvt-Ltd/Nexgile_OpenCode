@@ -24160,6 +24160,25 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "additionalProperties": false,
                                 "properties": {
                                   "code": {
+                                    "const": "fits",
+                                    "type": "string",
+                                  },
+                                  "fit": {
+                                    "maximum": 100,
+                                    "minimum": 0,
+                                    "type": "integer",
+                                  },
+                                },
+                                "required": [
+                                  "code",
+                                  "fit",
+                                ],
+                                "type": "object",
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "code": {
                                     "const": "minute",
                                     "type": "string",
                                   },

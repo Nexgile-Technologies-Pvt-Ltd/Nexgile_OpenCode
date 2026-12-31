@@ -85,6 +85,12 @@ function FailedJob({ job, pr, read }: { job: { name: string; url?: string }; pr:
   )
 }
 
+/** The first line that says what is wrong stands near the top; the ones before it are a scroll away. */
+function showFailure(log: HTMLPreElement | null): void {
+  const first = log?.querySelector<HTMLElement>('[data-failure]')
+  if (log && first) log.scrollTop = Math.max(0, first.offsetTop - first.offsetHeight * 2)
+}
+
 export function JobLogText({ log, url }: { log: ShownJobLog | { error: string }; url: string }) {
   const { t } = useTranslation()
   if ('error' in log) return <div className="text-label-sm text-destructive" data-testid="pr-job-log-error">{t('threads.pr.failed.notRead', { reason: log.error })}</div>
@@ -92,9 +98,9 @@ export function JobLogText({ log, url }: { log: ShownJobLog | { error: string };
   return (
     <div className="space-y-1.5">
       {log.text && (
-        <pre tabIndex={0} aria-label={t('threads.pr.failed.logLabel')} className="max-h-72 overflow-auto rounded-md bg-fill-hover px-2.5 py-2 font-mono text-label-sm whitespace-pre-wrap break-words focus:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="pr-job-log">
+        <pre ref={showFailure} tabIndex={0} aria-label={t('threads.pr.failed.logLabel')} className="relative max-h-72 overflow-auto rounded-md bg-fill-hover px-2.5 py-2 font-mono text-label-sm whitespace-pre-wrap break-words focus:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="pr-job-log">
           {log.text.split('\n').map((line, i) => (
-            <span key={i} className={cn('block min-h-[1lh]', failures.has(i) ? 'text-destructive' : /^\[(?:line \d+|the log .*)\]$/.test(line) && 'text-tertiary')}>{line}</span>
+            <span key={i} {...(failures.has(i) ? { 'data-failure': '' } : {})} className={cn('block min-h-[1lh]', failures.has(i) ? 'text-destructive' : /^\[(?:line \d+|the log .*)\]$/.test(line) && 'text-tertiary')}>{line}</span>
           ))}
         </pre>
       )}

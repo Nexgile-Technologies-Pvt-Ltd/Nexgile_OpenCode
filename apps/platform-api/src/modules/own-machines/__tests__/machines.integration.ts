@@ -8,11 +8,14 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MACHINE_LIMITS, type MachineSelf } from '@nexgile/platform-client'
 import { newKey, signedWith } from '../../../../../own-machine/src/identity.ts'
+import { relayedServerUrl } from '../../../relay/workspace-git.ts'
+import { importsBaseUrl } from '../../../specs/code-imports/token.ts'
+import { personPushBase } from '../../git/person/workspace.ts'
 import { FakeRunnerProvider } from '../../runners/providers/fake.ts'
 import { MachineAwayError, MachineCallError } from '../calls.ts'
 import { machineOfRequest } from '../origin.ts'
 import { peerAddress } from '../peers.ts'
-import { LINE_PATH, signedText } from '../wire/messages.ts'
+import { LINE_PATH, MACHINE_PLATFORM_URL, signedText } from '../wire/messages.ts'
 import { signRelease, type Release } from '../wire/release.ts'
 import { FAST, machinesWorld, SELF, until, type Copy, type MachinesWorld, type TestProgram } from './machines-world.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
@@ -61,8 +64,10 @@ describe('a key', () => {
 
     const paired = await pair(pairBody(key))
     expect([paired.status, paired.body.name, paired.body.organisation]).toEqual([200, 'press-shop', m.ctx.orgA.name])
-    expect((await m.list()).keys.map((k) => k.id)).not.toContain(info.id)
-    expect(await m.shown(paired.body.machineId)).toMatchObject({ name: 'press-shop', state: 'away', system: 'linux', facts: SELF.facts, labels: SELF.labels, workspaces: 0, running: 0, pairedBy: { userId: m.ctx.members.A.admin.userId } })
+    // the page on which the key was made says so
+    const after = await m.list()
+    expect([after.keys.map((k) => k.id).includes(info.id), after.pairings.find((p) => p.keyId === info.id)]).toEqual([false, { keyId: info.id, machineId: paired.body.machineId }])
+    expect(await m.shown(paired.body.machineId)).toMatchObject({ name: 'press-shop', state: 'away', isReady: false, system: 'linux', facts: SELF.facts, labels: SELF.labels, workspaces: 0, running: 0, pairedBy: { userId: m.ctx.members.A.admin.userId } })
     expect((await rows('machine.key_made', info.id)).length).toBe(1)
     const [row] = await rows('machine.paired', paired.body.machineId)
     expect(row).toMatchObject({ outcome: 'success', details: { version: '1.0.0', system: 'linux', again: false, pairing_id: info.id } })
@@ -516,6 +521,16 @@ describe('requests of a runner through the connection', () => {
       expect([path, (await ask(program, 'GET', path)).status]).toEqual([path, 404])
     }
     expect(machineOfRequest(new Request('http://x.test/'))).toBeNull()
+
+    // each address of this service that a runner is told: the application answers, in its own words, and not the door
+    const { config } = first.app
+    const provider = first.machines.runners.providerFor({ orgId: A(), machineId: program.identity.machineId })
+    for (const url of [`${importsBaseUrl(config)}/x.git/info/refs`, `${personPushBase(config)}/x.git/info/refs`, `${relayedServerUrl(config, 'x')}/x.git/info/refs`, config.specsAgent.mcpUrl]) {
+      const seen = provider.reachableFromRunner(url)
+      expect(seen.slice(0, MACHINE_PLATFORM_URL.length)).toBe(MACHINE_PLATFORM_URL)
+      const answer = await ask(program, 'GET', seen.slice(MACHINE_PLATFORM_URL.length))
+      expect([url, answer.text]).not.toEqual([url, 'Not found.'])
+    }
   })
 })
 
@@ -576,6 +591,8 @@ test('the release that this installation serves: whole, or without what is there
     const whole = await fetch(`http://127.0.0.1:${copy.servers.public.port}/api/v1/machines/programs/${name}`)
     expect([whole.status, await whole.text(), whole.headers.get('content-type'), whole.headers.get('content-disposition')]).toEqual([200, '0123456789', 'application/octet-stream', `attachment; filename="${name}"`])
     expect((await get(`/api/v1/machines/programs/${name}?from=7`)).text).toBe('789')
+    // one command for every processor: with the word that the machine has for its own
+    expect((await get('/api/v1/machines/programs/nexgile-machine-linux-x86_64')).text).toBe('0123456789')
     for (const [path, status] of [[`${name}?from=10`, 404], [`${name}?from=-1`, 400], [`${name}?from=1.5`, 400], ['other.txt', 400], ['release.json', 400], ['nexgile-machine-linux-arm64', 404], ['..%2f..%2fetc%2fpasswd', 400]] as const) expect([path, (await get(`/api/v1/machines/programs/${path}`)).status]).toEqual([path, status])
     // a file that is not what the release says is not served
     writeFileSync(join(dir, name), '01234')

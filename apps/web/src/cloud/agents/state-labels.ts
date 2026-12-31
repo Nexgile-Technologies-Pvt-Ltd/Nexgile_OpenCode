@@ -11,7 +11,7 @@
  *
  * Every key is written out here, so the i18n lints see each one (no key is built from a value).
  */
-import { WORKSPACE_FAILURE_REASONS, type Workspace, type WorkspaceFailureReason, type WorkspaceState } from '@nexgile/platform-client'
+import { WORKSPACE_FAILURE_REASONS, type PlaceProblem, type Workspace, type WorkspaceFailureReason, type WorkspaceState } from '@nexgile/platform-client'
 import type { CloudRepositoryErrorCode, CloudRepositoryState, CloudRepositoryStatus } from '@nexgile/shared/protocol'
 
 export const WORKSPACE_STATE_KEYS: Readonly<Record<WorkspaceState, string>> = {
@@ -71,6 +71,18 @@ export const WORKSPACE_ERROR_UNKNOWN_KEY = 'cloud.workspace.error.unknown'
 /** The words for a `failed` workspace's `stateReason`; generic for a reason this build does not know (or none). */
 export function workspaceErrorKey(reason: string | null): string {
   return reason !== null && (WORKSPACE_FAILURE_REASONS as readonly string[]).includes(reason) ? WORKSPACE_ERROR_KEYS[reason as WorkspaceFailureReason] : WORKSPACE_ERROR_UNKNOWN_KEY
+}
+
+/** Why the organisation's own machines take no new workspace now (MCH-9). */
+export const PLACE_PROBLEM_KEYS: Readonly<Record<PlaceProblem, string>> = {
+  none: 'cloud.newWorkspace.place.problem.none',
+  away: 'cloud.newWorkspace.place.problem.away',
+  paused: 'cloud.newWorkspace.place.problem.paused',
+  full: 'cloud.newWorkspace.place.problem.full',
+  not_trusted: 'cloud.newWorkspace.place.problem.notTrusted',
+  clock: 'cloud.newWorkspace.place.problem.clock',
+  outdated: 'cloud.newWorkspace.place.problem.outdated',
+  not_ready: 'cloud.newWorkspace.place.problem.notReady',
 }
 
 /** Reasons a workspace was stopped that the person should be told (PLT-07's `StopReason`s other than a person's stop). */

@@ -22,6 +22,7 @@ export const EXAMPLES: readonly RunEvent[] = [
     type: 'file.written', v: 2, step: 'draw', file: 'file-5', name: 'Way of a parcel 1.png', mediaType: 'image/png', size: 5432, digest: 'digest-of-the-picture', lookedBy: 'ClamAV', version: 1, isNew: true, template: null, madeFrom: null,
     drawn: { connection: 'drawing', model: 'made-up-image-1', width: 1536, height: 1024, words: 'Four parcels on a belt for Ada Example, flat style.' },
   },
+  { type: 'file.not_written', v: 1, step: 'books', file: 'file-6', name: 'Turnover of Ada Example.json', misfits: 1 },
   { type: 'sheet.made', v: 1, step: 'analyst', sheet: 1, version: 2, kind: 'chart', basedOn: 1, size: 2048, digest: 'digest-of-the-sheet' },
   { type: 'file.read', v: 1, file: 'file-1', pages: 2, words: 245, unsure: 1, unread: 1 },
   { type: 'file.read', v: 2, file: 'file-2', why: null, holds: [{ what: 'sheets', count: 4 }, { what: 'rows', count: 212 }], noticed: [{ code: 'hidden_sheets', count: 1 }], recognised: null },

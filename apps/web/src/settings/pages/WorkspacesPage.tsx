@@ -30,6 +30,7 @@ import { agentsProblem } from '../../cloud/agents/agents-errors'
 import { DeleteWorkspaceDialog } from '../../cloud/agents/DeleteWorkspaceDialog'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { placeWords, waitsAt } from '../../cloud/line/line-words'
+import { RunsOn } from '../../cloud/agents/RunsOn'
 import { isInLine, isPassing, shownState, stateKeyOf, workspaceErrorKey, workspaceReasonKey } from '../../cloud/agents/state-labels'
 import { WorkspaceSettingsDialog } from '../../cloud/agents/WorkspaceSettingsDialog'
 import { POLL_FAST_MS, useWorkspaces } from '../../cloud/agents/workspaces-store'
@@ -417,6 +418,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
               <span {...nameProps(ws.project.name)} />
             </span>
           )}
+          <RunsOn ws={ws} />
         </div>
       ),
     },

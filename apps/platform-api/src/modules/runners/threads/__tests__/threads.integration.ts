@@ -3,10 +3,13 @@
  * and the fake provider: what is on its disk, who may do what, more threads than machines, and what is left afterwards.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { THREAD_MACHINES_MAX } from '@nexgile/platform-client'
+import { THREAD_MACHINES_MAX, type ThreadMachine } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { testConfig } from '../../../../config.ts'
+import { mintToken } from '../../../../../test/helpers/api-tokens.ts'
 import { uniqueEmail, type Person } from '../../../../../test/helpers/two-orgs.ts'
-import { WORKSPACE_ACCESS_CHANNEL, workspaceRoleFor } from '../../access.ts'
+import type { Principal } from '../../../../http/context.ts'
+import { WORKSPACE_ACCESS_CHANNEL, workspaceGrantResolver, workspaceRoleFor } from '../../access.ts'
 import { recordRunnerSeconds } from '../../../usage/runner-seconds.ts'
 import { createUsageRecorder } from '../../../usage/record.ts'
 import { setSuspension } from '../../../../admin/suspension.ts'
@@ -357,6 +360,30 @@ describe('rights', () => {
     expect(await role(owner())).toBeNull()
   })
 
+  test('it is no workspace: no route of the workspaces takes it, not from its owner either', async () => {
+    const { editor } = x.ctx.members.A
+    const ws = await x.workspace()
+    const { id } = await x.start(ws, 'no-workspace')
+    await x.running(ws, id)
+    const url = `/api/v1/orgs/${A()}/workspaces/${id}`
+    const tries: Array<[method: string, tail: string, body?: unknown]> = [
+      ['GET', ''], ['PATCH', '', { name: 'mine' }], ['PATCH', '', { resourceClass: 'large' }], ['DELETE', '', { confirmName: ws }], ['POST', '/start'], ['POST', '/stop'],
+      ['GET', '/events'], ['GET', '/access'], ['PUT', `/access/${editor.userId}`, { role: 'editor' }], ['DELETE', `/access/${editor.userId}`], ['POST', '/transfer', { toUserId: editor.userId }],
+      ['GET', '/thread-machines'], ['POST', '/thread-machines', { threadId: 'of-a-thread' }],
+    ]
+    for (const [method, tail, body] of tries) {
+      const { status } = await x.call(owner(), method, url + tail, body)
+      expect([method, tail, status, status === 403 || status === 404]).toEqual([method, tail, status, true])
+    }
+    const all = (await x.call(owner(), 'GET', `/api/v1/orgs/${A()}/workspaces?limit=100`)).body.items as Array<{ id: string }>
+    expect([all.some((w) => w.id === ws), all.some((w) => w.id === id)]).toEqual([true, false])
+    expect((await x.machine(ws, id))!).toMatchObject({ state: 'running' })
+    // Its owner may connect to it, and nothing else that an owner of a workspace may
+    const grants = (workspaceId: string) => x.w.t.db.withOrg(A(), (tx) => workspaceGrantResolver.resolve(tx, { kind: 'user', userId: owner().userId } as Principal, { type: 'workspace', id: workspaceId, orgId: A() }), { name: 'test' })
+    expect([...(await grants(id))!]).toEqual(['workspace.connect'])
+    expect((await grants(ws))!.has('workspace.secret.manage')).toBe(true)
+  })
+
   test('an API token needs the scope, and sees its person’s workspaces', async () => {
     const ws = await x.workspace()
     const token = async (scopes: string[]): Promise<string> => {
@@ -372,6 +399,16 @@ describe('rights', () => {
     const started = await as(write, 'POST', '', { threadId: 'by-token' })
     expect(started.status).toBe(202)
     expect((await auditOf('thread_machine.started', ws)).at(-1)).toMatchObject({ actor_type: 'api_token', outcome: 'success' })
+    // A service token has its own role, and reaches the workspaces of the person who made it
+    const { editor } = x.ctx.members.A
+    expect((await x.call(owner(), 'PUT', `/api/v1/orgs/${A()}/workspaces/${ws}/access/${editor.userId}`, { role: 'editor' })).status).toBeLessThan(300)
+    const service = async (who: Person, role: 'editor' | 'viewer', scopes: string[] = ['workspaces:read', 'workspaces:write']) => (await mintToken(x.w, A(), who, scopes, { service: role })).token
+    expect((await as(await service(editor, 'editor'), 'POST', '', { threadId: 'by-service' })).status).toBe(202)
+    const looks = await service(editor, 'viewer')
+    expect((await as(looks, 'GET')).status).toBe(200)
+    expect((await as(looks, 'POST', '', { threadId: 'by-viewer' })).status).toBe(403)
+    const lacks = await as(await service(editor, 'editor', ['workspaces:read']), 'POST', '', { threadId: 'without' })
+    expect([lacks.status, lacks.text.includes('workspaces:write')]).toEqual([403, true])
   })
 
   test('the switch off: nothing new, and what is there can be seen, stopped and deleted', async () => {
@@ -567,5 +604,41 @@ describe('what can go wrong', () => {
     expect((await x.machine(ws, id))!).toMatchObject({ state: 'failed', problem: 'crash_loop' })
     // The workspace noticed nothing
     expect(x.provider.activeRunnerOf(ws)?.phase).toBe('running')
+  })
+
+  test('one that is killed before it is ready starts again by itself, at once; killed each time it says so', async () => {
+    const ws = await x.workspace()
+    /** Starts the machine of a thread; the first `times` runners of it are killed as soon as they run, before one is ready. */
+    const killedEarly = async (thread: string, times: number, end: 'running' | 'failed'): Promise<ThreadMachine> => {
+      x.provider.unhealthyNext(times)
+      const { id } = await x.start(ws, thread)
+      let killed = 0
+      const seen = new Map<string, number>()
+      const killer = setInterval(() => {
+        const runner = x.provider.activeRunnerOf(id)
+        if (runner?.phase !== 'running' || runner.healthy) return
+        // The clock goes on first, and what looks after the machine has seen it: a crash is later than the start
+        const since = seen.get(runner.providerRef)
+        if (since === undefined) {
+          seen.set(runner.providerRef, performance.now())
+          x.w.clock.now += 1_000
+        } else if (performance.now() - since > 100) {
+          x.provider.kill(runner.providerRef)
+          killed++
+        }
+      }, 5)
+      try {
+        const from = x.w.clock.now
+        await x.until(async () => (await x.machine(ws, id))?.state === end)
+        expect(x.w.clock.now - from).toBeLessThan(15_000)
+        expect(killed).toBe(times)
+      } finally {
+        clearInterval(killer)
+      }
+      return (await x.machine(ws, id))!
+    }
+    expect(await killedEarly('killed-early', 1, 'running')).toMatchObject({ state: 'running', problem: null })
+    const again = await killedEarly('killed-each-time', testConfig().runners.maxRestarts + 1, 'failed')
+    expect(again).toMatchObject({ state: 'failed', problem: 'crash_loop' })
   })
 })

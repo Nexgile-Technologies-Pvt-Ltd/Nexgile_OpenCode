@@ -4,17 +4,19 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import type { RunnerPersonGit, RunnerPersonPullRequest } from '@nexgile/platform-client/internal'
+import { RUNNER_EVENT_DATA_MAX_BYTES, RunnerEvent, runnerEventDataBytes, SessionCommittedData, type RunnerPersonGit, type RunnerPersonPullRequest } from '@nexgile/platform-client/internal'
 import { chatHooks, setPersonInHooks } from '@nexgile/server-core/threads/worktrees'
-import { personGitNote, type AccountAsk, type GitTurnPerson } from '@nexgile/shared/git/person-git'
+import { NO_PERSON_STARTS, personGitNote, type AccountAsk, type GitTurnPerson, type PersonGitSession } from '@nexgile/shared/git/person-git'
 import { SESSION_GIT_ENV, sessionGitEnv, sessionGitName, sessionGitPlace } from '@nexgile/shared/sandbox'
+import type { RunnerEventEntry } from '../../events-outbox.ts'
 import { credentialHelperValue } from '../../github/gitconfig.ts'
 import { readGitHubHost } from '../../github/host.ts'
 import type { GitHubTokenBroker } from '../../github/token-broker.ts'
 import { setLogWriters } from '../../log.ts'
 import { PlatformApiError, type PlatformApi } from '../../platform-api.ts'
+import { COMMITS_FILE, WAITS_MS } from '../commits.ts'
 import { createPersonGitConnection } from '../connection.ts'
 import { createPersonGit, GRACE_MS, type PersonGitSessions } from '../index.ts'
 
@@ -55,6 +57,9 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
   let firsts: number
   let git: PersonGitSessions
   let asks: Array<[string, AccountAsk]>
+  let told: RunnerEventEntry[]
+  /** Where the sessions work, and what their chats are called. */
+  let places: Record<string, ReturnType<PersonGitSession['place']>>
 
   const LINKED = { person: { login: 'olivia-dev', name: 'Olivia Müller', email: '41+olivia-dev@users.noreply.github.com' }, needs: null }
   const accountNeeded = () => new PlatformApiError('x', 409, 'account_needed', 'x', 'Link your GitHub account again (Account, Git accounts).')
@@ -93,6 +98,8 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
       hostTokens: { forGit: async (_protocol: string, host: string) => (host === 'platform.test' ? { kind: 'not_connected' as const, reason: 'host', repository: null } : { kind: 'ok' as const, repository: null, entry: { username: 'oauth2', token: HOST_TOKEN } }) } as never,
       brokers: { full: broker(FULL), read: broker(READ), talk: broker(TALK) },
       hooksDir: () => chatHooks(join(dir, 'hooks')),
+      configDir: join(dir, 'config'),
+      emit: (events) => { told.push(...events) },
       now: () => clock,
       lookMs: 20,
     })
@@ -106,6 +113,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     HOME: home,
     GIT_TERMINAL_PROMPT: '0',
     LC_ALL: 'C',
+    GIT_COMMITTER_DATE: `@${Math.floor(clock / 1000)} +0000`,
     ...(git.commandEnv(id, {})),
   })
   // not `spawnSync`: the sockets answer in this process
@@ -129,12 +137,13 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     const done = await run(id, folder, 'git', 'commit', '-q', '--allow-empty', '-m', 'Fix the total')
     return { ...done, commit: done.code === 0 ? (await run(id, folder, 'git', 'log', '-1', '--format=%an <%ae>%n%B')).out : null }
   }
-  const session = (id: string, who: GitTurnPerson | (() => GitTurnPerson), hasHooks = false) => git.turnBegins({ id, hasHooks, person: typeof who === 'function' ? who : () => who })
+  const session = (id: string, who: GitTurnPerson | (() => GitTurnPerson), hasHooks = false) => git.turnBegins({ id, hasHooks, person: typeof who === 'function' ? who : () => who, place: () => places[id] ?? { folders: [], chat: { id } } })
 
   beforeAll(() => {
     dir = mkdtempSync('/tmp/pg-')
     home = join(dir, 'home')
     mkdirSync(home)
+    mkdirSync(join(dir, 'config'))
     writeFileSync(join(home, '.gitconfig'), `[credential]\n\thelper = ${HELPERS}/git-credential-nexgile\n\tuseHttpPath = true\n[user]\n\tname = nexgile[bot]\n\temail = bot@users.noreply.github.com\n`)
     // the hooks have the lines of this feature only where sessions have folders
     process.env[SESSION_GIT_ENV] = `${join(dir, 'git')}:${join(dir, 'shared.sock')}`
@@ -159,6 +168,9 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     pulls = []
     asked = []
     firsts = 0
+    told = []
+    places = {}
+    rmSync(join(dir, 'config', COMMITS_FILE), { force: true })
     start()
   })
   afterEach(() => {
@@ -287,6 +299,52 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
   test('a schedule, an event or a service: nobody asked, so it is the bot, also where a name is required', async () => {
     expect(await session('s1', NOBODY)).toEqual([{ as: 'bot', why: 'no_person', provider: 'github', host: 'github.com' }])
     expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(FULL)
+    for (const start of NO_PERSON_STARTS) {
+      expect(await session('s1', { kind: 'nobody', start })).toEqual([{ as: 'bot', why: start, provider: 'github', host: 'github.com' }])
+      expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(FULL)
+    }
+    expect(asks).toEqual([])
+  })
+
+  test('knows whose name a pull request has, for its card', async () => {
+    const pull = { title: 'Fix the total', body: '', head: 'fix/total', base: 'main', draft: false }
+    const URL_7 = 'https://github.com/acme/shop/pull/7'
+    await session('s1', person(OLIVIA))
+    await git.openPull({ sessionId: 's1' }, 'https://github.com/acme/shop.git', pull)
+    expect(git.openedAs({ sessionId: 's1' }, { url: URL_7, head: 'fix/total' })).toEqual({ as: 'person', name: 'Olivia Müller' })
+    // one that somebody opened at GitHub, or that a bot did while Olivia worked: nothing is made up
+    expect(git.openedAs({ sessionId: 's1' }, { url: 'https://github.com/acme/shop/pull/8', head: 'fix/total' })).toBeNull()
+    expect(git.openedAs({ sessionId: 's1' }, { url: 'https://github.com/acme/shop/pull/8', head: 'fix/total', isBots: true })).toBeNull()
+
+    // `gh` opens our bot's, and GitHub says that it was a bot
+    await session('nightly', { kind: 'nobody', start: 'schedule' })
+    const nightly = { url: 'https://github.com/acme/shop/pull/9', head: 'raise-versions' }
+    expect([git.openedAs({ sessionId: 'nightly' }, nightly), git.openedAs({ sessionId: 'nightly' }, { ...nightly, isBots: true })]).toEqual([null, { as: 'bot', why: 'schedule' }])
+    clock += GRACE_MS * 2
+    git.turnEnded('nightly')
+    expect(git.openedAs({ sessionId: 'nightly' }, { ...nightly, isBots: true })).toEqual({ as: 'bot', why: 'schedule' })
+
+    // the runner opens it at the other Git servers and behind Create PR, also for our bot
+    more = [{ provider: 'gitlab', host: 'gitlab.com', baseUrl: 'https://gitlab.com', readsHere: true, repositories: [{ id: SHOP_WEB, fullName: 'acme/web', cloneUrl: 'https://gitlab.com/acme/web.git' }], person: null, needs: null }]
+    choice = { identity: 'person', required: false }
+    clock += 60_000
+    expect(await git.openPull({ personId: EDDIE }, 'https://github.com/acme/shop.git', pull)).toBeNull()
+    expect(git.openedAs({ personId: EDDIE }, { url: nightly.url, head: 'fix/total' })).toEqual({ as: 'bot', why: 'not_linked' })
+    await session('nightly', { kind: 'nobody', start: 'event' })
+    expect(await git.openPull({ sessionId: 'nightly' }, 'https://gitlab.com/acme/web.git', pull)).toBeNull()
+    expect(git.openedAs({ sessionId: 'nightly' }, { url: 'https://gitlab.com/acme/web/-/merge_requests/3', head: 'fix/total' })).toEqual({ as: 'bot', why: 'event' })
+
+    // the bot with somebody beside it, and with nobody
+    choice = { identity: 'bot_with_person', required: false }
+    clock += 60_000
+    await session('s1', person(OLIVIA))
+    expect(git.openedAs({ sessionId: 's1' }, { url: nightly.url, head: 'x', isBots: true })).toEqual({ as: 'bot', beside: 'Olivia Müller' })
+    await session('s2', person(EDDIE))
+    expect(git.openedAs({ sessionId: 's2' }, { url: nightly.url, head: 'x', isBots: true })).toBeNull()
+
+    // our bot, or the switch off: no card says anything
+    isOn = false
+    expect(git.openedAs({ sessionId: 's1' }, { url: URL_7, head: 'fix/total' })).toBeNull()
   })
 
   test('two people in one turn: from the second one on it is nobody\'s', async () => {
@@ -303,7 +361,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
 
   test('our bot with the person beside it: one line in the message, a merge and an amend too', async () => {
     choice = { identity: 'bot_with_person', required: false }
-    expect(await session('s1', person(OLIVIA))).toEqual([{ as: 'bot', why: null, provider: 'github', host: 'github.com' }])
+    expect(await session('s1', person(OLIVIA))).toEqual([{ as: 'bot', why: null, beside: 'Olivia Müller', provider: 'github', host: 'github.com' }])
     const folder = checkout()
     const line = 'Co-authored-by: Olivia Müller <41+olivia-dev@users.noreply.github.com>'
     const first = await commit('s1', folder)
@@ -422,6 +480,185 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     expect(readFileSync(join(folder, 'gh/config.yml'), 'utf8')).toContain(`http_unix_socket: ${folder}/github.sock`)
     expect(await fetch('http://api.github.com/repos/acme/shop/pulls', { unix: join(folder, 'github.sock'), method: 'POST', body: JSON.stringify({ title: 'T', head: 'acme:fix', base: 'main' }) }).then((r) => r.json())).toMatchObject({ number: 7, html_url: 'https://github.com/acme/shop/pull/7' })
     expect(pulls).toEqual([{ title: 'T', body: '', head: 'fix', base: 'main', draft: false, userId: OLIVIA, repositoryId: SHOP }])
+  })
+
+  describe('the platform hears of the commits of a chat, once they are at the Git server', () => {
+    const BOT = 'bot@users.noreply.github.com'
+    const place = (id: string, title?: string, origin?: string) => {
+      const folder = checkout('shop', origin)
+      spawnSync('git', ['config', 'user.email', BOT], { cwd: folder })
+      places[id] = { folders: [folder], chat: { id, ...(title && { title }) } }
+      return folder
+    }
+    let made = 0
+    const make = async (id: string, folder: string) => expect((await run(id, folder, 'git', 'commit', '-q', '--allow-empty', '-m', `Change ${++made}`)).code).toBe(0)
+    const git_ = (folder: string, ...args: string[]) => {
+      const done = spawnSync('git', ['-c', 'user.name=x', ...args], { cwd: folder, encoding: 'utf8', env: { ...process.env, GIT_COMMITTER_DATE: `@${Math.floor(clock / 1000)} +0000` } })
+      expect([args, done.status, done.stderr]).toEqual([args, 0, expect.any(String)])
+      return done.stdout.trim()
+    }
+    const head = (folder: string) => git_(folder, 'rev-parse', 'HEAD')
+    const pushed = (folder: string, sha = head(folder)) => git_(folder, 'update-ref', `refs/remotes/origin/${sha.slice(0, 8)}`, sha)
+    /** Waits until it read what is there now; the reading runs beside the turn. */
+    const heard = async (count: number) => {
+      for (let i = 0; told.length < count && i < 250; i++) await Bun.sleep(20)
+      expect(told).toHaveLength(count)
+      return told
+    }
+    const nothingHeard = async () => {
+      await Bun.sleep(250)
+      expect(told).toEqual([])
+    }
+    const kept = async (): Promise<{ turns: Record<string, unknown>; waiting: unknown[] }> => JSON.parse(await Bun.file(join(dir, 'config', COMMITS_FILE)).text())
+    const untilKept = async (isIt: (now: Awaited<ReturnType<typeof kept>>) => boolean) => {
+      for (let i = 0; !isIt(await kept()) && i < 200; i++) await Bun.sleep(20)
+      expect(isIt(await kept())).toBe(true)
+    }
+    const restart = async (meanwhile = (): void => undefined) => {
+      git.stop()
+      // the one before lets go of its folders
+      for (let i = 0; readdirSync(join(dir, 'git')).length > 0 && i < 100; i++) await Bun.sleep(10)
+      meanwhile()
+      start()
+      await git.follow()
+    }
+    const shas = (event: RunnerEventEntry | undefined) => (event?.data as { commits: { sha: string }[] }).commits.map((one) => one.sha)
+    const checked = (event: RunnerEventEntry | undefined) => {
+      const { data, type, id, at, ...rest } = RunnerEvent.parse(event)
+      expect([type, typeof id, typeof at]).toEqual(['session.committed', 'string', 'string'])
+      return { ...rest, data: SessionCommittedData.parse(data) }
+    }
+
+    test('of a person, also from a branch that was left again; and none that is not pushed, or of somebody else', async () => {
+      const folder = place('s1', 'Voucher makes the total 0.00')
+      spawnSync('git', ['-c', 'user.name=Else', 'commit', '-q', '--allow-empty', '-m', 'Before the turn'], { cwd: folder, env: { ...process.env, GIT_COMMITTER_DATE: '2020-01-01T00:00:00Z' } })
+      pushed(folder)
+      await session('s1', person(OLIVIA))
+      await run('s1', folder, 'git', 'checkout', '-q', '-b', 'fix/total')
+      await make('s1', folder)
+      const sha = head(folder)
+      pushed(folder)
+      git_(folder, '-c', 'user.email=somebody@else.test', 'commit', '-q', '--allow-empty', '-m', 'Not of the chat')
+      pushed(folder)
+      await run('s1', folder, 'git', 'checkout', '-q', 'main')
+      await make('s1', folder)
+      const unpushed = head(folder)
+      git.turnEnded('s1')
+      const [event] = await heard(1)
+      expect(checked(event)).toEqual({ sessionId: 's1', userId: OLIVIA, title: 'Voucher makes the total 0.00', data: { repositoryId: SHOP, as: 'person', commits: [{ sha, at: expect.any(String) }] } })
+
+      // it is pushed later, by a button or by hand: the push asks for an access, and the commit is looked for after it
+      told = []
+      pushed(folder, unpushed)
+      await session('s1', person(OLIVIA))
+      git.turnEnded('s1')
+      expect(shas((await heard(1))[0])).toEqual([unpushed])
+    })
+
+    test('of our bot: with why it is ours, or with the person beside it', async () => {
+      const nightly = place('nightly', 'Nightly: raise versions')
+      await session('nightly', { kind: 'nobody', start: 'schedule' })
+      await make('nightly', nightly)
+      pushed(nightly)
+      git.turnEnded('nightly')
+      expect(checked((await heard(1))[0])).toMatchObject({ sessionId: 'nightly', title: 'Nightly: raise versions', data: { as: 'bot', why: 'schedule', commits: [{ sha: head(nightly) }] } })
+      expect(told[0]).not.toHaveProperty('userId')
+
+      choice = { identity: 'bot_with_person', required: false }
+      clock += 60_000
+      const folder = place('s1')
+      await session('s1', person(OLIVIA))
+      await make('s1', folder)
+      git_(folder, 'commit', '--amend', '--allow-empty', '-qm', 'x', '--date=2030-01-01T00:00:00Z', '--trailer', 'Co-authored-by: Olivia Müller <41+olivia-dev@users.noreply.github.com>')
+      pushed(folder)
+      told = []
+      git.turnEnded('s1')
+      expect(checked((await heard(1))[0])).toEqual({ sessionId: 's1', userId: OLIVIA, data: { repositoryId: SHOP, as: 'bot_with_person', commits: [{ sha: head(folder), at: expect.any(String) }] } })
+    })
+
+    test('two people one after the other each have their own', async () => {
+      accounts.set(EDDIE, { person: { login: 'eddie', name: 'Eddie', email: 'Eddie@acme.test' }, needs: null })
+      const folder = place('s1')
+      let who = person(OLIVIA)
+      await session('s1', () => who)
+      await make('s1', folder)
+      git.turnEnded('s1')
+      await nothingHeard()
+      who = person(EDDIE)
+      await session('s1', () => who)
+      await make('s1', folder)
+      pushed(folder)
+      git.turnEnded('s1')
+      const events = await heard(2)
+      expect(events.map((event) => [event.userId, shas(event)]).sort()).toEqual([[OLIVIA, [git_(folder, 'rev-parse', 'HEAD~1')]], [EDDIE, [head(folder)]]])
+    })
+
+    test('a restart of the runner loses none, in a turn or while one waits for its push; after a week nobody waits', async () => {
+      const [folder, other] = [place('s1', 'One'), place('s2', 'Two')]
+      await Promise.all([session('s1', person(OLIVIA)), session('s2', person(OLIVIA))])
+      await Promise.all([make('s1', folder), make('s2', other)])
+      git.turnEnded('s2')
+      await nothingHeard()
+      // the first one is still at work when the runner is killed
+      await restart(() => {
+        pushed(folder)
+        pushed(other)
+      })
+      const events = await heard(2)
+      expect(events.map((event) => [event.title, shas(event)[0]]).sort()).toEqual([['One', head(folder)], ['Two', head(other)]])
+
+      told = []
+      await session('s1', person(OLIVIA))
+      await make('s1', folder)
+      git.turnEnded('s1')
+      await untilKept((now) => now.waiting.length === 1)
+      clock += WAITS_MS + 60_000
+      pushed(folder)
+      expect(await kept()).toMatchObject({ waiting: [{ sha: head(folder) }] })
+      await restart()
+      await untilKept((now) => now.waiting.length === 0)
+      expect(told).toEqual([])
+    })
+
+    test('none of a repository that is not connected, of a folder that is none, and none at all with our bot', async () => {
+      const folder = place('s1', 'x', 'https://github.com/acme/other.git')
+      places.s1!.folders.unshift(join(dir, 'gone'), home)
+      await session('s1', person(OLIVIA))
+      await make('s1', folder)
+      pushed(folder)
+      git.turnEnded('s1')
+      await nothingHeard()
+
+      const shop = place('s2')
+      await session('s2', person(OLIVIA))
+      await make('s2', shop)
+      git.turnEnded('s2')
+      await nothingHeard()
+      choice = { identity: 'bot', required: false }
+      clock += 60_000
+      pushed(shop)
+      await session('s2', person(OLIVIA))
+      await make('s2', shop)
+      git.turnEnded('s2')
+      await nothingHeard()
+      expect(await kept()).toEqual({ turns: {}, waiting: [] })
+    })
+
+    test('more than one event takes are told in several, and one that the platform had already has the same id', async () => {
+      const folder = place('s1')
+      await session('s1', person(OLIVIA))
+      expect((await run('s1', folder, 'sh', '-c', 'for i in $(seq 60); do git commit -q --allow-empty -m "$i"; done')).code).toBe(0)
+      pushed(folder)
+      cpSync(join(dir, 'config', COMMITS_FILE), join(dir, 'before.json'))
+      git.turnEnded('s1')
+      const events = [...(await heard(2))]
+      expect(events.flatMap(shas)).toHaveLength(60)
+      expect(events.every((event) => runnerEventDataBytes(event.data) <= RUNNER_EVENT_DATA_MAX_BYTES)).toBe(true)
+      // the runner was killed before it wrote that they are told
+      told = []
+      await restart(() => cpSync(join(dir, 'before.json'), join(dir, 'config', COMMITS_FILE)))
+      expect((await heard(2)).map((event) => event.id)).toEqual(events.map((event) => event.id))
+    })
   })
 
   describe('at other Git servers', () => {

@@ -2,6 +2,7 @@
 import { chatHooks, setPersonInHooks } from '@nexgile/server-core/threads/worktrees'
 import type { RunnerConfig } from '../config.ts'
 import { haveFeaturesBeenHeard, isFeatureEnabled, onEnabledFeaturesChanged } from '../disabled-features.ts'
+import type { RunnerEventEntry } from '../events-outbox.ts'
 import type { GitHubAccessHandle } from '../github/access.ts'
 import { credentialHelperValue } from '../github/gitconfig.ts'
 import type { PlatformApi } from '../platform-api.ts'
@@ -16,9 +17,10 @@ export interface PersonGitParts {
   github: GitHubAccessHandle
   api: (timeoutMs: number, retries: number) => PlatformApi
   token: () => string
+  emit: (events: RunnerEventEntry[]) => void
 }
 
-export async function startPersonGit({ cfg, github, api, token }: PersonGitParts): Promise<PersonGitSessions & { root: string }> {
+export async function startPersonGit({ cfg, github, api, token, emit }: PersonGitParts): Promise<PersonGitSessions & { root: string }> {
   const root = sessionGitDirOf(github.socket.path)
   setPersonInHooks(true)
   let hooks: string | undefined
@@ -35,6 +37,8 @@ export async function startPersonGit({ cfg, github, api, token }: PersonGitParts
     hostTokens: github.hostTokens,
     brokers: { full: github.broker, ...github.smallerBrokers },
     hooksDir: () => (hooks ??= chatHooks()),
+    configDir: cfg.configDir,
+    emit,
     lookMs: Math.max(1_000, LOOK_MS * cfg.timeScale),
   })
   github.setOpenAsPerson((by, remote, pull) => sessions.openPull(by, remote, pull))

@@ -119,7 +119,7 @@ export async function expectSound(page: Page, { fits = true } = {}): Promise<voi
 // ── what the boxes say (MAP-3) ──────────────────────────────────────────────
 
 /** The switch under the picture and over the list. */
-export const shows = (page: Page, what: 'state' | 'work' | 'tests' | 'changes') => page.locator(`[data-map-show="${what}"]`)
+export const shows = (page: Page, what: 'features' | 'state' | 'work' | 'tests' | 'changes') => page.locator(`[data-map-show="${what}"]`)
 /** Each word of the legend, with what it means. */
 export const legend = (page: Page) => page.locator('[data-map-legend] .map-meanings > div').evaluateAll((all) => Object.fromEntries(all.map((one) => [one.querySelector('dt')!.textContent!, one.querySelector('dd')!.textContent!])))
 /** What stands in the boxes, by their names; those without a word are left out. */

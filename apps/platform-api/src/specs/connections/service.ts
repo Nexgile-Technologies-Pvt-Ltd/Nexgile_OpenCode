@@ -17,6 +17,7 @@ import { knowledgeActionsIn } from '../../knowledge/authz.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { testsActionsOf } from '../../testing/authz.ts'
 import { personScopeCheck } from '../agent-jobs/person-scope.ts'
+import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { projectResource, READS, traceProject } from '../http.ts'
 import { mayReadKnowledge, readerOf, type SourceReader } from '../requirement-sources.ts'
 import { answerOf } from './answer.ts'
@@ -33,6 +34,8 @@ export interface ConnectionsRequest extends ConnectionsQuery {
   who: SourceReader
   /** The organisation role of a member, null for a guest of the project; left out when the caller does not know it. */
   orgRole?: OrgRole | null
+  /** For a file that proves something: only what a person said is a reason, not what was compared and fits. */
+  isProof?: true
 }
 
 export async function connectionsOf(deps: Pick<AppDeps, 'db' | 'flags' | 'git'>, i: ConnectionsRequest, log: Pick<Logger, 'warn'>): Promise<Connections> {
@@ -43,6 +46,7 @@ export async function connectionsOf(deps: Pick<AppDeps, 'db' | 'flags' | 'git'>,
   const reader: ConnectionsReader = {
     ...who,
     sources: deps.flags.isEnabled('specs.requirement_sources', { orgId: i.orgId, userId: who.userId }),
+    reasons: i.isProof !== true && deps.flags.isEnabled(FULL_DEPTH_FLAG, { orgId: i.orgId, userId: who.userId }),
     tests: deps.flags.isEnabled('specs.tests', { orgId: i.orgId, userId: who.userId }) && testsActionsOf(LOWEST)!.has('tests.read') && mayRead('tests.read'),
     feedback: feedbackActionsOf(LOWEST)!.has('feedback.read') && mayRead('feedback.read'),
     knowledge: mayReadKnowledge(who),

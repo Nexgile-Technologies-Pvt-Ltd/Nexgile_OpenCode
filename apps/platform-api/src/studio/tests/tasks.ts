@@ -16,9 +16,11 @@ import {
 import { teamsOf } from '@nexgile/agent-spec/one-agent'
 import { checkData, filePath, partOfPath, TestSchema, type AgentPackage, type PackageJudge, type PackageTest } from '@nexgile/agent-spec/schema'
 import { readReport, START_RULES } from '@nexgile/agent-spec/test-report'
-import { STUDIO_CASE_TEST_LIMITS, STUDIO_TESTS_LIMITS as L, type StudioCaseTest, type StudioPastLooked, type StudioPastSample, type StudioTested, type StudioTestResults, type StudioTests, type StudioTestsMade } from '@nexgile/platform-client'
+import { STUDIO_CASE_TEST_LIMITS, STUDIO_TESTS_LIMITS as L, type StudioCaseTest, type StudioPastLooked, type StudioPastSample, type StudioSetTests, type StudioTested, type StudioTestResults, type StudioTests, type StudioTestsMade } from '@nexgile/platform-client'
 import { findInText } from '@nexgile/shared/personal-data'
 import { findingJson } from '../reading/finding.ts'
+import { problemOfDecision } from './runs/merge.ts'
+import { isRunsTask, runRunsTask, type RunsResult, type RunsTask, testsOfRuns } from './runs/tasks.ts'
 
 export type Texts = Array<[path: string, content: string]>
 type Fields = Record<string, unknown>
@@ -30,11 +32,14 @@ export interface ReadyCase {
   start: Fields | null
   day: string | null
   right: Fields
+  /** Of a real run (EVA-6): its test. */
+  test?: Fields
 }
 
 export type TestsTask =
+  | RunsTask
   /** What the page shows of a project's tests. */
-  | { task: 'overview'; files: Texts; sets: Array<{ id: string; tests: StudioTested; open: ReadyCase[]; locked: ReadyCase[] }>; withLocked: boolean }
+  | { task: 'overview'; files: Texts; sets: Array<{ id: string; tests: StudioSetTests; open: ReadyCase[]; locked: ReadyCase[] }>; withLocked: boolean }
   /** What is in a file of settled cases, and with a reading: which cases it gives. `all`: every one of them, to keep them. */
   | { task: 'past'; files: Texts; tests: StudioTested; content: Uint8Array; characters?: CharacterSet; separator?: Separator; reading: Fields | null; last: Fields | null; secret: string; all: boolean }
   /** What the rule of a set decides about these inputs now. `right`: what the test expects. */
@@ -52,7 +57,7 @@ export type TestsTask =
   /** What a proposed change does with these files (QUA-5): those that it names are enough. */
   | { task: 'change'; files: Texts; edits: ProposedEdit[] }
   /** Cases as tests of the package. */
-  | { task: 'tests'; files: Texts; sets: Array<{ tests: StudioTested; cases: ReadyCase[] }> }
+  | { task: 'tests'; files: Texts; sets: Array<{ id: string; tests: StudioSetTests; cases: ReadyCase[] }> }
 
 export interface Overview {
   package: StudioTests['package']
@@ -114,7 +119,9 @@ export interface Judging {
   seesPeople: string | null
 }
 
-export type TestsResult<T extends TestsTask> = T extends { task: 'overview' }
+export type TestsResult<T extends TestsTask> = T extends RunsTask
+  ? RunsResult<T>
+  : T extends { task: 'overview' }
   ? Overview
   : T extends { task: 'past' }
     ? Past
@@ -132,7 +139,7 @@ export type TestsResult<T extends TestsTask> = T extends { task: 'overview' }
                 ? PlacedCase
                 : T extends { task: 'change' }
                   ? ChangedFile[] | null
-                  : { tests: PackageTest[] }
+                  : { tests: PackageTest[]; /** Which case each of them is of. */ from: Array<{ setId: string; caseId: string }> }
 
 const find: PersonalFinder = (text) => findInText(text)
 const encoder = new TextEncoder()
@@ -144,6 +151,7 @@ function open(files: Texts): { read: OpenPackage; pkg: AgentPackage; broken: str
 
 export async function runTestsTask<T extends TestsTask>(task: T): Promise<TestsResult<T>>
 export async function runTestsTask(task: TestsTask): Promise<unknown> {
+  if (isRunsTask(task)) return runRunsTask(task, (files) => open(files).pkg)
   switch (task.task) {
     case 'overview':
       return overview(task)
@@ -152,7 +160,7 @@ export async function runTestsTask(task: TestsTask): Promise<unknown> {
     case 'now':
       return now(task)
     case 'decision':
-      return { problem: problemOf(open(task.files).pkg, task.tests, task.decision) }
+      return { problem: problemOfDecision(open(task.files).pkg, task.tests, task.decision) }
     case 'make':
       return make(task.files)
     case 'judging':
@@ -167,7 +175,8 @@ export async function runTestsTask(task: TestsTask): Promise<unknown> {
     }
     case 'tests': {
       const { pkg } = open(task.files)
-      return { tests: task.sets.flatMap(({ tests, cases }) => cases.flatMap((one) => testOf(pkg, tests, one) ?? [])) }
+      const made = task.sets.flatMap(({ id: setId, tests, cases }) => cases.flatMap((one) => testsOf(pkg, tests, [one]).map((test) => ({ test, setId, caseId: one.id }))))
+      return { tests: withOwnNames(made.map(({ test }) => test)), from: made.map(({ setId, caseId }) => ({ setId, caseId })) }
     }
   }
 }
@@ -175,19 +184,17 @@ export async function runTestsTask(task: TestsTask): Promise<unknown> {
 const testOf = (pkg: AgentPackage, tests: StudioTested, { right, ...past }: ReadyCase): PackageTest | null =>
   testOfPastCase(pkg, tests, past as Pick<PastCase, 'id' | 'input' | 'start' | 'day'>, right as PastCase['decision'])
 
-/** Why no test can expect this, or null. */
-function problemOf(pkg: AgentPackage, tests: StudioTested, decision: Fields): string | null {
-  const tested = testedOf(pkg, tests)
-  if (!tested) return `The package has no ${tests.kind} "${tests.id}" now.`
-  const unknown = Object.keys(decision).find((name) => !Object.hasOwn(tested.decision.properties, name))
-  if (unknown !== undefined) return `"${unknown}" is nothing that is decided here.`
-  // as for a decision in a file: a test that expects "maybe" of a yes or no would fail for ever
-  for (const [name, value] of Object.entries(decision)) {
-    const [bad] = checkData(tested.decision.properties[name]!, value)
-    if (bad) return `"${[name, ...bad.path].join('.')}": ${bad.message}`
-  }
-  if (!testOf(pkg, tests, { id: '0'.repeat(16), input: {}, start: null, day: null, right: decision })) return 'Nothing in this decision can be compared.'
-  return null
+const testsOf = (pkg: AgentPackage, tests: StudioSetTests, cases: readonly ReadyCase[]): PackageTest[] =>
+  tests.kind === 'runs' ? testsOfRuns(pkg, cases.map(({ id, test, right }) => ({ id, test: test!, right }))) : cases.flatMap((one) => testOf(pkg, tests as StudioTested, one) ?? [])
+
+/** A saved set can be taken in twice, as two sets: then two tests have one name, and a report of tests knows each by its name. */
+function withOwnNames(tests: readonly PackageTest[]): PackageTest[] {
+  const taken = new Set<string>()
+  return tests.map((test) => {
+    const id = taken.has(test.id) ? idFrom(test.id, 'case', taken) : test.id
+    taken.add(id)
+    return id === test.id ? test : { ...test, id }
+  })
 }
 
 // ── judges ───────────────────────────────────────────────────────────────────
@@ -230,7 +237,7 @@ async function overview({ files, sets, withLocked }: Extract<TestsTask, { task: 
   const results: Overview['results'] = {}
   const tests: PackageTest[] = [...all]
   for (const set of sets) {
-    const [opened, locked] = [set.open, set.locked].map((cases) => cases.flatMap((one) => testOf(pkg, set.tests, one) ?? [])) as [PackageTest[], PackageTest[]]
+    const [opened, locked] = [set.open, set.locked].map((cases) => testsOf(pkg, set.tests, cases)) as [PackageTest[], PackageTest[]]
     tests.push(...opened, ...(withLocked ? locked : []))
     const count = (some: PackageTest[], of: number): StudioTestResults => {
       const each = some.map((test) => run(test).result)

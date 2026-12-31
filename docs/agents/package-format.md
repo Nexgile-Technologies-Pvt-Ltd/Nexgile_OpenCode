@@ -105,7 +105,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `models.yaml` | [The models](#connections-and-models) by role |
 | `skills/<name>/SKILL.md` | [Know-how](#skills) that an agent reads when it needs it |
 | `skills/<name>/…` | [The files of this skill](#skills): more to read, programs, pictures. Of any kind |
-| `templates/<id>.docx` | [One template](#templates): a file of Word that a step fills. One of Excel ends with `.xlsx`, and one of PowerPoint with `.pptx` |
+| `templates/<id>.docx` | [One template](#templates): a file of Word that a step fills. One of Excel ends with `.xlsx`, one of PowerPoint with `.pptx`, a page of HTML with `.html`, and a file of XML with `.xml` |
 | `tables/<id>.csv` | [The rows of one table](#tables) that came as a file, such as the targets of this year. Agents are asked about it |
 | `documents/<id>.md` | [One document](#documents) that agents search |
 | `facts/<id>.yaml` | [What one document says](#facts) about the things of the company |
@@ -317,12 +317,24 @@ timeout: 5m
 | `workbench.ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `workbench.ask.give_up` |  | text | After this time the agent goes on without the package. Twice the deadline when nothing is written. |
 | `write_files` |  | fields | The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. A file with the name of an earlier one of the case is its next version. The area has to work with files. |
-| `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as docx, pdf, pptx, md or txt, a table as xlsx or csv. "picture" adds the tool "make-picture", where the area has a model for the role "picture". |
+| `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `html`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as docx, pdf, pptx, md, txt or html, a table as xlsx or csv. "picture" adds the tool "make-picture", where the area has a model for the role "picture". |
 | `write_files.templates` |  | list: fields | The templates that it fills, each with a tool of its own. |
 | `write_files.templates[].template` | yes | text | A file in templates/: "claim.docx". The agent gets a tool for it, "fill-claim". |
 | `write_files.templates[].name` | yes | text | What the file is called, without its ending: "Letter to ${input.supplier}". When the agent writes it once more in the same case, that is the next version of it. |
 | `write_files.templates[].with` |  | by name: any value | What a program fills the places with, out of the input of the agent and the run: { invoice: "${input.invoice}", day: "${run.startedAt}" }. The agent cannot change it. A place such as {{free letter}} that is not named here is what the agent writes. |
-| `write_files.templates[].as` |  | `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv` | "pdf" for a PDF of it. Without it, the file stays what the template is. |
+| `write_files.templates[].as` |  | `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `html`, `json`, `jsonl`, `xml` | "pdf" for a PDF of it. Without it, the file stays what the template is. |
+| `write_files.templates[].html` |  | fields | Of a page of HTML: what it may have beside its words. |
+| `write_files.templates[].html.scripts` |  | `true` | The scripts that stand in the template stay in the file. Whoever says yes to a version of the package says yes to them. Without it, they are taken out. |
+| `write_files.templates[].html.pictures_from` |  | list: text | Servers whose pictures can stand in the page with their address. Whoever opens the file asks them for the pictures. Without it, only pictures of the case are there, inside the file. |
+| `write_files.data` |  | list: fields | The files of JSON that it writes for a program, each with its shape and with a tool of its own. |
+| `write_files.data[].id` | yes | text | What the file is, such as "turnover". The agent gets a tool for it, "write-turnover". |
+| `write_files.data[].name` | yes | text | What the file is called, without its ending: "Turnover ${input.month}". When the agent writes it once more in the same case, that is the next version of it. |
+| `write_files.data[].description` |  | text | What the file is for. The agent reads it. |
+| `write_files.data[].shape` | yes | [shape](#shapes-of-data) | The shape that the next program expects. The agent hears each place that does not fit, and nothing is written until all of it does. |
+| `write_files.data[].with` |  | by name: any value | Fields of the shape that a program fills, out of the input of the agent and the run: { price: "${input.price}" }. The agent cannot change them. |
+| `write_files.data[].as` |  | `json`, `jsonl` | "jsonl" for JSON with one entry of a list in each line. "json" when nothing is written. |
+| `write_files.data[].amounts` |  | `text`, `number` | How exact amounts stand there: "text" for "1234.50", which keeps every digit in every program, or "number" for 1234.50. "text" when nothing is written. |
+| `write_files.data[].layout` |  | `readable`, `compact` | "readable" for each field in a line of its own, "compact" for everything in one line without a space. "readable" when nothing is written. |
 | `write_files.language` |  | `en`, `de`, `de-AT`, `de-CH`, `fr`, `es`, `it`, `nl`, `pl`, `pt`, `cs`, `hu`, `ro`, `da`, `sv`, `nb`, `fi`, `tr` | How numbers and dates are written in these files: "de" for 1.234,50 and 28.12.2026. Without it, as in the data: 1234.50 and 2026-12-28. |
 | `input` |  | [shape](#shapes-of-data) of the type `object` | What a step gives to the agent. Without it, the agent gets only its instructions. |
 | `output` | yes | [shape](#shapes-of-data) of the type `object` | The shape of the answer. An answer of another shape is refused. |
@@ -927,14 +939,22 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `name` | yes | text | What the file is called, without its ending: "Letter to ${input.supplier}". In one case, a file with the name of an earlier one is the next version of it. |
-| `template` |  | text | A file in templates/: "claim.docx", "differences.xlsx" or "report.pptx". Its places, such as {{invoice.number}}, are filled from "with". |
+| `template` |  | text | A file in templates/: "claim.docx", "differences.xlsx", "report.pptx", "product.html" or "order.xml". Its places, such as {{invoice.number}}, are filled from "with". |
 | `content` |  | text | In place of a template: the document itself, as Markdown. It has the same places as a template. |
+| `blocks` |  | list: fields | In place of a template: the document as a list of blocks: headings, texts, figures, tables and pictures. Their words have the same places as a template. |
 | `rows` |  | text | In place of a template: a list, "${steps.compare.output.differences}". It becomes a table with a row for each entry. |
 | `columns` |  | list: fields | Of "rows": which fields of an entry are written, in this order. Without it, all of them. |
 | `columns[].field` | yes | text | A field of an entry. |
 | `columns[].heading` |  | text | What stands above the column. The name of the field when nothing is written. |
+| `value` |  | any value | In place of a template: what stands in a file of JSON, "${steps.sum.output}" or an object with such values. |
+| `shape` |  | [shape](#shapes-of-data) | Of "value": the shape that the next program expects. Its fields come in this order, and what it does not name is left out. A value that does not fit is not written. |
+| `amounts` |  | `text`, `number` | How exact amounts stand there: "text" for "1234.50", which keeps every digit in every program, or "number" for 1234.50. "text" when nothing is written. |
+| `layout` |  | `readable`, `compact` | "readable" for each field in a line of its own, "compact" for everything in one line without a space. "readable" when nothing is written. |
 | `with` |  | by name: any value | What the places are filled with: { invoice: "${steps.read.output.invoice}" }. |
-| `as` |  | `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv` | The kind of the file. Without it, a template stays what it is, a text becomes a file of Word, and a list one of Excel. With "pdf" there is a PDF, and the file that it was made of. |
+| `as` |  | `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `html`, `json`, `jsonl`, `xml` | The kind of the file. Without it, a template stays what it is, a text becomes a file of Word, blocks a page of HTML, a list a file of Excel, and a value JSON. "jsonl" is JSON with one entry of a list in each line. With "pdf" there is a PDF, and the file that it was made of. |
+| `html` |  | fields | Of a page of HTML: what it may have beside its words. |
+| `html.scripts` |  | `true` | The scripts that stand in the template stay in the file. Whoever says yes to a version of the package says yes to them. Without it, they are taken out. |
+| `html.pictures_from` |  | list: text | Servers whose pictures can stand in the page with their address. Whoever opens the file asks them for the pictures. Without it, only pictures of the case are there, inside the file. |
 | `language` |  | `en`, `de`, `de-AT`, `de-CH`, `fr`, `es`, `it`, `nl`, `pl`, `pt`, `cs`, `hu`, `ro`, `da`, `sv`, `nb`, `fi`, `tr` | How numbers and dates are written: "de" for 1.234,50 and 28.12.2026. Without it, they stand there as in the data: 1234.50 and 2026-12-28. |
 | `retry` |  | fields | Trying again when a PDF could not be made. All other files are written by the Runtime itself, and what does not fit into a template will not fit the next time. |
 
@@ -1878,7 +1898,7 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `question` | yes | list: text | The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. [] only beside "given_tables". |
-| `given_tables` |  | `true` | The tables of the CSV and Excel files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind "tables". |
+| `given_tables` |  | `true` | The tables of the CSV, Excel and JSON files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind "tables". |
 | `person` |  | `row_rules` | The database has rules about rows of its own, and they hold beside those of the business map. Only for a connection with the rights of the person. |
 | `limit` | yes | whole number | The most lines of an answer. |
 | `behind` |  | text | The database is a copy, and what stands in it can be this old: "10m". Every answer says so. |
@@ -2246,7 +2266,8 @@ in the [guide to skills](skills.md).
 
 `templates/claim.docx`, `templates/differences.xlsx` and `templates/week.pptx` are files as somebody has made them in Word, Excel and PowerPoint, with
 places such as `{{order}}` in them. A step of the kind `write-file` fills them with its data, and [the guide of the templates](written-files.md)
-says what else can stand between the braces: a part for each entry of a list, or one that is only there with a value.
+says what else can stand between the braces: a part for each entry of a list, or one that is only there with a value. `templates/product.html` and
+`templates/feed.xml` are texts with the same places: a [page of HTML](written-files.md#a-page-of-html) and a file of [XML](written-files.md#xml).
 
 ```yaml
 # steps
@@ -2264,7 +2285,7 @@ The step gives `file`, the number of the file for the steps after it, `name`, an
 was made of.
 
 A template is kept to the last byte. The check opens each one and compares its places with the data of the step, so a wrong name shows before the first
-letter. A template with macros is not taken. The [example with a letter, a table and slides](../../packages/agent-spec/fixtures/v1/supplier-claims) has one
+letter. A template with macros is not taken, and what runs or loads something from outside in a page of HTML is not in the file that is written of it. The [example with a letter, a table and slides](../../packages/agent-spec/fixtures/v1/supplier-claims) has one
 of each kind.
 
 ## Tables

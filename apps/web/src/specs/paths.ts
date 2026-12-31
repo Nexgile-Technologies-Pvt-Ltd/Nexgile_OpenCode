@@ -24,6 +24,7 @@
  *                                        note or one of the organisation's own
  *   '<KEY>'                           the project home: specs and recent activity
  *   '<KEY>/requirements'                 the project's specs (SHL-1)
+ *   '<KEY>/requirements/reasons'         why the rules are as they are (SOU-5): the tickets and change requests that fit each of them
  *   '<KEY>/tools'                        All tools (SHL-1): the places that do not stand in the side menu
  *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
  *                                        feedback-form (SAG-05), templates (DOC-5), approvals (SGN-1), design-categories (DOC-3),
@@ -290,6 +291,7 @@ export type SpecsRoute =
   /** RUL-3: the reader's own rules to check, and how far those that were sent are. */
   | { page: 'ruleChecks'; key: string }
   | { page: 'ruleCheckProgress'; key: string }
+  | { page: 'ruleReasons'; key: string }
   | { page: 'expertInterview'; key: string; interviewId: string }
   | { page: 'openPoint'; key: string; number: number }
   | { page: 'differences'; key: string }
@@ -456,7 +458,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (!isProjectKey(first)) return NOT_FOUND
   const key = first
   if (second === undefined) return { page: 'project', key }
-  if (second === 'requirements') return third === undefined ? { page: 'requirements', key } : NOT_FOUND
+  if (second === 'requirements') return third === undefined ? { page: 'requirements', key } : third === 'reasons' && fourth === undefined ? { page: 'ruleReasons', key } : NOT_FOUND
   if (second === 'new') return third === undefined ? { page: 'newChange', key } : NOT_FOUND
   if (second === 'tools') return third === undefined ? { page: 'tools', key } : NOT_FOUND
   if (second === 'history') return third === undefined ? { page: 'history', key } : NOT_FOUND
@@ -1193,6 +1195,11 @@ export function openPointsPath(orgSlug: string, key: string, search = ''): strin
 /** IMP-7: what looks wrong in the project's product and somebody relies on; `search` is the filters'. */
 export function odditiesPath(orgSlug: string, key: string, search = ''): string {
   return `${projectPath(orgSlug, key)}/oddities${search}`
+}
+
+/** SOU-5: why the rules are as they are: the ticket or change request that fits each of them best; `ruleId` opens what is known of one. */
+export function ruleReasonsPath(orgSlug: string, key: string, ruleId: string | null = null, { start = false }: { start?: boolean } = {}): string {
+  return `${projectPath(orgSlug, key)}/requirements/reasons${ruleId === null ? (start ? '?start=1' : '') : `?sheet=rule-reason:${enc(ruleId)}`}`
 }
 
 /** RUL-3: the rules that wait for the reader's word, one at a time. */

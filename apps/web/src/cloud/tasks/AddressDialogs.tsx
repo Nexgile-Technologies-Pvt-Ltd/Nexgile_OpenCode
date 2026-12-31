@@ -95,6 +95,7 @@ export function FieldsDialog({ overview, address, busy, problem, onSave, onClose
                 value={typed}
                 maxLength={TASK_START_LIMITS.fieldName + 12}
                 placeholder={t('cloud.taskStarts.fields.addExample')}
+                enterKeyHint="done"
                 onChange={(event) => setTyped(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key !== 'Enter' || !name) return

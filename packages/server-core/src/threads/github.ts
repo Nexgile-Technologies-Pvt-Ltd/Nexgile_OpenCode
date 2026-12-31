@@ -24,6 +24,7 @@ import { spawn } from 'node:child_process'
 import type { LogReader } from '@nexgile/shared/threads/check-logs'
 import type { HostJob, JobLog, LogLines, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
 import { jobsOfChecks } from '@nexgile/shared/threads/host-jobs'
+import { templatePath, type PrTemplate } from '@nexgile/shared/threads/pr-template'
 import { readJobLog } from '@nexgile/shared/threads/read-job-log'
 import { prRepoOf } from '@nexgile/shared/threads/pull-requests'
 import {
@@ -38,8 +39,11 @@ import {
   type PrInlineComment,
   type PrView,
 } from '@nexgile/shared/threads/pr-watch'
+import type { OpenedFor } from '@nexgile/shared/git/person-git'
 import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
+import { parseRemoteUrl } from '../services/pr-watch/remote-url'
 import { startFailure } from '../utils/start-failure'
+import { repositoryTemplate, type TemplateFor } from './pr-template'
 
 export interface CommandResult {
   code: number | null
@@ -113,11 +117,12 @@ interface GhPr {
   state: string
   isDraft?: boolean
   mergeable?: string
+  author?: { is_bot?: boolean } | null
   reviewDecision?: string | null
   statusCheckRollup?: Array<{ name?: string; workflowName?: string; status?: string | null; conclusion?: string | null; state?: string | null; detailsUrl?: string | null; startedAt?: string | null }> | null
 }
 
-const PR_FIELDS = 'number,url,title,state,isDraft,mergeable,reviewDecision,statusCheckRollup'
+const PR_FIELDS = 'number,url,title,state,isDraft,mergeable,reviewDecision,statusCheckRollup,author'
 
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'])
 
@@ -151,6 +156,7 @@ export function threadPrOf(pr: GhPr, at: string): ThreadPr {
     mergeable: mergeable === 'CONFLICTING' ? 'conflicting' : mergeable === 'MERGEABLE' ? 'mergeable' : 'unknown',
     ...(checksOf(pr.statusCheckRollup) === 'failing' ? failingOf(pr) : {}),
     at,
+    ...(pr.author?.is_bot ? { isBots: true as const } : {}),
   }
 }
 
@@ -168,8 +174,8 @@ function failure(result: CommandResult, what: string): GitHubCliError {
 
 /** A PR as `gh` reaches it: its number, `owner/name` and address. */
 export type PrAddress = Pick<ThreadPr, 'number' | 'repo' | 'url'>
-/** For whom the app opens a pull request, for a host that can do it in their name (PRQ-6): who works in a session, or who pressed the button. */
-export type PullRequestBy = { sessionId: string } | { personId: string }
+/** For whom the app opens a pull request, for a host that can do it in their name (PRQ-6). */
+export type PullRequestBy = OpenedFor
 export interface PrToCreate {
   head: string
   base?: string
@@ -180,6 +186,8 @@ export interface PrToCreate {
 
 /** PRQ-8: the right that reading a job's log needs, as GitHub's settings name it. */
 export const GITHUB_LOGS_RIGHT = 'the permission "Actions: Read"'
+
+const TEMPLATES_QUERY = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequestTemplates{filename body}}}'
 
 const OWNER_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
@@ -283,6 +291,32 @@ export class ThreadGitHub {
     const target = prTarget(pr)
     const result = await this.run(this.binary, ['pr', 'edit', String(pr.number), '-R', target.repo, '--body-file', '-'], { cwd, input: body, timeoutMs: CREATE_MS })
     if (result.code !== 0) throw failure(result, `Could not change the description of #${pr.number}`)
+  }
+
+  // ─── PRQ-11: the team's template ────────────────────────────────────────
+
+  /** The template in the repository, else the one of its owner's public repository `.github`, which GitHub gives with the repository's. */
+  async prTemplate(cwd: string, change: TemplateFor): Promise<PrTemplate | undefined> {
+    return (await repositoryTemplate(this.run, cwd, 'github', change)) ?? (await this.ownersTemplate(cwd, change))
+  }
+
+  /** https://docs.github.com/en/graphql/reference/repos#object-repository, `pullRequestTemplates` (2026-12-31). */
+  private async ownersTemplate(cwd: string, { title }: TemplateFor): Promise<PrTemplate | undefined> {
+    const remote = await this.run('git', ['remote', 'get-url', 'origin'], { cwd, timeoutMs: VIEW_MS })
+    const address = remote.code === 0 ? remote.stdout.trim() : ''
+    const at = parseRemoteUrl(address)
+    if (!at) return undefined
+    // gh takes no host with a port; where one is used (made-up GitHub of development), it knows its host itself
+    const hostArgs = at.host === 'github.com' || /^https?:\/\/(?:[^/@]*@)?[^/@]*:\d+\//i.test(address) ? [] : ['--hostname', at.host]
+    const result = await this.run(this.binary, ['api', 'graphql', ...hostArgs, '-f', `owner=${at.owner}`, '-f', `name=${at.repo}`, '-f', `query=${TEMPLATES_QUERY}`], { cwd, timeoutMs: VIEW_MS })
+    if (result.code !== 0) throw failure(result, 'GitHub did not say which templates the owner has')
+    const answer = JSON.parse(result.stdout) as { data?: { repository?: { pullRequestTemplates?: Array<{ filename?: unknown; body?: unknown }> | null } | null } }
+    const files = (answer.data?.repository?.pullRequestTemplates ?? []).flatMap(({ filename, body }) => {
+      const name = typeof filename === 'string' ? filename.split('/').at(-1)! : ''
+      return typeof body === 'string' && name ? [{ body, path: /^pull_request_template\./i.test(name) ? `.github/${name}` : `.github/PULL_REQUEST_TEMPLATE/${name}` }] : []
+    })
+    const found = templatePath(files.map(f => f.path), 'github', { title })
+    return found && { text: files.find(f => f.path === found.path)!.body, from: `${found.path} of ${at.owner}/.github`, ...(found.isChosen ? { isChosen: true as const } : {}) }
   }
 
   // ─── THR-16: watching and merging ───────────────────────────────────────

@@ -243,9 +243,10 @@ export const memoryEntryRoutes = [
     }),
     answer: z.object({ entries: z.array(Entry), next: z.string().nullable() }),
     async handle({ runtime, area, caller, query: { kind, source, key, after, limit, ...about } }) {
-      const { memory } = keyOf(caller)
+      const program = keyOf(caller)
+      const { memory } = program
       if (about.owner !== undefined) await runtime.areaSettings.look()
-      const found = await runtime.programMemories.list(area, memory, { ...askedAbout(runtime, area, { memory }, about), kind: kind ?? null, source: source ?? null, key: key ?? null }, { after: after ?? null, limit })
+      const found = await runtime.programMemories.list(area, actorOf(program), memory, { ...askedAbout(runtime, area, { memory }, about), kind: kind ?? null, source: source ?? null, key: key ?? null }, { after: after ?? null, limit })
       const page = found.slice(0, limit)
       const last = page.at(-1)
       return { entries: page.map(shown), next: last && found.length > limit ? entryCursor(last.writtenAt, last) : null }
@@ -267,9 +268,10 @@ export const memoryEntryRoutes = [
       without: z.enum(['no_model', 'not_ready', 'away', 'late', 'kept', 'no_vector', 'only_codes', 'too_many', 'service_away']).nullable(),
     }),
     async handle({ runtime, area, caller, query: { search, limit, ...about } }) {
-      const { memory } = keyOf(caller)
+      const key = keyOf(caller)
+      const { memory } = key
       await runtime.areaSettings.look()
-      const { entries, more, without } = await runtime.programMemories.find(area, memory, search, askedAbout(runtime, area, { memory }, about), limit)
+      const { entries, more, without } = await runtime.programMemories.find(area, actorOf(key), memory, search, askedAbout(runtime, area, { memory }, about), limit)
       return { entries: entries.map(({ found, likeness, ...one }) => ({ ...shown(one), found, likeness })), more, without }
     },
   }),
@@ -289,7 +291,7 @@ export const memoryEntryRoutes = [
       })),
     }),
     async handle({ runtime, area, caller, params: { entry } }) {
-      const found = await runtime.programMemories.get(area, keyOf(caller).memory, entry)
+      const found = await runtime.programMemories.get(area, actorOf(keyOf(caller)), keyOf(caller).memory, entry)
       if (!found) throw new HttpError('not_found', NOT_THERE)
       return { ...shown(found.entry), versions: found.versions.map(({ saidKind: _, ...version }) => version) }
     },

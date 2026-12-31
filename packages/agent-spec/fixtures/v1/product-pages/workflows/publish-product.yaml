@@ -1,0 +1,114 @@
+id: publish-product
+title: Page of a product
+description: An agent writes the text. Programs make the page, the data for the shop, the lines for the store and the feed for a price comparison.
+time_zone: Europe/Berlin
+case: { key: "${input.sku}", keep: 365d }
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-the-shop, kind: api }
+input:
+  type: object
+  properties:
+    sku: { type: string, title: Number of the article, minLength: 1, maxLength: 40 }
+    name: { type: string, title: Name, minLength: 1, maxLength: 200 }
+    facts: { type: string, title: What is known about it, maxLength: 4000 }
+    price: { type: string, title: Price, format: decimal, currency: EUR }
+    before: { type: string, title: Price before, format: decimal, currency: EUR }
+    new: { type: boolean, title: It is new }
+    front: { type: string, title: Picture from the front, format: file, types: [image/png, image/jpeg] }
+    side: { type: string, title: Picture from the side, format: file, types: [image/png, image/jpeg] }
+    sole: { type: string, title: Picture of the sole, format: file, types: [image/png, image/jpeg] }
+    sizes:
+      type: array
+      title: Sizes
+      maxItems: 100
+      items:
+        type: object
+        properties:
+          size: { type: string, title: Size, maxLength: 20 }
+          pieces: { type: integer, title: Pieces in the store, minimum: 0 }
+        required: [size, pieces]
+  required: [sku, name, facts, price, new, front, side, sole, sizes]
+steps:
+  - { id: text, title: Write about the product, kind: agent, agent: shop-writer, with: { name: "${input.name}", facts: "${input.facts}" } }
+
+  - id: page
+    title: Make the page
+    description: The pictures stand in the file, so it can be opened anywhere.
+    kind: write-file
+    name: ${input.name}
+    template: product.html
+    language: en
+    with:
+      sku: ${input.sku}
+      name: ${input.name}
+      price: ${input.price}
+      before: ${input.before}
+      new: ${input.new}
+      front: ${input.front}
+      side: ${input.side}
+      sole: ${input.sole}
+      sizes: ${input.sizes}
+      story: ${steps.text.output.story}
+
+  - id: data
+    title: Write the same for the shop
+    description: The shop takes the names in this order, and refuses a file with others.
+    kind: write-file
+    name: ${input.sku}
+    value:
+      sku: ${input.sku}
+      name: ${input.name}
+      price: { amount: "${input.price}", currency: EUR }
+      text: ${steps.text.output.story}
+      sizes: ${input.sizes}
+    shape:
+      type: object
+      properties:
+        sku: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        price:
+          type: object
+          properties:
+            amount: { type: string, format: decimal, minimum: "0.01", currency_field: currency }
+            currency: { type: string, enum: [EUR] }
+          required: [amount, currency]
+        text: { type: string }
+        sizes:
+          type: array
+          items:
+            type: object
+            properties:
+              size: { type: string }
+              pieces: { type: integer }
+            required: [size, pieces]
+      required: [sku, name, price, text, sizes]
+
+  - id: lines
+    title: Write a line for each size
+    kind: write-file
+    name: ${input.sku}-sizes
+    value: ${input.sizes}
+    shape:
+      type: array
+      items:
+        type: object
+        properties:
+          size: { type: string }
+          pieces: { type: integer }
+        required: [size, pieces]
+    as: jsonl
+
+  - id: feed
+    title: Write the feed
+    kind: write-file
+    name: ${input.sku}
+    template: feed.xml
+    with: { sku: "${input.sku}", name: "${input.name}", price: "${input.price}", before: "${input.before}", sizes: "${input.sizes}" }
+output:
+  page: ${steps.page.output.file}
+  version: ${steps.page.output.version}
+  data: ${steps.data.output.file}
+  lines: ${steps.lines.output.file}
+  feed: ${steps.feed.output.file}
+deadline: 1d

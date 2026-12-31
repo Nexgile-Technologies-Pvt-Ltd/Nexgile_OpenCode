@@ -29,7 +29,7 @@ as before, and tells its numbers when the line is back.
 | "run the tests of this package again in this area for tests", because [the models of another area have changed](models.md#whose-tests-have-to-run-again). It names the package and its active release, and neither that area nor its models | |
 | for each group of [what went wrong](improve.md): its name, its kind, how many cases it had on each day and in each release, and the numbers of its newest runs; and how many runs the agent had on each day. When somebody in Studio asks for it, or has said [how often](improve.md#it-begins-by-itself), and an administrator of the area allows it. No piece of a sentence, no number and no name out of a case is in it | "look at what went wrong in the last days", with the names of the groups that Studio knows |
 | how many low marks of an agent no look has read yet, from an area that allows it: a number | |
-| a [test made of a real case](case-tests.md), with made-up data in the place of people and after two people of the area have agreed | |
+| a [test made of a real case](case-tests.md), or a set of up to 500 of them, with made-up data in the place of people and after two people of the area have agreed | |
 | | [the rules and budgets of units](units.md#in-a-runtime): allowed models and ready connections, content rules, and what a unit may still use this month |
 
 Studio says the same on its page **Runtimes**, under **Everything that a Runtime sends here**. A test holds that list against the messages, field by field.
@@ -331,6 +331,7 @@ run `studio leave` in the copy.
 | `POST /api/v1/studio-link/numbers` | the numbers of the last days. They take the place of those that were told before. Answers with `leftOut` when a day has more lines than Studio keeps |
 | `POST /api/v1/studio-link/agents` | the numbers of the agents of the last days, and of each area the whole list of its agents: when each worked last, and whether it answers. A list takes the place of the one before. It is told when it changed, and every 6 hours. A Studio that does not know the request answers 404, and is asked again after an hour |
 | `POST /api/v1/studio-link/cases` | a [test from a real case](case-tests.md) that two people agreed to, for the project of its package. Answers with `problem`: null when Studio has it, else `package_unknown`, `full` or `not_usable`. The same one again changes nothing |
+| `POST /api/v1/studio-link/case-sets` | a part of a [set of tests out of many real runs](case-tests.md#many-at-once), at most 50 of them, for the project of its package. Answers as for a single test. The same part again changes nothing. A Studio that does not know the request answers 404, and the set waits |
 | `POST /api/v1/studio-link/tests` | somebody of the Runtime wants the [tests of a package again](models.md#whose-tests-have-to-run-again). Studio orders them for the newest version of its project, under the `id` of the request, so the Runtime knows them again. Answers with `problem`: null when they are ordered, else `package_unknown`, `tests_running` or `no_place`, with a `message`. The same one again changes nothing. A Studio that does not know the request answers 404 |
 | `GET /api/v1/studio-link/releases/:digest` | the file of a release |
 | `GET /api/v1/studio-link/content-rules/:digest` | the signed file of a version of the content rules |

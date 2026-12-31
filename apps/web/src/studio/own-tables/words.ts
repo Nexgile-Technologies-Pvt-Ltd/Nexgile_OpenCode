@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import type { OddCell, TableNote, TableProblem } from '@nexgile/agent-spec/own-tables'
 import type { ColumnType } from '@nexgile/agent-spec/schema'
-import { formatBytes, formatNumber } from '../../format'
+import { formatBytes, formatList, formatNumber } from '../../format'
 import type { ColumnUse } from './take-in'
 import { MOST_TABLE_BYTES, type WhyNoTableFile } from './use-table-file'
 
@@ -25,7 +25,7 @@ const WHY_KEYS: Readonly<Record<WhyNoTableFile, string>> = {
 export const whyWords = (t: TFunction, { name, why }: { name: string; why: WhyNoTableFile }): string => t(WHY_KEYS[why], { name, max: formatBytes(MOST_TABLE_BYTES) })
 
 function cellsWords(t: TFunction, cells: readonly OddCell[], count: number): string {
-  const said = cells.map(({ shown, line, letter, heading }) => t(heading === null ? 'studio.ownTables.cell' : 'studio.ownTables.cellOf', { shown, line: formatNumber(line), letter, heading }))
+  const said = cells.map(({ shown, line, letter, heading }) => t(letter === null ? 'studio.ownTables.cellIn' : heading === null ? 'studio.ownTables.cell' : 'studio.ownTables.cellOf', { shown, line: formatNumber(line), letter, heading }))
   return [...said, ...(count > cells.length ? [t('studio.ownTables.otherCells', number(count - cells.length))] : [])].join(', ')
 }
 
@@ -38,6 +38,9 @@ export function problemWords(t: TFunction, problem: TableProblem): string {
     case 'long_text': return t('studio.ownTables.problem.long', { line: formatNumber(problem.line), letter: problem.letter, max: formatNumber(problem.most) })
     case 'not_calculated': return t('studio.ownTables.problem.notCalculated', { line: formatNumber(problem.line), letter: problem.letter })
     case 'odd': return t('studio.ownTables.problem.odd', { others: t(OTHERS_KEYS[problem.cells[0]!.others]), cells: cellsWords(t, problem.cells, problem.count) })
+    case 'broken_json': return t('studio.ownTables.problem.brokenJson', { line: formatNumber(problem.line), column: formatNumber(problem.column) })
+    case 'too_deep': return t('studio.ownTables.problem.deep', { line: formatNumber(problem.line), max: formatNumber(problem.most) })
+    case 'no_list': return t('studio.ownTables.problem.noList')
   }
 }
 
@@ -51,6 +54,7 @@ export function noteWords(t: TFunction, note: TableNote): string {
     case 'no_headings': return t('studio.ownTables.note.noHeadings')
     case 'total_left_out': return t('studio.ownTables.note.total', { line: formatNumber(note.line), text: note.text })
     case 'words_left_out': return t(note.from === note.to ? 'studio.ownTables.note.wordsLine' : 'studio.ownTables.note.wordsLines', { line: formatNumber(note.from), last: formatNumber(note.to) })
+    case 'long_left_out': return t('studio.ownTables.note.long', { count: note.headings.length, columns: formatList(note.headings.map((one) => `"${one}"`)), max: formatNumber(note.most) })
   }
 }
 

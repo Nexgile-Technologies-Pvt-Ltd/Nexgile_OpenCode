@@ -1,4 +1,4 @@
-/** How each person wants to hear of findings, and what is new for them, in the database (EVA-8; migration 0652_studio_findings_of_all.sql). Rules are in told.ts and digest.ts. */
+/** How each person wants to hear of findings, and what is new for them, in the database (EVA-8; migration 0656_studio_findings_of_all.sql). Rules are in told.ts and digest.ts. */
 import type { OrgTx, Tx } from '@nexgile/db'
 import { STUDIO_OPEN_FINDINGS, type StudioSeverity } from '@nexgile/platform-client'
 import { textList } from '../../lists.ts'
