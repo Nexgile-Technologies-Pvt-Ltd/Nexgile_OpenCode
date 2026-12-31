@@ -55,7 +55,7 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     expect(await page.locator('[data-report-group="differs"] h3').innerText()).toBe('Documents and code differ, 7')
     expect(await page.locator('[data-report-group="differs"] [data-report-line]').count()).toBe(5)
     expect(await text(page, '[data-report-group="differs"] [data-report-more]')).toBe('2 more, about Search')
-    expect(await row(page, PAID).innerText()).toMatch(/Contradicts[\s\S]*May a paid order be cancelled\?[\s\S]*handbook\.md, Cancel: Until it is shipped\. cancel-order\.ts:48: Refused once it is paid\.[\s\S]*Money and how often it happens: Customers ask for their money back every day\./)
+    expect(await row(page, PAID).innerText()).toMatch(/Contradicts[\s\S]*May a paid order be cancelled\?[\s\S]*handbook\.md, Cancel: Until it is shipped\. cancel-order\.ts:48: Refused once it is paid\.[\s\S]*Money and many cases: Customers ask for their money back every day\./)
     expect(await Promise.all([PAID, INVOICE, SHIPPED, GIFT].map((one) => does(page, one)))).toEqual(['decide', 'decide', 'ask', 'answer'])
     expect(await row(page, CHARGED).locator('[data-report-new]').count()).toBe(1)
     expect(await text(page, '[data-report-written]')).toBe('What was written Features 23 pages, 161 requirements Criteria 1,284, of them 402 for errors and limits Design 19 pages Map of the system 12 parts Checked against the code 1,262 of 1,284 agree Time and cost 52 minutes of work, $7.80')
