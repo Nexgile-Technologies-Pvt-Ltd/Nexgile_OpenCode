@@ -176,10 +176,11 @@ export class HostReviewWorld extends ReviewWorld {
     await h.tell(n, 'changed', before)
     return this.newest(h, n)
   }
-  /** After the tests of one repository: its reviews end, and its workspace sleeps, because an organisation of this plan has room for three at once. */
+  /** After the tests of one repository: its reviews end, and its workspaces are gone: an organisation of this plan has room for 20, and three at once. */
   async leave(h: ReviewHostDriver): Promise<void> {
     await this.turnOn(h.fullName, { isOn: false })
-    await this.w.t.admin`update workspaces set state = 'stopped', desired_state = 'stopped' where org_id = ${this.A}`
+    await this.w.t.admin`update workspaces set state = 'deleted', desired_state = 'deleted' where org_id = ${this.A} and id in (select workspace_id from workspace_repositories where repository_id = ${h.repositoryId})`
+    await this.w.t.admin`update workspaces set state = 'stopped', desired_state = 'stopped' where org_id = ${this.A} and state <> 'deleted'`
   }
   newest(h: ReviewHostDriver, n: number): string {
     return h.git.head(h.branch(n))!

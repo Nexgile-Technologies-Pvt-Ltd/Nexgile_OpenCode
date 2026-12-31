@@ -3256,7 +3256,7 @@ person. What people see: [docs/specs/drift-checks.md](../../docs/specs/drift-che
 
 ## Automatic review of pull requests
 
-`src/review/` reads each pull request by itself and writes beside its lines (PRQ-1 and PRQ-2, migrations `0619_auto_review.sql` and `0669_review_rules.sql`, switch `cloud.auto_review`). People and
+`src/review/` reads each pull request by itself and writes beside its lines (PRQ-1, PRQ-2 and PRQ-3, migrations `0619_auto_review.sql`, `0669_review_rules.sql` and `0696_review_hosts.sql`, switch `cloud.auto_review`), on GitHub, GitLab, Azure DevOps and Bitbucket. People and
 developers read about it in [docs/cloud/automatic-review.md](../../docs/cloud/automatic-review.md), with a table of the files.
 
 | Route | Id | Permission |
@@ -3269,15 +3269,16 @@ developers read about it in [docs/cloud/automatic-review.md](../../docs/cloud/au
 | `GET /review/repositories/:repositoryId/rules` | `reviews.rules.get` | `repo.list` |
 | `POST /review/repositories/:repositoryId/rules/lines` | `reviews.rules.add` | `workspace.create` |
 | `PATCH /review/repositories/:repositoryId/kinds` | `reviews.kinds.update` | `workspace.create` |
-| `GET /review/pull-request?repositoryId=\|repository=&number=` | `reviews.get` | `repo.list` |
+| `GET /review/pull-request?repositoryId=\|repository=\|url=&number=` | `reviews.get` | `repo.list` |
 | `POST /review/pull-request/again` | `reviews.again` | `workspace.create` |
 | `PATCH /review/findings/:findingId` | `reviews.findings.update` | `workspace.create` |
 
-- **Jobs**: `review.pull_request` (is there a review, and at which commit), `review.run` (the review), `review.show` (its check on the code host) and
-  `review.retention` (daily).
+- **Jobs**: `review.pull_request` (is there a review, and at which commit), `review.run` (the review), `review.show` (its check on the code host),
+  `review.fix_command` (what a comment asks for), `review.look_sweep` (every 5 minutes) with `review.look` for each repository of GitLab, Azure DevOps and Bitbucket of which no
+  webhook tells, and `review.retention` (daily).
 - **Metrics**: `pull_request_reviews_total{status,reason}`, `pull_request_review_seconds`, `pull_request_review_findings_total{severity}`.
 
-Tests: `src/review/__tests__/` (the normal way, the routes, `review-rules` and `review-limits` with what a team sets, `review-team` with the numbers, and `review-trouble` with the model, the runner, GitHub, the database and the service itself away).
+Tests: `src/review/__tests__/` (the normal way, the routes, `review-rules` and `review-limits` with what a team sets, `review-team` with the numbers, `review-trouble` with the model, the runner, GitHub, the database and the service itself away, and `review-hosts` with the same tests on every code host).
 
 ## Comments
 

@@ -636,7 +636,7 @@ describe('`/nexgile fix` under a finding, told by the webhook', () => {
     const words = wordsOfHost(h.product)
     await threads.workspace(editor, [h.repositoryId])
     // asleep: there is room for three at once
-    await world.w.t.admin`update workspaces set state = 'stopped', desired_state = 'stopped' where org_id = ${world.A}`
+    await world.w.t.admin`update workspaces set state = 'stopped', desired_state = 'stopped' where org_id = ${world.A} and state <> 'deleted'`
     const settled = async () => {
       expect(await world.settle()).toEqual([])
       for (const kind of [FIX_COMMAND_JOB, FIX_SHOW_JOB]) expect((await world.run(kind)).filter(Boolean)).toEqual([])

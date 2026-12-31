@@ -30,7 +30,7 @@ interface Kept {
   projects: FakeGitLabProject[]
   tokens: Array<[string, FakeGitLabToken]>
   webhooks: Webhook[]
-  mergeRequests: FakeGitLabMergeRequest[]
+  mergeRequests: Array<Omit<FakeGitLabMergeRequest, 'reviewers' | 'tooLarge'> & { reviewers?: Array<[string, string]>; tooLarge?: string[] }>
 }
 
 /** One project as it was after the last request. */
@@ -129,7 +129,7 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
       projects: [...gitlab().projects.values()],
       tokens: [...tokens],
       webhooks,
-      mergeRequests: [...gitlab().projects.keys()].flatMap(id => gitlab().mergeRequests(id)),
+      mergeRequests: [...gitlab().projects.keys()].flatMap(id => gitlab().mergeRequests(id)).map(mr => ({ ...mr, reviewers: [...mr.reviewers], tooLarge: [...mr.tooLarge] })),
     }
     writeFileSync(`${stateFile}.new`, JSON.stringify(kept), { mode: 0o600 })
     renameSync(`${stateFile}.new`, stateFile)
@@ -244,8 +244,28 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
       },
     },
     note: {
-      takes: '{ project, iid, body, author?, path?, line? }: a comment on a merge request, or on a line of a file',
-      run: i => ({ id: gitlab().addNote(projectOf(i.project).id, need(i.iid, 'iid'), { body: need(i.body, 'body'), author: i.author ?? 'a-person', ...(i.path ? { position: { path: i.path, line: i.line ?? 1 } } : {}) }) }),
+      takes: '{ project, iid, body, author?, path?, line? }: a comment on a merge request, or on a line of a file; { project, iid, answers: <id of a comment>, body, author? } answers below one; { project, iid, resolve: <id>, open?: true } closes a conversation, or opens it again',
+      run(i) {
+        const p = projectOf(i.project)
+        const iid = need(i.iid, 'iid')
+        const mr = need(gitlab().mergeRequests(p.id).find(m => m.iid === iid), `the merge request ${iid}`)
+        const talkOf = (note: unknown) => need(mr.discussions.find(d => d.notes.some(n => n.id === note)), `the comment ${note}`)
+        const username = String(i.author ?? 'a-person')
+        const authorId = [...username].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 900_000, 7) + 100_000
+        if (i.resolve) {
+          talkOf(i.resolve)
+          gitlab().resolveNote(p.id, iid, i.resolve, i.open ? null : { id: authorId, username })
+          return { id: i.resolve }
+        }
+        if (i.answers) talkOf(i.answers)
+        const body = need(i.body, 'body')
+        const id = i.answers
+          ? gitlab().answerNote(p.id, iid, i.answers, { body, author: username, authorId })
+          : gitlab().addNote(p.id, iid, { body, author: username, ...(i.path ? { position: { path: i.path, line: i.line ?? 1 } } : {}) })
+        const about = mergeRequestBody(p, mr, 'update')
+        send(p, 'Note Hook', { object_kind: 'note', event_type: 'note', user: about.user, project: about.project, object_attributes: { id, note: body, noteable_type: 'MergeRequest', discussion_id: talkOf(id).id, action: 'create' }, merge_request: { iid, state: mr.state } })
+        return { id }
+      },
     },
     fail: {
       takes: '{ status, times?, path?: <pattern>, retryAfter? }: the next answers of the API fail; { latencyMs } makes every answer slow; { clear: true } takes both back',
@@ -289,7 +309,7 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
           gitlab().addToken(value, token)
         }
         webhooks.push(...(kept?.webhooks ?? []))
-        for (const mr of (kept?.mergeRequests ?? []).sort((a, b) => a.iid - b.iid)) if (gitlab().projects.has(mr.projectId)) Object.assign(gitlab().openMergeRequest(mr.projectId, { source: mr.sourceBranch, target: mr.targetBranch, title: mr.title }), mr)
+        for (const mr of (kept?.mergeRequests ?? []).sort((a, b) => a.iid - b.iid)) if (gitlab().projects.has(mr.projectId)) Object.assign(gitlab().openMergeRequest(mr.projectId, { source: mr.sourceBranch, target: mr.targetBranch, title: mr.title }), mr, { reviewers: new Map(Array.isArray(mr.reviewers) ? mr.reviewers : []), tooLarge: new Set(Array.isArray(mr.tooLarge) ? mr.tooLarge : []) })
       }
       for (const p of gitlab().projects.values()) before.set(p.id, look(p))
     },
