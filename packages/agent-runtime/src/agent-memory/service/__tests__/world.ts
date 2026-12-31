@@ -21,6 +21,8 @@ export interface ServiceWorldOptions {
   supermemoryOptions?: Omit<MadeUpSupermemoryOptions, 'now'>
   /** Which tools the MCP server has, and what it does wrong. */
   toolsOptions?: Omit<MadeUpToolsOptions, 'now'>
+  /** One that runs already, in place of a made-up one of its kind. */
+  stands?: MadeUpCloudMemory
   /** The Runtime signs in as its machine, and nobody has given a key. */
   isMachine?: boolean
   policy?: () => Json
@@ -41,7 +43,7 @@ export function fastClock({ from, times }: { from: number; times: number }): Clo
   return { now, waitUntil: (time, signal) => pause(systemClock, Math.max(0, (time.getTime() - now().getTime()) / times), signal) }
 }
 
-export async function serviceWorld(w: RecordWorld, { kind = 'mem0', second, ownOptions = {}, supermemoryOptions = {}, toolsOptions = {}, isMachine = false, policy = () => ({}), isStopped = () => false, isOn = () => true, requestMs, fetch: own, clock: given }: ServiceWorldOptions = {}) {
+export async function serviceWorld(w: RecordWorld, { kind = 'mem0', second, ownOptions = {}, supermemoryOptions = {}, toolsOptions = {}, stands, isMachine = false, policy = () => ({}), isStopped = () => false, isOn = () => true, requestMs, fetch: own, clock: given }: ServiceWorldOptions = {}) {
   const { store } = w.t
   /** The time of the test, which goes on as that of the machine does. */
   const began = performance.now()
@@ -52,7 +54,7 @@ export async function serviceWorld(w: RecordWorld, { kind = 'mem0', second, ownO
     const time = { now: () => now().getTime() }
     return of === 'mcp' ? madeUpToolsMemory(Object.assign(toolsOptions, time)) : of === 'own' ? madeUpOwnMemory({ ...ownOptions, ...time }) : of === 'supermemory' ? madeUpSupermemory({ ...supermemoryOptions, ...time }) : MADE_UP_CLOUD_MEMORIES[of](time)
   }
-  const cloud = kind === 'mem0' ? null : cloudOf(kind)
+  const cloud = kind === 'mem0' ? null : (stands ?? cloudOf(kind))
   const served = cloud ?? made
   const other = second ? cloudOf(second) : null
   await served.service.open()

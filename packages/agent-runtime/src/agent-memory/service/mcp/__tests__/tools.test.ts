@@ -3,9 +3,11 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { toolDigest } from '@nexgile/agent-spec/mcp'
 import type { MemoryCheckId } from '@nexgile/agent-spec/memory-service'
 import { fastClock } from '../../__tests__/world.ts'
+import { NEWER, OLDER } from '../../../../connectors/mcp/settings.ts'
 import type { Json, JsonObject } from '../../../../contracts/index.ts'
 import { MEMORY_TOOL_STYLES, memoryTools, type MadeUpToolsMemory, madeUpToolsMemory, type MadeUpToolsOptions } from '../../../../testing/index.ts'
 import { Kept, noFaults } from '../../../../testing/made-up-cloud-memories.ts'
+import { MadeUpServer, type ServerOptions } from '../../../../testing/made-up-mcp-server.ts'
 import { MEMORY_SERVICES } from '../../kinds.ts'
 import { ServiceIdentities } from '../../identities.ts'
 import { memoryServiceSchema, type MemoryServiceSettings } from '../../settings.ts'
@@ -123,5 +125,47 @@ describe('what an administrator joins', () => {
     expect(await wrong('notes', ({ write }) => (write!.tool = 'makeNote'))).toEqual(['write.tool write.tool names "makeNote", and the server has no such tool.'])
     expect(await wrong('notes', ({ write }) => (write!.digest = `sha256:${'0'.repeat(64)}`))).toEqual([expect.stringContaining('which is described in another way now')])
     expect(await wrong('facts', ({ write, list, find }) => [write, list, find].forEach((one) => (one!.give.customer_id = '{owner}')))).toEqual([expect.stringContaining('list.give.customer_id has "{owner}", and the tool wants this field always. The Runtime also lists what is about everybody: use "{share}"')])
+  })
+})
+
+describe('servers that are strict about the protocol', () => {
+  /** The same tools behind a server that refuses each message that is not as its version wants it. */
+  async function strict(options: Pick<ServerOptions, 'protocol' | 'streams' | 'asks'>) {
+    const kept = new Kept(noFaults(), Date.now)
+    const server = await new MadeUpServer({ ...memoryTools(kept, {}), signIn: 'Bearer a-made-up-key', ...options }).open()
+    const settings = read({ ...(madeUpToolsMemory().setting() as JsonObject), address: server.url })
+    return { kept, server, parts: { settings, key: async () => 'a-made-up-key', fetch, identities: new ServiceIdentities({ fetch, clock }) } }
+  }
+  const TRIAL = { waitMs: 2_000, clock, signal: never, mayLearn: true }
+
+  test.each([[NEWER, false], [NEWER, true], [OLDER, false], [OLDER, true]] as const)('%s, answers as a stream: %p: everything of the check is right, and no session stays open', async (protocol, streams) => {
+    const { kept, server, parts } = await strict({ protocol, streams })
+    const { tools } = await offeredTools(parts.identities.servers, { address: server.url, key: 'a-made-up-key' }, never)
+    expect(tools).toHaveLength(8)
+    const trial = await MEMORY_SERVICES.mcp.trial(parts, TRIAL)
+    expect([trial.ok, wrongOnes(trial), kept.all.size, server.sessions.size]).toEqual([true, [], 0, 0])
+    await server.close()
+  })
+
+  test('a session that the server has forgotten is begun anew, and nothing is written twice', async () => {
+    const { kept, server, parts } = await strict({ protocol: OLDER })
+    const memory = MEMORY_SERVICES.mcp.open(parts)
+    const at = new Date()
+    const entry = { key: 'memory-0199aaaa-bbbb-7ccc-8ddd-eeeeffff0000/1', version: 1, text: 'Has a dog.', about: 'customer:C-1', memory: 'memory-0199aaaa-bbbb-7ccc-8ddd-eeeeffff0000', package: 'refunds', agent: 'helper', at, until: new Date(at.getTime() + 86_400_000) }
+    const space = 'nexgile-0199aaaa-bbbb-7ccc-8ddd-eeeeffff0001'
+    const id = await memory.write(space, entry, never)
+    server.sessions.clear()
+    expect((await memory.read(space, id, never))?.text).toBe('Has a dog.')
+    server.sessions.clear()
+    expect(await memory.idOf!(space, entry, never)).toBe(id)
+    expect(kept.all.size).toBe(1)
+    await server.close()
+  })
+
+  test('a tool that asks a person something in the middle cannot be used: nobody is there to answer', async () => {
+    const { server, parts } = await strict({ protocol: NEWER, asks: (name) => (name === 'add_memory' ? { sure: { method: 'elicitation/create', params: { mode: 'form', message: 'Are you sure?', requestedSchema: { type: 'object', properties: { yes: { type: 'boolean' } } } } } } : null) })
+    const trial = await MEMORY_SERVICES.mcp.trial(parts, TRIAL)
+    expect(trial).toMatchObject({ ok: false, message: expect.stringContaining('asks') })
+    await server.close()
   })
 })

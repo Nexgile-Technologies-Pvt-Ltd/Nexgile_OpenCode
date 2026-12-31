@@ -152,7 +152,7 @@ answers in time                           ok
 
 - The key is in the file, or in the variable `NEXGILE_MEMORY_KEY`. It is in no line of the answer, and neither is anything that your service has answered.
 - `--seconds 5` says that the area waits five seconds, `--header "X-Tenant: acme"` sends something along that a gateway wants, and `--json` prints everything for a program. With a mistake the command ends with 1, so a pipeline can use it.
-- A certificate of your company's own authority counts when this machine trusts it, or with `NODE_EXTRA_CA_CERTS`.
+- A certificate of your company's own authority counts when this machine trusts it, or with `NODE_EXTRA_CA_CERTS`. The Runtime has such authorities in `network.certificates` of its settings.
 
 The page **Where memories lie** makes the same check before it connects the service, and does not connect one with a mistake.
 
