@@ -43439,7 +43439,7 @@
   "specs.verdictFiles.column.words": "In our words",
   "specs.verdictFiles.delete.busy": "Deleting…",
   "specs.verdictFiles.delete.save": "Delete the file",
-  "specs.verdictFiles.delete.text": "The file “{{name}}” and every name in it are deleted. The sample and the rules stay as they are.",
+  "specs.verdictFiles.delete.text": "The file “{{name}}” and every name in it are deleted for good. The sample and the rules stay as they are.",
   "specs.verdictFiles.delete.title": "Delete this file?",
   "specs.verdictFiles.does.asked": "waits for you",
   "specs.verdictFiles.does.confirm": "confirmed",
