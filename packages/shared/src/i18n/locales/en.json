@@ -71693,7 +71693,7 @@
   "web.settings.review.form.holdsHint": "The check of the review fails then. {{host}} stops the merge only where a rule of the branch asks for this check.",
   "web.settings.review.form.holdsHintAzure": "The status of the review fails then. Azure DevOps stops the merge only where a policy of the branch asks for the status nexgile/review.",
   "web.settings.review.form.holdsHintBitbucket": "The build of the review fails then, and the finding is a task. Bitbucket stops the merge only where a check of the branch asks for successful builds or for finished tasks.",
-  "web.settings.review.form.holdsHintGitLab": "The check of the review fails then. GitLab stops the merge only where the project has “Pipelines must succeed” switched on.",
+  "web.settings.review.form.holdsHintGitLab": "The check of the review fails then. GitLab stops the merge only where “Pipelines must succeed” is switched on in its settings for merge requests.",
   "web.settings.review.form.how": "How",
   "web.settings.review.form.language": "Language of the comments",
   "web.settings.review.form.languageOfPullRequest": "The language of the pull request",

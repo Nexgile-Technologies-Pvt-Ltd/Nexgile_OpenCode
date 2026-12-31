@@ -43,6 +43,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'workspace',
   'preview',
   'cowork_thread',
+  'chat_move',
   'user',
   'git',
   'repository',
