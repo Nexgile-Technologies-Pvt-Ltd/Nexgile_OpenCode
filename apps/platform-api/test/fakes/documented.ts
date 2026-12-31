@@ -731,7 +731,7 @@ const TRANSCRIPT = `${LEARN}/resources/calltranscript?view=graph-rest-1.0`
 export const MEETING_ANSWERS = {
   calendar: {
     name: "a person's calendar, with the fields that are asked for", source: `${LEARN}/user-list-calendarview?view=graph-rest-1.0`,
-    also: { ...from(`${LEARN}/resources/event?view=graph-rest-1.0`, 'value.isCancelled', 'value.seriesMasterId', 'value.attendees', 'value.onlineMeetingUrl', 'value.sensitivity'), '@odata.nextLink': ODATA },
+    also: { ...from(`${LEARN}/resources/event?view=graph-rest-1.0`, 'value.isCancelled', 'value.seriesMasterId', 'value.attendees', 'value.onlineMeetingUrl', 'value.sensitivity', 'value.isOrganizer'), '@odata.nextLink': ODATA },
     example: {
       '@odata.context': 'https://graph.microsoft.com/v1.0/$metadata#users(…)/calendarView',
       value: [{
@@ -789,7 +789,7 @@ export const MEETING_ANSWERS = {
     },
   },
   events: {
-    name: 'the events of a calendar, with the fields that are asked for', source: EVENT, also: from(EVENT, 'items.recurringEventId', 'items.visibility'),
+    name: 'the events of a calendar, with the fields that are asked for', source: EVENT, also: from(EVENT, 'items.recurringEventId', 'items.visibility', 'items.organizer.self', 'items.attendees.self'),
     example: {
       items: [{
         id: 'c9ab', status: 'confirmed', summary: 'Weekly', start: { dateTime: '2026-12-22T05:00:00Z', timeZone: 'UTC' }, end: { dateTime: '2026-12-22T06:00:00Z', timeZone: 'UTC' }, organizer: { email: 'mia@fabrikam.test', displayName: 'Mia Member' },
