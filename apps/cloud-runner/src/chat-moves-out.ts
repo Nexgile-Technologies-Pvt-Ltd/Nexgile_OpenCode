@@ -71,7 +71,7 @@ export class RunnerChatMovesOut {
     await engine.waitForSessionsLoaded()
     const chat = await engine.chatToMove(chatId, this.workspaceId(), { isLook: true })
     if (!chat) return { look: null }
-    const { look: { keys: _, hiddenInChat: _hidden, notSearched: _searched, lacks: _lacks, ...look }, asks } = await lookAndAsk(chat)
+    const { look: { keys: _, hiddenInChat: _hidden, notSearched: _searched, lacks: _lacks, ...look }, asks } = await lookAndAsk(chat, undefined, { keys: false })
     return { look: { ...look, asks, moves: chat.moves.filter(move => move.cameAs === undefined).map(({ id, lastMessageId }) => ({ id, lastMessageId })), isWorking: chat.isWorking } }
   }
 

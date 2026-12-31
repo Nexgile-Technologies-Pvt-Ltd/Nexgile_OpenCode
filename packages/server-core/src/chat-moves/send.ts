@@ -97,10 +97,10 @@ function isInside(folder: string, path: string): boolean {
 export const lookAtMove = async (chat: ChatToMove, home?: string): Promise<MoveLook> => (await lookAndAsk(chat, home)).look
 
 /** The same, with what the other side is asked about the folders (CLI-6: there the look goes to the side that will have the chat). */
-export async function lookAndAsk(chat: ChatToMove, home: string = homedir()): Promise<{ look: MoveLook; asks: AskedFolder[] }> {
+export async function lookAndAsk(chat: ChatToMove, home: string = homedir(), options: { keys?: boolean } = {}): Promise<{ look: MoveLook; asks: AskedFolder[] }> {
   const folders = await foldersOf(chat, home)
   try {
-    const [own, looks, asks] = await Promise.all([lookAtChat(chat), looksOf(folders.opened), asksOf(folders.opened)])
+    const [own, looks, asks] = await Promise.all([lookAtChat(chat), looksOf(folders.opened, options), asksOf(folders.opened)])
     const look: MoveLook = {
       chat: { id: chat.id, name: chat.name, steps: own.steps, pictures: own.pictures, files: own.files, bytes: own.bytes },
       folders: looks.map(one => one.look), stays: folders.stays,
@@ -114,9 +114,9 @@ export async function lookAndAsk(chat: ChatToMove, home: string = homedir()): Pr
   }
 }
 
-const looksOf = async (opened: readonly OpenFolder[]): Promise<FolderLook[]> => {
+const looksOf = async (opened: readonly OpenFolder[], options: { keys?: boolean }): Promise<FolderLook[]> => {
   const looks: FolderLook[] = []
-  for (const [number, folder] of opened.entries()) looks.push(await lookAtFolder(folder, number))
+  for (const [number, folder] of opened.entries()) looks.push(await lookAtFolder(folder, number, options))
   return looks
 }
 
@@ -169,7 +169,7 @@ export async function packMove(chat: ChatToMove, options: PackMoveOptions): Prom
   const folders = await foldersOf(chat, home)
   let writer: PackWriter | null = null
   try {
-    const [own, looks] = [await lookAtChat(chat), await looksOf(folders.opened)]
+    const [own, looks] = [await lookAtChat(chat), await looksOf(folders.opened, {})]
     const blocked = looks.find(one => one.look.blocked && !(one.look.blocked === 'too_large' && leave.length))
     if (blocked) throw new FolderBlockedError(blocked.look.name, blocked.look.blocked!)
     const keys = [...looks.flatMap(one => one.keys), ...own.keys]
