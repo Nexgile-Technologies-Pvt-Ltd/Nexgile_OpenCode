@@ -38,29 +38,38 @@ export interface RightWords {
   added: number
 }
 
-/** The fewest changes that make one text of the other, word by word. */
+const [RIGHT, OTHER, MISSING, ADDED] = [0, 1, 2, 3]
+
+/**
+ * The fewest changes that make one text of the other, word by word. Three hours are 40,000 words beside 40,000: only the way is kept for each pair,
+ * in one byte, and the costs of two rows.
+ */
 export function rightWords(saidText: string, writtenText: string): RightWords {
   const said = wordsOf(saidText)
   const written = wordsOf(writtenText)
   const wide = written.length + 1
-  const cost = new Uint32Array((said.length + 1) * wide)
-  for (let i = 1; i <= said.length; i++) cost[i * wide] = i
-  for (let j = 1; j < wide; j++) cost[j] = j
-  for (let i = 1; i <= said.length; i++)
-    for (let j = 1; j < wide; j++) cost[i * wide + j] = Math.min(cost[(i - 1) * wide + j]! + 1, cost[i * wide + j - 1]! + 1, cost[(i - 1) * wide + j - 1]! + (said[i - 1] === written[j - 1] ? 0 : 1))
-  let [i, j, other, missing, added] = [said.length, written.length, 0, 0, 0]
-  while (i > 0 || j > 0) {
-    const here = cost[i * wide + j]!
-    if (i > 0 && j > 0 && here === cost[(i - 1) * wide + j - 1]! + (said[i - 1] === written[j - 1] ? 0 : 1)) {
-      if (said[--i] !== written[--j]) other++
-    } else if (i > 0 && here === cost[(i - 1) * wide + j]! + 1) {
-      i--
-      missing++
-    } else {
-      j--
-      added++
+  const ways = new Uint8Array((said.length + 1) * wide).fill(ADDED, 1, wide)
+  let above = Uint32Array.from({ length: wide }, (_, j) => j)
+  let here = new Uint32Array(wide)
+  for (let i = 1; i <= said.length; i++) {
+    here[0] = i
+    ways[i * wide] = MISSING
+    for (let j = 1; j < wide; j++) {
+      const isRight = said[i - 1] === written[j - 1]
+      const [both, up, left] = [above[j - 1]! + (isRight ? 0 : 1), above[j]! + 1, here[j - 1]! + 1]
+      here[j] = Math.min(both, up, left)
+      ways[i * wide + j] = here[j] === both ? (isRight ? RIGHT : OTHER) : here[j] === up ? MISSING : ADDED
     }
+    ;[above, here] = [here, above]
   }
+  const count = [0, 0, 0, 0]
+  for (let [i, j] = [said.length, written.length]; i > 0 || j > 0; ) {
+    const way = ways[i * wide + j]!
+    count[way]!++
+    if (way !== ADDED) i--
+    if (way !== MISSING) j--
+  }
+  const [, other, missing, added] = count as [number, number, number, number]
   return { said: said.length, right: said.length === 0 ? 1 : 1 - (other + missing + added) / said.length, other, missing, added }
 }
 
