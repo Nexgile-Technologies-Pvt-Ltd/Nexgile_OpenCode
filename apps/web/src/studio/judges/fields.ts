@@ -107,7 +107,7 @@ export function problemsOf(draft: Draft): Map<string, { key: string } | { text: 
   for (const { path, message } of JudgeSchema.safeParse({ id: 'x', version: 1, ...file }).error?.issues ?? []) {
     const [first, second, third] = path
     // the title and the question are said above, and the whole judge only when nothing else is
-    if (path.length === 0 ? found.size === 0 : !found.has(String(first))) add(first === 'examples' && typeof second === 'number' ? `examples.${second}.${String(third)}` : first === 'check' ? path.join('.') : String(first ?? 'title'), { text: message })
+    if (path.length === 0 ? found.size === 0 : !found.has(String(first))) add(first === 'examples' && typeof second === 'number' ? `examples.${second}.${String(third)}` : first === 'check' || first === 'code' ? path.join('.') : String(first ?? 'title'), { text: message })
   }
   if (file.severity && uselessIn(file.severity, badScaleOf(file)).length > 0) add('severity', { key: 'studio.judges.form.missing.severity' })
   const pattern = file.check?.kind === 'pattern' && typeof file.check.pattern === 'string' ? patternProblem(file.check.pattern) : null

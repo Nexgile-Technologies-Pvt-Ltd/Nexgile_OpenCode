@@ -5,10 +5,12 @@
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
-import type { PackageModel } from '@nexgile/agent-spec/files'
+import type { Finding } from '@nexgile/agent-spec/check'
+import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
+import { READY } from '@nexgile/agent-spec/judges'
 import { written } from '@nexgile/agent-spec/signs'
 import type { JudgeSeverity } from '@nexgile/agent-spec/schema'
-import { memberAllows, STUDIO_PROJECT_LIMITS, type StudioJudgesTake, type StudioJudgeTake, type StudioProjectJudges } from '@nexgile/platform-client'
+import { memberAllows, STUDIO_PROJECT_LIMITS, type StudioJudge, type StudioJudgesTake, type StudioJudgeTake, type StudioProjectJudges } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { reasonOf } from '../../shell/errors'
@@ -18,8 +20,11 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
+import { useGap } from '../gaps'
 import { CARD } from '../layout'
 import { useOnce } from '../once'
+import { studioProjectPath } from '../paths'
+import type { ProjectViewProps } from '../project/views'
 import { useStep } from '../release/parts'
 import type { TestsPlace } from '../tests/place'
 import { useKeptFresh } from '../tests/use-kept'
@@ -30,6 +35,8 @@ import { JudgeList, type JudgePlace } from './JudgeList'
 import { JudgePanel, NewJudge, OwnJudge } from './JudgePanel'
 import { JudgingWords } from './JudgingCost'
 import { Card, Refused } from './parts'
+import { hasUnsavedProgram, ProgramPage } from './ProgramPage'
+import { programIn } from './program-draft'
 import { judgesProblem } from './words'
 import { Trend } from '../trend/Trend'
 
@@ -42,8 +49,12 @@ interface JudgesPageProps {
   /** What the person asked for is on the page, with its heading. */
   onShown(): void
   heading: RefObject<HTMLHeadingElement>
+  project: Pick<ProjectViewProps['project'], 'id' | 'unit'>
+  files: PackageFiles
   /** What the files of the project say. */
   model: PackageModel
+  /** What the check found in them. */
+  findings: readonly Finding[]
   /** Another one is a reason to ask again. */
   version: number
   mayEdit: boolean
@@ -52,7 +63,7 @@ interface JudgesPageProps {
 
 type Take = Omit<StudioJudgeTake, 'base' | 'message'>
 
-export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, heading, model, version, mayEdit, onReload }: JudgesPageProps) {
+export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, heading, project, files, model, findings, version, mayEdit, onReload }: JudgesPageProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { orgId, name: orgName, slug } = org
@@ -160,6 +171,12 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
   const isBusy = busy !== null || severity.busy !== null
   const own = place.file === null ? undefined : has?.find((one) => one.name === place.file)
   const isNew = place.judge === 'new' || place.judge === 'program'
+  const hasPrograms = useGap('sbx', orgId)
+  /** The page of a judge that is a program has the whole width: undefined while another one is open, and null for a new one. */
+  const program = !hasPrograms ? undefined : place.judge === 'code' ? null
+    : place.file !== null && (programIn(files, model, place.file) !== null || (own?.language ?? null) !== null || hasUnsavedProgram(projectId, place.file)) ? place.file : undefined
+  const taken = useMemo(() => new Set([...Object.keys(model.judges), ...(has ?? []).map((one) => one.name), ...(judges ?? []).map((one) => one.name), ...READY.map((one) => one.id)]), [model, has, judges])
+  const goOn = useCallback((to: JudgePlace) => navigateShell(hrefOfJudge(to), { replace: true }), [hrefOfJudge])
   useEffect(() => {
     if (isReady) onShown()
   }, [isReady, open, onShown])
@@ -170,13 +187,25 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
       {library.error !== null && <Problem error={library.error} onRetry={library.again} />}
       {library.error === null && ofProject.error !== null && <Problem error={ofProject.error} onRetry={ofProject.again} />}
       {!isReady && library.error === null && ofProject.error === null && <div className={CARD}><LoadingRows label={t('studio.judges.reading')} /></div>}
-      {isReady && (
+      {isReady && program !== undefined && (program === null && !mayEdit ? <p>{t('studio.errors.notAllowed')}</p> : (
+        <ProgramPage
+          key={program ?? 'new'} {...{ client, org, project, version, files, model, findings, mayEdit, heading, taken, onMove, onReload }} name={program} own={own} library={judges} backHref={hrefOf({ page: 'judges', isProject: place.isProject })}
+          hrefOfJudge={(judge) => hrefOfJudge({ judge })} hrefOfTry={(tryId) => studioProjectPath(slug, projectId, 'try', { try: tryId })}
+          onSaved={(name, title, isMade) => {
+            setSaid(t(isMade ? 'studio.judges.did.programMade' : 'studio.judges.did.programSaved', { title }))
+            ofProject.again()
+            if (isMade) goOn({ file: name })
+          }}
+          onProposed={async ({ judge, waits }: StudioJudge) => changed(t('studio.judges.did.proposed', { title: written(judge.title), version: waits?.version ?? judge.version }))}
+        />
+      ))}
+      {isReady && program === undefined && (
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]" data-judges-ready="">
           {/* On a small screen a judge that is open has the page to itself, with the way back above it */}
           <div className={`min-w-0 flex-col gap-4 ${open === null ? 'flex' : 'hidden lg:flex'}`}>
             <JudgeList
               heading={open === null ? heading : undefined}
-              orgName={orgName} library={judges} ofProject={has} proposal={ofProject.value!.proposal} files={model.judges} isProject={place.isProject} open={open} mayEdit={mayEdit} busy={busy} onMove={onMove} hrefOf={hrefOfJudge}
+              orgName={orgName} library={judges} ofProject={has} proposal={ofProject.value!.proposal} files={model.judges} isProject={place.isProject} open={open} mayEdit={mayEdit} busy={busy} onMove={onMove} hrefOf={hrefOfJudge} hasPrograms={hasPrograms}
               onTab={(isProject) => navigateShell(hrefOf({ page: 'judges', isProject }), { replace: true })} onSwitch={(name, on) => void use({ name, on })}
             />
             <Judging judging={ofProject.value!.judging} />
@@ -188,7 +217,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
             {isNew && (mayEdit
               ? (
                 <NewJudge
-                  key={`${place.judge} ${copy.turn}`} client={client} params={params} orgSlug={slug} mayEdit roles={roles} heading={heading} start={place.judge === 'program' ? 'program' : 'model'} from={copy.turn > 0 && place.judge === 'new' ? copy.draft : null}
+                  key={`${place.judge} ${copy.turn}`} client={client} params={params} orgSlug={slug} mayEdit roles={roles} heading={heading} start={place.judge === 'program' ? 'program' : 'model'} onCode={hasPrograms ? () => { onMove(); navigateShell(hrefOfJudge({ judge: 'code' })) } : null} from={copy.turn > 0 && place.judge === 'new' ? copy.draft : null}
                   onMade={async ({ judge }, isWanted) => {
                     library.again()
                     onMove()
@@ -203,7 +232,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
               <JudgePanel
                 key={place.judge} client={client} params={params} orgSlug={slug} mayEdit={mayEdit} roles={roles} heading={heading} id={place.judge} has={has.filter(({ of }) => of?.id === place.judge)}
                 fits={ofProject.value!.proposal.find(({ ready }) => ready === place.judge)} mayRule={memberAllows(org, 'studio.runtime.manage')}
-                onSay={setSaid} onChanged={() => { library.again(); ofProject.again() }} isTaking={busy !== null}
+                onSay={setSaid} onChanged={() => { library.again(); ofProject.again() }} isTaking={busy !== null} hrefOfProgram={(file) => hrefOfJudge({ file })}
                 onTake={(name, newest) => void use({ name, on: has.find((one) => one.name === name)?.isOn ?? true, version: newest })}
                 onDeleted={(title) => {
                   library.again()

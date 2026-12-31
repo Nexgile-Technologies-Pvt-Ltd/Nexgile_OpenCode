@@ -56,7 +56,7 @@ function CodeFacts({ judge: { language, values, limits, scale, goodFrom, sees },
     <dl className="flex min-w-0 flex-col gap-3">
       <Fact name="code" title={t('studio.judges.code.title')}>
         {t(`studio.form.choice.language_${language}`)} · {t('studio.judges.code.runs', { limits: scriptLimits(limits as unknown as Json, { t, titles: new Map() }) })}
-        {code !== undefined && <pre dir="ltr" tabIndex={0} aria-label={t('studio.judges.code.title')} className={`mt-1 max-h-96 min-w-0 overflow-auto rounded-lg bg-sunken px-3 py-2 font-mono text-label-sm whitespace-pre ${FOCUS}`} data-judge-code={language}>{written(code)}</pre>}
+        {code !== undefined && <pre dir="ltr" tabIndex={0} role="group" aria-label={t('studio.judges.code.title')} className={`mt-1 max-h-96 min-w-0 overflow-auto rounded-lg bg-sunken px-3 py-2 font-mono text-label-sm whitespace-pre ${FOCUS}`} data-judge-code={language}>{written(code)}</pre>}
       </Fact>
       {own.length > 0 && <Fact name="values" title={t('studio.judges.code.values')}><ul role="list">{own.map(([name, value]) => <li key={name} dir="auto" className="wrap-anywhere">{t('studio.judges.code.value', { name, value: valueWords(t, value) })}</li>)}</ul></Fact>}
       <Fact name="scale" title={t('studio.judges.form.scale')}><Scale scale={scale} /></Fact>

@@ -6,7 +6,7 @@ import { idFrom, usesOfThing } from '@nexgile/agent-spec/edit'
 import { bytesOfDraft, valueOfFile, wordsOf, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { BEGINNINGS, beginWith, type AboutAnswer, type BeginningId } from '@nexgile/agent-spec/judges'
 import { fieldNameProblem, filePath, PACKAGE_LIMITS, type JudgeValue, type ScriptLanguage } from '@nexgile/agent-spec/schema'
-import { cleaned, draftOf, type Draft } from './fields'
+import { cleaned, draftOf, isSame, type Draft } from './fields'
 
 export type CodeDraft = Draft & Required<Pick<Draft, 'code'>>
 /** What stands on the page. `texts`: whoever looks at the other language and comes back finds their own text again. */
@@ -37,10 +37,15 @@ export function inLanguage(program: Program, language: ScriptLanguage, about: Ab
   return { draft: next, texts: { ...texts, [language]: text } }
 }
 
+/** The line with which its function begins when it takes these values. */
+export const firstLine = (language: ScriptLanguage, values: readonly string[]): string => (language === 'python' ? `def judge(${['seen', ...values].join(', ')}):` : `export function judge(seen${values.length > 0 ? `, { ${values.join(', ')} }` : ''}) {`)
+/** Whether a program speaks of a value at all: one that it does not take is a mistake in Python, and nothing in JavaScript. */
+export const usesName = (text: string, name: string): boolean => new RegExp(`(?<![\\w$])${name.replaceAll(/\W/g, '\\$&')}(?![\\w$])`).test(text) || /\*\*\s*\w+\s*\)\s*:/.test(text)
+
 /** The least that runs. */
 export const emptyProgram = (language: ScriptLanguage, values: readonly string[] = []): string => (language === 'python'
-  ? `def judge(${['seen', ...values].join(', ')}):\n    output = seen["output"]\n    return {"mark": "right", "reason": ""}\n`
-  : `export function judge(seen${values.length > 0 ? `, { ${values.join(', ')} }` : ''}) {\n  const { output } = seen\n  return { mark: 'right', reason: '' }\n}\n`)
+  ? `${firstLine(language, values)}\n    output = seen["output"]\n    return {"mark": "right", "reason": ""}\n`
+  : `${firstLine(language, values)}\n  const { output } = seen\n  return { mark: 'right', reason: '' }\n}\n`)
 
 export const withText = ({ draft, texts }: Program, text: string): Program => ({ draft, texts: { ...texts, [draft.code.language]: text } })
 
@@ -79,6 +84,17 @@ const withoutEmptyLines = (draft: CodeDraft): CodeDraft => ({
   code: { ...draft.code, ...(draft.code.values && { values: Object.fromEntries(Object.entries(draft.code.values).map(([name, value]) => [name, Array.isArray(value) ? value.map((one) => one.trim()).filter((one) => one !== '') : typeof value === 'string' ? value.trim() : value])) }) },
 })
 
+/** As it is saved, and as it is tried: with the values that the person sees. */
+export const whole = ({ draft }: Program): CodeDraft => withoutEmptyLines(draft)
+export const isSameProgram = (a: Program, b: Program): boolean => isSame(whole(a), whole(b)) && textNow(a) === textNow(b)
+/** A short sign of the program and its judge: another one says that something has changed since. */
+export function signOf(program: Program): string {
+  const { title: _, description: _about, ...rest } = cleaned(whole(program))
+  let sign = 0x811c9dc5
+  for (const char of JSON.stringify([rest, textNow(program)])) sign = Math.imul(sign ^ char.codePointAt(0)!, 0x01000193) >>> 0
+  return sign.toString(36)
+}
+
 // ── the files ────────────────────────────────────────────────────────────────
 
 export const judgePath = (name: string): string => filePath('judges', name)
@@ -103,6 +119,8 @@ const judgeFields = (files: PackageFiles, name: string): Record<string, unknown>
 const isElsewhere = (files: PackageFiles, name: string, { language, script }: CodeDraft['code']): boolean => usesOfThing(files, language, script).some(({ file }) => file !== judgePath(name))
 
 export interface ProgramFiles {
+  /** With the name of its program. */
+  draft: CodeDraft
   /** All files of the project with this judge in it. */
   files: PackageFiles
   changed: Array<{ path: string; content: string }>
@@ -133,7 +151,7 @@ export function filesWith(files: PackageFiles, name: string, program: Program, i
     const content = wordsOf(next.get(one)!)
     return files.has(one) && wordsOf(files.get(one)!) === content ? [] : [{ path: one, content }]
   })
-  return { files: next, changed, deleted }
+  return { draft, files: next, changed, deleted }
 }
 const scriptIn = (path: string, language: ScriptLanguage): string => {
   const [head, tail] = filePath(language, '\n').split('\n') as [string, string]

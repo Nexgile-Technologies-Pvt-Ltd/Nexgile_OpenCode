@@ -18,9 +18,9 @@ export interface TestsPlace {
   list: CaseList | null
   /** The words that are searched among the cases of the set. */
   search: string
-  /** The judge of the library that is open: its id, the name of one that comes with the program, `new`, or `program` for a new check. */
+  /** The judge of the library that is open: its id, the name of one that comes with the program, `new`, `program` for a new check, or `code` for a new program of one's own (EVA-5). */
   judge: string | null
-  /** The file of a judge that only this project has. */
+  /** The file of a judge that only this project has, or of one that is a program. */
   file: string | null
   /** The judges of the project, and not those of the library. */
   isProject: boolean

@@ -3,6 +3,7 @@
  * whether it judges as people do. What somebody typed stays in the tab until it is saved.
  */
 import { useCallback, useMemo, useRef, useState, type RefObject } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_PROJECT_LIMITS, type StudioJudge, type StudioJudgeInfo, type StudioJudgeProposal, type StudioJudgeUse, type StudioJudgeVersion, type StudioProjectJudge } from '@nexgile/platform-client'
@@ -25,6 +26,7 @@ import { nameOr } from '../release/words'
 import { untilGone } from '../studio-errors'
 import { useKeptFresh } from '../tests/use-kept'
 import { isGroup, keepUnsent, unsentOf } from '../unsent'
+import { Approve } from './Approve'
 import { AsPeople } from './AsPeople'
 import { cleaned, draftOf, isSame, NEW_DRAFTS, problemsOf, type Draft } from './fields'
 import { JudgeFacts, ReadyFacts, readFile } from './JudgeFacts'
@@ -65,13 +67,15 @@ function useDraft(place: string): [Kept | null, (kept: Kept | null) => void] {
 
 interface NewJudgeProps extends PanelProps {
   start: 'model' | 'program'
+  /** The page of a program of one's own (EVA-5). Null: it cannot be written here. */
+  onCode: (() => void) | null
   /** A judge to begin with. */
   from: Draft | null
   /** Saved. `isWanted`: the project shall have it too. */
   onMade(judge: StudioJudge, isWanted: boolean): Promise<void>
 }
 
-export function NewJudge({ client, params, roles, heading, start, from, onMade }: NewJudgeProps) {
+export function NewJudge({ client, params, roles, heading, start, from, onCode, onMade }: NewJudgeProps) {
   const { t } = useTranslation()
   const { orgId } = params
   const [kept, keep] = useDraft(`judge.${orgId}.new.${start}`)
@@ -100,9 +104,14 @@ export function NewJudge({ client, params, roles, heading, start, from, onMade }
   return (
     <Card name="new" title={t('studio.judges.new.title')} heading={heading}>
       <form noValidate className="flex min-w-0 flex-col gap-4" onSubmit={(event) => { event.preventDefault(); if (busy === null) send() }}>
-        <Segments
-          name="kind" label={t('studio.judges.new.who')} value={kind} disabled={busy !== null} onChange={(next) => { setIsSent(false); put({ ...NEW_DRAFTS[next], title: draft.title, ...(draft.description && { description: draft.description }) }) }}
-          options={[['model', t('studio.judges.new.model')], ['program', t('studio.judges.new.program')]]}
+        <Segments<'model' | 'program' | 'code'>
+          name="kind" label={t('studio.judges.new.who')} value={kind} disabled={busy !== null}
+          onChange={(next) => {
+            if (next === 'code') return onCode?.()
+            setIsSent(false)
+            put({ ...NEW_DRAFTS[next], title: draft.title, ...(draft.description && { description: draft.description }) })
+          }}
+          options={[['model', t('studio.judges.new.model')], ['program', t(onCode ? 'studio.judges.new.check' : 'studio.judges.new.program')], ...(onCode ? [['code', t('studio.judges.new.code')] as const] : [])]}
         />
         <JudgeForm draft={draft} onChange={put} isSent={isSent} refused={refused} disabled={busy !== null} roles={roles} />
         <label className="flex min-h-8 min-w-0 items-center gap-2 text-label-sm">
@@ -138,9 +147,11 @@ interface JudgePanelProps extends PanelProps {
   onTake(name: string, version: number): void
   isTaking: boolean
   onCopy(draft: Draft): void
+  /** The page of a judge that is a program, in this project. */
+  hrefOfProgram(name: string): string
 }
 
-export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, id, has, fits, mayRule, onSay, onChanged, onDeleted, onTake, isTaking, onCopy }: JudgePanelProps) {
+export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, id, has, fits, mayRule, onSay, onChanged, onDeleted, onTake, isTaking, onCopy, hrefOfProgram }: JudgePanelProps) {
   const { t } = useTranslation()
   const { orgId } = params
   const ask = useCallback((signal: AbortSignal) => client.call('studio.judges.get', { params: { orgId, judgeId: id } }, { signal }), [client, orgId, id])
@@ -153,6 +164,9 @@ export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, i
   }, [again, onChanged])
   const judge = value?.judge
   const isMine = mayEdit && judge?.isReady === false
+  /** Its text is written in a project (EVA-5), so there is no form for it here. */
+  const isProgram = judge?.language != null
+  const waits = value?.waits ?? null
   const title = judge ? written(judge.title) : t('studio.judges.one')
   // The heading stays while the judge is read: it has the focus
   return (
@@ -161,7 +175,7 @@ export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, i
         {!value && (error !== null ? <><Refused error={error} /><SecondaryButton className="w-fit" onClick={again}>{t('common.retry')}</SecondaryButton></> : <LoadingRows label={t('studio.judges.reading')} />)}
         {value && judge && (
           <>
-            {judge.about && !isMine && <p dir="auto" className="text-secondary wrap-anywhere">{written(judge.about)}</p>}
+            {judge.about && (!isMine || isProgram) && <p dir="auto" className="text-secondary wrap-anywhere">{written(judge.about)}</p>}
             {judge.isReady && fits && <Fits fits={fits} isTaken={has.length > 0} />}
             {judge.isReady && <ReadyFacts judge={judge} />}
             {judge.isReady && <OrgSeverity client={client} orgId={orgId} judge={judge} severity={value.severity} mayRule={mayRule} onSaved={(isBack) => { onSay(t(isBack ? 'studio.judges.did.severityBack' : 'studio.judges.did.severityOrg', { title })); changed() }} onStale={changed} />}
@@ -175,10 +189,23 @@ export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, i
               </details>
             )}
             {judge.isReady && !read && <p>{t('studio.judges.unreadable')}</p>}
-            {!judge.isReady && (isMine
+            {value && waits && (
+              <Approve
+                key={waits.version} client={client} orgId={orgId} shown={{ ...value, waits }} onStale={changed}
+                onDecided={(decision, version) => { onSay(t(decision === 'approve' ? 'studio.judges.did.approved' : 'studio.judges.did.refused', { title, version })); changed() }}
+              />
+            )}
+            {isProgram && judge.version !== waits?.version && (
+              <>
+                {(judge.state !== 'open' || waits) && <p className="text-label-sm" data-judge-state={judge.state}>{t(judge.state === 'open' ? 'studio.judges.program.shown.open' : judge.state === 'refused' ? 'studio.judges.program.shown.refused' : 'studio.judges.program.shown.waits', { version: judge.version })}</p>}
+                {read ? <JudgeFacts judge={read} code={value.code?.text} /> : <p>{t('studio.judges.unreadable')}</p>}
+              </>
+            )}
+            {!judge.isReady && !isProgram && (isMine
               ? <Edit client={client} orgId={orgId} shown={value} roles={roles} onSaved={(version) => { onSay(t('studio.judges.did.saved', { title, version })); changed() }} onStale={changed} />
               : read ? <JudgeFacts judge={read} /> : <p>{t('studio.judges.unreadable')}</p>)}
-            <InProject has={has} newest={judge} orgSlug={orgSlug} projectId={params.projectId} mayEdit={mayEdit} isTaking={isTaking} onTake={onTake} />
+            <InProject has={has} newest={judge} orgSlug={orgSlug} projectId={params.projectId} mayEdit={mayEdit} isTaking={isTaking} onTake={onTake} hrefOfProgram={isProgram ? hrefOfProgram : undefined} />
+            {isProgram && has.length === 0 && <p className="text-label-sm text-secondary">{t('studio.judges.program.shown.how')}</p>}
             {judge.isReady && mayEdit && read?.kind === 'model' && (
               <SecondaryButton
                 className="w-fit" data-copy-judge=""
@@ -193,7 +220,7 @@ export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, i
           </>
         )}
       </Card>
-      {value && judge && judge.counts.kind !== 'program' && <AsPeople client={client} params={params} orgSlug={orgSlug} judge={judge} scale={read?.kind === 'model' ? read.scale : null} mayEdit={mayEdit} onSay={onSay} onChanged={changed} />}
+      {value && judge && judge.counts.kind !== 'program' && !isProgram && <AsPeople client={client} params={params} orgSlug={orgSlug} judge={judge} scale={read?.kind === 'model' ? read.scale : null} mayEdit={mayEdit} onSay={onSay} onChanged={changed} />}
       {dialog === 'delete' && value && (
         <ConfirmDialog
           danger name="delete-judge" title={t('studio.judges.delete.title', { title })} description={<p>{t('studio.judges.delete.about', { count: value.uses.length, number: formatNumber(value.uses.length) })}</p>} confirmLabel={t('studio.judges.delete.button')} busyLabel={t('studio.judges.delete.busy')} onClose={() => setDialog(null)}
@@ -207,7 +234,7 @@ export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, i
       )}
       {dialog !== null && dialog !== 'delete' && judge && (
         <OldVersion
-          client={client} orgId={orgId} judge={judge} version={dialog.version} mayEdit={isMine} onClose={() => setDialog(null)}
+          client={client} orgId={orgId} judge={judge} version={dialog.version} mayEdit={isMine && !isProgram} onClose={() => setDialog(null)}
           onBack={(now) => { setDialog(null); onSay(t('studio.judges.did.broughtBack', { version: dialog.version.version, now })); changed() }}
         />
       )}
@@ -224,6 +251,12 @@ function Fits({ fits, isTaken }: { fits: StudioJudgeProposal; isTaken: boolean }
   return <p dir="auto" className="rounded-lg bg-sunken px-3 py-2 text-label-sm wrap-anywhere" data-judge-fits={fits.state}><span className="font-medium">{t(key)}</span> {words}{isTaken && fits.state === 'nothing' && ` ${t('studio.judges.fit.takenForNothing')}`}</p>
 }
 
+/** Who has read its program, and what they said. */
+const stateWords = (t: TFunction, { state, decidedBy, decidedAt, reason }: StudioJudgeVersion): string => {
+  if (state === 'waits' || decidedAt === null) return t('studio.judges.program.state.waits')
+  return `${t(state === 'open' ? 'studio.judges.program.state.open' : 'studio.judges.program.state.refused', { name: nameOr(t, decidedBy), time: formatDateTime(decidedAt) })} ${written(reason)}`.trim()
+}
+
 function Versions({ judge, versions, onLook }: { judge: StudioJudgeInfo; versions: readonly StudioJudgeVersion[]; onLook(version: StudioJudgeVersion): void }) {
   const { t } = useTranslation()
   if (versions.length === 0) return null
@@ -236,6 +269,7 @@ function Versions({ judge, versions, onLook }: { judge: StudioJudgeInfo; version
             <div className="min-w-0 flex-1 basis-48 text-label-sm">
               <p dir="auto" className="wrap-anywhere"><span className="font-medium">{t('studio.judges.versions.number', { version: one.version })}</span> {written(one.note)}</p>
               <p dir="auto" className="text-secondary wrap-anywhere">{t('studio.judges.versions.by', { name: nameOr(t, one.writtenBy), time: formatDateTime(one.writtenAt) })}{judge.counts.kind !== 'program' && one.agreement && ` ${t('studio.judges.versions.agrees', { share: agreementWords(t, judge.counts, one.agreement) })}`}</p>
+              {judge.language !== null && <p dir="auto" className="text-secondary wrap-anywhere" data-version-state={one.state}>{stateWords(t, one)}</p>}
             </div>
             {one.version !== judge.version && <SecondaryButton onClick={() => onLook(one)} aria-label={t('studio.judges.versions.lookOf', { version: one.version })}>{t('studio.judges.versions.look')}</SecondaryButton>}
           </li>
@@ -322,13 +356,13 @@ function Edit({ client, orgId, shown: { judge, file }, roles, onSaved, onStale }
   )
 }
 
-function InProject({ has, newest, orgSlug, projectId, mayEdit, isTaking, onTake }: { has: readonly StudioProjectJudge[]; newest: StudioJudgeInfo; orgSlug: string; projectId: string; mayEdit: boolean; isTaking: boolean; onTake(name: string, version: number): void }) {
+function InProject({ has, newest, orgSlug, projectId, mayEdit, isTaking, onTake, hrefOfProgram }: { has: readonly StudioProjectJudge[]; newest: StudioJudgeInfo; orgSlug: string; projectId: string; mayEdit: boolean; isTaking: boolean; onTake(name: string, version: number): void; hrefOfProgram: ((name: string) => string) | undefined }) {
   const { t } = useTranslation()
   if (has.length === 0) return null
   return (
     <ul role="list" className="flex min-w-0 flex-col gap-2 rounded-lg bg-sunken px-3 py-2 text-label-sm" data-judge-in-project={has.length}>
       {has.map((one) => {
-        const isOld = one.of !== null && one.of.version < newest.version
+        const isOld = one.of !== null && one.of.version < newest.version && newest.state === 'open'
         return (
           <li key={one.name} className="flex min-w-0 flex-col items-start gap-1">
             <p className="wrap-anywhere">
@@ -337,6 +371,7 @@ function InProject({ has, newest, orgSlug, projectId, mayEdit, isTaking, onTake 
             </p>
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               {isOld && mayEdit && <SecondaryButton disabled={isTaking} onClick={() => onTake(one.name, newest.version)} data-take-version={newest.version}>{t('studio.judges.inProject.take', { version: newest.version })}</SecondaryButton>}
+              {hrefOfProgram && <ShellLink href={hrefOfProgram(one.name)} className={LINK} data-judge-page={one.name}>{t('studio.judges.program.shown.page')}</ShellLink>}
               <ShellLink href={studioProjectPath(orgSlug, projectId, 'code', { file: `judges/${one.name}.yaml` })} className={LINK} data-judge-file={one.name}>{t('studio.judges.inProject.file', { file: `judges/${one.name}.yaml` })}</ShellLink>
             </div>
           </li>
@@ -377,7 +412,7 @@ function OldVersion({ client, orgId, judge, version, mayEdit, onBack, onClose }:
     >
       {error !== null && <Problem error={error} onRetry={again} />}
       {!value && error === null && <LoadingRows label={t('studio.judges.reading')} />}
-      {old && <JudgeFacts judge={old} />}
+      {old && <JudgeFacts judge={old} code={value?.code?.text} />}
       <Refused error={refused} />
     </SettingsDialog>
   )

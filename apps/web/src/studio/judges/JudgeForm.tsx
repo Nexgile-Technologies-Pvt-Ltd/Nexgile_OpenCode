@@ -6,7 +6,7 @@ import { edit } from '@nexgile/agent-spec/edit'
 import { bytesOfDraft, valueOfFile, type PackageFiles } from '@nexgile/agent-spec/files'
 import { formAt } from '@nexgile/agent-spec/forms'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
-import { goodFromOf, JUDGE_SEES, PACKAGE_LIMITS as P, rangeOfScale, type Json, type JudgeScale, type StepPath } from '@nexgile/agent-spec/schema'
+import { goodFromOf, JUDGE_SEES, PACKAGE_LIMITS as P, rangeOfScale, USUAL_SCRIPT_LIMITS, type Json, type JudgeScale, type StepPath } from '@nexgile/agent-spec/schema'
 import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { FOCUS } from '../changes/parts'
@@ -50,7 +50,7 @@ export function JudgeForm({ draft, onChange, isSent, refused, disabled, roles }:
   }, [isSent, refused])
   const bad = badScaleOf(draft)
   return (
-    <div ref={root} className="flex min-w-0 flex-col gap-4" data-judge-form={draft.check ? 'program' : 'model'}>
+    <div ref={root} className="flex min-w-0 flex-col gap-4" data-judge-form={draft.check ? 'program' : draft.code ? 'code' : 'model'}>
       <TextField
         id={`${id}-title`} label={t('studio.judges.form.title')} value={draft.title} maxLength={P.title} dir="auto" autoComplete="off" disabled={disabled} aria-required="true" error={problemAt('title') ?? null}
         onChange={(event) => onChange({ ...draft, title: event.target.value })} data-judge-title=""
@@ -61,7 +61,8 @@ export function JudgeForm({ draft, onChange, isSent, refused, disabled, roles }:
       />
       {draft.check
         ? <Program check={draft.check} disabled={disabled} problemAt={(path) => problemAt(path.join('.')) ?? null} onChange={(check) => onChange({ ...draft, check })} />
-        : <Model id={id} draft={draft} disabled={disabled} roles={roles} problemAt={problemAt} onChange={onChange} />}
+        : draft.code ? <OwnProgram {...{ id, draft, disabled, problemAt, onChange }} code={draft.code} />
+          : <Model id={id} draft={draft} disabled={disabled} roles={roles} problemAt={problemAt} onChange={onChange} />}
       <RealWork id={`${id}-work`} draft={draft} disabled={disabled} problem={problemAt('real_work')} onChange={onChange} />
       <div className="flex min-w-0 flex-col gap-1">
         <p aria-hidden="true" className={LABEL}>{t('studio.judges.severity.title')}</p>
@@ -117,7 +118,7 @@ export function ScaleFields({ id, draft, disabled, problemAt, onChange }: PartPr
       </div>
       {lines && (
         <Lines
-          name={lines.of} label={t(`studio.judges.lines.${lines.of}`)} hint={t(`studio.judges.lines.${lines.of}Hint`)} addWords={t(`studio.judges.lines.${lines.of}Add`)} nameOf={(place) => t(`studio.judges.lines.${lines.of}One`, { number: formatNumber(place) })}
+          name={lines.of} label={t(`studio.judges.lines.${lines.of}`)} hint={t(draft.code ? 'studio.judges.program.linesHint' : `studio.judges.lines.${lines.of}Hint`)} addWords={t(`studio.judges.lines.${lines.of}Add`)} nameOf={(place) => t(`studio.judges.lines.${lines.of}One`, { number: formatNumber(place) })}
           value={lines.texts} most={lines.of === 'points' ? P.judgePoints : P.judgeLevels} least={lines.of === 'points' ? 1 : 2} maxLength={P.judgeLine} problem={problemAt('scale')} disabled={disabled}
           onChange={(texts) => onChange(withLines(draft, lines.of === 'points' ? { points: texts } : { levels: texts }))}
         />
@@ -166,6 +167,35 @@ function Model({ id, draft, disabled, roles, problemAt, onChange }: PartProps & 
           <Examples examples={draft.examples ?? []} scale={scale} disabled={disabled} problemAt={problemAt} onChange={(examples) => onChange({ ...draft, examples: examples.length > 0 ? examples : undefined })} />
         </div>
       </details>
+    </>
+  )
+}
+
+/** What a program of one's own gets, how it counts, and what it may use (EVA-5). The program itself and its values stand on the page. */
+function OwnProgram({ id, draft, code, disabled, problemAt, onChange }: PartProps & { code: NonNullable<Draft['code']> }) {
+  const { t } = useTranslation()
+  const limit = (name: 'seconds' | 'memory_mb', typed: string) => {
+    const { [name]: _, ...others } = code.limits ?? {}
+    onChange({ ...draft, code: { ...code, limits: typed === '' ? others : { ...others, [name]: Math.trunc(Number(typed)) } } })
+  }
+  return (
+    <>
+      <ScaleFields {...{ id, draft, disabled, problemAt, onChange }} />
+      <TextField
+        id={`${id}-of`} label={t('studio.judges.program.of')} hint={t('studio.judges.program.ofHint', { example: '${output.letter}' })} value={draft.of ?? ''} dir="ltr" autoComplete="off" spellCheck={false} disabled={disabled} error={problemAt('of') ?? null}
+        onChange={(event) => onChange({ ...draft, of: event.target.value })} data-judge-of=""
+      />
+      <SeesField draft={draft} disabled={disabled} onChange={onChange} />
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <TextField
+          id={`${id}-seconds`} label={t('studio.judges.program.seconds')} hint={t('studio.judges.program.usual', { number: formatNumber(USUAL_SCRIPT_LIMITS.seconds) })} error={problemAt('code.limits.seconds') ?? null} disabled={disabled}
+          type="number" inputMode="numeric" min={1} max={P.judgeSeconds} step={1} value={code.limits?.seconds ?? ''} onChange={(event) => limit('seconds', event.target.value)}
+        />
+        <TextField
+          id={`${id}-memory`} label={t('studio.judges.program.memory')} hint={t('studio.judges.program.usual', { number: formatNumber(USUAL_SCRIPT_LIMITS.memory_mb) })} error={problemAt('code.limits.memory_mb') ?? null} disabled={disabled}
+          type="number" inputMode="numeric" min={P.scriptLeastMemoryMb} max={P.scriptMemoryMb} step={1} value={code.limits?.memory_mb ?? ''} onChange={(event) => limit('memory_mb', event.target.value)}
+        />
+      </div>
     </>
   )
 }

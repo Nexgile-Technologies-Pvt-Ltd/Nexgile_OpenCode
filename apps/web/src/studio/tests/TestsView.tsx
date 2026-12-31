@@ -113,7 +113,7 @@ export default function TestsView({ project, version, files, read, findings, may
         {tests && place.set === null && place.page === null && <Overview {...shared} checkHref={checkHref} tests={tests} mayEdit={mayEdit} hasQuality={hasQuality} classSteps={hasScores ? classSteps : 0} place={place} version={version} onChanged={again} onReload={onReload} />}
         {place.page === 'judges' && (
           <Suspense fallback={<LoadingRows label={t('studio.judges.reading')} />}>
-            <JudgesPage {...shared} onShown={settle} place={place} model={read.package.model} version={version} mayEdit={mayEdit} onReload={onReload} />
+            <JudgesPage {...{ ...shared, project, files, findings }} onShown={settle} place={place} model={read.package.model} version={version} mayEdit={mayEdit} onReload={onReload} />
           </Suspense>
         )}
         {place.page === 'report' && (
