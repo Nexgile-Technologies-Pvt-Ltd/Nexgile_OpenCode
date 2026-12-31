@@ -1589,7 +1589,7 @@ Examples:
 - \`find login button\` — search elements by keyword
 - \`click @e12\`
 - \`click-at 350 200\` — click at pixel coordinates (for canvas elements)
-- \`fill @e5 user@example.com\`
+- \`fill @e5 Berlin\`
 - \`type Hello World\` — type into currently focused element (no ref needed)
 - \`select @e3 optionValue\`
 - \`select @e75 CNAME --assert-text Target --timeout 3000\`

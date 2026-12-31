@@ -66,7 +66,7 @@ describe('the answer of a tool', () => {
     const next = await resultUnderRules('chat-1', bash(), answer, { asks: true })
     expect(next).toEqual({ stdout: expect.stringMatching(/^one (\[email 1 [a-z]+\])\ntwo \1$/), stderr: expect.stringMatching(/^and \[email 2 [a-z]+\]$/), interrupted: false, backgroundTaskId: 'x' })
     expect(await keptUnderRules('chat-1', bash(), `${answer.stdout}\n${answer.stderr}`)).toBe(`${next.stdout}\n${next.stderr}`)
-    expect(hits()).toEqual([{ ruleId: id(1), ruleName: 'Mailboxes', kind: 'email', count: 3, outcome: 'hidden', place: 'command' }])
+    expect(hits()).toEqual([{ ruleId: id(1), ruleName: 'Mailboxes', kind: 'email', count: 2, outcome: 'hidden', place: 'command' }])
     expect(asked).toEqual([])
     // the same words in another call are another line
     await resultUnderRules('chat-1', bash(2), answer)
@@ -264,6 +264,52 @@ describe('what an agent writes down for itself', () => {
     writeFileSync(file, entry(MAIL) + entry('and more of it'))
     await rests()
     expect(readFileSync(file, 'utf8').split('\n')).toHaveLength(3)
+  })
+
+  test('without rules it stays as it is and is done; while nobody knows them it waits', async () => {
+    const place = join(dir, 'talk.jsonl')
+    writeFileSync(place, line(FAILED))
+    const chat = here.ofChat('chat-1')!
+    const isOwed = () => readFileSync(join(dir, MESSAGE_BOOK_FILE), 'utf8').includes('talk.jsonl')
+    chat.writesTo('chat-1', place)
+    rules = NOT_KNOWN_YET
+    chat.rests('chat-1')
+    await Bun.sleep(100)
+    expect([isOwed(), logged]).toEqual([true, []])
+    rules = null
+    chat.rests('chat-1')
+    await until(() => !isOwed())
+    expect([readFileSync(place, 'utf8'), logged]).toEqual([line(FAILED), []])
+  })
+
+  test('what the engine itself told a model stays as it wrote it: it compares it with what it would say today', async () => {
+    const place = join(dir, '.pi-sessions')
+    const file = join(place, 'a.jsonl')
+    mkdirSync(place)
+    const system = { role: 'system', content: `ask ${MAIL}`, sections: { memory: `ask ${MAIL}` }, toolsAdded: [{ name: 'find', description: `finds ${MAIL}` }], timestamp: 1 }
+    const told = line({ type: 'message', id: 'a0', message: system }) + line({ type: 'compaction', id: 'a1', summary: 'short', systemMessage: system })
+    writeFileSync(file, told + line({ type: 'message', id: 'a2', message: { role: 'user', content: `write to ${MAIL}` } }))
+    const chat = here.ofChat('chat-1')!
+    chat.writesTo('chat-1', place)
+    chat.rests('chat-1')
+    await until(() => !readFileSync(file, 'utf8').includes('write to anna'))
+    expect(readFileSync(file, 'utf8').startsWith(told)).toBe(true)
+    expect(hits()).toHaveLength(1)
+  })
+})
+
+describe('rules that go away while a chat works, and whoever stops waiting', () => {
+  test('a text and a file go on as they are once there are no rules', async () => {
+    rules = list(emails('hide'), files('refuse'))
+    const chat = here.ofChat('chat-1')!
+    rules = null
+    expect(await chat.look('chat-1', [MAIL], { place: 'message', of: 'm-1' })).toEqual([{ then: 'pass', text: MAIL, rules: [], asked: [] }])
+    expect(await chat.file('chat-1', '/w/a.pem', 'call-1')).toBeNull()
+  })
+
+  test('a look that was stopped is no answer', async () => {
+    const stopped = AbortSignal.abort(new Error('the chat was stopped'))
+    await expect(here.ofChat('chat-1')!.look('chat-1', [MAIL], { place: 'message', of: 'm-1' }, stopped)).rejects.toThrow('the chat was stopped')
   })
 })
 

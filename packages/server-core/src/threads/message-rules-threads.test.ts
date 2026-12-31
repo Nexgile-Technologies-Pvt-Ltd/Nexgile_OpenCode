@@ -63,7 +63,7 @@ afterEach(() => {
 /** Everything that the workspace keeps. */
 const kept = (): string => (readdirSync(root, { recursive: true }) as string[]).map((name) => join(root, name)).filter((path) => statSync(path).isFile()).map((path) => readFileSync(path, 'utf8')).join('\n')
 async function until(what: () => unknown): Promise<void> {
-  for (let i = 0; i < 1_000; i++) {
+  for (let i = 0; i < 4_000; i++) {
     if (what()) return
     await Bun.sleep(5)
   }

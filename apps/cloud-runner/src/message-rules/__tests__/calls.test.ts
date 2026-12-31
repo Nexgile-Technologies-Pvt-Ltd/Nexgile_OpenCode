@@ -57,7 +57,7 @@ describe('a file that a rule names', () => {
     for (const [tool, input] of [
       ['Read', { file_path: 'harmless.txt' }], ['Edit', { file_path: 'a.pem', old_string: 'x', new_string: 'y' }], ['Bash', { command: 'cat a.pem' }], ['Bash', { command: 'cd /tmp && base64 < ../a.pem | rev' }],
       ['Grep', { pattern: 'x', path: 'a.pem' }], ['mcp__session__call_llm', { prompt: 'say it', attachments: [{ path: 'a.pem' }] }], ['mcp__github__get_file', { repo: 'x', path: 'deploy/A.PEM' }], ['mcp__session__read_document', { file_path: 'a.pem' }],
-      ['Read', { file_path: 'secrets/deep/x.txt' }], ['Bash', { command: 'cp secrets/x.txt open.txt' }],
+      ['mcp__drive__read_many', { limit: null, paths: ['people.csv', 'a.pem'] }], ['Read', { file_path: 'secrets/deep/x.txt' }], ['Bash', { command: 'cp secrets/x.txt open.txt' }],
     ] as const) expect([tool, await call(tool, input)]).toEqual([tool, expect.stringContaining('does not let this file go to a model')])
     expect(await call('Read', { file_path: 'a.pem' }, 'free')).toBeNull()
     expect(asked).toEqual([])
@@ -99,6 +99,7 @@ describe('a sign that a model gives back', () => {
     const many = { file_path: join(root, 'work/people.csv'), edits: [{ oldText: sign, newText: 'nobody' }, { oldText: 'name', newText: 'who' }] }
     expect(await values('Edit', many)).toEqual({ input: { ...many, edits: [{ oldText: MAIL, newText: 'nobody' }, { oldText: 'name', newText: 'who' }] } })
     expect(await values('MultiEdit', { edits: [{ file_path: 'people.csv', new_string: sign }] })).toEqual({ input: { edits: [{ file_path: 'people.csv', new_string: MAIL }] } })
+    expect(await values('Edit', { ...edit, replace_all: null, count: 2 })).toMatchObject({ input: { old_string: `Anna,${MAIL}`, replace_all: null, count: 2 } })
     expect(await values('Write', { file_path: 'people.csv', content: `all: ${sign}` })).toEqual({ input: { file_path: 'people.csv', content: `all: ${MAIL}` } })
     const other = { file_path: 'other.csv', content: `Anna,${sign}` }
     const no = `${sign} stands for a value that a rule of this organisation keeps from models, and this file does not have it, so nothing was written: the file would get the sign, not the value. Leave that part as it is, copy it with a command that does not name the value, or ask the person to write it.`

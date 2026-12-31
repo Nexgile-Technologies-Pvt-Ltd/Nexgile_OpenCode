@@ -21,6 +21,11 @@ describe('files that a rule names, in what a command prints', () => {
     expect(text).toBe(`commit 1\n\ndiff --git a/src/a.ts b/src/a.ts\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/k/a.pem b/k/a.pem\n${OUT}\ndiff --git a/src/b.ts b/src/b.ts\n+c\ndiff --git a/z.pem b/z.pem\n${OUT}\ncommit 2`)
   })
 
+  test('a file deep in many folders is one of them too', () => {
+    const deep = `${'a-long-name-of-a-folder/'.repeat(80)}a.pem`
+    expect(left(`${deep}:1:MIIC`).text).toBe(`${deep}: ${OUT}`)
+  })
+
   test('head and tail of several files', () => {
     expect(left('==> a.txt <==\none\n\n==> a.pem <==\nMIIC\n\n==> b.txt <==\ntwo').text).toBe(`==> a.txt <==\none\n\n==> a.pem <==\n${OUT}\n==> b.txt <==\ntwo`)
   })
@@ -36,6 +41,9 @@ describe('files that a rule names, in what a command prints', () => {
     const text = 'packages/a/src/some/file.ts:123:  const value = other(value, "text")\n'.repeat(15_000)
     const from = performance.now()
     expect(left(text).text).toBe(text)
-    expect(performance.now() - from).toBeLessThan(300)
+    // nor a line that is one word, nor many that nearly name a file
+    const others = [`${'a/'.repeat(250_000)}b.pem:1:x`, `${'secrets-'.repeat(400)}\n`.repeat(300), `${'a/'.repeat(1_500)}x.pen:1:x\n`.repeat(300)]
+    for (const other of others) expect(left(other)).toEqual({ text: other, found: [] })
+    expect(performance.now() - from).toBeLessThan(600)
   })
 })

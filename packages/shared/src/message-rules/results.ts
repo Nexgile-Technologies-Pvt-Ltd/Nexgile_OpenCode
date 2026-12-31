@@ -1,6 +1,7 @@
 /** What a tool answers, under the rules for messages (CTL-13), before it goes to the model and before it is kept. */
 import type { MessagePlace } from '@nexgile/platform-client'
 import { answersWithFileText } from '../agent/secret-output.ts'
+import { isOwnTool } from './own-texts.ts'
 import { askAboutText, type LookedAt, messageRulesOf, sayRules, whomToAsk } from './in-force.ts'
 
 /** Fields of an answer that a program reads and that hold nothing of the work. */
@@ -14,8 +15,6 @@ export interface ToolCall {
   input?: Record<string, unknown>
 }
 
-/** An `mcp__` tool of the app itself, not of a source that somebody connected. */
-const isOwnTool = (tool: string): boolean => /^mcp__(?:session|craft-agents-docs)__/.test(tool)
 /** Whether a tool reaches something outside of the workspace that somebody connected. */
 export const isSourceTool = (tool: string): boolean => (tool.startsWith('mcp__') && !isOwnTool(tool)) || tool.startsWith('api_')
 

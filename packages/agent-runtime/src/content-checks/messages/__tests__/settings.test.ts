@@ -11,6 +11,8 @@ describe('a name of a password without a password', () => {
     'const password = req.body.password1', 'password: await hash(input)', 'token = nextToken2()', 'if (password === other.password2) return', 'const { password, token } = await readBody(req)',
     'function check(password: string, token: Uint8Array): boolean', 'interface A {\n  password: string\n  token: Uint8Array\n  secret?: string | null\n}', 'type Secret = { key: Base64Url }',
     'apiKey: process.env.API_KEY2', 'api_key=os.environ["KEY1"]', "password: ${{ secrets.DB_PASSWORD_2 }}", 'password = "${var.db_password1}"', 'PASSWORD=$DB_PASSWORD1', 'password: {{ .Values.pw1 }}', 'token: <your-token-1>',
+    // a list of names
+    '(`APP_EMAIL2`, `APP2_PASSWORD`, `APP2_OTP_KEY`)', "['DB_PASSWORD', 'S3_ACCESS_KEY']",
     'const secretKey = keys[0]', 'setPassword(value1)', 'user!.token2.trim()',
     // what is said about them
     'password_policy: min8chars', 'password_min_length=12', 'tokenType: "bearer2"', 'token_expires_in=3600', 'passwordHash: "sha256"', 'secret_name = "db/shop2"', 'PASSWORD_FILE=/run/secrets/db1', 'password-hint: "born 1980"',

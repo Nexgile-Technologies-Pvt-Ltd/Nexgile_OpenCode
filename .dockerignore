@@ -68,6 +68,8 @@ Thumbs.db
 README*.md
 CONTRIBUTING*.md
 CHANGELOG*.md
+# Instructions for whoever works on this repository, not for an agent that runs in an image
+**/CLAUDE.md
 
 # Docker files (avoid recursive context)
 Dockerfile*

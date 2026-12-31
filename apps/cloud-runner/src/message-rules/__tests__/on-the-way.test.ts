@@ -175,11 +175,20 @@ describe('what a model gets', () => {
     expect(events.map(({ data }) => data)).toEqual([expect.objectContaining({ ruleName: 'Certificates', kind: 'file', outcome: 'hidden', place: 'command' })])
   })
 
+  test('with no rules, and without words, a request goes on as it is', async () => {
+    const ask = (method: string, body: Uint8Array | null) => here.look({ sessionId: 'chat-1', method, body: body as never, encoding: null }, new AbortController().signal)
+    const bytes = new TextEncoder().encode(JSON.stringify(says('anna.berger@example.com')))
+    expect(await ask('POST', bytes)).toMatchObject({ state: 'other' })
+    expect([await ask('GET', bytes), await ask('POST', null), await ask('POST', new Uint8Array())]).toEqual([null, null, null])
+    rules = null
+    expect(await ask('POST', bytes)).toBeNull()
+  })
+
   test('a pattern that takes too long leaves its text out, not the others', async () => {
-    rules = list([{ id: id(4), name: 'Slow', what: { kind: 'pattern', pattern: '(a+)+$' }, then: 'hide' }])
-    await send(says(`${'a'.repeat(60)}!`, 'short'))
+    rules = list([{ id: id(4), name: 'Slow', what: { kind: 'pattern', pattern: '(?:-|(?:-*)*x)' }, then: 'hide' }])
+    await send(says('-'.repeat(400_000) + 'a', 'short'))
     const [first, second] = words()
-    expect(first === `${'a'.repeat(60)}!` || first!.startsWith('[left out: a text that could not be looked at')).toBe(true)
+    expect(first).toStartWith('[left out: a text that could not be looked at')
     expect(second).toBe('short')
   }, 30_000)
 })

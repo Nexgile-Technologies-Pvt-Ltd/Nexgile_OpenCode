@@ -15,7 +15,7 @@ describe('the texts of a request', () => {
     const body = {
       model: 'claude-x', max_tokens: 10, stream: true, metadata: { user_id: 'user_anna' }, thinking: { type: 'enabled', budget_tokens: 1 },
       system: [{ type: 'text', text: 'be kind', cache_control: { type: 'ephemeral' } }],
-      tools: [{ name: 'Read', description: 'reads a file', input_schema: { type: 'object', properties: { path: { type: 'string', description: 'where it is', enum: ['a', 'b'] } } } }],
+      tools: [{ name: 'mcp__crm__read', description: 'reads a file', input_schema: { type: 'object', properties: { path: { type: 'string', description: 'where it is', enum: ['a', 'b'] } } } }],
       messages: [
         { role: 'user', content: 'hello anna' },
         { role: 'assistant', content: [
@@ -32,7 +32,7 @@ describe('the texts of a request', () => {
     expect(read(body)).toEqual(['be kind', 'reads a file', 'where it is', 'hello anna', 'I look', 'a.txt', 'anna', 'vip', 'k-1', 'pay anna', 'done', 'a plain file', 'notes'])
     expect(readBody(body).texts.filter(({ origin }) => origin === 'result').map(({ text }) => text)).toEqual(['pay anna', 'done'])
     const other = loud(body) as typeof body
-    expect(other.tools).toEqual([{ name: 'Read', description: 'READS A FILE', input_schema: { type: 'object', properties: { path: { type: 'string', description: 'WHERE IT IS', enum: ['a', 'b'] } } } }])
+    expect(other.tools).toEqual([{ name: 'mcp__crm__read', description: 'READS A FILE', input_schema: { type: 'object', properties: { path: { type: 'string', description: 'WHERE IT IS', enum: ['a', 'b'] } } } }])
     expect(other.messages[1]!.content[0]).toEqual({ type: 'thinking', thinking: 'she says hello', signature: 'abc' } as never)
     expect(other.metadata).toEqual(body.metadata)
     expect(JSON.stringify(other)).toContain('"data":"aGVsbG8="')
@@ -51,6 +51,11 @@ describe('the texts of a request', () => {
     expect(read(body)).toEqual(['be kind', 'hello', 'anna "a" k', 'paid', 'pays'])
     const { messages } = loud(body) as { messages: Array<{ tool_calls?: Array<{ function: { arguments: string } }> }> }
     expect(JSON.parse(messages[2]!.tool_calls![0]!.function.arguments)).toEqual({ to: 'ANNA "A" K', sum: 3 })
+  })
+
+  test('of the form that an answer must have only the descriptions are words: another letter in it would make it another form', () => {
+    const schema = { type: 'object', title: 'Order', properties: { state: { enum: ['open', 'paid'], description: 'how far it is' } }, required: ['state'] }
+    expect(read({ messages: [], response_format: { type: 'json_schema', json_schema: { name: 'order', schema } } })).toEqual(['how far it is'])
   })
 
   test('OpenAI’s responses: input as text and as items, and what is sealed stays as it is', () => {

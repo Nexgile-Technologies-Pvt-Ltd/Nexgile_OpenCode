@@ -230,7 +230,8 @@ describe('Try it', () => {
     const seen = await tried({ text: `Mail a@b.test or c@d.test, not a@b.test, call +49 171 1234567, key ${key}` })
     expect(seen.then).toBe('ask')
     expect(shown(seen.text)).toBe('Mail <email 1> or <email 2>, not <email 1>, call +49 171 1234567, key <secret 1>')
-    expect(seen.found.map(({ rule, kind, did, count }) => ({ rule: rule.name, kind, did, count }))).toEqual([{ rule: 'Emails', kind: 'email', did: 'hide', count: 3 }, { rule: 'Keys', kind: 'secret', did: 'ask', count: 1 }])
+    // Two different addresses, one of them twice: the count is of values, not of places.
+    expect(seen.found.map(({ rule, kind, did, count }) => ({ rule: rule.name, kind, did, count }))).toEqual([{ rule: 'Emails', kind: 'email', did: 'hide', count: 2 }, { rule: 'Keys', kind: 'secret', did: 'ask', count: 1 }])
     expect(seen.file).toBeNull()
   })
 

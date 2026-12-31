@@ -1,5 +1,6 @@
 import { specAgentIdForMode } from '../modes/builtin.ts';
 import { EXPLORE_MODE_SLUG } from '../modes/prompts/explore-prompt.ts';
+import { ours } from '../message-rules/own-texts.ts';
 import { getSessionModePromptSection, type SessionBrowserContext } from '../modes/session-prompt.ts';
 import { isSpecWritingAgentId } from '../agents/builtin.ts';
 import { CO_AUTHOR_TRAILER, formatPreferencesForPrompt, getCoAuthorPreference } from '../config/preferences.ts';
@@ -612,7 +613,7 @@ export function getSystemPrompt(
   // Use mini agent prompt for quick edits (pass workspace root for config paths)
   if (preset === 'mini') {
     debug('[getSystemPrompt] 🤖 Generating MINI agent system prompt for workspace:', workspaceRootPath);
-    return getMiniAgentSystemPrompt(workspaceRootPath);
+    return ours(getMiniAgentSystemPrompt(workspaceRootPath));
   }
 
   // Use pinned preferences if provided (for session consistency after compaction)
@@ -640,11 +641,12 @@ export function getSystemPrompt(
   const wholeBasePrompt = agentProfile === 'coding'
     ? getCodingAssistantPrompt(workspaceRootPath, backendName, resolvedIncludeCoAuthoredBy, artifactsSection)
     : getCraftAssistantPrompt(workspaceRootPath, backendName, resolvedIncludeCoAuthoredBy, artifactsSection);
-  const basePrompt = smallWindow ? forSmallWindow(wholeBasePrompt) : wholeBasePrompt;
-  const memoryBlock = memoryPolicy ? formatMemoryPolicyForPrompt(memoryPolicy) : '';
+  // what stands in our own code alone; the rules for messages (CTL-13) look at the rest
+  const basePrompt = ours(smallWindow ? forSmallWindow(wholeBasePrompt) : wholeBasePrompt);
+  const memoryBlock = memoryPolicy ? ours(formatMemoryPolicyForPrompt(memoryPolicy)) : '';
   // A spec-writing mode carries the spec workflow itself (MSH-02): a spec agent's section would repeat it
   const modeWritesSpecs = !!specAgentIdForMode(modeSlug);
-  const agentSection = modeWritesSpecs && isSpecWritingAgentId(agentId) ? '' : getAgentPromptSection(agentId, { workspaceRootPath, workingDirectory });
+  const agentSection = modeWritesSpecs && isSpecWritingAgentId(agentId) ? '' : ours(getAgentPromptSection(agentId, { workspaceRootPath, workingDirectory }));
   // ## Environment: the OS and the shell each command tool runs (with a chosen profile, its ## Shell note)
   const environmentSection = environmentPromptSection({
     platform: process.platform,
@@ -659,7 +661,7 @@ export function getSystemPrompt(
   });
   const modeSection = modeSlug ? getSessionModePromptSection(modeSlug, { workspaceRootPath, workingDirectory, browser: modeBrowser, ...(subtask ? { subtask: true } : {}) }) : '';
   // Enable MCP Server Creation (MCP-09): its instructions only while the setting is on
-  const serverCreationSection = getMcpServerCreationPromptSection();
+  const serverCreationSection = ours(getMcpServerCreationPromptSection());
   const fullPrompt = `${basePrompt}${serverCreationSection}${environmentSection}${modeSection}${agentSection}${preferences}${memoryBlock}${projectBlock}${debugContext}${projectContextFiles}`;
 
   debug('[getSystemPrompt] full prompt length:', fullPrompt.length);
