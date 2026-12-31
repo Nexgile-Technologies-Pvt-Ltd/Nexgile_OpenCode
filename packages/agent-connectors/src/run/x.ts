@@ -5,6 +5,7 @@
  * with a new post and calls it "best effort", so a post is also looked for among the own ones before it is written again. A message has no such key and
  * is found again by its text and its time.
  */
+import { SEEN_BY } from '@nexgile/agent-spec/shown-before'
 import { BadInput, NotAllowed, NotDone, NotReady, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { attemptAt, CLOCKS_MS, filled, isText, isTooEarly } from './common.ts'
@@ -301,7 +302,7 @@ async function postToCome({ input, ask, file }: Pick<ShowParts, 'input' | 'ask' 
   if (quoted) parts.push({ title: 'This post stands below it', text: quoted.words ?? quoted.link })
   return {
     as: { name: user.name, handle: `@${user.username}` }, parts,
-    facts: [...(answered ? [{ kind: 'stands_in' as const, value: answered.link }] : []), { kind: 'seen_by', value: user.protected === true ? 'The people whom the account lets in' : 'Everybody' }],
+    facts: [...(answered ? [{ kind: 'stands_in' as const, value: answered.link }] : []), { kind: 'seen_by', value: SEEN_BY[user.protected === true ? 'let_in' : 'everybody'] }],
   }
 }
 
@@ -575,7 +576,7 @@ export const SHOW: AppShows[string] = {
     if (there.owner_id !== undefined && there.owner_id !== user.id) throw new BadInput(`The list "${there.name ?? list}" is not one of @${user.username}.`)
     return {
       as: { name: user.name, handle: `@${user.username}` }, parts: [{ to: `${person.name}, @${person.username}`, title: there.name ?? list, raw: { list, person: person.id } }],
-      facts: [{ kind: 'stands_in', value: linkOfList(list) }, { kind: 'seen_by', value: there.private === true ? 'Only you' : 'Everybody' }],
+      facts: [{ kind: 'stands_in', value: linkOfList(list) }, { kind: 'seen_by', value: SEEN_BY[there.private === true ? 'only_you' : 'everybody'] }],
     }
   },
 }

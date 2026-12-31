@@ -5,6 +5,7 @@
  * here, whatever anybody asks for: "public" is what YouTube takes when nobody says anything. YouTube takes no key against repeats. The way of a video
  * is written down and goes on where it broke off, and an answer to a comment is looked for before it is written once more.
  */
+import { SEEN_BY } from '@nexgile/agent-spec/shown-before'
 import { BadInput, ChangedThere, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { got, isSameJson, refusalIn, sent, textsIn, type Asks, type Query } from './asking.ts'
@@ -130,7 +131,7 @@ async function ownVideo(parts: Pick<FunctionParts, 'ask' | 'me'>, value: Json | 
 
 const WHO: Readonly<Record<string, string>> = { public: 'everybody', unlisted: 'with_the_link', private: 'only_us' }
 const PRIVACY: Readonly<Record<string, string>> = { everybody: 'public', with_the_link: 'unlisted', only_us: 'private' }
-const SEEN_BY: Readonly<Record<string, string>> = { everybody: 'Everybody', with_the_link: 'Everybody who has the address', only_us: 'Only the channel itself' }
+const CAN_SEE: Readonly<Record<string, string>> = { everybody: SEEN_BY.everybody, with_the_link: SEEN_BY.with_the_address, only_us: SEEN_BY.only_the_channel }
 /** `PT1H2M3S`. YouTube says `P0D` while it is still working on it. */
 function secondsOf(duration: string | undefined): number | undefined {
   const [, days = 0, hours = 0, minutes = 0, seconds = 0] = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(duration ?? '') ?? []
@@ -226,7 +227,7 @@ async function videoToCome(parts: ShowParts, wanted: JsonObject, mustBe: JsonObj
   if (isNew('title') || isNew('text')) shown.push({ title: 'This stood there before', text: [isNew('title') && String(before.title), isNew('text') && (String(before.text ?? '') || 'No text.')].filter(isText).join('\n\n') })
   return {
     as: asOf(own), parts: shown,
-    facts: [{ kind: 'stands_in', value: linkOf(video.id) }, { kind: 'seen_by', value: isText(goesPublicAt) ? 'Everybody, from this time on' : SEEN_BY[String(who)]! }, ...(isText(goesPublicAt) ? [{ kind: 'at' as const, value: goesPublicAt }] : [])],
+    facts: [{ kind: 'stands_in', value: linkOf(video.id) }, { kind: 'seen_by', value: isText(goesPublicAt) ? SEEN_BY.from_then_on : CAN_SEE[String(who)]! }, ...(isText(goesPublicAt) ? [{ kind: 'at' as const, value: goesPublicAt }] : [])],
   }
 }
 const CATEGORIES: Readonly<Record<string, string>> = {
@@ -660,7 +661,7 @@ export const SHOW: AppShows[string] = {
     const [own, video] = [await channelOf({ ask }, null), await ownVideo(parts, input.video, 'its picture cannot be changed')]
     return {
       as: asOf(own), parts: [{ title: video.snippet.title, files: [String(input.picture)], raw: { video: video.id } }],
-      facts: [{ kind: 'stands_in', value: linkOf(video.id) }, { kind: 'seen_by', value: SEEN_BY[WHO[video.status?.privacyStatus ?? ''] ?? 'everybody']! }],
+      facts: [{ kind: 'stands_in', value: linkOf(video.id) }, { kind: 'seen_by', value: CAN_SEE[WHO[video.status?.privacyStatus ?? ''] ?? 'everybody']! }],
     }
   },
   // a try that was begun may have deleted it already, and then there is nothing to be shown
@@ -679,7 +680,7 @@ export const SHOW: AppShows[string] = {
       if (comment.snippet.moderationStatus !== undefined && comment.snippet.moderationStatus !== 'published') throw new BadInput('Nobody sees this comment yet, so it cannot be answered. "Let everybody see a comment" comes first.')
       return { text, raw: { parent: firstOf(comment.id) } }
     })
-    return { ...shown, facts: [...shown.facts!, { kind: 'seen_by', value: 'Everybody' }] }
+    return { ...shown, facts: [...shown.facts!, { kind: 'seen_by', value: SEEN_BY.everybody }] }
   },
   async 'comment-that-goes'(parts) {
     const { input, ask, known } = parts
@@ -689,6 +690,6 @@ export const SHOW: AppShows[string] = {
       return { text: comment.snippet.textDisplay!, raw: { comment: comment.id } }
     })
   },
-  'comment-to-hide': toDecide('Nobody any more'),
-  'comment-to-show': toDecide('Everybody'),
+  'comment-to-hide': toDecide(SEEN_BY.nobody_any_more),
+  'comment-to-show': toDecide(SEEN_BY.everybody),
 }

@@ -1,7 +1,7 @@
 /** What would come of a yes: whoever decides reads the finished text, who gets it and who is left out, in both languages. */
 import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { LEFT_OUT, SHOWN_FACTS } from '@nexgile/agent-spec/shown-before'
+import { LEFT_OUT, SEEN_BY, SHOWN_FACTS } from '@nexgile/agent-spec/shown-before'
 import type { Language } from '../../i18n/all.ts'
 import '../../i18n/all.ts'
 import { timesIn } from '../../runs/times.ts'
@@ -82,6 +82,17 @@ test('every reason and every fact has words in both languages, and nothing where
   }
   expect(textOf(read({ parts: [letter()], people: 2, leftOut: [{ name: 'Mo', why: 'wants_none' }] }, { language: 'de' }))).toMatch(/Was hinausgeht .*Geht an 2 Personen Ausgelassen: 1 Person, die keine E-Mails will Mo/)
   expect(read(null)).toBe('')
+})
+
+test('who sees it is said in the language of whoever reads, and a name stays as it is', () => {
+  const said = (value: string, language: Language = 'en'): string => textOf(read({ facts: [{ kind: 'seen_by', value }] }, { language }))
+  for (const value of Object.values(SEEN_BY)) {
+    expect(said(value)).toContain(`Seen by ${value}`)
+    expect(said(value, 'de')).toMatch(/Sichtbar für (?:Alle|Ihre|Die|Nur|Niemand)/)
+    // only there: a page can have this name
+    expect(textOf(read({ facts: [{ kind: 'stands_in', value }] }, { language: 'de' }))).toContain(value)
+  }
+  for (const name of ['Office', 'Alle Mitarbeitenden', 'toString', 'inbox.comes.seen.nobody']) expect(said(name, 'de')).toContain(`Sichtbar für ${name}`)
 })
 
 test('nothing in a text from outside hides', () => {
