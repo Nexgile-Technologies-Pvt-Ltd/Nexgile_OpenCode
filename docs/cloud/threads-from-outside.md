@@ -104,6 +104,9 @@ words that the agent reads are built in `packages/shared/src/threads/outside.ts`
   owner changes. The reviewer of auto mode reads them as an instruction, not as a permission.
 - The runner tells at most one change of a thread every 2 seconds, and what it spent every 15 seconds. After a restart each thread says once
   how it stands; one that the restart cut off goes on by itself, and is said to have stopped only when that did not happen in a minute.
+- A runner that dies between writing a message into the chat and giving it to the agent loses nothing: the chat's file names the messages
+  that are on their way (`unheard`), and the next turn gives them to the agent
+  (`packages/server-core/src/sessions/session-manager/unfinished-turn.ts`). This holds for every chat, in the desktop app too.
 - Files that came along are in the folder `threads/pasted/` of the workstream, and the task names their paths.
 
 ## What is kept, and for how long

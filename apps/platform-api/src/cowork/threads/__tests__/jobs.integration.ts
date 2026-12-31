@@ -1,7 +1,7 @@
 /**
  * DOR-1: what happens between the platform and a runner that fails: starts that are lost, answers that never arrive, workspaces that
  * sleep, clone, are full or are gone, events that are lost, late or of somebody else, and the watchdog. The runner is made up; a
- * test with a real one is infra/acceptance/threads-from-outside.ts.
+ * test with a real one is apps/web/e2e/thread-from-outside.e2e.ts.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { outsideThreadChange } from '@nexgile/shared/threads/outside'

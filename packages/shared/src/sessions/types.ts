@@ -83,6 +83,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   'isWikiTold',
   // It waits for money: a budget was used up (session-manager/budget-end.ts)
   'budgetWait',
+  // Messages that a turn was to give the agent, until the agent has them (unfinished-turn.ts)
+  'unheard',
   // Sharing
   'sharedUrl', 'sharedId',
   // Plan execution
@@ -245,6 +247,8 @@ export interface SessionConfig {
   isWikiTold?: boolean;
   /** A budget in money was used up: the chat waits for money (CTL-1). */
   budgetWait?: BudgetWait;
+  /** The user messages that the process `pid` was giving the agent, by id; still there after a start means the agent may never have read them. */
+  unheard?: { ids: string[]; pid: number; joined?: number };
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -430,6 +434,8 @@ export interface SessionHeader {
   isWikiTold?: boolean;
   /** A budget in money was used up: the chat waits for money (CTL-1). */
   budgetWait?: BudgetWait;
+  /** The user messages that the process `pid` was giving the agent, by id; still there after a start means the agent may never have read them. */
+  unheard?: { ids: string[]; pid: number; joined?: number };
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -588,6 +594,8 @@ export interface SessionMetadata {
   isWikiTold?: boolean;
   /** A budget in money was used up: the chat waits for money (CTL-1). */
   budgetWait?: BudgetWait;
+  /** The user messages that the process `pid` was giving the agent, by id; still there after a start means the agent may never have read them. */
+  unheard?: { ids: string[]; pid: number; joined?: number };
   /** ID of last message user has read - for unread detection */
   lastReadMessageId?: string;
   /** ID of the last final (non-intermediate) assistant message - for unread detection */
