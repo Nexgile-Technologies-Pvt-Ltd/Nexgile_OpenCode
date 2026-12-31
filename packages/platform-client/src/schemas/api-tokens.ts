@@ -16,7 +16,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { memberAllows, type MemberStanding, type OrgRole } from './roles.ts'
 
-export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write', 'studio:read', 'studio:write', 'studio:release', 'security:read', 'security:write', 'incidents:read', 'incidents:write', 'directory:sync', 'machines:read', 'machines:write', 'wiki:read', 'data:read', 'roles:write', 'rules:write', 'pull_requests:read', 'threads:read', 'threads:write', 'settings_general:read', 'settings_general:write', 'settings_people:read', 'settings_people:write', 'settings_git:read', 'settings_git:write', 'settings_secrets:read', 'settings_secrets:write', 'settings_network:read', 'settings_network:write', 'settings_tools:read', 'settings_tools:write', 'settings_budgets:read', 'settings_budgets:write', 'settings_rules:read', 'settings_rules:write', 'settings_workspaces:read', 'settings_workspaces:write', 'settings_protected:write'] as const
+export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write', 'studio:read', 'studio:write', 'studio:release', 'security:read', 'security:write', 'incidents:read', 'incidents:write', 'directory:sync', 'machines:read', 'machines:write', 'wiki:read', 'code_index:read', 'code_index:write', 'data:read', 'roles:write', 'rules:write', 'pull_requests:read', 'threads:read', 'threads:write', 'settings_general:read', 'settings_general:write', 'settings_people:read', 'settings_people:write', 'settings_git:read', 'settings_git:write', 'settings_secrets:read', 'settings_secrets:write', 'settings_network:read', 'settings_network:write', 'settings_tools:read', 'settings_tools:write', 'settings_budgets:read', 'settings_budgets:write', 'settings_rules:read', 'settings_rules:write', 'settings_workspaces:read', 'settings_workspaces:write', 'settings_protected:write'] as const
 export type ApiTokenScope = (typeof API_TOKEN_SCOPE_NAMES)[number]
 
 export interface ApiTokenScopeInfo {
@@ -71,6 +71,9 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   { scope: 'machines:write', area: 'machines', descriptionKey: 'web.apiTokens.scopes.machinesWrite', minRole: 'admin', opens: ['machine.read', 'machine.manage'] },
   // WIS-3: a scope of its own, because a wiki says what is in the code; `repos:read` gives the names of the repositories only
   { scope: 'wiki:read', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.wikiRead', minRole: 'viewer' },
+  // WIS-1: scopes of their own, because the search shows lines of the code; `repos:read` gives the names of the repositories only
+  { scope: 'code_index:read', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.codeIndexRead', minRole: 'viewer' },
+  { scope: 'code_index:write', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.codeIndexWrite', minRole: 'admin', opens: ['git.installation.manage'] },
   // WIS-4: what a chat can ask, and the record of the questions. No scope asks one: whoever asks is a person in front of their chat, or in the app
   { scope: 'data:read', area: 'organization', descriptionKey: 'web.apiTokens.scopes.dataRead', minRole: 'editor', opens: ['data.ask'] },
   // PRQ-4: a scope of its own, because a difference is code

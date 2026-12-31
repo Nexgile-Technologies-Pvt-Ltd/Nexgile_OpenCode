@@ -2639,6 +2639,11 @@ The base tables:
   SHA-256 of the name in it and kept when its workspace is deleted; `publication_versions`, the copies that are kept, each an object of the class `published_page`; `publication_people`, whom it names;
   `publication_visitors`, who opened it; `publication_rows`, what is kept with it, where `is_visitors` marks what the next version leaves alone; and `publication_rules`, how far people may publish. Expand
   only: new tables.
+- `0751_hosted_code_index.sql` (WIS-1, [the code index on the platform](code-index-on-the-platform.md)) adds, on the tenant convention with `guest_limit`, `hosted_code_indexes`, one row for
+  a connected repository: whether it is to have an index (`choice`; null follows `org_git_settings.code_index_scope`), how far it is, the newest push that no build has begun with, and which
+  copy of the service has the row until when; and `hosted_code_files`, the file of its words and the one of its graph, with their keys under the organisation's key. Their bytes are objects of
+  the class `code_index`. `code_index_copies` is global: the copies of platform-api that answer questions now. `workspaces.kind` gets `code_index`, the machine that reads the repositories.
+  Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

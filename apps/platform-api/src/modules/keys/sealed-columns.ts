@@ -157,6 +157,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update commit_signing_keys set private_key_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and private_key_encrypted = ${r.value}`,
   },
   {
+    name: 'hosted_code_files.key_encrypted',
+    label: 'hosted-code-key',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_hosted_code_read')<SealedRow>`
+      select repository_id::text || ':' || kind as id, key_encrypted as value from hosted_code_files
+      where org_id = ${tx.orgId} and repository_id::text || ':' || kind > ${after} and substring(key_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_hosted_code_write')`
+      update hosted_code_files set key_encrypted = ${next} where org_id = ${tx.orgId} and repository_id::text || ':' || kind = ${r.id} and key_encrypted = ${r.value}`,
+  },
+  {
     name: 'person_source_sign_ins.tokens_encrypted',
     label: 'person-source-sign-in',
     read: (tx, before, after, limit) => tx.named('keys.sealed_person_source_read')<SealedRow>`

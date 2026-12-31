@@ -233,6 +233,21 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
 - **What keeps working**: listing, reading output, closing and stopping terminals; the rest of the workspace.
 - **Back on**: `bun run admin flags set cloud.terminal --enabled true …`
 
+### cloud.platform_code_index
+
+Not a kill switch but one that is off until the owner opens it (WIS-1, [code-index-on-the-platform.md](../cloud/code-index-on-the-platform.md)): for everybody with
+`set cloud.platform_code_index --enabled true --percent 100`, for one organisation with `--enabled true --allow-org <slug>`. It is turned off as a kill switch is.
+
+- **When**: the machines that read the repositories take places that people need, their pushes ask a Git host too often (`hosted_code_builds_total`, `hosted_code.failed`
+  lines), the files fill the storage, or an answer shows code that somebody may not see.
+- **Command**: `bun run admin flags set cloud.platform_code_index --enabled false …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: with the next flag read (10 seconds) the part "Index of your code" of Settings, Git goes, and its addresses answer 403 `feature_disabled`. Nothing is
+  built, and the machines of the index are deleted within a minute. Questions about code go to the workspaces, as before.
+- **What keeps working**: everything else. The files that were made stay, so that nothing has to be read again when the switch goes on; with a repository that is removed
+  its files go also while it is off.
+- **Back on**: `bun run admin flags set cloud.platform_code_index --enabled true …`. A push that came meanwhile is not known: **Build now**, or the next push, brings an index
+  up to date.
+
 ### cloud.code_graph
 
 - **When**: graph builds slow runners down or fill their volumes (`runner_code_graph_build_seconds`,

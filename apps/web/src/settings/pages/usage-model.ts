@@ -45,6 +45,7 @@ export const LIMIT_KEYS: Readonly<Record<string, string>> = {
   'specs.agent_jobs.daily': 'web.settings.usage.limit.specsAgentJobs',
   'storage.bytes.max': 'web.settings.usage.limit.storage',
   'api_tokens.service.max': 'web.settings.usage.limit.serviceTokens',
+  'code_index.repositories.max': 'web.settings.usage.limit.codeIndexes',
   'quota.grace_percent': 'web.settings.usage.limit.grace',
 }
 

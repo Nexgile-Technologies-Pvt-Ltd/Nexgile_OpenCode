@@ -480,6 +480,27 @@ const dataFixture = (input: (database: Awaited<ReturnType<typeof aDatabase>>) =>
     return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: database.ids, mixed: { params: { orgId: B(ctx), ...params }, ...rest } }
   },
 })
+/** The code index of a repository of A on the platform (WIS-1). */
+async function aHostedIndex(ctx: TwoOrgContext): Promise<{ repositoryId: string; ids: string[] }> {
+  const repo = await aInstallation(ctx)
+  const now = new Date(ctx.world.clock.now)
+  const [commit, object] = [`${'b'.repeat(30)}${String(++n).padStart(10, '0')}`, Bun.randomUUIDv7()]
+  await ctx.world.t.admin`insert into hosted_code_indexes (org_id, repository_id, state, changed_at) values (${ctx.orgA.id}, ${repo.repoId}, 'ready', ${now})`
+  await ctx.world.t.admin`
+    insert into objects (id, org_id, class, bucket, key, file_name, content_type, size_bytes, state, created_at, ready_at)
+    values (${object}, ${ctx.orgA.id}, 'code_index', 'objects', ${`org/${ctx.orgA.id}/code_index/${object}`}, 'code-index', 'application/octet-stream', 100, 'ready', ${now}, ${now})`
+  await ctx.world.t.admin`
+    insert into hosted_code_files (org_id, repository_id, kind, object_id, key_encrypted, commit_sha, version, files, files_total, bytes, built_at)
+    values (${ctx.orgA.id}, ${repo.repoId}, 'index', ${object}, ${crypto.getRandomValues(new Uint8Array(65))}, ${commit}, 1, 3, 3, 100, ${now})`
+  return { repositoryId: repo.repoId, ids: [repo.repoId, repo.fullName, commit, object] }
+}
+const hostedIndexFixture = (): IsolationFixture => ({
+  setup: async (ctx) => {
+    const { repositoryId, ids } = await aHostedIndex(ctx)
+    return { input: { params: { orgId: A(ctx), repositoryId } }, ids, mixed: { params: { orgId: B(ctx), repositoryId } } }
+  },
+})
+
 /** A route of that wiki; asked with B's own organisation the repository is not there. */
 const wikiFixture = (input: (wiki: Awaited<ReturnType<typeof aWiki>>) => { page?: true; query?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture => ({
   setup: async (ctx) => {
@@ -7424,6 +7445,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'wiki.page.put': wikiFixture(() => ({ page: true, body: { expectedVersion: 1, text: 'B was here.' } })),
   'wiki.page.decide': wikiFixture((wiki) => ({ page: true, body: { expectedVersion: 1, section: wiki.section, decision: 'right' } })),
   'wiki.pullRequest': wikiFixture(),
+  'codeIndex.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aHostedIndex(ctx)).ids }) },
+  'codeIndex.update': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { scope: 'picked' } }, ids: (await aHostedIndex(ctx)).ids }) },
+  'codeIndex.get': hostedIndexFixture(),
+  'codeIndex.build': hostedIndexFixture(),
+  'codeIndex.remove': hostedIndexFixture(),
 
   'secrets.workspace.delete': {
     setup: async (ctx) => {

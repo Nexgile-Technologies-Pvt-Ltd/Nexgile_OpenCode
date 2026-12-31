@@ -38,6 +38,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'billing.sweep',
       'billing.webhook',
       'chat_moves.sweep',
+      'code_index.hosted',
       'company.lookup',
       'connection_tries',
       'cowork_chat.due',

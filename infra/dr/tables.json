@@ -753,6 +753,15 @@
   "org_git_settings": {
     "optional": true
   },
+  "hosted_code_indexes": {
+    "optional": true
+  },
+  "hosted_code_files": {
+    "optional": true
+  },
+  "code_index_copies": {
+    "optional": true
+  },
   "person_git_accounts": {
     "optional": true
   },

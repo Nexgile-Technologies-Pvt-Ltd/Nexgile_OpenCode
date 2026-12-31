@@ -122,6 +122,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `chatPrograms.unlink` (DELETE /api/v1/orgs/:orgId/chat-accounts/:accountId/link) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.update` (PATCH /api/v1/orgs/:orgId/chat-programs/:programId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.updateRoom` (PATCH /api/v1/orgs/:orgId/chat-rooms/:roomId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `codeIndex.build` (POST /api/v1/orgs/:orgId/code-index/repositories/:repositoryId/build) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
+| `codeIndex.get` (GET /api/v1/orgs/:orgId/code-index/repositories/:repositoryId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
+| `codeIndex.list` (GET /api/v1/orgs/:orgId/code-index) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
+| `codeIndex.remove` (DELETE /api/v1/orgs/:orgId/code-index/repositories/:repositoryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
+| `codeIndex.update` (PATCH /api/v1/orgs/:orgId/code-index) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
 | `codeSearches.continue` (POST /api/v1/orgs/:orgId/code-searches/:searchId/continue) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
 | `codeSearches.estimate` (POST /api/v1/orgs/:orgId/code-searches/estimate) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
 | `codeSearches.get` (GET /api/v1/orgs/:orgId/code-searches/:searchId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
@@ -3217,6 +3222,7 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | Estimated cost of the platform's AI connections, in millionths of a dollar (`ai.cost_estimate_microusd.monthly`) | organisation | none on `default` | 1 month, from the organisation's anchor day | 402 `quota_exceeded` (`details.limitKey`: `ai.cost_estimate_microusd.monthly`): running workspaces stopped past the grace; agent jobs do not check it (their cost has its own daily limit, `SPECS_AGENT_ORG_DAILY_COST_USD`) | PLT-11 |
 | Specs agent jobs (`specs.agent_jobs.daily`) | organisation | none on `default` | 1 day (UTC) | 402 `quota_exceeded` (`details.limitKey`: `specs.agent_jobs.daily`): new agent jobs refused | PLT-11 |
 | Active service tokens (`api_tokens.service.max`) | organisation | 50 on `default` | at once | 402 `quota_exceeded` (`details.limitKey`: `api_tokens.service.max`): a new service token refused | PLT-11 |
+| Repositories whose code index lies on the platform (`code_index.repositories.max`) | organisation | none on `default` | — | 402 `quota_exceeded` (`details.limitKey`: `code_index.repositories.max`): no index for the others, and their page says so; picked ones come first, then the ones that were connected first | PLT-11 |
 | How far past 100 % a monthly limit goes before running workspaces stop (`quota.grace_percent`) | organisation | 10 % on `default` | — | running workspaces stop 10 min after the final notice | PLT-11 |
 | Machines of its threads ([a machine for a thread](workspaces-and-runners.md#a-machine-for-a-thread)), those that wait to be deleted included | workspace | 20 | at once | the one that is over for the longest time is deleted for a new one; when none is over, 409 `conflict` (`too_many_thread_machines`) | MCH-1 |
 | Repositories of one workspace | workspace | 5 | — | 400 `validation_failed` | PLT-07 |
@@ -3385,6 +3391,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `test_data` | object | 200 MiB, kept until deleted | — | 413 `payload_too_large` | OLD-8 |
 | One object of class `run_film` | object | 32 MiB, kept until deleted | — | 413 `payload_too_large` | CWK-5 |
 | One object of class `run_film_picture` | object | 2 MiB, kept until deleted | — | 413 `payload_too_large` | CWK-5 |
+| One object of class `code_index` | object | 4 GiB, kept until deleted | — | 413 `payload_too_large` | WIS-1 |
 
 ## Notifications and email
 

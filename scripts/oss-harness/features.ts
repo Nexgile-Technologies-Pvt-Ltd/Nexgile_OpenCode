@@ -69,7 +69,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     ],
     routes: [
       'specs.search', 'specs.codeUses', 'specs.codeOwners', 'specs.codePage', 'specs.codeRules', 'specs.codeAreas', 'specs.codeImports', 'specs.unusedCode',
-      'specs.newCode', 'specs.apiCallers', 'specs.findings', 'specs.securityContacts', 'specs.secondLook', 'specs.knowledgeRemovals', 'security', 'codeSearches', 'incidents', 'publicCode',
+      'specs.newCode', 'specs.apiCallers', 'specs.findings', 'specs.securityContacts', 'specs.secondLook', 'specs.knowledgeRemovals', 'security', 'codeSearches', 'codeIndex', 'incidents', 'publicCode',
     ],
     channels: ['workbench'],
   },

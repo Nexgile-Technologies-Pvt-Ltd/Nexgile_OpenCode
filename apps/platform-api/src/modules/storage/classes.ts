@@ -25,6 +25,7 @@ import { KNOWLEDGE_RECORDING_OBJECT_CLASS } from '../../knowledge/recordings/obj
 import { FEEDBACK_ATTACHMENT_OBJECT_CLASS } from '../../feedback/object-class.ts'
 import { SKILL_BUNDLE_OBJECT_CLASS } from '../../skills-library/object-class.ts'
 import { AGENT_CHAT_ATTACHMENT_OBJECT_CLASS } from '../../specs/agent-chat/attachment-class.ts'
+import { CODE_INDEX_OBJECT_CLASS } from '../../code-index/hosted/object-class.ts'
 import { CHAT_MOVE_OBJECT_CLASS } from '../chat-moves/object-class.ts'
 import { PUBLISHED_PAGE_OBJECT_CLASS } from '../publications/object-class.ts'
 import { CODE_IMPORT_PACK_OBJECT_CLASS, CODE_IMPORT_UPLOAD_OBJECT_CLASS, CODE_UPLOAD_OBJECT_CLASS } from '../../specs/code-imports/object-class.ts'
@@ -78,6 +79,7 @@ export const OBJECT_CLASS_NAMES = [
   'test_data',
   'run_film',
   'run_film_picture',
+  'code_index',
 ] as const
 export type ObjectClass = (typeof OBJECT_CLASS_NAMES)[number]
 
@@ -304,6 +306,7 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   // CWK-5: how the change of a cloud run was tried out, sent by the workspace of the run and shown to who may see it
   run_film: RUN_FILM_OBJECT_CLASS,
   run_film_picture: RUN_FILM_PICTURE_OBJECT_CLASS,
+  code_index: CODE_INDEX_OBJECT_CLASS,
 }
 
 export type ObjectClassRegistry = Readonly<Record<string, ObjectClassSpec>>

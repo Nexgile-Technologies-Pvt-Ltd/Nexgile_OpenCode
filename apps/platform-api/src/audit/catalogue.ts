@@ -8268,6 +8268,25 @@ export const AUDIT_ACTIONS = {
     description: 'An answer that was asked by the clock went to where the order says. `person`: with whose rights it was asked. Its questions are `data.asked`. No number is here.',
     sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', schedule: '01a2273d-97a2-7000-9e62-918f72541c99', person: '01a2273d-97a2-7000-9e62-918f72541c9b', to: 'me', place: null },
   },
+  // WIS-1: the code index of the platform (docs/cloud/code-index-on-the-platform.md). Builds after a push are no action of a person and are not here
+  'code_index.scope_updated': {
+    targetType: ORG,
+    details: z.strictObject({ scope: z.enum(['all', 'picked']), begun: z.number().int().min(0), ended: z.number().int().min(0) }),
+    description: 'An owner or admin said which repositories have a code index on the platform: every connected one (`all`), or only those that somebody adds (`picked`). `begun` and `ended`: how many get one by it, and how many lose theirs.',
+    sample: { scope: 'picked', begun: 0, ended: 41 },
+  },
+  'code_index.build_requested': {
+    targetType: 'repository',
+    details: z.strictObject({ added: z.boolean() }),
+    description: 'An owner or admin asked for the code index of a repository to be built now. `added`: it had none before.',
+    sample: { added: false },
+  },
+  'code_index.removed': {
+    targetType: 'repository',
+    details: z.strictObject({ files: z.number().int().min(0) }),
+    description: 'An owner or admin removed the code index of a repository from the platform: how many files of it were deleted. None is made again until somebody builds one.',
+    sample: { files: 2 },
+  },
   // WIS-3: the wiki of a repository (docs/cloud/repository-wiki.md). Ids, addresses of pages, numbers and names of fields; never the text of a page.
   'wiki.write_requested': {
     targetType: 'repository',

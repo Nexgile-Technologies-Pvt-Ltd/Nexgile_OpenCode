@@ -74,7 +74,7 @@ async function runningWorkspaces(db: Db, orgId: string, targets: LibraryChangeTa
     orgId,
     (tx) => tx.named('skills_library.running_workspaces')<{ id: string }>`
       select id from workspaces
-      where org_id = ${orgId} and state = 'running' and kind <> 'environment_build' and (${all}::boolean or coalesce(thread_of, id) = any(${`{${ids.join(',')}}`}::uuid[]))
+      where org_id = ${orgId} and state = 'running' and kind not in ('environment_build', 'code_index') and (${all}::boolean or coalesce(thread_of, id) = any(${`{${ids.join(',')}}`}::uuid[]))
       order by id`,
     { name: 'skills_library.running_workspaces' },
   )

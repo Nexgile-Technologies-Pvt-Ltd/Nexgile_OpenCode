@@ -41,7 +41,9 @@ export const CODE_PACK_ERRORS = [
   'not_found',
   /** Its clone is larger than what the machine keeps. */
   'too_large',
-  /** The commit is not on the default branch (any more), or the branch has none. */
+  /** Nothing was pushed to it yet. */
+  'empty',
+  /** The commit is not on the default branch (any more). */
   'commit_not_found',
   'index_failed',
   'low_disk',

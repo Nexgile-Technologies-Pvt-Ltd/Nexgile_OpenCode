@@ -213,7 +213,7 @@ export class CodePacks {
     if (isAt()) return
     const status: CodeIndexRepoStatus = request.commit ? await indexes.refresh({ repository: name, commit: request.commit }) : await indexes.open(name)
     if (status.lastError) throw new CodePackFailure(CODE_OF_INDEX[status.lastError.code], status.lastError.code)
-    if (!status.commit) throw new CodePackFailure('index_failed', 'no_commit')
+    if (!status.commit) throw new CodePackFailure('empty')
   }
 
   private assertRoom(): void {

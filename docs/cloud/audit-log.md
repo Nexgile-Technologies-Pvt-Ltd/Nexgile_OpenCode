@@ -1437,6 +1437,9 @@ audit rows until retention or OPS-07 removes them.
 | `data.schedule_changed` | `data_connection` | `connection`, `page`, `schedule`, `fields`, `to`, `place` |  | A person changed such an order, paused it or let it go on. |
 | `data.schedule_deleted` | `data_connection` | `connection`, `page`, `schedule` |  | A person deleted such an order. |
 | `data.answer_sent` | `data_connection` | `connection`, `page`, `schedule`, `person`, `to`, `place` |  | An answer that was asked by the clock went to where the order says. `person`: with whose rights it was asked. Its questions are `data.asked`. No number is here. |
+| `code_index.scope_updated` | `organization` | `scope`, `begun`, `ended` |  | An owner or admin said which repositories have a code index on the platform: every connected one (`all`), or only those that somebody adds (`picked`). `begun` and `ended`: how many get one by it, and how many lose theirs. |
+| `code_index.build_requested` | `repository` | `added` |  | An owner or admin asked for the code index of a repository to be built now. `added`: it had none before. |
+| `code_index.removed` | `repository` | `files` |  | An owner or admin removed the code index of a repository from the platform: how many files of it were deleted. None is made again until somebody builds one. |
 | `wiki.write_requested` | `repository` | `run`, `all`, `automatic` |  | The wiki of a repository is written: a person asked for it (`all`: every page anew), or it begins by itself because the repository was just connected (`automatic`, actor `system`). |
 | `wiki.write_stopped` | `repository` | `run` |  | A person stopped the writing of the wiki of a repository. The pages that are there stay. |
 | `wiki.settings_updated` | `repository` | `fields` |  | A person changed the settings of the wiki of a repository: which ones. |

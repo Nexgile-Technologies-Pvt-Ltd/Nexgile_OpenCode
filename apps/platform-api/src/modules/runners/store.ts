@@ -206,10 +206,10 @@ export async function orgSuspended(tx: OrgTx): Promise<boolean> {
   return rows[0]?.suspended === true
 }
 
-/** Workspaces of the organisation that are not deleted and not being deleted (the count limit). The machine of a build is none, and that of a thread belongs to one of them. */
+/** Workspaces of the organisation that are not deleted and not being deleted (the count limit). The machines of a build and of the code index are none, and that of a thread belongs to one of them. */
 export async function countWorkspaces(tx: OrgTx): Promise<number> {
   const rows = await tx.named('runners.workspaces_count')<{ n: number }>`
-    select count(*)::int as n from workspaces where org_id = ${tx.orgId} and desired_state <> 'deleted' and state <> 'deleted' and kind not in ('environment_build', 'thread')`
+    select count(*)::int as n from workspaces where org_id = ${tx.orgId} and desired_state <> 'deleted' and state <> 'deleted' and kind not in ('environment_build', 'thread', 'code_index')`
   return rows[0]?.n ?? 0
 }
 
@@ -563,7 +563,7 @@ export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: st
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId}) as my_role,
       ${projectOf(tx)} as project, ${machineOf(tx)} as machine, ${poolOf(tx)} as machine_pool
     from workspaces w left join users u on u.id = w.owner_user_id
-    where w.id = ${workspaceId} and w.state <> 'deleted' and w.kind not in ('environment_build', 'thread')`
+    where w.id = ${workspaceId} and w.state <> 'deleted' and w.kind not in ('environment_build', 'thread', 'code_index')`
   return rows[0] ? viewOf(rows[0], who) : null
 }
 
@@ -572,7 +572,7 @@ export async function openableWorkspaces(tx: OrgTx, ids: readonly string[], view
   if (ids.length === 0) return new Set()
   const all = managesAll(who)
   const rows = await tx.named('runners.workspaces_openable')<{ id: string }>`
-    select w.id from workspaces w where w.org_id = ${tx.orgId} and w.id = any(${[...new Set(ids)]}::uuid[]) and w.state <> 'deleted' and w.kind not in ('environment_build', 'thread')
+    select w.id from workspaces w where w.org_id = ${tx.orgId} and w.id = any(${[...new Set(ids)]}::uuid[]) and w.state <> 'deleted' and w.kind not in ('environment_build', 'thread', 'code_index')
       and (${all} or (w.kind = 'interactive' and exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId})))`
   return new Set(rows.map((r) => r.id))
 }

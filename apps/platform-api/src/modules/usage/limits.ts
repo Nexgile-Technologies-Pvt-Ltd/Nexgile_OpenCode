@@ -30,6 +30,7 @@ export const LIMIT_SCHEMAS = {
   'specs.agent_jobs.daily': Count,
   'storage.bytes.max': Count,
   'api_tokens.service.max': Count,
+  'code_index.repositories.max': Count,
   'quota.grace_percent': z.number().int().min(0).max(100),
 } as const
 
@@ -144,6 +145,7 @@ const EMPTY: Limits = {
   'specs.agent_jobs.daily': null,
   'storage.bytes.max': null,
   'api_tokens.service.max': null,
+  'code_index.repositories.max': null,
   'quota.grace_percent': 10,
 }
 

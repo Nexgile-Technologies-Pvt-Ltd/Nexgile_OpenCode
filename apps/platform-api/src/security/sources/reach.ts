@@ -101,7 +101,7 @@ export async function lookAtReach(env: SourcesEnv, signal: AbortSignal): Promise
       from (select org_id, repository_id from security_findings where state in ('new', 'confirmed', 'in_repair') and (reach_by is null or reach_by = ${CODE_GRAPH}) and (reach_at is null or reach_at < ${old}) group by org_id, repository_id) f
         join repositories r on r.org_id = f.org_id and r.id = f.repository_id and r.removed_at is null
         join workspace_repositories wr on wr.org_id = f.org_id and wr.repository_id = f.repository_id and wr.index_status ->> 'state' = 'ready' and not wr.reading
-        join workspaces w on w.org_id = wr.org_id and w.id = wr.workspace_id and w.state = 'running' and w.desired_state = 'running' and w.kind <> 'environment_build'
+        join workspaces w on w.org_id = wr.org_id and w.id = wr.workspace_id and w.state = 'running' and w.desired_state = 'running' and w.kind not in ('environment_build', 'code_index')
       order by f.org_id, f.repository_id, w.last_active_at desc nulls last, w.id) due order by random() limit ${REACH_LIMITS.repositories}`,
     { name: 'security.reach_due' },
   )

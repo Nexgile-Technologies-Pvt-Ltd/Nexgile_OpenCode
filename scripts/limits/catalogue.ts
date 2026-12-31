@@ -613,6 +613,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['security.sources.*', 'SCN-3'],
   ['security.batches.*', 'SCN-3'],
   ['security.*', 'SCN-1'],
+  ['codeIndex.*', 'WIS-1'],
   ['codeSearches.*', 'SCN-2'],
   ['publicCode.*', 'SCN-7'],
   ['specs.codeUses.*', 'DBR-4'],
@@ -1191,6 +1192,8 @@ export function edgeDefaults(variablesTf = readFileSync(join(ROOT, 'infra', 'tof
 
 /** The later migrations that give the `default` plan another limit (`update plans set limits = limits || '{…}'::jsonb where id = 'default'`). */
 const LATER_PLAN_LIMITS = ['0211_guests.sql']
+/** Limits that the row of the default plan does not name, which is the same as none: a release from before takes a plan with a key that it does not know for one without any limit. */
+const NOT_IN_THE_ROW = { 'code_index.repositories.max': null } satisfies Partial<Record<LimitKey, null>>
 
 /** The `default` plan as PLT-11's migration seeds it (`insert into plans … values ('default', 'Default', '{…}')`), with the limits later ones add. */
 export function defaultPlanLimits(migration = readFileSync(join(ROOT, 'packages', 'db', 'migrations', '0021_usage.sql'), 'utf8')): Record<string, unknown> {
@@ -1201,7 +1204,7 @@ export function defaultPlanLimits(migration = readFileSync(join(ROOT, 'packages'
     if (!update) throw new Error(`packages/db/migrations/${file} adds no limit to the default plan`)
     return JSON.parse(update[1]!) as Record<string, unknown>
   })
-  return Object.assign(JSON.parse(m[1]!) as Record<string, unknown>, ...later) as Record<string, unknown>
+  return Object.assign(JSON.parse(m[1]!) as Record<string, unknown>, ...later, NOT_IN_THE_ROW) as Record<string, unknown>
 }
 
 /** `api.max_running_runners` of the OPS-02 tfvars of `env`. */
@@ -1242,6 +1245,7 @@ const PLAN_LIMITS: Readonly<Record<Exclude<LimitKey, 'members.max' | 'workspaces
   'ai.cost_estimate_microusd.monthly': { what: 'Estimated cost of the platform\'s AI connections, in millionths of a dollar', over: "running workspaces stopped past the grace; agent jobs do not check it (their cost has its own daily limit, `SPECS_AGENT_ORG_DAILY_COST_USD`)" },
   'specs.agent_jobs.daily': { what: 'Specs agent jobs', over: 'new agent jobs refused' },
   'api_tokens.service.max': { what: 'Active service tokens', over: 'a new service token refused' },
+  'code_index.repositories.max': { what: 'Repositories whose code index lies on the platform', over: 'no index for the others, and their page says so; picked ones come first, then the ones that were connected first' },
   'quota.grace_percent': { what: 'How far past 100 % a monthly limit goes before running workspaces stop', over: 'running workspaces stop 10 min after the final notice' },
 }
 

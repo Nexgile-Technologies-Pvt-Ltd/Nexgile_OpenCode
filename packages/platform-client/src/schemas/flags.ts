@@ -42,6 +42,8 @@ export const FLAG_KEYS = [
   'cloud.terminal',
   'cloud.signin',
   'cloud.code_graph',
+  // WIS-1: the code index of the connected repositories on the platform
+  'cloud.platform_code_index',
   'cloud.code_history',
   'cloud.azure_devops',
   'cloud.bitbucket',

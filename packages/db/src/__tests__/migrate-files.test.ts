@@ -205,6 +205,7 @@ describe('readGlobalTables', () => {
       'audit_chain_heads',
       'beta_allowlist',
       'billing_webhook_events',
+      'code_index_copies',
       'connection_proofs',
       'deletion_requests',
       'email_sign_in_codes',

@@ -48,6 +48,8 @@ describe('the registry', () => {
       ['cloud.ticket_agents', false, '2027-06-28'],
       // DOR-4: off until the steps of its chat programs on #2294 are done
       ['cloud.chat_programs', false, '2027-06-28'],
+      // WIS-1: the code index of the platform, off until the owner turns it on
+      ['cloud.platform_code_index', false, '2027-06-28'],
       ['cloud.git_relay', false, '2027-06-20'],
       // PRQ-6: it keeps the access of people to their Git servers, so it is turned on for one organisation at a time
       ['cloud.person_commits', false, '2027-06-20'],
@@ -1046,6 +1048,12 @@ describe('the registry', () => {
       'chatPrograms.unlink',
       'chatPrograms.update',
       'chatPrograms.updateRoom',
+      // WIS-1: the code index of the platform
+      'codeIndex.build',
+      'codeIndex.get',
+      'codeIndex.list',
+      'codeIndex.remove',
+      'codeIndex.update',
       'codeSearches.continue',
       'codeSearches.estimate',
       'codeSearches.get',
