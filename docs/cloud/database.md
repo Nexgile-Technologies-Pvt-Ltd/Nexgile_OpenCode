@@ -2491,6 +2491,8 @@ The base tables:
   service token may use for threads and the administrator with whose rights it does; `cowork_callback_hosts`, the hosts of callers that an administrator allowed, each
   with the secret that signs the calls there, encrypted; `cowork_thread_callbacks`, the caller's address of a thread, encrypted; and `cowork_thread_calls`, each change
   that such an address hears of with what it answered, and no text of the thread. The last two go with their thread. Expand only: four new tables.
+- `0705_page_takes_with_flags.sql` (BIG-3, [take over what the agent wrote](../specs/ask-the-agent.md#take-over-what-the-agent-wrote)) adds `with_flags` to `page_takes`: the person
+  takes these pages along with their flags, so none of them stays out for a flag or because an agent still looks at it. Expand only: a column with a default.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -44,8 +44,20 @@ describe('the list', () => {
     // whatever waits and is this person's can be sent, also what is with somebody else already
     expect(at(html, 'data-take-over-send')).toBe('5')
   })
-  test('all have a flag, or none waits: there is no press on many', () => {
-    expect(at(drawn(list([own[1]!])), 'data-take-over-all-clean')).toBeNull()
+  test('those with a flag have a press of their own, which says what becomes of the flags', () => {
+    const flagged = (n: number, over: Parameters<typeof page>[0] = {}) => page({ proposalId: `p${n}`, title: `Page ${n}`, flag, flags: 2, ...over })
+    // the second agent still looks at one; another one is with Adam, and a third has to be accepted alone
+    const html = drawn(list([own[0]!, flagged(2), flagged(3, { isLookedAt: true }), flagged(4, { sent: { to: ADAM, by: MIA, at: AT, isToMe: false } }), flagged(5, { documentType: 'spec', oneByOne: true })]))
+    expect([at(html, 'data-take-over-all-clean'), at(html, 'data-take-over-all-flagged'), panel(html, 'take-over-flagged')]).toEqual(['1', '2', '3'])
+    expect(textOf(html)).toContain('Accept 2 with their flags')
+    expect(textOf(html)).toContain('each flag stands open at its sentence in the page')
+    expect(html).toContain('aria-describedby="take-over-flags-mean"')
+    // for whoever may only read there is none
+    expect(at(drawn(list([flagged(2), flagged(3)], { mayTake: false })), 'data-take-over-all-flagged')).toBeNull()
+  })
+  test('one alone has a flag, or none waits: there is no press on many', () => {
+    const one = drawn(list([own[1]!]))
+    expect([at(one, 'data-take-over-all-clean'), at(one, 'data-take-over-all-flagged')]).toEqual([null, null])
     const done = drawn(list([page({ state: 'taken' })]))
     expect([at(done, 'data-take-over-all-clean'), at(done, 'data-take-over-send'), panel(done, 'take-over-taken')]).toEqual([null, null, '1'])
   })
@@ -53,6 +65,10 @@ describe('the list', () => {
     const html = drawn(list(own.map((p) => ({ ...p, of: ADAM, state: 'not_yours' as const, mayRead: true })), { mayTake: false, whoMay: ['Adam Admin'] }))
     expect(html).not.toMatch(/data-page-take=|data-take-over-all-clean|data-take-over-send|data-page-take-back/)
     expect(textOf(html)).toContain('You can read these pages. Adam Admin can accept them.')
+  })
+  test('a chat with a long name is named with its beginning', () => {
+    const html = textOf(drawn(list(own, { title: 'Read the files in Knowledge. Then write this product as 14 pages of features, all in one answer' })))
+    expect(html).toContain('Open the chat “Read the files in Knowledge. Then write this product as 14 …”')
   })
   test('what others sent: from whom each came, and nothing about their chat', () => {
     const html = drawn(list([page({ of: ADAM, sent: { to: MIA, by: ADAM, at: AT, isToMe: true } }), page({ proposalId: 'p2', of: ADAM, sent: { to: MIA, by: null, at: AT, isToMe: true } })], { title: null }), { sent: true })

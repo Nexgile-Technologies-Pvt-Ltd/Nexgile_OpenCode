@@ -193,6 +193,9 @@ With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrot
   it. The words stand beside the button. Pages go in with parents before what is under them, and you can go on working meanwhile: a bar says how many are
   done, also after a reload and in another tab. 60 pages take about 5 seconds. A page that gets a flag in the meantime waits for you. One that could not be made is named with the
   reason, and **Try again** goes on with it. The pages with a flag stay in the list, one opens after the other.
+- **Those with a flag at once, when you want that.** An agent that writes a whole product often leaves a question on every page. **Accept 14 with their
+  flags** takes over all pages with a flag that wait for you, with the same bar and the same **Undo**. Nothing is decided by it: each flag stands open at its
+  sentence in its page, and counts under the open points. **Create all** at the end of an answer does the same with everything that the answer proposed.
 - **Undo for a day.** The green bar takes back what this one press did, for 24 hours: the pages are gone from the tree, the search, the counts and the open
   points, and wait for you again. What somebody worked with since stays, and is named with the reason: its text, its name or its place was changed, somebody commented on it, a work item, a test
   or a run belongs to it, a page under it stays, or another part of the project uses it. After a day a page is deleted like any other. The numbers that

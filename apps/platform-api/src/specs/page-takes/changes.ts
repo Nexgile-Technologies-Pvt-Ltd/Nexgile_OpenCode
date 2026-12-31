@@ -112,7 +112,7 @@ export const takeChange = (env: PageTakesEnv, orgId: string, take: Taking, page:
     if (card.specId !== null && card.state !== 'half' && !held.byPress) await keepOneByOne(tx, 'spec')
     for (const action of ['document.suggest', 'suggestion.decide'] as const) await env.chat.checkSpecs(tx, personOf(take), action, { projectId: take.projectId, documentId: card.documentId })
     // one whose words are on the page already is gone through with, whatever came since
-    if (card.flag && !held.byPress && held.suggestionIds.length === 0) throw new HasFlag(card.flag)
+    if (card.flag && !take.withFlags && !held.byPress && held.suggestionIds.length === 0) throw new HasFlag(card.flag)
     const isOwn = card.state === 'waits' || card.state === 'half'
     if (card.state === 'taken' && held.suggestionIds.length === 0) throw new ApiError('proposal_applied')
     const next = { ...card, ids: isOwn ? [] : [...new Set([...held.suggestionIds, ...card.pending])], byPress: isOwn || held.byPress, wasBegun: held.suggestionIds.length > 0 }
