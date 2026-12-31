@@ -47,14 +47,14 @@ Each caller is an access key of the area or a person who works there, and has th
 | A certificate | The line shows it. One of its names (the common name, a DNS name or a URI such as a SPIFFE ID) stands under `programs` with `certificate` | The access key that stands beside it |
 | A token of the sign-in service | The metadata `authorization: Bearer <token>`. Its `azp` or `client_id` stands under `programs` with `client`, and the settings have [`signIn.programs`](asked-by-others.md) | The access key that stands beside it. When the token is for a person, it is this person with their own roles |
 
-- **Make the access key first**, on the page **For programs** of the area, with the role that the program needs. Nobody has to send it: the settings name it. When it ends or an administrator takes it back, the program has no access any more, also with a certificate that still holds.
+- **Make the access key first**, on the page **People and keys** of the area, with the role that the program needs. Nobody has to send it: the settings name it. When it ends or an administrator takes it back, the program has no access any more, also with a certificate that still holds.
 - **People decide.** An access key cannot answer a question or decide an approval. A program does it in the name of a person, with a token of this person. The record names the person, and the program that they used.
 - **A call that stays open ends when its token ends.** Come again with a new one, and go on where you were.
 - When a call has an access key or a token and the line has a certificate, the access key or the token counts.
 
 ## Make a client
 
-The files are in [`sdks/proto`](../../sdks/proto). The page **For programs**, tab **gRPC**, gives you the ones of your version. We publish no ready clients: each language makes its own out of the file `nexgile/runtime/v1/runtime.proto`, with the tools that it has for this. [`sdks/grpc`](../../sdks/grpc) has the same small program in Go, Java, C# and Python, with the commands that make the client.
+The files are in [`sdks/proto`](../../sdks/proto). We publish no ready clients: each language makes its own out of the file `nexgile/runtime/v1/runtime.proto`, with the tools that it has for this. [`sdks/grpc`](../../sdks/grpc) has the same small program in Go, Java, C# and Python, with the commands that make the client.
 
 The calls stand in four services:
 
