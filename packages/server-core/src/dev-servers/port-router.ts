@@ -80,6 +80,8 @@ export interface PortRouterOutcome {
 export interface PortRouterOrder {
   preferOwner?: string | null
   onlyOwner?: string
+  /** How long each socket may take to answer, instead of the router's own time: a small server takes few connections at once, and the rest wait. */
+  attemptMs?: number
 }
 
 export interface PortRouter {
@@ -271,7 +273,7 @@ export function createPortRouter(source: InboundSocketSource, options: PortRoute
         continue
       }
       asked += 1
-      const answer = await ask(entry.socket, port, attemptMs)
+      const answer = await ask(entry.socket, port, connectOptions.attemptMs ?? attemptMs)
       if (answer.kind === 'ok') {
         opened(entry.socket, answer.stream)
         report({ port, result: 'ok', ms: now() - started, asked, preferOwner, owner: entry.owner })

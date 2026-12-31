@@ -7,7 +7,7 @@ person wrote a minute ago, with everything that it installed. It is treated as h
 
 | Nr. | Nobody can | Held by | Test |
 |---|---|---|---|
-| 1 | read a byte of an app without a session and the right to it | the door asks the database for each pass, at most five seconds old; without it only a redirect or 401 | `previews.integration.ts`, `e2e/web/previews.spec.ts` |
+| 1 | read a byte of an app without a session and the right to it | the door asks the database for each pass, at most five seconds old; without it only a redirect or 401 | `previews.integration.ts`, `apps/web/e2e/previews.e2e.ts` |
 | 2 | find out which previews exist | without a pass, every name gets the same answer; the page and `previews.open` say the same 404 for a name that never was, one that ended and one of another organisation | the same |
 | 3 | keep access after the session, the place in the organisation, the workspace or the switch is gone | each request asks again; what is open is asked about every ten seconds and cut | the same |
 | 4 | use a visitor's session at Nexgile from an app | the preview domain is registered on its own, so no cookie of ours is sent there; platform-api does not start with an address below its own domain; our API answers no other origin | the same |
@@ -46,6 +46,8 @@ bits, counted by network address.
   `domain=`). Another preview in the same browser then gets it as one more cookie. It cannot be read by the first app there, and it cannot replace our pass, whose prefix `__Host-`
   forbids a domain. An app that trusts a cookie of a certain name can be confused by it. The entry in the list ends this. Until then previews should not be used for apps with
   real data of customers.
+- **Without the database** nobody new comes in, and nobody whose pass was looked at more than five seconds ago. A stream or a WebSocket that is open stays open until the
+  database answers again and says otherwise.
 - **Ten seconds.** Whoever loses the right in the middle of a stream gets at most ten seconds more of it.
 - **The command of the app** is shown to people who may change the workspace. Values that look like secrets are taken out before it is stored.
 - **The name of the person who made a preview** is shown to signed-in people of the organisation only.

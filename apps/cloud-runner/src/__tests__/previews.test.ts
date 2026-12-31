@@ -186,7 +186,7 @@ describe('which requests go to an app', () => {
     expect(res.headers.get(PREVIEW_CALL_RESULT_HEADER)).toBe('app')
     expect(seen).toHaveLength(1)
     expect(seen[0]!.path).toBe('/src/main.ts?t=1&u=%2F')
-    expect(w.asked).toEqual([{ port: 5173, onlyOwner: CHAT }])
+    expect(w.asked).toEqual([{ port: 5173, onlyOwner: CHAT, attemptMs: 10_000 }])
     expect(w.used()).toBe(1)
   })
 

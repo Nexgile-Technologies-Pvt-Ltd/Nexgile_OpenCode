@@ -41,6 +41,7 @@ export const PAGES = {
   badPath: (): DoorPage => ({ status: 400, code: 'bad_request', title: 'This address cannot be read', text: 'Check the address, then open it again.' }),
   noAnswer: (port: number): DoorPage => ({ status: 502, code: 'no_answer', title: `The app on port ${port} gave no answer`, text: 'It closed the connection, or took too long. Look at what it wrote in its terminal, then open this page again.' }),
   noConnection: (): DoorPage => ({ status: 502, code: 'no_connection', title: 'The workspace does not answer right now', text: 'This page tries again by itself.', again: 5 }),
+  notNow: (): DoorPage => ({ status: 503, code: 'unavailable', title: 'Previews cannot be opened right now', text: 'This page tries again by itself.', again: 5 }),
   nothingThere: (port: number, may: { start: boolean; command: string | null; workspaceUrl: string; askName: string }): DoorPage => ({
     status: 502,
     code: 'nothing_listens',
@@ -51,7 +52,8 @@ export const PAGES = {
     ...(may.start && { command: may.command, link: { href: may.workspaceUrl, text: 'Open the workspace' } }),
     again: 5,
   }),
-  wakes: (): DoorPage => ({ status: 503, code: 'workspace_starting', title: 'The workspace wakes up', text: 'It slept because nobody used it. This page opens by itself in a minute or two.', again: 3 }),
+  /** Woken, or somebody started it, or it went away without a word and comes again: nobody here knows which. */
+  starts: (): DoorPage => ({ status: 503, code: 'workspace_starting', title: 'The workspace starts', text: 'This page opens by itself in a minute or two.', again: 3 }),
   sleeps: (may: { wake: boolean; url: string; askName: string }): DoorPage => ({
     status: 503,
     code: 'workspace_sleeps',

@@ -52,6 +52,12 @@ export const TURN_WAIT_MS = 20_000
 /** Plain requests of one app that wait at once; more are refused at once. */
 export const MOST_WAITING = 512
 
+/**
+ * How long the app may take to accept a connection. A small server lets only a few wait at once (five in Python's own), and the system tries the
+ * others again after 1, 3 and 7 seconds: a page with many pictures is slow then, and whole.
+ */
+export const CONNECT_MS = 10_000
+
 /** In the runner's configuration folder. */
 export const PREVIEW_CHATS_FILE = 'preview-chats.json'
 const CHATS_KEPT = 1_000
@@ -327,7 +333,7 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     let held = 'short' as 'short' | 'long'
     try {
       if (gone) return
-      const { stream, result } = await options.ports.attempt(claims.port, { onlyOwner: claims.owner })
+      const { stream, result } = await options.ports.attempt(claims.port, { onlyOwner: claims.owner, attemptMs: CONNECT_MS })
       if (!stream) {
         const why = PROBLEM_OF[result as Exclude<PortRouterResult, 'ok'>] ?? 'no_answer'
         told('http', why, started, about)
@@ -384,7 +390,7 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
       refuseUpgrade(socket, 'busy')
       return
     }
-    const { stream, result } = await options.ports.attempt(claims.port, { onlyOwner: claims.owner })
+    const { stream, result } = await options.ports.attempt(claims.port, { onlyOwner: claims.owner, attemptMs: CONNECT_MS })
     if (!stream || gone) {
       turns.giveLong()
       done()

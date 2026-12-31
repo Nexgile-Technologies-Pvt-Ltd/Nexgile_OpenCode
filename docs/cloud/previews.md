@@ -22,7 +22,7 @@ It is the part `cloud.previews`, off by default ([the switch](#switch-it-on)). W
 - **When the app does not run**, the page says that nothing answers on the port. Who may change the workspace also sees the command that starts the app. The page opens
   by itself as soon as the app answers.
 - **When the workspace sleeps**, it wakes up when somebody of the workspace opens the address. Everybody else reads who can wake it up. A page that is only left open
-  wakes nothing.
+  wakes nothing. While a workspace starts, for whatever reason, the page says so and opens by itself.
 
 At most twenty addresses of one workspace work at once. How much one address may use stands in [limits.md](limits.md#preview-addresses).
 

@@ -19,6 +19,7 @@ import {
   type PreviewCallClaims, type PreviewCallProblem,
 } from '@nexgile/platform-client/internal'
 import type { WorkspaceRole } from '@nexgile/platform-client'
+import { isDbUnavailable } from '@nexgile/db'
 import type { AppDeps } from '../../http/deps.ts'
 import { showsEdgeSecret } from '../../http/middleware/edge-secret.ts'
 import { caFileReader } from '../runners/tls-ca-file.ts'
@@ -127,10 +128,22 @@ export class PreviewsDoor {
 
   async answer(request: Request, name: string, meta: DoorMeta): Promise<Response> {
     const url = new URL(request.url)
-    if (url.pathname.startsWith(`${PREVIEW_PATHS}/`) || url.pathname === PREVIEW_PATHS) return this.own(request, url, name, meta)
-    const came = await this.comeIn(request, url, name, meta, 'http')
-    if (came instanceof Response) return came
-    return this.pass(request, url, came.visitor, came.pass, meta)
+    try {
+      if (url.pathname.startsWith(`${PREVIEW_PATHS}/`) || url.pathname === PREVIEW_PATHS) return await this.own(request, url, name, meta)
+      const came = await this.comeIn(request, url, name, meta, 'http')
+      if (came instanceof Response) return came
+      return await this.pass(request, url, came.visitor, came.pass, meta)
+    } catch (err) {
+      return this.notNow(request, 'http', err, meta)
+    }
+  }
+
+  /** Without the database nobody can know who may come in, so nobody does. */
+  notNow(request: Request, kind: PreviewKind, err: unknown, meta: Pick<DoorMeta, 'requestId'>): Response {
+    if (!isDbUnavailable(err)) throw err
+    this.metrics.requests.inc({ kind, result: 'not_now' })
+    this.o.deps.logger.warn('A preview could not be opened without the database', { event: 'preview_no_database', request_id: meta.requestId, reason: err.reason, query: err.queryName })
+    return doorPage(request, PAGES.notNow())
   }
 
   // ── who it is ──────────────────────────────────────────────────────────────
@@ -385,6 +398,7 @@ export class PreviewsDoor {
     } catch (err) {
       giveBack()
       if (request.signal.aborted) return done('cancelled', new Response(null, { status: 499 }))
+      if (isDbUnavailable(err)) throw err
       this.ways.delete(preview.id)
       this.o.deps.logger.info('An app behind a preview address could not be reached', { event: 'preview_no_connection', preview_id: preview.id, org_id: visitor.orgId, workspace_id: preview.workspaceId, late: ending.signal.aborted, err: ending.signal.aborted ? undefined : err })
       return done('no_answer', doorPage(request, ending.signal.aborted ? PAGES.noAnswer(preview.port) : PAGES.noConnection()))
@@ -490,7 +504,7 @@ export class PreviewsDoor {
   private async asleep(request: Request, visitor: Visitor, meta: DoorMeta): Promise<Response> {
     const { deps } = this.o
     const { preview, role, workspace, ownerName, orgId, person } = visitor
-    if (workspace.isWanted && workspace.state !== 'failed') return doorPage(request, PAGES.wakes())
+    if (workspace.isWanted && workspace.state !== 'failed') return doorPage(request, PAGES.starts())
     const isOwnWill = request.headers.get('sec-fetch-user') === '?1' || (request.headers.get('sec-fetch-site') ?? 'none') !== 'same-origin'
     if (role === null || !isPage(request) || !isOwnWill) return doorPage(request, PAGES.sleeps({ wake: role !== null, url: `${previewOrigin(this.o.previews, preview.name)}/`, askName: ownerName }))
     try {
@@ -501,7 +515,7 @@ export class PreviewsDoor {
       return doorPage(request, PAGES.cannotWake())
     }
     this.forget(preview)
-    return doorPage(request, PAGES.wakes())
+    return doorPage(request, PAGES.starts())
   }
 
   /** What is known of it is asked again. */

@@ -351,6 +351,11 @@ describe.skipIf(!posixSockets)('createPortRouter', () => {
     expect(await createPortRouter(source([entry('s', full.path, 1)])).attempt(3000)).toEqual({ result: 'limit' })
     expect(await createPortRouter(source([entry('s', silent.path, 1)]), { attemptMs: 200 }).attempt(3000)).toEqual({ result: 'timeout' })
     expect(await router.connect(4000, { onlyOwner: 'chat-a' })).toBeNull()
+
+    // Whoever asks may give the app more time than the router itself does
+    const started = performance.now()
+    expect(await createPortRouter(source([entry('s', silent.path, 1)]), { attemptMs: 50 }).attempt(3000, { onlyOwner: 's', attemptMs: 400 })).toEqual({ result: 'timeout' })
+    expect(performance.now() - started).toBeGreaterThanOrEqual(390)
   })
 })
 

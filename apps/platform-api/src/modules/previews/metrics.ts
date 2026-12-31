@@ -8,7 +8,7 @@
  */
 import type { Counter, Gauge, Histogram, MetricsRegistry } from '../../observability/metrics.ts'
 
-export const PREVIEW_RESULTS = ['app', 'signed_out', 'elsewhere', 'limit', 'asleep', 'no_listener', 'no_answer', 'busy', 'ended', 'own', 'cancelled'] as const
+export const PREVIEW_RESULTS = ['app', 'signed_out', 'elsewhere', 'limit', 'asleep', 'no_listener', 'no_answer', 'busy', 'ended', 'own', 'cancelled', 'not_now'] as const
 export type PreviewResult = (typeof PREVIEW_RESULTS)[number]
 export type PreviewKind = 'http' | 'socket'
 

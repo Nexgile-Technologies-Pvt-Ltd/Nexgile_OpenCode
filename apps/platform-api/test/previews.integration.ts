@@ -4,6 +4,7 @@
  * (helpers/previews-world.ts). Run by `bun run test:platform previews`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { DbUnavailableError } from '@nexgile/db'
 import { createLocalJWKSet, jwtVerify } from 'jose'
 import { sweepPreviews } from '../src/modules/previews/index.ts'
 import { Places } from '../src/modules/previews/limits.ts'
@@ -462,13 +463,50 @@ describe('when the app is not there', () => {
     expect([byItself.status, await byItself.text()]).toEqual([503, expect.stringContaining('Wake it up')])
     expect(await wanted()).toBe('stopped')
     const woken = await all.go(there, '/', { cookie: owner.cookie, headers: PAGE })
-    expect([woken.status, woken.headers.get('refresh'), await woken.text()]).toEqual([503, '3', expect.stringContaining('wakes up')])
+    expect([woken.status, woken.headers.get('refresh'), await woken.text()]).toEqual([503, '3', expect.stringContaining('The workspace starts')])
     expect(await wanted()).toBe('running')
     const [started] = await all.w.t.admin`select actor_type, actor_id from audit_events where action = 'workspace.started' and target_id = ${asleep} order by occurred_at desc limit 1`
     expect(started).toMatchObject({ actor_type: 'user', actor_id: people().owner.userId })
     await all.settle(asleep)
     later()
     expect((await all.go(there, '/', { cookie: admin.cookie, headers: PAGE })).status).toBe(200)
+  })
+})
+
+describe('without the database', () => {
+  test('nobody comes in, a person reads that it goes on by itself, and what is open stays open', async () => {
+    let isAway = false
+    const db = new Proxy(all.w.t.db, {
+      get: (real, key) => {
+        const value = Reflect.get(real, key, real) as unknown
+        if (typeof value !== 'function') return value
+        return isAway && ['system', 'withOrg', 'withUser'].includes(String(key)) ? () => Promise.reject(new DbUnavailableError('connection', 'gone', 'test')) : (value as (...args: unknown[]) => unknown).bind(real)
+      },
+    })
+    const copy = all.serve({}, { db })
+    const { port } = copy.servers.public
+    const { cookie } = await all.enter(shared, people().owner)
+    await copy.app.deps.flags.refresh()
+    const events = (await all.go(shared, '/events', { cookie, port })).body!.getReader()
+    expect(new TextDecoder().decode((await events.read()).value)).toBe('data: first\n\n')
+    isAway = true
+    later()
+    all.seen.length = 0
+    const page = await all.go(shared, '/x', { cookie, port, headers: PAGE })
+    expect([page.status, page.headers.get('refresh'), page.headers.get('content-type')]).toEqual([503, '5', 'text/html; charset=utf-8'])
+    expect(await page.text()).toContain('Previews cannot be opened right now')
+    const data = await all.go(shared, '/api', { method: 'POST', body: '{}', cookie, port, headers: { 'sec-fetch-dest': 'empty', 'sec-fetch-site': 'same-origin' } })
+    expect([data.status, data.headers.get('retry-after'), ((await data.json()) as { error: { code: string } }).error.code]).toEqual([503, '5', 'unavailable'])
+    // Also a code for a pass, and a WebSocket
+    expect((await all.go(shared, '/.nexgile/enter?code=x', { port, headers: PAGE })).status).toBe(503)
+    const socket = await all.go(shared, '/ws', { cookie, port, headers: { upgrade: 'websocket', connection: 'Upgrade', 'sec-websocket-version': '13', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==', origin: `http://${shared.name}.${PREVIEWS_HOST}` } })
+    expect(socket.status).toBe(503)
+    expect(all.seen).toEqual([])
+    expect(await Promise.race([events.read().then(() => 'ended', () => 'ended'), Bun.sleep(600).then(() => 'open')])).toBe('open')
+    expect(copy.log.entries().filter(({ event }) => event === 'request_failed')).toEqual([])
+    isAway = false
+    expect((await all.go(shared, '/x', { cookie, port })).status).toBe(200)
+    await events.cancel()
   })
 })
 

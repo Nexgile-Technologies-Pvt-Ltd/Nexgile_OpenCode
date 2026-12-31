@@ -154,10 +154,16 @@ export function previewSocketRoute(door: PreviewsDoor): WebSocketRoute<PreviewSo
         return new Response(null, { status, headers: { 'cache-control': 'no-store' } })
       }
       if (name === null) return refuse('elsewhere', 404)
-      const came = await door.comeIn(request, url, name, { ...meta, allowSilence: () => {} }, 'socket')
-      if (came instanceof Response) return came.status === 303 ? new Response(null, { status: 401 }) : came
+      let came: Awaited<ReturnType<PreviewsDoor['comeIn']>>
+      let way: Awaited<ReturnType<PreviewsDoor['wayTo']>>
+      try {
+        came = await door.comeIn(request, url, name, { ...meta, allowSilence: () => {} }, 'socket')
+        if (came instanceof Response) return came.status === 303 ? new Response(null, { status: 401 }) : came
+        way = await door.wayTo(came.visitor)
+      } catch (err) {
+        return door.notNow(request, 'socket', err, meta)
+      }
       const { visitor } = came
-      const way = await door.wayTo(visitor)
       if (!way) return refuse('asleep', 503)
       const place = door.places.take(visitor.preview.id)
       if (!place) return refuse('busy', 503)

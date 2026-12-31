@@ -2037,7 +2037,8 @@ the visitor in and brings the request to the runner's RPC port (`4310`), where `
 4. **What the app sees.** `Host: localhost:<port>` and what the visitor's browser sent, less what platform-api left out. A WebSocket's handshake goes
    to the app as it came, then its bytes both ways.
 5. **Limits.** Of the 64 streams of a sandbox's bridge, 24 are for plain requests (up to 512 more wait at most 20 seconds) and 36 for WebSockets and
-   event streams (more are refused). Four stay free for the agent's browser.
+   event streams (more are refused). Four stay free for the agent's browser. An app has 10 seconds to take a connection (others that use the port
+   router: 1 second): a small server that got many requests at once lets the next ones wait for their connection.
 6. **The end.** While `cloud.previews` is off for the organisation (the heartbeat says so), everything is refused. When the chat of an app is deleted, its app
    is not reached any more, and `session.deleted` tells platform-api, which ends the address. Which chats have one is kept in `preview-chats.json` in the
    configuration folder, so that this also holds after a restart.
