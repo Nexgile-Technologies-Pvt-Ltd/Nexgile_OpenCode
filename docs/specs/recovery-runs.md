@@ -272,6 +272,26 @@ started again, a branch goes on with what is left: at most the page, or the part
 A page with parts that nobody wrote is no page: it leaves the list when its branch fails or the run ends, and the page of the run counts it as not written. So a page
 is there whole or not at all.
 
+### The pages of a product without code
+
+A run about [a product without code](#a-product-without-code) works with the same branches, limits and rules, and with these differences
+(`cut.ts`, `product-pages.ts`, `new-branch-prompt.ts`):
+
+- **The pages of the product come first**, written by one branch before any other begins: Problem and goals, Users and journeys, Measures of success, Constraints and
+  non-goals. Every other branch gets them whole, so all pages mean the same people, the same words and the same limits.
+  - One that somebody wrote is a source like any other and is not written again. One that still holds nothing but its hints is not replaced: the agent
+    **suggests** the text there. A project in which all four are written begins with the features.
+  - When this branch fails or somebody stops it, the features are written without its pages; it can go on later.
+- **No branch has a repository**, and none gets a tool that reads code. A run reads what people wrote: the documents and tickets of the project, its description, and
+  what was answered in Get started and to the questions of the tree.
+- **There is no design.** How the product is built is decided once somebody builds it: a proposed design is refused, and the estimate has none. A branch has at most three
+  features, because each page is written from many texts and not from the code of one place.
+- **A feature for later** gets a page with its purpose, who asks for it and what is known already. A page of it with a requirement or a criterion is refused, so that nobody
+  builds it by mistake. **An idea** that somebody left in the tree is written whole, and its page says that nobody asked for it.
+- **What two texts say differently and what nobody wrote** is a flag at its line, with answers to choose from. It never stops the run.
+- **The check** holds each page against the project's list of cases and against all that people wrote, the description and the pages of the product too
+  ([checks](checks.md#is-it-complete)). No rule is compared with code, for there is none.
+
 ### Links between the pages
 
 An agent writes the title of another page in double brackets, `[[Returns]]`, or `[[Returns|what comes back]]`, and never an address. The server makes a link of it, also to a page
@@ -620,7 +640,7 @@ read again only when one of them changed.
 (`packages/platform-client/src/schemas/specs-recovery-work.ts`, `apps/platform-api/src/specs/recovery/run-work.ts`):
 
 - **`GET …/:runId/work`** (`specs.recovery.work.get`) is small, for a page that asks every second or two: at most six helpers, those that work first, each with its
-  family of features, what it does now, how far it is and since when; how many others there are, by state; what it cost; how many features have a page and how many
+  family of features (or the pages of a new product, `product`), what it does now, how far it is and since when; how many others there are, by state; what it cost; how many features have a page and how many
   rules were compared with the code. What a helper does is one of `RECOVERY_DOING`, made from the last step of its answer (`run-doing.ts`), and the name of the
   thing for whoever may open it. After twelve seconds without a step it thinks, or writes when pages are missing.
 - **`GET …/:runId/work/pages`** (`specs.recovery.work.pages`) has the finished pages with their requirements, criteria, errors and limits, flags and questions, those

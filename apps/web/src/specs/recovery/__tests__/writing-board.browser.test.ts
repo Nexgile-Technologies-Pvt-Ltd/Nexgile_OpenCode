@@ -62,6 +62,24 @@ describe.skipIf(fixture.isMissing)('the page of a run that works', () => {
     expect(await page.locator('[data-work-questions] > ul > [data-work-question]').count()).toBe(3)
   }), 60_000)
 
+  test('a product that nobody built: its own pages come first, and nothing speaks of code or of a design (WHL-7)', () => open('?new', async (page) => {
+    await page.locator('[data-work-ready="3"]').waitFor()
+    expect(await page.locator('[data-work-helper]').evaluateAll((all) => all.map((one) => [one.querySelector('bdi')!.textContent, one.querySelector('[data-work-line]')!.textContent]))).toEqual([
+      ['The product itself', 'Writing “Limits and rules”'],
+      ['Invoices', 'Waits for its turn'],
+      ['Check against the sources', 'Comparing the pages with their sources'],
+    ])
+    expect((await page.locator('[data-work-step]').allInnerTexts()).map((words) => words.replace(/\s+/g, ' ').trim())).toEqual([
+      'Read all sources (done)', 'Find what people want to do (done)', 'Agree the tree (done)You', 'Product pages: goals, users, measures, limits (now)3 of 4', 'All features with their criteria (comes later)0 of 6', 'Check each rule against its source (now)0 of 12', 'Report with gaps and next steps (comes later)',
+    ])
+    expect(await page.locator('[data-work-number] dt').allTextContents()).toContain('Checked against the source')
+    expect(await page.locator('[data-work-page] th').evaluateAll((all) => all.map((one) => [one.querySelector('bdi')!.textContent, one.textContent!.includes('About the product')]))).toEqual([['Invoices', false], ['Problem', true], ['Users', true]])
+    expect(await page.locator('[data-work-read]').last().getAttribute('href')).toBe('/o/acme-dev/specs/SHOP/product/users')
+    expect(await text(page, '[data-writing-board]')).not.toMatch(/\bcode\b|design/i)
+    await page.evaluate(() => (window as unknown as InPage).service.step({ product: { written: 4, all: 4 }, features: { written: 1, all: 6 } }))
+    await page.locator('[data-work-step="overview"][data-work-step-state="done"]').waitFor()
+    expect(await page.locator('[data-work-step="features"]').getAttribute('data-work-step-state')).toBe('now')
+  }), 60_000)
   test('is less than two seconds behind the run, 19 times of 20', () => open('', async (page) => {
     await page.locator('[data-work-page]').first().waitFor()
     // each time something else is new, at another moment of the looks: a page, a helper, the cost

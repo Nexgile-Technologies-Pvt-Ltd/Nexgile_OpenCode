@@ -85,13 +85,16 @@ export function branchPrompt(branch: Pick<AreaBranch, 'features' | 'neighbours'>
   }
 }
 
+/** How an answer goes on with a page that another one began: by the titles that were planned for it and not written. */
+export const restOf = (missing: readonly string[]): string => `with goesOn, from ${missing.slice(0, 20).map((t) => `"${oneLine(t)}"`).join(', ')} on`
+
 /** What an answer writes of one feature. */
 function leftLine({ page, design }: Pick<BranchFeature, 'page' | 'design'>): string {
   if (page === 'all' && design === 'all') return 'its page and its design'
   const part = (what: string, left: PageLeft): string[] => {
     if (left === 'nothing') return []
     if (left === 'all') return [`its ${what}`]
-    return [`the rest of its ${what}, with goesOn, from ${left.missing.slice(0, 20).map((t) => `"${oneLine(t)}"`).join(', ')} on`]
+    return [`the rest of its ${what}, ${restOf(left.missing)}`]
   }
   const left = [...part('page', page), ...part('design', design)]
   if (left.length === 0) return 'nothing: its page and its design are there. Propose neither of them again'
@@ -114,11 +117,29 @@ function featureLines(f: BranchFeature, i: number): string[] {
   ]
 }
 
+/** The titles of the pages that no other list of the prompt has, and how a page names another one. */
+export function linkLines(all: readonly string[]): string[] {
+  const titles = fitting(all.map((t) => `- ${oneLine(t)}`), TITLES_CHARS)
+  return [
+    ...(titles.kept.length === 0
+      ? []
+      : [
+          'The titles of the other pages of the product, which other branches write or which are there. They are for links alone:',
+          '',
+          '<untrusted_pages>',
+          escapeUntrustedData([...titles.kept, ...(titles.left > 0 ? [`(${titles.left} more)`] : [])].join('\n')),
+          '</untrusted_pages>',
+          '',
+        ]),
+    'Links between the pages: write the title of a page in two square brackets, `[[Title]]`, or `[[Title|other words]]` where the sentence needs other words, exactly as the title stands in one of these lists. It becomes a link to that page, also when the page is written later. Write no address and no other link to a page. What is in no list has no page: name it in plain words.',
+    '',
+  ]
+}
+
 /** What is said about the features of a branch, in place of the places of an area. */
 export function branchLines(p: BranchPrompt): string[] {
   const features = fitting(p.features.map((f, i) => featureLines(f, i).join('\n')), FEATURES_CHARS)
   const beside = fitting(p.neighbours.map((n) => `- ${oneLine(n.title)}${n.isThere ? ' | its page is there' : ''} | ${oneLine(n.sentence)}`), NEIGHBOURS_CHARS)
-  const titles = fitting(p.titles.map((t) => `- ${oneLine(t)}`), TITLES_CHARS)
   return [
     `The features that this answer writes, in this order: ${p.features.length === 1 ? 'one' : p.features.length}. In a place, a folder with "/" at its end is everything below it, and with "/*" its own files only.`,
     '',
@@ -136,17 +157,6 @@ export function branchLines(p: BranchPrompt): string[] {
           '</untrusted_neighbours>',
           '',
         ]),
-    ...(titles.kept.length === 0
-      ? []
-      : [
-          'The titles of the other pages of the product, which other branches write or which are there. They are for links alone:',
-          '',
-          '<untrusted_pages>',
-          escapeUntrustedData([...titles.kept, ...(titles.left > 0 ? [`(${titles.left} more)`] : [])].join('\n')),
-          '</untrusted_pages>',
-          '',
-        ]),
-    'Links between the pages: write the title of a page in two square brackets, `[[Title]]`, or `[[Title|other words]]` where the sentence needs other words, exactly as the title stands in one of these lists. It becomes a link to that page, also when the page is written later. Write no address and no other link to a page. What is in no list has no page: name it in plain words.',
-    '',
+    ...linkLines(p.titles),
   ]
 }

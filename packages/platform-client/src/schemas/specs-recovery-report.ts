@@ -23,7 +23,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
-import { RECOVERY_LEFT_OUT_REASONS, RecoveryRunModel } from './specs-recovery.ts'
+import { RECOVERY_DOCUMENT_KINDS, RECOVERY_LEFT_OUT_REASONS, RecoveryRunModel } from './specs-recovery.ts'
 import { RECOVERY_NO_FEATURE_REASONS } from './specs-recovery-tree.ts'
 import { linesOfText } from './specs-open-point-words.ts'
 
@@ -124,7 +124,7 @@ export const RecoveryReportLine = z.strictObject({
   page: z
     .strictObject({
       title: z.string(),
-      kind: z.enum(['feature', 'system_design']),
+      kind: z.enum(RECOVERY_DOCUMENT_KINDS),
       documentId: Id.nullable(),
       name: z.string().nullable(),
       isGone: z.boolean(),

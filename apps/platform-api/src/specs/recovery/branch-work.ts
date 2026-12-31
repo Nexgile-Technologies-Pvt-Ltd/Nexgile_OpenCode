@@ -5,8 +5,9 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { readOwnAgentLimits } from '../../agent-limits/limits.ts'
-import { branchState, broughtBy, dropPagesOf, dropUnfinished, namePages, treePages, writtenPages, type RunPage } from './branch-pages.ts'
+import { branchState, broughtBy, dropPagesOf, dropUnfinished, namePages, saidOfProduct, treePages, writtenPages, type RunPage } from './branch-pages.ts'
 import { afterAnswer, branchesAtOnce, isBranchSpent, keptBack, type BranchesAtOnce, type MoneyLeft } from './course.ts'
+import { suggestedBy } from './page-docs.ts'
 import { MODEL_AWAY } from './step-models.ts'
 import { writeArea, type AreaRow, type RunRow } from './store.ts'
 import { NO_MACHINE, readJobs, type JobRow } from './work-store.ts'
@@ -24,18 +25,24 @@ export async function branchesNow(env: BranchEnv, tx: OrgTx): Promise<BranchesAt
 /** Settles the names of the pages before anybody writes, and ends the waiting branches that have nothing to do or no money of their own left. The branches that wait after it. */
 export async function readyBranches(tx: OrgTx, run: RunRow, waiting: readonly AreaRow[], at: Date): Promise<{ waiting: AreaRow[]; written: RunPage[] }> {
   await namePages(tx, run, at)
-  const [tree, written] = [await treePages(tx, run), await writtenPages(tx, run.id)]
+  const [tree, written, said] = [await treePages(tx, run), await writtenPages(tx, run.id), await saidOfProduct(tx, run, waiting)]
   const left: AreaRow[] = []
   for (const area of waiting) {
-    const isDone = area.branch !== null && branchState(area, tree, written).left.length === 0
+    const isDone = area.branch !== null && branchState(area, tree, written, said).left.length === 0
     if (!isDone && !isBranchSpent(area)) {
       left.push(area)
       continue
     }
-    if (!isDone) await dropUnfinished(tx, run.id, area.branch?.features)
+    if (!isDone) await dropUnfinished(tx, run.id, area.branch ?? {})
     await writeArea(tx, { ...area, state: isDone ? 'done' : 'failed', lastError: isDone ? null : 'branch_budget', finishedAt: at }, at)
   }
   return { waiting: left, written }
+}
+
+/** Of these branches the ones that may begin now. The pages of the product are written before any feature, since all others take its people, its words and its limits from them. */
+export function mayBegin(waiting: readonly AreaRow[], all: readonly AreaRow[]): AreaRow[] {
+  const isFirst = (a: AreaRow): boolean => a.branch?.product !== undefined
+  return all.some((a) => isFirst(a) && (a.state === 'waiting' || a.state === 'running')) ? waiting.filter(isFirst) : [...waiting]
 }
 
 /** What a page of the run cost until now; null: there is none yet. */
@@ -63,16 +70,18 @@ export interface BranchEnd {
  * `cannotSee`: the tools that keep documents could not be reached; `answered`: the model said or did something, or cost something.
  */
 export async function settleBranch(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, end: { error: string | null; calledOff: boolean; cannotSee: boolean; answered: boolean; questions: number; costUsd: number }, at: Date): Promise<BranchEnd> {
-  const features = area.branch?.features ?? []
-  // the workspace says which commit an answer read: without one it never had the code, so what it wrote is not of this product
-  const withoutCode = end.error === null && !end.calledOff && !end.cannotSee && job.commitSha === null
+  const own = area.branch ?? {}
+  // the workspace says which commit an answer read: without one it never had the code, so what it wrote is not of this product; a new one has none
+  const withoutCode = !run.isNew && end.error === null && !end.calledOff && !end.cannotSee && job.commitSha === null
   if (withoutCode) await dropPagesOf(tx, run.id, job.messageId)
-  const { written, left } = branchState(area, await treePages(tx, run), await writtenPages(tx, run.id, features))
-  const brought = await broughtBy(tx, job.messageId, written)
+  const { written, left } = branchState(area, await treePages(tx, run), await writtenPages(tx, run.id, own), await saidOfProduct(tx, run, [area]))
+  // a page of the product that the project has is no page of this answer: what it suggested there is what it brought
+  const suggested = area.branch?.product ? await suggestedBy(tx, job.messageId) : 0
+  const brought = (await broughtBy(tx, job.messageId, written)) + suggested
   const error = withoutCode ? 'code_unavailable' : (end.error ?? (end.cannotSee && !end.calledOff && brought === 0 ? 'tools_unreachable' : null))
-  const changed: AreaRow = { ...area, costUsd: area.costUsd + end.costUsd, documents: written.length, questions: area.questions + end.questions, commitSha: job.commitSha ?? area.commitSha }
+  const changed: AreaRow = { ...area, suggested: area.suggested + suggested, costUsd: area.costUsd + end.costUsd, documents: written.length, questions: area.questions + end.questions, commitSha: job.commitSha ?? area.commitSha }
   const over = async (state: 'done' | 'failed', lastError: string | null): Promise<void> => {
-    if (state === 'failed') changed.documents -= await dropUnfinished(tx, run.id, features)
+    if (state === 'failed') changed.documents -= await dropUnfinished(tx, run.id, own)
     Object.assign(changed, { state, lastError, finishedAt: at } satisfies Partial<AreaRow>)
   }
   let goesOn = false
@@ -80,14 +89,14 @@ export async function settleBranch(tx: OrgTx, run: RunRow, area: AreaRow, job: J
 
   if (area.state !== 'running') {
     // a person stopped it on the page of the run, and may have taken it back since: what they said of it stays
-    if (area.state !== 'waiting') changed.documents -= await dropUnfinished(tx, run.id, features)
+    if (area.state !== 'waiting') changed.documents -= await dropUnfinished(tx, run.id, own)
   } else if (error === 'canceled') {
     // they stopped its answer in its chat: this branch ends, and the others go on
     await over('failed', 'canceled')
   } else if (end.calledOff) {
     changed.state = 'waiting'
     // nobody goes on with a run that is over
-    if (run.endedAt !== null) changed.documents -= await dropUnfinished(tx, run.id, features)
+    if (run.endedAt !== null) changed.documents -= await dropUnfinished(tx, run.id, own)
   } else if (error === NO_MACHINE || error === MODEL_AWAY) Object.assign(changed, { state: 'waiting', lastError: error } satisfies Partial<AreaRow>)
   else {
     const course = afterAnswer({ error, began: end.answered, brought, left: left.length, tries: area.tries })

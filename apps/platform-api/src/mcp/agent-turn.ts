@@ -37,7 +37,8 @@
  * RPO-7.2: an answer that works on a long recovery run (`recovery` on the turn) has the few tools its work needs: the
  * others are neither listed nor answered (`recoveryToolRefusal`), so that it reads nothing of the project beyond its
  * area and the common list in its prompt. WHL-3: one that writes a branch of a tree also has `read_run_page`. SOU-1: in a run that reads what people wrote it also has the tools that read Knowledge and
- * the copied tickets, and `note_only_on_paper`.
+ * the copied tickets, and `note_only_on_paper`. WHL-7: in a run about a product without code it has no tool that reads code, and what writes the pages of
+ * the product itself also suggests in the ones that the project has.
  *
  * LIV-3: the helpers of an answer call with a token of their own (`helper` on the turn). It gets `SPEC_AGENT_HELPER_TOOLS`,
  * which only read, and nothing else is listed or answered (`helperToolRefusal`), whatever the answer itself may do.
@@ -106,8 +107,9 @@ export interface AgentTurnRef {
 export const isLetThrough = (turn: AgentTurnRef): boolean => turn.approved === true || turn.automation?.approved === true
 
 /** What an answer of a long run does: `page` writes a page of the system's design (DGN-2), whose row is one of the run's areas. */
-type RecoveryWork = RecoveryTurn['kind'] | 'page'
-const workOf = (work: RecoveryTurn): RecoveryWork => (work.kind === 'area' && work.area?.page ? 'page' : work.kind)
+type RecoveryWork = RecoveryTurn['kind'] | 'page' | 'new' | 'product'
+/** WHL-7: `product` writes the pages of a product without code, `new` a branch of its features. */
+const workOf = (work: RecoveryTurn): RecoveryWork => (work.kind !== 'area' ? work.kind : work.area?.page ? 'page' : !work.isNew ? 'area' : work.area?.branch?.product ? 'product' : 'new')
 
 /** RPO-7.2: the tools of an answer that works on an area, of the one that only compares the list of features in its prompt, and of the one that looks for the parts of the system (DGN-1). */
 const RECOVERY_TOOLS: Record<RecoveryWork, ReadonlySet<string>> = {
@@ -116,17 +118,22 @@ const RECOVERY_TOOLS: Record<RecoveryWork, ReadonlySet<string>> = {
   sources: new Set(['open_repository', 'search_code_all', 'read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
   map: new Set(['open_repository', 'read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
   page: new Set(['propose_document', 'suggest_spec_change', 'ask_questions', 'open_repository', 'search_code_all', 'read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
+  new: new Set(['propose_document', 'ask_questions', 'read_skill', 'list_skills']),
+  product: new Set(['propose_document', 'suggest_spec_change', 'ask_questions', 'read_skill', 'list_skills']),
 }
 
 /** SOU-1: what an answer of a run that reads what people wrote has beside those; the one that only compares features needs none of them. */
 const SOURCE_TOOLS: ReadonlySet<string> = new Set([...KNOWLEDGE_SOURCE_TOOLS, ...TICKET_SOURCE_TOOLS, NOTE_ONLY_ON_PAPER])
+
+const NO_PROMISES: ReadonlySet<RecoveryWork> = new Set(['page', 'new', 'product'])
 
 function isRecoveryTool(work: RecoveryTurn, tool: string): boolean {
   const kind = workOf(work)
   if (RECOVERY_TOOLS[kind].has(tool)) return true
   // WHL-3: only a branch of a tree has pages beside its own to read
   if (tool === READ_RUN_PAGE) return Boolean(work.area?.branch)
-  return work.withSources && kind !== 'merge' && SOURCE_TOOLS.has(tool) && !(kind === 'page' && tool === NOTE_ONLY_ON_PAPER)
+  // (nothing of a product without code is built, so everything is only on paper)
+  return work.withSources && kind !== 'merge' && SOURCE_TOOLS.has(tool) && !(NO_PROMISES.has(kind) && tool === NOTE_ONLY_ON_PAPER)
 }
 
 /** RPO-7.2: why an answer that works on a long recovery run may not call `tool` (null: it may, or it is another answer). */
@@ -138,6 +145,7 @@ export function recoveryToolRefusal(turn: AgentTurnRef | null, tool: string): st
   const kind = workOf(work)
   if (kind === 'page') return `${tool} is not there for a page of the system's design: read the code, propose the page or suggest what is new in it, and go on without this tool.`
   if (kind === 'sources') return `${tool} is not there for this answer of a long recovery run: it reads what people wrote and looks for it in the code, and writes no document. Go on without it.`
+  if (kind === 'new' || kind === 'product') return `${tool} is not there for a product that nobody built: there is no code. Read what people wrote, and propose the pages that your instructions name. Go on without it.`
   return work.kind === 'area'
     ? `${tool} is not there for an area of a long recovery run: it reads the code of its area and the list in your instructions, and proposes features and designs. Go on without it.`
     : work.kind === 'map'

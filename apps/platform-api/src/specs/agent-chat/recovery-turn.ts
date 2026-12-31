@@ -23,12 +23,13 @@ import { buildMap } from '../design-map/build.ts'
 import { answersOf, boxesOfParts } from '../design-map/from-code/propose.ts'
 import { readMap } from '../design-map/read.ts'
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
-import { treePages, writtenPages, type RunPage } from '../recovery/branch-pages.ts'
-import { branchLines, branchPrompt, type PageLeft, type PromptPage } from '../recovery/branch-prompt.ts'
+import { promptPages } from '../recovery/branch-pages.ts'
+import { branchLines, branchPrompt } from '../recovery/branch-prompt.ts'
 import { keptFeatures } from '../recovery/cut.ts'
 import { decidedLines, decidedSince } from '../recovery/decided.ts'
 import { decidedIn, featureAddress, isUnwritten, liveDesign, pagesOfDesign, proposedPage } from '../recovery/page-docs.ts'
 import { pagePromptLines, type PagePrompt } from '../recovery/page-prompt.ts'
+import { newProductLines } from '../recovery/new-product-lines.ts'
 import { AREA_WITHOUT_TOOLS, areaPromptLines, mergePromptLines, type AreaPrompt, type ListedDocument, type MergeCandidate } from '../recovery/prompt.ts'
 import { areaFinder } from '../recovery/plan.ts'
 import { mapFor, mapPromptLines, systemLines } from '../recovery/run-map.ts'
@@ -39,7 +40,7 @@ import { pagesToCompare, textsToCompare } from '../recovery/compare.ts'
 import { sourcesOfArea } from '../recovery/sources.ts'
 import { readAreas, readRunMap } from '../recovery/store.ts'
 import { readFeatures } from '../recovery/tree-store.ts'
-import { readDocuments, type RecoveryDocumentKind, type RecoveryTurn } from '../recovery/work-store.ts'
+import { readDocuments, type RecoveryTurn } from '../recovery/work-store.ts'
 import { featureTemplateOf, projectTemplateText, projectWritingStandard } from '../templates.ts'
 import { UNUSED_CODE_FLAG, unusedFiles } from '../unused-code/service.ts'
 import type { AgentChatEnv } from './service.ts'
@@ -114,16 +115,7 @@ async function linesOfBranch(tx: OrgTx, work: RecoveryTurn): Promise<string[] | 
   if (!branch) return undefined
   // what a person left out of the tree is in no word of the prompt, also not as the one above
   const rows = keptFeatures(await readFeatures(tx, work.runId))
-  const written = Map.groupBy(await writtenPages(tx, work.runId), (w) => w.featureId)
-  const leftOf = (kind: RecoveryDocumentKind, own: readonly RunPage[], byHand: boolean): PageLeft => {
-    const page = own.find((w) => w.kind === kind)
-    return byHand || page?.isWhole ? 'nothing' : page ? { missing: page.missing } : 'all'
-  }
-  const pages = (await treePages(tx, { id: work.runId, projectId: work.projectId })).map((p): [string, PromptPage] => {
-    const own = written.get(p.id) ?? []
-    return [p.id, { title: p.title, isThere: p.documentId !== null || own.some((w) => w.kind === 'feature'), page: leftOf('feature', own, p.documentId !== null), design: leftOf('system_design', own, p.hasDesign) }]
-  })
-  return branchLines(branchPrompt(branch, rows, work.area!.repositoryId, new Map(pages)))
+  return branchLines(branchPrompt(branch, rows, work.area!.repositoryId, await promptPages(tx, { id: work.runId, projectId: work.projectId, isNew: work.isNew })))
 }
 
 export interface RecoveryPromptInput {
@@ -306,7 +298,7 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   const { language } = await projectWritingStandard(tx, work.projectId)
   const writeLimits = { suggestions: env.config.chatSuggestionsPerTurn, documents: env.config.chatDocumentsPerTurn, comments: env.config.chatCommentsPerTurn, proposals: AGENT_CHAT_LIMITS.proposalsPerMessage, mentions: AGENT_CHAT_LIMITS.mentionsPerComment }
   const prompts = (o: { writes: boolean; questions: boolean; repositories: Pick<AgentChatTurnBase, 'repositories' | 'repositoriesOnDemand'>; featureTemplate?: readonly string[]; rules?: readonly AgentChatPromptRuleSkill[]; lines: (continued: boolean) => string[] }) =>
-    recoveryTurnPrompts({ ...o, base: input.base, language, messages: said, writeLimits, securityFindings: input.securityFindings, maxChars: input.maxChars })
+    recoveryTurnPrompts({ ...o, base: input.base, language, messages: said, writeLimits, securityFindings: input.securityFindings && !work.isNew, maxChars: input.maxChars })
 
   if (work.kind === 'merge') {
     const features = await mergeCandidates(tx, work.runId)
@@ -341,6 +333,25 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   const { area } = work
   if (!area) return null
   if (area.page) return designPagePrompt(env, tx, input, language, prompts)
+  // the page of a feature has rules in full depth only (`skillRuleActionOfKind`)
+  const rulesOfFeatures = async () => (input.fullDepth && input.rules ? rulesWithText(tx, { userId: input.userId, projectId: work.projectId }, await ruleSkillsOf(tx, work.projectId, true), skillRuleActionOfKind('feature', true), true) : [])
+  const readsOf = (rules: Awaited<ReturnType<typeof rulesOfFeatures>>): SkillRead[] => {
+    const whole = new Set(agentChatRulesLines(rules.map(ruleForPrompt), { documentKind: 'feature', toolsAvailable: true, ofRun: true }).included)
+    return rules.filter((k) => whole.has(k.id)).map((k) => ({ id: k.id, revision: k.revision, cases: k.cases }))
+  }
+  const templateOfFeature = async () => (input.fullDepth ? { featureTemplate: featureTemplateLines((await featureTemplateOf(tx, work.projectId)).markdown) } : {})
+  if (work.isNew) {
+    // WHL-7: there is no code. What people wrote is all that its pages rest on
+    const told = await newProductLines(tx, { work, userId: input.userId, language, sources: { ...on, ...(await sourcesOfArea(tx, env.retriever, who, area.words)) }, questions: input.questions })
+    if (!told) return null
+    const rules = told.isProduct ? [] : await rulesOfFeatures()
+    return {
+      skillReads: readsOf(rules),
+      ...prompts({ writes: input.writes, questions: input.questions, repositories: { repositories: [] }, rules: rules.map(ruleForPrompt), ...(told.isProduct ? {} : await templateOfFeature()), lines: () => told.lines }),
+      promptWithoutTools: AREA_WITHOUT_TOOLS,
+      reads: { places: [] },
+    }
+  }
   const is = (name: string) => name.toLowerCase() === area.repositoryName.toLowerCase()
   const kept = input.repositoryNames.find(is)
   const onDemand = input.readingNames.find(is)
@@ -355,18 +366,16 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   const decided = branch ? decidedLines(await decidedSince(tx, work, input.userId, null), false) : []
   const p: AreaPrompt = { system, area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused, technical, list: branch ? [] : await commonList(tx, work), ...(sources ? { sources } : {}), ...(branch ? { branch, decided } : {}) }
   const skill = await recoverySkill(tx, work.projectId, input.fullDepth)
-  // the page of a feature has rules in full depth only (`skillRuleActionOfKind`)
-  const rules = input.fullDepth && input.rules ? await rulesWithText(tx, { userId: input.userId, projectId: work.projectId }, await ruleSkillsOf(tx, work.projectId, true), skillRuleActionOfKind('feature', true), true) : []
-  const whole = new Set(agentChatRulesLines(rules.map(ruleForPrompt), { documentKind: 'feature', toolsAvailable: true, ofRun: true }).included)
+  const rules = await rulesOfFeatures()
   return {
     skillId: skill.ownId,
-    skillReads: rules.filter((k) => whole.has(k.id)).map((k) => ({ id: k.id, revision: k.revision, cases: k.cases })),
+    skillReads: readsOf(rules),
     ...prompts({
       writes: input.writes,
       questions: input.questions,
       repositories: kept ? { repositories: [name] } : { repositories: [], repositoriesOnDemand: [name] },
       rules: rules.map(ruleForPrompt),
-      ...(input.fullDepth ? { featureTemplate: featureTemplateLines((await featureTemplateOf(tx, work.projectId)).markdown) } : {}),
+      ...(await templateOfFeature()),
       lines: (continued) => areaPromptLines(p, skill.words, { continued }),
     }),
     // without the tools nothing it writes would be kept, so it does not read the area for nothing

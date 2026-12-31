@@ -74,11 +74,13 @@ export const checksRules = (env: Pick<RuleVerdictsEnv, 'switchOn'>, orgId: strin
 
 /** What of the checks is not over; the rules of areas that ended are taken first. */
 export async function checksLeft(env: RuleVerdictsEnv, tx: OrgTx, run: RunRow, at: Date): Promise<{ left: boolean; reservedUsd: number; running: number }> {
-  if (checksRules(env, tx.orgId, run.startedBy)) await collectProposed(tx, run, at)
+  // WHL-7: nothing of a new product is built, so no rule of it is held beside code. What asks for it is looked at in the check of depth
+  const checks = !run.isNew && checksRules(env, tx.orgId, run.startedBy)
+  if (checks) await collectProposed(tx, run, at)
   const { running } = await verdictJobs(tx, run.id)
   const { open, toPlace } = await openVerdicts(tx, run.id)
   // switched off, what waits stays as it is: the run ends without it
-  const waits = checksRules(env, tx.orgId, run.startedBy) ? open + toPlace : 0
+  const waits = checks ? open + toPlace : 0
   return { left: waits > 0 || running.length > 0, reservedUsd: running.reduce((n, j) => n + j.maxCostUsd, 0), running: running.length }
 }
 

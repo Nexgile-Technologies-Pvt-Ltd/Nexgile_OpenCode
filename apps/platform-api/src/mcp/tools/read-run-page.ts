@@ -23,15 +23,15 @@ export const readRunPageTool = defineSpecsTool('read_run_page', async (deps, inp
   const work = turn.recovery
   if (!work?.area?.branch) throw new McpToolFailure('forbidden', NO_BRANCH)
   const found = await inOrg(deps, ctx, org, 'read_run_page', async (tx) => {
-    const page = await pageOfRun(tx, { id: work.runId, projectId }, input.page)
+    const page = await pageOfRun(tx, { id: work.runId, projectId, isNew: work.isNew }, input.page)
     if (page?.state === 'draft') await noteFiles(tx, { messageId: turn.messageId }, { given: page.givenFiles })
     return page
   })
   if (!found) throw new McpToolFailure('not_found', `No page of this product is called "${input.page}". Take a title from the lists in your instructions, exactly as it stands there, or name the thing in plain words.`)
   const { title, kind, state } = found
-  const what = kind === 'feature' ? 'page' : 'design'
+  const what = kind === 'system_design' ? 'design' : 'page'
   if (state === 'coming') {
-    const text = `The ${what} "${title}" is not written yet: another branch of this run writes it. Say only what the code of your own feature shows of it, and link to it as [[${title}]]: the link is right once the page is there.`
+    const text = `The ${what} "${title}" is not written yet: another branch of this run writes it. Say only what ${work.isNew ? 'the documents of your own feature say' : 'the code of your own feature shows'} of it, and link to it as [[${title}]]: the link is right once the page is there.`
     return { result: { title, kind, state, text: null, total: 0, next: null }, text }
   }
   const page = pageOf(found.markdown, Number(input.cursor ?? 0), SPECS_MCP_LIMITS.knowledgePageChars)

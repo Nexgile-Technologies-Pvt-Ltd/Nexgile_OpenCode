@@ -17,6 +17,7 @@ import { projectRepositories } from '../../specs/design-docs/coverage.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
 import { readPlaces } from '../../specs/design-map/from-code/read-parts.ts'
 import { addressesOfRun, headingsOfPage, liveDesign } from '../../specs/recovery/page-docs.ts'
+import { productPagesThere } from '../../specs/recovery/product-pages.ts'
 import type { AreaPage } from '../../specs/recovery/store.ts'
 import type { AgentTurnRef } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -57,6 +58,14 @@ export async function refuseWhenThere(tx: OrgTx, work: PageWork): Promise<void> 
 export async function onlyOnPage(deps: McpToolDeps, orgId: string, work: PageWork, documentId: string): Promise<void> {
   const doc = await deps.app.db.withOrg(orgId, (tx) => liveDesign(tx, work.projectId, work.page.name), { name: 'mcp.design_page.document' })
   if (doc?.id !== documentId) throw new McpToolFailure('forbidden', `This answer writes the page "${work.title}" and changes no other document. ${doc ? `Suggest in "${doc.id}".` : 'The project does not have it yet: propose it with propose_document.'}`)
+}
+
+/** WHL-7: refuses a suggestion in any other document than the pages of the product that this answer writes. */
+export async function onlyInProduct(deps: McpToolDeps, ctx: McpToolContext, orgId: string, names: readonly string[], documentId: string): Promise<void> {
+  const work = ctx.agentTurn!.recovery!
+  const there = await deps.app.db.withOrg(orgId, (tx) => productPagesThere(tx, { id: work.runId, projectId: work.projectId }, names), { name: 'mcp.product_page.document' })
+  if (there.some((p) => p.documentId === documentId)) return
+  throw new McpToolFailure('forbidden', `This answer writes the pages of the product and changes no other document. ${there.length > 0 ? `Suggest in ${there.map((p) => `"${p.title}" (${p.documentId})`).join(', ')} alone, and propose the others.` : 'The project has none of them yet: propose them with propose_document.'}`)
 }
 
 const quoted = (names: readonly string[]) => names.map((n) => `"${n}"`).join(', ')

@@ -27,7 +27,7 @@ import { usePersonName } from './parts'
 import { money, todoKey } from './product-tree'
 import { Card } from './ProductTreeCards'
 import { isMoving, lineOf } from './run-report'
-import { doingWords, HELPER_KEYS, leftBy, minutesOf, needsOf, PAUSED_WORK_REFRESH_MS, pressOf, readyRows, RunWorkStore, share, todoNow, waitingOf, WORK_REFRESH_MS, type ReadyRow } from './run-work'
+import { doingWords, HELPER_KEYS, helperKey, leftBy, minutesOf, needsOf, PAUSED_WORK_REFRESH_MS, pressOf, readyRows, RunWorkStore, share, todoNow, waitingOf, WORK_REFRESH_MS, type ReadyRow } from './run-work'
 import { LINE_SHEET, LineButton, LineChip, lineSheet, useStateWords, type LinePlace } from './RunReportLines'
 import { LineSheet } from './RunReportSheet'
 import { useAskLine, useReportStore, useSaid } from './use-report-store'
@@ -91,7 +91,7 @@ function Numbers({ run, work, pages, isUnpriced }: { run: RecoveryRun; work: Rec
       <dl className="grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-xl bg-border @2xl:grid-cols-3 @5xl:grid-flow-col @5xl:grid-cols-none @5xl:auto-cols-fr">
         {cells.map(({ name, value, percent }) => (
           <div key={name} className="flex min-w-0 flex-col gap-1 bg-raised px-4 py-3" data-work-number={name}>
-            <dt className="text-label-sm text-foreground/70">{t(`specs.recovery.work.number.${name}`)}</dt>
+            <dt className="text-label-sm text-foreground/70">{t(name === 'checked' && run.isNew ? 'specs.recovery.work.new.checked' : `specs.recovery.work.number.${name}`)}</dt>
             <dd className="flex min-w-0 flex-1 flex-col justify-between gap-2">
               <span className="text-label-lg font-semibold tabular-nums wrap-anywhere">{value}</span>
               {percent !== undefined && <Bar percent={percent} />}
@@ -141,13 +141,13 @@ function useHelperPress(client: SpecsClient, params: RunParams, store: RunWorkSt
 }
 type HelperPress = Omit<ReturnType<typeof useHelperPress>, 'problem'> & { mayPlan: boolean }
 
-function HelperCard({ helper, work, pages, press }: { helper: RecoveryHelper; work: RecoveryWork; pages: RecoveryWorkPages | null; press: HelperPress }) {
+function HelperCard({ helper, isNew, work, pages, press }: { helper: RecoveryHelper; isNew: boolean; work: RecoveryWork; pages: RecoveryWorkPages | null; press: HelperPress }) {
   const { t } = useTranslation()
   const { state, doing, failed, error } = helper
-  const name = helper.name ?? t(HELPER_KEYS[helper.kind])
+  const name = helper.name ?? t(helperKey(helper.kind, isNew))
   const minutes = minutesOf(helper, work.at)
   const left = state === 'done' ? leftBy(helper, pages) : null
-  const said = doing ? doingWords(doing) : null
+  const said = doing ? doingWords(doing, isNew) : null
   const may = pressOf(helper, press.mayPlan)
   const card = useRef<HTMLLIElement>(null)
   const onPress = async (what: 'stop' | 'goOn') => {
@@ -188,7 +188,7 @@ function HelperCard({ helper, work, pages, press }: { helper: RecoveryHelper; wo
   )
 }
 
-function Helpers({ work, pages, press, onShowAreas }: { work: RecoveryWork; pages: RecoveryWorkPages | null; press: HelperPress; /** Opens the list of everything that is worked on; null: there is none. */ onShowAreas: (() => void) | null }) {
+function Helpers({ isNew, work, pages, press, onShowAreas }: { isNew: boolean; work: RecoveryWork; pages: RecoveryWorkPages | null; press: HelperPress; /** Opens the list of everything that is worked on; null: there is none. */ onShowAreas: (() => void) | null }) {
   const { t } = useTranslation()
   const id = useId()
   const { helpers, more } = work
@@ -200,7 +200,7 @@ function Helpers({ work, pages, press, onShowAreas }: { work: RecoveryWork; page
         <h3 id={id} className="text-label-lg font-semibold">{running === 0 ? t('specs.recovery.work.helpers.none') : t('specs.recovery.work.helpers.title', { count: running, number: formatNumber(running) })}</h3>
         {helpers.length > 1 && <p className="text-label-sm text-foreground/70">{t('specs.recovery.work.helpers.know')}</p>}
       </div>
-      {helpers.length > 0 && <ul className="grid min-w-0 gap-3 @md:grid-cols-2 @2xl:grid-cols-3">{helpers.map((h) => <HelperCard key={h.id} helper={h} work={work} pages={pages} press={press} />)}</ul>}
+      {helpers.length > 0 && <ul className="grid min-w-0 gap-3 @md:grid-cols-2 @2xl:grid-cols-3">{helpers.map((h) => <HelperCard key={h.id} helper={h} isNew={isNew} work={work} pages={pages} press={press} />)}</ul>}
       {others.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-work-more={others.reduce((n, state) => n + more[state], 0)}>
           {t('specs.recovery.work.more.lead')} {others.map((state) => t(`specs.recovery.work.more.${state}`, { count: more[state], number: formatNumber(more[state]) })).join(', ')}.
@@ -276,7 +276,7 @@ function Ready({ run, pages, place }: { run: RecoveryRun; pages: RecoveryWorkPag
                 <tr key={page.id} className="border-b border-border align-middle last:border-b-0" data-work-page={page.id} data-work-page-state={page.state}>
                   <th scope="row" className="min-w-0 px-2 py-2.5 text-start font-normal">
                     <span className="block font-semibold wrap-anywhere" title={page.title}><bdi>{page.title}</bdi></span>
-                    {!isFeature && <span className="block text-foreground/70">{t('specs.recovery.work.ready.design')}</span>}
+                    {!isFeature && <span className="block text-foreground/70">{t(page.kind === 'product' ? 'specs.recovery.work.ready.product' : 'specs.recovery.work.ready.design')}</span>}
                     {page.state === 'writing' && <span className="block text-foreground/70">{t('specs.recovery.work.ready.writing')}</span>}
                     {page.state === 'taken' && <span className="block text-foreground/70">{t('specs.recovery.work.ready.taken')}</span>}
                     {/* on a narrow page the numbers stand below the name */}
@@ -466,7 +466,7 @@ export function WritingBoard({ org, project, client, params, run, userId, seq, i
           <Numbers run={run} work={work} pages={pages} isUnpriced={isUnpriced} />
           <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
             <div className="@container flex min-w-0 flex-col gap-4">
-              <Helpers work={work} pages={pages} press={{ ...press, mayPlan: run.allowed.includes('plan') }} onShowAreas={showAreas} />
+              <Helpers isNew={run.isNew === true} work={work} pages={pages} press={{ ...press, mayPlan: run.allowed.includes('plan') }} onShowAreas={showAreas} />
               <SpecsProblemNotice problem={refused} sends />
               {pages && <Ready run={run} pages={pages} place={place} />}
             </div>

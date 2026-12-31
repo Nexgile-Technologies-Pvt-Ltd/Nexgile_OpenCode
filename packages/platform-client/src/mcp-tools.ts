@@ -4504,7 +4504,7 @@ const NoteOnlyOnPaperOutput = z.strictObject({ noted: z.number().int(), known: z
 
 const ReadRunPageOutput = z.strictObject({
   title: z.string(),
-  kind: z.enum(['feature', 'system_design']),
+  kind: z.enum(['feature', 'system_design', 'product']),
   /** `project`: the project has it. `draft`: a branch of the run wrote it, and it waits for a person. `coming`: a branch will write it. */
   state: z.enum(['project', 'draft', 'coming']),
   /** At most 50,000 characters a call; null: it is not written yet. */

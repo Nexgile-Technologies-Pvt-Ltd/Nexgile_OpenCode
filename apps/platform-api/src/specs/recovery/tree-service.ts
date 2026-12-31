@@ -48,6 +48,7 @@ import type { CodeRepositoryAddress } from '../rule-evidence/rows.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
 import type { CutTree } from './cut.ts'
+import { productPagesLeft } from './product-pages.ts'
 import { ratesOfRun, treeRates } from './run-estimate.ts'
 import { areasToWorkOn, budgetIsEnough, hasBudget, said, type RecoveryViewer } from './service.ts'
 import { readRun, writeRun, type RunRow } from './store.ts'
@@ -160,7 +161,7 @@ export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: D
     read: beside.read,
     leftOut: beside.leftOut,
     shared: beside.shared,
-    ...(run.isNew ? { isNew: true as const, questions: await questionsJson(tx, beside.questions ?? []), needs: beside.needs ?? [] } : {}),
+    ...(run.isNew ? { isNew: true as const, productPages: await productPagesLeft(tx, run), questions: await questionsJson(tx, beside.questions ?? []), needs: beside.needs ?? [] } : {}),
     closed,
     count: treeCount(features, beside),
     ...(viewer.hasWords ? treeRates((await ratesOfRun(tx, run, at)).rates) : { rates: ASSUMED_TREE_RATES, factors: TREE_MODEL_FACTORS }),

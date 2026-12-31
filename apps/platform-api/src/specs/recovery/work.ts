@@ -64,7 +64,7 @@ import { makePages } from './page-rows.ts'
 import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
 import { workReading, type ReadingEnv } from './reading.ts'
 import { COMPARISONS_MOST, textsToCompare } from './compare.ts'
-import { branchesNow, moneyOf, mostOf, pageUsd, readyBranches, settleBranch, type BranchEnv } from './branch-work.ts'
+import { branchesNow, mayBegin, moneyOf, mostOf, pageUsd, readyBranches, settleBranch, type BranchEnv } from './branch-work.ts'
 import { budgetLeft, keptBack, leastOf, shareOf } from './course.ts'
 import { isAnythingLeft, leftToRead } from './source-state.ts'
 import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
@@ -238,7 +238,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   }
   const all = await readAreas(tx, run.id)
   // its repository was disconnected: there is nothing to read any more
-  for (const area of all.filter((a) => a.state === 'waiting' && a.repositoryId === null)) {
+  if (!run.isNew) for (const area of all.filter((a) => a.state === 'waiting' && a.repositoryId === null)) {
     Object.assign(area, { state: 'failed', lastError: 'repository_removed', finishedAt: at } satisfies Partial<AreaRow>)
     await writeArea(tx, area, at)
   }
@@ -293,7 +293,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   let reserved = checks.reservedUsd + running.reduce((n, j) => n + j.maxCostUsd, 0)
   const busy = new Set(running.map((j) => areas.find((a) => a.id === j.areaId)?.repositoryId))
   const mapAtWork = running.some((j) => j.kind === 'map')
-  const next: Array<AreaRow | keyof typeof OF_THE_RUN> = map ? (mapAtWork ? [] : ['map']) : last ? [last] : (waiting.length > 0 ? waiting : nextPages).toSorted((a, b) => goesOn(jobs, b) - goesOn(jobs, a) || a.tries - b.tries || a.position - b.position)
+  const next: Array<AreaRow | keyof typeof OF_THE_RUN> = map ? (mapAtWork ? [] : ['map']) : last ? [last] : (waiting.length > 0 ? mayBegin(waiting, areas) : nextPages).toSorted((a, b) => goesOn(jobs, b) - goesOn(jobs, a) || a.tries - b.tries || a.position - b.position)
   const page = pageUsd(jobs.filter((j) => !pages.some((p) => p.id === j.areaId)), written)
   for (const [i, work] of next.entries()) {
     const area = typeof work === 'string' ? null : work
@@ -486,7 +486,8 @@ const isTry = (job: JobRow): boolean => job.state === 'failed' && !isForLater(jo
  * area read, or a promise that an area found in no code of its own.
  */
 async function wantsSources(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow): Promise<boolean> {
-  if (!run.withSources || !fullDepthOf(tx.orgId) || !run.startedBy || run.spentUsd >= run.budgetUsd!) return false
+  // WHL-7: a product without code was read whole for its tree, and there is no code that a text could be laid beside
+  if (run.isNew || !run.withSources || !fullDepthOf(tx.orgId) || !run.startedBy || run.spentUsd >= run.budgetUsd!) return false
   if (run.treeVersion > 0 && budgetLeft({ budgetUsd: run.budgetUsd!, spentUsd: run.spentUsd, reservedUsd: 0 }) < leastOf(null, Infinity)) return false
   const jobs = await readJobs(tx, run.id, { kind: 'sources' })
   const done = jobs.filter((j) => j.state === 'done').length
@@ -509,6 +510,8 @@ const OF_THE_RUN = {
  */
 async function mapStep(env: Pick<RecoveryWorkEnv, 'flagEnabled'>, tx: OrgTx, run: RunRow, at: Date): Promise<'ask' | 'draw' | null> {
   const { mapState } = run
+  // WHL-7: nothing of a new product runs yet
+  if (run.isNew) return null
   if ((mapState !== 'found' && mapState !== 'answered') || !env.flagEnabled(FULL_DEPTH_FLAG, { orgId: tx.orgId, ...(run.startedBy ? { userId: run.startedBy } : {}) })) return null
   if (mapState === 'answered') return 'draw'
   const failed = (await readJobs(tx, run.id, { kind: 'map' })).filter(isTry)

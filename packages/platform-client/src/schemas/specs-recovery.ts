@@ -203,6 +203,10 @@ export const RecoveryPath = z.strictObject({
 export type RecoveryPath = z.infer<typeof RecoveryPath>
 
 /** The kinds of page of the system's design (`DESIGN_PAGE_KINDS` of `@nexgile/spec-model/design-pages`; a test keeps them equal). */
+/** What a run writes: the page of a feature, its design, or a page of the product itself (WHL-7: of a product without code, before any feature). */
+export const RECOVERY_DOCUMENT_KINDS = ['feature', 'system_design', 'product'] as const
+export type RecoveryDocumentKind = (typeof RECOVERY_DOCUMENT_KINDS)[number]
+
 export const RECOVERY_PAGE_KINDS = ['overview', 'part', 'piece'] as const
 export type RecoveryPageKind = (typeof RECOVERY_PAGE_KINDS)[number]
 
@@ -282,13 +286,13 @@ export const RecoveryArea = z.strictObject({
    * its document, `documentId` the document once the project has it, and `suggested` how much was suggested there. Its `files` are 0.
    */
   page: z.strictObject({ kind: z.enum(RECOVERY_PAGE_KINDS), name: z.string().max(64), documentId: Id.nullable(), suggested: Count }).optional(),
-  /** WHL-3: of a branch of a tree. A page is the text of a feature, or its design. */
+  /** WHL-3: of a branch of a tree. A page is the text of a feature, or its design. WHL-7: one without a feature writes the pages of the product itself. */
   branch: z
     .strictObject({
       features: Count,
       pages: z.strictObject({ all: Count, written: Count }),
       /** The page that its agent writes now, or writes next. Null: none is left, or nobody goes on with it. */
-      now: z.strictObject({ title: z.string(), kind: z.enum(['feature', 'system_design']), /** Some of it is there. */ begun: z.boolean() }).nullable(),
+      now: z.strictObject({ title: z.string(), kind: z.enum(RECOVERY_DOCUMENT_KINDS), /** Some of it is there. */ begun: z.boolean() }).nullable(),
       /** How long its agents worked until now, tries that failed included. */
       workedMs: Count,
       /** What all of it may cost, when a person said so. */
@@ -499,7 +503,7 @@ export type RecoveryAreaPage = z.infer<typeof RecoveryAreaPage>
 
 /** A document that an area proposed: the page creates it from its proposal (`specs.agentChats.apply`). */
 export const RecoveryDocument = z.strictObject({
-  kind: z.enum(['feature', 'system_design']),
+  kind: z.enum(RECOVERY_DOCUMENT_KINDS),
   name: z.string(),
   title: z.string(),
   /** The name of the feature it goes under. */

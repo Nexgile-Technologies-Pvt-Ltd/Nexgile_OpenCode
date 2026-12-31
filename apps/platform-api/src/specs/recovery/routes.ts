@@ -132,7 +132,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
   }
   type Change<T> = (tx: OrgTx, sctx: SpecsContext & RecoveryNoticeEnv, actor: SpecsChangeActor) => Promise<T>
   const change = async (ctx: RequestContext, projectId: string, make: Change<RunRow>): Promise<RecoveryRun> => run(ctx, projectId, await make(orgScope(ctx).tx, { ...specsContext(deps, ctx), notifier: createSpecsNotifier(deps.notifier) }, actorOf(ctx)))
-  const changeArea = async (ctx: RequestContext, { runId, projectId }: { runId: string; projectId: string }, make: Change<AreaRow>): Promise<RecoveryArea> => (await areasJson(orgScope(ctx).tx, { id: runId, projectId }, [await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx))], new Date(deps.now())))[0]!
+  const changeArea = async (ctx: RequestContext, { runId, projectId }: { runId: string; projectId: string }, make: Change<AreaRow>): Promise<RecoveryArea> => (await areasJson(orgScope(ctx).tx, (await readRun(orgScope(ctx).tx, runId))!, [await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx))], new Date(deps.now())))[0]!
   const tree = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryTree> => {
     if (!row) throw new ApiError('not_found')
     return treeJson(orgScope(ctx).tx, row, await viewer(ctx, projectId), new Date(deps.now()))

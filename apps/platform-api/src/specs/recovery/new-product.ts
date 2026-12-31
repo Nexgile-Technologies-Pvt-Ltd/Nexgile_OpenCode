@@ -10,7 +10,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { RecoveryTreeRead } from '@nexgile/platform-client'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
-import { hasOwnText } from '@nexgile/spec-model/starter-text'
+import { hasOwnText, withoutFrontMatter } from '@nexgile/spec-model/starter-text'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { PRODUCT_STARTER_LINES } from '../where-to-begin.ts'
 import type { DocumentToRead } from './read-parts.ts'
@@ -67,7 +67,8 @@ export async function writtenForProduct(tx: OrgTx, who: { userId: string; projec
     const inOrder = said.map((s) => ({ ...s, text: redactSecretsInText(s.text.trim()) })).reverse()
     if (inOrder.length > 0) out.push({ source: { kind: 'answers', id: who.projectId, title: ANSWERS }, key: 'answers', text: inOrder.map((s) => s.text).join('\n\n'), date: dayOf(said[0]!.at), said: inOrder })
   }
-  return out.map((w) => (w.said ? w : { ...w, text: redactSecretsInText(w.text) }))
+  // (what a page is for in a chat is no word of its text)
+  return out.map((w) => (w.said ? w : { ...w, text: redactSecretsInText(w.source.kind === 'page' ? withoutFrontMatter(w.text).trim() : w.text) }))
 }
 
 export const documentsOf = (written: readonly Written[]): DocumentToRead[] => written.map((w) => ({ ...w.source, chars: w.text.length }))

@@ -16,6 +16,8 @@ import { shownSteps, type StepRow } from '../agent-chat/steps.ts'
 import { fitText } from '../fit-text.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
 import { titleKey } from '../work-items/extract.ts'
+import { projectWritingStandard } from '../templates.ts'
+import { productPagesSaid, productPageTitle } from './product-pages.ts'
 import { pagesOfReport, type ReportPage } from './report-pages.ts'
 import { groupOf, hasLines, reportLines, stateOf, writtenOf, type ReportLine } from './report.ts'
 import { doingNow, howFar, onCards } from './run-doing.ts'
@@ -40,12 +42,14 @@ interface HelperRow {
   endedAt: Date | null
   /** The features that it writes, by their ids; null: nobody knows which it will find. */
   features: string[] | null
+  /** WHL-7: the pages of a new product that it writes in place of features, by their names. */
+  product: string[] | null
 }
 
 /** Those that can have a card, and how many there are in each state. */
 async function helperRows(tx: OrgTx, runId: string): Promise<{ rows: HelperRow[]; counts: Record<'waiting' | 'running' | 'done' | 'failed', number> }> {
   const rows = await tx.named('specs.recovery.work_helpers')<HelperRow & { of: number }>`
-    select id, version, position, name, state, files, page, tries, last_error as error, started_at as "startedAt", finished_at as "endedAt", case when branch is not null then branch -> 'features' end as features, of
+    select id, version, position, name, state, files, page, tries, last_error as error, started_at as "startedAt", finished_at as "endedAt", case when branch is not null then branch -> 'features' end as features, branch -> 'product' as product, of
     from (
       select a.*, count(*) over (partition by state)::int as of,
         row_number() over (partition by state order by case when state in ('done', 'failed') then finished_at end desc nulls last, case when state in ('done', 'failed') then -position else position end) as n
@@ -84,18 +88,21 @@ interface AreaPages {
   features: Set<string>
   /** The features of the tree that have their page, by their ids: a title can say more than the name of its feature (WHL-3). */
   ids: Set<string>
+  /** The pages of the product that say something: those it wrote, those it suggested in, and those that a person wrote meanwhile. */
+  product: Set<string>
   all: number
 }
 
 async function pagesOfAreas(tx: OrgTx, areaIds: readonly string[]): Promise<Map<string, AreaPages>> {
   const out = new Map<string, AreaPages>()
   if (areaIds.length === 0) return out
-  const rows = await tx.named('specs.recovery.work_pages_of')<{ areaId: string; kind: string; title: string; featureId: string | null }>`
-    select area_id as "areaId", kind, title, feature_id as "featureId" from recovery_documents where org_id = ${tx.orgId} and area_id = any(${uuidArray(areaIds)}::uuid[])`
+  const rows = await tx.named('specs.recovery.work_pages_of')<{ areaId: string; kind: string; title: string; name: string; featureId: string | null }>`
+    select area_id as "areaId", kind, title, name, feature_id as "featureId" from recovery_documents where org_id = ${tx.orgId} and area_id = any(${uuidArray(areaIds)}::uuid[])`
   for (const r of rows) {
-    const own = out.get(r.areaId) ?? { features: new Set<string>(), ids: new Set<string>(), all: 0 }
+    const own = out.get(r.areaId) ?? { features: new Set<string>(), ids: new Set<string>(), product: new Set<string>(), all: 0 }
     if (r.kind === 'feature') own.features.add(titleKey(r.title))
     if (r.kind === 'feature' && r.featureId) own.ids.add(r.featureId)
+    if (r.kind === 'product') own.product.add(r.name)
     own.all++
     out.set(r.areaId, own)
   }
@@ -131,7 +138,8 @@ async function doingOf(tx: OrgTx, run: RunRow, userId: string, { row, job, answe
   const last = answer?.last ?? null
   const now = doingNow({ startedAt: job.startedAt, inLine, last, isBeyond: last !== null && (answer?.steps ?? 0) > last.position, hasPages: (pages?.all ?? 0) > 0, compares: job.kind === 'merge' }, at)
   let name: string | null = null
-  if (now.names === 'next') name = row?.page ? row.name : ((row?.features ?? []).filter((id) => !pages?.ids.has(id)).flatMap((id) => names.get(id) ?? []).find((n) => !pages?.features.has(titleKey(n))) ?? null)
+  if (now.names === 'next' && row?.product) name = row.product.filter((n) => !pages?.product.has(n)).map((n) => names.get(n) ?? n)[0] ?? null
+  else if (now.names === 'next') name = row?.page ? row.name : ((row?.features ?? []).filter((id) => !pages?.ids.has(id)).flatMap((id) => names.get(id) ?? []).find((n) => !pages?.features.has(titleKey(n))) ?? null)
   else if (now.names === 'step' && last) {
     const [shown] = await shownSteps(tx, { userId, projectId: run.projectId, owner: answer?.userId === userId }, [last])
     name = shown?.target ? titleOf(shown.target) : null
@@ -175,17 +183,25 @@ export async function workJson(tx: OrgTx, run: RunRow, userId: string, at: Date)
   // of one that failed or waits for another try, too
   const read = await readFiles(tx, shown.flatMap((r) => (r.state !== 'done' && r.startedAt ? [r.id] : [])))
   const names = await namesOfFeatures(tx, shown.flatMap((r) => (r.state === 'running' ? (r.features ?? []) : [])))
+  for (const r of shown) {
+    if (!r.product) continue
+    const own = pages.get(r.id) ?? { features: new Set<string>(), ids: new Set<string>(), product: new Set<string>(), all: 0 }
+    for (const name of await productPagesSaid(tx, run, r.product)) own.product.add(name)
+    pages.set(r.id, own)
+    const { language } = await projectWritingStandard(tx, run.projectId)
+    for (const name of r.product) names.set(name, productPageTitle(name, language))
+  }
   const helpers: RecoveryHelper[] = []
   for (const r of shown) {
     const now = r.state === 'running' ? working.find((w) => w.job.areaId === r.id) : undefined
     const its = pages.get(r.id)
-    const wanted = r.page ? 1 : (r.features?.length ?? null)
-    const written = r.page ? Math.min(1, its?.all ?? 0) : (its?.features.size ?? 0)
+    const wanted = r.page ? 1 : r.product ? r.product.length : (r.features?.length ?? null)
+    const written = r.page ? Math.min(1, its?.all ?? 0) : r.product ? (its?.product.size ?? 0) : (its?.features.size ?? 0)
     helpers.push({
       id: r.id,
       areaId: r.id,
       version: r.version,
-      kind: r.page ?? 'features',
+      kind: r.page ?? (r.product ? 'product' : 'features'),
       name: shorter(r.name),
       state: r.state,
       doing: now ? await doingOf(tx, run, userId, now, its, names, at) : null,
@@ -216,7 +232,20 @@ export async function workJson(tx: OrgTx, run: RunRow, userId: string, at: Date)
     helpers: helpers.slice(0, L.cards),
     more: { waiting: inState('waiting'), running: inState('running'), done: inState('done'), failed: inState('failed') },
     features: await featuresOf(tx, run),
+    ...(await productOf(tx, run)),
   }
+}
+
+/** The product's own pages that a branch of this run writes, and those of them that say something. */
+async function productOf(tx: OrgTx, run: RunRow): Promise<Pick<RecoveryWork, 'product'>> {
+  if (!run.isNew) return {}
+  const [row] = await tx.named('specs.recovery.work_product')<{ names: string[] }>`
+    select branch -> 'product' as names from recovery_areas where org_id = ${tx.orgId} and run_id = ${run.id} and branch -> 'product' is not null and state <> 'left_out' limit 1`
+  if (!row) return {}
+  // those that it wrote and nobody took over yet, those that it suggested in, and those that a person wrote meanwhile
+  const drafts = await tx.named('specs.recovery.work_product_drafts')<{ name: string }>`select name from recovery_documents where org_id = ${tx.orgId} and run_id = ${run.id} and kind = 'product'`
+  const said = new Set([...(await productPagesSaid(tx, run, row.names)), ...drafts.map((d) => d.name)])
+  return { product: { written: row.names.filter((name) => said.has(name)).length, all: row.names.length } }
 }
 
 /** The features that have a page of the run, and all that its branches write. */

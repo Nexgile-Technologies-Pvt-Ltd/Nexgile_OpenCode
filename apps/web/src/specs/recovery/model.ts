@@ -193,8 +193,8 @@ export const PAGE_KIND_KEYS = {
 
 /** WHL-3: what a branch writes now, or writes next. */
 export const BRANCH_NOW_KEYS = {
-  running: { feature: 'specs.recovery.branch.now.page', system_design: 'specs.recovery.branch.now.design' },
-  waiting: { feature: 'specs.recovery.branch.next.page', system_design: 'specs.recovery.branch.next.design' },
+  running: { feature: 'specs.recovery.branch.now.page', system_design: 'specs.recovery.branch.now.design', product: 'specs.recovery.branch.now.product' },
+  waiting: { feature: 'specs.recovery.branch.next.page', system_design: 'specs.recovery.branch.next.design', product: 'specs.recovery.branch.next.product' },
 } as const
 
 /** WHL-3: why fewer branches write at the same time than could. */

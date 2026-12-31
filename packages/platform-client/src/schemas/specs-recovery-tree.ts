@@ -290,6 +290,8 @@ export const RecoveryTree = z.strictObject({
   shared: z.array(RecoveryTreeShared).max(L.shared),
   /** WHL-7: the product has no code: the tree was made of what people wrote for it. With it, the questions that change the tree, and what nobody wrote. */
   isNew: z.literal(true).optional(),
+  /** So many pages of the product itself are to be written before its features: those that nobody wrote yet. */
+  productPages: Count.optional(),
   questions: z.array(RecoveryTreeQuestion).max(L.questions).optional(),
   needs: z.array(z.string().min(1).max(L.questionChars)).max(L.needs).optional(),
   count: RecoveryTreeCount,

@@ -5,7 +5,7 @@
  * imports nothing of either.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import type { RecoveryMerge, RecoveryPath, RecoveryRunState } from '@nexgile/platform-client'
+import type { RecoveryDocumentKind, RecoveryMerge, RecoveryPath, RecoveryRunState } from '@nexgile/platform-client'
 import type { TimedArea } from './estimate.ts'
 import type { WorkModel } from './step-models.ts'
 import type { AreaBranch, AreaPage } from './store.ts'
@@ -234,7 +234,7 @@ export async function recoveryAnswerEnded(tx: OrgTx, turn: RecoveryTurn, message
 
 // ---- the common list ----
 
-export type RecoveryDocumentKind = 'feature' | 'system_design'
+export type { RecoveryDocumentKind }
 
 export interface DocumentRow {
   areaId: string
