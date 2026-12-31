@@ -13,6 +13,12 @@ export function showDialog(dialog: HTMLDialogElement | null) {
   chosen?.focus()
 }
 
+/**
+ * `ref` of the button that has the focus when its dialog opens, for a dialog whose first button is not the harmless one.
+ * (React's own `autoFocus` asks for the focus before the dialog is shown, and the browser gives none to what is hidden.)
+ */
+export const focusFirst = (button: HTMLButtonElement | null): void => button?.setAttribute('autofocus', '')
+
 function open(dialog: HTMLDialogElement) {
   const body = dialog.querySelector<HTMLElement>('[data-dialog-body]')
   if (!body) {

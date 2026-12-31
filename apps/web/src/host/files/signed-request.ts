@@ -3,6 +3,7 @@
  * and WebKit): what a workspace's large files (`large-files.ts`) and the files of Specs have in common. It knows nothing of the runner, so a
  * page of Specs does not load the runner's protocol with it.
  */
+import { sendsFile } from './on-their-way'
 
 /** A picked file as an upload reads it: a browser `File`. */
 export interface UploadFile {
@@ -96,9 +97,18 @@ async function untilAgain(ms: number, signal?: AbortSignal): Promise<void> {
 /**
  * PUTs a file to a signed URL with the signed headers, reporting upload progress. A laptop that goes from one network to another loses the
  * request that is under way, and a file on a slow line is under way for minutes: without an answer it is sent again, to the same address,
- * which takes the same bytes a second time. What storage refuses is told at once.
+ * which takes the same bytes a second time. What storage refuses is told at once. The browser asks before the tab goes meanwhile.
  */
 export async function xhrPut(url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions = {}, makeXhr: () => XhrLike = browserXhr, wait: typeof untilAgain = untilAgain): Promise<void> {
+  const over = sendsFile()
+  try {
+    await putUntilThere(url, headers, file, options, makeXhr, wait)
+  } finally {
+    over()
+  }
+}
+
+async function putUntilThere(url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions, makeXhr: () => XhrLike, wait: typeof untilAgain): Promise<void> {
   const { signal, onProgress } = options
   for (let tryNo = 0; ; tryNo++) {
     try {

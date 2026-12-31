@@ -22,6 +22,7 @@ import { platform } from '../../shell/platform'
 import { guardLeaving, navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { focusFirst } from '../../settings/components/show-dialog'
 import { contextOf } from '../canvas/facts'
 import { Findings } from '../canvas/Findings'
 import { InCode } from '../canvas/in-code'
@@ -556,7 +557,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
           actions={
             <>
               <SecondaryButton onClick={leave.go}>{t('studio.code.leave.go')}</SecondaryButton>
-              <PrimaryButton type="submit">{t('studio.code.leave.stay')}</PrimaryButton>
+              <PrimaryButton type="submit" ref={focusFirst}>{t('studio.code.leave.stay')}</PrimaryButton>
             </>
           }
         />

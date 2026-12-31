@@ -9,6 +9,7 @@ import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/pag
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import { SpecsProblemNotice } from '../components/parts'
+import { useUnsaved } from '../hooks/useUnsaved'
 import type { SpecsProblem } from '../specs-errors'
 import { DATABASE_NAMES, exportTime, IMPORT_ACCEPT, IMPORT_PICK_KEYS, importFailureKey, importProblem, pendingVersion } from './model'
 import { ImportPickError, uploadDatabaseExport, type ImportUploadProgress } from './upload'
@@ -80,6 +81,7 @@ export function UploadExport({ to, client, label, name, waiting = false, onSendi
   const running = useRef<AbortController | null>(null)
   const [progress, setProgress] = useState<ImportUploadProgress | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  useUnsaved(progress !== null, 'specs.uploads.leaving')
   useEffect(() => () => running.current?.abort(), [])
   // the pressed Stop goes with the progress: the focus goes to the button that takes its place, once it is there, and stays
   // where a person has moved it to meanwhile

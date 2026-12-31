@@ -58,7 +58,8 @@ afterAll(async () => {
   configureCoworkThreads(null)
   configureCallbacks(null)
   await w?.close()
-})
+  // beside other work, closing what thousands of calls used takes longer than the 5 seconds of a hook
+}, 60_000)
 
 const input = (of: TwoOrgContext): PassInput => ({ app: w, routes: ROUTES, fixtures: ISOLATION_FIXTURES, ctx: of, handlers })
 

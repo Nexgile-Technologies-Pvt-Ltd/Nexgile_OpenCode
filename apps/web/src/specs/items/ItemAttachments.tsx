@@ -9,33 +9,28 @@
  *
  * Each picked file is uploaded with `uploadAttachment` (images, PDFs and text files up to 10 MB); its row says how far
  * it is, then "Checking…" while the server inspects it, and a failure keeps the row with its sentence, Retry when the
- * same file may go through (the same `Idempotency-Key`, so one attachment) and Remove.
+ * same file may go through (the same `Idempotency-Key`, so one attachment) and Remove. A file goes on while the person
+ * looks at another item or page (`file-uploads.ts`).
  */
 import { LoadingStatus } from '../../shell/LoadingState'
 import { Paperclip } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ATTACHMENT_LIMITS, ATTACHMENT_VIDEO_TYPES, createIdempotencyKey, isAttachmentVideoType, type AttachmentSummary } from '@nexgile/platform-client'
+import { ATTACHMENT_LIMITS, ATTACHMENT_VIDEO_TYPES, isAttachmentVideoType, type AttachmentSummary } from '@nexgile/platform-client'
 import { formatAttachmentBytes } from '@nexgile/shared/protocol'
 import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
 import { FILE_ACCEPT } from '../comments/CommentAttachments'
-import { attachmentFailure, attachmentFailureKey, uploadAttachment, type AttachmentUploadError } from '../editor/attachments/upload'
+import { attachmentFailure, attachmentFailureKey, evidenceFailureKey, uploadAttachment, type AttachmentUploadError } from '../editor/attachments/upload'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
 import { useAnswerOrder } from '../hooks/answer-order'
+import { useFileUploads, type ListUpload } from '../hooks/file-uploads'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ItemFold } from './ItemFold'
-
-/** One file being attached. */
-export interface ItemUpload {
-  id: string
-  name: string
-  state: { phase: 'uploading'; percent: number } | { phase: 'checking' } | { phase: 'failed'; reason: AttachmentUploadError['reason']; retryable: boolean }
-}
 
 export interface ItemAttachmentsViewProps {
   items: readonly AttachmentSummary[] | null
   loadFailed: boolean
-  uploads: readonly ItemUpload[]
+  uploads: readonly ListUpload[]
   canWrite: boolean
   busy: boolean
   /** The sentence (an i18n key) of a failed delete. */
@@ -94,7 +89,7 @@ function AttachmentPreview({ attachment, kind }: { attachment: AttachmentSummary
 }
 
 /** A file being attached, or one that could not be: how far it is, or why it failed with **Retry** and **Remove**. */
-export function UploadRow({ upload, reason, onRetry, onRemove }: { upload: ItemUpload; reason?: (reason: AttachmentUploadError['reason'], file: { name: string }) => string; onRetry(id: string): void; onRemove(id: string): void }) {
+export function UploadRow({ upload, reason, onRetry, onRemove }: { upload: ListUpload; reason?: (reason: AttachmentUploadError['reason'], file: { name: string }) => string; onRetry(id: string): void; onRemove(id: string): void }) {
   const { t } = useTranslation()
   const { id, name, state } = upload
   return (
@@ -282,14 +277,7 @@ export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
   )
 }
 
-interface Running {
-  file: File
-  key: string
-  controller: AbortController
-  attachmentId?: string
-}
-
-/** What an attachment list is of: a work item (read by its key), a test case or an execution (read by their ids). */
+/** What an attachment list is of: a work item (read by its key), a test case, an execution or a bug (read by their ids). */
 export type ItemAttachmentTarget = 'work_item' | 'test_case' | 'test_execution' | 'test_bug'
 
 export interface ItemAttachmentsState {
@@ -298,9 +286,9 @@ export interface ItemAttachmentsState {
   uploading: number
   /** Starts uploading these files (as **Attach file**). */
   pick(files: File[]): void
-  /** The files uploaded since the list opened (ready ones), for a form that takes them back on Cancel. */
+  /** The files attached here since the list opened, those that are still on their way too, for a form that takes them back on Cancel. */
   added(): string[]
-  /** Deletes a file uploaded here and leaves the list (best effort; Cancel of a form). */
+  /** Takes files of `added` back: stops them, or deletes them and takes them out of the list (best effort; Cancel of a form). */
   discard(ids: readonly string[]): Promise<void>
 }
 
@@ -311,13 +299,12 @@ export interface ItemAttachmentsState {
 export function useItemAttachments({ orgId, projectId, itemId, itemKey, client, targetType = 'work_item' }: { orgId: string; projectId: string; itemId: string; itemKey: string; client: SpecsClient; targetType?: ItemAttachmentTarget }): ItemAttachmentsState {
   const [items, setItems] = useState<AttachmentSummary[] | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
-  const [uploads, setUploads] = useState<ItemUpload[]>([])
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const running = useRef(new Map<string, Running>())
-  const seq = useRef(0)
   const alive = useRef(true)
-  const addedIds = useRef<string[]>([])
+  const isLoaded = useRef(false)
+  /** What was attached here: its place among the uploads, and the attachment once it is there. */
+  const added = useRef(new Map<string, string | null>())
 
   const order = useAnswerOrder()
   const load = useCallback(async () => {
@@ -332,7 +319,9 @@ export function useItemAttachments({ orgId, projectId, itemId, itemKey, client, 
             : targetType === 'test_bug'
               ? await client.call('specs.testBugs.attachments', { params: { orgId, bugId: itemId } })
               : await client.call('specs.attachments.listForItem', { params: { orgId, key: itemKey } })
-      if (alive.current && counts()) setItems(list.items)
+      if (!alive.current || !counts()) return
+      isLoaded.current = true
+      setItems(list.items)
     } catch {
       if (alive.current) setLoadFailed(true)
     }
@@ -340,63 +329,49 @@ export function useItemAttachments({ orgId, projectId, itemId, itemKey, client, 
 
   useEffect(() => {
     alive.current = true
-    addedIds.current = []
+    isLoaded.current = false
+    added.current = new Map()
     void load()
-    const all = running.current
     return () => {
       alive.current = false
-      for (const r of all.values()) r.controller.abort()
     }
   }, [load])
 
-  const setUpload = (id: string, state: ItemUpload['state'] | null) =>
-    setUploads((before) => (state === null ? before.filter((u) => u.id !== id) : before.map((u) => (u.id === id ? { ...u, state } : u))))
-
-  const run = async (id: string) => {
-    const r = running.current.get(id)
-    if (!r) return
-    try {
-      const ready = await uploadAttachment({ client }, { orgId, projectId, targetType, targetId: itemId }, r.file, {
-        signal: r.controller.signal,
-        idempotencyKey: r.key,
-        onProgress: (event) => alive.current && setUpload(id, event.phase === 'checking' ? { phase: 'checking' } : { phase: 'uploading', percent: event.percent ?? 0 }),
-      })
-      if (!alive.current || !running.current.has(id)) return
-      running.current.delete(id)
-      setUpload(id, null)
-      if (!addedIds.current.includes(ready.id)) addedIds.current.push(ready.id)
+  const { uploads, start, retry, remove } = useFileUploads<AttachmentSummary>(
+    {
+      orgId,
+      place: `${orgId}:${targetType}:${itemId}`,
+      send: (file, options) => uploadAttachment({ client }, { orgId, projectId, targetType, targetId: itemId }, file, options),
+      takeBack: (attachmentId) => client.call('specs.attachments.delete', { params: { orgId, attachmentId } }),
+      failureKey: targetType === 'test_execution' ? evidenceFailureKey : attachmentFailureKey,
+    },
+    (id, attachment) => {
+      if (added.current.has(id)) added.current.set(id, attachment.id)
+      // before the list is there: it is read again, with this one in it
+      if (!isLoaded.current) return void load()
       order.changed()
-      setItems((before) => [...(before ?? []).filter((a) => a.id !== ready.id), ready])
-    } catch (error) {
-      if (!alive.current || !running.current.has(id) || r.controller.signal.aborted) return
-      const failure = attachmentFailure(error)
-      if (failure.detail.attachmentId) r.attachmentId = failure.detail.attachmentId
-      setUpload(id, { phase: 'failed', reason: failure.reason, retryable: failure.retryable })
-    }
-  }
+      setItems((before) => [...(before ?? []).filter((a) => a.id !== attachment.id), attachment])
+    },
+  )
 
   const pick = (files: File[]) => {
     setProblem(null)
-    const added = files.map((file) => {
-      const id = `item-upload-${(seq.current += 1)}`
-      running.current.set(id, { file, key: createIdempotencyKey(), controller: new AbortController() })
-      return { id, name: file.name, state: { phase: 'uploading', percent: 0 } } satisfies ItemUpload
-    })
-    setUploads((before) => [...before, ...added])
-    for (const { id } of added) void run(id)
+    for (const id of start(files)) added.current.set(id, null)
   }
 
   return {
     uploading: uploads.filter((u) => u.state.phase !== 'failed').length,
     pick,
-    added: () => [...addedIds.current],
+    added: () => [...added.current.keys()],
     discard: async (ids) => {
-      for (const r of running.current.values()) r.controller.abort()
-      running.current.clear()
-      setUploads([])
-      await Promise.all(ids.map((attachmentId) => client.call('specs.attachments.delete', { params: { orgId, attachmentId } }).catch(() => undefined)))
+      const there = ids.flatMap((id) => added.current.get(id) ?? [])
+      for (const id of ids) {
+        added.current.delete(id)
+        remove(id)
+      }
+      await Promise.all(there.map((attachmentId) => client.call('specs.attachments.delete', { params: { orgId, attachmentId } }).catch(() => undefined)))
       order.changed()
-      if (alive.current) setItems((before) => (before ?? []).filter((a) => !ids.includes(a.id)))
+      if (alive.current) setItems((before) => before && before.filter((a) => !there.includes(a.id)))
     },
     view: {
       items,
@@ -406,19 +381,10 @@ export function useItemAttachments({ orgId, projectId, itemId, itemKey, client, 
       problem,
       onReload: () => void load(),
       onPick: pick,
-      onRetryUpload: (id) => {
-        const r = running.current.get(id)
-        if (!r) return
-        r.controller = new AbortController()
-        setUpload(id, { phase: 'uploading', percent: 0 })
-        void run(id)
-      },
+      onRetryUpload: retry,
       onRemoveUpload: (id) => {
-        const r = running.current.get(id)
-        running.current.delete(id)
-        setUpload(id, null)
-        r?.controller.abort()
-        if (r?.attachmentId) void client.call('specs.attachments.delete', { params: { orgId, attachmentId: r.attachmentId } }).catch(() => undefined)
+        added.current.delete(id)
+        remove(id)
       },
       onDelete: (attachment) => {
         setBusy(true)
@@ -427,7 +393,7 @@ export function useItemAttachments({ orgId, projectId, itemId, itemKey, client, 
           () => {
             if (!alive.current) return
             setBusy(false)
-            addedIds.current = addedIds.current.filter((x) => x !== attachment.id)
+            for (const [id, attachmentId] of added.current) if (attachmentId === attachment.id) added.current.delete(id)
             order.changed()
             setItems((before) => (before ?? []).filter((a) => a.id !== attachment.id))
           },
