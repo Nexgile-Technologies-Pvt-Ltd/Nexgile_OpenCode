@@ -10,7 +10,7 @@ import { BadCommand, filesIn, formOf, idOf, isRecord, jsonOf, mediaType, numberO
 
 export const DEV_TELEGRAM_BOT = { token: '700000001:made-up-telegram-token', id: 700000001, username: 'nexgile_agents_bot', name: 'Nexgile Agents' } as const
 export const telegramUser = (person: Person): number => numberOf(`telegram/${person.email}`)
-const GROUP = { id: -1_001_700_000_001, title: 'Drivers North' } as const
+export const GROUP = { id: -1_001_700_000_001, title: 'Drivers North' } as const
 /** The number that the group had before it became a supergroup. Whoever still writes it is told the new one. */
 const GROUP_BEFORE = -700_000_001
 const SECRET_HEADER = 'x-telegram-bot-api-secret-token'

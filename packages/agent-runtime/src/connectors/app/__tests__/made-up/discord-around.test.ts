@@ -256,7 +256,7 @@ describe('when the line breaks', () => {
       ]
       const [action, input, more] = wants[count % wants.length]!
       const before = [all().length, state().made.length]
-      const wanted = call(action, input, { key: `run-1/${count}`, ...world.remembers(), ...more })
+      const wanted = call(action, input, { key: `run-1/${count}`, ...more })
       world.apps.fault({ fault: 'lost_answer', service: 'discord', method: { 'change-message': 'PATCH', 'delete-message': 'DELETE', react: 'PUT', 'give-role': 'PUT' }[action] ?? 'POST' })
       const { outcome } = await world.untilDone(wanted, count % 3 === 0 ? 10 * MINUTE : 20_000)
       expect([count, action, outcome.kind]).toEqual([count, action, 'done'])

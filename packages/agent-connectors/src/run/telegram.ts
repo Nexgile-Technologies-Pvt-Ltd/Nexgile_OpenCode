@@ -45,7 +45,9 @@ interface Message { message_id: number; date: number; chat: { id: number }; text
 interface Poll { id: string; question: string; options: Array<{ text: string; voter_count: number }>; total_voter_count: number; is_closed: boolean; is_anonymous: boolean }
 const resultOf = <Of>(value: Json | undefined): Of => (value as { result: Of }).result
 const nameOf = ({ first_name: first, last_name: last }: User): string => [first, last].filter(isText).join(' ')
-const sentAs = ({ message_id: id, date, chat }: Message): JsonObject => ({ message: String(id), chat: String(chat.id), at: new Date(date * 1000).toISOString() })
+/** Telegram counts whole seconds. */
+const atOf = (seconds: number): string => new Date(seconds * 1000).toISOString().replace('.000Z', 'Z')
+const sentAs = ({ message_id: id, date, chat }: Message): JsonObject => ({ message: String(id), chat: String(chat.id), at: atOf(date) })
 
 // ── What goes out ───────────────────────────────────────────────────────────────
 
@@ -309,7 +311,7 @@ const invitation: AppFunction = async ({ input, now, ask }) => {
   const end = endOf(input.endsAt, now(), 60, YEAR_S, 'An invitation ends in a minute at the earliest and in a year at the latest.')
   const body = { chat_id: '${input.chat}', name: '${input.name}', expire_date: '${input.end}', member_limit: '${input.most}', creates_join_request: '${input.isAsked}' }
   const made = resultOf<{ invite_link: string; name?: string; expire_date?: number; member_limit?: number }>((await ask({ method: 'POST', path: '/createChatInviteLink', body }, { ...input, chat, ...(end !== undefined && { end }) })).value)
-  return { link: made.invite_link, chat, endsAt: made.expire_date === undefined ? null : new Date(made.expire_date * 1000).toISOString(), most: made.member_limit ?? null }
+  return { link: made.invite_link, chat, endsAt: made.expire_date === undefined ? null : atOf(made.expire_date), most: made.member_limit ?? null }
 }
 const invitationEnded: AppFunction = async ({ input, ask }) => {
   if (!/^https:\/\/t\.me\/[+\w-]{5,100}$/.test(String(input.link))) throw new BadInput('This is no invitation of Telegram, such as https://t.me/+AbCdEf123. "make-invitation" gives it.')

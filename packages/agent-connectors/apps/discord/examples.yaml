@@ -55,7 +55,7 @@ actions:
         components: []
         nonce: 03i1ys5moax8f4jyl42wo0e81
         message_reference: { type: 0, message_id: "1620402245730304000", channel_id: "1100000000000000001", guild_id: "1100000000000000000" }
-      output: { message: "1620402245730304001", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00 }
+      output: { message: "1620402245730304001", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000Z }
       look:
         request: { method: GET, path: /users/@me }
         answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
@@ -96,7 +96,7 @@ actions:
                 pinned: false
                 flags: 0
                 components: []
-        output: { message: "1620402245730304001", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00 }
+        output: { message: "1620402245730304001", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000Z }
     - title: a text that needs two messages
       input:
         channel: "1100000000000000001"
@@ -166,7 +166,7 @@ actions:
             components: []
             nonce: 03i1ys5moax8f4jyl42wo0e82
       written: { sent: 1 }
-      output: { message: "1620402245730304000", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00, messages: [ "1620402245730304000", "1620402245730304001" ] }
+      output: { message: "1620402245730304000", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000Z, messages: [ "1620402245730304000", "1620402245730304001" ] }
       look:
         request: { method: GET, path: /users/@me }
         answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
@@ -211,7 +211,7 @@ actions:
                 components: []
                 nonce: 03i1ys5moax8f4jyl42wo0e81
         known: { sent: 1 }
-        output: { message: "1620402245730304000", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00, messages: [ "1620402245730304000", "1620402245730304001" ] }
+        output: { message: "1620402245730304000", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000Z, messages: [ "1620402245730304000", "1620402245730304001" ] }
     - title: the second try, after the first one did nothing
       input:
         channel: "1100000000000000001"
@@ -285,7 +285,7 @@ actions:
             nonce: 03i1ys5moax8f4jyl42wo0e82
       known: { sent: 1 }
       written: { sent: 1 }
-      output: { message: "1620402245730304000", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00, messages: [ "1620402245730304000", "1620402245730304001" ] }
+      output: { message: "1620402245730304000", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000Z, messages: [ "1620402245730304000", "1620402245730304001" ] }
   read-messages:
     - input: { channel: "1100000000000000001" }
       limit: 2
@@ -321,7 +321,7 @@ actions:
         content: Gate 4, until noon.
         attachments: []
         embeds: []
-        mentions: []
+        mentions: [ { id: "1100000016608714100", username: mia, discriminator: "0", global_name: Mia Member, avatar: null } ]
         mention_roles: []
         mention_everyone: false
         timestamp: 2027-03-30T11:00:01.000000+00:00
@@ -332,7 +332,7 @@ actions:
         components: []
         nonce: 03i1ys5moax8f4jyl42wo0e81
         message_reference: { type: 0, message_id: "1620402245730304000", channel_id: "1100000000000000001", guild_id: "1100000000000000000" }
-      output: { message: "1620402245730304001", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00 }
+      output: { message: "1620402245730304001", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000Z }
       look:
         request: { method: GET, path: /users/@me }
         answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
@@ -346,7 +346,7 @@ actions:
                 content: Gate 4, until noon.
                 attachments: []
                 embeds: []
-                mentions: []
+                mentions: [ { id: "1100000016608714100", username: mia, discriminator: "0", global_name: Mia Member, avatar: null } ]
                 mention_roles: []
                 mention_everyone: false
                 timestamp: 2027-03-30T11:00:01.000000+00:00
@@ -373,7 +373,7 @@ actions:
                 pinned: false
                 flags: 0
                 components: []
-        output: { message: "1620402245730304001", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00 }
+        output: { message: "1620402245730304001", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000Z }
   send-file:
     - input: { channel: "1100000000000000001", file: tour.txt, text: The tour of today }
       files: { tour.txt: { type: text/plain, text: "1. Berlin\n2. Hamburg\n" } }
@@ -401,7 +401,7 @@ actions:
         flags: 4
         components: []
         nonce: 03i1ys5moax8f4jyl42wo0e81
-      output: { message: "1620402245730304000", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00 }
+      output: { message: "1620402245730304000", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000Z }
       look:
         request: { method: GET, path: /users/@me }
         answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
@@ -425,7 +425,7 @@ actions:
                 flags: 4
                 components: []
                 nonce: 03i1ys5moax8f4jyl42wo0e81
-        output: { message: "1620402245730304000", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00 }
+        output: { message: "1620402245730304000", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000Z }
   change-message:
     - input: { channel: "1100000000000000001", message: "1620402245730304000", text: Gate 4 is open again. }
       request: { method: GET, path: /channels/1100000000000000001/messages/1620402245730304000 }
@@ -772,6 +772,12 @@ actions:
         - { channel: "1620402245730304000", name: Gate 4 in the morning, kind: thread, under: "1100000000000000001", topic: null, isClosed: false }
         - { channel: "1100000000000000002", name: gates, kind: text, under: null, topic: Which gate is open, isClosed: false }
         - { channel: "1100000000000000003", name: rules, kind: text, under: null, topic: null, isClosed: false }
+    - title: the bot sees none
+      input: { server: "1100000000000000000" }
+      request: { method: GET, path: /guilds/1100000000000000000/channels }
+      answer: []
+      then: [ { request: { method: GET, path: /guilds/1100000000000000000/threads/active }, answer: { threads: [], members: [] } } ]
+      output: []
   make-channel:
     - input: { server: "1100000000000000000", name: Case 4711, topic: The parcel for Kim Example, onlyForRoles: [ "1100000000000000101" ], onlyForPeople: [ "1100000016608714100" ] }
       request: { method: GET, path: /users/@me }
@@ -1018,34 +1024,6 @@ actions:
         output: { thread: "1620402245730304000", name: Keys of gate 4, channel: "1100000000000000001" }
   delete-channel:
     - input: { channel: "1620402245730304000" }
-      before:
-        - request: { method: GET, path: /channels/1620402245730304000 }
-          answer:
-            id: "1620402245730304000"
-            type: 11
-            guild_id: "1100000000000000000"
-            name: Gate 4 in the morning
-            parent_id: "1100000000000000001"
-            flags: 0
-            last_message_id: null
-            owner_id: "1100000000000000900"
-            message_count: 0
-            member_count: 1
-            thread_metadata: { archived: false, auto_archive_duration: 4320, locked: false }
-        - request: { method: GET, path: /channels/1100000000000000001 }
-          answer:
-            id: "1100000000000000001"
-            type: 0
-            guild_id: "1100000000000000000"
-            name: general
-            parent_id: null
-            flags: 0
-            last_message_id: null
-            topic: null
-            position: 0
-            permission_overwrites: []
-            nsfw: false
-            rate_limit_per_user: 0
       request: { method: DELETE, path: /channels/1620402245730304000 }
       answer:
         id: "1620402245730304000"
@@ -1063,34 +1041,6 @@ actions:
       output: {}
     - title: the second try, after the first one did nothing
       input: { channel: "1620402245730304000" }
-      before:
-        - request: { method: GET, path: /channels/1620402245730304000 }
-          answer:
-            id: "1620402245730304000"
-            type: 11
-            guild_id: "1100000000000000000"
-            name: Gate 4 in the morning
-            parent_id: "1100000000000000001"
-            flags: 0
-            last_message_id: null
-            owner_id: "1100000000000000900"
-            message_count: 0
-            member_count: 1
-            thread_metadata: { archived: false, auto_archive_duration: 4320, locked: false }
-        - request: { method: GET, path: /channels/1100000000000000001 }
-          answer:
-            id: "1100000000000000001"
-            type: 0
-            guild_id: "1100000000000000000"
-            name: general
-            parent_id: null
-            flags: 0
-            last_message_id: null
-            topic: null
-            position: 0
-            permission_overwrites: []
-            nsfw: false
-            rate_limit_per_user: 0
       request: { method: DELETE, path: /channels/1620402245730304000 }
       answer:
         id: "1620402245730304000"
@@ -1285,6 +1235,22 @@ actions:
           joinedAt: 2026-04-01T08:00:00.000000+00:00
           roles: [ { role: "1100000000000000104", name: Admin } ]
         - { person: "1100000082356660300", name: Eddie Editor, userName: eddie, isBot: false, joinedAt: 2026-04-01T08:00:00.000000+00:00, roles: [] }
+    - title: nobody has this name
+      input: { server: "1100000000000000000", beginsWith: zz }
+      request: { method: GET, path: /guilds/1100000000000000000/members/search, query: { query: zz, limit: "1000" } }
+      answer: []
+      then:
+        - request: { method: GET, path: /guilds/1100000000000000000/roles }
+          answer:
+            - { id: "1100000000000000000", name: "@everyone", permissions: "68608", managed: false, position: 0 }
+            - { id: "1100000000000000102", name: Guest, permissions: "0", managed: false, position: 1 }
+            - { id: "1100000000000000101", name: Tester, permissions: "32768", managed: false, position: 2 }
+            - { id: "1100000000000000103", name: Moderator, permissions: "268443650", managed: false, position: 3 }
+            - { id: "1100000000000000107", name: Keeper, permissions: "32", managed: false, position: 4 }
+            - { id: "1100000000000000105", name: nexgile-agents, permissions: "17448304656", managed: true, position: 5 }
+            - { id: "1100000000000000106", name: Board, permissions: "0", managed: false, position: 6 }
+            - { id: "1100000000000000104", name: Admin, permissions: "8", managed: false, position: 7 }
+      output: []
   read-member:
     - input: { server: "1100000000000000000", person: "1100000016608714100" }
       request: { method: GET, path: /guilds/1100000000000000000/members/1100000016608714100 }

@@ -69,7 +69,7 @@ actions:
 
             Code: 4711 * 2, see the plan (https://acme.test/plan).
           entities: [ { type: bold, offset: 0, length: 6 }, { type: italic, offset: 36, length: 4 }, { type: code, offset: 56, length: 8 } ]
-      output: { message: "2", chat: "193005216", at: 2027-03-30T11:00:01.000Z }
+      output: { message: "2", chat: "193005216", at: 2027-03-30T11:00:01Z }
     - title: a text that needs two messages
       input:
         chat: "193005216"
@@ -114,7 +114,7 @@ actions:
                 Take the one along the river, and mind the low bridge.
 
                 Call the office when you are late.
-      output: { message: "4", chat: "193005216", at: 2027-03-30T11:00:01.000Z, messages: [ "4", "5" ] }
+      output: { message: "4", chat: "193005216", at: 2027-03-30T11:00:01Z, messages: [ "4", "5" ] }
   read-chat:
     - input: { chat: "5500112233" }
       request: { method: GET, path: /getChat, query: { chat_id: "5500112233" } }
@@ -146,11 +146,12 @@ actions:
           date: 1806404401
           document: { file_name: tour.txt, mime_type: text/plain;charset=utf-8, file_id: made-up-file-AYFE36RUL7KR2DRC8JM6, file_unique_id: AQADBKNTRZFB, file_size: 21 }
           caption: Your tour of today
-      output: { message: "7", chat: "193005216", at: 2027-03-30T11:00:01.000Z }
+          caption_entities: [ { type: bold, offset: 13, length: 5 } ]
+      output: { message: "7", chat: "193005216", at: 2027-03-30T11:00:01Z }
   send-picture:
     - input: { chat: "-1001700000001", picture: gate.png, text: This gate }
-      files: { gate.png: { type: image/png, text: a made-up picture } }
-      request: { method: POST, path: /sendPhoto, body: { chat_id: "-1001700000001", photo: { name: gate.png, type: image/png, text: a made-up picture }, caption: This gate } }
+      files: { gate.png: { type: image/png, text: RIFF0000WEBPVP8 made-up } }
+      request: { method: POST, path: /sendPhoto, body: { chat_id: "-1001700000001", photo: { name: gate.png, type: image/png, text: RIFF0000WEBPVP8 made-up }, caption: This gate } }
       answer:
         ok: true
         result:
@@ -158,9 +159,9 @@ actions:
           from: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
           chat: { id: -1001700000001, title: Drivers North, type: supergroup }
           date: 1806404401
-          photo: [ { file_id: made-up-file-BZAG6VS9TMMV95YYBYU3, file_unique_id: AQAD8N6GYYGE, file_size: 17, width: 1280, height: 960 } ]
+          photo: [ { file_id: made-up-file-BZAG6VS9TMMV95YYBYU3, file_unique_id: AQAD8N6GYYGE, file_size: 23, width: 1280, height: 960 } ]
           caption: This gate
-      output: { message: "9", chat: "-1001700000001", at: 2027-03-30T11:00:01.000Z }
+      output: { message: "9", chat: "-1001700000001", at: 2027-03-30T11:00:01Z }
   send-place:
     - input: { chat: "193005216", latitude: "52.52", longitude: "13.405", title: Warehouse North, address: "Made-up Street 4, Berlin" }
       request: { method: POST, path: /sendVenue, body: { chat_id: "193005216", latitude: 52.52, longitude: 13.405, title: Warehouse North, address: "Made-up Street 4, Berlin" } }
@@ -173,7 +174,7 @@ actions:
           date: 1806404401
           location: { latitude: 52.52, longitude: 13.405 }
           venue: { location: { latitude: 52.52, longitude: 13.405 }, title: Warehouse North, address: "Made-up Street 4, Berlin" }
-      output: { message: "11", chat: "193005216", at: 2027-03-30T11:00:01.000Z }
+      output: { message: "11", chat: "193005216", at: 2027-03-30T11:00:01Z }
     - title: only a point
       input: { chat: "193005216", latitude: "52.52", longitude: "13.405" }
       request: { method: POST, path: /sendLocation, body: { chat_id: "193005216", latitude: 52.52, longitude: 13.405 } }
@@ -185,7 +186,7 @@ actions:
           chat: { id: 193005216, first_name: Mia, last_name: Member, username: mia_made_up, type: private }
           date: 1806404401
           location: { latitude: 52.52, longitude: 13.405 }
-      output: { message: "13", chat: "193005216", at: 2027-03-30T11:00:01.000Z }
+      output: { message: "13", chat: "193005216", at: 2027-03-30T11:00:01Z }
   change-message:
     - input: { chat: "193005216", message: "15", text: The parcel for Kim Example came back. We **send it again**., marked: true }
       request:
@@ -321,7 +322,7 @@ actions:
             allows_revoting: true
             members_only: false
             close_date: 1806595200
-      output: { message: "32", chat: "-1001700000001", at: 2027-03-30T11:00:01.000Z, poll: "5400000000236428601" }
+      output: { message: "32", chat: "-1001700000001", at: 2027-03-30T11:00:01Z, poll: "5400000000236428601" }
   read-poll:
     - input: { poll: "5400000000407902921" }
       request: { method: GET, path: /getUpdates, query: { limit: "100", allowed_updates: '["poll","poll_answer","callback_query"]' } }
@@ -435,7 +436,7 @@ actions:
               date: 1806404401
               text: The parcel for Kim Example came back. What shall happen?
               reply_markup: { inline_keyboard: [ [ { text: Send again, callback_data: choice:send-again }, { text: Money back, callback_data: choice:money-back } ] ] }
-      output: { message: "40", chat: "193005216", at: 2027-03-30T11:00:01.000Z }
+      output: { message: "40", chat: "193005216", at: 2027-03-30T11:00:01Z }
   read-choice:
     - input: { chat: "193005216", message: "42" }
       request: { method: GET, path: /getUpdates, query: { limit: "100", allowed_updates: '["poll","poll_answer","callback_query"]' } }
@@ -444,7 +445,7 @@ actions:
         result:
           - update_id: 900000048
             callback_query:
-              id: "2615705099088"
+              id: "2615175214672"
               from: { id: 193005216, is_bot: false, first_name: Mia, last_name: Member, username: mia_made_up, language_code: en }
               message:
                 message_id: 42
@@ -571,6 +572,11 @@ actions:
         - { person: "101273357", name: Olivia Owner, title: Head of drivers, isOwner: true, isBot: false, may: [ delete, invite, pin, change_chat, remove_people, name_administrators ] }
         - { person: "761961483", name: Adam Admin, title: null, isOwner: false, isBot: false, may: [ delete, invite, pin ] }
         - { person: "700000001", name: Nexgile Agents, title: null, isOwner: false, isBot: true, may: [ delete, invite, pin, change_chat, remove_people, name_administrators ] }
+    - title: whoever led it is gone
+      input: { chat: "-1001700000001" }
+      request: { method: GET, path: /getChatAdministrators, query: { chat_id: "-1001700000001", return_bots: "true" } }
+      answer: { ok: true, result: [] }
+      output: []
   count-members:
     - input: { chat: "-1001700000001" }
       request: { method: GET, path: /getChatMemberCount, query: { chat_id: "-1001700000001" } }
@@ -582,7 +588,7 @@ actions:
       answer:
         ok: true
         result:
-          invite_link: https://t.me/+GUKQTJFLNWWEWEQE
+          invite_link: https://t.me/+A8EUUXN36U3BQZGZ
           creator: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
           creates_join_request: false
           is_primary: false
@@ -590,14 +596,14 @@ actions:
           name: For Kim
           expire_date: 1806516000
           member_limit: 1
-      output: { link: https://t.me/+GUKQTJFLNWWEWEQE, chat: "-1001700000001", endsAt: 2027-03-31T18:00:00.000Z, most: 1 }
+      output: { link: https://t.me/+A8EUUXN36U3BQZGZ, chat: "-1001700000001", endsAt: 2027-03-31T18:00:00Z, most: 1 }
   end-invitation:
-    - input: { chat: "-1001700000001", link: https://t.me/+L898LSPYUZAGTFT9 }
-      request: { method: POST, path: /revokeChatInviteLink, body: { chat_id: "-1001700000001", invite_link: https://t.me/+L898LSPYUZAGTFT9 } }
+    - input: { chat: "-1001700000001", link: https://t.me/+DQ6H3XDSRVD5RGTX }
+      request: { method: POST, path: /revokeChatInviteLink, body: { chat_id: "-1001700000001", invite_link: https://t.me/+DQ6H3XDSRVD5RGTX } }
       answer:
         ok: true
         result:
-          invite_link: https://t.me/+L898LSPYUZAGTFT9
+          invite_link: https://t.me/+DQ6H3XDSRVD5RGTX
           creator: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
           creates_join_request: false
           is_primary: false

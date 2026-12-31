@@ -94,7 +94,7 @@ const hasText = (text: string) => ({ content }: Message): boolean => squeezed(co
 
 /** So that no text calls anybody: names such as @everyone stay words. "replied_user": whoever wrote what is answered. */
 const callsNobody = { parse: [] }
-const sentAs = ({ id, channel_id: channel, timestamp }: Message): JsonObject => ({ message: id, channel, at: timestamp })
+const sentAs = ({ id, channel_id: channel, timestamp }: Message): JsonObject => ({ message: id, channel, at: timestamp.replace(/\+00:00$/, 'Z') })
 const asMany = (all: readonly Message[]): JsonObject => ({ ...sentAs(all[0]!), ...(all.length > 1 && { messages: all.map(({ id }) => id) }) })
 
 /** How long two messages of one text are apart: "rate limits should not be hard coded", and a channel takes about five in five seconds. */

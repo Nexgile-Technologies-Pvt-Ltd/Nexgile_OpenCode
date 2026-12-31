@@ -293,7 +293,10 @@ const deleteColumn: AppFunction = async (parts) => {
     checkFree(source, prop)
     if (known === null) await parts.writeDown({ column: idOf(prop) })
     // "Set the property entry to null. This removes the column for all pages"
-    await change(parts, idOf(source), { properties: { [idOf(prop)]: null } })
+    const [request, values] = [{ method: 'PATCH', path: SOURCE, body: '${input.data}' } as const, { source: idOf(source), data: { properties: { [idOf(prop)]: null } } }]
+    const { status } = await parts.ask(request, values, { takes: [400], mayRepeat: true })
+    // the answer was lost, it was asked for once more, and by then the column was gone
+    if (status === 400 && columnsIn(await sourceAt(parts, databaseIn(parts.input))).some((each) => idOf(each) === idOf(prop))) await parts.ask(request, values)
   }
   return { database: idOf(source) }
 }

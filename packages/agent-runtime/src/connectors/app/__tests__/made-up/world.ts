@@ -88,13 +88,7 @@ export function madeUpWorld({ app: id, service, signIn, secretOf, person, fields
       return write(action, input, { memory: memory as unknown as JsonObject })
     }
   }
-  /** What one action of a run writes down, for the next try of the same call. */
-  const remembers = (): JsonObject => {
-    const memory = { known: null as JsonObject | null, write: async (value: JsonObject) => void (memory.known = JSON.parse(JSON.stringify(value))), inRun: async () => ({ turn: { isOurs: () => true, end: async () => {} }, written: [] }) }
-    return { memory } as unknown as JsonObject
-  }
   return {
-    remembers,
     get apps() { return apps },
     get connector() { return connector },
     get time() { return time },

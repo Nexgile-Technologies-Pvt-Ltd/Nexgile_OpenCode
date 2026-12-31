@@ -204,7 +204,7 @@ describe('the chat', () => {
     await notDone('make-invitation', { chat: GROUP }, /administrator|right/i, 'not_allowed')
     await meddle('admin', { may: ['can_invite_users'] })
     const { link, ...made } = await done('make-invitation', { chat: GROUP, name: 'New drivers', most: 5, endsAt: '2027-04-30T09:00:00Z' })
-    expect(made).toEqual({ chat: GROUP, endsAt: '2027-04-30T09:00:00.000Z', most: 5 })
+    expect(made).toEqual({ chat: GROUP, endsAt: '2027-04-30T09:00:00Z', most: 5 })
     await done('end-invitation', { chat: GROUP, link })
     expect(state().invitations.find((one: any) => one.invite_link === link).is_revoked).toBe(true)
     await notDone('make-invitation', { chat: GROUP, most: 5, isAsked: true }, /either "most" or "isAsked"/)

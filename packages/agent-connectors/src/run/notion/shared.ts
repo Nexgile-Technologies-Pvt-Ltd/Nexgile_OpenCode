@@ -70,7 +70,9 @@ export async function listed(ask: (from: Json) => Promise<AskedAnswer>, { most =
   }
 }
 export const pagesOf = (parts: Asks, place: Place, query: Record<string, Json> = {}, how?: Parameters<typeof listed>[1]): Promise<JsonObject[]> => listed((from) => get(parts, place, { ...query, page_size: PER_PAGE, start_cursor: from }), how)
-export const foundBy = (parts: Asks, place: Place, data: JsonObject, how?: Parameters<typeof listed>[1], query?: Record<string, Json>): Promise<JsonObject[]> => listed((from) => post(parts, place, { ...data, page_size: PER_PAGE, ...(from !== null && { start_cursor: from }) }, query), how)
+/** A question, although Notion takes it with POST. */
+const ASKS: AskHow = { prepares: true, mayRepeat: true }
+export const foundBy = (parts: Asks, place: Place, data: JsonObject, how?: Parameters<typeof listed>[1], query?: Record<string, Json>): Promise<JsonObject[]> => listed((from) => post(parts, place, { ...data, page_size: PER_PAGE, ...(from !== null && { start_cursor: from }) }, query, ASKS), how)
 
 const codeOf = (error: unknown): string | null => (error instanceof Error && 'code' in error ? String(error.code) : null)
 /** Null: it is not there, or the account may not see it. Everything else goes on. */
