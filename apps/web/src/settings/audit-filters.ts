@@ -90,7 +90,6 @@ export const AUDIT_ACTION_FAMILIES = [
   'llm_connection',
   'browser_secret',
   'browser_project_file',
-  'setup',
   'ai_connection',
   'ai_dictation',
   'ai_model_words',
