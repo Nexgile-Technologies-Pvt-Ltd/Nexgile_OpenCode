@@ -348,6 +348,23 @@ export async function openThreadsIn(tx: OrgTx, workspaceId: string): Promise<str
   return rows.map((r) => r.id)
 }
 
+/** The threads in a workspace that wait until its owner trusts `repository`. */
+export async function threadsWaitingForTrust(tx: OrgTx, workspaceId: string, repository: string): Promise<string[]> {
+  const rows = await tx.named('cowork.threads.waiting_for_trust')<{ id: string }>`
+    select t.id from cowork_threads t join repositories g on g.id = t.repository_id and g.org_id = t.org_id
+    where t.org_id = ${tx.orgId} and t.workspace_id = ${workspaceId} and t.state = 'needs_you' and t.question->>'needs' = 'trust'
+      and lower(g.full_name) = lower(${repository}) order by t.created_at, t.id`
+  return rows.map((r) => r.id)
+}
+
+/** Whether the runner of a workspace told in the last `ms` that its owner trusted `repository`. */
+export async function wasTrusted(tx: OrgTx, workspaceId: string, repository: string, ms: number): Promise<boolean> {
+  const rows = await tx.named('cowork.threads.was_trusted')<{ is: boolean }>`
+    select exists (select 1 from runner_events where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and type = 'repository.trusted'
+      and received_at >= now() - make_interval(secs => ${ms / 1000}) and lower(payload->>'repository') = lower(${repository})) as "is"`
+  return rows[0]!.is
+}
+
 /** What goes on in the threads of a person that ended is not theirs any more. */
 export async function leaveEnded(tx: OrgTx, userId: string, workspaceId: string): Promise<void> {
   await tx.named('cowork.threads.leave_ended')`
@@ -359,11 +376,14 @@ export async function leaveEnded(tx: OrgTx, userId: string, workspaceId: string)
 
 const iso = (d: Date | null): string | null => (d ? new Date(d).toISOString() : null)
 
-/** The page of the thread in the app; null until it is there. */
-export function linkOf(row: Pick<ThreadRow, 'orgSlug' | 'workspaceId' | 'runnerProjectSlug' | 'runnerThreadId'>, publicUrl: string): string | null {
-  if (!row.runnerProjectSlug || !row.runnerThreadId) return null
+export const waitsForTrust = (row: Pick<ThreadRow, 'state' | 'question'>): boolean => row.state === 'needs_you' && row.question?.needs === 'trust'
+
+/** The page of the thread in the app, null until it is there; of one that waits for trust, its workspace, whose owner gives it there. */
+export function linkOf(row: Pick<ThreadRow, 'orgSlug' | 'workspaceId' | 'runnerProjectSlug' | 'runnerThreadId' | 'state'>, publicUrl: string): string | null {
   const enc = encodeURIComponent
-  return `${publicUrl.replace(/\/+$/, '')}/o/${enc(row.orgSlug)}/agents/w/${enc(row.workspaceId)}?route=${enc(`projects/project/${row.runnerProjectSlug}`)}&thread=${enc(row.runnerThreadId)}`
+  const workspace = `${publicUrl.replace(/\/+$/, '')}/o/${enc(row.orgSlug)}/agents/w/${enc(row.workspaceId)}`
+  if (row.runnerProjectSlug && row.runnerThreadId) return `${workspace}?route=${enc(`projects/project/${row.runnerProjectSlug}`)}&thread=${enc(row.runnerThreadId)}`
+  return row.state === 'needs_you' ? workspace : null
 }
 
 export function threadJson(row: ThreadRow, publicUrl: string): CoworkThread {

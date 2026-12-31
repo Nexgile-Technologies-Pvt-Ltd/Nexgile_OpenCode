@@ -359,7 +359,7 @@ export async function readRepair(tx: OrgTx, which: { findingId: string } | { id:
   const mayOpen = threadId !== null && viewer.userId !== null && (await workspaceRoleFor(tx, workspaceId!, viewer.userId)) !== null
   return {
     id: row.id,
-    thread: threadId === null ? null : { id: threadId, state: row.threadState!, link: mayOpen ? linkOf({ orgSlug: row.orgSlug, workspaceId: workspaceId!, runnerProjectSlug: row.runnerProjectSlug, runnerThreadId: row.runnerThreadId }, viewer.publicUrl) : null, error: mayOpen && row.threadState === 'failed' ? row.threadError?.slice(0, 2_000) || null : null },
+    thread: threadId === null ? null : { id: threadId, state: row.threadState!, link: mayOpen ? linkOf({ state: row.threadState!, orgSlug: row.orgSlug, workspaceId: workspaceId!, runnerProjectSlug: row.runnerProjectSlug, runnerThreadId: row.runnerThreadId }, viewer.publicUrl) : null, error: mayOpen && row.threadState === 'failed' ? row.threadError?.slice(0, 2_000) || null : null },
     pullRequest: row.prNumber === null ? null : { number: row.prNumber, url: row.prUrl! },
     branch: row.branch,
     askedBy: row.askedBy,

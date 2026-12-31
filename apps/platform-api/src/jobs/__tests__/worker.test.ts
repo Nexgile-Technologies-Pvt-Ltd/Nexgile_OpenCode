@@ -168,23 +168,23 @@ describe('worker', () => {
     const { logger, entries } = createCapturingLogger()
     const registry = new JobRegistry()
     registry.register('quick.job', { handler: async () => {}, samplePayload: {} })
-    const heard: Array<() => void> = []
+    const heard: Array<(payload: string) => void> = []
     let unlistened = 0
-    const db = { ...fakeDb(), listen: async (channel: string, fn: () => void) => (expect(channel).toBe('jobs_soon'), heard.push(fn), { unlisten: async () => void (unlistened += 1) }) }
+    const db = { ...fakeDb(), listen: async (channel: string, fn: (payload: string) => void) => (expect(channel).toBe('jobs_soon'), heard.push(fn), { unlisten: async () => void (unlistened += 1) }) }
     const { queue, done, add } = memoryQueue(0, 20)
     const until = async (n: number) => { for (let i = 0; i < 200 && done() < n; i++) await Bun.sleep(5) }
     const w = startWorker({ logger, lifecycle: new Lifecycle(), db, queue, jobs: { pollMs: 60_000, concurrency: 4, lockSeconds: 5 }, registry })
     await Bun.sleep(100)
     add(1)
-    heard[0]!()
+    heard[0]!('quick.job')
     await until(1)
     expect(done()).toBe(1)
     // told in the middle of a look that did not see it
     await Bun.sleep(150)
-    heard[0]!()
+    heard[0]!('quick.job')
     await Bun.sleep(25)
     add(1)
-    heard[0]!()
+    heard[0]!('quick.job')
     await until(2)
     expect(done()).toBe(2)
     await w.stop()

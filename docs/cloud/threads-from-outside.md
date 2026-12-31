@@ -35,12 +35,18 @@ A door relies on these names. A message lets a thread go on that has ended, so `
 A message answers a thread that needs a person only when `question.needs` is `question` or `blocked`. An approval, more budget,
 another folder or a failed setup is decided in the app, or with a button for which the door checks the rights of the person itself.
 
+`trust` means that the workspace has not worked with the repository yet, as in a workspace that was made for this thread. Its owner
+opens the workspace, looks at what the repository would run there, and trusts it ([connect a repository](connect-a-repository.md)).
+No door can do that for them. Until then `link` leads to the workspace, the thread holds no place among those that work, and
+messages for it wait with it. Once the repository is trusted, the thread starts by itself.
+
 ## Which workspace
 
 - The one that the call names. The person has to be its owner or an editor. When it has several repositories, the call names one.
 - Else the person's workspace that holds the repository. When there are several: one that works before one that failed, then the one
   where a run started last, then the one that was opened last. The answer names the others too.
-- Else a new workspace with that repository, with the checks and limits of the page **New workspace**.
+- Else a new workspace with that repository, with the checks and limits of the page **New workspace**. The thread waits there until
+  the person has trusted the repository (`needs_you`, `trust`).
 
 A caller that may use only some workspaces (`workspaces`) gets none made.
 
