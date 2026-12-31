@@ -59,7 +59,7 @@ export interface KeptThere {
 }
 
 /** What stands in one service, and how late it shows it. */
-class Kept {
+export class Kept {
   readonly all = new Map<string, KeptThere>()
   constructor(readonly does: MadeUpFaults, private readonly now: () => number) {}
 
@@ -125,7 +125,7 @@ export interface MadeUpCloudMemory {
 }
 
 const page = <T>(all: readonly T[], from: number, size: number): { some: T[]; next: number | null } => ({ some: all.slice(from, from + size), next: from + size < all.length ? from + size : null })
-const onlyWith = (body: Json, ...names: string[]): void => {
+export const onlyWith = (body: Json, ...names: string[]): void => {
   const other = Object.keys(body).find((name) => !names.includes(name))
   refuseUnless(other === undefined, 400, 'ValidationException', `Unknown field ${other}`)
 }

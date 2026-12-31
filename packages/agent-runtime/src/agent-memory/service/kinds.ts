@@ -2,14 +2,17 @@
  * The memory services that this Runtime can talk to. A new one: a class of its own for `MemoryService`, a line here, and a made-up service that passes
  * `__tests__/both.integration.ts`. docs/agents/memory.md, "How another service is made".
  */
+import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 import { agentCore } from './agentcore.ts'
 import { azureFoundry } from './azure-foundry.ts'
 import type { ServiceIdentities, SignInWay } from './identities.ts'
 import { mem0 } from './mem0.ts'
+import { ownService, tryOwnService } from './own-service.ts'
 import type { MemoryService } from './service.ts'
 import type { MemoryServiceSettings } from './settings.ts'
 import type { TalkService } from './talks.ts'
+import type { Trial } from './trial.ts'
 import type { VertexOptions } from './vertex-api.ts'
 import { vertexMemoryBank } from './vertex-memory-bank.ts'
 import { vertexSessions } from './vertex-sessions.ts'
@@ -42,14 +45,14 @@ export interface ServicePromises {
   area: 'there' | 'here'
   /** After so many seconds a new entry is found. Null: at once. */
   foundAfter: number | null
-  /** What the service calls the part that would write facts of its own out of a talk. The Runtime leaves it off. */
-  ownFacts: string
+  /** What the service calls the part that would write facts of its own out of a talk. The Runtime leaves it off. Null: it has none, or nobody here knows it. */
+  ownFacts: string | null
 }
 
 export interface MemoryServiceKind {
   title: string
-  /** The company behind it. */
-  vendor: string
+  /** The company behind it. Null: it is the company's own. */
+  vendor: string | null
   /** Its public address. Null: it is made out of the fields, or everybody has another one. An installation of its own or a private line can have another one, too. */
   address: string | null
   /** How an address looks. */
@@ -59,18 +62,24 @@ export interface MemoryServiceKind {
   fields: readonly ServiceField[]
   /** The ways to sign in, the usual one first. */
   signIn: readonly SignInWay[]
-  /** Where people find the key. */
-  keyAt: string
+  /** Where people find the key. Null: whoever runs the service has made it. */
+  keyAt: string | null
   /** How the key looks, when it is more than one word. */
   keyForm?: 'aws' | 'service_account'
   promises: ServicePromises
+  /** Its host names it, because there are many of this kind. */
+  isNamedByHost?: true
+  /** It can lack some of its calls, when an administrator has said that this is fine (`MemoryServiceSettings.without`). */
+  mayLack?: true
   /** The address of these settings. */
   addressOf(settings: MemoryServiceSettings): string
   open(options: OpenOptions): MemoryService
+  /** How it is tried before anybody connects it. Left out: as `trial.ts` does it. */
+  trial?(options: OpenOptions, how: { waitMs: number; clock: Clock; signal: AbortSignal }): Promise<Trial>
   /** It can keep the conversations of an area too, where an administrator wants that. */
   talks?: { title: string; open(options: OpenOptions): TalkService }
 }
-interface OpenOptions {
+export interface OpenOptions {
   settings: MemoryServiceSettings
   key(): Promise<string>
   fetch: Fetch
@@ -86,6 +95,8 @@ const engineIn = ({ settings, key, fetch, identities }: OpenOptions): VertexOpti
   address: ofVertex(settings), project: settings.place!.project!, region: settings.place!.region!, engine: settings.place!.engine!, fetch,
   signIn: identities.ofGoogle({ key: settings.signIn === 'key' ? key : null }),
 })
+
+const ownIn = ({ settings, key, fetch }: OpenOptions) => ({ address: settings.address!.replace(/\/$/, ''), key, fetch, without: settings.without ?? [] })
 
 export const MEMORY_SERVICES = {
   mem0: {
@@ -137,8 +148,20 @@ export const MEMORY_SERVICES = {
     open: (options) => vertexMemoryBank(engineIn(options)),
     talks: { title: 'Vertex AI Sessions', open: (options) => vertexSessions(engineIn(options)) },
   },
+  own: {
+    title: 'Own service', vendor: null, address: null, addressExample: 'https://memory.acme.example', needsAddress: true, fields: [], signIn: ['key'], keyAt: null,
+    promises: { owner: 'there', ends: 'here', area: 'there', foundAfter: null, ownFacts: null },
+    isNamedByHost: true, mayLack: true,
+    addressOf: ({ address }) => address!,
+    open: (options) => ownService(ownIn(options)),
+    trial: (options, how) => tryOwnService(ownIn(options), how),
+  },
 } as const satisfies Record<string, MemoryServiceKind>
 export type MemoryServiceName = keyof typeof MEMORY_SERVICES
 export const MEMORY_SERVICE_NAMES = Object.keys(MEMORY_SERVICES) as [MemoryServiceName, ...MemoryServiceName[]]
+
+/** Who keeps what, with these settings: a service without a search leaves it to this database. */
+export const promisesOf = ({ promises }: Pick<MemoryServiceKind, 'promises'>, { without = [] }: Pick<MemoryServiceSettings, 'without'>): ServicePromises => (without.includes('find') ? { ...promises, area: 'here' } : promises)
+export const titleOf = (kind: MemoryServiceKind, settings: MemoryServiceSettings): string => (kind.isNamedByHost ? new URL(kind.addressOf(settings)).host : kind.title)
 
 export const memoryServiceKind = (name: string): MemoryServiceKind | null => (Object.hasOwn(MEMORY_SERVICES, name) ? MEMORY_SERVICES[name as MemoryServiceName] : null)

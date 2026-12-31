@@ -3549,6 +3549,17 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(card).toContainText('leaves your network and goes to Mem0.'), count: async () => Number((await now()).service !== null) }
     },
   },
+  'a memory service that is tried once more': {
+    route: 'memory.try_service',
+    hears: /^It does what it should\.$/,
+    async open(bench, context) {
+      const { page, now } = await memoryPlace(bench, context)
+      const before = (await now()).service.tried?.at
+      const card = main(page).getByRole('region', { name: 'Mem0' })
+      await settled(page)
+      return { page, button: () => card.getByRole('button', { name: 'Try it again' }), shows: () => expect(card).toContainText('It does what it should.'), count: async () => Number((await now()).service.tried?.at !== before) }
+    },
+  },
   'conversations that are kept at a memory service too': {
     route: 'memory.service_talks',
     hears: /^The conversations are on their way there\.$/,

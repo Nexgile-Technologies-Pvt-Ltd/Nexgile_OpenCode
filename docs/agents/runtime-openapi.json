@@ -145511,7 +145511,10 @@
                                       ]
                                     },
                                     "ownFacts": {
-                                      "type": "string"
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -145520,6 +145523,106 @@
                                     "area",
                                     "foundAfter",
                                     "ownFacts"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "without": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "find",
+                                  "list",
+                                  "forget"
+                                ]
+                              }
+                            },
+                            "tried": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    "problem": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "message": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "lines": {
+                                      "anyOf": [
+                                        {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "id": {
+                                                "type": "string"
+                                              },
+                                              "is": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "ok",
+                                                  "wrong",
+                                                  "missing",
+                                                  "not_looked"
+                                                ]
+                                              },
+                                              "problem": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "id",
+                                              "is",
+                                              "problem"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "slowestMs": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "foundAfterMs": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "at",
+                                    "problem",
+                                    "message",
+                                    "lines",
+                                    "slowestMs",
+                                    "foundAfterMs"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -145785,6 +145888,8 @@
                             "place",
                             "signIn",
                             "promises",
+                            "without",
+                            "tried",
                             "state",
                             "since",
                             "counts",
@@ -145895,7 +146000,10 @@
                                     ]
                                   },
                                   "ownFacts": {
-                                    "type": "string"
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -145904,6 +146012,106 @@
                                   "area",
                                   "foundAfter",
                                   "ownFacts"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "without": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "find",
+                                "list",
+                                "forget"
+                              ]
+                            }
+                          },
+                          "tried": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "problem": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "message": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "lines": {
+                                    "anyOf": [
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "is": {
+                                              "type": "string",
+                                              "enum": [
+                                                "ok",
+                                                "wrong",
+                                                "missing",
+                                                "not_looked"
+                                              ]
+                                            },
+                                            "problem": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "is",
+                                            "problem"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "slowestMs": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "foundAfterMs": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "at",
+                                  "problem",
+                                  "message",
+                                  "lines",
+                                  "slowestMs",
+                                  "foundAfterMs"
                                 ],
                                 "additionalProperties": false
                               },
@@ -146169,6 +146377,8 @@
                           "place",
                           "signIn",
                           "promises",
+                          "without",
+                          "tried",
                           "state",
                           "since",
                           "counts",
@@ -146231,7 +146441,10 @@
                             "type": "string"
                           },
                           "vendor": {
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "address": {
                             "type": [
@@ -146323,7 +146536,10 @@
                             }
                           },
                           "keyAt": {
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "keyForm": {
                             "anyOf": [
@@ -146370,7 +146586,10 @@
                                 ]
                               },
                               "ownFacts": {
-                                "type": "string"
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -146381,6 +146600,9 @@
                               "ownFacts"
                             ],
                             "additionalProperties": false
+                          },
+                          "mayLack": {
+                            "type": "boolean"
                           },
                           "talks": {
                             "anyOf": [
@@ -146440,6 +146662,7 @@
                           "keyAt",
                           "keyForm",
                           "promises",
+                          "mayLack",
                           "talks",
                           "change",
                           "whyNot",
@@ -146589,7 +146812,7 @@
     "/api/v1/areas/{area}/memory-service/{service}": {
       "put": {
         "operationId": "memory.connect_service",
-        "summary": "Tries a memory service of another company with a made-up entry, and then brings the memory of the area there. Refused (`bad_request`) with what is wrong, such as `key`, `away` or `changes`, when it does not do what it should. It is a change of the setting `memoryServices.<service>`, with its reason in the record.",
+        "summary": "Tries a memory service of another company with a made-up entry, and then brings the memory of the area there. Refused (`bad_request`) with what is wrong, such as `key`, `away`, `changes`, or `wrong` and `lacks` for a service of your own company, when it does not do what it should. It is a change of the setting `memoryServices.<service>`, with its reason in the record.",
         "description": "Needs the role administrator in the area. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -146732,6 +146955,18 @@
                       }
                     ]
                   },
+                  "without": {
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "find",
+                        "list",
+                        "forget"
+                      ]
+                    }
+                  },
                   "textsLeaveTheNetwork": {
                     "type": "boolean",
                     "const": true
@@ -146840,6 +147075,224 @@
           },
           "409": {
             "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "memory"
+      }
+    },
+    "/api/v1/areas/{area}/memory-service/{service}/try": {
+      "post": {
+        "operationId": "memory.try_service",
+        "summary": "Tries the memory service of the area once more, with made-up entries alone, and says what came out. The page keeps it. Nothing of the area is changed, and entries go on as before.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]{1,40}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "problem": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "lines": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "is": {
+                                "type": "string",
+                                "enum": [
+                                  "ok",
+                                  "wrong",
+                                  "missing",
+                                  "not_looked"
+                                ]
+                              },
+                              "problem": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "is",
+                              "problem"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "slowestMs": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "foundAfterMs": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "at",
+                    "problem",
+                    "message",
+                    "lines",
+                    "slowestMs",
+                    "foundAfterMs"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
             "content": {
               "application/json": {
                 "schema": {

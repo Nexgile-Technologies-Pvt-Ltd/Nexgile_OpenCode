@@ -883,8 +883,12 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getMemoryService: { call: (tx) => store.getMemoryService(tx), answer: null },
   getMemoryServices: { call: (tx) => store.getMemoryServices(tx), answer: [] },
   replacedMemoryService: { call: (tx) => store.replacedMemoryService(tx, 'mem0'), answer: null },
+  // before the next one, which gives this area a service of this kind too
+  noteMemoryServiceTried: { call: (tx) => store.noteMemoryServiceTried(tx, 'mem0', { at, problem: null, message: null, lines: null, slowestMs: 1, foundAfterMs: null }), answer: false },
   beginMemoryService: { call: (tx) => store.beginMemoryService(tx, { id: 'service-of-finance', kind: 'mem0', setting: 1, space: 'finance', at }), answer: undefined },
   setMemoryService: { call: (tx) => store.setMemoryService(tx, 'mem0', 2), answer: undefined },
+  isAboutOutside: { call: (tx) => store.isAboutOutside(tx, SERVICE, 'customer:C-1'), answer: false },
+  listLeftOutside: { call: (tx) => store.listLeftOutside(tx, SERVICE, { after: null, limit: 10 }), answer: [] },
   leaveMemoryService: { call: (tx) => store.leaveMemoryService(tx, 'mem0', at), answer: undefined },
   fillMemoryOutside: { call: (tx) => store.fillMemoryOutside(tx, SERVICE, { now: at, most: 10 }), answer: 0 },
   isMemoryMoved: { call: (tx) => store.isMemoryMoved(tx, SERVICE), answer: false },

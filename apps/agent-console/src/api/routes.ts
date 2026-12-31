@@ -17998,7 +17998,20 @@ export interface ApiRoutes {
           ends: "there" | "here"
           area: "there" | "here"
           foundAfter: number | null
-          ownFacts: string
+          ownFacts: string | null
+        } | null
+        without: Array<"find" | "list" | "forget">
+        tried: {
+          at: string
+          problem: string | null
+          message: string | null
+          lines: Array<{
+            id: string
+            is: "ok" | "wrong" | "missing" | "not_looked"
+            problem: string | null
+          }> | null
+          slowestMs: number | null
+          foundAfterMs: number | null
         } | null
         state: "moving" | "used" | "leaving"
         since: string
@@ -18063,7 +18076,20 @@ export interface ApiRoutes {
           ends: "there" | "here"
           area: "there" | "here"
           foundAfter: number | null
-          ownFacts: string
+          ownFacts: string | null
+        } | null
+        without: Array<"find" | "list" | "forget">
+        tried: {
+          at: string
+          problem: string | null
+          message: string | null
+          lines: Array<{
+            id: string
+            is: "ok" | "wrong" | "missing" | "not_looked"
+            problem: string | null
+          }> | null
+          slowestMs: number | null
+          foundAfterMs: number | null
         } | null
         state: "moving" | "used" | "leaving"
         since: string
@@ -18118,7 +18144,7 @@ export interface ApiRoutes {
       offers: Array<{
         id: string
         title: string
-        vendor: string
+        vendor: string | null
         address: string | null
         addressExample: string
         needsAddress: boolean
@@ -18130,15 +18156,16 @@ export interface ApiRoutes {
           optionalWith: Array<"machine" | "workload" | "key">
         }>
         signIn: Array<"machine" | "workload" | "key">
-        keyAt: string
+        keyAt: string | null
         keyForm: "aws" | "service_account" | null
         promises: {
           owner: "there" | "here"
           ends: "there" | "here"
           area: "there" | "here"
           foundAfter: number | null
-          ownFacts: string
+          ownFacts: string | null
         }
+        mayLack: boolean
         talks: {
           title: string
         } | null
@@ -18157,7 +18184,7 @@ export interface ApiRoutes {
       timeZone: string
     }
   }
-  /** Tries a memory service of another company with a made-up entry, and then brings the memory of the area there. Refused (`bad_request`) with what is wrong, such as `key`, `away` or `changes`, when it does not do what it should. It is a change of the setting `memoryServices.<service>`, with its reason in the record. */
+  /** Tries a memory service of another company with a made-up entry, and then brings the memory of the area there. Refused (`bad_request`) with what is wrong, such as `key`, `away`, `changes`, or `wrong` and `lacks` for a service of your own company, when it does not do what it should. It is a change of the setting `memoryServices.<service>`, with its reason in the record. */
   'memory.connect_service': {
     params: {
       area: string
@@ -18182,6 +18209,7 @@ export interface ApiRoutes {
       } | {
         named: string
       }
+      without?: Array<"find" | "list" | "forget">
       textsLeaveTheNetwork: true
       replaces: number | null
       talks?: boolean
@@ -18189,6 +18217,27 @@ export interface ApiRoutes {
     }
     answer: {
       state: "connected" | "waits"
+      foundAfterMs: number | null
+    }
+  }
+  /** Tries the memory service of the area once more, with made-up entries alone, and says what came out. The page keeps it. Nothing of the area is changed, and entries go on as before. */
+  'memory.try_service': {
+    params: {
+      area: string
+      service: string
+    }
+    query: undefined
+    body: Record<string, never>
+    answer: {
+      at: string
+      problem: string | null
+      message: string | null
+      lines: Array<{
+        id: string
+        is: "ok" | "wrong" | "missing" | "not_looked"
+        problem: string | null
+      }> | null
+      slowestMs: number | null
       foundAfterMs: number | null
     }
   }
@@ -31573,6 +31622,7 @@ memory.proposals ~/memory-proposals ou
 my_memory.refuse_proposal +~/my-memory/proposals/{proposal}/refuse -
 memory.service ~/memory-service oua
 .connect_service =~/memory-service/{service} a
+.try_service +~/memory-service/{service}/try a
 .service_talks =~/memory-service/{service}/talks a
 .give_service_key =~/memory-service-key a
 .service_differences ~/memory-service-differences ou

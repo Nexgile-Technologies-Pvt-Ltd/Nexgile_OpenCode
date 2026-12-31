@@ -185,7 +185,7 @@ function OfService({ area, now, service, isNamed, children }: { area: AreaOfMe; 
         <Notice kind="bad">{t(forbiddenBy ? `memoryService.notHolding.${forbiddenBy}` : 'memoryService.notHolding', { service: name })}</Notice>
       ) : (
         <>
-          {!isLeaving && <p className="wrap-anywhere">{t('memoryService.leave.now', { service: name })}</p>}
+          {!isLeaving && <p className="wrap-anywhere">{t(service.id === 'own' ? 'memoryService.leave.own' : 'memoryService.leave.now', { service: name })}</p>}
           {said && (
             <p className="wrap-anywhere text-secondary">
               {isLeaving ? t(other ? 'memoryService.left' : 'memoryService.broughtBack', said) : change.approvedBy ? t('memoryService.saidYes.two', { ...said, second: personName(texts, change.approvedBy) }) : t('memoryService.saidYes', said)}

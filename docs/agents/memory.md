@@ -373,14 +373,15 @@ The memory of an area is in the database of this Runtime. A company that has a m
 | **Bedrock AgentCore** (its memory) | Amazon | The role of the machine, or an access key | The same, and it deletes an entry when its time is over. A new entry is found there after about a minute |
 | **Azure AI Foundry** (its memory stores, a preview of Microsoft) | Microsoft | The managed identity of the machine, the workload identity of a pod, or a client with a secret | The same as above, it holds the entries of each person apart, and it finds in the whole area: a store of Foundry finds within one person alone |
 | **Vertex AI Memory Bank** (in newer pages of Google: Memory Bank of the Gemini Enterprise Agent Platform) | Google | The service account of the machine, or the key of a service account | Waits for a yes, holds for a legal case |
+| **Own service** (the memory service of your company, with [seven calls over HTTP](own-memory-service.md)) | You | A key | The same, and what your service leaves out: finding, listing, or forgetting somebody at once |
 
-**With such a service, texts leave your network.** So nobody but an administrator can connect one, with a reason, and has to say yes to exactly that. The page Memory shows for as long as it is so who said yes, when and why. An administrator needs no right to read what agents remember for that: without the role of an operator or an auditor they see the services, the numbers and the buttons, and not one entry.
+**With such a service, texts leave your network**, or with your own one at least the database of this Runtime. So nobody but an administrator can connect one, with a reason, and has to say yes to exactly that. The page Memory shows for as long as it is so who said yes, when and why. An administrator needs no right to read what agents remember for that: without the role of an operator or an auditor they see the services, the numbers and the buttons, and not one entry.
 
-The page **Where memories lie** (Memory, then the button on the card **Where memory is kept**) shows for each of them what it does and what the Runtime does in its place, before anybody connects it. What none of them does stays here in any case: that something waits for a yes, and that an entry stays for a legal case. When somebody is deleted, the service deletes, and the Runtime asks it again whether anything is left.
+The page **Where memories lie** (Memory, then the button on the card **Where memory is kept**) shows for each of them what it does and what the Runtime does in its place, before anybody connects it. The card **Own service of your company** there shows the address of such a service, and what the last try has found. What none of them does stays here in any case: that something waits for a yes, and that an entry stays for a legal case. When somebody is deleted, the service deletes, and the Runtime asks it again whether anything is left.
 
-**Its own drawing of facts stays off.** Each of these services can have a model read a talk and write facts of its own out of it (Mem0: `infer`, AgentCore: memory strategies, Foundry: `update_memories`, Memory Bank: `memories:generate`). The Runtime never asks for that. It gives finished entries only, so that what a person has agreed to, corrected or read on the page is what stands there, word for word.
+**Its own drawing of facts stays off.** Each of the four services of other companies can have a model read a talk and write facts of its own out of it (Mem0: `infer`, AgentCore: memory strategies, Foundry: `update_memories`, Memory Bank: `memories:generate`). The Runtime never asks for that, and a service of your own may not do it either. It gives finished entries only, so that what a person has agreed to, corrected or read on the page is what stands there, word for word.
 
-All four were tried with made-up services that refuse what the documentation of the real ones refuses, and not with a real account yet. The steps for a real account stand in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+These four were tried with made-up services that refuse what the documentation of the real ones refuses, and not with a real account yet. The steps for a real account stand in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
 
 ### Connect one
 
@@ -389,7 +390,7 @@ On the page **Where memories lie**, choose the service and press **Connect**. It
 1. Make the place [at the service](#what-each-service-needs), and let the Runtime in there: with a key, or in a cloud with the identity that its machine has already.
 2. Let the Runtime reach the address over https: `api.mem0.ai`, the address of the region of your cloud, or the one of your own installation or private line. An address inside of your network has to stand under `connectionHosts` of the area.
 3. Press **Connect**, and say where the memory is and how the Runtime signs in. A key is stored encrypted, or it stays in the key service of your company (HashiCorp Vault, AWS Secrets Manager, Azure Key Vault) and you name its place.
-4. The Runtime tries the service with a made-up entry: whether it takes the key, keeps a text as it is, changes it, and deletes it so that it is gone. When something is not right, the page says what, and nothing of the area has left.
+4. The Runtime tries the service with a made-up entry: whether it takes the key, keeps a text as it is, changes it, and deletes it so that it is gone. When something is not right, the page says what, and nothing of the area has left. A service of your own goes through [the whole check](own-memory-service.md#try-it-from-outside), as `nexgile-agents check-memory` does it: two owners that must not see each other, wrong keys, forgetting, pages, and the time. With one mistake it is not connected.
 5. Then the entries go there. Until all of them are there, agents read from the database. The page counts along.
 
 The settings file cannot connect a memory service, because then nobody would have said yes with their name. But it says what an administrator may choose:
@@ -399,7 +400,7 @@ areas:
   finance:
     features: [memory, settings]
     memory:
-      services: [agentcore, vertex]   # of mem0, agentcore, azurefoundry and vertex. []: none, what agents remember stays in this network
+      services: [agentcore, vertex]   # of mem0, agentcore, azurefoundry, vertex and own. []: none, what agents remember stays in this network
       waitSeconds: 3                  # so long a step waits for a slow service, 0.2 to 30. Without it: 2
     connectionHosts: [bedrock-agentcore.eu-central-1.amazonaws.com]   # here the Runtime may sign in as its own machine
     twoPeople: [memoryServices]       # a second administrator agrees first
@@ -422,6 +423,8 @@ areas:
 It can also [keep the conversations of the area](conversations.md#kept-at-vertex-ai-sessions-too), when an administrator says yes to that too. The service account then needs `roles/aiplatform.sessionUser` as well.
 
 The region is where the texts lie: choose it as your company wants it. The Runtime asks only the address of this region.
+
+**Own service.** Its address and its key. An address inside of your network stands under `connectionHosts` of the area. What the service has to do, an example in TypeScript and in Python to begin with, and the command that tries it say [A memory service of your own](own-memory-service.md). When it cannot find, list or forget somebody at once, the form says so after the check, and what the Runtime does in its place. An administrator then ticks **Connect it without them**. [This can change later](#try-it-again).
 
 ### What holds then
 
@@ -446,6 +449,12 @@ The region is where the texts lie: choose it as your company wants it. The Runti
 
 The Runtime looks at each entry again when an agent asks for it, and at least once a week.
 
+### Try it again
+
+**Try it again** on the card of the service asks it once more with made-up entries, for example after somebody has changed something there. The page keeps when that was and what came out, and an own service gets a line for each thing that was tried. Nothing else changes: a service with a mistake goes on, and the page says in red what is wrong, until an administrator repairs it or brings the memory back.
+
+When an own service has learned a call since then, or has lost one, the page offers **Go on with what it has now**. The Runtime uses the calls that are there from then on, after an administrator has given a reason.
+
 ### Bring it back
 
 **Bring it back** on the card needs a reason. From that moment agents read from the database, with every entry in it. The service then deletes everything of this area, and the Runtime asks again whether anything is left. The card shows how much there still is, and at the end that it is over. When the service will never answer again, an administrator can say **Stop asking**. The record keeps how many entries, and how many conversations, may still be there.
@@ -464,9 +473,11 @@ One move goes on at a time. The same service at another address, or in another r
 
 ### How another service is made
 
+This is for people who work on the Runtime. Whoever has a memory that the Runtime does not know needs none of it: [seven calls](own-memory-service.md) are enough.
+
 Everything but the talk with the service is there already. `packages/agent-runtime/src/agent-memory/service` has it:
 
-1. `service.ts` is the interface: `check`, `write`, `read`, `correct`, `delete`, `list` and `find`, and `standing` and `close` for those that need them. Write one, as `mem0.ts` or `vertex-memory-bank.ts`. A text goes in as it is and comes out as it is, an entry carries its key with it, and what goes wrong is a `ServiceProblem` with `away`, `busy`, `key` or `refused`. `http.ts` has what all of them need for a talk over HTTP, `owners.ts` the digest that stands for a person, and `identities.ts` the sign-in at the three clouds without a key.
+1. `service.ts` is the interface: `check`, `write`, `read`, `correct`, `delete`, `list` and `find`, and `standing`, `forget` and `close` for those that need them. Write one, as `mem0.ts` or `vertex-memory-bank.ts`. A text goes in as it is and comes out as it is, an entry carries its key with it, and what goes wrong is a `ServiceProblem` with `away`, `busy`, `key` or `refused`. `http.ts` has what all of them need for a talk over HTTP, `owners.ts` the digest that stands for a person, and `identities.ts` the sign-in at the three clouds without a key.
 2. `kinds.ts` gets a line: its name on the page and its company, its public address or how it comes out of the region, what an administrator fills in, the ways to sign in, where its key is found, and what it promises. The setting, the form, the table on the page and the routes follow from that.
 3. `src/testing/made-up-memory-service.ts` and `src/testing/made-up-cloud-memories.ts` are how made-up services look, with their delays and mistakes. Make one that refuses what the real one refuses, with a link to the page that says so.
 4. `__tests__/both.integration.ts` asks the same of the database and of every service. Give it yours: when it passes, it can take the place of the other. `clouds.integration.ts` and `two.integration.ts` then ask what happens with delays, and between two services.

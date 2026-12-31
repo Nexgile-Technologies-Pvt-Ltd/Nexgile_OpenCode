@@ -109,6 +109,7 @@ async function fileOfPage(program: Program) {
 }
 
 /** Nobody looks for its address, because a region says it. */
+const NOBODYS_MODELS = { kind: 'openai-compatible', address: 'https://models.nobody.example/v1', key: 'stored' }
 const BEDROCK = { kind: 'amazon-bedrock', region: 'eu-central-1', access: { key: 'stored' } }
 async function savedModels(program: Program): Promise<{ name: string; seen: number | null }> {
   const name = `made-${crypto.randomUUID().slice(0, 8)}`
@@ -1102,6 +1103,10 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'models.connection': { who: ['administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/models/connections/${(await shownModel(program)).name}` }) },
   'models.save_connection': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/models/connections/made-${crypto.randomUUID().slice(0, 8)}`, body: { value: BEDROCK, keys: { key: 'made-up' }, replaces: null, reason: WHY } }) },
   'models.give_key': { who: ['administrator'], keys: false, status: 204, request: async (program) => { const { name, seen } = await savedModels(program); return { path: `/api/v1/areas/finance/models/connections/${name}/key`, body: { keys: { key: 'made-up' }, seen } } } },
+  // nobody answers at this address, and the answer says so
+  'models.look_at_maker': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/models/look', body: { name: 'made-up', value: NOBODYS_MODELS, keys: { key: 'made-up' } } }) },
+  'models.look_again': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/models/connections/${(await shownModel(program)).name}/look` }) },
+  'models.try_model': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/models/try-unsaved', body: { name: 'made-up', value: NOBODYS_MODELS, keys: { key: 'made-up' }, chosen: { model: 'large' } } }) },
   'memory.list': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory') },
   'memory.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}` }) },
   'memory.correct': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1`, body: { version: 1, text: 'By mail.', reason: 'She called.' } }) },
@@ -1149,6 +1154,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'my_tours.keep': { who: 'any_role', keys: false, status: 204, request: async () => ({ path: '/api/v1/areas/finance/my-tours/chat', body: { step: 'files', address: 'work/finance/chat' } }) },
   'memory.service': { who: ['operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/memory-service') },
   'memory.connect_service': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/memory-service/mem0', body: { address: 'https://127.0.0.1:1', key: { value: 'made-up' }, textsLeaveTheNetwork: true, replaces: 999_999, reason: WHY } }) },
+  'memory.try_service': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/memory-service/vertex/try', body: {} }) },
   'memory.service_talks': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/memory-service/vertex/talks', body: { isOn: true, replaces: null, reason: WHY } }) },
   'memory.give_service_key': { who: ['administrator'], keys: false, status: 400, request: async () => ({ path: '/api/v1/areas/finance/memory-service-key', body: { value: ' ' } }) },
   'memory.service_differences': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-service-differences') },

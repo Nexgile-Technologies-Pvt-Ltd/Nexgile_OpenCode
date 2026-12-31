@@ -12,7 +12,7 @@ import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { createInstallation, RELEASE_KEY, type TestInstallation, withFeatures } from './test-program.ts'
 
-type Cloud = Exclude<MemoryServiceName, 'mem0'>
+type Cloud = Exclude<MemoryServiceName, 'mem0' | 'own'>
 type Body = Record<string, unknown>
 const PATH = '/api/v1/areas/finance/memory-service'
 const DAY = 86_400_000

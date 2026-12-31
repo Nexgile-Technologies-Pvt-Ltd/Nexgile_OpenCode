@@ -2,6 +2,7 @@
  * Whether a service does what the memory of an area needs, asked before anybody connects it (#2083): it takes the key, keeps a text as it is, changes
  * it, and deletes it so that it is gone. What is written for that is made up, and none of it stays.
  */
+import type { CallToDoWithout, MemoryCheckLine } from '@nexgile/agent-spec/memory-service'
 import { pause } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
 import { type MemoryService, type OutsideEntry, ServiceProblem } from './service.ts'
@@ -11,10 +12,16 @@ import { talkId, type TalkService, USER } from './talks.ts'
 const SHOWS_WITHIN_MS = 15_000
 const LOOK_EVERY_MS = 500
 
-/** `changes`: it makes another text out of ours. `late`: it does not show an entry, or its new text, in time. `keeps`: it shows what it has deleted. `other_account`: the key is of another one. */
-export type TrialProblem = 'key' | 'away' | 'busy' | 'refused' | 'changes' | 'late' | 'keeps' | 'other_account'
+/** `changes`: it makes another text out of ours. `late`: it does not show an entry, or its new text, in time. `keeps`: it shows what it has deleted. `other_account`: the key is of another one. Of a service of a company's own (`own-service.ts`): `wrong`: it does not do what its description says, `lacks`: it does not have a call that the Runtime can do without. */
+export type TrialProblem = 'key' | 'away' | 'busy' | 'refused' | 'changes' | 'late' | 'keeps' | 'other_account' | 'wrong' | 'lacks'
+/** What was looked at in a service of a company's own, and in the tools of an MCP server. */
+export interface TrialLooked {
+  checked?: MemoryCheckLine[]
+}
 /** `foundAfterMs`: so long it took until the trial entry was found by a question. Null: it was not in the time of the trial, and the kind says that it needs longer. */
-export type Trial = { ok: true; foundAfterMs?: number | null } | { ok: false; problem: TrialProblem; message: string }
+export type Trial =
+  | ({ ok: true; foundAfterMs?: number | null; /** Its slowest answer. */ slowestMs?: number } & TrialLooked)
+  | ({ ok: false; problem: TrialProblem; message: string; /** The calls that it does not have, and nobody has said yet that this is fine. */ lacks?: CallToDoWithout[] } & TrialLooked)
 
 const FIRST = 'A trial of the Nexgile Runtime: a made-up customer wants letters in German.'
 const SECOND = 'A trial of the Nexgile Runtime: a made-up customer wants letters in English, not before 5 May 2031.'
@@ -79,18 +86,24 @@ export async function tryService(service: MemoryService, clock: Clock, signal: A
 
   const holds = (is: () => Promise<boolean>): Promise<boolean> => holdsSoon(clock, signal, is)
   const within = { space, about: entry.about, memory }
-  const isListed = async (): Promise<boolean> => (await service.list(within, null, signal)).entries.some((one) => one.id === id && one.key === entry.key)
-  const isFound = async (): Promise<boolean> => (await service.find(within, 'In which language does the customer want letters?', 5, signal)).some((one) => one.id === id)
+  const isListed = async (): Promise<boolean> => !service.list || (await service.list(within, null, signal)).entries.some((one) => one.id === id && one.key === entry.key)
+  const isFound = async (): Promise<boolean> => !service.find || (await service.find(within, 'In which language does the customer want letters?', 5, signal)).some((one) => one.id === id)
+  /** It opens by its id, and its text is ready. */
+  const isRead = async (written: string): Promise<boolean> => {
+    const one = await service.read(space, written, signal)
+    if (one?.still === 'failed') throw new ServiceProblem('refused', 'It cannot read a text that it was given.')
+    return one !== null && one.still === undefined
+  }
   const late = (what: string): Trial => bad('late', `It does not show ${what} within ${SHOWS_WITHIN_MS / 1000} seconds.`)
   try {
     await service.check(signal)
     const began = clock.now().getTime()
     id = await service.write(space, entry, signal)
     const written = id
-    if (!(await holds(async () => (await service.read(space, written, signal)) !== null))) return late('a new entry')
+    if (!(await holds(() => isRead(written)))) return late('a new entry')
     if ((await service.read(space, id, signal))?.text !== FIRST) return bad('changes', 'It makes another text out of what it is given.')
     if (!(await service.correct(space, id, { ...entry, version: 2, text: SECOND }, signal))) return bad('refused', 'It does not know its own entry when it is to be corrected.')
-    if (!(await holds(async () => (await service.read(space, written, signal))?.text !== FIRST))) return late('a corrected text')
+    if (!(await holds(async () => (await isRead(written)) && (await service.read(space, written, signal))?.text !== FIRST))) return late('a corrected text')
     if ((await service.read(space, id, signal))?.text !== SECOND) return bad('changes', 'It makes another text out of what it is given.')
     const isSlow = foundAfter !== null
     if (!isSlow && !(await holds(isListed))) return late('a new entry in its list')
@@ -98,7 +111,7 @@ export async function tryService(service: MemoryService, clock: Clock, signal: A
     if (!wasFound && !isSlow) return bad('refused', 'It does not find an entry by a question about it.')
     const foundAfterMs = wasFound ? clock.now().getTime() - began : null
     await service.delete(space, [id], signal)
-    if (!(await holds(async () => (await service.read(space, written, signal)) === null && !(await isListed())))) return bad('keeps', `It still shows an entry ${SHOWS_WITHIN_MS / 1000} seconds after it was told to delete it.`)
+    if (!(await holds(async () => (await service.read(space, written, signal)) === null && (!service.list || !(await isListed()))))) return bad('keeps', `It still shows an entry ${SHOWS_WITHIN_MS / 1000} seconds after it was told to delete it.`)
     id = null
     return { ok: true, foundAfterMs }
   } catch (error) {

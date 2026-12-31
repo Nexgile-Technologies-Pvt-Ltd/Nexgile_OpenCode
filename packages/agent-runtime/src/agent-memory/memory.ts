@@ -318,7 +318,9 @@ export class StoredAgentMemory implements AgentMemory, OwnerFinder {
     if (asker?.open && services) {
       const { open, outside, forRelease } = asker
       await Promise.all(outside.map(async (one) => looked.set(one.memory, await services.look(areaId, open, one, words, { ...(forRelease !== undefined && { release: forRelease }), ...(signal && { signal }) }))))
-    } else if (asker && isByMeaning && search) asked = await search.asked({ areaId, forRelease: asker.forRelease }, words, signal)
+    }
+    // a service that cannot find leaves that to this database, which has a copy of every text
+    if (asker && isByMeaning && search && !asker.open?.service.find) asked = await search.asked({ areaId, forRelease: asker.forRelease }, words, signal)
     return store.inArea(areaId, async (tx) => {
       const memories = await readFrom(tx)
       const now = clock.now()
@@ -344,7 +346,7 @@ export class StoredAgentMemory implements AgentMemory, OwnerFinder {
           numbers.set(row.number, rows.length)
           rows.push({ ...row, number: rows.length, of, as: `${of.name}${row.number}` })
         }
-        const meanings = outside?.meanings ?? (asked && search && numbers.size > 0 ? await search.meaningsIn(tx, of.id, asked) : null)
+        const meanings = asked && search ? (numbers.size > 0 ? await search.meaningsIn(tx, of.id, asked) : null) : (outside?.meanings ?? null)
         if (!meanings) continue
         parts.push(meanings)
         if ('likeness' in meanings) for (const [number, like] of meanings.likeness) if (numbers.has(number)) likeness.set(numbers.get(number)!, like)
@@ -356,7 +358,7 @@ export class StoredAgentMemory implements AgentMemory, OwnerFinder {
       const model = asked && ('model' in asked ? asked.model.name : asked.named)
       const found = { memories, chosen, all: rows.length, leftOut: [...without].map(([kind, entries]) => ({ kind, entries })) }
       await note?.(tx, found, now)
-      return { ...found, ...(meanings && words !== null && { how: howFound(chosen, meanings, asker?.open ? asker.open.title : model) }) }
+      return { ...found, ...(meanings && words !== null && { how: howFound(chosen, meanings, asker?.open?.service.find ? asker.open.title : model) }) }
     }, 'memory.recall')
   }
 

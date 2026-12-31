@@ -462,7 +462,7 @@ curl -H 'content-type: application/json' http://127.0.0.1:4172/_dev/file -d '{ "
 
 ## The made-up memory services
 
-`bun run agents:dev --features=memory,settings` starts `infra/dev/fake-memories.ts` on port 4173: a Bedrock AgentCore, an Azure AI Foundry, a Vertex AI Memory Bank and a Mem0. They refuse what the documentation of the real ones refuses. The Runtime reaches them under their real names, such as `bedrock-agentcore.eu-central-1.amazonaws.com`, through this program as a proxy and with the certificate of an authority of its own in `infra/.data/agents-memories`. So nothing goes to the real ones as long as this feature is on: every other address of Amazon's and Google's clouds and of Azure AI Foundry is refused too. Leave `memory` out to try something in a real one of them. With `chat` beside it, conversations go to Vertex AI Sessions too, when an administrator wants that ([conversations.md](conversations.md#kept-at-vertex-ai-sessions-too)).
+`bun run agents:dev --features=memory,settings` starts `infra/dev/fake-memories.ts` on port 4173: a Bedrock AgentCore, an Azure AI Foundry, a Vertex AI Memory Bank, a Mem0, and the [own memory service of a company](own-memory-service.md) at `memory.acme.example`. They refuse what the documentation of the real ones refuses. The Runtime reaches them under their real names, such as `bedrock-agentcore.eu-central-1.amazonaws.com`, through this program as a proxy and with the certificate of an authority of its own in `infra/.data/agents-memories`. So nothing goes to the real ones as long as this feature is on: every other address of Amazon's and Google's clouds and of Azure AI Foundry is refused too. Leave `memory` out to try something in a real one of them. With `chat` beside it, conversations go to Vertex AI Sessions too, when an administrator wants that ([conversations.md](conversations.md#kept-at-vertex-ai-sessions-too)).
 
 - **http://127.0.0.1:4173/_dev** says what to type into the form of each one, its made-up key among it, and lists the commands. Only the region `eu-central-1` of Amazon and `europe-west4` of Google have the service: with another one the page says that nobody answers there.
 - **http://127.0.0.1:4173/_dev/kept** shows what stands there, as somebody sees it in the pages of the cloud: every entry with its place, and every conversation. Look here after a deletion.
@@ -472,7 +472,7 @@ curl -H 'content-type: application/json' http://127.0.0.1:4172/_dev/file -d '{ "
 curl -H 'content-type: application/json' http://127.0.0.1:4173/_dev/change -d '{ "service": "agentcore", "id": "mem-…", "text": "Prefers an e-mail in the afternoon" }'
 ```
 
-`/_dev/delete` deletes one, and `/_dev/say` is another agent that adds a message to a conversation. `/_dev/does` makes a service behave otherwise: `{ "service": "vertex", "isAway": true }`, `"answersAfterMs": 5000`, `"showsLateMs": 60000`, `"isFull": true`, `"joins": true`. With `service` alone it does again what it should.
+`/_dev/delete` deletes one, and `/_dev/say` is another agent that adds a message to a conversation. `/_dev/does` makes a service behave otherwise: `{ "service": "vertex", "isAway": true }`, `"answersAfterMs": 5000`, `"showsLateMs": 60000`, `"isFull": true`, `"joins": true`. The own service can also mix two people (`{ "service": "own", "mixesOwners": true }`) and take any key (`"takesAnyKey": true`), which **Try it again** then finds. With `service` alone it does again what it should.
 
 After a new start everything is there as it was. `bun run agents:dev reset --yes` deletes it.
 

@@ -1,4 +1,5 @@
 /** What a setting says about the memory service of an area (`memoryServices.<kind>`): where it is, how the Runtime signs in, and where its key lies. Never the key. */
+import { CALLS_TO_DO_WITHOUT, type CallToDoWithout } from '@nexgile/agent-spec/memory-service'
 import { z } from 'zod'
 import { isReference, namedPlace, type PlaceSource, secretAddress, type ServiceName } from '../../secrets/places.ts'
 import type { SignInWay } from './identities.ts'
@@ -23,32 +24,36 @@ export interface MemoryServiceSettings {
   signInAddress?: string
   /** Left out: nobody gives one, because the Runtime signs in as what it is in the cloud. */
   key?: KeyLies
+  /** The calls that a service of the company's own does not have. Whoever connects it has seen what the Runtime does instead. Left out: it has all of them. */
+  without?: CallToDoWithout[]
   /** Whoever sets it says yes to that, on whatever way. It stands in the record with their reason. */
   textsLeaveTheNetwork: true
   /** The conversations of the area are kept there too. Left out: they are not. Only for a kind that can do it (`MemoryServiceKind.talks`). */
   talks?: true
 }
 
-const TextsLeave = z.literal(true, { error: 'has to be true: what agents remember goes to another company, and an administrator says yes to that' })
+const TextsLeave = z.literal(true, { error: 'has to be true: what agents remember leaves this network, and an administrator says yes to that' })
 const isAsked = ({ onlyWith }: ServiceField, way: SignInWay): boolean => onlyWith === undefined || onlyWith.includes(way)
 
-export function memoryServiceSchema({ address, addressExample, needsAddress = false, fields, signIn, talks }: Pick<MemoryServiceKind, 'address' | 'addressExample' | 'needsAddress' | 'fields' | 'signIn' | 'talks'>): z.ZodType<MemoryServiceSettings> {
+export function memoryServiceSchema({ address, addressExample, needsAddress = false, fields, signIn, talks, mayLack }: Pick<MemoryServiceKind, 'address' | 'addressExample' | 'needsAddress' | 'fields' | 'signIn' | 'talks' | 'mayLack'>): z.ZodType<MemoryServiceSettings> {
   const Address = secretAddress(addressExample)
   if (address !== null) return z.strictObject({ address: Address.default(address), key: KeyLies.default('stored'), textsLeaveTheNetwork: TextsLeave })
   const [usual] = signIn
-  const place = Object.fromEntries(fields.map(({ name, form, message }) => [name, z.string().trim().regex(form, message).optional()]))
+  const place = z.strictObject(Object.fromEntries(fields.map(({ name, form, message }) => [name, z.string().trim().regex(form, message).optional()])))
   return z
     .strictObject({
       address: needsAddress ? Address : Address.optional(),
-      place: z.strictObject(place),
+      // whoever has nothing to say there leaves it out
+      place: fields.length === 0 ? place.optional() : place,
       signIn: z.enum(signIn as readonly [SignInWay, ...SignInWay[]]).default(usual!),
       signInAddress: secretAddress('https://login.microsoftonline.com').optional(),
       key: KeyLies.optional(),
       textsLeaveTheNetwork: TextsLeave,
+      ...(mayLack && { without: z.array(z.enum(CALLS_TO_DO_WITHOUT)).max(CALLS_TO_DO_WITHOUT.length).refine((all) => new Set(all).size === all.length, 'names a call twice').optional() }),
       ...(talks && { talks: z.literal(true, { error: 'is true, or left out' }).optional() }),
     })
     .superRefine((value, ctx) => {
-      const given = value.place as Record<string, string | undefined>
+      const given = (value.place ?? {}) as Record<string, string | undefined>
       const wrong = (path: string[], message: string): void => void ctx.addIssue({ code: 'custom', path, message, input: undefined })
       for (const field of fields) {
         if (given[field.name] === undefined && isAsked(field, value.signIn) && !field.optionalWith?.includes(value.signIn)) wrong(['place', field.name], field.message.replace(/^use/, 'is missing: use'))
