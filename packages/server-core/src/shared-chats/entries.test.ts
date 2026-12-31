@@ -93,6 +93,15 @@ describe('the copy of a chat', () => {
     expect((await copier().preview(chat(messages), hides({ steps: messages.map(({ id }) => id) }))).secrets).toBe(0)
   })
 
+  it('names a step for whoever shares it: the command, the file, or what it looked for', async () => {
+    const look = await copier().preview(chat([
+      step('Bash', { command: 'ls -la\necho done' }, 'x'), step('Edit', { file_path: join(folder, 'src/tax.ts'), old_string: 'a', new_string: 'b' }, 'ok'),
+      step('Read', { file_path: join(folder, 'customers.csv') }, 'x', { toolDisplayName: 'Read File' }), step('Read', { file_path: '/etc/hosts' }, 'x'), step('Grep', { pattern: 'tulip-42', path: ' ' }, 'x'),
+      step('WebFetch', { url: 'https://example.org/tax' }, 'x', { toolIntent: 'Read about the tax' }), step('browser_tool', {}, 'x', { toolDisplayName: 'Browser' }), step('list', { path: folder }, 'x'),
+    ]), NOTHING_HIDDEN)
+    expect(look.items.map(({ label }) => label)).toEqual(['ls -la', 'src/tax.ts', 'Read File customers.csv', 'Read /etc/hosts', expect.stringMatching(/^Grep (?!.*tulip)/), 'Read about the tax', 'Browser', `list ${folder}`])
+  })
+
   it('leaves out what may hold personal data until somebody lets it through', async () => {
     const messages = [message('user', 'Who are they?'), step('Bash', { command: 'cat customers.csv' }, CUSTOMERS), message('assistant', 'Four people.')]
     const [, hidden] = await entriesOf(messages)

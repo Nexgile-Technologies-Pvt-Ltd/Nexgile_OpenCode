@@ -284,7 +284,7 @@ export class SharedChatCopier {
       entry: fit,
       digest: digestOf(fit),
       files: parsed.success ? files.send : [],
-      label: this.label(message, entry, short),
+      label: this.label(chat.folder, message, entry, short),
       secrets: mask.count,
       found: isLeftOut ? { why: 'personal_data', kinds: [...found].slice(0, 30), isLocked } : null,
       isWrite,
@@ -318,7 +318,7 @@ export class SharedChatCopier {
       texts.push(result.text)
     }
     const wrote = writtenBy(message)
-    if (wrote.length > 0) entry.wrote = wrote.slice(0, 20).map(path => cut(withoutBidiControls(isAbsolute(path) && chat.folder && !relative(chat.folder, path).startsWith('..') ? relative(chat.folder, path) : path), 1_000))
+    if (wrote.length > 0) entry.wrote = wrote.slice(0, 20).map(path => cut(withoutBidiControls(inFolder(chat.folder, path)), 1_000))
     if (lines) entry.toolDiffStats = { additions: Math.max(0, Math.round(lines.additions) || 0), deletions: Math.max(0, Math.round(lines.deletions) || 0) }
     texts.push(entry.toolIntent ?? '', entry.toolDisplayName ?? '')
     return isCut
@@ -393,10 +393,14 @@ export class SharedChatCopier {
     return { file: { ...there, ...(isPicture ? { kind: 'picture', type: picture.type } : { kind: 'file' }), key, size: at.size }, here: { key, path: at.path, size: at.size }, ...known }
   }
 
-  private label({ role, toolInput, toolIntent }: Message, entry: SharedChatEntry, short: (text: string | undefined, max: number) => string | undefined): string {
+  private label(folder: string | null, { role, toolInput, toolIntent }: Message, entry: SharedChatEntry, short: (text: string | undefined, max: number) => string | undefined): string {
     if (role !== 'tool') return short(entry.content, 300) ?? entry.files?.[0]?.name ?? ''
     const command = typeof toolInput?.command === 'string' ? toolInput.command.trim().split('\n', 1)[0] : undefined
-    return short(command, 300) ?? entry.wrote?.[0] ?? short(toolIntent, 300) ?? entry.toolDisplayName ?? cut(entry.toolName ?? '', 300)
+    const known = short(command, 300) ?? entry.wrote?.[0] ?? short(toolIntent, 300)
+    if (known) return known
+    // "Read File customers.csv": which one it was says more than what was done
+    const about = ['file_path', 'path', 'url', 'query', 'pattern'].map(key => toolInput?.[key]).find((value): value is string => typeof value === 'string' && value.trim() !== '')
+    return short([entry.toolDisplayName ?? entry.toolName, about && inFolder(folder, about)].filter(Boolean).join(' '), 300) ?? ''
   }
 
   private asShown(looked: Looked, hides: SharedChatHides): MadeEntry {
@@ -465,6 +469,9 @@ function onlyPaths(step: Pick<Message, 'role' | 'toolName' | 'toolInput'>, input
   if (pathsToWrite(step).length === 0) return input
   return Object.fromEntries(Object.entries(input).filter(([key]) => PATH_FIELDS.includes(key)))
 }
+
+/** A path as somebody reads it who knows the folder of the chat. */
+const inFolder = (folder: string | null, path: string): string => (isAbsolute(path) && folder && !relative(folder, path).startsWith('..') ? relative(folder, path) || path : path)
 
 function withoutFiles({ entry, files }: MadeEntry, why: NonNullable<SharedChatFile['why']>, isKept: (key: string) => boolean): MadeEntry {
   const next = { ...entry, files: entry.files?.map(file => (file.key && !isKept(file.key) ? { ...file, key: null, why } : file)) }
