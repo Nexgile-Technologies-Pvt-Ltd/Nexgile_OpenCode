@@ -63,7 +63,7 @@ import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './
 import { filesOfCase } from './files-of-case.ts'
 import { factsModel } from './facts-model.ts'
 import { freePort } from './free-port.ts'
-import { MIA, officeKey, officeLine } from './google-office.ts'
+import { entry as entryOf, filesOfOffice, FREE as FREELY, GOOGLE as GOOGLE_APP, MIA, officeKey, officeLine } from './google-office.ts'
 import { kindDaysOf, manyPieces, moveToYesterday } from './quality-kinds-scene.ts'
 import { daysOf, manyLow, runsOf, serviceIn } from './quality-scene.ts'
 import { lettersIn as writerIn, QualityWorld } from './quality-world.ts'
@@ -527,6 +527,9 @@ const teamsLine = `      talks: ${JSON.stringify({ kind: 'app', settings: { app:
 const SITES = Object.entries((await loadApp('microsoft-365'))!.actions).flatMap(([id, { part }]) => (['sites', 'list-care', 'lists', 'versions', 'rights', 'files', 'mail', 'mail-folders'].includes(part ?? '') ? [id] : []))
 await apps.do('microsoft', 'site', { site: 'Finance', app: 'fullcontrol', owners: ['olivia', 'adam'], members: ['mia', 'eddie'], visitors: ['victor'] })
 const sitesLine = `      sites: ${JSON.stringify({ kind: 'app', settings: { app: 'microsoft-365', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: { tenant: DEV_ENTRA.domain, sharepoint: 'fabrikam' }, actions: SITES, starts: ['file-came', 'list-item-came'], made_up: apps.url }, secret: { env: 'MICROSOFT_CLIENT' }, test: true })}\n`
+/** Google Docs and Google Tasks (#2143): every action under these headings, with the account of the area. */
+const PAPERS = Object.entries((await loadApp('google-workspace'))!.actions).flatMap(([id, { part }]) => (['docs-read', 'docs-change', 'docs-beside', 'tasks'].includes(part ?? '') ? [id] : []))
+const papersLine = `      papers: ${JSON.stringify({ kind: 'app', settings: { app: 'google-workspace', sign_in: { area: { client_id: DEV_GOOGLE.client.clientId } }, actions: PAPERS, starts: ['document-changed', 'task-due'], made_up: apps.url }, secret: { env: 'GOOGLE_CLIENT' }, test: true })}\n`
 /** One that is a made-up copy, one of which each person has an own account, and one for real work, to which no try goes. */
 const toTryIn = (): string => [
   githubLine('code', { made_up: apps.url }, { test: true }),
@@ -535,6 +538,7 @@ const toTryIn = (): string => [
   excelLine,
   teamsLine,
   sitesLine,
+  papersLine,
 ].join('')
 const appsIn = (area: string): string => {
   if (area === 'salesroom') return `${salesLine(apps, MAY_ASK)}\n`
@@ -1800,6 +1804,38 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** A command of the made-up Microsoft 365, such as `mail`. */
   async microsoft({ command, ...input }: { command: string }) {
     return apps.do('microsoft', command, input)
+  },
+  /** A command of the made-up Google Workspace, such as `file`. */
+  async googleWorkspace({ command, ...input }: { command: string }) {
+    return apps.do('google', command, input)
+  },
+  /** A team changes the price in a document over its connection `papers`, and an operator sees the words of now and the new ones before it happens (#2143). `sponsor`: who answers for it. */
+  async priceOfPaper({ area, sponsor }: { area: string; sponsor: string }) {
+    const { releases, identities } = program!.runtime
+    const [connection, values, text] = ['papers', {}, { type: 'string', maxLength: 2000 }]
+    const reads = { check: { read: 'words', with: { document: '${input.document}', find: '${input.text}' }, expect: '${output.count} > 0' } }
+    const files = filesOfOffice({ [connection]: { kind: 'app', app: GOOGLE_APP, title: 'The documents of the team', access: 'itself' } },
+      entryOf('words', { action: 'find-in-document', title: 'Where it says so', takes: ['document', 'find'], connection, values }),
+      entryOf('reword', { action: 'replace-text', title: 'Write the new price', takes: ['document', 'find', 'text'], connection, values, undo: 'back', decides: { key: ['${run.caseId}', '${input.text}'], ...FREELY, ...reads, approval: { when: 'always', by: 'role:operator', deadline: '1h', stand_in: 'role:administrator' } } }),
+      entryOf('back', { action: 'put-text-back', title: 'Put it back as it was', takes: ['document', 'before'], connection, values, decides: { effect: 'final', undo: null, key: ['${run.caseId}', '${input.document}'], ...FREELY, check: { read: 'words', with: { document: '${input.document}', find: 'a' }, expect: 'true' } } }),
+      ['workflows/reword.yaml', JSON.stringify({
+        id: 'reword', title: 'A new price', time_zone: 'Europe/Berlin', case: { key: '${input.name}' }, triggers: [{ id: 'by-hand', kind: 'manual' }],
+        input: { type: 'object', properties: { name: text, document: text, find: text, text }, required: ['name', 'document', 'find', 'text'] },
+        steps: [{ id: 'reword', title: 'Write the new price', kind: 'action', action: 'reword', with: { document: '${input.document}', find: '${input.find}', text: '${input.text}' }, on_failure: 'stop' }], deadline: '1d',
+      })],
+      ['tests/comes-back.yaml', JSON.stringify({ id: 'comes-back', title: 'It is written', workflow: 'reword', input: { name: 'one', document: 'none', find: 'a', text: 'b' }, must: true, expect: { actions: [{ action: 'reword', times: 1 }] } })],
+    )
+    const releaseId = await installedRelease(program!, { files: packageOf(files) }, area)
+    const active = await releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+    if (active.kind === 'refused') throw new Error(active.message)
+    const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
+    const result = await identities.put(area, { package: 'orders', kind: 'workflow', id: 'reword', sponsor, until, connections: { [connection]: connection } }, { kind: 'person', id: 'test' })
+    if (result.kind === 'refused') throw new Error(result.message)
+    return {}
+  },
+  /** The documents, files and tasks of the made-up Google Workspace. */
+  async googleState() {
+    return apps.state('google')
   },
   /** The pages of the made-up SharePoint, with what everybody sees of them. */
   async microsoftPages() {
