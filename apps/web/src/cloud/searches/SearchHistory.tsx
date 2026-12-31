@@ -21,11 +21,11 @@ function Entry({ row, href, isShown, withRepository }: { row: CodeSearchRow; hre
   const about = t('web.searches.history.about', { kind: t(KIND_KEYS[row.search].name), scope: t(SCOPE_KEYS[row.scope]) })
   return (
     <li className={`relative flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2.5 hover:bg-fill-hover ${isShown ? 'bg-accent-tint' : ''}`} data-search-row={row.id} data-status={row.status}>
-      <span className="flex min-w-0 flex-1 basis-56 flex-col">
+      <span className="flex min-w-0 flex-1 basis-full flex-col sm:basis-56">
         <ShellLink href={href} aria-current={isShown ? 'true' : undefined} className="text-label font-medium outline-none wrap-anywhere after:absolute after:inset-0 focus-visible:!ring-0 focus-visible:after:ring-2 focus-visible:after:ring-accent focus-visible:after:ring-inset">{withRepository ? `${written(row.repository.fullName)}: ${about}` : about}</ShellLink>
         <span className="text-label-sm text-secondary wrap-anywhere">{t('web.searches.history.line', { branch: written(row.branch), by: byWords(t, row) })} · <time dateTime={row.createdAt} title={formatDateTime(row.createdAt)}>{formatRelative(row.createdAt)}</time></span>
       </span>
-      <span className="text-label-sm text-secondary tabular-nums sm:w-32 sm:text-end">{row.status === 'completed' && t('web.searches.history.holds', { count: row.counts.holds, number: formatNumber(row.counts.holds) })}</span>
+      <span className="text-label-sm text-secondary tabular-nums sm:w-32 sm:text-end">{row.status === 'completed' && (row.counts.holds === 0 ? t('web.searches.history.noneHolds') : t('web.searches.history.holds', { count: row.counts.holds, number: formatNumber(row.counts.holds) }))}</span>
       <span className="text-label-sm text-secondary tabular-nums sm:w-28 sm:text-end">{formatDollars(row.costUsd)}</span>
       <span className="sm:w-24 sm:text-end"><StatusMark status={row.status}>{t(STATUS_KEYS[row.status])}</StatusMark></span>
     </li>

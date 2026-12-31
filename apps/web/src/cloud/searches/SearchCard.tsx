@@ -41,7 +41,7 @@ function Cost({ search }: { search: CodeSearch }) {
   const { costUsd, expectedUsd, limitUsd } = search
   const isOpen = search.status !== 'completed'
   const expected = isOpen && expectedUsd !== null && expectedUsd > costUsd ? expectedUsd : null
-  const values = { cost: amount(costUsd), limit: amount(limitUsd, true), expected: expected === null ? '' : amount(expected) }
+  const values = { cost: amount(costUsd), limit: amount(limitUsd, true), expected: expected === null ? '' : amount(expected, true) }
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <p className="text-label-sm tabular-nums" data-cost={costUsd}>{t(expected === null ? 'web.searches.cost.soFar' : 'web.searches.cost.ofAbout', values)}</p>

@@ -91,6 +91,52 @@ describe('a copy of the service that is gone', () => {
       await onlyOnce(id)
     })
   }
+  test('killed long after its own copy looked after it: another one goes on all the same', async () => {
+    await s.anew(shop())
+    const { limits } = s.env
+    s.env.limits = { ...limits, timeoutMs: 3_600_000 }
+    s.script = () => null
+    const id = await s.begin()
+    await untilQuestions(1)
+    // the look comes to the copy that has the search, which is well
+    for (let look = 0; look < 3; look++) {
+      s.skew += HOLD
+      await s.until(async () => new Date((await s.row(id)).held_until).getTime() > s.now(), 'it holds the search')
+      await s.run(RUN_JOB)
+    }
+    resetSearchesForTests(true)
+    s.env.limits = limits
+    s.script = () => undefined
+    s.turns.clear()
+    await s.after(HOLD)
+    expect(await state(id)).toMatchObject({ status: 'completed', counts: { holds: 8 } })
+  })
+  test('one that no job knows any more is found, and one that is well is left alone', async () => {
+    await s.anew(shop())
+    const lost = async () => (await s.w.t.admin`select count(*)::int as n from jobs where kind = ${RUN_JOB} and dedupe_key like '%:lost:%'`)[0].n
+    const id = await s.begin()
+    // the clock of the routes stands still in these tests
+    await s.w.t.admin`update code_searches set updated_at = ${new Date(s.now())} where id = ${id}`
+    await s.w.t.admin`delete from jobs where kind = ${RUN_JOB}`
+    await s.due()
+    expect(await lost()).toBe(0)
+    s.skew += 11 * 60_000
+    // two copies look at the same moment
+    await Promise.all([s.due(), s.due()])
+    expect(await lost()).toBe(1)
+    s.script = () => null
+    await untilQuestions(1)
+    await s.due()
+    expect(await lost()).toBe(1)
+    resetSearchesForTests(true)
+    await s.w.t.admin`delete from jobs where kind = ${RUN_JOB}`
+    s.script = () => undefined
+    s.turns.clear()
+    s.skew += 11 * 60_000
+    await s.due()
+    await s.settle()
+    expect((await state(id)).status).toBe('completed')
+  })
   test('one that stops hands its searches on at once, at the same questions', async () => {
     await s.anew(shop())
     s.agentMs = 80

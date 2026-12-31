@@ -201,7 +201,8 @@ async function rest(env: SearchEnv, tx: OrgTx, row: SearchRow, status: 'queued' 
 }
 
 export async function runSearch(env: SearchEnv, orgId: string, searchId: string): Promise<void> {
-  if (passes.has(searchId)) return
+  // this copy has it already. The look after it goes on: when this copy is gone, the next one is the only thing that knows the search
+  if (passes.has(searchId)) return void (await env.db.withOrg(orgId, (tx) => watchAfter(env, tx, searchId, holdUntil(env)), { name: 'code_search.watch' }))
   if (stopping) return void (await env.db.withOrg(orgId, (tx) => again(tx, searchId, later(env, 1_000)), { name: 'code_search.not_here' }))
   const holder = Bun.randomUUIDv7()
   const taken = await take(env, orgId, searchId, holder)

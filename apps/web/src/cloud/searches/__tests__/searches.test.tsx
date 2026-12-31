@@ -33,7 +33,7 @@ describe('one search', () => {
   test('says what the picture of the issue says', () => {
     const page = card({ notRead: 1, notReadParts: [{ title: 'legacy/', files: 12, why: 'limit' }] })
     const says = wordsOf(page)
-    for (const one of ['Weaknesses in shop-demo', 'Works, 14 min', 'Stop', 'Understand the program and what comes in 32 ways in', 'Decide what is worth attacking 9 places', 'Follow each way to a dangerous place 61 of 140', 'Try to disprove each suspicion 18 wait', 'Write down what holds', '6.10 US dollars of about 14.00, limit 20', 'Part legacy/ was not read: the limit was not enough.']) expect(says).toContain(one)
+    for (const one of ['Weaknesses in shop-demo', 'Works, 14 min', 'Stop', 'Understand the program and what comes in 32 ways in', 'Decide what is worth attacking 9 places', 'Follow each way to a dangerous place 61 of 140', 'Try to disprove each suspicion 18 wait', 'Write down what holds', '6.10 US dollars of about 14, limit 20', 'Part legacy/ was not read: the limit was not enough.']) expect(says).toContain(one)
     expect([...page.matchAll(/data-stage="[a-z]+" data-state="([a-z]+)"/g)].map(([, state]) => state)).toEqual(['done', 'done', 'works', 'waits', 'waits'])
     expect(page.match(/aria-current="step"/g)).toHaveLength(1)
   })

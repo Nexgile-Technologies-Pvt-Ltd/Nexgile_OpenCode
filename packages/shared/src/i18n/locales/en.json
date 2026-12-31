@@ -66691,6 +66691,7 @@
   "web.searches.history.more": "Show more",
   "web.searches.history.none": "There was no search of this repository yet.",
   "web.searches.history.noneAtAll": "There was no search yet.",
+  "web.searches.history.noneHolds": "None holds",
   "web.searches.history.reading": "Reading the list",
   "web.searches.history.title": "All searches",
   "web.searches.intro": "Whole repositories, by hand or on a schedule. Reading only, on a machine of their own.",
