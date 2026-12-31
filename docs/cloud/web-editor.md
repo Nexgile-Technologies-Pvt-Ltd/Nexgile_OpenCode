@@ -63,7 +63,8 @@ editor only in workspaces whose content you trust as much as your own computer. 
 VS Code in the browser saves a file one second after the last key. What it cannot save, because the file was changed meanwhile, or because you switched **Auto Save** off, lies on
 the workspace's volume and is there at the next start.
 
-When the workspace starts again by itself, after a failure or an update, VS Code opens again with the files that were open. If you typed in the last seconds before
+When the workspace starts again by itself, after a failure or an update, VS Code opens again with the files that were open (it writes that down once a
+minute, so a file that you opened just before may be missing). If you typed in the last seconds before
 that, the page stays and says so, because those words may be in no file: copy them, then press **Open VS Code again**.
 
 An editor in use keeps the workspace awake, as typing in a chat does; one that is only

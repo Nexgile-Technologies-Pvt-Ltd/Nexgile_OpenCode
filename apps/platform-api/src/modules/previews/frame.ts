@@ -25,7 +25,8 @@ export const isFramed = ({ method, headers }: Pick<Request, 'method' | 'headers'
  * `leave`: Alt+Shift+F6, the way out of the frame with the keyboard, because the editor takes Tab for itself.
  *
  * `away`: its lines to the server are gone, with `unsaved` when somebody typed a moment before that or since: the editor saves a second after the last key.
- * A line that comes back and ends at once was refused, and says nothing about what was typed before it.
+ * A line that comes back and ends at once, or on which the server says no more than its signature and its no, was refused: it says nothing about what was
+ * typed before it, however long a server under load takes for its no.
  *
  * `beforeunload`: which files are open, and where, the editor writes once a minute and before its page goes. But then it ends its line to the server in the
  * same moment, and that last write is lost. It goes on, and writes, when it holds the page back (`window.confirmBeforeClose`: while a key such as Shift is
@@ -35,7 +36,7 @@ const script = (app: string): string => `(()=>{const say=(state,code)=>{if(paren
 const code=document.documentElement.dataset.nexgile;if(code)return say('refused',code);
 addEventListener('keydown',(e)=>{if(e.key==='F6'&&e.altKey&&e.shiftKey&&!e.ctrlKey&&!e.metaKey){e.preventDefault();e.stopImmediatePropagation();say('leave')}},true);
 const Line=WebSocket;let lines=0,lost=0,typed=0,told;const tell=()=>{if(lines>0||lost===0)return;const code=typed>lost-2e3?'unsaved':'saved';if(code!==told)say('away',told=code)};
-self.WebSocket=class extends Line{constructor(...to){super(...to);let from=0;this.addEventListener('open',()=>{from=Date.now();lines++});this.addEventListener('close',()=>{if(!from)return;lines--;if(!/[?&]reconnection=true/.test(to[0])||Date.now()-from>3e3){lost=Date.now();told=undefined}tell()})}};
+self.WebSocket=class extends Line{constructor(...to){super(...to);let from=0,got=0;this.addEventListener('open',()=>{from=Date.now();lines++});this.addEventListener('message',()=>{got++});this.addEventListener('close',()=>{if(!from)return;lines--;if(!/[?&]reconnection=true/.test(to[0])||(got>2&&Date.now()-from>3e3)){lost=Date.now();told=undefined}tell()})}};
 const types=(e)=>{if(e.isTrusted&&e.target?.closest?.('.monaco-editor')&&(e.type!=='keydown'||(e.ctrlKey||e.metaKey?/^[vxzy]$/i:/^(.|Enter|Tab|Backspace|Delete|Process)$/u).test(e.key))){typed=Date.now();if(lines===0)tell()}};for(const kind of ['keydown','paste','cut','drop'])addEventListener(kind,types,true);
 const real=matchMedia.bind(self),lists=[];let theme=new URLSearchParams(location.search).get('nexgileTheme');
 self.matchMedia=(query)=>{const list=real(query),is=/^\\(prefers-color-scheme: (dark|light)\\)$/.exec(query);if(!is)return list;const own=new EventTarget();

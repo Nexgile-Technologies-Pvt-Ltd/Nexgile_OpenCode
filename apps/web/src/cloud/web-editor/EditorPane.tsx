@@ -7,7 +7,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ExternalLink, Maximize2, Minimize2, MoreHorizontal, X } from 'lucide-react'
-import { Spinner } from '@nexgile/ui'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { Spinner } from '@nexgile/ui/loading-indicator'
 import { WEB_EDITOR_MEMORY_MB, type WebEditorStatus } from '@nexgile/platform-client'
 import { Button, IconButton } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@/components/ui/styled-dropdown'
@@ -63,7 +64,7 @@ export default function EditorPane({ store, networkPath, layout, room, width, on
   // A new page of an editor that had the keyboard: it gets it back, when nothing else has it
   const wantsKeys = focus.to === 'frame' && !isAside
   useEffect(() => {
-    if (isShown && wantsKeys && document.activeElement === document.body) view.current?.focus({ preventScroll: true })
+    if (isShown && wantsKeys && isFocusLost()) view.current?.focus({ preventScroll: true })
   }, [isShown, frame, wantsKeys])
   // Its page writes at once what it would write within the next minute. It is closed then: the next one is a new page
   useEffect(() => {

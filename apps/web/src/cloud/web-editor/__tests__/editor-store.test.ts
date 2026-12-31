@@ -188,6 +188,7 @@ describe('while it is open', () => {
 
   test('its runner was started again: a new page comes without a word, with the files that were open', async () => {
     const w = await opened()
+    await w.pass(80_000)
     w.say({ nexgile: 'web-editor', state: 'away', code: 'saved' })
     w.it.error = refusal(503, 'unavailable', 'runner_disconnected')
     await w.pass(8_000)
@@ -205,6 +206,15 @@ describe('while it is open', () => {
     w.say({ nexgile: 'web-editor', state: 'open' })
     // The person may be writing in the chat by now
     expect(w.store.snapshot()).toMatchObject({ face: 'shows', frame: { id: 2 }, tookMs: null, isOver: false, focus })
+  })
+
+  test('its runner was started again before the editor wrote down which files are open: it comes with the one that was asked for', async () => {
+    const w = await opened()
+    w.say({ nexgile: 'web-editor', state: 'away', code: 'saved' })
+    w.it.editor = status({ phase: 'off', startedAt: null, windows: 0 })
+    w.calls.length = 0
+    await w.pass(LOOK_MS)
+    expect(w.calls.find((one) => one.id === 'webEditor.open')?.body).toEqual({ folder: '/workspace/shop', file: '/workspace/shop/src/total.ts', line: 42, theme: 'light', anew: true })
   })
 
   test('a page that may hold what was typed last stays until the person wants a new one', async () => {
