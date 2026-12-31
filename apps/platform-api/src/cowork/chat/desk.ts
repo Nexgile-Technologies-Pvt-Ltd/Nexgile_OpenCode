@@ -29,6 +29,7 @@ import {
 } from './store.ts'
 import { onlyNamedIn } from './say.ts'
 import { privateName, threadLink } from './threads.ts'
+import { giveUpTalk, toWorkstream } from './workstreams/desk.ts'
 import { ANSWERS_NOTE, type Command, commandIn, type Contents, CONTEXT_TITLE, FILES_LEFT, LATE_NOTE, plainLine, quoted, REPOSITORIES_SHOWN, showsOf, shownOf, WORDS } from './words.ts'
 
 /** So long a process has for one event; after it another one goes on. */
@@ -128,7 +129,7 @@ async function changed(d: Desk): Promise<void> {
 
 // ── a message ──────────────────────────────────────────────────────────
 
-const BUTTONS: Readonly<Record<string, RefusedAtDoor['asked']>> = { stop: 'stop', repo: 'start' }
+const BUTTONS: Readonly<Record<string, RefusedAtDoor['asked']>> = { stop: 'stop', repo: 'start', which: 'start', start: 'start', pause: 'stop', goon: 'start' }
 
 /** Who wrote, and whether the bot listens to them here. Null: the event has ended. */
 async function linkedOf(tx: OrgTx, d: Desk): Promise<Linked | null> {
@@ -136,7 +137,7 @@ async function linkedOf(tx: OrgTx, d: Desk): Promise<Linked | null> {
   const now = nowOf(d)
   const person = event.person!
   const before = await readConversation(tx, { programId: program.id, place: event.place.id })
-  if (event.isAside && !before?.threadId) return endIn(tx, d, 'nothing').then(() => null)
+  if (event.isAside && !before?.threadId && !(before?.homeId && d.env.workstreams(d.orgId))) return endIn(tx, d, 'nothing').then(() => null)
   const seen = roomOf(event)
   const room = seen
     ? await readRoom(tx, await seeRoom(tx, program.id, roomSeen(seen, true), now))
@@ -164,7 +165,7 @@ async function linkedOf(tx: OrgTx, d: Desk): Promise<Linked | null> {
     return endIn(tx, d, waits ? 'waits_link' : 'not_linked', { keeps: waits }).then(() => null)
   }
   /** What they wanted of an agent; a question about the bot itself is nothing that is refused. */
-  const asked = event.choice !== undefined ? (BUTTONS[event.choice.split(':')[0]!] ?? 'answer') : command ? (command.name === 'stop' ? 'stop' : null) : before?.threadId ? 'message' : 'start'
+  const asked = event.choice !== undefined ? (BUTTONS[event.choice.split(':')[0]!] ?? 'answer') : command ? (command.name === 'stop' ? 'stop' : null) : before?.threadId || before?.homeId ? 'message' : 'start'
   const who = await memberNow(tx, account.userId)
   if (!who) {
     await sayHourly(tx, d, 'no_member', WORDS.no_member)
@@ -229,6 +230,7 @@ async function message(d: Desk): Promise<void> {
   const linked = await inOrg(d, 'who', (tx) => linkedOf(tx, d))
   if (!linked) return
   if (d.event.choice !== undefined) return pressed(d, linked)
+  if (await toWorkstream(d, linked)) return
   const command = commandIn(d.event.text)
   if (command && d.event.files.length === 0) return commanded(d, linked, command)
   return words(d, linked)
@@ -276,7 +278,7 @@ const isTaken = (type: string): boolean => READS_FILES.has(type) || type.startsW
 const SOME_PICTURE = 'image/*'
 
 /** The files that a thread can have. `left`: what the person hears about some that it cannot. */
-async function filesOf(d: Desk, all: readonly ReceivedFile[] = d.event.files): Promise<{ files: OutsideFileInput[]; left: string | null }> {
+export async function filesOf(d: Desk, all: readonly ReceivedFile[] = d.event.files): Promise<{ files: OutsideFileInput[]; left: string | null }> {
   const files: OutsideFileInput[] = []
   let left: string | null = null
   let bytes = 0
@@ -305,7 +307,7 @@ async function filesOf(d: Desk, all: readonly ReceivedFile[] = d.event.files): P
   }
   return { files, left }
 }
-const withoutWords = (files: readonly OutsideFileInput[]): string => (files.length === 1 ? 'See the attached file.' : 'See the attached files.')
+export const withoutWords = (files: readonly OutsideFileInput[]): string => (files.length === 1 ? 'See the attached file.' : 'See the attached files.')
 
 /** Says why the app did not take it, where that is a reason that a person can read. False: it is no such reason. */
 async function refused(d: Desk, error: unknown): Promise<boolean> {
@@ -368,7 +370,7 @@ async function passOn(d: Desk, { account, room }: Linked, c: ConversationRow, th
   }
 }
 
-const keyOf = (d: Desk): string => `${d.program.id}:${d.event.key.length <= 200 ? d.event.key : digest(d.event.key)}`
+export const keyOf = (d: Desk): string => `${d.program.id}:${d.event.key.length <= 200 ? d.event.key : digest(d.event.key)}`
 
 type Chosen = { repository: WorkRepository; isDefault: boolean } | 'ask' | 'none' | { unknown: string }
 /** What somebody chose in this conversation, else the channel's own, else the only one that there is. */
@@ -392,7 +394,7 @@ function titleOf({ title, text }: ChannelEvent, above: string | null): string | 
 }
 
 /** What was written before in the same thread of the chat: the agent reads it as information. The newest words are worth most. `first`: how the thread there begins. */
-async function contextOf(d: Desk): Promise<{ context: Array<{ title: string; text: string }>; first: string | null; keys: string[]; files: ReceivedFile[] }> {
+export async function contextOf(d: Desk): Promise<{ context: Array<{ title: string; text: string }>; first: string | null; keys: string[]; files: ReceivedFile[] }> {
   const before = [...(await beforeOf(d)), ...(d.event.above ?? [])]
   const lines: string[] = []
   let chars = 0
@@ -673,7 +675,7 @@ async function putOff(d: Desk, error: unknown): Promise<void> {
     const isNever = problem !== null && ['refused', 'gone'].includes(problem.code)
     // a chat program that is away comes back: the message is only given up when it is too old
     if (isNever || (problem === null && row.tries >= MOST_TRIES)) {
-      if (!d.event.isAside && d.event.kind === 'message') await say(tx, d, WORDS.failed)
+      if (!(await giveUpTalk(tx, d)) && !d.event.isAside && d.event.kind === 'message') await say(tx, d, WORDS.failed)
       await releasePress(tx, d)
       return endIn(tx, d, 'failed')
     }

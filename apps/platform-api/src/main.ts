@@ -200,7 +200,7 @@ import { registerSeenEventSink } from './cowork/task-checks/own-events.ts'
 import { registerTaskStartJobs } from './cowork/task-starts/jobs.ts'
 import { registerTaskTriggerJobs, startTaskTriggers } from './cowork/task-triggers/index.ts'
 import { registerTicketAgentJobs, ticketAgentsEnvOf } from './automations/ticket-starts/jobs.ts'
-import { chatEnvOf, holdChatLines, registerCoworkChatJobs, watchChatThreads } from './cowork/chat/jobs.ts'
+import { chatEnvOf, holdChatLines, registerCoworkChatJobs, watchChatThreads, watchWorkstreams } from './cowork/chat/jobs.ts'
 import { watchTicketRuns } from './automations/ticket-starts/writing.ts'
 import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
 import { registerWorkstreamGoalSink } from './cowork/workstream-goals.ts'
@@ -713,6 +713,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // DOR-4: the messages in a chat follow the thread of their conversation
   const stopWatchingChats = watchChatThreads(deps)
   deps.lifecycle.onShutdown('cowork_chat.threads', async () => stopWatchingChats())
+  // AUT-8: what the workspaces tell of the workstreams that live in a channel
+  const stopWatchingWorkstreams = watchWorkstreams(deps)
+  deps.lifecycle.onShutdown('cowork_chat.workstreams', async () => stopWatchingWorkstreams())
   // SCN-1: security findings follow the thread that repairs them
   const stopWatchingRepairs = watchRepairs(deps.now)
   deps.lifecycle.onShutdown('security.repairs', async () => stopWatchingRepairs())

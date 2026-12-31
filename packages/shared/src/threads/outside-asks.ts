@@ -30,8 +30,11 @@ export interface OutsideAsk {
   inApp?: true
 }
 
-/** `key`: the same for the same press. Whoever did not hear what became of it asks once more, and hears the same. */
-export const answerOutsideAskRequest = z.object({ id: z.string().min(1).max(200), askId: z.string().min(1).max(300), answer: z.enum(THREAD_ASK_ANSWERS), key: z.string().min(1).max(100).optional() })
+/**
+ * `key`: the same for the same press. Whoever did not hear what became of it asks once more, and hears the same. `project`: `id` is that of a thread of this
+ * workstream, which lives in a channel (AUT-8); without it, that of a thread that came from outside.
+ */
+export const answerOutsideAskRequest = z.object({ id: z.string().min(1).max(200), project: z.string().min(1).max(200).optional(), askId: z.string().min(1).max(300), answer: z.enum(THREAD_ASK_ANSWERS), key: z.string().min(1).max(100).optional() })
 export type AnswerOutsideAskRequest = z.infer<typeof answerOutsideAskRequest>
 /** `over`: it was answered before, or the thread asks something else by now. `in_app`: it is not answered from outside. */
 export type AnswerOutsideAskResult = { result: 'taken' | 'over' | 'in_app' }

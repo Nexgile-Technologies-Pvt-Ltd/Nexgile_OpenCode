@@ -27,6 +27,7 @@ import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import { REFUSALS } from '../modules/own-machines/wire/messages.ts'
 import {
   ACTS_THAT_NEED_A_RIGHT,
+  CHAT_HOME_EVERY,
   RULES_THAT_REFUSE,
   CHAT_ROOM_WHO,
   AUDIT_LOOK_KINDS,
@@ -602,6 +603,8 @@ const CloudRunDetails = z.strictObject({
 })
 /** DOR-4: which chat program (`slack`), and whose account in it; never its number or name there. */
 const ChatKind = z.string().max(40)
+/** AUT-8: where a workstream lives in a chat program. */
+const ChatHomeWhere = { programId: Uuid, kind: ChatKind, roomId: Uuid, workspaceId: Uuid }
 const ChatAccountDetails = z.strictObject({ programId: Uuid, kind: ChatKind, userId: Uuid })
 /** DOR-1: a thread from outside: its door, where it works, how it stands and what it cost; never its title, task, messages or reports. */
 const CoworkThreadDetails = z.strictObject({
@@ -6105,6 +6108,31 @@ export const AUDIT_ACTIONS = {
     details: ChatAccountDetails,
     description: 'An account in a chat program is linked with nobody any more, by its person or by somebody who looks after the connections.',
     sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', userId: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  // AUT-8: a workstream that lives in a channel (ids and settings; never a name or what somebody wrote).
+  'cowork_chat.workstream_connected': {
+    targetType: 'cowork_chat_home',
+    details: z.strictObject({ ...ChatHomeWhere, every: z.enum(CHAT_HOME_EVERY) }),
+    description: 'Someone let a workstream live in a channel of a chat program: its questions, its results and its summary come there, and what people write there goes to it.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', roomId: '01a2273d-97a2-7000-9e62-918f72541c93', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', every: 'week' },
+  },
+  'cowork_chat.workstream_changed': {
+    targetType: 'cowork_chat_home',
+    details: z.strictObject({ ...ChatHomeWhere, every: z.enum(CHAT_HOME_EVERY), takenOver: z.boolean() }),
+    description: 'Someone changed when the summary of a workstream comes to its channel, or looks after it from now on.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', roomId: '01a2273d-97a2-7000-9e62-918f72541c93', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', every: 'day', takenOver: false },
+  },
+  'cowork_chat.workstream_removed': {
+    targetType: 'cowork_chat_home',
+    details: z.strictObject(ChatHomeWhere),
+    description: 'Someone ended that a workstream lives in a channel. The workstream itself goes on.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', roomId: '01a2273d-97a2-7000-9e62-918f72541c93', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2' },
+  },
+  'cowork_chat.workstream_asked': {
+    targetType: 'cowork_chat_home',
+    details: z.strictObject({ programId: Uuid, kind: ChatKind, workspaceId: Uuid, what: z.enum(['say', 'tell', 'card', 'pause', 'resume', 'approve', 'allow_thread', 'deny']) }),
+    description: 'Someone steered a workstream from its channel: they wrote to its coordinator or to one of its threads, pressed a button of a card, paused it or let it go on, or answered an approval.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', what: 'say' },
   },
   'cowork_chat.approval_answered': {
     targetType: 'cowork_thread',

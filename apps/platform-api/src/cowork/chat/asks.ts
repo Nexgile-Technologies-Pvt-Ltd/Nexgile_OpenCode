@@ -20,6 +20,10 @@ import { enqueueSend } from './queue.ts'
 import { repositoriesFor } from './repositories.ts'
 import { changeMessage, type MessageRow, namesOf, readConversation, readMessage } from './store.ts'
 import { askSlot, wantAsk } from './threads.ts'
+import { isWorkstreamPress, pressedWorkstream, recordAsked, releaseCard } from './workstreams/desk.ts'
+import { callWorkstream, roomNameOf } from './workstreams/runner.ts'
+import { heldOf, type HomeRow, readHome } from './workstreams/store.ts'
+import { HOME_WORDS } from './workstreams/words.ts'
 import { ANSWER_FIELD, type Contents, isAnswerable, showsOf, WORDS } from './words.ts'
 
 /** The service of the runner that takes a yes or no, and nothing else. */
@@ -48,6 +52,7 @@ export async function pressed(d: Desk, linked: Linked): Promise<void> {
     if (linked.conversation?.id !== id) return inOrg(d, 'unknown_button', (tx) => endIn(tx, d, 'unknown_button'))
     return stop(d, linked)
   }
+  if (isWorkstreamPress(what) && d.env.workstreams(d.orgId)) return pressedWorkstream(d, linked, what, id, which === '' ? -1 : Number(which), messageIn)
   if (what === 'repo') return repository(d, linked, id, Number(which))
   if (what === 'q' || what === 'write' || what === 'answer') return question(d, linked, id, what, which)
   if (what === 'ok' || what === 'always' || what === 'no') return approval(d, linked, id, what, which)
@@ -59,6 +64,10 @@ async function messageIn(tx: OrgTx, d: Desk, id: string): Promise<MessageRow | n
   const m = await readMessage(tx, { id }, { lock: true })
   return m && m.programId === d.program.id && m.place === d.event.place.id ? m : null
 }
+
+/** What a question belongs to: a thread that began in the chat, or one of a workstream that lives in the channel (AUT-8). */
+type Behind = { thread: ThreadRow; home?: undefined } | { thread?: undefined; home: HomeRow; runnerThread: string }
+const workspaceOf = (of: Behind): string => (of.home ? of.home.workspaceId : of.thread.workspaceId)
 
 async function repository(d: Desk, { account, who }: Linked, id: string, n: number): Promise<void> {
   await inOrg(d, 'choose', async (tx) => {
@@ -80,7 +89,7 @@ async function repository(d: Desk, { account, who }: Linked, id: string, n: numb
 interface Open {
   m: MessageRow
   content: Ask
-  thread: ThreadRow
+  of: Behind
   by: string
   /** This press was under way when its process was stopped. */
   isAgain: boolean
@@ -96,22 +105,30 @@ async function openAsk(tx: OrgTx, d: Desk, { account }: Linked, id: string, forA
   const m = await messageIn(tx, d, id)
   const content = m?.kind === 'ask' ? (m.content as unknown as Ask | null) : null
   const c = m?.conversationId ? await readConversation(tx, { id: m.conversationId }) : null
-  if (!m || !content || !c?.threadId || isAnswerable(content.question) === forApproval) return over('unknown_button')
-  const thread = await readThreadRow(tx, c.threadId)
-  const may = thread !== null && (forApproval ? (await workspacePeopleWho(tx, thread.workspaceId, 'cowork.approve')).includes(account.userId) : await mayWork(tx, thread.workspaceId, account.userId))
-  if (thread && !may) await noteRefused(tx, d, account.userId, 'answer', forApproval && (await mayWork(tx, thread.workspaceId, account.userId)) ? 'rights' : await whatIsMissing(tx, account.userId, 'workspace'), { threadId: thread.id, workspaceId: thread.workspaceId })
-  if (!thread || !may) return over('not_answer', WORDS.not_answer)
+  const home = c?.homeId && c.runnerThread && d.env.workstreams(d.orgId) ? await readHome(tx, c.homeId) : null
+  if (!m || !content || !c || (!c.threadId && !home) || isAnswerable(content.question) === forApproval) return over('unknown_button')
+  const thread = home || !c.threadId ? null : await readThreadRow(tx, c.threadId)
+  const of: Behind | null = home ? { home, runnerThread: c.runnerThread! } : thread ? { thread } : null
+  const may = of !== null && (forApproval ? (await workspacePeopleWho(tx, workspaceOf(of), 'cowork.approve')).includes(account.userId) : await mayWork(tx, workspaceOf(of), account.userId))
+  if (of && !may) {
+    const why = forApproval && (await mayWork(tx, workspaceOf(of), account.userId)) ? 'rights' : await whatIsMissing(tx, account.userId, 'workspace')
+    await noteRefused(tx, d, account.userId, 'answer', why, { threadId: thread?.id, workspaceId: workspaceOf(of) })
+  }
+  if (!of || !may) return over('not_answer', WORDS.not_answer)
+  const held = of.home ? await heldOf(tx, of.home) : null
+  if (of.home && held) return over('held', HOME_WORDS.held(of.home.name, held))
   const by = (await namesOf(tx, [account.userId])).get(account.userId) ?? account.name
-  if (content.pressed?.event === d.row.id) return { m, content, thread, by, isAgain: true }
+  if (content.pressed?.event === d.row.id) return { m, content, of, by, isAgain: true }
   const isPressed = content.pressed && nowOf(d).getTime() - Date.parse(content.pressed.at) < PRESSED_MS
   // the message itself says who was first
   if (content.answered || isPressed) return over('over')
-  const isNow = thread.state === 'needs_you' && !hasEnded(thread) && (m.slot === askSlot(c.round, thread) || m.slot === askSlot(c.round, thread, content.asks?.[0]?.id))
+  // those of a workstream are closed as soon as its workspace says that they wait no more
+  const isNow = !thread || (thread.state === 'needs_you' && !hasEnded(thread) && (m.slot === askSlot(c.round, thread) || m.slot === askSlot(c.round, thread, content.asks?.[0]?.id)))
   if (!isNow) {
     await change(tx, d, m, { ...content, answered: 'app' })
     return over('over')
   }
-  return { m, content, thread, by, isAgain: false }
+  return { m, content, of, by, isAgain: false }
 }
 
 // ── a question ──────────────────────────────────────────────────────────
@@ -124,7 +141,7 @@ async function question(d: Desk, linked: Linked, id: string, what: 'q' | 'write'
     return endIn(tx, d, 'writes').then(() => null)
   })
   if (!open) return
-  const { m, content, thread, by } = open
+  const { m, content, of, by } = open
   const text = what === 'q' ? content.question.choices[Number(which)] : d.event.fields?.[ANSWER_FIELD]?.trim()
   if (!text) {
     return inOrg(d, 'press', async (tx) => {
@@ -132,12 +149,14 @@ async function question(d: Desk, linked: Linked, id: string, what: 'q' | 'write'
       await endIn(tx, d, 'no_words')
     })
   }
+  const answered = async (tx: OrgTx): Promise<void> => {
+    const { writes: _writes, problem: _problem, pressed: _pressed, ...rest } = (await readMessage(tx, { id: m.id }, { lock: true }))!.content as unknown as Ask
+    await change(tx, d, m, { ...rest, answered: { by, what: text } })
+    await endIn(tx, d, 'answered')
+  }
+  if (of.home) return tellThread(d, linked, m, of, by, text, answered)
   try {
-    const { created } = await sendMessage(callerOf(d, linked.account.userId, linked.room), thread.id, { key: `press:${m.id}`, text }, async (tx) => {
-      const { writes: _writes, problem: _problem, pressed: _pressed, ...rest } = (await readMessage(tx, { id: m.id }, { lock: true }))!.content as unknown as Ask
-      await change(tx, d, m, { ...rest, answered: { by, what: text } })
-      await endIn(tx, d, 'answered')
-    })
+    const { created } = await sendMessage(callerOf(d, linked.account.userId, linked.room), of.thread.id, { key: `press:${m.id}`, text }, answered)
     // the key is that of the question: whoever pressed a moment earlier has answered it
     if (!created) await inOrg(d, 'press', (tx) => endIn(tx, d, 'over'))
   } catch (error) {
@@ -147,6 +166,22 @@ async function question(d: Desk, linked: Linked, id: string, what: 'q' | 'write'
       await endIn(tx, d, 'refused')
     })
   }
+}
+
+/** The answer goes to a thread of a workstream that lives here. */
+async function tellThread(d: Desk, { account, room }: Linked, m: MessageRow, { home, runnerThread }: Extract<Behind, { home: HomeRow }>, by: string, text: string, answered: (tx: OrgTx) => Promise<void>): Promise<void> {
+  const answer = await callWorkstream(d.env, d.orgId, home.workspaceId, {
+    do: 'tell', projectId: home.projectId, key: `press:${m.id}`, person: { id: account.userId, name: by }, door: callerOf(d, account.userId, room).door, threadId: runnerThread, room: roomNameOf(d.env, home), text,
+  }, { actingFor: { userId: account.userId }, wake: true })
+  await inOrg(d, 'press', async (tx) => {
+    if (answer.ok && answer.again) return endIn(tx, d, 'over')
+    if (answer.ok) {
+      await recordAsked(tx, d, account.userId, home, 'tell')
+      return answered(tx)
+    }
+    await say(tx, d, answer.code === 'paused' ? HOME_WORDS.is_paused(home.name) : WORDS.not_passed)
+    return endIn(tx, d, 'refused')
+  })
 }
 
 // ── an approval ──────────────────────────────────────────────────────────
@@ -168,25 +203,29 @@ async function approval(d: Desk, linked: Linked, id: string, what: keyof typeof 
     return found
   })
   if (!open) return
-  const { m, thread, by } = open
-  const target = { orgId, workspaceId: thread.workspaceId }
+  const { m, of, by } = open
+  const target = { orgId, workspaceId: workspaceOf(of) }
+  const which = of.home ? { id: of.runnerThread, project: of.home.projectId } : { id: of.thread.id }
   const how = { service: COWORK_CHAT_SERVICE, actingFor: { userId: account.userId }, wake: true, timeoutMs: ANSWER_MS }
   let result: AnswerOutsideAskResult['result'] | 'unknown'
   try {
     const { id: workspace } = await runnerWorkspaceId(env.runnerCalls, target, how)
-    result = (await env.runnerCalls.callRunner<AnswerOutsideAskResult>(target, 'threads:answerOutsideAsk', [workspace, { id: thread.id, askId, answer: ANSWERS[what], key: d.row.id }], how))?.result ?? 'unknown'
+    result = (await env.runnerCalls.callRunner<AnswerOutsideAskResult>(target, 'threads:answerOutsideAsk', [workspace, { ...which, askId, answer: ANSWERS[what], key: d.row.id }], how))?.result ?? 'unknown'
   } catch (error) {
-    env.logger.warn('An approval did not reach its workspace', { event: 'cowork_chat.approval_failed', org_id: orgId, thread_id: thread.id, reason: error instanceof Error ? error.name : 'unknown' })
+    env.logger.warn('An approval did not reach its workspace', { event: 'cowork_chat.approval_failed', org_id: orgId, thread_id: which.id, reason: error instanceof Error ? error.name : 'unknown' })
     result = 'unknown'
   }
-  const next = result === 'taken' ? await stillAsked(d, thread) : null
+  // a workstream tells by itself what its thread asks next
+  const next = result === 'taken' && of.thread ? await stillAsked(d, of.thread) : null
   await inOrg(d, 'approved', async (tx) => {
     const now = (await readMessage(tx, { id: m.id }, { lock: true }))!.content as unknown as Ask
     const { pressed: _pressed, ...rest } = now
     if (result === 'unknown') await change(tx, d, m, { ...rest, problem: NOT_HEARD })
     else if (result === 'in_app') await change(tx, d, m, { ...rest, asks: rest.asks?.map((one) => (one.id === askId ? { ...one, inApp: true as const } : one)) ?? null })
     else await change(tx, d, m, { ...rest, answered: result === 'taken' ? { by, what: SAID[what] } : 'app' })
-    if (result === 'taken') {
+    if (result === 'taken' && of.home) await recordAsked(tx, d, account.userId, of.home, ANSWERS[what])
+    if (result === 'taken' && of.thread) {
+      const { thread } = of
       await env.audit.record({ action: 'cowork_chat.approval_answered', orgId, actor: { type: 'user', id: account.userId }, target: { type: 'cowork_thread', id: thread.id }, outcome: 'success', details: { programId: d.program.id, kind: d.program.kind, workspaceId: thread.workspaceId, answer: ANSWERS[what] } }, tx)
     }
     // it asked for more at the same time, and nothing else says so
@@ -203,8 +242,9 @@ async function approval(d: Desk, linked: Linked, id: string, what: keyof typeof 
 /** A press that never got through: the button is there again. */
 export async function releasePress(tx: OrgTx, d: Desk): Promise<void> {
   const [what = '', id = ''] = d.event.choice?.split(':') ?? []
-  if (!(what in ANSWERS) || !UUID.test(id)) return
+  if ((!(what in ANSWERS) && !isWorkstreamPress(what)) || !UUID.test(id)) return
   const m = await messageIn(tx, d, id)
+  if (m?.kind === 'card') return releaseCard(tx, d, m)
   const content = m?.kind === 'ask' ? (m.content as unknown as Ask | null) : null
   if (!m || content?.pressed?.event !== d.row.id) return
   const { pressed: _pressed, ...rest } = content

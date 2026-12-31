@@ -140,6 +140,7 @@ import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-ho
 import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
 import { ThreadNotifier, type NotifierTimers, type ThreadNotification, type ThreadWaitOver } from './notifier'
 import { GoalMeasurer, type AskSource } from './goal-measure'
+import { ChannelWorkstreams, type WorkstreamTold } from './channel-workstreams'
 import { GoalRounds, type GoalActed, type GoalRoundsHost } from './goal-rounds'
 import { StatusBoardKeeper } from './status-board'
 import { contractsProblem, dropRunContracts, keepRunContracts } from './contract-files'
@@ -274,6 +275,8 @@ export interface ThreadsServiceHost {
   outsideChanged?: (changed: OutsideThreadChanged) => void
   /** DOR-1: work from outside the app is switched off here (absent: it is not). */
   outsideOff?: () => boolean
+  /** AUT-8: news of a workstream that lives in a channel. The cloud runner sends it as `workstream.news`; without it no workstream lives anywhere. */
+  workstreamTold?: (told: WorkstreamTold) => void
   /** HND-02: the 2 s spacing's clock and timers (tests). */
   workItemEventTimers?: WorkItemEventTimers
   /** AUT-7: workstreams may have a goal that is a number. Absent: there are none here, as on the desktop. */
@@ -382,6 +385,7 @@ export class ThreadsService {
   private taskRunEventsInstance: TaskRunEvents | null = null
   private outsideInstance: OutsideThreads | null = null
   private outsideEventsInstance: OutsideThreadEvents | null = null
+  private inChannelsInstance: ChannelWorkstreams | null = null
   /** HND-03: the desktop's own listeners of work item threads (its `desktop-` runs). */
   /** CWK-2: changes of runs that are being given to their threads (`<threadId>:<round>`). */
   private readonly runChanges = new Map<string, Promise<StartWorkItemThreadResult>>()
@@ -433,6 +437,8 @@ export class ThreadsService {
           // THR-17: what attempts run on, and the past usage their expected costs come from.
           attemptModel: (_workspaceId, root, profile, named) => (this.host.attemptModel ?? attemptModelOf)(root, profile, named),
           usageSamples: (root, sessionIds) => (this.host.usageSamples ?? usageSamplesOf)(root, sessionIds),
+          // AUT-8: whoever wrote in a channel hears that there is no answer to come
+          nothingToSay: (workspaceId, projectId, entry) => this.inChannels?.hasNothingToSay(workspaceId, projectId, entry),
           ...(this.goals ? { goals: this.goals } : {}),
           spentUsd: sessionId => sessions.costWithSubtasks?.(sessionId) ?? sessions.getSessionSnapshot?.(sessionId)?.tokenUsage?.costUsd ?? 0,
           log: this.host.log,
@@ -866,6 +872,7 @@ export class ThreadsService {
       ...(this.coordinatorInstance?.retryingLine(config.id) ? { coordinatorRetrying: this.coordinatorInstance.retryingLine(config.id) } : {}),
       ...(heard === undefined ? {} : { coordinatorHeard: heard }),
       ...(index.paused ? { pausedAt: index.paused.at } : {}),
+      ...(index.channelHomes?.length ? { channels: index.channelHomes } : {}),
     }
   }
 
@@ -2126,9 +2133,34 @@ export class ThreadsService {
     return this.outsideEventsInstance
   }
 
-  /** Has every thread from outside in the project say how it stands, unless it did since the start. */
+  /** Has every thread from outside in the project say how it stands, unless it did since the start; and the workstream itself, when it lives in a channel. */
   tellOutsideThreads(workspaceId: string, projectId: string): void {
     this.outsideEvents?.changed(workspaceId, projectId)
+    this.inChannels?.changed(workspaceId, projectId)
+  }
+
+  /** AUT-8: the workstreams that live in a channel of a chat program (`threads:outsideWorkstream`); null where nobody takes their news. */
+  get inChannels(): ChannelWorkstreams | null {
+    if (!this.host.workstreamTold || this.host.guest) return null
+    this.inChannelsInstance ??= new ChannelWorkstreams({
+      root: (workspaceId) => {
+        const root = this.host.resolveWorkspaceRoot(workspaceId)
+        if (!root) throw new Error(`Workspace not found: ${workspaceId}`)
+        return root
+      },
+      threadsOn: () => (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).enabled,
+      switchedOff: () => this.host.outsideOff?.() ?? false,
+      coordinator: () => this.coordinator,
+      runner: () => this.runner,
+      pause: (workspaceId, projectId) => this.pauseProject(workspaceId, projectId),
+      resume: (workspaceId, projectId) => this.resumeProject(workspaceId, projectId),
+      spentUsd: async (workspaceId, project) => (await this.host.sessions?.getProjectUsage?.(workspaceId, project.config.id))?.spentUsd ?? null,
+      tell: (told) => this.host.workstreamTold?.(told),
+      changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
+      timers: this.host.workItemEventTimers ?? { now: () => Date.now(), setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) },
+      ...(this.host.log ? { log: this.host.log } : {}),
+    })
+    return this.inChannelsInstance
   }
 
   /**
@@ -2555,6 +2587,7 @@ export class ThreadsService {
     this.workItemEvents?.changed(workspaceId, projectId)
     this.taskRunEvents?.changed(workspaceId, projectId)
     this.outsideEvents?.changed(workspaceId, projectId)
+    this.inChannels?.changed(workspaceId, projectId)
     this.host.tasksChanged?.(workspaceId, projectId)
   }
 

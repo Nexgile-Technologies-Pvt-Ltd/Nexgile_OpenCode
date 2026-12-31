@@ -26,7 +26,8 @@ import { hasEnded, isUuid, readThreadRow, waitingMessages, type ThreadPatch, typ
 export type OutsideChange = z.infer<typeof OutsideThreadChangedData>
 export type ApplyResult = 'applied' | 'unknown_thread' | 'wrong_workspace' | 'older' | 'not_followed' | 'stopped_here'
 
-const STATES: Readonly<Record<OutsideChange['state'], CoworkThreadState>> = {
+/** The states of a thread in its workspace, as the platform and its doors call them. */
+export const STATES: Readonly<Record<OutsideChange['state'], CoworkThreadState>> = {
   queued: 'queued',
   working: 'working',
   needs_you: 'needs_you',

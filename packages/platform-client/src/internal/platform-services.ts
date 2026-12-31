@@ -113,6 +113,12 @@ export const PLATFORM_SERVICES = {
    */
   'cowork-chat': { channels: ['workspaces:get', 'threads:answerOutsideAsk'], pushes: [] },
   /**
+   * Workstreams that live in a channel of a chat program (AUT-8): platform-api says where a workstream lives, hands over what people write there, and asks
+   * for what one of its threads waits. It has checked before that this person may do so in the app, and nothing here answers an approval: `cowork-chat`
+   * does. What the workstream comes to is told by the runner event `workstream.news`.
+   */
+  'cowork-workstreams': { channels: ['workspaces:get', 'threads:outsideWorkstream'], pushes: [] },
+  /**
    * The Skills Library (SAG-03): platform-api reads the runner's one local workspace id (`workspaces:get`), exports a
    * global, workspace or project skill as the library's tar for a person publishing it (`skills:exportBundle`), and has the
    * runner load the library again after a change (`skills:syncLibrary`). Nothing is pushed back.

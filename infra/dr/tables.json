@@ -2621,6 +2621,9 @@
   "cowork_chat_events": {
     "optional": true
   },
+  "cowork_chat_homes": {
+    "optional": true
+  },
   "cowork_chat_installs": {
     "optional": true
   },

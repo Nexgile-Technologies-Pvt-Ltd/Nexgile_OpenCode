@@ -981,6 +981,7 @@ const EXPECTED_CHANNELS: string[] = [
   'threads:moveChatToThread',
   'threads:openProject',
   'threads:openTrace',
+  'threads:outsideWorkstream',
   'threads:prAction',
   'threads:readOutsideThread',
   'threads:recordingPreview',

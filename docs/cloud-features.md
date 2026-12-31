@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1090 channels.
+1091 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 848 | 0 |
+| Served by runner | 849 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 177 | |
@@ -1892,7 +1892,7 @@ Works in the cloud:
 
 ### threads
 
-79 channels: 77 work, 2 not offered.
+80 channels: 78 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1975,6 +1975,7 @@ Works in the cloud:
 | `threads:sendToOutsideThread` | Served by runner | platform services only | DOR-1: a later message from outside the app for such a thread, from the same service. |
 | `threads:readOutsideThread` | Served by runner | platform services only | DOR-2: the chat of such a thread in pages, or the files that it changed, for whoever follows it outside the app. Only reads, and never wakes a workspace. |
 | `threads:answerOutsideAsk` | Served by runner | platform services only | DOR-4: the answer to what such a thread asks to approve, which a person pressed in a chat program, from platform-api's cowork-chat service acting for them. Only what the chat showed whole; never a merge. |
+| `threads:outsideWorkstream` | Served by runner | platform services only | AUT-8: a workstream that lives in a channel of a chat program: where it lives, what a person writes or presses there, from platform-api's cowork-workstreams service acting for them. |
 
 Not offered:
 

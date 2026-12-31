@@ -58,6 +58,7 @@ describe('every use of a model is counted, and asks the budgets', () => {
     expect(Object.fromEntries(begins)).toEqual({
       'all-work allWork:answer': 'thread',
       'cowork-chat threads:answerOutsideAsk': 'thread',
+      'cowork-workstreams threads:outsideWorkstream': 'thread',
       'shared-chats sharedChats:answer': 'thread',
       'shared-chats sharedChats:say': 'thread',
       'cowork-doors threads:startOutsideThread': 'thread',

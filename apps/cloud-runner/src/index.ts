@@ -59,6 +59,7 @@ import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } f
 import { workstreamGoals } from './workstream-goals.ts'
 import { createTaskStarts, taskEventNotifier, taskLimitNotifier, taskLimitsSetNotifier, taskRunNotifier } from './task-starts.ts'
 import { outsideThreadNotifier, START_OUTSIDE_FEATURE } from './outside-thread-events.ts'
+import { workstreamNewsNotifier } from './workstream-news.ts'
 import { workItemStepsNotifier, workItemThreadNotifier, workItemTriedNotifier } from './work-item-events.ts'
 import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
@@ -1815,6 +1816,13 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         },
       }),
       outsideThreadsOff: () => isFeatureDisabled(START_OUTSIDE_FEATURE),
+      // AUT-8: and so does a workstream that lives in a channel
+      workstreamTold: workstreamNewsNotifier({
+        emit: (events) => {
+          enqueueRunnerEvents(events)
+          eventsFlusher?.kick()
+        },
+      }),
       // DOR-3: calls to the platform's own MCP server say which thread makes them
       platformAddress: () => session?.registration.platform.issuer ?? null,
       // CWK-2: and so do the steps of its run

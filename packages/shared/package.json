@@ -206,6 +206,7 @@
     "./agent/session-limits": "./src/agent/session-limits.ts",
     "./threads/incident-report": "./src/threads/incident-report.ts",
     "./threads/outside-read": "./src/threads/outside-read.ts",
+    "./threads/outside-workstream": "./src/threads/outside-workstream.ts",
     "./threads/previews": "./src/threads/previews.ts",
     "./threads/check-at": "./src/threads/check-at.ts",
     "./threads/goals": "./src/threads/goals.ts",

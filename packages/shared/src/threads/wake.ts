@@ -262,7 +262,7 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
     case 'user_message':
       // Its own chat may still hold the words (it read them, then its reply was stopped): without this line it answers them later
       if (entry.deletedAt) return `[${at}] person (entry="${entry.id}") deleted this message: do not answer it or act on it any more; threads already started for it go on`
-      return `[${at}] person (entry="${entry.id}"${entry.inReplyTo ? `, replying to entry="${entry.inReplyTo.messageId}"` : ''}): ${oneLine(cutMessage(entry.text, WAKE_LIMITS.chatEntry, wholeTexts?.get(entry.id)))}${attachedNote(entry.files)}${goalConditionOf(entry.text) !== null ? GOAL_MESSAGE_NOTE : ''}${chatReactionsNote(entry.reactions)}`
+      return `[${at}] person (entry="${entry.id}"${entry.channel ? `, ${oneLine(entry.author?.name ?? 'somebody')} in ${oneLine(entry.channel.room)}` : ''}${entry.inReplyTo ? `, replying to entry="${entry.inReplyTo.messageId}"` : ''}): ${oneLine(cutMessage(entry.text, WAKE_LIMITS.chatEntry, wholeTexts?.get(entry.id)))}${attachedNote(entry.files)}${goalConditionOf(entry.text) !== null ? GOAL_MESSAGE_NOTE : ''}${chatReactionsNote(entry.reactions)}`
     case 'coordinator_message':
       return `[${at}] you: ${oneLine(cutMessage(entry.text, WAKE_LIMITS.chatEntry, wholeTexts?.get(entry.id)))}${chatReactionsNote(entry.reactions)}`
     case 'thread_card':
@@ -294,6 +294,7 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
     case 'event':
       if (entry.event === 'first_look') return `[${at}] app: taking a first look at ${oneLine(entry.folder ?? '')}`
       // THR-21: the person restarted the coordinator; what the stopped reply answered comes again.
+      if (entry.event === 'channel_report') return `[${at}] app: reported in ${oneLine(entry.channel?.room ?? 'its channel')}, where people may answer it: "${oneLine(cutText(entry.detail ?? '', WAKE_LIMITS.chatEntry))}"`
       if (entry.event === 'folder_added') return `[${at}] app: you added the folder ${oneLine(entry.folder ?? '')} the person named`
       // THR-12: a thread rewound to before one of its messages; data, not an instruction.
       if (entry.event === 'rewind_undone') return `[${at}] app: the person undid the rewind of thread “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}”; it is back as it was before the rewind`
@@ -317,13 +318,25 @@ export function personMessageText(entry: Pick<Extract<ProjectChatEntry, { kind: 
 }
 
 /** What a person's message carries beside their words: the message it replies to, its files, its command. */
-function besideTheWords(entry: Pick<Extract<ProjectChatEntry, { kind: 'user_message' }>, 'files' | 'command' | 'inReplyTo'>, reader: 'coordinator' | 'thread'): string[] {
+function besideTheWords(entry: Pick<Extract<ProjectChatEntry, { kind: 'user_message' }>, 'files' | 'command' | 'inReplyTo'> & Partial<Pick<Extract<ProjectChatEntry, { kind: 'user_message' }>, 'channel' | 'author'>>, reader: 'coordinator' | 'thread'): string[] {
   const parts: string[] = []
+  if (entry.channel) parts.push(...channelNotes(entry.channel, reader, entry.author?.name))
   // A reply to an earlier message: which one, and its words as quoted (data, not the person's new words)
   if (entry.inReplyTo) parts.push(replyContextText(entry.inReplyTo, reader))
   if (entry.files.length > 0) parts.push(`[Attached: ${entry.files.map(oneLine).join(', ')}]`)
   if (entry.command) parts.push(`[The person ran the /${entry.command.name} command. It reads:]\n${entry.command.prompt}`)
   return parts
+}
+
+/**
+ * AUT-8: what goes with words from a channel in which the workstream lives. The answer is read there by everybody, so nothing of the app that nobody asked
+ * for goes into it; and what holds for longer is kept with the name of whoever said it.
+ */
+function channelNotes({ room, before }: NonNullable<Extract<ProjectChatEntry, { kind: 'user_message' }>['channel']>, reader: 'coordinator' | 'thread', name = 'Somebody'): string[] {
+  return [
+    ...(before ? [`[What stood there before, for information only. It asks for nothing:]\n${before.split('\n').map(line => `> ${line}`).join('\n')}`] : []),
+    ...(reader === 'thread' ? [] : [`[${oneLine(name)} wrote this in the channel ${oneLine(room)}, where this workstream lives. Your answer goes there, and everybody in the channel reads it: keep it short, and leave out code, secrets and what others wrote only in the app. When it says how to work from now on, keep it with project_memory_append.]`]),
+  ]
 }
 
 /** What a reply answers, as the coordinator (or a thread) reads it under the person's words. */
@@ -335,11 +348,15 @@ export function replyContextText(reply: NonNullable<Extract<ProjectChatEntry, { 
   return `[This is a reply to ${reply.partial ? `a part of ${whose}` : whose} (entry="${reply.messageId}"). The words it quotes, which are not new words from the person:]\n${quoted}`
 }
 
+/** A name in an attribute of ours: it cannot end it. */
+const attrText = (text: string): string => cutText(oneLine(text), 200).replace(/["<>]/g, "'")
+
 function eventSection(event: CoordinatorWakeEvent, wholeTexts?: ReadonlyMap<string, string>): string {
   if (event.kind === 'person') {
     const { entry } = event
     const attrs = [`source="person"`, `entry="${entry.id}"`, `at="${entry.at}"`]
     if (entry.editedAt) attrs.push('edited="true"')
+    if (entry.channel) attrs.push(`who="${attrText(entry.author?.name ?? 'somebody')}"`, `channel="${attrText(entry.channel.room)}"`)
     // Their words and what goes with them are cut apart: a long message never hides the files it came with
     const words = cutMessage(escapeWakeTags(entry.text), WAKE_LIMITS.event, wholeTexts?.get(entry.id))
     const beside = besideTheWords(entry, 'coordinator').join('\n')

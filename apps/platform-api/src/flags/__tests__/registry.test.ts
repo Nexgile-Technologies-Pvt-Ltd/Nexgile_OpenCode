@@ -972,7 +972,8 @@ describe('the registry', () => {
     // SCN-7: every route of "Copied from public code?" (what a runner asks answers "not on" by itself)
     for (const id of routes.keys()) if (id.startsWith('publicCode.')) expect(routes.get(id)).toEqual(['cloud.public_code_check'])
     // DOR-4: every route of the page Chat programs, and what a chat program tells
-    for (const id of routes.keys()) if (id.startsWith('chatPrograms.')) expect(routes.get(id)).toEqual(['cloud.chat_programs'])
+    // AUT-8: a workstream lives in a channel only while both are on
+    for (const id of routes.keys()) if (id.startsWith('chatPrograms.')) expect([id, routes.get(id)]).toEqual([id, /Home$|homes$|workstreams$/.test(id) ? ['cloud.chat_programs', 'cloud.workstream_goal'] : ['cloud.chat_programs']])
     // STU-1: every route of Studio
     for (const id of STUDIO_ROUTE_IDS) expect(routes.get(id)?.[0]).toBe('studio.enabled')
     // LIB-1: what is noted about agents is behind its own switch beside it
@@ -1059,16 +1060,21 @@ describe('the registry', () => {
       'chatPrograms.check',
       'chatPrograms.claimLink',
       'chatPrograms.connect',
+      'chatPrograms.connectHome',
+      'chatPrograms.homes',
       'chatPrograms.list',
       'chatPrograms.lookAtLink',
       'chatPrograms.people',
       'chatPrograms.problems',
       'chatPrograms.readRoom',
       'chatPrograms.remove',
+      'chatPrograms.removeHome',
       'chatPrograms.rooms',
       'chatPrograms.unlink',
       'chatPrograms.update',
+      'chatPrograms.updateHome',
       'chatPrograms.updateRoom',
+      'chatPrograms.workstreams',
       // MCH-13: the sign-in to a cloud account
       'cloudSignIns.check',
       'cloudSignIns.create',

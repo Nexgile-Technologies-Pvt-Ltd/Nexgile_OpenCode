@@ -8,7 +8,7 @@
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
  * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
  * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`; AUT-4 `task_event.seen`;
- * AUT-7 `workstream_goal.changed`; CLI-9 `setup.taken`, `setup.keys_saved` and `setup.commands_allowed`; MCH-5
+ * AUT-7 `workstream_goal.changed`; CLI-9 `setup.taken`, `setup.keys_saved` and `setup.commands_allowed`; AUT-8 `workstream.news`; MCH-5
  * `containers.used` and `containers.changed`; CTL-13 `message_rule.hit`, and `side_service.changed` (MCH-6);
  * LST-3 `work.refused`.
  *
@@ -444,6 +444,76 @@ export const WorkstreamGoalChangedData = z.strictObject({
 })
 
 /**
+ * AUT-8: news of a workstream that lives in a channel of a chat program: how it stands, what a thread of it came to, what its coordinator answered to words
+ * from a channel, a card on which it waits, what happened to its goal. A workstream that lives nowhere tells nothing. Secrets are masked and long words
+ * cut by the runner, and platform-api masks once more. Never what somebody wrote in the app, nor the coordinator's answers to it.
+ */
+const Conversation = z.string().min(1).max(200)
+const WorkstreamId = z.string().min(1).max(200)
+const WorkstreamThread = OutsideThreadChangedData.pick({ threadId: true, state: true, question: true, report: true, stopReason: true, pr: true, changedNothing: true, branch: true, landed: true, spentUsd: true, withoutPrice: true, budgetUsd: true, at: true }).extend({
+  title: z.string().max(300),
+  startedAt: iso,
+  /** When it came to this. */
+  since: iso,
+  /** The person, by their id. */
+  worksFor: z.string().min(1).max(200).optional(),
+})
+export const WorkstreamNewsData = z.strictObject({
+  projectId: WorkstreamId,
+  news: z.discriminatedUnion('kind', [
+    z.strictObject({
+      kind: z.literal('now'),
+      now: z.strictObject({
+        projectId: WorkstreamId,
+        slug: z.string().min(1).max(200),
+        name: z.string().max(500),
+        isPaused: z.boolean(),
+        isArchived: z.boolean(),
+        goal: z
+          .strictObject({
+            id: WorkstreamId,
+            title: z.string().max(400),
+            state: z.enum(['active', 'paused', 'over']),
+            way: z.enum(['under', 'over']),
+            target: z.number().finite(),
+            unit: z.string().max(100),
+            values: z.array(z.strictObject({ at: iso, value: z.number().finite() })).max(100),
+            report: z.strictObject({ at: iso, text: z.string().max(2_000) }).optional(),
+          })
+          .nullable(),
+        spentUsd: z.number().min(0).finite(),
+        homes: z.array(z.strictObject({ id: WorkstreamId, report: z.string().min(1).max(200).optional() })).max(10),
+      }),
+    }),
+    z.strictObject({ kind: z.literal('thread'), thread: WorkstreamThread }),
+    z.strictObject({ kind: z.literal('said'), id: WorkstreamId, conversation: Conversation, text: z.string().max(6_000), isCut: z.literal(true).optional() }),
+    z.strictObject({ kind: z.literal('silent'), id: WorkstreamId, conversation: Conversation, why: z.enum(['failed', 'stopped', 'budget', 'nothing']), until: iso.optional() }),
+    z.strictObject({
+      kind: z.literal('card'),
+      conversation: Conversation.optional(),
+      card: z.strictObject({
+        id: WorkstreamId,
+        what: z.enum(['threads', 'choice', 'app']),
+        text: z.string().max(2_000),
+        options: z.array(z.string().max(300)).max(50),
+        recommended: z.int().min(0).max(50).optional(),
+        done: z.union([z.enum(['started', 'dismissed']), z.strictObject({ chose: z.string().max(300) })]).optional(),
+      }),
+    }),
+    z.strictObject({
+      kind: z.literal('goal'),
+      id: WorkstreamId,
+      what: z.enum(['reached', 'no_change', 'until', 'money', 'not_measured', 'paused']),
+      title: z.string().max(400),
+      value: z.string().max(200).optional(),
+      target: z.string().max(200).optional(),
+      why: z.string().max(200).optional(),
+    }),
+  ]),
+})
+export type WorkstreamNewsData = z.infer<typeof WorkstreamNewsData>
+
+/**
  * MCH-5: what Docker and the system packages of the workspace used since the last such event: at a start when there is something new, every ten
  * minutes while Docker runs, and when it ends. `can`: whether this machine can have Docker, and `reason` why not.
  */
@@ -545,6 +615,7 @@ export const RUNNER_EVENT_TYPES = {
   'task_limits.reached': TaskLimitsReachedData,
   'task_limits.changed': TaskLimitsChangedData,
   'workstream_goal.changed': WorkstreamGoalChangedData,
+  'workstream.news': WorkstreamNewsData,
   'containers.used': ContainersUsedData,
   'containers.changed': ContainersChangedData,
   'side_service.changed': SideServiceChangedData,

@@ -1568,6 +1568,8 @@ export const RPC_CHANNELS = {
     READ_OUTSIDE_THREAD: 'threads:readOutsideThread',
     /** DOR-4: the answer to what it asks to approve, from a chat program (platform-api's cowork-chat service). */
     ANSWER_OUTSIDE_ASK: 'threads:answerOutsideAsk',
+    /** AUT-8: a workstream that lives in a channel of a chat program: words, answers and presses from there (platform-api's cowork-doors service). */
+    OUTSIDE_WORKSTREAM: 'threads:outsideWorkstream',
   },
   pages: {
     GET: 'pages:get',

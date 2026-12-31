@@ -358,7 +358,7 @@ export const FLAGS = [
     needsAi: true,
     created: '2026-12-31',
     expires: '2027-06-28',
-    gates: { routes: ['chatPrograms.list', 'chatPrograms.connect', 'chatPrograms.update', 'chatPrograms.check', 'chatPrograms.problems', 'chatPrograms.remove', 'chatPrograms.rooms', 'chatPrograms.readRoom', 'chatPrograms.updateRoom', 'chatPrograms.people', 'chatPrograms.unlink', 'chatPrograms.lookAtLink', 'chatPrograms.claimLink'] },
+    gates: { routes: ['chatPrograms.list', 'chatPrograms.connect', 'chatPrograms.update', 'chatPrograms.check', 'chatPrograms.problems', 'chatPrograms.remove', 'chatPrograms.rooms', 'chatPrograms.readRoom', 'chatPrograms.updateRoom', 'chatPrograms.people', 'chatPrograms.unlink', 'chatPrograms.lookAtLink', 'chatPrograms.claimLink', 'chatPrograms.homes', 'chatPrograms.workstreams', 'chatPrograms.connectHome', 'chatPrograms.updateHome', 'chatPrograms.removeHome'] },
     enforcedIn: '`chatProgramsOn` of cowork/chat (hear.ts: an event is refused, once its program proved to have sent it; desk.ts: what came before waits; say.ts: nothing is said; jobs.ts: nothing is swept). `cloud.start_outside` stops it too',
   },
   {
@@ -626,15 +626,15 @@ export const FLAGS = [
   {
     key: 'cloud.workstream_goal',
     description:
-      'A goal of a workstream that is a number (AUT-7): while on for an organisation, a person says on the page Goal what is measured (a command in the repository, a check of the Git host, a tool of a source), how far it should go, until when, what must not get worse, and what it may cost in a week. Each day or week the workspace measures it, looks what the merged work brought, and the coordinator chooses at most two pieces of work for agents, within the approvals that the workstream has. Off by default, until the release notes say it. Off: 403 FEATURE_DISABLED for its channels, no page, and a running workspace begins no round from its next heartbeat on; goals and their values stay in the workspace.',
+      'A goal of a workstream that is a number (AUT-7): while on for an organisation, a person says on the page Goal what is measured (a command in the repository, a check of the Git host, a tool of a source), how far it should go, until when, what must not get worse, and what it may cost in a week. Each day or week the workspace measures it, looks what the merged work brought, and the coordinator chooses at most two pieces of work for agents, within the approvals that the workstream has. With `cloud.chat_programs` a workstream can live in a channel of a chat program (AUT-8), which hears of it and speaks with it. Off by default, until the release notes say it. Off: 403 FEATURE_DISABLED for its channels, no page, and a running workspace begins no round from its next heartbeat on; goals and their values stay in the workspace.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     needsAi: true,
     created: '2026-12-31',
     expires: '2027-06-28',
-    gates: { rpcChannels: [RPC_CHANNELS.threads.GET_GOAL, RPC_CHANNELS.threads.SET_GOAL, RPC_CHANNELS.threads.ACT_ON_GOAL, RPC_CHANNELS.threads.TRY_GOAL] },
-    enforcedIn: 'the channel gates above, and the runner (apps/cloud-runner/src/workstream-goals.ts, through `enabledFeatures` of its heartbeat): no round begins, and nothing is started for a goal; the web app through useFlag',
+    gates: { rpcChannels: [RPC_CHANNELS.threads.GET_GOAL, RPC_CHANNELS.threads.SET_GOAL, RPC_CHANNELS.threads.ACT_ON_GOAL, RPC_CHANNELS.threads.TRY_GOAL], routes: ['chatPrograms.homes', 'chatPrograms.workstreams', 'chatPrograms.connectHome', 'chatPrograms.updateHome', 'chatPrograms.removeHome'] },
+    enforcedIn: 'the channel gates above, and the runner (apps/cloud-runner/src/workstream-goals.ts, through `enabledFeatures` of its heartbeat): no round begins, and nothing is started for a goal; `chatWorkstreamsOn` of cowork/chat (no channel hears of a workstream, and what is written there reaches none); the web app through useFlag',
   },
   {
     key: 'cloud.memory_tidy',

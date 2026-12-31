@@ -141,6 +141,7 @@ describe('bun run db:migrate', () => {
       'cowork_chat_accounts',
       'cowork_chat_conversations',
       'cowork_chat_events',
+      'cowork_chat_homes',
       'cowork_chat_installs',
       'cowork_chat_messages',
       'cowork_chat_programs',

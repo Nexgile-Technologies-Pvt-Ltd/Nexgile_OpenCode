@@ -76,6 +76,10 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   'task_event.seen': { taskId: 'a1b2c3', kind: 'pr_opened', key: 'pr_opened:12', mark: 'pr_opened:github.com/acme/shop#12', title: 'Fix the total', fields: { author: 'mia-acme', number: '12', text: 'It was wrong.' } },
   'task_limits.reached': { taskId: 'a1b2c3', kind: 'skipped', why: 'skipped', by: 'hour', count: 47, until: '2026-12-31T15:00:00.000Z' },
   'workstream_goal.changed': { projectId: 'proj_ab12', goalId: 'goal_ab12cd34ef56', change: 'set', measure: 'command', target: 60, weeklyUsd: 20 },
+  'workstream.news': {
+    projectId: 'proj_ab12',
+    news: { kind: 'thread', thread: { threadId: 'thr_abc123', title: 'Cache the packages', state: 'finished', report: 'Two minutes less.', startedAt: '2026-12-30T12:09:00.000Z', since: '2026-12-30T12:40:00.000Z', worksFor: 'usr_1', spentUsd: 0.4, at: '2026-12-30T12:40:00.000Z' } },
+  },
   'task_limits.changed': { taskId: 'a1b2c3', change: 'raised', limits: { runUsd: 2, perHour: 12, perDay: 40, monthUsd: 90, atOnce: 2, offAfter: 100, whenFull: 'skip' } },
   'containers.used': { can: true, seconds: 600, memoryBytes: 734_003_200, diskBytes: 3_328_599_654, packages: 2, packagesBytes: 48_234_496 },
   'containers.changed': { change: 'packages_added', packages: ['libvips42', 'postgresql-client'], count: 2 },

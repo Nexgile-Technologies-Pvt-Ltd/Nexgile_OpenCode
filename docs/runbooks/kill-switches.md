@@ -477,6 +477,9 @@ organisation, a workstream has the page **Goal**, and its workspace works for th
 - **What stops**: the page is gone, its calls answer `FEATURE_DISABLED`, and no workspace begins a round or starts work for a goal: from its next
   heartbeat on (30 seconds). A thread that works already goes on within the money of its week, and one that waits for the next week goes
   on when that begins. Goals and their values stay in the workspace.
+- **[Workstreams that live in a channel](../cloud/workstreams-in-chat.md)** (AUT-8) need this switch and `cloud.chat_programs`. With one of them off they say
+  nothing there, what people write in the channel goes where it goes in every channel, and the card in the settings is gone. Where they live is kept.
+  A summary whose time passes meanwhile is not made up for. For one of them it is enough that an administrator presses **Take out** on that card.
 - **How to see that it works**: `round <n> of its goal` in the runner's log for each round, and `workspace.workstream_goal_changed` in the audit log for
   what people did.
 

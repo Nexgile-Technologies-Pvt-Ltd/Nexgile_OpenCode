@@ -11,6 +11,7 @@ import type { ChatProgramKind, KindDeps } from './kinds.ts'
 import { credentialOf, type ProgramRow } from './store.ts'
 
 export const CHAT_PROGRAMS_FLAG = 'cloud.chat_programs' as const
+export const WORKSTREAM_GOAL_FLAG = 'cloud.workstream_goal' as const
 
 export interface ChatEnv {
   db: Db
@@ -20,6 +21,8 @@ export interface ChatEnv {
   publicUrl: string
   /** Its own switch, and that of all threads from outside. */
   enabled(orgId: string): boolean
+  /** Those, and the one of goals that are a number: a workstream can live in a channel (AUT-8). */
+  workstreams(orgId: string): boolean
   kinds: ReadonlyMap<string, ChatProgramKind>
   kindDeps: KindDeps
   encryptForOrg: EncryptForOrg
@@ -31,6 +34,7 @@ export interface ChatEnv {
 }
 
 export const chatProgramsOn = ({ flags }: Pick<AppDeps, 'flags'>, orgId: string): boolean => [CHAT_PROGRAMS_FLAG, START_OUTSIDE_FLAG].every((key) => flags.isEnabled(key as typeof CHAT_PROGRAMS_FLAG, { orgId }))
+export const chatWorkstreamsOn = (deps: Pick<AppDeps, 'flags'>, orgId: string): boolean => chatProgramsOn(deps, orgId) && deps.flags.isEnabled(WORKSTREAM_GOAL_FLAG, { orgId })
 
 /** Where a chat program sends what happens there. */
 export const addressOfProgram = (env: Pick<ChatEnv, 'publicUrl'>, id: string): string => `${env.publicUrl.replace(/\/+$/, '')}/api/v1/webhooks/chat/${id}`

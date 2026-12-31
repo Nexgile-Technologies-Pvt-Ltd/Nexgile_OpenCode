@@ -112,6 +112,7 @@ import { markDue, storePublishing } from '../src/specs/publishing/store.ts'
 import { insertTarget as insertPublishTarget } from '../src/specs/publishing/target-store.ts'
 import { insertTracker } from '../src/trackers/store.ts'
 import { saveProgram } from '../src/cowork/chat/store.ts'
+import { insertHome } from '../src/cowork/chat/workstreams/store.ts'
 import { createSource as createKnowledgeSource, pushFiles as pushKnowledgeFiles } from '../src/knowledge/sources.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
@@ -4772,6 +4773,26 @@ async function aChatProgram(ctx: TwoOrgContext): Promise<{ id: string; roomId: s
 const chatProgramFixture = (more: (c: Awaited<ReturnType<typeof aChatProgram>>) => Partial<FixtureRequest> = () => ({})): IsolationFixture => ({
   setup: async (ctx) => {
     const c = await aChatProgram(ctx)
+    const { params, ...rest } = more(c)
+    return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: c.ids, ...(params && { mixed: { params: { orgId: B(ctx), ...params }, ...rest } }) }
+  },
+})
+
+/** A workstream of A that lives in a channel (AUT-8). */
+async function aChatHome(ctx: TwoOrgContext): Promise<{ id: string; roomId: string; workspaceId: string; ids: string[] }> {
+  const [c, w] = [await aChatProgram(ctx), await aWorkspace(ctx)]
+  const [id, at] = [Bun.randomUUIDv7(), new Date(ctx.world.clock.now)]
+  const made = { projectId: `a-secret-workstream-${++n}`, name: `A secret workstream ${n}` }
+  await ctx.world.t.db.withOrg(
+    A(ctx),
+    (tx) => insertHome(tx, { id, programId: c.id, roomId: c.roomId, workspaceId: w.id, ...made, every: 'week', day: 1, at: '09:00', timeZone: 'Europe/London', nextAt: at, wasPrivate: false }, ctx.members.A.owner.userId, at),
+    { userId: ctx.members.A.owner.userId },
+  )
+  return { id, roomId: c.roomId, workspaceId: w.id, ids: [...c.ids, id, w.id, w.name, ...Object.values(made)] }
+}
+const chatHomeFixture = (more: (c: Awaited<ReturnType<typeof aChatHome>>) => Partial<FixtureRequest> = () => ({})): IsolationFixture => ({
+  setup: async (ctx) => {
+    const c = await aChatHome(ctx)
     const { params, ...rest } = more(c)
     return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: c.ids, ...(params && { mixed: { params: { orgId: B(ctx), ...params }, ...rest } }) }
   },
@@ -10272,6 +10293,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'chatPrograms.rooms': chatProgramFixture(),
   'chatPrograms.readRoom': chatProgramFixture((c) => ({ params: { roomId: c.roomId } })),
   'chatPrograms.updateRoom': chatProgramFixture((c) => ({ params: { roomId: c.roomId }, body: { who: 'editors', version: 1 } })),
+  // AUT-8: the workstreams that live in a channel
+  'chatPrograms.homes': chatHomeFixture(),
+  'chatPrograms.workstreams': chatHomeFixture((c) => ({ params: { workspaceId: c.workspaceId } })),
+  'chatPrograms.connectHome': chatHomeFixture((c) => ({ body: { roomId: c.roomId, workspaceId: c.workspaceId, projectId: 'another', every: 'week', day: 1, at: '09:00', timeZone: 'Europe/London' } })),
+  'chatPrograms.updateHome': chatHomeFixture((c) => ({ params: { homeId: c.id }, body: { at: '10:00', version: 1 } })),
+  'chatPrograms.removeHome': chatHomeFixture((c) => ({ params: { homeId: c.id } })),
   'chatPrograms.people': chatProgramFixture(),
   'chatPrograms.unlink': chatProgramFixture((c) => ({ params: { accountId: c.accountId } })),
   'chatPrograms.lookAtLink': { exempt: 'opened by the secret of a link, which only the person in the chat program got, in the body: it is looked for in the organisation of the path only, so that of another one is 404 (cowork/chat/__tests__/links.integration.ts)' },

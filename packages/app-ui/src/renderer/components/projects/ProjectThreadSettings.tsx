@@ -787,6 +787,7 @@ const NOTIFY_SWITCHES = ['needsYou', 'coordinatorPosts', 'threadTurns'] as const
 export function ProjectNotificationsSection({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
   const { t } = useTranslation()
   const { settings, save } = useProjectThreadSettings(workspaceId, project)
+  const channels = useSettingsInfo(workspaceId, project)?.channels
   const notifications = settings.notifications
   const store = (change: Partial<ProjectNotifications>) => save({ notifications: { ...notifications, ...change } })
   const allOff = NOTIFY_SWITCHES.every(key => !notifications[key]) && notifications.finished === 'never'
@@ -838,6 +839,11 @@ export function ProjectNotificationsSection({ workspaceId, project }: { workspac
           </Button>
           {allOff && <div className="text-label-sm text-tertiary" role="status">{t('projectSettings.notifications.allOffNow')}</div>}
         </div>
+        {channels && (
+          <Block label={t('projectSettings.notifications.channels')} hint={t('projectSettings.notifications.channelsHint')} testId="project-settings-channels">
+            <ul className="space-y-1 text-label text-foreground wrap-anywhere">{channels.map((room, index) => <li key={index}>{room}</li>)}</ul>
+          </Block>
+        )}
       </div>
     </Info_Section>
   )

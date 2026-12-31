@@ -1580,6 +1580,13 @@ const EVENT_SCOPE: Record<string, string | null> = {
           return roomEvent(channel, ofRoom(channel, channel.archived ? 'archive' : 'unarchive'), { user: slackUser(everybody()[1]!) })
         },
       },
+      open: {
+        takes: '{ channel, undo? } a private channel becomes a public one, or private again. No event tells it: the next answer about the channel does',
+        run(input) {
+          onlyFields(input, 'channel', 'undo')
+          roomIn(input).type = input.undo === true ? 'group' : 'channel'
+        },
+      },
       share: {
         takes: '{ channel, undo? } a channel is shared with another company, or no longer',
         run(input) {

@@ -486,6 +486,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'cowork_chat_programs.connected_by',
     'cowork_chat_programs.updated_by',
     'cowork_chat_rooms.updated_by',
+    'cowork_chat_homes.updated_by',
     'security_findings.state_by',
     'security_finding_events.by_user',
     'security_settings.changed_by',
