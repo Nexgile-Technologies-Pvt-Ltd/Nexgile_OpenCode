@@ -35839,7 +35839,7 @@
   "specs.recovery.report.asked": "{{name}} was asked on {{day}}.",
   "specs.recovery.report.before.fresh_one": "{{formatted}} is new since the run that ended on {{date}}.",
   "specs.recovery.report.before.fresh_other": "{{formatted}} are new since the run that ended on {{date}}.",
-  "specs.recovery.report.before.none": "Nothing is new since the run that ended on {{date}}.",
+  "specs.recovery.report.before.none": "Nothing that needs you is new since the run that ended on {{date}}.",
   "specs.recovery.report.before.open": "Its report",
   "specs.recovery.report.change.again": "Try again on the page {{page}}",
   "specs.recovery.report.change.answered": "Every suggestion on the page is answered.",

@@ -752,6 +752,10 @@ describe('the pages that wait for a person', () => {
     // the colleague sees the same run the other way round
     const turned = PagesToTake.parse((await pagesOf(P.other)).body)
     expect(turned.items.map((p) => p.state).sort()).toEqual(['not_yours', 'not_yours', 'not_yours', 'waits'])
+    // a viewer is told who has the pages, and not that everybody who may write could take them over
+    const names = (await w.t.admin`select display_name as name from users where id in (${P.editor.userId}, ${P.other.userId})`) as Array<{ name: string }>
+    const seen = PagesToTake.parse((await pagesOf(P.viewer)).body)
+    expect([seen.mayTake, seen.whoMay.toSorted()]).toEqual([false, names.map((n) => n.name).toSorted()])
     // a page that the colleague made is a page of the project
     const made = await created(theirs, 'p1', {}, P.other)
     expect(PagesToTake.parse((await pagesOf(P.editor)).body).items.find((p) => p.title === 'Of a colleague')).toMatchObject({ state: 'taken', created: { id: made.created.id } })

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { TreeAnswer, TreeFeature, TreeFinding } from '@nexgile/spec-model/product-reading'
 import type { FoundThing, PlacedDifference, PlacedFeature, PlacedPath } from '../tree-places.ts'
-import { changedFiles, droppedBefore, foundFeatures, knownDifferences, leftOutAgain, toldFindings, treeAfterBefore, withNewFeatures, writtenBefore, type CodeNow, type ToldCode } from '../written-before.ts'
+import { changedFiles, droppedBefore, foundFeatures, knownDifferences, leftOutAgain, toldFindings, toldPages, treeAfterBefore, withNewFeatures, writtenBefore, type CodeNow, type ToldCode } from '../written-before.ts'
 
 const CODE = ['README.ts', 'src/basket/basket.ts', 'src/basket/merge.ts', 'src/basket/deep/limits.ts', 'src/orders/number.ts', 'src/orders/place.ts', 'src/stock/told.ts', 'src/routes.ts']
 const at = (path: string, over: Partial<PlacedPath> = {}): PlacedPath => ({ repositoryId: 'shop', path, files: 1, ...over })
@@ -366,6 +366,11 @@ test('what was left out before and is as it was is left out again for the same r
   // all steps together: the heading that held only this one goes as well, and new code in a page is a feature of its own
   const all = treeAfterBefore(tree(leaf('TOP'), leaf('PTS', { under: 'TOP', from: ['a1'] }), leaf('ORD', { from: ['a2'] }), leaf('CAT', { page: 'P1', from: ['new'] })), [...findings, finding('new', undefined, ['src/new.ts'])], { leftOut: before })
   expect([all.features.map((f) => [f.code, f.from]), all.leftOut.length]).toEqual([[['ORD', ['a2']], ['CAT', []], ['CAT-NEW', ['new']]], 2])
+})
+
+test('the page that speaks most of a finding, only where all of its code is as it was', () => {
+  const finding = (id: string, told?: TreeFinding['told']) => ({ id, kind: 'feature', name: id, does: 'x', ...(told ? { told } : {}) }) as unknown as TreeFinding
+  expect([...toldPages([finding('a1', { on: ['P3', 'P7'], changed: [] }), finding('a2', { on: ['P3'], changed: ['src/pay.ts'] }), finding('a3', { on: [], changed: [] }), finding('a4')])]).toEqual([['a1', 'P3']])
 })
 
 test('what the plan wrote down of the changes: only repositories that were compared, each with its own files, and their documents', () => {

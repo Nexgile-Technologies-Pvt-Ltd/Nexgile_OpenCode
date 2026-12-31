@@ -217,6 +217,10 @@ changes or a new document speaks of it: *Take back in* asks for it again. In dou
 - a document speaks of it that came after the last run, or one of the repository that changed since asks for something that is not built;
 - one of its parts stays, or its repository cannot be compared, for example because its history was rewritten.
 
+**A page keeps the name that a person gave it.** Something new can stand below a feature that is written already under another name, because somebody renamed its page. Then
+the feature is that page: the new thing stands below it, and nothing is written a second time under the old name. That holds when one page speaks most of all that was found
+of the feature, and the agent did not put the page into the tree itself.
+
 **What differed already is not asked again.** An agent finds each time where documents and code say different things, and in other words each time, so nobody could tell by the words that you
 decided it. Where the feature has its page and both sides are as the last run read them, the tree marks it: it has no badge in the row, *Where the sources differ* counts it in one line below what is
 new, the sheet of the feature shows it last, and the report of the run leaves it out, because the report of the earlier run says what differed then. Where only one side is named ("nothing in the code does it"),
