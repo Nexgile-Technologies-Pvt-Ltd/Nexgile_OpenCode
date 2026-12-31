@@ -269,13 +269,13 @@ BUDGET_AREAS.tasset = { parts: ['organization_rules'] }
 // in this one a model can say what a text is about
 BUDGET_AREAS.cuisse = { parts: ['organization_rules', 'programs'] }
 // with the reports of what agents cost (OBS-3): with budgets and settings, and alone
-for (const id of ['florin', 'guinea', 'shilling', 'crown']) BUDGET_AREAS[id] = { parts: ['budgets', 'settings', 'usage'], settings: '    usage: { costCentres: [{ id: "4711", title: Service }, { id: "4712", title: Accounts }] }\n' }
+for (const id of ['florin', 'batzen', 'guinea', 'shilling', 'crown']) BUDGET_AREAS[id] = { parts: ['budgets', 'settings', 'usage'], settings: '    usage: { costCentres: [{ id: "4711", title: Service }, { id: "4712", title: Accounts }] }\n' }
 // limits by the hour and for any 24 hours, for one key and one person alone, and whom they tell (#2209)
 for (const id of ['drachma', 'obol']) BUDGET_AREAS[id] = { parts: ['alerts', 'budgets', 'programs', 'settings'] }
 BUDGET_AREAS.farthing = { parts: ['usage'] }
 BUDGET_AREAS.centime = { parts: ['usage'] }
 // the numbers of these open the runs behind them
-BUDGET_AREAS.florin!.parts!.push('runs')
+for (const id of ['florin', 'batzen']) BUDGET_AREAS[id]!.parts!.push('runs')
 // and those of the short tours (LIB-5): with a help desk and every part that has a tour. Two have a budget, and the last ones begin with nothing. No other area has the tours, so that no card lies on the pages of other tests
 const TOUR_AREAS = ['compass', 'sextant', 'astrolabe', 'quadrant', 'gnomon']
 for (const [i, id] of TOUR_AREAS.entries()) BUDGET_AREAS[id] = { parts: ['budgets', 'knowledge', 'memory', 'quality', 'settings', 'tours', 'usage'], ...(i < 2 && { settings: '    budgets: { all: { for: area, per: day, money: "20.00", atEnd: wait } }\n' }) }

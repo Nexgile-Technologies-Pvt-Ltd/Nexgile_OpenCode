@@ -528,6 +528,29 @@ describe('what else a line says', () => {
     expect(shown((await ask({ days: DECEMBER, by: 'model' })).lines, ({ tokensThinking }) => tokensThinking)).toEqual({ 'house/a': 45, 'house/b': null })
   })
 
+  test('a new price counts from then on, a call without a price is told and adds nothing, and one run alone is its own middle and its own slowest', async () => {
+    await active()
+    const spent = async (agent: string, usd: string | null, facts: Facts): Promise<void> => {
+      const run = await area.started({ order: `n${events}` })
+      await spend(run, { agent, usd })
+      await end(run, facts)
+    }
+    await spent('clerk', '0.10', { workedMs: 4_000 })
+    await area.clock.advance(DAY)
+    // the same call for the price of today, and one of a model that nobody has given a price
+    await spent('clerk', '0.137', { workedMs: 8_000 })
+    await spent('clerk', null, { workedMs: 6_000 })
+    await spent('writer', '0.000000000001', { workedMs: 47_300, firstWordMs: 1_300, state: 'failed' })
+    const { total, lines } = await ask({ days: DECEMBER, by: 'agent', then: 'day' })
+    expect([total.costUsd, total.calls, total.callsWithoutPrice, total.ofRuns!.all]).toEqual(['0.237000000001', 4, 1, 4])
+    expect(shown(lines, ({ costUsd, callsWithoutPrice }) => [costUsd, callsWithoutPrice])).toEqual({ 'orders clerk': ['0.237', 1], 'orders writer': ['0.000000000001', 0] })
+    expect(shown(lines.find(({ key }) => key.by === 'agent' && key.agent === 'clerk')!.lines, ({ costUsd, callsWithoutPrice }) => [costUsd, callsWithoutPrice])).toEqual({ '2026-12-14': ['0.1', 0], '2026-12-15': ['0.137', 1] })
+    const one = lines.find(({ key }) => key.by === 'agent' && key.agent === 'writer')!.sums
+    // a time is told to 2 percent, and its mean exactly
+    expect(one).toMatchObject({ runs: 1, ofRuns: { all: 1, failed: 1, worked: { runs: 1, middle: roughMs(47_300), mean: 47_300, p95: roughMs(47_300) } }, firstWord: { runs: 1, mean: 1_300, middle: roughMs(1_300), p95: roughMs(1_300) } })
+    for (const [rough, exact] of [[one.ofRuns!.worked!.p95, 47_300], [one.firstWord!.p95, 1_300]] as const) expect(Math.abs(rough - exact) / exact).toBeLessThan(0.02)
+  })
+
   test('nothing is there yet, and an area that counts nothing', async () => {
     await area.activate(PACKAGE)
     expect(await area.inArea((tx) => sumUse(tx, { days: DECEMBER, beside: null, by: 'agent', then: 'person', saves: [], asks: ALL }))).toBeNull()

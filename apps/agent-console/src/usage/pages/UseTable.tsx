@@ -260,7 +260,13 @@ function OneLine({ columns, hasColumns, isWider, name, sums, total, days: { besi
                 <span className="sr-only"> ({t('usage.change', { value: change.value, days: daysIn(language, beside.days) })})</span>
               </span>
             )}
-            {column === 'people' && several && <span className="ms-1.5 inline-block whitespace-nowrap rounded-2xl bg-fill-selected px-2 text-label-sm">{several}</span>}
+            {column === 'people' && several && (
+              // its words break, so that they do not push the last column out of sight
+              <>
+                {' '}
+                <span className="inline-block rounded-2xl bg-fill-selected px-2 text-label-sm">{several}</span>
+              </>
+            )}
           </td>
         )
       })}

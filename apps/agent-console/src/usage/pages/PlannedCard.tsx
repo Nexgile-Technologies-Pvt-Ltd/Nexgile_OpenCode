@@ -157,8 +157,8 @@ function PlannedTable({ area, data: { reports, timeZone }, changing, open, onOpe
       look="short"
       isInCard
       columns={[
-        { id: 'what', name: t('usage.plan.column.what'), className: 'w-[45%]' },
-        { id: 'when', name: t('usage.plan.column.when'), className: 'w-[25%]' },
+        { id: 'what', name: t('usage.plan.column.what'), className: 'w-[38%]' },
+        { id: 'when', name: t('usage.plan.column.when'), className: 'w-[29%]' },
         { id: 'to', name: t('usage.plan.column.to') },
       ]}
     >
