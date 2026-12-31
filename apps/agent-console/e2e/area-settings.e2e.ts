@@ -296,6 +296,7 @@ test('an auditor reads and changes nothing, everybody else has no such page, and
     await other.close()
   }
   const without = await browser.newContext()
+  await bench.asWritten('finance')
   const { page: none } = await open(bench, without, 'finance')
   await expect(none.getByRole('navigation').getByRole('link', { name: 'Agents' })).toBeVisible()
   await expect(none.getByRole('navigation').getByRole('link', { name: 'Changes' })).toHaveCount(0)

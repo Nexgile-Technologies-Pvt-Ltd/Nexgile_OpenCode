@@ -947,6 +947,10 @@ const helpDoors = Object.assign(new HelpDoors({ file: join(installation.folder, 
 const helpLook = helpLooks({ doors: helpDoors, log: null, state: async () => ({}), program: () => program })
 /** In the mode "all on", an area has every part while a test is at work in it. The bench has 340 areas, and all parts looking for work in all of them at once keep a processor core busy. */
 const everyPart = new Set<string>()
+/** Their tests turn parts on and off, and look what is on. */
+const ABOUT_SWITCHES: ReadonlySet<string> = new Set([...TURNED_AREAS, BEGINS_WITH_PARTS])
+/** Areas that this test wants as the settings write them: it is about a part that is off. */
+const asWritten = new Set<string>()
 const partsWritten = new Map(installation.settings(undefined, 'as-written').areas.map(({ id, features }) => [id, features] as const))
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
@@ -957,7 +961,7 @@ const start = async (consoleFolder = CONSOLE_FOLDER) => {
 await start()
 
 function turn(area: string, isOn: boolean): void {
-  if (!ALL_ON || everyPart.has(area) === isOn) return
+  if (!ALL_ON || everyPart.has(area) === isOn || (isOn && (asWritten.has(area) || ABOUT_SWITCHES.has(area)))) return
   if (isOn) everyPart.add(area)
   else everyPart.delete(area)
   if (program) turnIn(program, area)
@@ -2864,12 +2868,16 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const { id } = (await readPublicKey(RELEASE_KEY.trust.public_key))!
     await installation.owner`update releases set key_ids = array[${id}] where key_ids = '{}' and not is_draft`
   },
-  /** This test is about an area that has only some parts. */
-  async asWritten({ area }) {
-    turn(area, false)
+  /** Until this test is over, these areas have only the parts that the settings of the bench write. */
+  async asWritten({ areas }) {
+    for (const area of areas) {
+      asWritten.add(area)
+      turn(area, false)
+    }
   },
   /** The next test begins with the parts that the settings of the bench write. */
   async over() {
+    asWritten.clear()
     for (const area of [...everyPart]) turn(area, false)
   },
   async start({ next }) {

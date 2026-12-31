@@ -6,7 +6,7 @@
 import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 import { walkTo } from './support/walk.ts'
@@ -78,7 +78,11 @@ async function open(bench: Bench, context: BrowserContext, area: string, path = 
     systems: (await bench.tell('systems')) as Systems,
     /** What an agent of the area gets over it. */
     reads: (connection: string, operation: object, input = {}): Promise<unknown> => bench.tell('reads', { area, connection, operation, input }),
-    get: async (path: string) => (await page.request.get(`${route}/${path}`)).json(),
+    get: async (path: string) => {
+      const answer = await page.request.get(`${route}/${path}`)
+      expect([answer.status(), answer.ok() ? '' : await answer.text()]).toEqual([200, ''])
+      return answer.json()
+    },
   }
 }
 
@@ -1260,7 +1264,7 @@ test('Microsoft 365 tells of a new mail by itself: the page makes the secret, th
   const app = async () => (await get('starts')).starts.find((one: { app: { connection: string } | null }) => one.app?.connection === 'mails')?.app
   await expect.poll(async () => (await app())?.askedAt ?? null, { timeout: 20_000 }).not.toBeNull()
   const starts = await context.newPage()
-  await starts.goto(`${bench.address}/areas/coppersmith/starts`)
+  await starts.goto(`${bench.address}/areas/coppersmith/starts${ALL_ON ? '/systems' : ''}`)
   const start = main(starts).getByRole('listitem').filter({ hasText: 'mails' })
   await expect(start).toContainText('Microsoft 365: A mail came. The connection is “mails”.')
   await expect(start).toContainText('The Runtime asks Microsoft 365 every minute what is new.')
