@@ -12,6 +12,7 @@ import * as v from '../changes/values'
 import type { Phrase, Speaker } from '../changes/values'
 import { limitLines, objectLines, shapeLines, speakerOf } from '../data-words'
 import { mailWords } from '../words'
+import { variantFields, variantsLines } from './variant-words'
 
 export interface EntryRow {
   field: string
@@ -126,6 +127,8 @@ const ORDER: Readonly<Record<StudioMapKind, readonly string[]>> = {
   read: ['description', 'object', 'use', 'input', 'output', 'connection', 'call', 'needs_all'],
   rule: ['description', 'expressions', 'table', 'decided_by', 'input', 'output'],
   action: ['description', 'object', 'effect', 'undo', 'limit', 'approval', 'input', 'check', 'depends_on', 'output', 'key', 'key_sent_as', 'connection', 'call'],
+  // in the words of `variantFields`
+  variant: [],
 }
 const LAST = ['owner', 'valid']
 const TECHNICAL: Readonly<Record<StudioMapKind, ReadonlySet<string>>> = {
@@ -135,16 +138,26 @@ const TECHNICAL: Readonly<Record<StudioMapKind, ReadonlySet<string>>> = {
   link: new Set(),
   read: new Set(['connection', 'call']),
   rule: new Set(),
+  variant: new Set(),
   action: new Set(['depends_on', 'output', 'key', 'key_sent_as', 'connection', 'call']),
 }
 
 /** The words of a field in a label. A field that only a newer version of the app knows is called as in the file. */
 export function fieldLabel(t: TFunction, kind: StudioMapKind, field: string): string {
   if (kind === 'rule' && field === 'table') return t('studio.map.field.rows')
+  if (kind === 'variant') return variantLabel(t, field)
   if (kind === 'number' && field === 'object') return t('studio.map.field.countedRows')
   if (kind === 'example' && field === 'also') return t('studio.map.field.wordings')
   const key = `studio.map.field.${field}`
   return i18n.exists(key) ? t(key) : field
+}
+
+/** The parts of a variant have the names of the form in which it is written. */
+function variantLabel(t: TFunction, field: string): string {
+  if (field === 'own') return t('studio.map.field.ownOfVariant')
+  if (field === 'title' || field === 'owner' || field === 'source') return t(`studio.map.field.${field}`)
+  const key = field === 'by' ? 'studio.form.label.variants_by' : `studio.form.label.variants_of_${field}`
+  return i18n.exists(key) ? t(key) : fieldLabel(t, 'rule', field)
 }
 
 /** What the columns of a table are called here, by their names in the file. */
@@ -156,17 +169,25 @@ export function rowsOf(t: TFunction, kind: StudioMapKind, content: Readonly<Reco
   const titles = kind === 'object' ? titlesOfColumns(content) : kind === 'number' ? columns : undefined
   const say: Speaker = titles ? { ...speaker(t), titles: { columns: titles } } : speaker(t)
   const all = content as Fields
+  if (kind === 'variant') {
+    const owner = all.owner === undefined ? [] : [{ field: 'owner', lines: all.owner_of_rule === true ? [say.t('studio.map.say.ownerOfRule', { who: v.who(all.owner, say) })] : [v.who(all.owner, say)] }]
+    return [...variantFields(content, say), ...owner].map(({ field, lines }) => ({ field, label: written(fieldLabel(t, kind, field)), lines: lines.map((line) => written(line)) }))
+  }
   const names = Object.keys(content).filter((name) => name !== 'id' && name !== 'title' && content[name] !== undefined)
   const known = [...ORDER[kind], ...LAST]
   const order = [...ORDER[kind].filter((name) => names.includes(name)), ...names.filter((name) => !known.includes(name)), ...LAST.filter((name) => names.includes(name))]
-  return order.map((field) => {
+  return order.flatMap((field) => {
     const value = all[field]!
     const isTable = kind === 'rule' && field === 'table'
     const how = isTable ? tableLines : kind === 'object' && field === 'table' ? one(v.plain) : HOW[field]
     const more = isTable ? tableEnd(value, say) : []
     // whoever approves an entry has to see everything that an agent gets
     const lines = [...wordsOr(how, value, say, all), ...more].map((line) => written(line))
-    return { field, label: written(fieldLabel(t, kind, field)), lines, ...(isTable && { ordered: true as const }), ...(TECHNICAL[kind].has(field) && { technical: true as const }) }
+    const row: EntryRow = { field, label: written(fieldLabel(t, kind, field)), lines, ...(isTable && { ordered: true as const }), ...(TECHNICAL[kind].has(field) && { technical: true as const }) }
+    const { variants } = isTable ? fieldsOf(value) : {}
+    if (variants === undefined) return [row]
+    // what is different for a region, a customer or a plan stands below the rows that hold for everybody else
+    return [row, { field: 'variants', label: written(fieldLabel(t, kind, 'variants')), lines: wordsOr(variantsLines, variants, say, all).map((line) => written(line)) }]
   })
 }
 

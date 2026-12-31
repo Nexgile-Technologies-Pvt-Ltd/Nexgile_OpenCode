@@ -23,6 +23,10 @@ export const templatesOf = (value: unknown): TemplateOfAgent[] =>
 export const dataFilesOf = (value: unknown): DataOfAgent[] =>
   listOf(fieldsOf(value).data).map(fieldsOf).map(({ id, name, shape, with: given }) => ({ id: textOf(id), name: textOf(name), shape: dataOf(shape) ?? objectOf(null), ...(isFields(given) && { with: given as Record<string, Json> }) }))
 
+/** What a test expects in single variants of a table. */
+export const variantsInTest = (value: unknown): { but: Record<string, { output: string[] }> } =>
+  ({ but: Object.fromEntries(Object.entries(fieldsOf(fieldsOf(value).but)).map(([id, one]) => [id, { output: listOf(fieldsOf(one).output).map(textOf) }])) })
+
 /** The fields of these names that are texts. */
 const onlyTexts = (value: Fields, ...names: string[]): Record<string, string> => Object.fromEntries(names.flatMap((name) => (typeof value[name] === 'string' ? [[name, value[name]]] : [])))
 

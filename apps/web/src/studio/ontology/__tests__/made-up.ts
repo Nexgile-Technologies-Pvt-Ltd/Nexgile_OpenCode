@@ -2,20 +2,27 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { valueOfFile } from '@nexgile/agent-spec/files'
-import type { StudioMapEntry, StudioMapItem, StudioMapKind, StudioMapList } from '@nexgile/platform-client'
+import { entriesInFile, type EntryContent } from '@nexgile/agent-ontology/entry'
+import type { StudioMapEntry, StudioMapFileKind, StudioMapItem, StudioMapKind, StudioMapList } from '@nexgile/platform-client'
 
 const FIXTURES = join(import.meta.dirname, '../../../../../../packages/agent-spec/fixtures/v1')
-const FOLDERS: Readonly<Record<StudioMapKind, string>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
-const KINDS = Object.keys(FOLDERS) as StudioMapKind[]
+const FOLDERS: Readonly<Record<StudioMapFileKind, string>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
+const KINDS = Object.keys(FOLDERS) as StudioMapFileKind[]
 
-export interface Example { from: string; kind: StudioMapKind; content: Record<string, unknown> }
+/** `rule`: of a variant, its rule as the page gets it. */
+export interface Example { from: string; kind: StudioMapKind; content: Record<string, unknown>; rule: Record<string, unknown> | null }
 /** Every entry of the larger examples: each kind, and each way in which the format lets one be written. */
-export const EXAMPLES: readonly Example[] = ['everything', 'refund', 'complaints', 'sales'].flatMap((name) => KINDS.flatMap((kind) => {
+export const EXAMPLES: readonly Example[] = ['everything', 'refund', 'complaints', 'sales', 'countries'].flatMap((name) => KINDS.flatMap((kind) => {
   const folder = join(FIXTURES, name, 'ontology', FOLDERS[kind])
   const files = readdirSync(join(FIXTURES, name, 'ontology')).includes(FOLDERS[kind]) ? readdirSync(folder) : []
-  return files.map((file) => {
+  return files.flatMap((file) => {
     const { state: _state, source: _source, approved: _approved, outdated: _outdated, ...content } = valueOfFile(`ontology/${FOLDERS[kind]}/${file}`, new Uint8Array(readFileSync(join(folder, file)))) as Record<string, unknown>
-    return { from: `${name}/${file}`, kind, content }
+    // a table with variants is several entries: `countries/refund-by-country.yaml`, and `countries/refund-by-country.yaml#austria`
+    const [own, ...variants] = entriesInFile(kind, content as EntryContent & Record<string, unknown>).map((one) => { const { source: _of, ...said } = one.content; return { ...one, content: said } })
+    return [
+      { from: `${name}/${file}`, kind, content: own!.content, rule: null },
+      ...variants.map((one) => ({ from: `${name}/${file}#${one.content.id.split('.')[1]}`, kind: one.kind, content: one.content as Record<string, unknown>, rule: own!.content as Record<string, unknown> })),
+    ]
   })
 }))
 export const example = (from: string): Example => {
@@ -32,10 +39,10 @@ export function item(id: string, over: Partial<StudioMapItem> = {}): StudioMapIt
 }
 
 export function entry(over: Partial<StudioMapEntry> = {}, from = 'refund/refund-allowed.yaml'): StudioMapEntry {
-  const { kind, content } = example(from)
+  const { kind, content, rule } = example(from)
   return {
-    ...item(String(content.id)), kind, title: String(content.title), content,
-    origins: [], file: `ontology/rules/${String(content.id)}.yaml`, names: [], open: [], problems: [], checks: null, outdated: null, approved: null, approvalNotKnown: false, proposals: [],
+    ...item(String(content.id)), kind, title: String(content.title), content, rule, decides: 'all',
+    origins: [], file: `ontology/rules/${String(content.id).split('.')[0]}.yaml`, names: [], open: [], problems: [], checks: null, outdated: null, approved: null, approvalNotKnown: false, proposals: [],
     approvals: { needed: 1, given: [] }, ownerPerson: null, blocks: [], rejectMeans: 'out', history: [], olderHistory: false, ...over,
   }
 }

@@ -53,9 +53,9 @@ export function wordsOfTool(model: PackageModel, { kind, id }: Pick<TryTool, 'ki
   const output = read?.output ?? action?.output
   return { title: read?.title ?? action?.title ?? id, input: placesOf(read?.input ?? action?.input), output: placesOf(output?.type === 'object' ? output : null) }
 }
-export function wordsOfRule(model: PackageModel, id: string): { title: string; output: readonly Field[] } {
+export function wordsOfRule(model: PackageModel, id: string): { title: string; output: readonly Field[]; titleOfVariant(variant: string): string } {
   const rule = entry(model.rules, id)
-  return { title: rule?.title ?? id, output: placesOf(rule?.output) }
+  return { title: rule?.title ?? id, output: placesOf(rule?.output), titleOfVariant: (variant) => rule?.table?.variants?.of.find((one) => one.id === variant)?.title ?? variant }
 }
 /** The fields of what a step got and gave, when the package names them. */
 export function fieldsOfStep(model: PackageModel, { step, agent }: Pick<StepName, 'step' | 'agent'>): { input: readonly Field[]; output: readonly Field[] } {

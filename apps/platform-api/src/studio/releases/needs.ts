@@ -14,7 +14,7 @@ export interface ReleaseFacts {
   warned: StudioFinding[]
   /** Errors that only say that the file of an entry does not say `approved`. */
   notApproved: Looked['notApproved']
-  /** The entries of the map by their files: approved in Studio for exactly what the file says, or not. */
+  /** The entries of the map by their files: approved in Studio for exactly what the file says, or not. A variant of a table is `…/refund.yaml#austria`. */
   map: { approved: readonly string[]; notApproved: readonly string[] }
   /** Numbers of the package with a known answer. Null: this organisation has no such numbers. */
   known: KnownAnswers | null
@@ -77,7 +77,7 @@ function branchNeed({ branch }: ReleaseFacts): StudioReleaseNeed[] {
 
 function checkNeed({ errors: own, findings, warnings, warned, notApproved, map }: ReleaseFacts, forTests: boolean): StudioReleaseNeed {
   // an entry that nobody approved stands under "map". For tests nobody has to approve one, but no Runtime takes a file that does not say it
-  const waiting = new Set(forTests ? [] : map.notApproved)
+  const waiting = new Set(forTests ? [] : map.notApproved.map((place) => place.split('#')[0]!))
   const more = notApproved.filter(({ file }) => !waiting.has(file)).map(({ finding }) => finding)
   const errors = own + more.length
   const message = errors === 0 ? '' : `The check of the package found ${count(errors, 'error', 'errors')}. Repair ${errors === 1 ? 'it' : 'them'} in the project, on the canvas, in the chat or on the code page.`

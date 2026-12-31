@@ -1300,7 +1300,36 @@ class RunInfoNamesSteps(_RunInfoNamesSteps):
     parent: str | None
 
 
-class RunInfoNamesRules(TypedDict):
+class RunInfoNamesRulesVariantsBy(TypedDict):
+    """Of `runs.get`."""
+
+    field: str
+    title: str
+
+
+class _RunInfoNamesRulesVariantsOf(TypedDict, total=False):
+    note: str
+
+
+class RunInfoNamesRulesVariantsOf(_RunInfoNamesRulesVariantsOf):
+    """Of `runs.get`."""
+
+    title: str
+    notes: dict[str, str]
+
+
+class RunInfoNamesRulesVariants(TypedDict):
+    """Of `runs.get`."""
+
+    by: RunInfoNamesRulesVariantsBy
+    of: dict[str, RunInfoNamesRulesVariantsOf]
+
+
+class _RunInfoNamesRules(TypedDict, total=False):
+    variants: RunInfoNamesRulesVariants
+
+
+class RunInfoNamesRules(_RunInfoNamesRules):
     """Of `runs.get`."""
 
     title: str

@@ -85,6 +85,8 @@ export interface Now {
   decision: Fields | null
   row: string | null
   rows?: string[]
+  /** What the variant is called that decided, null for the basis. */
+  variant?: string | null
   result: RuleRun['result'] | null
   message: string | null
 }
@@ -274,7 +276,8 @@ function now({ files, tests, cases }: Extract<TestsTask, { task: 'now' }>): Now[
     // an open case expects nothing yet, and a person wants to see what the rule says to it
     const day = dayOfTest(pkg, tests, one.day)
     const decided = run(expected ?? { rule: tests.id, input: one.input as PackageTest['input'], ...(day !== null && { at: `${day}T12:00:00Z` }), expect: { state: 'done' } })
-    return { decision: decided.output, row: decided.row, ...(decided.rows && { rows: decided.rows.slice(0, 20) }), result: expected ? decided.result : null, message: decided.message }
+    const variant = decided.variant === undefined ? undefined : (pkg.rules[tests.id]?.table?.variants?.of.find(({ id }) => id === decided.variant)?.title ?? decided.variant)
+    return { decision: decided.output, row: decided.row, ...(decided.rows && { rows: decided.rows.slice(0, 20) }), ...(variant !== undefined && { variant }), result: expected ? decided.result : null, message: decided.message }
   })
 }
 

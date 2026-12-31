@@ -109,6 +109,8 @@ test.skipIf(!uv).each([
   ['service-answers', 'tests/packages/service_answers.py'],
   // decision tables in which several rows may fit
   ['delays', 'tests/packages/delays.py'],
+  // decision tables with variants
+  ['countries', 'tests/packages/countries.py'],
   // an agent on a computer of its own
   ['supplier-portal', 'tests/packages/supplier_portal.py'],
   // an agent at a shell, and one that has a shell in every step
