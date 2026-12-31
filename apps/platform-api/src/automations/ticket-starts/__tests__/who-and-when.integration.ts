@@ -4,7 +4,8 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { A, app, assign, change, close, comment, flag, fresh, jiraText, lastThread, later, link, minute, open, ours, P, report, repository, results, runs, says, settle, shop, T, w, type Shop } from './world.ts'
+import { reader } from '../../../trackers/__tests__/trackers-world.ts'
+import { A, agents, app, assign, change, close, comment, flag, fresh, jiraText, lastThread, later, link, minute, open, ours, P, report, repository, results, runs, says, settle, shop, T, w, type Shop } from './world.ts'
 
 setDefaultTimeout(60_000)
 beforeAll(() => open('who'), 120_000)
@@ -89,6 +90,17 @@ describe('who may give it work', () => {
     expect(await runs()).toEqual([])
     expect(ours(s, key)).toHaveLength(1)
     expect((await results()).filter((r) => /started|refused|told/.test(r))).toEqual([])
+    // a message that came before anybody knew which accounts are ours is kept, and told apart when it is looked at
+    const early = s.p.addTicket({ title: 'B', by: s.agent })
+    const nobodyKnows = () => w.t.admin`update ticket_agent_projects set accounts_at = null where tracker_id = ${s.trackerId}`
+    await nobodyKnows()
+    await assign(s, early, s.agent, s.agent)
+    expect([await runs(), ours(s, early)]).toEqual([[], []])
+    expect((await results()).at(-1)).toBe('assignee: own')
+    await nobodyKnows()
+    await comment(s, early, ['', s.agent, ' hello'], s.agent)
+    expect([await runs(), ours(s, early)]).toEqual([[], [expect.stringContaining('hello')]])
+    expect((await results()).at(-1)).toBe('comment: own')
   })
 
   test('a comment that only a group sees tells the agent nothing, and nothing of it is said to all', async () => {
@@ -98,6 +110,12 @@ describe('who may give it work', () => {
     await later(30_000)
     expect(JSON.stringify(lastThread().told)).not.toContain('Rosebud')
     expect((await results()).at(-1)).toMatch(/comment: (limited|not_for_it)/)
+    // nor when the account that reads is in the group
+    reader.cloud.groups.push('managers')
+    await comment(s, key, ['The secret is Rosebud. ', s.agent, ' use it'], s.ann, { group: 'managers' })
+    await later(30_000)
+    expect(JSON.stringify(lastThread().told)).not.toContain('Rosebud')
+    expect((await results()).at(-1)).toBe('comment: limited')
   })
 
   test('somebody who may, but does not work in its workspace, is heard in the name of the person it works for, and the record names them', async () => {
@@ -183,6 +201,22 @@ describe('the ticket changes while it works', () => {
     s.jira.change(key, { priority: 'High', by: s.ann })
     await settle()
     expect(lastThread().told).toHaveLength(n)
+    // the thread never sees a password or a key, wherever somebody wrote it
+    const secret = ['Winter', 'Garden', '2026!'].join('-')
+    const token = ['gh', 'p_', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('')
+    s.jira.change(key, { text: jiraText(`Sign in at the test shop.\nPassword: ${secret}`), by: s.ann })
+    await settle()
+    expect(lastThread().told.at(-1)).toContain('holds a secret')
+    await comment(s, key, ['', s.agent, ` use ${token} for it`])
+    expect(lastThread().told.at(-1)).toMatch(/^use .+ for it$/)
+    const other = s.p.addTicket({ title: 'Another', text: jiraText(`Password: ${secret}`), by: s.ann })
+    await comment(s, other, `The key is ${token}`)
+    await assign(s, other, s.agent)
+    expect(T.at.size).toBe(2)
+    expect(JSON.stringify([...T.at.values()])).not.toContain(secret)
+    expect(JSON.stringify([...T.at.values()])).not.toContain(token)
+    expect(JSON.stringify(T.starts)).not.toContain(secret)
+    expect(JSON.stringify(T.starts)).not.toContain(token)
   })
 
   test('while a question waits, a new text does not answer it, and goes along with the answer', async () => {
@@ -364,6 +398,12 @@ describe('where, and whether now', () => {
     } finally {
       await flag('cloud.ticket_agents', true)
     }
+    // switched off between the message of Jira and the look at the ticket
+    agents.on = false
+    const late = s.p.addTicket({ title: 'C', by: s.ann })
+    await assign(s, late, s.agent)
+    expect([await runs(), ours(s, late)]).toEqual([[], []])
+    expect((await results()).at(-1)).toBe('assignee: off')
   })
 
   test('a limit of the organisation: it says so', async () => {

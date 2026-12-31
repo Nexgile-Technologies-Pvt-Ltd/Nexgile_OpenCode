@@ -64,6 +64,8 @@ export interface MeaningsThere {
   priority(name: string): WorkItemPriority | null
   /** The member an account is. */
   person(accountId: string): string | null
+  /** Whether a ticket is given to this account so that an agent works on it. */
+  agent(accountId: string): boolean
   /** The account of a member. */
   account(userId: string): string | null
   /** Whether a resolution says that a ticket was closed without being built. */
@@ -233,7 +235,9 @@ export function planFor(sends: readonly WorkItemTicketField[], ticket: TicketNow
       }
       case 'assignee': {
         const theirs = ticket.assignee && (ticket.assignee.accountId ?? ticket.assignee.name)
-        const same = item.assignee === null ? ticket.assignee === null : !!ticket.assignee?.accountId && mean.person(ticket.assignee.accountId) === item.assignee.userId
+        // an agent has it: nobody took it away, until somebody here says who it is for
+        const byAgent = !!ticket.assignee?.accountId && mean.agent(ticket.assignee.accountId) && (!before.assignee || (!before.assignee.sent && before.assignee.ours === (item.assignee?.userId ?? null)))
+        const same = byAgent || (item.assignee === null ? ticket.assignee === null : !!ticket.assignee?.accountId && mean.person(ticket.assignee.accountId) === item.assignee.userId)
         const account = item.assignee && mean.account(item.assignee.userId)
         if (item.assignee && !same && !account) {
           problem('assignee', 'no_account', item.assignee.name)

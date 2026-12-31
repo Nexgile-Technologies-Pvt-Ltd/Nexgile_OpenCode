@@ -104,7 +104,7 @@ export async function applyChange(env: CoworkThreadsEnv, tx: OrgTx, workspaceId:
   const after = await changeThread(env, tx, row, {
     ...known,
     state,
-    isSettled: change.state === 'resolved',
+    isSettled: change.state === 'resolved' || change.changedNothing === true,
     waitsFor: state === 'queued' ? 'threads' : null,
     pause,
     question: state === 'needs_you' ? { needs: change.question?.needs ?? 'approval', text: text(change.question?.text) ?? 'It waits for a person in the app.', choices: (change.question?.choices ?? []).map(redactSecretsInText) } : null,

@@ -15,6 +15,7 @@ import { TRACKER_SYNC_LIMITS, type TrackerConnectionKind, type TrackerNewTickets
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { agentAccounts } from '../../automations/ticket-starts/store.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
 import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
 import { nameKey } from '../mapping.ts'
@@ -51,11 +52,14 @@ export async function syncView(tx: OrgTx, trackerId: string, viewer: SyncViewer)
   const sync = await syncOf(tx, trackerId)
   const { hook } = sync
   const { types, statuses } = (await mappingOf(tx, tracker)).mapping
+  const [{ priorities, people }, agents] = [await wordsOf(tx, tracker, sync.priorities), await agentAccounts(tx, trackerId)]
   return {
     tracker: { id: tracker.id, projectId: tracker.projectId, kind: tracker.kind, key: tracker.key, name: tracker.name, state: tracker.state as TrackerSync['tracker']['state'] },
     on: sync.on,
     owners: sync.owners,
-    ...(await wordsOf(tx, tracker, sync.priorities)),
+    priorities,
+    // the account of an agent is nobody to be found here
+    people: people.filter((p) => p.user !== null || !agents.has(p.accountId)),
     pairs: await pairCounts(tx, trackerId),
     changedAt: sync.changedAt?.toISOString() ?? null,
     webhook: hook && {

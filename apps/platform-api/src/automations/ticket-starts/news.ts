@@ -24,7 +24,9 @@ export function matters(news: TicketNews, settings: Pick<AgentProject, 'assigned
   const byUs = known && isOwn(accounts, news.by?.id)
   switch (news.kind) {
     case 'assignee':
-      return !byUs && (works || (settings?.assigned === true && (!known || isOwn(accounts, news.to))))
+      // the two in step: somebody says in Nexgile who the work item is for, and our own account takes the ticket away from the agent
+      if (byUs) return works && isOwn(accounts, news.from) && !isOwn(accounts, news.to)
+      return works || (settings?.assigned === true && (!known || isOwn(accounts, news.to)))
     case 'comment':
       if (byUs) return false
       if (run && (works || now.getTime() - run.roundAt.getTime() < HEARD_AFTER_END_MS)) return true

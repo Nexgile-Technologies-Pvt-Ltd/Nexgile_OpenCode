@@ -240,6 +240,8 @@ export const OutsideThreadChangedData = z.strictObject({
   pr: z
     .strictObject({ url: z.url().max(2_000), number: z.int().positive(), state: z.enum(['open', 'draft', 'merged', 'closed']), checks: z.enum(['none', 'pending', 'passing', 'failing']) })
     .optional(),
+  /** DOR-7: it finished and its folder holds no change, so no pull request will follow. */
+  changedNothing: z.literal(true).optional(),
   branch: z.string().min(1).max(300).optional(),
   /** DOR-7: the steps of its plan, only of a thread that was started with `tellPlan`. */
   plan: z.array(CoworkThreadPlanStep).max(COWORK_THREAD_LIMITS.planSteps).optional(),

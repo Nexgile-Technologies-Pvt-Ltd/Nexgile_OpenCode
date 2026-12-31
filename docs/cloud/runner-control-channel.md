@@ -529,7 +529,7 @@ DOR-1's `cowork-doors` service (`sub: platform:cowork-doors`) calls `workspaces:
 `threads:sendToOutsideThread`, `threads:readOutsideThread` (DOR-2: its chat in pages, or the files that it changed; such a call never wakes
 a workspace), `threads:stopThread` and `threads:getProject`, acting for the person who started the thread from outside the app, or who
 reads it. It receives no pushes: such a thread reports back through the runner event `outside_thread.changed`, with its state,
-its question or its last report (secrets masked, 8 KiB at most), its pull request and what it cost
+its question or its last report (secrets masked, 8 KiB at most), its pull request (or `changedNothing`: none will follow) and what it cost
 ([threads-from-outside.md](threads-from-outside.md)).
 
 EVR-1's `push` service (`sub: platform:push`) calls `threads:getWait` and `threads:answerWait`: what a thread waits for,

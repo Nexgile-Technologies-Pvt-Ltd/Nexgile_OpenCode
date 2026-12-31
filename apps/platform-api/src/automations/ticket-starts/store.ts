@@ -66,6 +66,12 @@ export async function agentProject(tx: OrgTx, trackerId: string, opts: { lock?: 
   return row ?? null
 }
 
+/** The accounts to which a ticket is given so that an agent works on it. Who keeps work items and tickets in step takes none of them for a person, and takes no ticket away from them. */
+export async function agentAccounts(tx: OrgTx, trackerId: string): Promise<ReadonlySet<string>> {
+  const [row] = await tx.named('ticket_agents.assignees')<{ accounts: TalkAccount[] }>`select accounts from ticket_agent_projects where org_id = ${tx.orgId} and tracker_id = ${trackerId} and assigned`
+  return new Set(row?.accounts.map((a) => a.id))
+}
+
 /** Makes the row, or changes it when it is at `version` still; null: somebody else changed it meanwhile. */
 export async function saveAgentProject(tx: OrgTx, trackerId: string, to: Pick<AgentProject, 'assigned' | 'mentioned' | 'startedBy' | 'repositoryId'>, version: number, by: string, now: Date): Promise<AgentProject | null> {
   const rows = await tx.named('ticket_agents.save_project')<AgentProject>`

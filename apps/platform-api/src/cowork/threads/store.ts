@@ -72,7 +72,7 @@ export interface ThreadRow {
   workJob: string | null
   workJobAt: Date | null
   isFollowed: boolean
-  /** Its runner has put it away: nothing of it is left to look at, so no pull request comes any more. */
+  /** It ended without a change, or its runner has put it away: nothing of it is left to look at, so no pull request comes any more. */
   isSettled: boolean
   version: number
   lastEventAt: Date | null

@@ -295,6 +295,6 @@ async function followWithItem(tx: OrgTx, deps: TicketWatchDeps, run: AgentRun, b
     await saveRun(tx, run, { followsStatus: false }, new Date(deps.now()))
     return
   }
-  // the ticket stays whose it is
-  await quietly('status', () => updateWorkItem(tx, deps.workItems!, actor, item.id, { status, ...(item.assigneeId ? { assigneeId: item.assigneeId } : {}) }, { ignoreVersion: true }))
+  // the ticket stays whose it is, or nobody's: without a name the item would become the asker's, and with it the ticket
+  await quietly('status', () => updateWorkItem(tx, deps.workItems!, actor, item.id, { status, assigneeId: item.assigneeId }, { ignoreVersion: true }))
 }
