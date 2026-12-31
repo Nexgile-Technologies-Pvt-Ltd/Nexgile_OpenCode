@@ -80,12 +80,12 @@ describe('own rules', () => {
 
 const at = '2026-12-31T10:00:00.000Z'
 const measure = (more: Partial<StudioRuleMeasure> = {}): StudioRuleMeasure => ({ of: 50, right: 48, missed: 1, wrongAlarms: 1, notJudged: 0, p95Ms: 1_100, costUsd: null, verdict: 'good', at, ...more })
-const PLACE: AskedPlace = { key: 'r test', runtimeId: 'r', area: 'test', name: 'Kiel', models: [] }
+const PLACE: AskedPlace = { key: 'r test', runtimeId: 'r', area: 'test', name: 'Kiel', models: [], unitId: null }
 const QUESTIONS = [{ rule: 'asks-health-data', texts: 50 }, { rule: 'promises-return', texts: 50 }, { rule: 'own/Discounts', texts: 0 }, { rule: 'own/New', texts: 20 }]
 const judging = (measured: StudioRuleMeasures['areas'][number]['measured'], more: Partial<Judging> = {}): Judging => {
   const told = { runtime: { id: 'r', name: 'Kiel' }, area: 'test', isTest: true, state: 'told' as const, costOf1000: null, measured }
   return {
-    places: [PLACE], place: PLACE, choosePlace: () => {}, projects: [], project: { id: 'p' } as Judging['project'], chooseProject: () => {}, error: null, isReading: false, again: () => {}, told,
+    places: [PLACE], place: PLACE, choosePlace: () => {}, projects: [], project: { id: 'p' } as Judging['project'], chooseProject: () => {}, lacks: null, error: null, isReading: false, again: () => {}, told,
     measures: { rules: { number: 3, state: 'draft' }, role: 'judge', questions: QUESTIONS, areas: [told] }, ...more,
   }
 }

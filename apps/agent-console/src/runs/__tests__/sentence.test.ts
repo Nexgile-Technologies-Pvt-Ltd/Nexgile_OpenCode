@@ -700,6 +700,19 @@ test('an agent of another package has its own name and that of its package, and 
   expect(placeOf(step)).toMatchObject({ callerKey: 'assess', id: 'credit-check.expert' })
 })
 
+test('our own check of the rules in words has its name and its reason in both languages, and one of the company keeps its own', () => {
+  const event = checked({ place: 'to_system', verdict: 'ask', checks: [{ check: 'rules in words', says: 'ask', reason: 'The model that judges the text gave no answer.', isAway: true }, { check: 'exports', says: 'ask', reason: 'Look at it.' }] })
+  const [view] = views([event])
+  const of = (language: 'en' | 'de') => {
+    const { text, facts } = sentenceOf(view!, other, wordsFor(language, [view!]))
+    return `${text} ${JSON.stringify(facts)}`
+  }
+  expect(of('en')).toContain('“rules in words”')
+  expect(of('de')).toContain('„Regeln in Worten“')
+  expect(of('de')).toContain('{"name":"Regeln in Worten","value":"Das Modell, das den Text beurteilt, hat nicht geantwortet."}')
+  expect(of('de')).toContain('{"name":"exports","value":"Look at it."}')
+})
+
 test('a text of somebody else stays one line and brings no text of ours with it', () => {
   const words = wordsFor('en', events, { ...NAMES, people: { 'person-1': 'Mia {{workflow}} $t(runs.yes)' } })
   expect(sentenceOf(events[0]!, other, words).text).toBe('Mia {{workflow}} $t(runs.yes) started “Refund a customer”.')

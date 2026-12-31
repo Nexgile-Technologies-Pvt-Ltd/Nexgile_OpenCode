@@ -6,7 +6,7 @@ import type { AskCard, AskedHere, AskNow, AskTaken } from '@nexgile/agent-runtim
 import { inboxLink } from '@nexgile/agent-runtime/people'
 import { getPersonInArea } from '@nexgile/agent-runtime/store'
 import { isMay, isShownMoment } from '@nexgile/agent-spec/shown-before'
-import { nameOfRuleIn } from '@nexgile/agent-spec/content-rules'
+import { checkIn, nameOfRuleIn } from '@nexgile/agent-spec/content-rules'
 import { SEVERITY_WORDS, titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
 import { calculate, insideOf, nameOf, NO_FIELDS, type Fields, wayOf } from '@nexgile/agent-spec/values'
 import { written } from '@nexgile/agent-spec/signs'
@@ -162,7 +162,11 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.isMarked ? [say('marked')] : []),
       ...(view.hasOpenDocuments ? [say('documents')] : []),
       ...view.inFiles.map(({ name, isUnread }) => say(isUnread ? 'file_unread' : 'file_holds', { name: name === null ? say('some_file') : written(name) })),
-      ...view.checks.flatMap(({ name, reason, isAway, judged }) => (judged !== null ? againstRule(name, reason, judged, writer) : reason !== null ? [say('check_says', { name: written(name), reason: writer.text(reason) })] : isAway ? [say('check_away', { name: written(name) })] : [])),
+      ...view.checks.flatMap(({ name: by, reason: said, isAway, judged }) => {
+        if (judged !== null) return againstRule(by, said, judged, writer)
+        const { name, reason } = checkIn(language, by, said)
+        return reason !== null ? [say('check_says', { name: written(name), reason: writer.text(reason) })] : isAway ? [say('check_away', { name: written(name) })] : []
+      }),
       ...(view.files.length > 0 ? [say('files', { names: writer.list(view.files.map(({ name }) => written(name))) })] : []),
       ...(view.run.isTest ? [say('test')] : []),
     ],

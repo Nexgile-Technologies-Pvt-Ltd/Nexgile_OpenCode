@@ -318,6 +318,10 @@ test('what goes wrong is said where it happened, and nothing that somebody wrote
   await judge.tries({ rules: [], asked: 3, without: { why: 'too_slow', then: 'ask' }, calls: 1, costUsd: '0', tookMs: 10_000 }, { verdict: 'ask', found: [{ what: 'mark', mark: 'speaks_to_model', words: 'x', places: ['to_system'], then: 'note', count: 1 }] })
   await expect(page.locator('[data-judged-without="too_slow"]')).toHaveText('The model needed longer than the rules allow. A person decides.')
   await expect(card(page, 'judged-try')).toContainText('The other content rules found 1 more thing.')
+  // an area that does not have the part: that nothing was found would say too little
+  await page.locator('[data-judged-check]').click()
+  await judge.tries(undefined, { gaps: [{ gap: 'rule', name: 'content.judged', why: 'no_part' }] })
+  await expect(page.locator('[data-judged-found="none"]')).toHaveText('The rule “Checks by a model”: this area does not have the part “Rules of the organization” switched on.')
   await page.locator('[data-judged-check]').click()
   await judge.takes()
   await page.locator('[data-judged-stop-try]').click()

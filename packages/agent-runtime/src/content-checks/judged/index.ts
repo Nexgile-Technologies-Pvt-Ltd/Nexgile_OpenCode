@@ -1,6 +1,6 @@
 export { findingOf, judgedCheck, type JudgedCheckOptions, rulesAt } from './check.ts'
 export { JUDGED_CHECK } from './name.ts'
-export { type AskToJudge, isForGood, judge, type Judgement, type JudgeParts, NOT_JUDGED, type NotJudged, notJudgedWords } from './judge.ts'
+export { type AskToJudge, isForGood, judge, type Judgement, type JudgeParts, NOT_JUDGED, type NotJudged } from './judge.ts'
 export { brokenIn, saysBroken, saysToWriter } from './words.ts'
 export { type FoundSentence, partsOf, questionFor, readPart } from './question.ts'
 export { JUDGED_ASKED, ownKey, ruleOfOwn, ruleOfQuestion, rulesTogether, type RuleToJudge } from './rules.ts'

@@ -6,10 +6,11 @@
 import { useId, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { COMES_OF_IT } from '../../inbox/comes-of-it.ts'
+import { FILES_BEHIND } from '../../inbox/files-behind.ts'
 import { useReadFirst } from '../../inbox/read-first.ts'
 import { Changes } from '../../inbox/pages/Changes.tsx'
 import type { ComesOfItProps } from '../../inbox/pages/ComesOfIt.tsx'
-import { FilesBehind } from '../../inbox/pages/FilesBehind.tsx'
+import type { FilesBehindProps } from '../../inbox/pages/FilesBehind.tsx'
 import { GoesOut } from '../../inbox/pages/GoesOut.tsx'
 import { NowOfAll, NowOfOne, useNowOf } from '../../inbox/pages/Now.tsx'
 import { Section, SendingNotice, TrueValues, Until } from '../../inbox/pages/parts.tsx'
@@ -233,7 +234,7 @@ function Open({ place, asked, view, known, sending: { state, send }, say, deed, 
           <WhyAsked view={view} />
           {view.files.length > 0 && (
             <Section title={titleOfFiles(texts, view.files)}>
-              <FilesBehind area={place.area.id} files={view.files} agents={view.names.agents} {...(place.area.features?.includes('files') && { action: view })} />
+              <OpenPage<FilesBehindProps> page={FILES_BEHIND} area={place.area.id} files={view.files} agents={view.names.agents} {...(place.area.features?.includes('files') && { action: view })} />
             </Section>
           )}
           <Section title={t('inbox.data')}>

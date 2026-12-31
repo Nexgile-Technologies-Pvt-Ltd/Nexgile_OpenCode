@@ -145,6 +145,8 @@ const VIEWS: Record<LawsView, { title: string; intro: string }> = {
   personal: { title: 'studio.contentRules.personal.title', intro: 'studio.contentRules.personal.intro' },
   papers: { title: 'studio.contentRules.papers.title', intro: 'studio.contentRules.papers.about' },
 }
+/** The draft and how far it is: others ask for it, approve it and refuse it meanwhile. */
+const standsOf = ({ draft, newest }: StudioContentRulesPage): string => `${draft?.version.id ?? ''} ${draft?.version.state ?? ''} ${newest?.version.number ?? 0}`
 const isView = (word: string | null): word is LawsView => word !== null && Object.hasOwn(VIEWS, word)
 
 export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, sets, set, view = null, asked = null, mayReport = false }: ViewProps) {
@@ -154,17 +156,17 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, se
   useShellTitle(title)
   const { page, error, again, rules, notSaved, isSaving, save, choose, take } = of
   const here = isKeyOpen ? 'key' : older !== null ? String(older) : (view ?? set ?? '')
-  /** What was done, and on which page of these rules somebody reads it: on another one it is old. */
-  const [saidAt, setSaidAt] = useState<{ words: string; at: string } | null>(null)
-  const said = saidAt?.at === here ? saidAt.words : null
-  const setSaid = (words: string | null) => setSaidAt(words === null ? null : { words, at: here })
+  /** What was done, and on which page of these rules somebody reads it: on another one it is old, and also when the version it tells of has gone on since. */
+  const [saidAt, setSaidAt] = useState<{ words: string; at: string; stood: string } | null>(null)
+  const said = saidAt?.at === here && page !== null && saidAt.stood === standsOf(page) ? saidAt.words : null
+  const setSaid = (words: string | null) => setSaidAt(words === null || !page ? null : { words, at: here, stood: standsOf(page) })
   const [isAsking, setAsking] = useState(false)
   const steps: Omit<StepProps, 'page'> = {
     client, orgId, orgSlug: slug, onRefused: again,
     onDone: (next, words) => {
       take(next)
       // each step ends on the page itself: going back to an older version leads there
-      setSaidAt({ words, at: '' })
+      setSaidAt({ words, at: '', stood: standsOf(next) })
     },
   }
   const draft = page?.draft ?? null
