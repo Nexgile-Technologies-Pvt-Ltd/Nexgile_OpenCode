@@ -76,6 +76,7 @@ test('an administrator connects an account with a reason, tries it before, chang
   await card(page, 'code').getByRole('button', { name: 'Use E2B' }).press('Enter')
   await expect(dialog(page)).toHaveAccessibleName('Use E2B for this area?')
   await expect(dialog(page)).toContainText('Secrets of the area never go there.')
+  await expect(dialog(page)).toContainText('tried with a made-up service that follows the documents of the maker, and not with a real account')
   await expect(dialog(page).getByRole('checkbox')).not.toBeChecked()
   await dialog(page).getByLabel(REASON).fill('Our server is <b>full</b> at the end of a month.')
   await dialog(page).getByRole('button', { name: 'Use it', exact: true }).click()

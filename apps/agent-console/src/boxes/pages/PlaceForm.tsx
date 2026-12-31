@@ -100,6 +100,7 @@ function Connect({ area, known, place, forSending }: ButtonProps) {
     >
       <div ref={box} className="space-y-4">
         <p className="text-label">{t(`places.use.what.${runs}`, { service: title })}</p>
+        <p className="text-label text-secondary">{t('places.madeUp')}</p>
         <Fields area={area} place={place} draft={draft} set={set} say={say} />
         <TryPlace area={area} known={known} place={place} settings={() => (isReady(true) ? placeValue(place, draft) : null)} />
         <Tick field="agreed" label={t(`places.yes.${runs}`, { service: title })} error={say('agreed')} isOn={draft.isAgreed} set={(isAgreed) => set({ isAgreed }, 'agreed')} />

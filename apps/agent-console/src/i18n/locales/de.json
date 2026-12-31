@@ -13215,6 +13215,7 @@
   "places.instead": "Bis dahin läuft der Code dieses Bereichs im Konto außerhalb.",
   "places.leaves.code_and_files": "Code und Dateien",
   "places.leaves.pages_and_pictures": "Seiten und Bilder",
+  "places.madeUp": "Bisher wurde das mit einem nachgebauten Dienst erprobt, der den Dokumenten des Herstellers folgt, und nicht mit einem echten Konto.",
   "places.noSettings": "{{service}} kann verbunden werden, wenn Seiten die Einstellungen dieses Bereichs ändern dürfen.",
   "places.open.browsers": "Dort jetzt offen: {{open}} von {{most}}.",
   "places.open.code": "Dort jetzt bei der Arbeit: {{open}} von {{most}}.",

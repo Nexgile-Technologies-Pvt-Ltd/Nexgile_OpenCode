@@ -84,6 +84,8 @@ describe.skipIf(!hasBrowser)('an area with both', () => {
     const home = await runs.start({ number: 'B-1' })
     isRight(await runs.ended(home))
     expect([await places(home), there().made]).toEqual([['own'], made])
+    // nobody has asked for one there, so nobody knows how it is
+    expect((await known()).now.state).toBeNull()
     isFull = true
     const away = await runs.start({ number: 'B-2' })
     isRight(await runs.ended(away))
@@ -93,6 +95,7 @@ describe.skipIf(!hasBrowser)('an area with both', () => {
       JSON.stringify((await runs.events(run)).map(({ place: _, ms: _ms, ...event }) => event), (key, value) => (/^(?:digest|mark|receipt|requestKey|attemptId|file|tookMs|ms|bytes|covered)$/.test(key) ? 'one' : value))
         .replace(/file-[0-9a-f-]+/g, 'file').replaceAll('B-2', 'B-1').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'id').replace(/[0-9a-f]{40,}/g, 'digest')
     expect(await same(away)).toBe(await same(home))
+    expect((await known()).now.state).toEqual({ works: true, why: null, triedAt: expect.any(String) })
     await until('nothing is open there', () => there().open.length === 0)
   }, 180_000)
 

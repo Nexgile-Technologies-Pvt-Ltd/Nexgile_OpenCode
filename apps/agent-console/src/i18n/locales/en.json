@@ -13215,6 +13215,7 @@
   "places.instead": "Until then, the code of this area runs in the account outside.",
   "places.leaves.code_and_files": "Code and files",
   "places.leaves.pages_and_pictures": "Pages and pictures",
+  "places.madeUp": "So far this was tried with a made-up service that follows the documents of the maker, and not with a real account.",
   "places.noSettings": "{{service}} can be connected when pages may change the settings of this area.",
   "places.open.browsers": "Open there now: {{open}} of {{most}}.",
   "places.open.code": "At work there now: {{open}} of {{most}}.",

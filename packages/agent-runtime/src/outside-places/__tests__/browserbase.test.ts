@@ -10,6 +10,7 @@ import { ComputerKeeper, computersOf } from '../../box/computers.ts'
 import { ownBrowser } from '../../box/testing/index.ts'
 import type { ComputerCall, ComputerOpened } from '../../contracts/index.ts'
 import { NetworkProblem } from '../../http/index.ts'
+import { fileOf } from '../browserbase/browsers.ts'
 import { openWall } from '../browserbase/wall.ts'
 import { BrowserbaseApi, PlaceProblem, RemoteBrowsers, type RemoteBrowsersOptions } from '../index.ts'
 import { MadeUpSessions } from '../testing/index.ts'
@@ -321,6 +322,24 @@ describe.skipIf(ownBrowser() === null)('a browser there', () => {
       expect([remote.state!.atWork, places.browserbase.open.length]).toEqual([0, 0])
     }
   }, 60_000)
+
+  test('a file is found by the name that the browser gave it, each one once, and one that never comes is not waited for without an end', async () => {
+    const store = [{ id: 'other', name: 'listing-17.csv', bytes: 1 }, { id: 'second', name: 'list (1)-1719265797164.csv', bytes: 3 }, { id: 'first', name: 'list-1719265797100.csv', bytes: 3 }, { id: 'large', name: 'all.zip', bytes: 21 * 1024 * 1024 }]
+    let looks = 0
+    const api = { files: async () => (looks++, store), file: async (id: string) => new TextEncoder().encode(id) }
+    const taken = new Set<string>()
+    const get = async (name: string, ms?: number) => { const got = await fileOf(api, 'x', name, taken, ms); return got && 'bytes' in got ? new TextDecoder().decode(got.bytes) : got }
+    expect([await get('list.csv'), await get('list.csv'), await get('all.zip')]).toEqual(['second', 'first', { tooLarge: 21 * 1024 * 1024 }])
+    looks = 0
+    const begun = performance.now()
+    expect(await get('list.csv', 700)).toBeNull()
+    expect(performance.now() - begun).toBeLessThan(3_000)
+    // it was looked for more than once, and nobody asks after that
+    const after = looks
+    expect(after).toBeGreaterThan(1)
+    await Bun.sleep(700)
+    expect(looks).toBe(after)
+  })
 
   test('gives a file only to whoever knows the word of the line, and only one that the browser has said', async () => {
     const api = apiAt(places)

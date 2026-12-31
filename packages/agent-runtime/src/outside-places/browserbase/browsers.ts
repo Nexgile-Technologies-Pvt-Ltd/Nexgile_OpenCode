@@ -143,7 +143,7 @@ export class RemoteBrowsers {
     await held.isMade(id)
     const taken = new Set<string>()
     try {
-      const wall = await openWall({ open: () => socket(line), sites, never, file: (name) => this.fileOf(id, name, taken), ...(opens !== undefined && { opens }), ...(times && { times }) })
+      const wall = await openWall({ open: () => socket(line), sites, never, file: (name) => fileOf(api, id, name, taken), ...(opens !== undefined && { opens }), ...(times && { times }) })
       return {
         wall,
         end: async () => {
@@ -158,20 +158,19 @@ export class RemoteBrowsers {
       throw error
     }
   }
+}
 
-  /** The newest file of this name. They write the time behind it, and the browser a number when it came once before: `list (1)-1719265797164.csv`. */
-  private async fileOf(session: string, name: string, taken: Set<string>): Promise<{ bytes: Uint8Array } | { tooLarge: number } | null> {
-    const { api } = this.options
-    const [, stem = '', end = ''] = /^(.*?)(\.[^.]*)?$/s.exec(name)!
-    const isIt = ({ id, name: there }: CameFile): boolean =>
-      !taken.has(id) && (there === name || (there.startsWith(stem) && there.endsWith(end) && /^(?: \(\d+\))?(?:-\d+)?$/.test(there.slice(stem.length, there.length - end.length))))
-    for (const until = performance.now() + FILE_COMES_MS; ; await Bun.sleep(LOOK_MS)) {
-      const file = (await api.files(session)).find(isIt)
-      if (file) {
-        taken.add(file.id)
-        return file.bytes > MOST_FILE ? { tooLarge: file.bytes } : { bytes: await api.file(file.id, MOST_FILE) }
-      }
-      if (performance.now() > until) return null
+/** The newest file of this name, or null when it does not come in this time. They write the time behind it, and the browser a number when it came once before: `list (1)-1719265797164.csv`. */
+export async function fileOf(api: Pick<BrowserbaseApi, 'files' | 'file'>, session: string, name: string, taken: Set<string>, comesMs = FILE_COMES_MS): Promise<{ bytes: Uint8Array } | { tooLarge: number } | null> {
+  const [, stem = '', end = ''] = /^(.*?)(\.[^.]*)?$/s.exec(name)!
+  const isIt = ({ id, name: there }: CameFile): boolean =>
+    !taken.has(id) && (there === name || (there.startsWith(stem) && there.endsWith(end) && /^(?: \(\d+\))?(?:-\d+)?$/.test(there.slice(stem.length, there.length - end.length))))
+  for (const until = performance.now() + comesMs; ; await Bun.sleep(LOOK_MS)) {
+    const file = (await api.files(session)).find(isIt)
+    if (file) {
+      taken.add(file.id)
+      return file.bytes > MOST_FILE ? { tooLarge: file.bytes } : { bytes: await api.file(file.id, MOST_FILE) }
     }
+    if (performance.now() > until) return null
   }
 }
