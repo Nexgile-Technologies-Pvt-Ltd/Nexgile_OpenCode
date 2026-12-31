@@ -76,6 +76,7 @@ describe('without the part "grpc" of the settings', () => {
     const program = await t.start({ fetch: undefined, parts: () => [] }, t.settings(withFeatures('programs')))
     expect(listening().filter((port) => !before.includes(port))).toEqual([Number(new URL(program.url).port)])
     expect([program.runtime.grpc, (await call(program, shop, 'GET', '/api/v1/areas/finance/runs')).status]).toEqual([null, 200])
+    expect((await call(program, shop, 'GET', '/api/v1/areas/finance/grpc')).body).toMatchObject({ on: null, file: 'nexgile/runtime/v1/runtime.proto' })
     await program.stop()
   })
 

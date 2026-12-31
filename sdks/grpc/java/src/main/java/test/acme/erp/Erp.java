@@ -51,7 +51,8 @@ public final class Erp {
       var decisions = DecisionsGrpc.newBlockingStub(line).withInterceptors(as(System.getenv("NEXGILE_PERSON")));
 
       // the answer can get lost on the way: with the same key, the same is started once
-      var start = StartRequest.newBuilder().setArea(AREA).setWorkflow(WORKFLOW).setInput(struct("order", order)).setKey("order-" + order).build();
+      var input = struct("order", order);
+      var start = StartRequest.newBuilder().setArea(AREA).setWorkflow(WORKFLOW).setKey("order-" + order).setInput(input).build();
       var started = runs.withDeadlineAfter(30, TimeUnit.SECONDS).start(start);
       var again = runs.withDeadlineAfter(30, TimeUnit.SECONDS).start(start);
       System.out.println("started " + started.getIsNew() + " " + again.getIsNew() + " " + started.getRunId().equals(again.getRunId()));

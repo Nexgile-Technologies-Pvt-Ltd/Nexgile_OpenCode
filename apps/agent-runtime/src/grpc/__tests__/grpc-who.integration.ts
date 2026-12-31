@@ -1,5 +1,6 @@
 /** Who may call over gRPC (BLD-11): with an access key, with a certificate that is joined to one, and with a token of the company's sign-in service, for a program or for a person. */
-import { copyFile } from 'node:fs/promises'
+import { X509Certificate } from 'node:crypto'
+import { copyFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { connect } from 'node:tls'
 import { status } from '@grpc/grpc-js'
@@ -13,6 +14,8 @@ import { WORKFLOWS } from '../../__tests__/programs-world.ts'
 import { createInstallation, type TestInstallation, withFeatures } from '../../__tests__/test-program.ts'
 import { until } from '../../__tests__/test-runs.ts'
 import { TokenService } from '../../__tests__/token-service.ts'
+import { servicesText } from '../beside.ts'
+import { CALLS } from '../calls.ts'
 import { type Came, type Certificate, type Company, company, freePorts, grpcPart, type Json, type Port, TestClient } from './grpc-world.ts'
 
 setDefaultTimeout(60_000)
@@ -24,20 +27,29 @@ let program: Program
 let ports: Port
 let lena: TestCaller
 const clients: TestClient[] = []
+/** Every access key and token that was sent here. */
+const sent = new Set<string>()
+/** What each refusal said. */
+const words: string[] = []
 const clientOf = (certificate?: Certificate, who?: TestCaller): TestClient => {
+  if (who?.headers.authorization) sent.add(who.headers.authorization.slice('Bearer '.length))
   const one = new TestClient(ports.port, { ca: c.ca, ...(certificate && { certificate }), ...(who && { who }) })
   clients.push(one)
   return one
 }
-const told = ({ code, trailers }: Came) => [status[code], trailers['nexgile-code'], trailers['nexgile-reason']].filter((one) => one !== undefined).join(' ')
+const told = ({ code, trailers, words: said }: Came) => (words.push(said, JSON.stringify(trailers)), [status[code], trailers['nexgile-code'], trailers['nexgile-reason']].filter((one) => one !== undefined).join(' '))
 const START = (order: string, workflow = 'returns') => ({ area: 'finance', workflow, input: { order } })
-const as = (token: string): TestCaller => ({ id: 'token', headers: { authorization: `Bearer ${token}` } })
+const as = (token: string): TestCaller => {
+  sent.add(token)
+  return { id: 'token', headers: { authorization: `Bearer ${token}` } }
+}
 const requests = (): number => t.lines.filter(({ event }) => event === 'request').length
 
 beforeAll(async () => {
   ;[c, service, ports] = await Promise.all([company(), TokenService.start(), freePorts()])
   const joined = [
     '{ area: finance, key: ERP, certificate: "spiffe://acme.test/erp" }', '{ area: finance, key: Letters, certificate: letters.acme.test }', '{ area: finance, key: Portal, client: shop }',
+    '{ area: sales, key: Till, certificate: "spiffe://acme.test/till" }', '{ area: sales, key: Shop, client: web-shop }',
   ]
   t = await createInstallation((sound) => `${service.settings(withFeatures('programs')(sound))}${grpcPart(ports, c, { isMutual: true, programs: joined, more: '  reflection: true\n' })}`)
   program = await t.start({ fetch: undefined })
@@ -169,4 +181,66 @@ describe('a token of the sign-in service', () => {
     expect([told(came), came.ms < 10_000, came.all.length > 0]).toEqual(['UNAUTHENTICATED not_signed_in', true, true])
     await until('nothing stays open here', () => program.runtime.streams.count === 0)
   })
+})
+
+describe('the page of the Console', () => {
+  test('hears how the interface stands, which programs of its area are joined and whether their key holds; other areas and roles hear nothing', async () => {
+    const anna = await addPerson(program, 'Anna', { finance: ['administrator'], sales: ['administrator'] })
+    const till = await addKey(program, 'sales', 'operator', { name: 'Till' })
+    const look = async (area = 'sales', who = anna) => await call(program, who, 'GET', `/api/v1/areas/${area}/grpc`)
+    const { status: code, body } = await look()
+    expect(code).toBe(200)
+    expect(body.on).toEqual({
+      port: ports.port, certificate: { until: new Date(new X509Certificate(await readFile(`${c.folder}/server.pem`)).validTo).toISOString() }, asksCertificates: true, reflection: true, health: ports.health,
+      programs: [{ shows: 'certificate', name: 'spiffe://acme.test/till', key: 'Till', holds: true }, { shows: 'token', name: 'web-shop', key: 'Shop', holds: false }],
+    })
+    const holds = async () => (await look()).body.on.programs.map((one: Json) => one.holds)
+    // two with one name are none, as for a call
+    const second = await addKey(program, 'sales', 'auditor', { name: 'Till' })
+    expect(await holds()).toEqual([false, false])
+    const end = ({ id }: TestCaller) => program.runtime.store.inArea('sales', (tx) => revokeAccessKey(tx, id, { by: 'test', at: new Date() }))
+    await end(second)
+    expect(await holds()).toEqual([true, false])
+    await end(till)
+    expect(await holds()).toEqual([false, false])
+
+    expect(body.calls).toHaveLength(CALLS.length)
+    expect(body.calls.filter(({ missing }: Json) => missing.length > 0)).toEqual([])
+    expect(body.calls[0]).toEqual({ service: 'Runs', name: 'Start', route: 'POST /api/v1/areas/{area}/workflows/{workflow}/runs', rest: 10, grpc: 10, more: [], missing: [] })
+    expect(body.errors).toEqual([{ code: 'too_many', status: 429, grpc: 'RESOURCE_EXHAUSTED' }, { code: 'forbidden', status: 403, grpc: 'PERMISSION_DENIED' }])
+
+    expect((await look('finance')).body.on.programs.map(({ key }: Json) => key)).toEqual(['ERP', 'Letters', 'Portal'])
+    expect((await look('finance', lena)).status).toBe(200)
+    const bert = await addPerson(program, 'Bert', { finance: ['starter'] })
+    expect([(await look('finance', bert)).status, (await look('sales', bert)).status, (await look('sales', { id: 'nobody', headers: {} })).status]).toEqual([403, 404, 401])
+  })
+
+  test('hands on the file for programs, the same as in the repository, and its services are those of the file', async () => {
+    const response = await fetch(`${program.url}/api/v1/runtime.proto`)
+    expect([response.status, response.headers.get('content-disposition')]).toEqual([200, 'attachment; filename="runtime.proto"'])
+    const file = await response.text()
+    expect(file).toBe(await readFile(`${import.meta.dir}/../../../../../sdks/proto/nexgile/runtime/v1/runtime.proto`, 'utf8'))
+    const lines = file.split('\n').filter((line) => /^(service |  rpc )/.test(line))
+    expect(servicesText().split('\n').filter((line) => /^(service |  rpc )/.test(line))).toEqual(lines)
+  })
+})
+
+test('afterwards no access key and no token stands in the database, the log or a refusal, and no text of a case in the log or a refusal', async () => {
+  const secrets = [...sent].filter((one) => one.length > 20)
+  expect(secrets.length).toBeGreaterThan(8)
+  const said = `${JSON.stringify(t.lines)}\n${words.join('\n')}`
+  const inCases = ['T-1', 'T-2', 'C-1', 'Take back', 'kaputt', 'a program"']
+  expect([...secrets, ...inCases].filter((one) => said.includes(one))).toEqual([])
+  const tables = (await t.owner`select format('%I.%I', table_schema, table_name) as name from information_schema.tables where table_type = 'BASE TABLE' and table_schema not in ('pg_catalog', 'information_schema')`) as Array<{ name: string }>
+  expect(tables.length).toBeGreaterThan(50)
+  const holding: string[] = []
+  let withCase = 0
+  for (const { name } of tables) {
+    const text = ((await t.owner.unsafe(`select t::text as text from ${name} t`)) as Array<{ text: string }>).map((row) => row.text).join('\n')
+    if (secrets.some((one) => text.includes(one))) holding.push(name)
+    if (text.includes('kaputt')) withCase++
+  }
+  expect(holding).toEqual([])
+  // the search does see what is there
+  expect(withCase).toBeGreaterThan(0)
 })

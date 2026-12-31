@@ -52,9 +52,13 @@ Each caller is an access key of the area or a person who works there, and has th
 - **A call that stays open ends when its token ends.** Come again with a new one, and go on where you were.
 - When a call has an access key or a token and the line has a certificate, the access key or the token counts.
 
+## What the Console shows
+
+Where the settings turn the interface on, the page **For programs** has the card **gRPC**. Administrators, operators and auditors see the port, until when its certificate holds, the services with an example in four languages, and which certificates and programs of the sign-in service are joined to an access key of this area. A name whose key has ended, or was never made, is marked: this program has no access. So is a certificate that ends in less than 30 days. The page changes nothing. `GET /api/v1/areas/<area>/grpc` has the same for programs.
+
 ## Make a client
 
-The files are in [`sdks/proto`](../../sdks/proto). We publish no ready clients: each language makes its own out of the file `nexgile/runtime/v1/runtime.proto`, with the tools that it has for this. [`sdks/grpc`](../../sdks/grpc) has the same small program in Go, Java, C# and Python, with the commands that make the client.
+The Console has the file of your version: on the page **For programs**, open **gRPC** and press **Save the file**. The same is at `/api/v1/runtime.proto` of your Runtime, and in [`sdks/proto`](../../sdks/proto). We publish no ready clients: each language makes its own out of the file `nexgile/runtime/v1/runtime.proto`, with the tools that it has for this. [`sdks/grpc`](../../sdks/grpc) has the same small program in Go, Java, C# and Python, with the commands that make the client.
 
 The calls stand in four services:
 

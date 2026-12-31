@@ -233797,6 +233797,366 @@
         ]
       }
     },
+    "/api/v1/areas/{area}/grpc": {
+      "get": {
+        "operationId": "grpc.look",
+        "summary": "The gRPC interface: whether it is on, how it stands in the settings, which programs of this area are joined to an access key, and how it stands beside REST.",
+        "description": "Needs the role administrator or operator or auditor in the area.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "on": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "port": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "certificate": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "until": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    }
+                                  },
+                                  "required": [
+                                    "until"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "asksCertificates": {
+                              "type": "boolean"
+                            },
+                            "programs": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "shows": {
+                                    "type": "string",
+                                    "enum": [
+                                      "certificate",
+                                      "token"
+                                    ]
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "holds": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "shows",
+                                  "name",
+                                  "key",
+                                  "holds"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "reflection": {
+                              "type": "boolean"
+                            },
+                            "health": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "port",
+                            "certificate",
+                            "asksCertificates",
+                            "programs",
+                            "reflection",
+                            "health"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "services": {
+                      "type": "string"
+                    },
+                    "calls": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "service": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "route": {
+                            "type": "string"
+                          },
+                          "rest": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "grpc": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "more": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "missing": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "service",
+                          "name",
+                          "route",
+                          "rest",
+                          "grpc",
+                          "more",
+                          "missing"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "grpc": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "status",
+                          "grpc"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "on",
+                    "file",
+                    "services",
+                    "calls",
+                    "errors"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "on": {
+                    "port": 4443,
+                    "certificate": {
+                      "until": "2027-04-02T09:00:00Z"
+                    },
+                    "asksCertificates": true,
+                    "programs": [
+                      {
+                        "shows": "certificate",
+                        "name": "erp.acme.test",
+                        "key": "erp",
+                        "holds": true
+                      }
+                    ],
+                    "reflection": false,
+                    "health": 4444
+                  },
+                  "file": "nexgile/runtime/v1/runtime.proto",
+                  "services": "service Runs {\n  rpc Start(StartRequest) returns (Started);\n}\n",
+                  "calls": [
+                    {
+                      "service": "Runs",
+                      "name": "Start",
+                      "route": "POST /api/v1/areas/{area}/runs",
+                      "rest": 10,
+                      "grpc": 10,
+                      "more": [],
+                      "missing": []
+                    }
+                  ],
+                  "errors": [
+                    {
+                      "code": "too_many",
+                      "status": 429,
+                      "grpc": "RESOURCE_EXHAUSTED"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "administrator",
+          "operator",
+          "auditor"
+        ]
+      }
+    },
+    "/api/v1/runtime.proto": {
+      "get": {
+        "operationId": "grpc.file",
+        "summary": "The file from which programs make their client for the gRPC interface.",
+        "description": "Needs no sign-in: the description of the gRPC interface is public like that of REST, and has nothing of this installation in it.",
+        "responses": {
+          "200": {
+            "description": "The .proto file"
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
     "/api/v1/areas/{area}/telemetry/content": {
       "get": {
         "operationId": "telemetry.content",

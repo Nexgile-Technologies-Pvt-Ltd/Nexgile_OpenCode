@@ -23,8 +23,9 @@ var (runs, decisions) = (new Runs.RunsClient(line), new Decisions.DecisionsClien
 var (erp, person) = (As(Setting("NEXGILE_KEY")), As(Setting("NEXGILE_PERSON")));
 
 // the answer can get lost on the way: with the same key, the same is started once
-var start = new StartRequest { Area = area, Workflow = workflow, Input = new Struct { Fields = { ["order"] = Value.ForString(order) } }, Key = $"order-{order}" };
-var started = await runs.StartAsync(start, erp, In(30));
+var input = new Struct { Fields = { ["order"] = Value.ForString(order) } };
+var start = new StartRequest { Area = area, Workflow = workflow, Key = $"order-{order}", Input = input };
+var started = await runs.StartAsync(start, erp, DateTime.UtcNow.AddSeconds(30));
 var again = await runs.StartAsync(start, erp, In(30));
 Console.WriteLine($"started {started.IsNew} {again.IsNew} {started.RunId == again.RunId}");
 

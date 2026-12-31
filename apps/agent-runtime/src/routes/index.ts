@@ -95,6 +95,7 @@ import { toolRoutes } from './tools.ts'
 import { troubleRoutes } from './troubles.ts'
 import { timeRoutes } from './times.ts'
 import { toursRoutes } from './tours.ts'
+import { grpcRoutes } from './grpc.ts'
 import { guardRoutes } from './guard.ts'
 import { usageRoutes } from './usage.ts'
 import { usePlannedRoutes } from './use-planned.ts'
@@ -200,6 +201,7 @@ export const ROUTES: readonly Route[] = [
   ...mailDesignRoutes,
   ...programRoutes,
   ...libraryRoutes,
+  ...grpcRoutes(() => ROUTES),
   ...telemetryRoutes,
   ...workerRoutes,
   ...doorRoutes,

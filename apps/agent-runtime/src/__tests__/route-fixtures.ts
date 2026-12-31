@@ -532,6 +532,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'health.live': { who: 'anyone', status: 200, request: at('/health/live') },
   'health.ready': { who: 'anyone', status: 200, request: at('/health/ready') },
   'api.describe': { who: 'anyone', status: 200, request: at('/api/v1/openapi.json') },
+  'grpc.file': { who: 'anyone', status: 200, request: at('/api/v1/runtime.proto') },
   'me.get': { who: 'signed_in', status: 200, request: at('/api/v1/me') },
   'sign_in.begin': { who: 'anyone', status: 302, request: at('/sign-in') },
   // a page that says so: this browser has not begun a sign-in
@@ -1103,6 +1104,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.unused': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-unused') },
   'memory.delete_unused': { who: ['operator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-unused/delete', body: { before: '2020-01-01T00:00:00Z', reason: 'Nobody needs it.' } }) },
   'libraries.get': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/libraries') },
+  'grpc.look': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/grpc') },
   'run_look.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/run-look') },
   'run_look.choose': { who: 'any_role', keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/run-look', body: { cards: ['runs', 'saved'] } }) },
   'my_tours.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/my-tours') },

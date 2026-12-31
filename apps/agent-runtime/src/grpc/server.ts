@@ -322,11 +322,14 @@ export interface GrpcServer {
   stop(patienceMs: number): Promise<void>
 }
 
+/** The routes behind the calls, and no other one. What `stop_with_call` does is `Runs.Stop`. */
+const BEHIND: ReadonlySet<string> = new Set(CALLS.flatMap(({ route, also = [] }) => [route, ...also]))
+
 /** Opens the port. Throws a `CertificateProblem`, or an error with the code of the system when the port cannot be used. */
 export async function openGrpc(runtime: Runtime, settings: GrpcSettings, { clock, closing }: { clock: Clock; closing: AbortSignal }): Promise<GrpcServer> {
   const { log } = runtime
   const callers = new WeakMap<Request, Came>()
-  const answer = requestHandler(runtime, new RouteTable(ROUTES), async (request) => {
+  const answer = requestHandler(runtime, new RouteTable(ROUTES.filter(({ id }) => BEHIND.has(id))), async (request) => {
     const caller = await callerOver(runtime, settings, callers.get(request)!, areaOf(request))
     // a person can do what their browser can: the wall against other sites is for browsers, and no other site can make this call
     if (caller.kind === 'person') request.headers.set('origin', runtime.settings.address.origin)

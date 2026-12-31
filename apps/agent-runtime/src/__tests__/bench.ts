@@ -35,6 +35,7 @@ import { addAreaEvent, type AreaEventInput, deletePersonalData, StoredRunRecord 
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { goodAtTheTest, handbookFiles, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addMemoryProposal, addSetting, addTrouble, deleteConnection, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
+import { company as certificatesOfPrograms, freePorts, grpcPart } from '../grpc/__tests__/grpc-world.ts'
 import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GITHUB, DEV_GOOGLE, DEV_INSTAGRAM, DEV_JIRA, DEV_LINKEDIN, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
 import { HelpDoors, type ToldDoor } from '../help-doors.ts'
 import { helpLooks } from '../hosted/help.ts'
@@ -818,6 +819,7 @@ valid: { from: 2026-01-01, until: null }
 }
 
 const port = await freePort()
+const grpcPorts = await freePorts()
 const address = `http://127.0.0.1:${port}/agents`
 
 const service = await startFakeSignIn({
@@ -858,6 +860,8 @@ const office = serveOffice({
 /** A Studio with which this Runtime is not connected until a person enters its code on the page "Studio". */
 const studio = new MadeUpStudio(systemClock)
 const studioServer = studio.serve()
+/** The programs of an area that come over gRPC, with certificates of the company. */
+const certificates = await certificatesOfPrograms()
 const installation = await createInstallation(
   (text) =>
     withBookings(withLedgerly(text, business))
@@ -868,7 +872,7 @@ const installation = await createInstallation(
       .replace(/^( {2})issuer: .*\n/m, '$&$1programs: { audience: "https://agents.acme.test", scopes: [agents.ask] }\n')
       // the made-up document systems have their real names, and are reached through a proxy with an authority of its own
       .replace(/^network: \{ (noProxy: .*) \}\n/m, (_, before: string) => `network: { ${before}, otherProxies: [{ hosts: [${COMPANY_HOSTS.join(', ')}], proxy: '${company.url}' }], certificates: ['${join(companyFolder, 'authority.pem')}'] }\n`)
-      .replace(/^areas:\n/m, `telemetry:\n  openTelemetry: { url: '${collector.url.origin}', metrics: false, logs: false }\n${COMPANY_CHECKS}office: { address: "${office.url}", requireTls: false, key: { file: office-key } }\nareas:\n`),
+      .replace(/^areas:\n/m, `${grpcPart(grpcPorts, certificates, { isMutual: true, programs: ['{ area: buoy, key: erp, certificate: "spiffe://acme.test/erp" }', '{ area: buoy, key: letters, certificate: letters.acme.test }'] })}telemetry:\n  openTelemetry: { url: '${collector.url.origin}', metrics: false, logs: false }\n${COMPANY_CHECKS}office: { address: "${office.url}", requireTls: false, key: { file: office-key } }\nareas:\n`),
 )
 await Bun.write(join(installation.folder, 'office-key'), OFFICE_KEY)
 
@@ -2856,6 +2860,7 @@ await madeUpWeb.close()
 await boxes.stop()
 await scanner.close()
 await studioServer.stop()
+await certificates.remove()
 await office.stop()
 await models.close()
 await Promise.all([foundry.close(), cloud.close()])

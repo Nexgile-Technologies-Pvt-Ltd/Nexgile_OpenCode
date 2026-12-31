@@ -545,6 +545,10 @@ With `mcp`, the same people see the MCP servers that agents of the area use (`co
 
 The page **For programs** (`areas/<area>/programs`) is there when the area has the part [`programs`](programs.md). Administrators, operators and auditors see how another program follows runs, which addresses the Runtime calls, for which events, and how the last call to each went. More than ten addresses have a search. `programs/<id>` is one address, and `programs/calls` lists what was sent and what waits, 50 at a time. Administrators and operators send a test, and send a call once more. Administrators add an address or allow a host, change it, switch it off and on, give it another secret and remove it, each time with a reason. A secret is shown once: when the answer with it got lost, the page says that nobody has it, and that a new one is needed.
 
+### gRPC
+
+Where the settings turn on the [gRPC interface](grpc.md), the page has the card **gRPC**. `areas/<area>/programs/grpc` has the file from which a program makes its client, an example in Go, Java, C# and Python, how the interface stands in the settings, which programs of the area are joined to an access key, and each call beside the request that it is in REST. Without the setting, the page says how to turn it on, and no other page leads to it.
+
 ### Guardrails as a service
 
 In an area with the part `organization_rules` the page **For programs** has the card **Guardrails as a service**, also where the part `programs` is off. `areas/<area>/programs/guard` is for [programs with a model of their own](checks-for-programs.md): the request in cURL, Python, TypeScript, Java and C# with the names of the area, **Try it**, how much was asked today, and the policies. Administrators write a policy with fields or as text, and see all of its versions under `policies/<name>`. `calls` lists each request without its text. The same numbers stand under **Content rules**. Builders and operators see everything but the names of the people who have tried one.

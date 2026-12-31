@@ -57,7 +57,7 @@ func run(order string) error {
 		return err
 	}
 	key := "order-" + order
-	start := &runtimev1.StartRequest{Area: area, Workflow: workflow, Input: input, Key: &key}
+	start := &runtimev1.StartRequest{Area: area, Workflow: workflow, Key: &key, Input: input}
 	started, err := runs.Start(erp, start)
 	if err != nil {
 		return err

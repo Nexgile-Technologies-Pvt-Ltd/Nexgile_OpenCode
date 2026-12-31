@@ -3,6 +3,7 @@
  *
  *   sdks/proto/nexgile/runtime/v1/runtime.proto   the file for programs
  *   sdks/proto/numbers.json                       the number and the type of each field, which stay for good
+ *   apps/agent-runtime/src/grpc/runtime.proto     the same file, for the Runtime to hand on
  *   apps/agent-runtime/src/grpc/table.json        with what the Runtime reads and writes the messages
  *
  *   cd apps/agent-runtime && bun run openapi              after a change of a route: this is a part of it
@@ -14,7 +15,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import { CALLS, type Call, PACKAGE, SERVICES } from '../src/grpc/calls.ts'
+import { CALLS, type Call, PACKAGE, PROTO_FILE, SERVICES } from '../src/grpc/calls.ts'
 import type { Table } from '../src/grpc/codec.ts'
 import { type ApiDocument, breaksOf, type Field, type Kept, type Messages, numbered, shapesOf } from '../src/grpc/shapes.ts'
 import { camel } from '../src/grpc/names.ts'
@@ -22,7 +23,8 @@ import { isStream } from '../src/grpc/reflection.ts'
 
 const ROOT = resolve(import.meta.dir, '../../..')
 const NUMBERS = 'sdks/proto/numbers.json'
-export const PROTO = 'sdks/proto/nexgile/runtime/v1/runtime.proto'
+export const PROTO = `sdks/proto/${PROTO_FILE}`
+const HANDED_ON = 'apps/agent-runtime/src/grpc/runtime.proto'
 const TABLE = 'apps/agent-runtime/src/grpc/table.json'
 
 const WELL_KNOWN = { Struct: 'google.protobuf.Struct', Value: 'google.protobuf.Value' } as const
@@ -131,8 +133,10 @@ export function grpcFiles(api: ApiDocument, kept: Kept): Record<string, string> 
   const row = (value: unknown): string => JSON.stringify(value)
   const numbers = `{\n  "messages": {\n${Object.entries(next.messages).map(([name, fields]) => `    ${row(name)}: {${Object.entries(fields).map(([field, of]) => `\n      ${row(field)}: ${row(of)}`).join(',')}${Object.keys(fields).length > 0 ? '\n    ' : ''}}`).join(',\n')}\n  },\n  "calls": {\n${Object.entries(next.calls).map(([name, of]) => `    ${row(name)}: ${row(of)}`).join(',\n')}\n  }\n}\n`
   const table = tableOf(messages, requests, next)
+  const proto = protoText(messages, requests, next, ways)
   return {
-    [PROTO]: protoText(messages, requests, next, ways),
+    [PROTO]: proto,
+    [HANDED_ON]: proto,
     [NUMBERS]: numbers,
     [TABLE]: `{\n  "messages": {\n${Object.entries(table.messages).map(([name, fields]) => `    ${row(name)}: ${row(fields)}`).join(',\n')}\n  },\n  "calls": ${row(table.calls)}\n}\n`,
   }

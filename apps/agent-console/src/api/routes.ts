@@ -29203,6 +29203,54 @@ export interface ApiRoutes {
       }>
     }
   }
+  /** The gRPC interface: whether it is on, how it stands in the settings, which programs of this area are joined to an access key, and how it stands beside REST. */
+  'grpc.look': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      on: {
+        port: number
+        certificate: {
+          until: string
+        } | null
+        asksCertificates: boolean
+        programs: Array<{
+          shows: "certificate" | "token"
+          name: string
+          key: string
+          holds: boolean
+        }>
+        reflection: boolean
+        health: number | null
+      } | null
+      file: string
+      services: string
+      calls: Array<{
+        service: string
+        name: string
+        route: string
+        rest: number
+        grpc: number
+        more: Array<string>
+        missing: Array<string>
+      }>
+      errors: Array<{
+        code: string
+        status: number
+        grpc: string
+      }>
+    }
+  }
+  /** The file from which programs make their client for the gRPC interface. */
+  'grpc.file': {
+    params: undefined
+    query: undefined
+    body: undefined
+    answer: unknown
+  }
   /** Whether the traces of the area hold what goes in and out of its steps now, and until when. */
   'telemetry.content': {
     params: {
@@ -29959,6 +30007,8 @@ webhooks.test POST ~/webhooks/{webhook}/test administrator,operator
 webhook_calls.list GET ~/webhook-calls administrator,operator,auditor
 webhook_calls.send_again POST ~/webhook-calls/{call}/again administrator,operator
 libraries.get GET ~/libraries *
+grpc.look GET ~/grpc administrator,operator,auditor
+grpc.file GET /api/v1/runtime.proto -
 telemetry.content GET ~/telemetry/content operator,auditor,administrator
 telemetry.show_content PUT ~/telemetry/content administrator
 telemetry.hide_content DELETE ~/telemetry/content administrator

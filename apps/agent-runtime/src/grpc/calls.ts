@@ -62,7 +62,7 @@ export const CALLS: readonly Call[] = [
   { service: 'Decisions', name: 'GiveFile', kind: 'give', route: 'questions.add_file', request: 'AnswerFilePart', answer: 'AnswerFile', says: 'Keeps a file for a field of a question, in pieces. The answer has its `id` for `answer` of `Answer`.' },
   { service: 'Decisions', name: 'GetApproval', kind: 'one', route: 'approvals.get', answer: 'Approval', says: 'What somebody is asked to approve, with everything that they have to see before.' },
   { service: 'Decisions', name: 'Decide', kind: 'one', route: 'approvals.decide', answer: 'Decided', says: 'Says yes or no to an approval, in the name of the person whose token came with the call.' },
-  { service: 'Conversations', name: 'Talk', kind: 'talk', route: 'conversations.send', also: ['conversations.begin', 'conversations.events', 'conversations.stop'], hasKey: true, answer: 'TalkPart', says: 'Says something to an agent, and gives the answer while it is written. Without `conversation`, it begins one with `package` and `agent`.' },
+  { service: 'Conversations', name: 'Talk', kind: 'talk', route: 'conversations.send', also: ['conversations.begin', 'conversations.events', 'conversations.messages', 'conversations.stop'], hasKey: true, answer: 'TalkPart', says: 'Says something to an agent, and gives the answer while it is written. Without `conversation`, it begins one with `package` and `agent`.' },
   { service: 'Conversations', name: 'Get', kind: 'one', route: 'conversations.get', request: 'GetConversationRequest', answer: 'Conversation', says: 'One of your conversations, without its messages.' },
   { service: 'Conversations', name: 'Stop', kind: 'one', route: 'conversations.stop', request: 'StopTalkRequest', answer: 'TalkStopped', says: 'Stops the answers that are on their way. What was said of them stays.' },
   { service: 'Conversations', name: 'End', kind: 'one', route: 'conversations.end', request: 'EndTalkRequest', answer: 'TalkEnded', says: 'Ends a conversation: it takes no message any more, and can still be read.' },
@@ -80,4 +80,6 @@ export const SERVICES: Readonly<Record<string, string>> = {
 }
 
 export const PACKAGE = 'nexgile.runtime.v1'
+/** The .proto file, in the folders in which compilers look for it. */
+export const PROTO_FILE = 'nexgile/runtime/v1/runtime.proto'
 export const methodPath = ({ service, name }: Pick<Call, 'service' | 'name'>): string => `/${PACKAGE}.${service}/${name}`

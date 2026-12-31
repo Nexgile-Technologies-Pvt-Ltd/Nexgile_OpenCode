@@ -38,7 +38,7 @@ export async function company(): Promise<Company> {
   }
   return {
     folder, ca: await readFile(at('ca.pem')),
-    server: await made('server', 'DNS:localhost'), newServer: await made('new-server', 'DNS:localhost'),
+    server: await made('server', 'DNS:localhost', { days: 90 }), newServer: await made('new-server', 'DNS:localhost'),
     erp: await made('erp', 'URI:spiffe://acme.test/erp'), letters: await made('letters.acme.test', 'DNS:letters.acme.test'),
     strange: await made('strange', 'URI:spiffe://acme.test/erp', { ca: 'other-ca' }), ended: await made('ended', 'URI:spiffe://acme.test/erp', { days: -1 }),
     remove: () => rm(folder, { recursive: true, force: true }),

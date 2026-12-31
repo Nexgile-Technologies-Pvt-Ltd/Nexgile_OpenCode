@@ -2,14 +2,13 @@
  * Says what the gRPC interface has, to tools such as grpcurl that ask for it (`grpc.reflection.v1.ServerReflection`): the same as the .proto file,
  * without its comments. It is there only when the settings allow it, and only for whoever may call something.
  */
-import { CALLS, type Call, PACKAGE, SERVICES } from './calls.ts'
+import { CALLS, type Call, PACKAGE, PROTO_FILE, SERVICES } from './calls.ts'
 import { encode, MESSAGES, namesOf, type TableField } from './codec.ts'
 import { KNOWN } from './known.ts'
 import { camel, snake } from './names.ts'
 
 export const HEALTH = 'grpc.health.v1.Health'
 export const REFLECTION = 'grpc.reflection.v1.ServerReflection'
-const OWN_FILE = 'nexgile/runtime/v1/runtime.proto'
 
 /** The files of others, as their own compiler has written them. */
 const OTHERS: Readonly<Record<string, string>> = {
@@ -54,7 +53,7 @@ let own: Buffer | null = null
 /** `runtime.proto` as a compiler hands it on. */
 export function ownFile(): Buffer {
   return (own ??= encode('google.protobuf.FileDescriptorProto', {
-    name: OWN_FILE, package: PACKAGE, dependency: ['google/protobuf/struct.proto'], syntax: 'proto3', messageType: below(''),
+    name: PROTO_FILE, package: PACKAGE, dependency: ['google/protobuf/struct.proto'], syntax: 'proto3', messageType: below(''),
     service: Object.keys(SERVICES).map((service) => ({
       name: service,
       method: CALLS.filter((call) => call.service === service).map((call) => {
@@ -66,13 +65,13 @@ export function ownFile(): Buffer {
   }))
 }
 
-const fileNamed = (name: string): Buffer | null => (name === OWN_FILE ? ownFile() : OTHERS[name] === undefined ? null : Buffer.from(OTHERS[name], 'base64'))
+const fileNamed = (name: string): Buffer | null => (name === PROTO_FILE ? ownFile() : OTHERS[name] === undefined ? null : Buffer.from(OTHERS[name], 'base64'))
 function fileWith(symbol: string): string | null {
   if (symbol === HEALTH || symbol.startsWith(`${HEALTH}.`) || (symbol.startsWith('grpc.health.v1.') && KNOWN[symbol])) return 'grpc/health/v1/health.proto'
   if (/^google\.protobuf\.(Struct|Value|ListValue|NullValue)$/.test(symbol)) return 'google/protobuf/struct.proto'
   if (!symbol.startsWith(`${PACKAGE}.`)) return null
   const name = symbol.slice(PACKAGE.length + 1)
-  return MESSAGES[name] || SERVICES[name] !== undefined || CALLS.some((call) => `${call.service}.${call.name}` === name) ? OWN_FILE : null
+  return MESSAGES[name] || SERVICES[name] !== undefined || CALLS.some((call) => `${call.service}.${call.name}` === name) ? PROTO_FILE : null
 }
 
 const NOT_FOUND = 5
@@ -85,5 +84,5 @@ export function reflected(asked: Record<string, unknown>): object {
   if (wanted === undefined) return answer({ errorResponse: { errorCode: UNIMPLEMENTED, errorMessage: 'These files have no extensions.' } })
   const file = wanted === null ? null : fileNamed(wanted)
   if (!file) return answer({ errorResponse: { errorCode: NOT_FOUND, errorMessage: 'There is no such file and no such name here.' } })
-  return answer({ fileDescriptorResponse: { fileDescriptorProto: wanted === OWN_FILE ? [file, fileNamed('google/protobuf/struct.proto')!] : [file] } })
+  return answer({ fileDescriptorResponse: { fileDescriptorProto: wanted === PROTO_FILE ? [file, fileNamed('google/protobuf/struct.proto')!] : [file] } })
 }

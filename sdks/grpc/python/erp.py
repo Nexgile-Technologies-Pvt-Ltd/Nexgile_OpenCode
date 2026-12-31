@@ -31,7 +31,8 @@ def main(order: str) -> None:
         person = [("authorization", f"Bearer {os.environ['NEXGILE_PERSON']}")]
 
         # the answer can get lost on the way: with the same key, the same is started once
-        start = api.StartRequest(area=AREA, workflow=WORKFLOW, input=struct(order=order), key=f"order-{order}")
+        input = struct(order=order)
+        start = api.StartRequest(area=AREA, workflow=WORKFLOW, key=f"order-{order}", input=input)
         started = runs.Start(start, metadata=erp, timeout=30)
         again = runs.Start(start, metadata=erp, timeout=30)
         print("started", started.is_new, again.is_new, started.run_id == again.run_id)
