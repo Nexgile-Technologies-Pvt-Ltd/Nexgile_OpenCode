@@ -101,7 +101,8 @@ question into the box of the assistant, where the person can add what they know,
 4. Nothing is proved before the tests have run again, and the assistant says so.
 
 **Locked cases are never shown to it.** It hears how many did not pass, and no name, number, input or answer of one. When only locked cases
-failed there is no button: an Owner or Admin looks at them on the page Tests.
+failed there is no button: an Owner or Admin looks at them on the page Tests. A [real run that is a row of a test set](test-sets.md#sets-of-real-runs) is no secret, and no file has it: the
+assistant gets what went in and what has to come out of each one that did not pass. No tool of the assistant changes such a row: when it is wrong, a person changes it on the page Tests.
 
 **A test does not change in silence.** A test says what the person wants, so the assistant has to put right what it tests. The service does not
 take a change of a test that the project has, or its removal, unless the assistant says why the test itself is wrong (`tests_because`). The

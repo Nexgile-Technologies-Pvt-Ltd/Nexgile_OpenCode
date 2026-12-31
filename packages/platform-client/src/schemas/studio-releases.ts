@@ -199,9 +199,12 @@ export const StudioTestReport = z.strictObject({
   reserves: z.array(z.strictObject({ role: z.string(), name: z.string(), passed: z.boolean() })).max(100),
   rules: z.array(z.strictObject({ rule: z.enum(STUDIO_TEST_RULES), outcome: z.enum(STUDIO_TEST_OUTCOMES), message: z.string(), cases: z.array(z.string()).max(20) })).max(STUDIO_TEST_RULES.length),
   exceptions: z.array(z.strictObject({ rule: z.enum(STUDIO_TEST_RULES), person: z.string(), reason: z.string(), until: z.iso.date() })).max(1_000),
-  counts: z.strictObject({ cases: Count, must: Count, locked: Count, runs: Count }),
-  /** Those that did not pass in every run, the ones that have to pass first. A locked case has a number and no title. */
-  notPassed: z.array(z.strictObject({ id: z.string(), title: z.string().nullable(), must: z.boolean(), locked: z.boolean(), passed: Count, runs: Count, why: z.string().nullable() })).max(L.cases),
+  /** `rows`: real runs of a test set (EVA-6), which the project has beside its files. The report has only their numbers, as of the locked cases. */
+  counts: z.strictObject({ cases: Count, must: Count, locked: Count, runs: Count, rows: Count.optional() }),
+  /** Those that did not pass in every run, the ones that have to pass first. A locked case has a number and no title. `row`: where the case stands that is a real run. */
+  notPassed: z.array(z.strictObject({
+    id: z.string(), title: z.string().nullable(), must: z.boolean(), locked: z.boolean(), passed: Count, runs: Count, why: z.string().nullable(), row: z.strictObject({ setId: z.string(), caseId: z.string() }).optional(),
+  })).max(L.cases),
   /** There are more of them than fit. */
   more: z.boolean(),
   /** The version that ran the same cases, for the comparison. */

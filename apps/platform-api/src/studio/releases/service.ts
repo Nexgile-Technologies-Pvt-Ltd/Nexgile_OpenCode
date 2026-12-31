@@ -34,7 +34,7 @@ import { judgeFiles, releaseSeverities } from '../judges/severity.ts'
 import { findProject, person, readAgentFiles, readFiles, type ProjectRow } from '../projects/store.ts'
 import { noProjectRight, releaseApprovalOf, requireSecondPerson } from '../rights.ts'
 import { releasesChanged } from '../runtimes/releases.ts'
-import { casesAsTests } from '../tests/service.ts'
+import { casesOfRelease } from '../tests/service.ts'
 import { changesSinceRelease, type Change } from './editors.ts'
 import { idOf } from '../agents/service.ts'
 import { agentsWithOwner, ownersNeeded } from '../registry/store.ts'
@@ -169,9 +169,9 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, { approve
     const approved = await findReport(tx, project.id, approvedReport)
     if (approved) rows.unshift(approved)
   }
-  const locked = newest ? (await casesAsTests(tx, project)).locked : []
+  const outside = newest ? await casesOfRelease(tx, project) : { locked: [] }
   const days = await reportDays(tx)
-  const look = (report: Uint8Array | null) => runRelease({ task: 'look', files, digest, report, locked, now: env.now() })
+  const look = (report: Uint8Array | null) => runRelease({ task: 'look', files, digest, report, ...outside, now: env.now() })
   const looks = rows.length === 0 ? [await look(null)] : await Promise.all(rows.map(({ report }) => look(report)))
   const looked = looks.at(-1)!
   // the first report is the one that somebody approved: new tests alone change nothing about it
@@ -281,7 +281,7 @@ export async function reportOfRun(env: ReleaseEnv, tx: OrgTx, projectId: string,
   if (!row) return null
   const tested = { id: projectId, version: row.projectVersion ?? project.version }
   const looked = await runRelease({
-    task: 'look', files: await textsOf(tx, tested), digest: await digestOf(tx, tested), report: row.report, locked: (await casesAsTests(tx, project)).locked, now: env.now(),
+    task: 'look', files: await textsOf(tx, tested), digest: await digestOf(tx, tested), report: row.report, ...(await casesOfRelease(tx, project)), now: env.now(),
   })
   const days = await reportDays(tx)
   return looked.report && reportJson(row, looked.report, reasonsWith(looked, days), days)
@@ -589,7 +589,7 @@ export async function keepReport(
   const project = order ? { ...newest, version: order.version } : newest
   if (bytes.length > L.reportBytes) throw refuseReport('too_large', `A test report has at most ${L.reportBytes / 1024 / 1024} MB.`)
   const digest = await digestOf(tx, project)
-  const looked = await runRelease({ task: 'look', files: await textsOf(tx, project), digest, report: bytes, locked: (await casesAsTests(tx, project)).locked, now: env.now() })
+  const looked = await runRelease({ task: 'look', files: await textsOf(tx, project), digest, report: bytes, ...(await casesOfRelease(tx, project)), now: env.now() })
   const against = looked.reasons.find(({ code }) => !KEPT.has(code))
   if (against) throw refuseReport(against.code, against.message)
   const shown = looked.report!

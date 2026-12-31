@@ -2342,6 +2342,10 @@ The base tables:
 - `0644_security_repairs.sql` (SCN-1, [security findings of the code](security-findings.md)) adds two tables on the tenant convention: `security_repairs`, one row
   for each thread that repairs findings of a repository, with its branch, its pull request and how it ended, and `security_repair_findings`, which findings those
   are. They go with the repository and with the finding; a thread that is deleted leaves its row without it. Expand only: new tables.
+- `0648_studio_sets_of_runs.sql` (EVA-6, [test sets](../agents/test-sets.md)) lets a test set hold real runs. `studio_test_sets` gets the kind `runs`, what a Runtime said
+  of the set that it sent and whether all of its parts are here, who proposed its cases for the project, and who accepted or declined them. `studio_test_cases` gets the test
+  of the run, whether the case still waits for that, and the file that it became. Expand only: columns that are empty or have a value for every row from before, and wider
+  checks, which are validated after they are added.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

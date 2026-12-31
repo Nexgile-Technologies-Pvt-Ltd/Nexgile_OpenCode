@@ -38,7 +38,7 @@ When somebody unlocks, everybody who asked hears it (`studio.lock.ended`), and s
 | Write, answer, move or close a [note](notes.md) on the picture | refused | goes on, except when `notes/` itself is locked |
 | A commit from [Git](git.md) | waits, and is taken when the lock ends | the same, when a locked file is in it |
 | The [assistant](assistant.md) | takes no message. An answer that is being written reads on, and its draft is refused | keeps locked files out of its draft and says so |
-| Take a newer version from the [app store](app-store.md) or of a [shared text](shared-texts.md), turn a [judge](judges.md) on or off or take its newer version, make tests from the map or take a proposed one from a real case, take over a change that a Runtime has [tried](improve.md) | refused | refused when a locked file would change |
+| Take a newer version from the [app store](app-store.md) or of a [shared text](shared-texts.md), turn a [judge](judges.md) on or off or take its newer version, make tests from the map or take a proposed one from a real case, accept [real runs](test-sets.md#sets-of-real-runs) for the project, take over a change that a Runtime has [tried](improve.md) | refused | refused when a locked file would change |
 | Decide about an entry of the [business map](business-map.md) | refused | refused for the entry of a locked file |
 | Rename the project, change the settings of its map, let a program put finds into the map | refused | goes on |
 | Ask for, approve or sign a [release](studio-releases.md), allow an exception | refused | goes on: a release changes no file |

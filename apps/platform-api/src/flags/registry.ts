@@ -99,6 +99,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
       'studio.judges.ofProject', 'studio.judges.use', 'studio.judges.takeAll', 'studio.judges.setSeverity', 'studio.judges.severity', 'studio.judges.measure', 'studio.judges.stop',
       'studio.caseTests.list', 'studio.caseTests.get', 'studio.caseTests.take', 'studio.caseTests.decline',
       'studio.testReports.list', 'studio.testReports.get', 'studio.testReports.file',
+      'studio.tests.change', 'studio.tests.ask', 'studio.tests.takeBack', 'studio.tests.accept', 'studio.tests.decline', 'studio.tests.saved', 'studio.tests.lookSaved', 'studio.tests.keepSaved',
       ...Object.keys(STUDIO_ROUND_ROUTES), ...Object.keys(STUDIO_IMPROVE_ROUTES), ...Object.keys(STUDIO_FINDING_ROUTES),
     ],
     enforcedIn: 'studio/improve/looking.ts (what begins by itself)',

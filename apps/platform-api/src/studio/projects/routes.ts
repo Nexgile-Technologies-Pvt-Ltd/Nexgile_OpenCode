@@ -54,8 +54,9 @@ export function actorOf(ctx: RequestContext): StudioActor & { userId: string } {
 
 /** Their place in the organisation, and what they may do in the project of the route (ORG-1). */
 export function standingIn(ctx: RequestContext): ProjectStanding {
-  const { role, studioApprover, studioProject } = orgScope(ctx)
-  if (!studioProject) throw new Error('this route is about no project of Studio')
+  // also on a route with `transaction: 'authz-only'`, whose handler has no transaction yet
+  if (!ctx.org?.studioProject) throw new Error('this route is about no project of Studio')
+  const { role, studioApprover, studioProject } = ctx.org
   return { role, studioApprover, studioProject }
 }
 

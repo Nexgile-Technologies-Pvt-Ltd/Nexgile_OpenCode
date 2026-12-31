@@ -24,7 +24,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_TAKEN_AS, StudioLinkOrder, studioLinkSignedText, takesOrder,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkTestsTaken, type StudioLinkUse, type StudioLinkTestsWanted, type StudioLinkNews, type StudioLinkNow, type StudioLinkNowTold, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkProofDays, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkCaseTaken, type StudioLinkTestsTaken, type StudioLinkUse, type StudioLinkTestsWanted, type StudioLinkNews, type StudioLinkNow, type StudioLinkNowTold, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkProofDays, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -37,6 +37,7 @@ import { hashOfCode } from '../../signed-link/pairing.ts'
 import { isPublicKey, problemOf, signedBy } from '../../signed-link/signatures.ts'
 import { LinkSignals } from '../../signed-link/signals.ts'
 import { keepCase, titleOf } from '../case-tests/service.ts'
+import { keepPart, readPart } from '../tests/runs/service.ts'
 import { readFiles } from '../projects/store.ts'
 import type { ContentRulesForRuntimes } from '../content-rules/for-runtimes.ts'
 import type { MailDesignsForRuntimes } from '../mail-designs/for-runtimes.ts'
@@ -530,6 +531,23 @@ export class StudioLinkService {
       { name: 'studio.link.cases' },
     )
     logger.info('A Runtime sent a test out of a real case', { event: 'studio.link.case', org_id: me.orgId, runtime_id: me.runtimeId, result: problem ?? 'kept' })
+    return { problem }
+  }
+
+  /** A part of a set of tests out of real runs (EVA-6). */
+  async caseSets(me: SignedIn, sent: StudioLinkCaseSet): Promise<StudioLinkCaseTaken> {
+    const { auditSink: audit, db, logger, now, places, takesCases } = this.deps
+    if (!takesCases?.(me.orgId)) throw new ApiError('feature_disabled', 'Studio takes no tests out of real cases for now.', { details: { flag: 'studio.gaps.qua' } })
+    const read = await places.hold({ orgId: me.orgId, userId: null }, () => readPart(sent))
+    const problem = await db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        return keepPart({ audit, now }, tx, me.runtimeId, sent, read)
+      },
+      { name: 'studio.link.case_sets' },
+    )
+    logger.info('A Runtime sent a part of a set of tests out of real runs', { event: 'studio.link.case_set', org_id: me.orgId, runtime_id: me.runtimeId, cases: sent.rows.length, is_last: sent.isLast, result: problem ?? 'kept' })
     return { problem }
   }
 

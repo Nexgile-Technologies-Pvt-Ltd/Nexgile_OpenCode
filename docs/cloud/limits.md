@@ -2198,16 +2198,24 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.testReports.file` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/test-reports-table) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-6 |
 | `studio.testReports.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/test-reports/:reportId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-6 |
 | `studio.testReports.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/test-reports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-6 |
+| `studio.tests.accept` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/change/accept) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.ask` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/change) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.cases` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.change` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/change) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.createSet` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/cases/:caseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.decline` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/change/decline) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.deleteSet` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.files` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/files) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.keepPast` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/past) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.keepSaved` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/saved) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.lock` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/locks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.lookPast` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/past/look) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.lookSaved` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/saved/look) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.make` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/made) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.saved` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/file) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.takeBack` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/change) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.updateSet` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.texts.create` (POST /api/v1/orgs/:orgId/studio/texts) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
 | `studio.texts.delete` (DELETE /api/v1/orgs/:orgId/studio/texts/:textId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
@@ -2276,6 +2284,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studioLink.agents` (POST /api/v1/studio-link/agents) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.answer` (POST /api/v1/studio-link/orders/:orderId/answer) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.ask` (POST /api/v1/studio-link/ask) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.caseSets` (POST /api/v1/studio-link/case-sets) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.cases` (POST /api/v1/studio-link/cases) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.contentRules` (GET /api/v1/studio-link/content-rules/:digest) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.file` (GET /api/v1/studio-link/orders/:orderId/files/:fileId) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -2615,7 +2624,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.skills.create` | request | 16 MiB | — | 413 `payload_too_large` | LIB-2 |
 | A request body of `studio.skills.write` | request | 16 MiB | — | 413 `payload_too_large` | LIB-2 |
 | A request body of `studio.tests.keepPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
+| A request body of `studio.tests.keepSaved` | request | 14 MiB | — | 413 `payload_too_large` | EVL-4 |
 | A request body of `studio.tests.lookPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
+| A request body of `studio.tests.lookSaved` | request | 14 MiB | — | 413 `payload_too_large` | EVL-4 |
 | A request body of `studio.tries.say` | request | 1 MiB | — | 413 `payload_too_large` | STU-10 |
 | A request body of `studio.tries.start` | request | 9 MiB | — | 413 `payload_too_large` | STU-10 |
 | A request body of `studio.tryFiles.add` | request | 20 MiB | — | 413 `payload_too_large` | FIL-1 |
@@ -2623,6 +2634,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studioLink.agents` | request | 2 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.answer` | request | 16 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.ask` | request | 1 MiB | — | 413 `payload_too_large` | STU-12 |
+| A request body of `studioLink.caseSets` | request | 8 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.cases` | request | 3 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.now` | request | 2 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.numbers` | request | 1 MiB | — | 413 `payload_too_large` | STU-12 |
@@ -3655,6 +3667,9 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Sets of settled cases | project | 20 | — | 422 `limit_reached` (`details.limit`: `studio_test_sets_per_project`) | EVL-4 |
 | Settled cases of all sets, and their size together | project | 10,000 and 40 MiB | — | 422 `limit_reached` (`details.limit`: `studio_test_cases_per_project` or `studio_test_cases_bytes`) | EVL-4 |
 | A file of settled cases, and what went into one case | file | 10 MiB and 64 KiB | — | 413 `payload_too_large` for the file; a larger case is a row that cannot be used | EVL-4 |
+| A test set as a file, as it stands on a disk and packed for the way, and one real run in a set | file | 64 MiB, 10 MiB and 6 MiB | — | 400 `validation_failed` or 413 `payload_too_large` for the file; a larger run is a line that cannot be used | EVA-6 |
+| Lines of each list in the answer to a look at a saved test set, and problems of a proposed one | answer | 100 and 50 | — | the answer counts all of them | EVA-6 |
+| A set of real runs that a Runtime began to send and whose other parts do not come | set | 1 | 90 days | deleted with the next set for the project. The Runtime can send it again | EVA-6 |
 | Cases of the sample that a person looks at, and unusable rows and possible names in the answer | answer | 20, 200 and 200 | — | the answer counts all of them | EVL-4 |
 | Cases on one page, and cases that one click locks | request | 50 and 1,000 | — | 400 `validation_failed` | EVL-4 |
 | Reading a file, running the cases of the rules, or making the tests of the rules | request | 25 seconds | — | 400 `validation_failed` (`details.reason`: `too_long`); the page is shown without what no test touches | EVL-4 |

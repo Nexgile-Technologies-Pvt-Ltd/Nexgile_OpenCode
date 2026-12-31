@@ -89,7 +89,7 @@ const CHECKS: Record<Exclude<Rule, 'better_than_one_agent'>, Check> = {
     const lost = locked && locked.verdict !== 'better' && locked.verdict !== 'worse' ? locked.changed.worse.filter(({ before, after }) => before.passed === before.ran && after.passed === 0) : []
     const isWorse = all.verdict === 'worse'
     const isWorseLocked = locked?.verdict === 'worse' || lost.length > 0
-    const say = [`All cases: ${sayVerdict(all)}`, ...(locked ? [`The locked cases alone: ${sayVerdict(locked)}${lost.length > 0 ? ` But ${list(lost, ({ caseId }) => caseId)} passed in every run before, and now in none.` : ''}`] : [])].join(' ')
+    const say = [`All cases: ${sayVerdict(all)}`, ...(locked ? [`The cases outside the package alone: ${sayVerdict(locked)}${lost.length > 0 ? ` But ${list(lost, ({ caseId }) => caseId)} passed in every run before, and now in none.` : ''}`] : [])].join(' ')
     if (!isWorse && !isWorseLocked) return held('not_worse', say)
     const worse = [...(isWorse ? all.changed.worse : []), ...(locked?.verdict === 'worse' ? locked.changed.worse : lost)].map(({ caseId }) => ({ id: caseId }))
     return broken('not_worse', say, worse)

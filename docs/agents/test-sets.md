@@ -3,7 +3,7 @@
 A project tests its agents with three kinds of tests: those by hand and those that a program [makes from the rules](make-tests.md) are files
 of the package; settled cases of the company are not. There can be thousands, they come from the company's own books, and a part of them is
 locked, which no file of a package can be, because everybody who improves the agent reads the package. So they stand in two tables of
-Studio, `studio_test_sets` and `studio_test_cases`.
+Studio, `studio_test_sets` and `studio_test_cases`. The same tables hold the [sets of real runs](#sets-of-real-runs) that a Runtime sends.
 
 The code is in `apps/platform-api/src/studio/tests`, the schemas and routes are in `packages/platform-client/src/schemas/studio-tests.ts`, and
 the page is in `apps/web/src/studio/tests`.
@@ -17,6 +17,10 @@ What a file is read like, and how personal data is replaced, is in [make-tests.m
 | Make a set, add a file, make the tests of the rules again | no | yes | yes |
 | Say who was right, change or delete a set, lock cases | only a [Studio approver](../cloud/organisations-and-roles.md#studio-approvers) | the same | yes |
 | Read the locked cases | the same | the same | yes |
+| [Save a set as a file](#a-set-as-a-file), without its locked cases | yes | yes | yes |
+| Take in a saved file | no | yes | yes |
+| Propose the decided runs of a set for the project | no | yes | yes |
+| Accept or decline such a proposal of somebody else | only a Studio approver | the same | yes |
 
 Each set has an owner, who answers its questions. This has to be somebody who may decide. While the person that a set names has left, or may
 not decide any more, it has none, and the page says so until an Admin names another one. When somebody leaves, their sets are in the list
@@ -51,6 +55,60 @@ otherwise than the person of then. Somebody who may decide says who was right:
 The case keeps who said so, when, their note, and every decision of then with its day. A later file with another decision about it is noted
 in the case, and asks nobody again.
 
+## Sets of real runs
+
+In the Console of a Runtime, somebody makes [tests of many real runs in one go](case-tests.md#many-at-once). When a second person there has agreed, the set comes here, into the project of its package, with
+made-up data in the place of everybody's. It is one more test set, of the kind `runs`: each case is a whole run of a workflow, from what went in to what was done.
+
+**It comes in parts** of at most 50 runs (`POST /api/v1/studio-link/case-sets`). The first part makes the set, and the last one says that it is whole. The same part again changes nothing, also when people have worked on the set since.
+Until the set is whole, the page says how many of the runs are here. When the project has no room, the Runtime hears `full` and asks again every hour. A set whose rest stays away for 90 days is deleted.
+
+**Is it right?** What the people of the Runtime have said comes along: a run whose end they confirmed or corrected is decided already. All others are to be looked at. An Owner, an Admin or a Studio approver goes through them:
+
+| Press | Key | What the test expects from then on |
+| --- | --- | --- |
+| Right | `J` | what came out |
+| Wrong | `N` | nothing yet. The form asks what would have been right: another result, other values of an action, one action more or less, or an answer in one's own words, which a model compares |
+| Leave this run out | | nothing: it is no test |
+
+The arrow keys go to the next run and to the one before. What somebody writes stays when the page is left and opened again in the same window. When the wording alone was wrong, the sentence takes the place of the text that came out.
+
+**Into the project.** What people have decided is still no test of the project. Somebody proposes it (`…/sets/:setId/ask`), and somebody else accepts or declines it. Nobody accepts their own proposal, Owners included, unless there is nobody else in the project who may decide. Whoever accepts reads how many
+runs come, how many of them expect something else than what came out, and which ones the newest version cannot run, and accepts exactly these: when a case was changed in the meantime, the answer is 409 and they look again.
+There are two ways:
+
+| As | What becomes of the runs |
+| --- | --- |
+| Rows | They stay in this set, and people change them here. They run with [the tests of a release](studio-releases.md#started-from-here), beside the tests of the package. The report names them with a link to the run |
+| Files | Each becomes `tests/<id>.yaml` in a new version of the package, and people change them there. A locked run stays a row, because everybody can read a file |
+
+After that, more runs of the set can be decided and proposed. Deleting the set takes its rows out of the tests of a release. Files of the package stay.
+
+## A set as a file
+
+Every test set can be saved and taken in again: a set of real runs, and a set of settled cases of a rule, an agent or a workflow.
+
+| Form | For whom |
+| --- | --- |
+| CSV | People with a spreadsheet. A row for each case: what went in, what came out, `is_it_right`, what is right, the note, who decided and when. The last columns, `nexgile_data_1` and on, hold the whole case packed, with a checksum. Leave them as they are |
+| JSON lines | Programs. One JSON object in each line, with everything that Studio knows of the case. A case that is too large for the cells of a spreadsheet is saved only this way |
+
+A locked case is in the file only when somebody saves it who may read it. The [audit log](../cloud/audit-log.md) says who saved which set, how many cases, and how many of them were locked.
+
+**Change it in a spreadsheet.** `is_it_right` takes `right`, `wrong`, `open` and `left out`. What is right stands in the `right.` columns, and the note in `note`. What went in can be changed too. Columns that only show something, such as
+`was.` and `decided_at`, count for nothing, and the page names a change there. Rows can be sorted, taken out and doubled.
+
+**A spreadsheet changes a table when it saves it**: 480.00 becomes 480, 007 becomes 7, a day gets the form of the country, a list in one cell may become a day, and letters that its character set does not have become `?`. The packed
+columns say what stood in each cell, so such a cell counts as the same, and only what a person has changed is a change. The page says how many cells that were.
+
+**Take it in.** The page shows what the file changes before anything is stored: new cases, changed cells with what stood there and what stands there now, rows that are not used with their reason, and new texts that look like personal data. Then
+one press keeps exactly that; when somebody has changed the set in the meantime, the answer is 409. A case of the set that is not in the file stays. What the file says is right counts as decided by whoever takes it in. From
+somebody who may not decide, such a case comes in as an open one, and the page says how many these are. A run that is a file of the package by now is not changed: change the file.
+
+The same file taken in as a new set, in this or in another project, gives the same set again. Its runs wait for a proposal there, as those of a Runtime do.
+
+A file has at most 10,000 cases and 64 MB, and 10 MB when it is packed for the way.
+
 ## Locked cases
 
 **Who improves an agent must not know all the questions of its exam.** An Admin locks a share of the cases, chosen by chance, or single
@@ -73,6 +131,9 @@ Runtime. 1,000 cases take less than a second. They work in [processes of their o
 `tests/<id>.yaml`, the open and the locked ones apart. `testRelease` of [the test report](test-report.md) takes both, and its report has only
 a number for each locked one.
 
+**A set of real runs runs with a release too,** from the moment in which somebody has accepted its rows. An order for a Runtime takes them along with the locked cases. The file of the report has only a number
+for each, as for a locked one, because it goes to many people and the package does not have the case. But they are no secret here: the page of the report shows their names, what kind of thing went wrong, and a link to the run.
+
 ## The page
 
 **Tests** is a view of a project (`…/studio/projects/:projectId/tests`). It shows the sets with how many of their cases pass, the tests of
@@ -86,6 +147,8 @@ the package, and what no test touches. The address names what is open:
 | `set=<id>&cases=ready&search=<words>` | the cases of the list that have all of the words, and how many each list has |
 | `set=<id>&page=file` | a file for the set: which column holds what, the cases that it gives, and the button that keeps them |
 | `set=<id>&page=edit` | the title and the owner of the set |
+| `page=saved` | a saved file becomes a new set |
+| `set=<id>&page=saved` | what a saved file changes in the set, and the button that takes it over |
 
 The chosen file stays in the browser and is sent again for each look, so a page that is closed leaves nothing behind. The page keeps the
 cases only when they were shown for exactly what the form says: after a change, the button waits until they are shown again. A word of a
@@ -106,5 +169,7 @@ of the package and the cases together ([how it is found](make-tests.md#what-no-t
 something else now, and makes them again as a new version of the package. A test that a person changed stays as it is.
 "Approved" is here what the file of the rule says. Whether somebody approved it in this project is a question of
 [the map](map-review.md): a made test approves nothing, and a release waits for the map all the same.
+
+The sets of real runs and the saved files stand behind the switch `studio.gaps.qua`. While it is off, a Runtime keeps its sets and sends them later, and the page shows no set of runs. Runs that are in the project already go on running with a release: a test does not go away by itself.
 
 The limits are in [limits.md](../cloud/limits.md).
