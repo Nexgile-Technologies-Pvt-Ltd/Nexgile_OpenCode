@@ -51,7 +51,9 @@ function start(env: Record<string, string>) {
     },
     handlers: { open() {}, message() {}, close() {} },
   })
-  const servers = startServers({ deps: { config, logger, lifecycle: new Lifecycle() } as unknown as AppDeps, publicApp: app('public'), internalApp: app('internal'), webSockets })
+  // MCH-9: the internal listener also lets in another copy of platform-api; none is here
+  const ownMachines = { peers: { mayEnter: async () => false, handlers: { message() {} } }, serve() {} }
+  const servers = startServers({ deps: { config, logger, lifecycle: new Lifecycle(), ownMachines } as unknown as AppDeps, publicApp: app('public'), internalApp: app('internal'), webSockets })
   const url = (path: string) => `http://127.0.0.1:${servers.public.port}${path}`
   return { servers, lines, seen, upgrades, url, internalUrl: (path: string) => `http://127.0.0.1:${servers.internal?.port}${path}` }
 }
