@@ -341,6 +341,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   transition: 'specs',
   // Specs product: RPO epic (the page of a long recovery run, RPO-7).
   recovery: 'specs',
+  // Specs product: WHL-6, the one start of such a run over the whole product.
+  wholeProduct: 'specs',
   // Specs product: SGN epic (Word and PDF files made from documents, SGN-3; requests between projects, SGN-5; guests, SGN-2;
   // passing on what somebody looks after, SGN-9; who stands in for whom, SGN-8).
   docFiles: 'specs',

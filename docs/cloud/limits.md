@@ -1473,9 +1473,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.recovery.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.documents` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas/:areaId/documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.known` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-start) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.mergeAreas` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas/:areaId/merge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
-| `specs.recovery.newProduct` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-new-product) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.pause` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/pause) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.report.ask` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/report/questions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.report.change` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/report/changes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |

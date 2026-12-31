@@ -91,7 +91,7 @@ Then end with a card holding one question: "Which features should I write first?
 
 - Propose no document and write no requirements: step 4 is not yours.
 - Save step `requirements` with `scope: all` and the features of your list.
-- Say that they accept the suggestions in the product documents that are right first, because the tree is made of what stands there. Then give the address of `wholeProduct` as a link (never one you make up) and what they do there: look at what will be read, press **Start reading**, change the tree and approve it. You cannot start it for them.
+- Say that they accept the suggestions in the product documents that are right first, because the tree is made of what stands there. Then give the address of `wholeProduct` as a link with the words **Write down what the product does** (never an address you make up) and what they do there: look at what will be read, press **Start reading**, change the tree and approve it. You cannot start it for them.
 - End with the sentence that "continue Get started" goes on with the design once the pages are written. This answer needs no card.
 
 ## 4. The page of each chosen feature

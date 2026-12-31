@@ -216,7 +216,7 @@ started, and Knowledge, by the same rules as above. Nothing of a page that only 
 Such a run needs no repository. One that is connected and holds no code yet is no hindrance, and its guides are read; one that cannot be read
 is: it may hold all of the product. Without a single text the run ends with `no_source`, and no agent is asked.
 
-It begins on the same page, with **Make the tree**. Before anything costs something the page lists what will be read, and what not, with the reason;
+It begins on [the same page](#the-start), with **Start reading**. Before anything costs something the page lists what will be read, and what not, with the reason;
 where nobody wrote anything yet, it leads to the description of the project and to Knowledge. **Get started** leads there too: when its list has more
 than one feature, "All features in one go" is its first answer. The agent names the address and starts nothing.
 

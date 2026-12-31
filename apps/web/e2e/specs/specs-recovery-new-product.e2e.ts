@@ -76,17 +76,17 @@ test('WHL-7: from the brief through one approval to every page of a product that
     await expect(first).toContainText(IN_ONE_GO)
     await first.locator('input').check()
     await card(owner).locator('[data-questions-submit]').click()
-    const link = answer(owner).getByRole('link', { name: 'Make the tree of the product' })
+    const link = answer(owner).getByRole('link', { name: 'Write down what the product does' })
     await expect(link).toBeVisible({ timeout: 120_000 })
     await link.click()
     // the description, both files, and what was just answered
-    await expect(owner.locator('[data-new-product-read="4"]')).toBeVisible({ timeout: 30_000 })
+    await expect(owner.locator('[data-start-form] [data-start-read]')).toHaveCount(4, { timeout: 30_000 })
   })
 
   await test.step('what will be read, and the tree', async () => {
-    await expect(owner.locator('[data-new-product-read]')).toContainText('Minutes.md')
-    await expectNoSeriousViolations(owner, { include: 'dialog[open]' })
-    await owner.locator('dialog[open] input[id]').first().fill('20')
+    await expect(owner.locator('[data-start-form]')).toContainText('Minutes.md')
+    await expectNoSeriousViolations(owner, { include: '[data-start-form]' })
+    await owner.locator('[data-start-form] [data-recovery-amount]').fill('20')
     await owner.keyboard.press('Enter')
     await expect(tree(owner)).toBeVisible({ timeout: 180_000 })
     await openShown(eddie, team, home, tree(eddie))
@@ -171,5 +171,5 @@ test('WHL-7: without the switch a project without a repository has no such way',
   await createProject(team, { name: 'Invoices', key: KEY, description: 'A list of suppliers, and invoices that need an approval.' })
   const page = team.owner.page
   await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/recovery?plan=new`, page.locator('main h1, main h2').first())
-  await expect(page.locator('[data-new-product-read], [data-settings-dialog="recovery-new-product"]')).toHaveCount(0)
+  await expect(page.locator('[data-start-form]')).toHaveCount(0)
 })

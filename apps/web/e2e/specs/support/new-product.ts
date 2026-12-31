@@ -97,7 +97,7 @@ export async function newProductModel(scriptedModel: StartScriptedModel, key: st
       if (step === 0) return call(body, [['set_workflow_state', { ...state, state: { step: 'requirements', product: 'new', scope: 'all' } }]])
       const url = /(https?:\/\/[^"\\\s]+\/recovery\?plan=new)/.exec(answered)?.[1]
       if (!url) script.refused.push(answered.slice(0, 1_500))
-      return { content: `One agent makes the tree of all features, and you approve it once. [Make the tree of the product](${url ?? ''}) begins it. "continue Get started" goes on with the design afterwards.` }
+      return { content: `One agent makes the tree of all features, and you approve it once. [Write down what the product does](${url ?? ''}) begins it. "continue Get started" goes on with the design afterwards.` }
     }
     if (step === 0) return call(body, [['set_workflow_state', { ...state, state: { step: 'features', product: 'new' } }]])
     if (step === 1) return call(body, [['ask_questions', { questions: [{ question: 'Which features should I write first?', options: [IN_ONE_GO, 'One feature first: Receiving an invoice'], recommended: 0, other: true }] }]])

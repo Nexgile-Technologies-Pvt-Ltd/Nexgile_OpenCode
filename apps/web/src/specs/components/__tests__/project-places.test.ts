@@ -121,7 +121,7 @@ describe('the places of a project', () => {
   test('of an organisation that uses no AI: what people do is there, and no group of agents', () => {
     const at = (usesAi: boolean): PlaceAccess => ({ project: { key: 'NEX', myRole: 'owner', allowed: ALLOWED.owner } as Project, isOn: flag => usesAi || flag !== 'cloud.ai', agentOff: !usesAi })
     const [before, now] = [placesFor(at(true)), placesFor(at(false))]
-    expect(before.filter(place => !now.includes(place)).map(place => place.id)).toEqual(['skills', 'ask', 'automations'])
+    expect(before.filter(place => !now.includes(place)).map(place => place.id)).toEqual(['skills', 'ask', 'automations', 'wholeProduct'])
     expect(groupsOf(MENU_GROUPS, now).map(group => group.id)).toEqual(['plan', 'build', 'learn'])
   })
 

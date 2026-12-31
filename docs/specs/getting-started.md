@@ -469,7 +469,7 @@ the depth of the specification (`specs.full_depth`) is on for your organisation.
 1. **Choose it on the card.** The agent gives you the link to the page. Accept what it suggested in the product documents first: the tree is
    made of what stands there.
 2. **Look at what will be read:** the description of the project, the product documents with text of their own, your answers, and
-   [Knowledge](knowledge.md). What cannot be read is named with the reason. Press **Make the tree**.
+   [Knowledge](knowledge.md). What cannot be read is named with the reason. Press **Start reading**.
 3. **Look at the tree.** Each feature says which document asks for it. An **idea** is one that nobody asked for and that people may expect: keep it,
    leave it out, or leave out all of them with one press. A feature marked **Later** comes after the first release. Move, rename, add and leave
    out what you like, or say in words what should change. Up to five questions stand above the tree, only such whose answer would change it. They have
