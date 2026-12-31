@@ -133,6 +133,12 @@ describe('a place', () => {
     expect(before.length).toBeLessThanOrEqual(BEFORE_CHARS + 1)
     expect(after.length).toBeLessThanOrEqual(AFTER_CHARS + 1)
   })
+  test('#2288: code beside the value has the name of its file, as on the page', () => {
+    const code = (file: string, line: number) => `#[[file:shed/share//src/${file}#L${line}]]`
+    const sentence = `${code('loans.ts', 7)} refuses at 4 loans ${code('a/fees.ts', 9)}, not ${code('b/fees.ts', 2)}.`
+    expect(sentenceParts(place({ sentence, at: sentence.indexOf('4 loans'), written: '4' }))).toEqual({ before: 'loans.ts:7 refuses at ', written: '4', after: ' loans a/fees.ts:9, not b/fees.ts:2.' })
+    expect(sentenceParts(place({ sentence, at: 0, written: 'another' })).written).toBe('loans.ts:7 refuses at 4 loans a/fees.ts:9, not b/fees.ts:2.')
+  })
   test('no picture sign is cut in two, and a place whose words do not fit shows its sentence', () => {
     const emoji = '😀'.repeat(80)
     const { before, after } = sentenceParts(place({ sentence: `${emoji}5${emoji}`, at: 160, written: '5' }))

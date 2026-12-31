@@ -190,6 +190,12 @@ describe('what changed', () => {
     ['', '5 days', []],
   ])('%s, and now %s', (was, now, expected) => expect(pairs(was, now)).toEqual(expected as Array<[string, string]>))
 
+  test('#2288: the number of an open point is no place of a limit, although "open" stands before both', () => {
+    const page = '## Decisions\n\nD5. The limit is a constant #[[file:shop//src/loans.ts#L7]] (open point 3).\n\nA member with 3 open loans gets no other tool.'
+    const [change] = swappedValues('A member has 3 open loans.', 'A member has 2 open loans.')
+    expect(placesOfValue(textPieces(page), change!.was).map((p) => p.sentence)).toEqual(['A member with 3 open loans gets no other tool.'])
+  })
+
   test('one number under two names in a sentence: the one that changed is told by what it counts, and both names are looked for', () => {
     const [swap, ...more] = swappedValues('Who has 4 open loans is refused with "Nobody can have more than 4 tools at once."', 'Who has 3 open loans is refused with "Nobody can have more than 4 tools at once."')
     expect([more, swap!.was.from, swap!.now!.from]).toEqual([[], 8, 8])
