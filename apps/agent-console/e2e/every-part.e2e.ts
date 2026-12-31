@@ -108,7 +108,7 @@ test('with the keyboard alone, in German: along the whole menu to its last page,
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/new-parts$/)
   await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused()
-  await expect(main(page)).toContainText('33 von 33 an')
+  await expect(main(page)).toContainText('34 von 34 an')
 
   // nobody has to go through thirty links on each page
   await page.reload()
