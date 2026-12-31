@@ -354,6 +354,27 @@ describe('the pages of an answer', () => {
     expect(new Set(states!.cases.filter((s) => s.state === 'question').map((s) => s.threadId)).size).toBe(2)
   })
 
+  test('what the writer asked with a page that nobody took over yet is not asked again; what a person decided there is no question any more', async () => {
+    const p = await newProject()
+    const asks = (of: string) => ({ kind: 'missing', anchor: '1.1', anchorText: says('normal_way', 'take the voucher off the price'), quote: null, says: 'No source says it.', wrote: '', question: `What shall happen when a voucher comes ${of} (case done_twice)?`, answers: [], recommended: null, other: null })
+    const settled = { as: 'nothing', text: null, why: null, by: P.eddie.userId, at: new Date(w.clock.now).toISOString(), line: says('normal_way', 'take the voucher off the price'), wrote: null, was: { quote: null, answers: [], recommended: null } }
+    const a = await answered(p.id, [
+      card('p1', pageOf(VOUCHERS), { flags: [asks('a second time')] } as never),
+      card('p2', pageOf(VOUCHERS), { flags: [{ ...asks('a third time'), settled }] } as never),
+    ])
+    await settle()
+    const [check] = await checksOf(p.id)
+    expect((await detail(check!.id)).pages.map((x) => [x.proposalId, x.questions.length])).toEqual([['p1', 0], ['p2', 1]])
+    expect((await apply(a, 'p1')).status).toBe(200)
+    const documentId = (await chatOf(a)).cards[0]!.applied!.created!.id
+    for (const s of await suggestionsOf(documentId)) await decideSuggestion(env(), { userId: P.eddie.userId, source: 'person' }, A, s.id, 'accept')
+    await settle()
+    // one comment, and the case leads to it
+    const [thread, ...others] = await comments(documentId)
+    expect([thread!.comments[0]!.body, others]).toEqual([asks('a second time').question, []])
+    expect((await cases(documentId))[0]!.cases.find((x) => x.caseId === 'done_twice')).toMatchObject({ state: 'question', threadId: thread!.id })
+  })
+
   test('BIG-3: taken over with one press, taken back and taken over again: the comments of the check are there each time, and the list has the flags between', async () => {
     const p = await newProject()
     play({
