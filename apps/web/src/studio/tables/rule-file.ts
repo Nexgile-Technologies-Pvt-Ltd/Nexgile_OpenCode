@@ -1,7 +1,8 @@
 /** The file of a rule with a decision table (STU-9): what it says, and its text after a change of the table. */
 import { readPackage, writeFile, type PackageFiles } from '@nexgile/agent-spec/files'
 import { filePath, OwnerSchema, PACKAGE_LIMITS, type Rule, type Table } from '@nexgile/agent-spec/schema'
-import { withNames, type NewNames } from '@nexgile/agent-spec/tables'
+import { isAlike, partsOfRuleFile, withNames, type JsonGroup, type NewNames } from '@nexgile/agent-spec/tables'
+import type { Json } from '@nexgile/agent-spec/expr'
 import { textOf } from '../code/code-store'
 import { ownerOf } from '../edit/new-things'
 
@@ -53,11 +54,13 @@ function readRules(files: PackageFiles, id: string): Readonly<Record<string, Rul
 
 /**
  * The rule with another table, and with what its columns say now. Nobody approved that one, so it is a draft, and its owner approves it again (docs/agents/map-review.md). Only
- * the changed lines of the file are different.
+ * the changed lines of the file are different. Where only a variant is different, the basis is what somebody approved, and it stays so: the variant itself is a draft then.
  */
 export function withTable({ rule, text }: RuleFile, table: Table, sides: Partial<Pick<Rule, 'input' | 'output'>> = {}, rows: NewNames['rows'] = new Map()): RuleFile {
   const { approved: _approved, ...rest } = rule
-  const next: TableRule = { ...rest, ...sides, table, state: 'draft' }
+  const basisOf = (one: TableRule) => partsOfRuleFile(one as unknown as JsonGroup).basis as Json
+  const isBasisSame = !isNew({ text }) && table.variants !== undefined && isAlike(basisOf(rule), basisOf({ ...rule, ...sides, table }))
+  const next: TableRule = isBasisSame ? { ...rule, ...sides, table } : { ...rest, ...sides, table, state: 'draft' }
   // Rows are found in the file by their ids. A row with another id gets it first, so that the comment above it stays with it
   const before = isNew({ text }) ? undefined : rows.size === 0 ? text : write(withNames(rule, { input: new Map(), output: new Map(), rows }), text)
   return { rule: next, text: write(next, before) }

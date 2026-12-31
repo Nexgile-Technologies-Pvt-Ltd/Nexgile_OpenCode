@@ -51,6 +51,8 @@ export interface MapEntry {
   kind: EntryKind
   content: EntryContent
   state: EntryState
+  /** Of a variant: its rule is about money, although the variant itself may not say so. */
+  ofMoney?: true
   /** Who approved `content`. There only in the state `approved`, and kept in `outdated` to show what was approved before. */
   approved?: Approved
   /** The approved content that stays in use while `content` is a newer draft of it. */

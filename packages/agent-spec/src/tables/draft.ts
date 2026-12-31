@@ -9,14 +9,14 @@ import type { DataSchema } from '../schema/data.ts'
 import type { ProblemPath } from '../schema/problems.ts'
 import { type Fits, givesOf, hasOrder, rowOf } from '../schema/fits.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
-import { type Cell, type Row, RowSchema, type Rule, type Table } from '../schema/rules.ts'
+import { type Cell, type ChangedRow, type Row, RowSchema, type Rule, type Table } from '../schema/rules.ts'
 import { guessWriting } from '../make-tests/past/read-cell.ts'
 import { asSeen, nameOfSign, strangeIn } from '../signs/index.ts'
 import { numbersIn, readCondition, readResult, writeCondition, writeResult, type Writing } from './cell-text.ts'
 import { type CheckedRule, checkRule, type RuleProblem } from './rule.ts'
 import { columnsIn, columnsOf, newNames, type Scalar, sidesOf, type TableColumn, type Whole, withNames } from './columns.ts'
 import { checkTable, type TableCheck, type TableCheckOptions } from './table-check.ts'
-import { placeOfVariant, readVariants, UNKNOWN, type VariantMistake } from './read-variants.ts'
+import { placeOfVariant, placesIn, readVariants, UNKNOWN, type VariantMistake } from './read-variants.ts'
 import { variantsOf, type VariantsDraft, viewOf } from './variant-draft.ts'
 import { inputOf, tableOf } from './variants.ts'
 
@@ -212,11 +212,19 @@ export function readDraft(rule: RuleWithTable, draft: TableDraft, options: ReadD
   errors.forEach((problem) => place(problem, 'error'))
   warnings.forEach((problem) => place(problem, 'warning'))
   // the check of the package refuses such a file by its line, and here is the cell
-  for (const [row, { when, then }] of [...judged.rows.entries(), ...(otherwise ? [['otherwise', { when: {}, then: otherwise }] as const] : [])]) {
-    columns.forEach(({ kind, name }, column) => {
-      const [strange] = strangeIn(textsIn(kind === 'input' ? own<Json>(when, name) : own(then, name)))
-      if (strange && !mistakes.some((one) => one.row === row && one.column === column)) mistakes.push({ row, column, severity: 'warning', code: 'wrong', message: `Here is a sign that nobody sees (${nameOfSign(strange.sign)}), and with it this is another text. Write it again with the keyboard.` })
-    })
+  const signsIn = ({ when = {}, then = {} }: Pick<ChangedRow, 'when' | 'then'>, to: CellMistake[], cell: () => Pick<CellMistake, 'row' | 'variant'>): void => columns.forEach(({ kind, name }, column) => {
+    const [strange] = strangeIn(textsIn(kind === 'input' ? own<Json>(when as Record<string, Json>, name) : own(then, name)))
+    if (!strange) return
+    const { row, variant } = cell()
+    if (!to.some((one) => one.row === row && one.column === column && one.variant === variant)) to.push({ ...cell(), column, severity: 'warning', code: 'wrong', message: `Here is a sign that nobody sees (${nameOfSign(strange.sign)}), and with it this is another text. Write it again with the keyboard.` })
+  })
+  judged.rows.forEach((row, place) => signsIn(row, mistakes, () => ({ row: place })))
+  if (otherwise) signsIn({ then: otherwise }, mistakes, () => ({ row: 'otherwise' }))
+  for (const variant of judged.variants?.of ?? []) {
+    const at = (row: string) => () => ({ variant: variant.id, row: placesIn(draft, variant.id)(row) })
+    for (const [row, change] of Object.entries(variant.cells ?? {})) signsIn(change, ofVariants, at(row))
+    for (const row of variant.rows ?? []) signsIn(row, ofVariants, at(row.id))
+    if (variant.otherwise) signsIn({ then: variant.otherwise.then }, ofVariants, at('otherwise'))
   }
   const all = [...mistakes, ...ofVariants]
   const isRight = problem === null && aboutVariants.length === 0 && all.every(({ severity }) => severity !== 'error')
@@ -272,6 +280,8 @@ export interface Pasted {
 export interface PasteOptions {
   /** Said by the person. What is missing here, the cells say. */
   writing?: Partial<Writing>
+  /** Names that other rows have or had, such as those of the basis that a variant leaves out: a new row takes none of them. */
+  known?: Iterable<string>
 }
 
 const ID = 'id'
@@ -299,7 +309,7 @@ function headOf(columns: readonly TableColumn[], cells: readonly string[]): (num
  * Puts copied cells into the table: at a cell, to the right and down, with new rows below the last one. When the copy has the names of the
  * columns in its first row, each column goes to its own place, and a row with a name that the table knows takes the place of that row.
  */
-export function paste(columns: readonly TableColumn[], draft: TableDraft, at: { row: number; column: number }, sheet: ReadonlyArray<readonly string[]>, { writing = {} }: PasteOptions = {}): Pasted {
+export function paste(columns: readonly TableColumn[], draft: TableDraft, at: { row: number; column: number }, sheet: ReadonlyArray<readonly string[]>, { writing = {}, known: others = [] }: PasteOptions = {}): Pasted {
   // the names of the columns and of the rows come from the same document as the cells
   const head = headOf(columns, (sheet[0] ?? []).map(asSeen))
   const lines = head ? sheet.slice(1) : sheet
@@ -316,7 +326,7 @@ export function paste(columns: readonly TableColumn[], draft: TableDraft, at: { 
   const changed: string[] = []
   const idAt = head?.indexOf(ID) ?? -1
   const places = new Map(rows.map(({ id }, index) => [id, index]))
-  const fresh = newRowIds(rows.map(({ id }) => id).concat(idAt < 0 ? [] : lines.map((cells) => asSeen(cells[idAt] ?? '').trim())), lines.length)
+  const fresh = newRowIds([...others, ...rows.map(({ id }) => id), ...(idAt < 0 ? [] : lines.map((cells) => asSeen(cells[idAt] ?? '').trim()))], lines.length)
   let leftOut = 0
   let unclear = 0
   let next = head && idAt >= 0 ? rows.length : Math.min(at.row, rows.length)
