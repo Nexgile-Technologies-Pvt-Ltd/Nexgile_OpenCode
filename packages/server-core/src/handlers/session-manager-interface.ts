@@ -55,6 +55,8 @@ export interface SessionActivityEvent {
   input?: Record<string, unknown>
   /** Set for a call inside a sub-agent of the engine's own. */
   parentToolUseId?: string
+  /** Of a `usage_update`: the request that was counted, where one is told more than once. */
+  requestId?: string
   result?: string
   isError?: boolean
   shellId?: string

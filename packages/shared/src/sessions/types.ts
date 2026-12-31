@@ -153,8 +153,8 @@ export interface SessionTokenUsage {
   contextWindow?: number;
   /** Current occupancy, independent from billable/cumulative token counters. */
   contextUsage?: ContextUsageSnapshot;
-  /** Backend running totals already counted into costUsd/outputTokens (see AgentEventUsage.runningTotals). */
-  lastRunningTotals?: { costUsd: number; outputTokens: number };
+  /** Backend running totals already counted into costUsd/outputTokens (see AgentEventUsage.runningTotals); `told`: the last ones that the backend itself said, when a stopped turn was counted by an estimate. */
+  lastRunningTotals?: { costUsd: number; outputTokens: number; told?: { costUsd: number; outputTokens: number } };
 }
 
 /**

@@ -255,8 +255,8 @@ function Limits({ workspaceId, taskId, limits: state, outside = null, view: said
           <CollapsibleContent className="pt-2">
             <Fields>
               {field('atOnce')}
-              <WhenFull value={next.whenFull} busy={busy} onChange={mayChange ? whenFull => { setProblem(null); setDraft(before => ({ base: limits, numbers: {}, ...before, whenFull })) } : undefined} />
               {field('offAfter')}
+              <WhenFull value={next.whenFull} busy={busy} onChange={mayChange ? whenFull => { setProblem(null); setDraft(before => ({ base: limits, numbers: {}, ...before, whenFull })) } : undefined} />
             </Fields>
           </CollapsibleContent>
         </Collapsible>
@@ -309,7 +309,8 @@ export function LimitField({ name, value, text, used, problem, busy, onType }: L
   const { t } = useTranslation()
   const id = useId()
   const problemText = useProblemText()
-  const unit = MONEY.has(name) ? t('automations.limits.unit.dollars') : name === 'offAfter' ? t('automations.limits.unit.inARow') : null
+  const isMoney = MONEY.has(name)
+  const unit = isMoney ? t('automations.limits.unit.dollars') : name === 'offAfter' ? t('automations.limits.unit.inARow') : null
   const none = t(name === 'offAfter' ? 'automations.limits.never' : 'automations.limits.none')
   const typed = text ?? fieldText(name, value)
   const label = <span className="min-w-0 text-label-sm text-secondary">{t(`automations.limits.field.${name}`)}</span>
@@ -323,27 +324,29 @@ export function LimitField({ name, value, text, used, problem, busy, onType }: L
     )
   }
   return (
-    <div className="flex min-w-0 flex-col gap-1" data-limit={name}>
+    <div className="@container flex min-w-0 flex-col gap-1" data-limit={name}>
       <span className="flex flex-wrap items-baseline justify-between gap-x-2">
         <label htmlFor={id} className="min-w-0">{label}</label>
         {soFar}
+        {/* beside a long amount there is no room for it in a narrow field */}
+        {isMoney && typed.trim() && <span aria-hidden className="shrink-0 text-label-sm text-tertiary @[11rem]:hidden">{unit}</span>}
       </span>
       <div className="relative min-w-0">
         <Input
           id={id}
           name={name}
           value={typed}
-          inputMode={MONEY.has(name) ? 'decimal' : 'numeric'}
+          inputMode={isMoney ? 'decimal' : 'numeric'}
           autoComplete="off"
           maxLength={16}
           readOnly={busy}
           placeholder={none}
           aria-invalid={problem ? true : undefined}
           aria-describedby={[unit && `${id}-unit`, used && `${id}-used`, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined}
-          className={cn('tabular-nums', unit && typed.trim() && 'pr-20')}
+          className={cn('tabular-nums', unit && typed.trim() && (isMoney ? '@[11rem]:pr-20' : 'pr-20'))}
           onChange={event => onType(event.target.value)}
         />
-        {unit && <span id={`${id}-unit`} className={cn('pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-label-sm text-tertiary', !typed.trim() && 'sr-only')}>{unit}</span>}
+        {unit && <span id={`${id}-unit`} className={cn('pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-label-sm text-tertiary', isMoney && '@max-[11rem]:hidden', !typed.trim() && 'sr-only')}>{unit}</span>}
       </div>
       {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive">{problemText(problem)}</p>}
     </div>
@@ -355,10 +358,10 @@ function WhenFull({ value, busy, onChange }: { value: TaskLimits['whenFull']; bu
   const id = useId()
   const label = t('automations.limits.field.whenFull')
   return (
-    <div className="flex min-w-0 flex-col gap-1" data-limit="whenFull">
+    <div className="flex min-w-0 flex-col gap-1 @xs:col-span-2 @md:col-span-1" data-limit="whenFull">
       {onChange ? <label htmlFor={id} className="text-label-sm text-secondary">{label}</label> : <span className="text-label-sm text-secondary">{label}</span>}
       {onChange ? (
-        <select id={id} name="whenFull" value={value} disabled={busy} className="field-surface h-control-lg w-full min-w-0 rounded-md px-2 text-base text-foreground md:text-label" onChange={event => onChange(event.target.value as TaskLimits['whenFull'])}>
+        <select id={id} name="whenFull" value={value} disabled={busy} className="field-surface h-control-lg w-full min-w-0 truncate rounded-md px-2 text-base text-foreground md:text-label" onChange={event => onChange(event.target.value as TaskLimits['whenFull'])}>
           {(['skip', 'wait'] as const).map(one => <option key={one} value={one}>{t(`automations.limits.whenFull.${one}`)}</option>)}
         </select>
       ) : (

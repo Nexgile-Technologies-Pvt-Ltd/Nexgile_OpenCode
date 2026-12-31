@@ -953,6 +953,11 @@ export interface AgentEventUsage {
    * custom prices (PRV-04) are applied to. `inputTokens` above is the last request's context.
    */
   billedTokens?: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  /**
+   * Of a turn that goes on: counted from its requests at list prices, by a backend that reports `runningTotals` at the end of a
+   * turn. The next totals correct it.
+   */
+  isEstimate?: boolean;
 }
 
 /**
@@ -1013,8 +1018,11 @@ export type AgentEvent =
   | { type: 'workflow_agent_completed'; workflowId: string; agentId: string; turnId?: string }
   | { type: 'shell_killed'; shellId: string; turnId?: string }
   | { type: 'source_activated'; sourceSlug: string; originalMessage: string }
-  /** `turn`: what the turn's requests that ended used so far, for a turn that is ended before it can say so (`complete`). */
-  | { type: 'usage_update'; usage: Pick<AgentEventUsage, 'inputTokens' | 'contextWindow'>; turn?: AgentEventUsage }
+  /**
+   * `turn`: what the turn's requests that ended used so far, for a turn that is ended before it can say so (`complete`). `requestId`: the
+   * request that it was counted for, where one is told more than once; `parentToolUseId`: it was a sub-agent's.
+   */
+  | { type: 'usage_update'; usage: Pick<AgentEventUsage, 'inputTokens' | 'contextWindow'>; turn?: AgentEventUsage; requestId?: string; parentToolUseId?: string }
   | { type: 'context_usage'; contextUsage: ContextUsageSnapshot }
   | { type: 'compaction_failed' }
   | { type: 'steer_undelivered'; message: string; messageId?: string }

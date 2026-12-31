@@ -19,6 +19,7 @@ import { contextAfterCompaction, contextFromClaude } from '../../context-usage.t
 import { createAgentError, type AgentError } from '../../errors.ts';
 import { BaseEventAdapter } from '../base-event-adapter.ts';
 import { ModelPulse } from '../model-pulse.ts';
+import { RequestsSoFar } from './requests-so-far.ts';
 import { ToolIndex, extractToolStarts, extractToolResults, isParentTaskTool, type ContentBlock, type ToolResultBlock, type ToolUseBlock } from '../../tool-matching.ts';
 import { classifyClaudeTaskNotification, classifyClaudeTaskProgress } from './task-notification.ts';
 import { promptSuggestionEvent } from './prompt-suggestion.ts';
@@ -114,6 +115,8 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
   private topLevelToolUseIds = new Set<string>();
   private mainAgentTasks = new Map<string, { toolUseId: string; taskType?: string; description?: string; announced?: boolean }>();
   private lastAssistantUsage: AssistantUsage | null = null;
+  /** The turn's requests until now: what it costs has to be known before its result says it (#2352). */
+  private readonly soFar = new RequestsSoFar();
   private cachedContextWindow?: number;
   /** The model of the session agent's last API message (keys its result `modelUsage` entry). */
   private lastMainModel?: string;
@@ -140,6 +143,7 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
     this.refusalStopped = false;
     this.pulse.reset();
     this.lastAssistantUsage = null;
+    this.soFar.clear();
     this.manualCompactionRequested = false;
     this.manualCompactionBoundarySeen = false;
   }
@@ -341,24 +345,15 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
         cache_creation_input_tokens: usage.cache_creation_input_tokens ?? 0,
       };
 
-      const currentInputTokens =
-        this.lastAssistantUsage.input_tokens +
-        this.lastAssistantUsage.cache_read_input_tokens +
-        this.lastAssistantUsage.cache_creation_input_tokens;
-
-      events.push({
-        type: 'usage_update',
-        usage: {
-          inputTokens: currentInputTokens,
-          contextWindow: this.cachedContextWindow,
-        },
-      });
+      this.soFar.note((message as any).message.id, usage, { model: (message as any).message.model, ofSubagent: false });
+      const update = this.usageUpdate((message as any).message.id);
+      events.push(update);
 
       // Local command replies carry synthetic zero usage, not fresh occupancy.
       // Never let those overwrite a compact boundary or the previous snapshot.
       if (!this.manualCompactionRequested && !structuredContextUsage) {
         const estimate = contextFromClaude({
-          totalTokens: currentInputTokens + (usage.output_tokens ?? 0),
+          totalTokens: update.usage.inputTokens + (usage.output_tokens ?? 0),
           rawMaxTokens: this.contextUsage?.limitTokens ?? this.cachedContextWindow,
           isAutoCompactEnabled: this.contextUsage?.limitKind === 'compaction',
         });
@@ -367,6 +362,10 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
           events.push({ type: 'context_usage', contextUsage: estimate });
         }
       }
+    } else if (isSidechain && this.lastAssistantUsage) {
+      // a sub-agent's request: it fills no context of the session, and is paid for by it
+      const { id, model, usage } = (message as any).message ?? {};
+      if (this.soFar.note(id, usage, { model, ofSubagent: true })) events.push(this.usageUpdate(id, (message as any).parent_tool_use_id));
     }
 
     // Full assistant message with content blocks
@@ -415,6 +414,20 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
     }
   }
 
+  /** The context's size and the turn's cost, now that the request `requestId` used more. */
+  private usageUpdate(requestId?: string, parentToolUseId?: string): Extract<AgentEvent, { type: 'usage_update' }> {
+    const last = this.lastAssistantUsage;
+    const inputTokens = last ? last.input_tokens + last.cache_read_input_tokens + last.cache_creation_input_tokens : 0;
+    const turn = this.soFar.usage(inputTokens);
+    return {
+      type: 'usage_update',
+      usage: { inputTokens, contextWindow: this.cachedContextWindow },
+      ...(turn ? { turn } : {}),
+      ...(requestId ? { requestId } : {}),
+      ...(parentToolUseId ? { parentToolUseId } : {}),
+    };
+  }
+
   private adaptStreamEvent(message: SDKMessage, events: AgentEvent[]): void {
     const event = (message as any).event;
 
@@ -440,6 +453,11 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
     if (event.type === 'message_delta') {
       const stopReason = event.delta?.stop_reason;
       if (stopReason === 'refusal' && isSessionAgent) this.refusalStopped = true;
+      // only here is the length of the answer known
+      const parent = (message as any).parent_tool_use_id || undefined;
+      if (this.lastAssistantUsage && this.currentTurnId && this.soFar.note(this.currentTurnId, event.usage, { ofSubagent: !isSessionAgent })) {
+        events.push(this.usageUpdate(this.currentTurnId, parent));
+      }
       if (this.pendingText) {
         const isIntermediate = stopReason === 'tool_use';
         events.push({

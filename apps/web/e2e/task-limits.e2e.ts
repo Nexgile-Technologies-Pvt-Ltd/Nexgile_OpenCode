@@ -326,7 +326,7 @@ test('the money of a month, the runs of a day and the runs at once: each holds, 
   await setLimits(page, { perDay: '', atOnce: '2' })
   holding = true
   for (const n of [5, 6, 7]) await send(url, `Night ${n} ${tag}`)
-  await expect.poll(async () => (await states(ws, id)).slice(4), { timeout: 60_000 }).toEqual(['working', 'working', 'queued'])
+  await expect.poll(async () => (await states(ws, id)).slice(4), { timeout: 60_000 }).toEqual(['working', 'working', 'waiting'])
   await expect(full(page)).toHaveAttribute('data-full', 'at_once', { timeout: 60_000 })
   await expect(page.locator('[data-task-waits]')).toContainText(en('cloud.taskStarts.wait.limit'), { timeout: 60_000 })
   // lowered to zero while they work: they go on, and the third is skipped
@@ -458,7 +458,7 @@ test('who may not: an editor starts and changes no limit, a viewer changes nothi
   expect(status).toBe(404)
   // who changed it stands in the audit log, with the numbers
   const { items } = await asOwner(ws.org, client => client.call('audit.list', { params: { orgId: ws.org.id }, query: { action: 'workspace.task_limits_changed', limit: 50 } }))
-  expect(items.filter(item => item.details.task_id === id).map(item => [item.actor.displayName, item.details.change, item.details.runs_per_hour])).toEqual([['Olivia Owner', 'set', 1]])
+  expect(items.filter(item => item.details.task_id === id).map(item => [item.actor.type, item.actor.id, item.details.change, item.details.runs_per_hour])).toEqual([['runner', ws.org.owner.userId, 'set', 1]])
 })
 
 test('two people at the same moment: the second one is told before anything goes over it', async ({ page, limitsWorkspace: ws, browser }) => {

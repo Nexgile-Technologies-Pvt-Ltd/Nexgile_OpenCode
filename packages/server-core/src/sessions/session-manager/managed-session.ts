@@ -150,8 +150,8 @@ export interface ManagedSession {
     contextWindow?: number
     /** Current occupancy, separate from cumulative/billable counters. */
     contextUsage?: ContextUsageSnapshot
-    /** Backend running totals already counted into costUsd/outputTokens (see `addTurnUsage`). */
-    lastRunningTotals?: { costUsd: number; outputTokens: number }
+    /** Backend running totals already counted into costUsd/outputTokens (see `addTurnUsage`); `told`: the last ones that the backend itself said, when a turn that was stopped was counted by an estimate. */
+    lastRunningTotals?: { costUsd: number; outputTokens: number; told?: { costUsd: number; outputTokens: number } }
   }
   /** What the running turn used so far, not in `tokenUsage` yet (`turn-usage-count.ts`). */
   openTurnUsage?: AgentEventUsage

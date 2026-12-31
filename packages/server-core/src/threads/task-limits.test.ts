@@ -3,11 +3,11 @@
  * counting itself is tested in `packages/shared/src/automations/task-ledger.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { forgetThreadSessions } from '@nexgile/shared/agent'
+import { forgetThreadSessions, getThreadReportCallbacks } from '@nexgile/shared/agent'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { addWorkspace } from '@nexgile/shared/config'
+import { addTrustedFolder, addWorkspace, removeTrustedFolder } from '@nexgile/shared/config'
 import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
 import { createProject, type LoadedProject } from '@nexgile/shared/projects'
 import { readThreadsIndex, updateThreads } from '@nexgile/shared/threads'
@@ -47,6 +47,8 @@ beforeEach(() => {
   tellNow = async () => {}
   disk.clear()
   cost.clear()
+  heard.clear()
+  stopped.length = 0
 })
 afterEach(() => {
   for (const { manager } of apps.splice(0)) for (const limits of manager.taskLimitsOf.values()) limits.close()
@@ -75,6 +77,9 @@ const startOf = (over: Partial<TaskStart> = {}): TaskStart => {
 /** The chats of the threads as they stand on the disk, and what they cost. */
 const disk = new Map<string, Array<{ role: 'user'; content: string }>>()
 const cost = new Map<string, number>()
+/** Who listens to the events of a chat, and the chats whose turn was stopped. */
+const heard = new Map<string, (event?: { type: string; toolUseId?: string }) => void>()
+const stopped: string[] = []
 
 function app(settings: Partial<ThreadsSettings> = {}) {
   const complete = new Set<(evt: SessionCompletionEvent) => void>()
@@ -96,7 +101,9 @@ function app(settings: Partial<ThreadsSettings> = {}) {
       getSessionSnapshot: (id: string) => ({ id, messages: disk.get(id) ?? [], tokenUsage: { costUsd: cost.get(id) ?? 0 } }),
       sendMessage: async (id: string, content: string) => { disk.get(id)!.push({ role: 'user', content }) },
       onSessionComplete: (l: (evt: SessionCompletionEvent) => void) => { complete.add(l); return () => { complete.delete(l) } },
-      onSessionActivity: () => () => {},
+      onSessionActivity: (id: string, listener: (event?: { type: string; toolUseId?: string }) => void) => { heard.set(id, listener); return () => { heard.delete(id) } },
+      cancelProcessing: async (id: string) => { stopped.push(id) },
+      isWaitingForPerson: () => false,
     } as never,
   })
   Object.assign(manager, { sendEvent: () => {}, waitForSessionsLoaded: async () => {}, flushSession: async () => {}, costWithSubtasks: (id: string) => cost.get(id) })
@@ -126,6 +133,8 @@ function app(settings: Partial<ThreadsSettings> = {}) {
   }
   return {
     service, manager, finish,
+    /** The turn of the chat that worked last ended. */
+    end: (reason: SessionCompletionEvent['reason']) => { for (const l of [...complete]) l({ sessionId: `s${made}`, workspaceId, reason } as SessionCompletionEvent) },
     starts: (...list: TaskStart[]) => manager.startTasks(workspaceId, list),
     run: (trigger: 'run_now' | 'wake_link' = 'run_now', text?: string) => manager.runScheduledTask({ workspaceId, taskId: 'task1', trigger, ...(text ? { text } : {}) }),
     view: async () => (await manager.getTaskLimits(workspaceId, 'task1'))!,
@@ -230,6 +239,85 @@ describe('a run stops at what it may cost', () => {
     finish(first!.id, 1.7)
     await until(async () => (await view()).use.month.usd === 1.7)
     expect((await view()).use.day.runs).toBe(2)
+  })
+
+  /** A run that may cost 2 dollars and works, and the events of its chat. */
+  async function working() {
+    const folder = join(dir, 'shop')
+    addTrustedFolder(folder)
+    writeTasks(matcher({ limits: { runUsd: 2 } }))
+    const one = app()
+    await one.starts(startOf())
+    await one.service.runner.schedule(workspaceId, project.id)
+    await until(() => heard.size === 1)
+    removeTrustedFolder(folder)
+    const [chat] = [...heard.keys()]
+    const say = (event: { type: string; toolUseId?: string; toolName?: string; parentToolUseId?: string; requestId?: string }) => heard.get(chat!)!(event)
+    return {
+      ...one, say,
+      /** The event is announced first, and what the request cost is counted in the same turn of the event loop. */
+      asked: async (usd: number, of: { requestId?: string; parentToolUseId?: string } = {}) => {
+        say({ type: 'usage_update', ...of })
+        cost.set(chat!, usd)
+        await Promise.resolve()
+      },
+      call: (id: string, more: { toolName?: string; parentToolUseId?: string } = {}) => say({ type: 'tool_start', toolUseId: id, toolName: 'Bash', ...more }),
+      done: (id: string, more: { parentToolUseId?: string } = {}) => say({ type: 'tool_result', toolUseId: id, ...more }),
+    }
+  }
+
+  it('its turn stops with the step that reached the limit: the calls of that step end first, and the next request is not waited for', async () => {
+    const { asked, call, done } = await working()
+    await asked(1.5)
+    call('one')
+    done('one')
+    expect(stopped).toEqual([])
+    await asked(2.5)
+    call('two')
+    call('three')
+    done('two')
+    // longer than the look a moment after each event: a long command of the last step is not cut
+    await new Promise(resolve => setTimeout(resolve, 250))
+    expect(stopped).toEqual([])
+    done('three')
+    expect(stopped).toHaveLength(1)
+    await asked(3)
+    expect(stopped).toHaveLength(1)
+  })
+
+  it('the report of that last step holds, and nobody is asked for more money', async () => {
+    const { asked, call, done, end } = await working()
+    await asked(2)
+    call('one', { toolName: 'mcp__session__report_to_project' })
+    await getThreadReportCallbacks([...heard.keys()][0]!)!.report({ outcome: 'finished', summary: 'Done.', did: '' })
+    done('one')
+    expect(stopped).toHaveLength(1)
+    end('interrupted')
+    await until(() => threads()[0]!.running === undefined)
+    expect(threads()[0]).toMatchObject({ lastReport: { report: { outcome: 'finished', summary: 'Done.' } } })
+    expect(threads()[0]!.budget!.ask).toBeUndefined()
+  })
+
+  it('a request that is told in pieces is one step, a further one is not, and a sub-agent is not waited for', async () => {
+    const one = await working()
+    await one.asked(2.1, { requestId: 'a' })
+    await one.asked(2.4, { requestId: 'a' })
+    expect(stopped).toEqual([])
+    // its call failed in a way that told nobody of its end, and it asked again
+    await one.asked(2.9, { requestId: 'b' })
+    expect(stopped).toHaveLength(1)
+
+    stopped.length = 0
+    disk.clear()
+    updateThreads(root, project.slug, list => { list.length = 0 })
+    heard.clear()
+    const two = await working()
+    await two.asked(1, { requestId: 'a' })
+    two.call('task', { toolName: 'Task' })
+    await two.asked(1.5, { requestId: 'b', parentToolUseId: 'task' })
+    expect(stopped).toEqual([])
+    await two.asked(2.2, { requestId: 'c', parentToolUseId: 'task' })
+    expect(stopped).toHaveLength(1)
   })
 
   it('a run that stopped at its budget holds back no other', async () => {
