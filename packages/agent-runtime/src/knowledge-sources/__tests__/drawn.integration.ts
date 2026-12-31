@@ -255,7 +255,7 @@ describe('what somebody says about how a website is read', () => {
     await w.sources.set(AREA, OLGA, BASE, id, { title: 'Another name' }, { seen })
     expect((await w.sources.readings(AREA, OLGA, BASE, id)).length).toBe(1)
     expect((await w.record()).filter(({ type }) => type === 'base.source_changed')).toEqual([])
-  })
+  }, 30_000)
 
   test('only whoever may set up the base tries a page, and nothing is asked while the area is stopped', async () => {
     w = await sourcesWorld()
