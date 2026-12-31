@@ -374,6 +374,14 @@ describe('a list of made-up people', () => {
     for (const id of [Bun.randomUUIDv7(), grace.userId, made.find(({ isInvited }) => isInvited)!.id]) expect((await s.ask(olivia, 'GET', `/people/${id}`)).status).toBe(404)
   })
 
+  // Between 'userId=' and 'userId>' lie the keys of all people in one database and of nobody in another, that sorts as a language does: then nobody had tokens or costs
+  test('whose use it is depends on no order in which a database may sort', async () => {
+    const [index] = await s.w.t.admin`select pg_get_expr(indpred, indrelid) as holds from pg_index where indexrelid = 'usage_daily_person'::regclass` as [{ holds: string }]
+    expect(index.holds).toBe("starts_with(dimension_key, 'userId='::text)")
+    const collations = await s.w.t.admin`select collname as name from pg_collation where collname in ('C', 'en-US-x-icu', 'sv-SE-x-icu', 'en_US.utf8')` as Array<{ name: string }>
+    for (const { name } of collations) expect({ name, ...(await s.w.t.admin.unsafe(`select starts_with('userId=${olivia.userId}' collate "${name}", 'userId=') as is`) as [{ is: boolean }])[0] }).toEqual({ name, is: true })
+  })
+
   test('the numbers cannot be read: the people are there without them, and a file says so', async () => {
     s.later()
     await s.w.t.admin`alter table usage_daily rename to usage_daily_away`

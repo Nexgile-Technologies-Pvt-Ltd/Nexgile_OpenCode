@@ -36,11 +36,11 @@ function read(tx: OrgTx, part: NumberPart, { today, ids }: Whom): SqlFragment {
   const of = (person: SqlFragment): SqlFragment => (ids === null ? f`${person} is not null` : f`${person} = any(${uuidList(tx, ids)})`)
   const from = f`(${today}::date - ${DAYS_BACK}::int)`
   const within = (at: SqlFragment): SqlFragment => f`${at} >= (${from}::timestamp at time zone ${zoneOf(tx)})`
-  /** The keys of a person's use begin alike; the two borders are those of the index `usage_daily_person`. */
+  /** The keys of a person's use begin alike; the words of that are those of the index `usage_daily_person`. */
   const used = (meters: readonly string[]): SqlFragment => f`
     select substr(k, ${KEY.length + 1}::int)::uuid as person, n from (
       select dimension_key as k, sum(quantity) as n from usage_daily
-      where org_id = ${tx.orgId} and day between ${from} and ${today}::date and meter = any(${textList(tx, meters)}) and dimension_key >= 'userId=' and dimension_key < 'userId>'
+      where org_id = ${tx.orgId} and day between ${from} and ${today}::date and meter = any(${textList(tx, meters)}) and starts_with(dimension_key, 'userId=')
         and ${ids === null ? f`length(dimension_key) <= ${KEY.length + 36}::int` : f`dimension_key = any(${textList(tx, ids.map((id) => KEY + id))})`} group by 1) u`
   switch (part) {
     case 'projects':
