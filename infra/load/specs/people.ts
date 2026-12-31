@@ -25,6 +25,8 @@ const REQUEST_MS = 30_000
 const NEW_TAB = 0.1
 /** What an answer may take: the scripted agent needs about ten seconds. */
 const ANSWER_MS = 120_000
+/** So long somebody looks at what they wrote before they go to another page. */
+const READ_AGAIN_MS = 3_000
 
 export type Act = 'read' | 'search' | 'comment' | 'item' | 'move' | 'write' | 'ask'
 /** Of a hundred things that somebody does. */
@@ -49,6 +51,8 @@ export interface Typed {
   documentId: string
   text: string
   isKept: boolean
+  /** When the last letter was taken, or nobody waited any longer. */
+  takenAt: Date
 }
 
 export class Ledger {
@@ -371,9 +375,12 @@ export class Walker {
         typed += letter
         await Bun.sleep(200)
       }
-      const isKept = await until(() => provider.status() === 'synced' && provider.pendingUpdates() === 0, 'every letter', 60_000).then(() => true, () => false)
+      const isTaken = () => until(() => provider.status() === 'synced' && provider.pendingUpdates() === 0, 'every letter', 60_000).then(() => true, () => false)
+      // somebody reads what they wrote before they leave. A server that ends before it stored the last letters gets them again from the open page;
+      // a browser keeps them for the next time as well, this program does not
+      const isKept = (await isTaken()) && (await Bun.sleep(READ_AGAIN_MS), await isTaken())
       if (!isKept) book.asked(side, 'writing: every letter is taken', end, 'not taken after a minute')
-      ledger.typed.push({ documentId, text: typed, isKept })
+      ledger.typed.push({ documentId, text: typed, isKept, takenAt: new Date() })
     } catch (error) {
       book.asked(side, 'writing: open the document', from, error instanceof Error ? error.message.slice(0, 120) : 'not opened')
     } finally {

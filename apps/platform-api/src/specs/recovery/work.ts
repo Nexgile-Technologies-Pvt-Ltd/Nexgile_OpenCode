@@ -60,7 +60,7 @@ import { checksLeft, jobsHaveRoom, workRules, type RunRules } from '../rule-verd
 import { checksOfRun, takeCostOfRun } from '../depth/check-store.ts'
 import { designsChatTitle, DESIGNS_GO_ON_TEXT, DESIGNS_TEXT } from './designs-prompt.ts'
 import { drawRunMap, type RunMapEnv } from './draw-map.ts'
-import { leftToDesign, makeDesignRows } from './feature-designs.ts'
+import { areAllProposed, leftToDesign, makeDesignRows } from './feature-designs.ts'
 import { headingsOfPage, isOfSystem, leftOfPage, suggestedBy } from './page-docs.ts'
 import { PAGE_GOES_ON_TEXT, PAGE_TEXT } from './page-prompt.ts'
 import { makePages } from './page-rows.ts'
@@ -473,6 +473,10 @@ async function settle(tx: OrgTx, run: RunRow, job: JobRow, message: Ended, at: D
     else if (!error) {
       Object.assign(changed, { state: 'done', tries: area.tries + 1, lastError: null, finishedAt: at } satisfies Partial<AreaRow>)
       next.failures = 0
+    } else if (page && (error === 'timeout' || error === 'lost') && own.some((d) => d.messageId === job.messageId) && (await isWhole(tx, run, { ...area, page }))) {
+      // it was cut off after its last page and before its end was stored: the next answer would find nothing to write, and be paid for it
+      Object.assign(changed, { state: 'done', tries: area.tries + 1, lastError: null, finishedAt: at } satisfies Partial<AreaRow>)
+      next.failures = 0
     } else if ((error === 'timeout' || error === 'lost' || error === 'page_not_whole') && (suggested > 0 || own.some((d) => d.messageId === job.messageId)) && (await tryHasRoom(tx, run, area, job, costUsd))) {
       goesOn = true
       // it wrote something and only ran out of time, or ended before the page was whole: that is no failure, and it goes on from there
@@ -498,6 +502,12 @@ async function unsaidOf(tx: OrgTx, run: RunRow, area: AreaRow & { page: NonNulla
   if (isOfSystem(page)) return leftOfPage(tx, run, area, () => headingsOfPage(tx, run.projectId, page))
   const left = await leftToDesign(tx, { runId: run.id, projectId: run.projectId, userId: run.startedBy!, isNew: run.isNew }, { id: area.id, key: page.key })
   return left.length > 0 && !wrote ? null : left
+}
+
+/** Whether all that a row had to write is proposed, whatever became of the answer that wrote the last of it. */
+async function isWhole(tx: OrgTx, run: RunRow, area: AreaRow & { page: NonNullable<AreaRow['page']> }): Promise<boolean> {
+  if (isOfSystem(area.page)) return (await unsaidOf(tx, run, area, true))?.length === 0
+  return areAllProposed(tx, { runId: run.id, projectId: run.projectId, userId: run.startedBy!, isNew: run.isNew }, { id: area.id, key: area.page.key })
 }
 
 async function tryHasRoom(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, costUsd: number): Promise<boolean> {

@@ -691,7 +691,7 @@ run looks again after a minute, then after two, at the latest every ten, and no 
 
 After a try that failed nothing new starts for a minute, after two in a row for two minutes, and so on. When the service is
 started again or an instance dies, the areas it worked on are tried again as soon as it is sure that nobody works on them any more
-(3 minutes).
+(3 minutes). Where all pages of an area were proposed by then, it is done, and no agent is asked again.
 
 ### What counts as spent
 

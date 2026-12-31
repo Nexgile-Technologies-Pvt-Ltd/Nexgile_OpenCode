@@ -146,11 +146,21 @@ export async function headingsOfDesign(tx: OrgTx, projectId: string, isNew: bool
 
 /** Whether nothing is left to write of a design: a document that somebody wrote in, or a proposal with all of its sections. */
 export const isDesigned = (f: Pick<FeatureToDesign, 'design'>, headings: readonly string[]): boolean => {
-  const { doc, proposed } = f.design
-  if (doc && !isUnwritten(doc.markdown)) return true
+  const { doc } = f.design
+  return (doc !== null && !isUnwritten(doc.markdown)) || isProposed(f, headings)
+}
+
+/** Whether a run proposed the design with all of its sections. */
+function isProposed({ design: { proposed } }: Pick<FeatureToDesign, 'design'>, headings: readonly string[]): boolean {
   if (!proposed) return false
   const { missing, empty } = designPageProblems(proposed.markdown, headings)
   return missing.length === 0 && empty.length === 0
+}
+
+/** Whether every design of a row is proposed. One that people wrote is not: an answer still has to compare it with the code. */
+export async function areAllProposed(tx: OrgTx, of: { runId: string; projectId: string; userId: string; isNew: boolean }, area: { id: string; key: string }): Promise<boolean> {
+  const headings = await headingsOfDesign(tx, of.projectId, of.isNew)
+  return (await featuresToDesign(tx, of, area)).every((f) => isProposed(f, headings))
 }
 
 /** Whether a row that writes designs has to look at a feature: it has none, or people wrote one that no answer of this row compared with the code. */

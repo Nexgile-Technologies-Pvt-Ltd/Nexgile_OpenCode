@@ -132,6 +132,22 @@ describe('the book', () => {
     expect([...book.pages]).toEqual([['neighbour: /', [5]]])
   })
 
+  it('tells the pages of the large product minute by minute, from when it started again', () => {
+    let now = 0
+    const book = new Book(() => now)
+    now = 30_000
+    book.opened('product', '/', 29_000, true)
+    book.startAgain()
+    now = 80_000
+    book.opened('product', '/', 79_900, true)
+    book.opened('neighbour', '/', 70_000, true)
+    now = 90_000
+    book.opened('product', '/items', 89_700, true)
+    now = 155_000
+    book.opened('product', '/', 153_000, true)
+    expect(book.minutes()).toMatchObject([{ minute: 1, count: 1, p50: 100 }, { minute: 2, count: 1, p95: 300 }, { minute: 3, count: 1, max: 2_000 }])
+  })
+
   it('says which row is over its budget, the slowest first', () => {
     const rows = rowsOf(new Map([['fast', Array.from({ length: 100 }, (_, n) => (n < 96 ? 10 : 5_000))], ['slow', [900, 1_001]]]), () => 1_000)
     expect(rows.map(({ name, isOver }) => [name, isOver])).toEqual([['slow', true], ['fast', false]])

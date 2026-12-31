@@ -125,21 +125,25 @@ export const criterionRows = (tx: OrgTx, projectId: string): SqlFragment => tx.f
 
 /**
  * DPH-7: the criteria of the pages of features, where each feature has one page. A test that a person linked to it checks it. Those of a
- * requirement that is "not now" are left out here too.
+ * requirement that is "not now" are left out here too. A large product has 50,000 of them, and few or none that wait: which ones do is
+ * asked once, and not for each criterion again.
  */
 const pageCriterionRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
   select d.id as "documentId", null::uuid as "specId", null::text as "specSlug", null::text as "specName", d.kind, d.name, left(d.title, 200) as title,
     r.ref as "criterionId", r.position, tested.rule_id is not null as done, tested.rule_id is null as waiting, ${factsBehind(tx)} as behind, lower(left(d.title, 200)) as sort
   from spec_documents d
   join feature_rules r on r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.document_id = d.id and r.kind = 'criterion' and r.gone_at is null and r.ref is not null
-  left join feature_rules q on q.org_id = ${tx.orgId} and q.project_id = ${projectId} and q.id = r.requirement_id
   left join (
     select distinct t.rule_id from test_case_rules t join test_cases c on c.org_id = t.org_id and c.id = t.case_id and c.deleted_at is null and c.status = 'active'
     where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.status = 'accepted'
   ) tested on tested.rule_id = r.id
   where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null
-    and not exists (
-      select 1 from requirement_scope x where x.org_id = ${tx.orgId} and x.document_id = d.id and x.anchor_gone_at is null and x.importance = 'not_now' and x.anchor in (r.ref, q.ref))`
+    and (r.document_id, r.ref) not in (select x.document_id, x.anchor from requirement_scope x where ${notNow(tx, projectId)})
+    and (r.requirement_id is null or r.requirement_id not in (
+      select q.id from requirement_scope x join feature_rules q on q.org_id = x.org_id and q.document_id = x.document_id and q.ref = x.anchor where ${notNow(tx, projectId)}))`
+
+const notNow = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
+  x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.anchor_gone_at is null and x.importance = 'not_now'`
 
 /**
  * A project can have 50,000 criteria on the pages of its features, and right after an import PostgreSQL does not know of them: the read of the
