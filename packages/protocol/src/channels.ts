@@ -916,6 +916,10 @@ export const RPC_CHANNELS = {
     SEARCH: 'codebaseIndex:search',
     // IMP-4 (protocol/api-calls.ts): (workspaceId, ApiCallsRequest) → ApiCallsAnswer
     API_CALLS: 'codebaseIndex:apiCalls',
+    // WIS-1 (protocol/code-packs.ts): (workspaceId, CodePackRequest) → CodePackAnswer
+    PACK: 'codebaseIndex:pack',
+    // (workspaceId, CodePackReadRequest) → CodePackPiece
+    PACK_READ: 'codebaseIndex:packRead',
   },
   /**
    * The code graphs of a cloud workspace for people (DBR-4: protocol/code-uses.ts, IMP-1: protocol/code-reach.ts,

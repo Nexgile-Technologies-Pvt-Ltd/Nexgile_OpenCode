@@ -1249,6 +1249,8 @@ let codeIndex: import('./code-index.ts').RunnerCodeIndex | null = null
 let releaseIndexes: import('@nexgile/server-core/services/code-index').RepoCodeIndexes | null = null
 /** The code graphs of the agent's `nxgraph_*` tools, built from the code index's worktrees (docs/cloud/code-graph.md). */
 let codeGraph: import('./code-graph.ts').RunnerCodeGraphs | null = null
+/** The index and the graph as files that platform-api keeps (WIS-1, docs/cloud/code-index-on-the-platform.md). */
+let codePacks: import('@nexgile/server-core/services/code-index').CodePacks | null = null
 /** The chats, once they are there: a graph's build gets the memory of those that nobody works in. */
 let chats: InstanceType<typeof SessionManager> | null = null
 /** Which commits changed some lines, for platform-api (DBR-3.2). */
@@ -1307,6 +1309,15 @@ if (github && !building) {
     searchHeld: (at, query, limits) => index.indexes.searchHeld(at, query, limits),
     copyBytes: path => index.indexes.copyBytes(path),
     dropCopy: path => index.indexes.dropCopy(path),
+  })
+  const { startRunnerCodePacks } = await import('./code-packs.ts')
+  codePacks = startRunnerCodePacks({
+    connected: () => g.checkouts.connected(),
+    reading: g.reading,
+    refresh: () => g.refreshRepositories(),
+    indexes: index.indexes,
+    graph: graph?.pack ?? null,
+    folder: join(cfg.configDir, 'code-packs'),
   })
   // RPO-10: a release is indexed when a chat opens it
   const ofReleases = index.releaseIndexes(() => g.releases.roots())
@@ -1859,6 +1870,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     fileTransfers,
     // SAG-07: the codebaseIndex:* channels (an empty status without GitHub access)
     codeIndex: codeIndex?.indexes ?? null,
+    // WIS-1: codebaseIndex:pack and packRead
+    codePacks,
     // DBR-4, IMP-1, DBR-2, DBR-5, DBR-8 and DBR-6: codeGraph:uses, reach, settingTables, flagReads, unused and jobs, from the same repositories' graphs (an image without the engine says so)
     codeUses: codeIndex
       ? {
@@ -2102,6 +2115,7 @@ const shutdown = createShutdown({
         runFilms?.stop()
         heartbeat?.stop()
         // SAG-07: the code indexes stop watching and write what changed since their last save
+        codePacks?.dispose()
         codeIndex?.indexes.dispose()
         releaseIndexes?.dispose()
         await codeGraph?.dispose()
@@ -2171,7 +2185,7 @@ const instance = await boot.catch((error: unknown) => {
   activity.setSources({
     threadsWorking: () => threadsNow().threadsWorking,
     coordinatorTurns: () => threadsNow().coordinatorTurns,
-    cloning: () => (github?.checkouts.working() ?? false) || (github?.reading.busy() ?? false) || (github?.releases.busy() ?? false),
+    cloning: () => (github?.checkouts.working() ?? false) || (github?.reading.busy() ?? false) || (github?.releases.busy() ?? false) || (codePacks?.busy() ?? false),
     specTasksRunning: () => specTaskRunsActive(),
     workflowRuns: () => activeTaskRunCount(),
     // RUN-07: a running dev server, or a shell with input in the last 15 minutes
