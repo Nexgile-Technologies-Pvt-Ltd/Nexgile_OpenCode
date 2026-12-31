@@ -329,7 +329,7 @@ type RunRef = Pick<RunRow, 'id' | 'projectId' | 'treeVersion'>
  * made a tree. But an agent reads what the person it works for may read: a branch that got words of a file which the reader may not open
  * keeps its pages for that person, all of them, for what it read is in its conversation from then on (TRC-9).
  */
-async function openAnswers(tx: OrgTx, userId: string, run: RunRef, rows: readonly Pick<AnswerRow, 'messageId' | 'chatId' | 'userId'>[]): Promise<ReadonlySet<string>> {
+export async function openAnswers(tx: OrgTx, userId: string, run: RunRef, rows: ReadonlyArray<{ messageId: string; chatId: string; userId: string | null }>): Promise<ReadonlySet<string>> {
   if (run.treeVersion === 0) return NOBODY_ELSES
   const others = rows.filter((r) => r.userId !== userId)
   const given = await tx.named('specs.pages_to_take.given')<{ chatId: string; fileId: string }>`

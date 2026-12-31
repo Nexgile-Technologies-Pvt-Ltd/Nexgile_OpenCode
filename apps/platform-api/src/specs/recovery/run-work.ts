@@ -11,6 +11,7 @@ import type { OrgTx } from '@nexgile/db'
 import { RECOVERY_WORK_LIMITS as L, type AgentChatStepTarget, type RecoveryAreaState, type RecoveryHelper, type RecoveryPageKind, type RecoveryWork, type RecoveryWorkPages, type RecoveryWrittenPage } from '@nexgile/platform-client'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { ApiError } from '../../http/errors.ts'
+import { openAnswers } from '../agent-chat/pages-to-take.ts'
 import { shownSteps, type StepRow } from '../agent-chat/steps.ts'
 import { fitText } from '../fit-text.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
@@ -80,17 +81,20 @@ async function answersNow(tx: OrgTx, jobs: readonly JobRow[]): Promise<Map<strin
 interface AreaPages {
   /** Pages of features, by the key of their titles. */
   features: Set<string>
+  /** The features of the tree that have their page, by their ids: a title can say more than the name of its feature (WHL-3). */
+  ids: Set<string>
   all: number
 }
 
 async function pagesOfAreas(tx: OrgTx, areaIds: readonly string[]): Promise<Map<string, AreaPages>> {
   const out = new Map<string, AreaPages>()
   if (areaIds.length === 0) return out
-  const rows = await tx.named('specs.recovery.work_pages_of')<{ areaId: string; kind: string; title: string }>`
-    select area_id as "areaId", kind, title from recovery_documents where org_id = ${tx.orgId} and area_id = any(${uuidArray(areaIds)}::uuid[])`
+  const rows = await tx.named('specs.recovery.work_pages_of')<{ areaId: string; kind: string; title: string; featureId: string | null }>`
+    select area_id as "areaId", kind, title, feature_id as "featureId" from recovery_documents where org_id = ${tx.orgId} and area_id = any(${uuidArray(areaIds)}::uuid[])`
   for (const r of rows) {
-    const own = out.get(r.areaId) ?? { features: new Set<string>(), all: 0 }
+    const own = out.get(r.areaId) ?? { features: new Set<string>(), ids: new Set<string>(), all: 0 }
     if (r.kind === 'feature') own.features.add(titleKey(r.title))
+    if (r.kind === 'feature' && r.featureId) own.ids.add(r.featureId)
     own.all++
     out.set(r.areaId, own)
   }
@@ -126,7 +130,7 @@ async function doingOf(tx: OrgTx, run: RunRow, userId: string, { row, job, answe
   const last = answer?.last ?? null
   const now = doingNow({ startedAt: job.startedAt, inLine, last, isBeyond: last !== null && (answer?.steps ?? 0) > last.position, hasPages: (pages?.all ?? 0) > 0, compares: job.kind === 'merge' }, at)
   let name: string | null = null
-  if (now.names === 'next') name = row?.page ? row.name : ((row?.features ?? []).flatMap((id) => names.get(id) ?? []).find((n) => !pages?.features.has(titleKey(n))) ?? null)
+  if (now.names === 'next') name = row?.page ? row.name : ((row?.features ?? []).filter((id) => !pages?.ids.has(id)).flatMap((id) => names.get(id) ?? []).find((n) => !pages?.features.has(titleKey(n))) ?? null)
   else if (now.names === 'step' && last) {
     const [shown] = await shownSteps(tx, { userId, projectId: run.projectId, owner: answer?.userId === userId }, [last])
     name = shown?.target ? titleOf(shown.target) : null
@@ -264,11 +268,13 @@ export async function workPages(tx: OrgTx, run: RunRow, userId: string): Promise
   if (!hasLines(run)) throw new ApiError('not_found')
   const mark = await markOf(tx, run)
   const { lines, pages } = await reportLines(tx, run, userId)
-  const answers = await tx.named('specs.recovery.work_answers_of')<{ id: string; isWriting: boolean; userId: string | null }>`
-    select m.id, m.status = 'streaming' as "isWriting", case when c.deleted_at is null then c.user_id end as "userId"
+  const answers = await tx.named('specs.recovery.work_answers_of')<{ id: string; chatId: string; isWriting: boolean; userId: string | null }>`
+    select m.id, m.chat_id as "chatId", m.status = 'streaming' as "isWriting", case when c.deleted_at is null then c.user_id end as "userId"
     from spec_agent_chat_messages m join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
     where m.org_id = ${tx.orgId} and m.id = any(${uuidArray([...new Set(pages.map((p) => p.messageId))])}::uuid[])`
   const byId = new Map(answers.map((a) => [a.id, a]))
+  // WHL-3: the drafts of a run with a tree are for everybody who reads the run
+  const open = await openAnswers(tx, userId, run, answers.map((a) => ({ messageId: a.id, chatId: a.chatId, userId: a.userId })))
   const at = new Map((await tx.named('specs.recovery.work_written_at')<{ id: string; at: Date }>`select id, updated_at as at from recovery_documents where org_id = ${tx.orgId} and run_id = ${run.id}`).map((r) => [r.id, r.at]))
   const waiting = lines.filter((l) => stateOf(l) !== 'decided')
   const features = new Map(pages.flatMap((p) => (p.kind === 'feature' ? [[`${p.areaId}:${p.name}`, p.id] as const] : [])))
@@ -284,7 +290,7 @@ export async function workPages(tx: OrgTx, run: RunRow, userId: string): Promise
       name: p.name,
       proposal: p.documentId === null ? { messageId: p.messageId, proposalId: p.proposalId } : null,
       state: p.isGone ? 'gone' : p.documentId !== null ? 'taken' : answer?.isWriting ? 'writing' : 'waits',
-      mayRead: !p.isGone && (p.documentId !== null || answer?.userId === userId),
+      mayRead: !p.isGone && (p.documentId !== null || answer?.userId === userId || open.has(p.messageId)),
       of: p.kind === 'system_design' && DESIGN_OF.test(p.name) ? (features.get(`${p.areaId}:${p.name.replace(DESIGN_OF, '')}`) ?? null) : null,
       requirements: p.counts.requirements,
       criteria: p.counts.criteria,

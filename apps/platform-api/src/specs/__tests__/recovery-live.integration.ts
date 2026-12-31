@@ -299,6 +299,14 @@ describe('the finished pages (WHL-4)', () => {
     expect(list).toMatchObject({ written: { features: 3, designs: 1, requirements: 3, criteria: 9, edges: 6, differs: 1 }, more: 0, mark: (await work(ids)).mark })
     // it is the answer to somebody else, until a page is taken over
     expect((await written(ids, P.second)).pages.map((p) => p.mayRead)).toEqual([false, false, false, false])
+    // the drafts of a run with a tree are for everybody who reads the project (WHL-3), but for what an agent wrote that got words of a closed file
+    await w.t.admin`update recovery_runs set way = 'tree', tree_version = 1 where id = ${ids.runId}`
+    expect((await written(ids, P.second)).pages.map((p) => p.mayRead)).toEqual([true, true, true, true])
+    const fileId = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: ids.projectId, name: 'interview.md', createdBy: P.editor.userId, chunks: [{ path: ['Money'], text: 'words' }] })
+    await readByOnly(w.t.admin, { orgId: A, projectId: ids.projectId, fileId, people: [P.editor.userId] })
+    await w.t.admin`update spec_agent_chat_messages set given_files = array[${fileId}]::uuid[] where id = ${ids.messages[1]!}`
+    expect((await written(ids, P.second)).pages.map((p) => [p.title, p.mayRead])).toEqual([['Vouchers', true], ['Basket design', true], ['Basket', true], ['Paying', false]])
+    expect((await written(ids)).pages.every((p) => p.mayRead)).toBe(true)
   })
 
   test('the mark is another one with each page, text, comment and decision, and the same while only steps go by', async () => {
