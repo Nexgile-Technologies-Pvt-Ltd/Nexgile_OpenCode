@@ -89,7 +89,7 @@ describe('what is unusual', () => {
 /** Why the other actions about rights are not told as "a right was widened". */
 const GIVES_NONE: Readonly<Record<string, readonly string[]>> = {
   'it takes a right away, or something comes to its end': [
-    'api_token.revoked', 'api_token.expired', 'auth.api_token_rejected', 'member.left', 'member.removed', 'member.deputy_ended', 'invitation.revoked', 'join_request.declined', 'role_request.declined',
+    'api_token.revoked', 'api_token.expired', 'auth.api_token_rejected', 'member.left', 'member.removed', 'member.access.withdrawn', 'member.deputy_ended', 'invitation.revoked', 'join_request.declined', 'role_request.declined',
     'machine.person_removed', 'workspace.access_revoked', 'repository.untrusted', 'specs.area_member.removed', 'specs.member.removed', 'specs.guest.invitation_revoked', 'specs.guest.access_paused',
     'specs.guest.access_ended', 'guest.ended', 'guest.invitation_withdrawn', 'specs.document.unshared', 'specs.agent_chat.unshared', 'sso.domain.lapsed', 'sso.domain.removed', 'sso.provider.disabled',
     'sso.provider.removed', 'directory.refused', 'directory.forgotten', 'oauth.grant_revoked', 'studio.access.taken_away', 'studio.unit.taken_away', 'studio.group.deleted', 'studio.group.person_removed',
