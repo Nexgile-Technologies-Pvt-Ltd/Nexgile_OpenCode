@@ -78,11 +78,13 @@ export interface FormDialogProps {
   onClose(): void
   /** Another button, before Cancel. */
   more?: ReactNode
+  /** A selector: what has the focus when it opens, in place of its first field. */
+  focusOn?: string
   children?: ReactNode
 }
 
 /** A dialog with one thing to save: Enter saves, Escape and Cancel close it, and neither does while it is being saved. */
-export function FormDialog({ name, title, description, saveLabel, busyLabel, cancelLabel, busy, cannotSave = false, danger = false, problem, onSave, onClose, more, children }: FormDialogProps) {
+export function FormDialog({ name, title, description, saveLabel, busyLabel, cancelLabel, busy, cannotSave = false, danger = false, problem, onSave, onClose, more, focusOn, children }: FormDialogProps) {
   const { t } = useTranslation()
   const close = () => {
     if (!busy) onClose()
@@ -95,7 +97,18 @@ export function FormDialog({ name, title, description, saveLabel, busyLabel, can
   }, [problem])
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent scrollBody className="max-h-[85vh] sm:max-w-xl" data-task-dialog={name} {...(description ? {} : { 'aria-describedby': undefined })}>
+      <DialogContent
+        scrollBody
+        className="max-h-[85vh] sm:max-w-xl"
+        data-task-dialog={name}
+        onOpenAutoFocus={(event) => {
+          const at = focusOn ? (event.target as HTMLElement).querySelector<HTMLElement>(focusOn) : null
+          if (!at) return
+          event.preventDefault()
+          at.focus()
+        }}
+        {...(description ? {} : { 'aria-describedby': undefined })}
+      >
         <form
           className="contents"
           onSubmit={(event) => {

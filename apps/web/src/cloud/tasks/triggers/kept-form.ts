@@ -3,7 +3,7 @@
  * the form is there again with what was chosen and typed. It waits in this tab for this person and this task; a sign-out takes it away
  * (`KEPT_TYPING_PREFIX`), and so do closing the form, saving it and leaving the page.
  */
-import { TASK_TRIGGER_TYPES, type TaskTriggerType } from '@nexgile/platform-client'
+import { REPOSITORY_EVENT_FIELDS, REPOSITORY_FILTER_OPS, TASK_TRIGGER_TYPES, TRIGGER_SYSTEMS, type TaskTriggerType, type TriggerSystem } from '@nexgile/platform-client'
 import { KEPT_TYPING_PREFIX } from '../../../security/clear-browser-data'
 import { steadyStorage, type WordStorage } from '../../../shell/steady-storage'
 import type { TaskPlace } from '../task-page'
@@ -28,9 +28,12 @@ export function forgetForm(userId: string, place: TaskPlace, storage: WordStorag
 
 const isRow = (one: unknown): one is Record<string, unknown> => typeof one === 'object' && one !== null && !Array.isArray(one)
 const isWords = (one: unknown): one is Record<string, string> => isRow(one) && Object.values(one).every((value) => typeof value === 'string')
+/** A row of a filter of a repository's event. */
+const isRule = (one: unknown): boolean =>
+  isRow(one) && (REPOSITORY_EVENT_FIELDS as readonly unknown[]).includes(one.field) && (REPOSITORY_FILTER_OPS as readonly unknown[]).includes(one.op) && typeof one.value === 'string'
 /** A setting as a form holds it; a later version of the app may have written another one. */
 const isSetting = (one: unknown): boolean =>
-  ['string', 'boolean', 'number'].includes(typeof one) || (Array.isArray(one) && one.every((word) => typeof word === 'string')) || (isRow(one) && typeof one.ofReleases === 'boolean' && Array.isArray(one.patterns) && one.patterns.every((word) => typeof word === 'string'))
+  ['string', 'boolean', 'number'].includes(typeof one) || (Array.isArray(one) && (one.every((word) => typeof word === 'string') || one.every(isRule))) || (isRow(one) && typeof one.ofReleases === 'boolean' && Array.isArray(one.patterns) && one.patterns.every((word) => typeof word === 'string'))
 
 export function readForm(userId: string, place: TaskPlace, storage: WordStorage = steadyStorage('session')): KeptForm | null {
   let form: unknown
@@ -41,8 +44,9 @@ export function readForm(userId: string, place: TaskPlace, storage: WordStorage 
   }
   if (!isRow(form) || !isRow(form.draft) || !isWords(form.names)) return null
   const { of, draft, names } = form
-  const { type, values, typed } = draft
+  const { type, values, typed, system } = draft
   if (!(TASK_TRIGGER_TYPES as readonly unknown[]).includes(type) || !isRow(values) || !Object.values(values).every(isSetting) || (typed !== undefined && !isWords(typed))) return null
   if (of !== null && !(isRow(of) && typeof of.id === 'string' && typeof of.version === 'number')) return null
-  return { of: of as KeptForm['of'], draft: { type: type as TaskTriggerType, values, ...(typed ? { typed } : {}) }, names }
+  const host = (TRIGGER_SYSTEMS as readonly unknown[]).includes(system) ? (system as TriggerSystem) : undefined
+  return { of: of as KeptForm['of'], draft: { type: type as TaskTriggerType, values, ...(typed ? { typed } : {}), ...(host ? { system: host } : {}) }, names }
 }
