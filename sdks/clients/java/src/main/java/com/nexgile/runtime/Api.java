@@ -31,6 +31,10 @@ public final class Api {
         secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
         secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
         secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+        secrets.key GET /api/v1/areas/{area}/secrets/{secret}/key
+        secrets.make_key POST /api/v1/areas/{area}/secrets/{secret}/key
+        secrets.add_old_key POST /api/v1/areas/{area}/secrets/{secret}/old-keys
+        secrets.delete_old_key DELETE /api/v1/areas/{area}/secrets/{secret}/old-keys/{key}
         secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
         secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
         secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
@@ -1217,10 +1221,10 @@ public final class Api {
      * @param recognised can be null
      * @param base can be null
      */
-    public record FileInfo(String id, String name, String type, Long size, String givenBy, FileInfoMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, FileInfoProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, String run, FileInfoWritten written, FileInfoRead read, FileInfoRecognised recognised, Boolean hasPictures, FileInfoBase base) {
+    public record FileInfo(String id, String name, String type, Long size, String givenBy, FileInfoMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, FileInfoProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, String run, FileInfoWritten written, Boolean isShut, FileInfoRead read, FileInfoRecognised recognised, Boolean hasPictures, FileInfoBase base) {
         static FileInfo of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new FileInfo(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", FileInfoMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", FileInfoProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "run", As::text), As.read(it, "written", FileInfoWritten::of), As.read(it, "read", FileInfoRead::of), As.read(it, "recognised", FileInfoRecognised::of), As.read(it, "hasPictures", As::flag), As.read(it, "base", FileInfoBase::of));
+            return new FileInfo(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", FileInfoMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", FileInfoProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "run", As::text), As.read(it, "written", FileInfoWritten::of), As.read(it, "isShut", As::flag), As.read(it, "read", FileInfoRead::of), As.read(it, "recognised", FileInfoRecognised::of), As.read(it, "hasPictures", As::flag), As.read(it, "base", FileInfoBase::of));
         }
     }
 
@@ -1337,10 +1341,10 @@ public final class Api {
      * @param read can be null
      * @param recognised can be null
      */
-    public record RunFile(String id, String name, String type, Long size, String givenBy, RunFileMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, RunFileProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, String run, RunFileWritten written, RunFileRead read, RunFileRecognised recognised, Boolean hasPictures) {
+    public record RunFile(String id, String name, String type, Long size, String givenBy, RunFileMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, RunFileProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, String run, RunFileWritten written, Boolean isShut, RunFileRead read, RunFileRecognised recognised, Boolean hasPictures) {
         static RunFile of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunFile(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", RunFileMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", RunFileProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "run", As::text), As.read(it, "written", RunFileWritten::of), As.read(it, "read", RunFileRead::of), As.read(it, "recognised", RunFileRecognised::of), As.read(it, "hasPictures", As::flag));
+            return new RunFile(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", RunFileMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", RunFileProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "run", As::text), As.read(it, "written", RunFileWritten::of), As.read(it, "isShut", As::flag), As.read(it, "read", RunFileRead::of), As.read(it, "recognised", RunFileRecognised::of), As.read(it, "hasPictures", As::flag));
         }
     }
 

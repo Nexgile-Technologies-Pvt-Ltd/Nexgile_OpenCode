@@ -216,7 +216,7 @@ A person who writes `[person 1]` into a letter gets no value: a sign has five le
 | Conditions and rules of a workflow | [The true value](content-checks.md#what-a-workflow-does-with-it), and only yes, no or the answer of the rule comes out |
 
 `shownToPeople` names the kinds that these people may read. Without it, they read all kinds of the table above, and signs for cards, IBANs, social security
-numbers of the USA, email addresses and phone numbers. A key or a token is never shown. Somebody who has to compare a letter with a passport cannot do
+numbers of the USA, email addresses, phone numbers and [what a step has decrypted](protect.md) (`opened`). A key or a token is never shown. Somebody who has to compare a letter with a passport cannot do
 it with a sign, so think twice before you take a kind out.
 
 **What a person writes beside a yes or a no**, and what they ask back, is looked at before it is kept, by the rules of the area for `input`. When something is

@@ -807,13 +807,13 @@ For `agent`, `read`, `action`, `code`, `classify`, `rank`:
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`, `remember`, `keep-in-knowledge`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`, `remember`, `keep-in-knowledge`, `protect`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`, `remember`, `keep-in-knowledge`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`, `remember`, `keep-in-knowledge`, `protect`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -1200,6 +1200,27 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `hide` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number`, `town`, `country`, `region`, `organisation`, `job` | What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file. |
 | `then` |  | `wait`, `go_on` | "wait": the run waits until the document can be found, also when the owner of the base has to say yes first. "go_on": it goes on at once. "wait" when nothing is written. |
 | `deadline` |  | text | How long it waits at most. After it the step fails, and the document still comes into the base. Without it, the time of the run counts. |
+
+**`kind: protect`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `do` | yes | `encrypt`, `decrypt`, `sign`, `check` | What it does: "encrypt", "decrypt", "sign", or "check" a signature. |
+| `way` | yes | `aes-256-gcm`, `rsa-oaep-256`, `openpgp`, `hmac-sha256`, `rsa-sha256`, `rsa-pss-sha256`, `ed25519` | With what. To encrypt: "aes-256-gcm" (both sides have the same key), "rsa-oaep-256" (a public key) or "openpgp" (the usual form for files). To sign: "hmac-sha256", "rsa-sha256", "rsa-pss-sha256", "ed25519" or "openpgp". |
+| `key` | yes | text | The key: the name of a secret of the area, such as "north-pgp". An administrator gives it, with the purpose "lock" or "sign". The package never holds it. |
+| `more_keys` |  | list: text | Only for "openpgp": more keys. Each of them can open what is encrypted, signs too, or has to have signed too. |
+| `value` | yes | text | What it works on: a text, a number, an object, a list or a file: "${input.salaries}". |
+| `fields` |  | list: text | Only these fields of the object, or of each item of the list: [iban]. One that is missing somewhere is left out there. |
+| `signature` |  | text | Only for "check": the signature that stands beside the value, a text or a file. Items of a list have it in their field "signature". |
+| `sign_with` |  | text | Only for "encrypt" with "openpgp": the key that signs it too. |
+| `signed_by` |  | text | Only for "decrypt" with "openpgp": the key that has to have signed it. Without a right signature nothing is given out. |
+| `layout` |  | fields | A layout of the partner. Without it, the usual form, which says with which key it was locked. |
+| `layout.as` |  | `base64`, `base64url`, `hex`, `jws` | How the bytes are written: "base64" (when nothing is written), "base64url" or "hex". A signature can be "jws" too. |
+| `layout.order` |  | list: `nonce`, `text`, `tag` | Only for "aes-256-gcm": what stands behind what. [nonce, text, tag] when nothing is written. |
+| `bound_to` |  | text | What it belongs to, such as "contract ${input.number}". It opens only when the same is said again, so nobody can put it into another place. |
+| `output` |  | [shape](#shapes-of-data) | Only for "decrypt": the shape of what was in the text, when it is JSON. Without it, it is a text. |
+| `agents_may_read` |  | `true` or list: text | Only for "decrypt": what agents may read of it: true, or fields such as [number, until]; of a file, its columns. They read a sign in place of everything else. |
+| `file_name` |  | text | How the new file is called. Without it, the name of the file with another ending. |
 
 **`kind: workflow`**
 
@@ -2636,6 +2657,19 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `kept[].is` |  | any value | The value. |
 | `kept[].has` |  | list: whole number or text | What is in the list. |
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
+| `protect` |  | list: fields | What of the input somebody outside has encrypted or signed before the case begins, one after the other. Everything here has keys that are made up for the test, under the names of the package. |
+| `protect[].at` | yes | text | The field of the input that is encrypted, or that gets the signature. |
+| `protect[].do` | yes | `encrypt`, `sign` | "encrypt" or "sign", as somebody outside has done it before the case began. |
+| `protect[].of` |  | text | Only for "sign": the field of the input that is signed. With "openpgp", the same field as in "at" gets its signature inside, as a letter that people can read. |
+| `protect[].way` | yes | `aes-256-gcm`, `rsa-oaep-256`, `openpgp`, `hmac-sha256`, `rsa-sha256`, `rsa-pss-sha256`, `ed25519` | With what. To encrypt: "aes-256-gcm" (both sides have the same key), "rsa-oaep-256" (a public key) or "openpgp" (the usual form for files). To sign: "hmac-sha256", "rsa-sha256", "rsa-pss-sha256", "ed25519" or "openpgp". |
+| `protect[].key` | yes | text | The key: the name of a secret of the area, such as "north-pgp". An administrator gives it, with the purpose "lock" or "sign". The package never holds it. |
+| `protect[].more_keys` |  | list: text | Only for "openpgp": more keys. Each of them can open what is encrypted, signs too, or has to have signed too. |
+| `protect[].sign_with` |  | text | Only for "encrypt" with "openpgp": the key that signs it too. |
+| `protect[].fields` |  | list: text | Only these fields of the object, or of each item of the list: [iban]. One that is missing somewhere is left out there. |
+| `protect[].layout` |  | fields | A layout of the partner. Without it, the usual form, which says with which key it was locked. |
+| `protect[].layout.as` |  | `base64`, `base64url`, `hex`, `jws` | How the bytes are written: "base64" (when nothing is written), "base64url" or "hex". A signature can be "jws" too. |
+| `protect[].layout.order` |  | list: `nonce`, `text`, `tag` | Only for "aes-256-gcm": what stands behind what. [nonce, text, tag] when nothing is written. |
+| `protect[].bound_to` |  | text | What it belongs to, as the step says it with the values of this test: "contract 7". |
 | `variants` |  | fields | This case for several variants of the decision table, one after the other. Only for a test of a rule whose table has variants. Without it, the input says which variant it is. |
 | `variants.in` | yes | `all` or list: text | "all", or a list with the ids of variants. "basis" is the table without its variants. The field that chooses the variant gets a value of each of them. |
 | `variants.but` |  | by name: fields | What is expected in single variants in place of "expect", by the id of the variant. |

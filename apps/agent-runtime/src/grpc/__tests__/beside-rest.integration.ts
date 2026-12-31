@@ -77,6 +77,8 @@ const order = (): string => `B-${++count}`
 const startOne = async (name = 'returns', more: Json = {}): Promise<string> => (await rest(shop, 'POST', `/workflows/${name}/runs`, { input: { order: order(), ...more } })).runId as string
 const isOver = (run: string) => until('it is over', async () => ['done', 'failed', 'canceled'].includes((await rest(shop, 'GET', `/runs/${run}`)).state))
 
+/** One message holds a file for every call, with the base that it belongs to. Over REST only the page of one file says that. */
+const NO_BASE = { base: null }
 /** Two things that were done one after the other have other numbers and times. Everything else is the same. */
 const alike = (value: unknown): unknown => {
   const seen = new Map<string, string>()
@@ -143,7 +145,7 @@ const BESIDE: Record<string, () => Promise<Compared>> = {
   },
   'Runs.GiveFile': async () => {
     const bytes = Buffer.from('%PDF-1.7\nmade up\n%%EOF\n')
-    return [await client.good('Runs.GiveFile', { area: 'finance', name: 'Beleg „ä“.pdf', size: bytes.length, data: bytes }, { who: shop }), await rest(shop, 'POST', `/files?${new URLSearchParams({ name: 'Beleg „ä“.pdf' })}`, new Blob([bytes], { type: 'application/octet-stream' }))]
+    return [await client.good('Runs.GiveFile', { area: 'finance', name: 'Beleg „ä“.pdf', size: bytes.length, data: bytes }, { who: shop }), { ...(await rest(shop, 'POST', `/files?${new URLSearchParams({ name: 'Beleg „ä“.pdf' })}`, new Blob([bytes], { type: 'application/octet-stream' }))), ...NO_BASE }]
   },
   'Runs.GetFile': async () => {
     const { id } = await rest(shop, 'POST', '/files?name=a.pdf', new Blob([Buffer.from('%PDF-1.7\nx\n%%EOF\n')], { type: 'application/octet-stream' }))
@@ -153,7 +155,8 @@ const BESIDE: Record<string, () => Promise<Compared>> = {
     const { id } = await rest(shop, 'POST', '/files?name=a.pdf', new Blob([Buffer.from('%PDF-1.7\ny\n%%EOF\n')], { type: 'application/octet-stream' }))
     const run = await startOne('claims', { paper: id })
     await isOver(run)
-    return [await client.good('Runs.Files', { area: 'finance', run }, { who: shop }), await rest(shop, 'GET', `/runs/${run}/files`)]
+    const { files, ...more } = await rest(shop, 'GET', `/runs/${run}/files`)
+    return [await client.good('Runs.Files', { area: 'finance', run }, { who: shop }), { ...more, files: files.map((one: object) => ({ ...one, ...NO_BASE })) }]
   },
   'Runs.TakeFile': async () => {
     const { id } = await rest(shop, 'POST', '/files?name=a.pdf', new Blob([Buffer.from(`%PDF-1.7\n${'z'.repeat(700_000)}\n%%EOF\n`)], { type: 'application/octet-stream' }))

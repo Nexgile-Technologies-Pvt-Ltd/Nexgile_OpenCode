@@ -13,6 +13,8 @@ import { SUMMARY } from '../layout'
 import { ResultsForm } from '../reshape/ResultsForm'
 import type { TriesOf } from '../reshape/use-values'
 import { ASKED_HERE, OtherFlow } from '../others/OtherFlow'
+import { ASKED_OF_PROTECT } from '../protect/protect'
+import { ProtectForm } from '../protect/ProtectForm'
 import { ScriptForm } from '../script/ScriptForm'
 import { AllowIt } from './AllowIt'
 import { ASKED_OF_STEP, FourQuestions } from './FourQuestions'
@@ -47,6 +49,8 @@ const isHidden = (at: number, others: readonly string[]) => (path: readonly (str
 const RESULTS = ['results'] as const
 /** A document in a knowledge base: where, under which key, what it is called, what is in it. What the step waits for stands below. */
 const KEPT = { first: ['title', 'connection', 'key', 'name', 'file', 'text'], opened: ['name', 'file', 'text', 'then'] } as const
+/** What it works on, and what belongs to it. How a partner writes it is asked by few. */
+const PROTECTED = { first: ['title', 'value', 'signature', 'fields', 'signed_by', 'sign_with', 'more_keys', 'output', 'bound_to', 'file_name'], opened: ['signature', 'signed_by', 'sign_with'] } as const
 
 export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function StepPanel({ editing, context, picture, step, path, onClose, onMove, onMoveTo, onCopy, onRemove, onOpenThing, onNewThing, onRenamed, tries = null, more }, heading) {
   const { t } = useTranslation()
@@ -59,6 +63,7 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
   const tool = typeof used === 'string' ? used : null
   const reshapes = step.known === 'data' && tries !== null
   const starts = step.known === 'workflow' && (editing.groupsOn.has('flw') || isOfOther(step))
+  const protects = step.known === 'protect' && editing.groupsOn.has('flw')
   /** A finger and the keyboard see no title, so the page says it when somebody presses. */
   const [asked, setAsked] = useState<{ id: unknown; name: 'up' | 'down' } | null>(null)
   const why = asked && asked.id === step.id && !(asked.name === 'up' ? up : down) ? t(`studio.edit.step.${asked.name}Not`) : null
@@ -87,8 +92,9 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
       {step.known === 'action' && <FourQuestions editing={editing} context={context} step={step} at={stepAt(picture, step)} path={path} onOpenThing={onOpenThing} onNewThing={onNewThing} />}
       {reshapes && <ResultsForm editing={editing} context={context} step={step} at={stepAt(picture, step)} file={path} tries={tries!} onOpen={onOpenThing} onNew={onNewThing} />}
       {step.known === 'script' && <ScriptForm editing={editing} step={step} path={path} title={title} tries={tries} />}
+      {protects && <ProtectForm editing={editing} step={step} at={stepAt(picture, step)} path={path} title={title} />}
       {starts && <OtherFlow editing={editing} context={context} step={step} at={stepAt(picture, step)} path={path} />}
-      <ThingForm editing={editing} file={path} path={step.path} step={stepAt(picture, step)} title={title} isHidden={isHidden(step.path.length, step.known === 'action' ? ASKED_OF_STEP : reshapes ? RESULTS : starts ? ASKED_HERE : [])} {...(step.known === 'keep-in-knowledge' && KEPT)} onOpen={onOpenThing} onNew={onNewThing} onRenamed={onRenamed} />
+      <ThingForm editing={editing} file={path} path={step.path} step={stepAt(picture, step)} title={title} isHidden={isHidden(step.path.length, step.known === 'action' ? ASKED_OF_STEP : reshapes ? RESULTS : starts ? ASKED_HERE : protects ? ASKED_OF_PROTECT : [])} {...(step.known === 'keep-in-knowledge' ? KEPT : step.known === 'protect' && PROTECTED)} onOpen={onOpenThing} onNew={onNewThing} onRenamed={onRenamed} />
       {line !== undefined && <div className="border-t border-border pt-3"><ShowInCode file={path} line={line} /></div>}
       <details className="min-w-0" data-in-words="">
         <summary className={SUMMARY}>{t('studio.edit.step.inWords')}</summary>

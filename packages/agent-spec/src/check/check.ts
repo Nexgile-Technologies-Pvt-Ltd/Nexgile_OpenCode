@@ -42,6 +42,7 @@ import { checkLookBack } from './look-back.ts'
 import { checkMail, checkOutside } from './mails.ts'
 import { checkKept } from './kept.ts'
 import { Keeping } from './keeping.ts'
+import { Protecting } from './protect.ts'
 import { checkMemory } from './memory.ts'
 import { checkOwnTables } from './own-tables.ts'
 import { checkPublicAgents } from './public-agents.ts'
@@ -118,6 +119,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   const unfilled = new Unfilled(known, add)
   const writtenFiles = new WrittenFiles(known, add, memory)
   const keeping = new Keeping(known, add)
+  const protecting = new Protecting(known, add)
   const inExpressions = checkExpressions(pkg, (place, check) => {
     between()
     conditions.see(place, check)
@@ -126,6 +128,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
     unfilled.see(place)
     writtenFiles.see(place)
     keeping.see(place)
+    protecting.see(place, check)
     checkGivenFiles(known, place, check, add)
     checkMail(known, place, check, add)
   }, apps)
@@ -157,6 +160,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkMemory(known, add)
   checkKept(known, add)
   keeping.check()
+  protecting.check()
   checkPrompts(known, add)
   checkChats(known, add)
   checkPublicAgents(known, add)

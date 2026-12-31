@@ -75,10 +75,10 @@ describe('the examples of the functions', () => {
 
   const RESULTS = [...new Set([...bodyOf(source('workflow.ts'), 'ResultBuilder').matchAll(/^  ([a-z]+)[<(]/gm)].map((match) => match[1]!))]
 
-  test('the kit exports its functions, and the builder of a workflow has its twenty-four kinds of step', () => {
+  test('the kit exports its functions, and the builder of a workflow has a method for each of its twenty-five kinds of step, and four for the one with a key', () => {
     expect(exported.length).toBeGreaterThanOrEqual(39)
     for (const name of ['action', 'agent', 'agentPackage', 'build', 'money', 'not', 'testCase', 'text', 'workflow', 'DescriptionError']) expect(exported).toContain(name)
-    expect([...new Set(builder)].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'classify', 'code', 'computer', 'data', 'each', 'end', 'improve', 'keepInKnowledge', 'parallel', 'plan', 'rank', 'read', 'remember', 'repeat', 'rule', 'script', 'wait', 'workbench', 'workflow', 'writeFile'])
+    expect([...new Set(builder)].sort()).toEqual(['action', 'agent', 'ask', 'checkSignature', 'choose', 'classify', 'code', 'computer', 'data', 'decrypt', 'each', 'encrypt', 'end', 'improve', 'keepInKnowledge', 'parallel', 'plan', 'rank', 'read', 'remember', 'repeat', 'rule', 'script', 'sign', 'wait', 'workbench', 'workflow', 'writeFile'])
   })
 
   for (const name of exported) {

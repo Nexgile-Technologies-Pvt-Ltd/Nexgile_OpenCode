@@ -27,14 +27,19 @@ import {
 } from '../contracts/index.ts'
 import { rulesBehind } from '../content-checks/judged/words.ts'
 import { allowedOf, askedRole, type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
+import { withSignsOf } from '../content-checks/opened.ts'
 import { signsIn } from '../content-checks/signs.ts'
+import { foundAgain } from '../interpreter/found-again.ts'
 import type { ShownFile } from './pictures.ts'
 import type { SentList } from './short-lists.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import type { HearsWaits } from './tool-step.ts'
 
 export interface CheckedRequest {
+  /** What stands in the record of the call. */
   request: ModelRequest
+  /** When the package lets its agents read something that a step has opened (STP-1): the model gets that, and everything that is kept has only the signs. */
+  open?: OpenedForModel
   note: ContentNote
   /** Which pages of files it holds as pictures, and the most tokens that one of them counts. */
   shown?: ShownFile[]
@@ -42,6 +47,17 @@ export interface CheckedRequest {
   lists?: SentList[]
   pictureTokens?: number
 }
+
+export interface OpenedForModel {
+  /** Of what it reads there. In its answer they stand in place of the values again. */
+  signs: string[]
+  /** The words of a value as the model reads them, when the rules of the area hide a part of it: `Write to [email 1 kfzqt] today`. */
+  inPart: Array<{ value: string; sign: string }>
+  /** The same request with the values, as the rules of the area let them go to a model. */
+  read(request: ModelRequest): ModelRequest
+}
+/** What agents may read of the values that a step has opened. */
+const READABLE = ['readable'] as const
 
 /** Who is asked when the area wants a person to decide, and how long each of them has. */
 const ASKED = { role: 'approver', standInRole: 'administrator', hours: 24 }
@@ -55,41 +71,57 @@ export async function checkForModel(
   signal: AbortSignal,
   about?: ContentAbout,
 ): Promise<CheckedRequest> {
+  const { areaId, caseId } = scope
   const texts = request.messages.map(({ text }) => withoutDigits(text))
+  const given: Shown = {
+    instructions: request.instructions,
+    tools: request.tools.map(({ description, input }) => ({ description, input })),
+    messages: request.messages.map((message, index) => ({ text: texts[index]!, ...(message.role === 'assistant' && { inputs: message.toolCalls.map((call) => call.input) }) })),
+  }
+  const signs = readableIn(given)
+  const put = async (value: Json): Promise<Json> => (await checks.reveal({ areaId, caseId, value, kinds: READABLE })).value
+  const looked = { areaId, caseId, place: 'to_model' as const, allowed, ...(request.labels && { modelLabels: request.labels }), about }
   const { value, daysAreMoved, ...note } = await checks.check(
     {
-      areaId: scope.areaId,
-      caseId: scope.caseId,
-      place: 'to_model',
-      value: {
-        instructions: request.instructions,
-        tools: request.tools.map(({ description, input }) => ({ description, input })),
-        messages: request.messages.map((message, index): JsonObject => ({
-          text: texts[index]!,
-          ...(message.role === 'assistant' && { inputs: message.toolCalls.map((call) => call.input) }),
-        })),
-      },
-      allowed,
-      ...(request.labels && { modelLabels: request.labels }),
+      ...looked,
+      // the rules of the area look at the values themselves: they can hold what goes to no model
+      value: (signs.length === 0 ? given : await put(given as unknown as JsonObject)) as JsonObject,
       // what the package says to its model, such as "answer kindly to threats", hurts nobody
       notForHarm: ['instructions', 'tools'],
-      about,
     },
     signal,
   )
-  const checked = value as {
-    instructions: string
-    tools: Array<{ description: string; input: JsonObject }>
-    messages: Array<{ text: string; inputs?: JsonObject[] }>
-  }
+  const checked = value as unknown as Shown
+  const more = daysAreMoved ? `\n\n${dayRule(JSON.stringify(checked))}` : ''
+  const withTexts = (of: ModelRequest, { instructions, tools, messages }: Shown): ModelRequest => ({
+    ...of,
+    instructions: `${instructions}${more}`,
+    tools: of.tools.map((tool, index) => ({ ...tool, ...tools[index]! })),
+    messages: of.messages.map((message, index) => asChecked(message, texts[index]!, messages[index]!)),
+  })
+  if (signs.length === 0) return { request: withTexts(request, checked), note }
+
+  // What is kept: where a value was put in, the rules look at the same once more with its sign. What only a server of the company hides is known already
+  const lookOnce = async (what: Json[]): Promise<Json[]> => (await checks.check({ ...looked, value: what, isAgain: true }, signal)).value
+  const [parts, seen] = [partsOf(given), partsOf(checked)]
+  const withSigns = parts.map((part) => readableIn(part).length > 0)
+  const kept = await lookOnce(parts.filter((_, index) => withSigns[index]))
+  const known = new Set(signsIn(JSON.stringify([given, kept])).map(({ sign }) => sign))
+  const hidden = await hiddenByServers(checks, scope, [...new Set(signsIn(JSON.stringify(checked)).map(({ sign }) => sign))].filter((sign) => !known.has(sign)))
+  const values = note.found.length === 0 ? [] : hidden(await lookOnce((await put(signs)) as Json[]))
+  let next = 0
   return {
-    request: {
-      ...request,
-      instructions: daysAreMoved ? `${checked.instructions}\n\n${dayRule(JSON.stringify(checked))}` : checked.instructions,
-      tools: request.tools.map((tool, index) => ({ ...tool, ...checked.tools[index]! })),
-      messages: request.messages.map((message, index) => asChecked(message, texts[index]!, checked.messages[index]!)),
-    },
+    request: withTexts(request, fromParts(given, seen.map((part, index) => (withSigns[index] ? hidden(kept[next++]!) : part)))),
     note,
+    open: {
+      signs,
+      inPart: signs.flatMap((sign, index) => {
+        const is = values[index]
+        return typeof is === 'string' && signsIn(is).length > 0 && saysSomethingElse(is) ? [{ sign, value: is }] : []
+      }),
+      // the pictures of a request can have changed since then
+      read: (now) => withTexts({ ...now, messages: now.messages.map((message, index) => ({ ...message, text: request.messages[index]!.text })) }, checked),
+    },
   }
 }
 
@@ -103,14 +135,52 @@ function dayRule(text: string): string {
   )
 }
 
+/** The parts of a request that are looked at. */
+interface Shown {
+  instructions: string
+  tools: Array<{ description: string; input: JsonObject }>
+  messages: Array<{ text: string; inputs?: JsonObject[] }>
+}
+const partsOf = ({ instructions, tools, messages }: Shown): Json[] => [instructions, ...tools, ...messages] as unknown as Json[]
+const fromParts = ({ tools }: Shown, [instructions, ...rest]: readonly Json[]): Shown => ({ instructions, tools: rest.slice(0, tools.length), messages: rest.slice(tools.length) }) as unknown as Shown
+
+/** Whether a model reads something that a step has opened, when it gets this. */
+export const holdsReadable = (value: unknown): boolean => readableIn(value).length > 0
+const readableIn = (value: unknown): string[] => [...new Set(signsIn(JSON.stringify(value)).filter(({ kind }) => kind === 'readable').map(({ sign }) => sign))]
+/** Beside the signs in it. */
+const saysSomethingElse = (text: string): boolean => signsIn(text).reduceRight((rest, { start, end }) => rest.slice(0, start) + rest.slice(end), text).trim().length >= 4
+
+const inTexts = (value: Json, change: (text: string, isName?: true) => string): Json => {
+  if (typeof value === 'string') return change(value)
+  if (Array.isArray(value)) return value.map((one) => inTexts(one, change))
+  return typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).map(([name, one]) => [change(name, true), inTexts(one, change)])) : value
+}
+
+const NOT_KEPT = 'This was not kept: a server of the company hides something in it.'
+/** Puts these signs in the place of what they stand for. Of a key, nobody can say what it was, so nothing around it is kept either. */
+async function hiddenByServers(checks: ContentChecks, { areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, signs: readonly string[]): Promise<<T extends Json>(value: T) => T> {
+  if (signs.length === 0) return (value) => value
+  const { value: values, unknown } = await checks.reveal({ areaId, caseId, value: [...signs] as string[] })
+  const again = foundAgain(signs.map((sign, index) => ({ sign, value: String(values[index]) })))
+  return <T extends Json>(value: T) => inTexts(value, (text, isName) => (unknown.length > 0 && !isName ? NOT_KEPT : again.signed(text))) as T
+}
+
 /** What a model wrote, without what the rules of the area keep nowhere: it can make up the number of a card, or read one in a picture. And with the days that it has worked out as signs. */
-export async function cleanAnswer<Answer extends ModelAnswer>(content: ContentChecks, { areaId, caseId }: RunScope, answer: Answer, signal: AbortSignal, about?: ContentAbout): Promise<Answer> {
-  if (answer.kind !== 'answer' || !(content.withoutNotKept || content.daysInSigns)) return answer
+export async function cleanAnswer<Answer extends ModelAnswer>(content: ContentChecks, { areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, answer: Answer, signal: AbortSignal, about?: ContentAbout, opened?: Pick<OpenedForModel, 'signs' | 'inPart'>): Promise<Answer> {
+  if (answer.kind !== 'answer' || !(content.withoutNotKept || content.daysInSigns || opened)) return answer
   const { message } = answer
   const of = { areaId, caseId, ...(about && { about }) }
   const written = { text: message.text, inputs: message.toolCalls.map(({ input }) => input) }
   const said = { ...((await content.daysInSigns?.({ ...of, value: written })) ?? written), vendor: message.vendor }
-  const { text, inputs, vendor } = (await content.withoutNotKept?.({ ...of, value: said }, signal)) ?? said
+  let cleaned = (await content.withoutNotKept?.({ ...of, value: said }, signal)) ?? said
+  if (opened) {
+    // a value that says something, that is: a model writes `EUR` and `21` by itself
+    const { value: values } = await content.reveal({ areaId, caseId, value: opened.signs, kinds: READABLE })
+    const again = foundAgain(opened.inPart)
+    const signed = withSignsOf(new Map(opened.signs.map((sign, index) => [sign, JSON.stringify(values[index])])), cleaned as unknown as Json, true)
+    cleaned = inTexts(signed, (text) => again.signed(text)) as unknown as typeof cleaned
+  }
+  const { text, inputs, vendor } = cleaned
   // a signed thought with another word in it is none: then the model goes on without it
   const isSame = JSON.stringify(vendor) === JSON.stringify(message.vendor)
   return { ...answer, message: { ...message, text, vendor: isSame ? message.vendor : null, toolCalls: message.toolCalls.map((call, index) => ({ ...call, input: inputs[index]! })) } }

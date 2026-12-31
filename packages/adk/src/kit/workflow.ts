@@ -15,6 +15,9 @@ import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue,
 import { isKept, keptOf, WAY_FIELDS, type GivenByWay, type Kept, type KeptWay } from './kept.ts'
 import { givenByKeeping, KEEPING_FIELDS, keepingFields, type KeepEach, type KeepOne, type KeptDocument } from './kept-documents.ts'
 import type { With as WithMore } from './list-types.ts'
+import {
+  givenByProtecting, PROTECT_FIELDS, protectFields, type CheckedSignature, type CheckingSignature, type Decrypted, type Decrypting, type Encrypted, type Encrypting, type ProtectMethod, type SignedValue, type Signing,
+} from './protected.ts'
 import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
 import { isOther, writtenOther, type OtherWorkflow } from './others.ts'
 import { CLASSIFY_FIELDS, classifyFields, IMPROVE_FIELDS, improveFields, RANK_FIELDS, rankFields, type Classified, type Classifying, type Improved, type Improving, type Ranked, type Ranking } from './scores.ts'
@@ -44,6 +47,7 @@ export const STEP_FIELDS = {
   code: ['connection', 'function', 'version', 'with', 'output'],
   remember: WAY_FIELDS,
   keepInKnowledge: KEEPING_FIELDS,
+  ...PROTECT_FIELDS,
   writeFile: WRITTEN_FIELDS,
   classify: CLASSIFY_FIELDS,
   rank: RANK_FIELDS,
@@ -531,6 +535,40 @@ export interface StepBuilder<I extends Shape = Shape> {
    * w.keepInKnowledge('old-ones', { connection: 'solutions', items: w.input.outdated, document: (ticket) => ({ key: `ticket-${ticket}` }), takeOut: true })
    */
   keepInKnowledge<Item extends FieldSpec, const What extends KeepEach<Item>>(id: string, what: What & { items: ListExpr<Item> | UnknownExpr | string } & StepOptions<I>): Step<KeptDocument<What>>
+  /**
+   * Encrypts a value, some fields of it, or a file, with a key of the area. What comes out says with which key, so it can be opened after the key
+   * was renewed too.
+   *
+   * @example
+   * const rows = w.encrypt('lock', { value: w.input.people, fields: ['iban'], way: 'aes-256-gcm', key: 'salary-table', boundTo: `salaries ${w.input.month}` })
+   * w.encrypt('for-bank', { file: w.input.table, way: 'openpgp', key: 'bank-pgp', signWith: 'salary-pgp', fileName: `Bank ${w.input.month}.csv.pgp` })
+   */
+  encrypt<const What extends Encrypting>(id: string, what: What & StepOptions<I>): Step<Encrypted<What>>
+  /**
+   * Opens a value, some fields of it, or a file. What was in it is hidden: not in the record, not in the log, and people see it only with the right for
+   * it. An agent reads what `agentsMayRead` names, and a sign in place of everything else.
+   *
+   * @example
+   * const salaries = w.decrypt('open', { file: w.input.salaries, way: 'openpgp', key: 'salary-pgp', signedBy: 'provider-pgp', agentsMayRead: ['Personnel number'] })
+   * w.data('sums', (data) => ({ people: data.rows('people', salaries.output.file, { number: { heading: 'Personnel number' }, gross: { heading: 'Gross', type: 'decimal' } }) }))
+   */
+  decrypt<const What extends Decrypting>(id: string, what: What & StepOptions<I>): Step<Decrypted<What>>
+  /**
+   * Signs a value, each item of a list, or a file. An object is signed as JSON with its fields in the order of the alphabet and without spaces.
+   *
+   * @example
+   * const signed = w.sign('seal', { value: w.input.receipt, way: 'ed25519', key: 'our-signature', layout: { as: 'jws' } })
+   * w.data('told', () => ({ signature: signed.output.signature }))
+   */
+  sign<const What extends Signing>(id: string, what: What & StepOptions<I>): Step<SignedValue<What>>
+  /**
+   * Looks whether a signature is right. A wrong one is no failure: the step says it, and the workflow decides.
+   *
+   * @example
+   * const right = w.checkSignature('is-right', { value: w.input.receipt, signature: w.input.signature, way: 'hmac-sha256', key: 'bank-signature', layout: { as: 'hex' } })
+   * w.end('refused', { when: right.output.valid.not(), state: 'failed', message: 'The signature of the bank is not right.' })
+   */
+  checkSignature<const What extends CheckingSignature>(id: string, what: What & StepOptions<I>): Step<CheckedSignature<What>>
   /**
    * Does another workflow of the package as one step.
    *
@@ -1038,6 +1076,27 @@ class Builder {
     only(what, `The step "${id}" (keep-in-knowledge)`, [...KEEPING_FIELDS, ...FAILING])
     const options = Object.fromEntries(Object.entries(what).filter(([name]) => !(KEEPING_FIELDS as readonly string[]).includes(name)))
     return this.add(id, 'keep-in-knowledge', options, () => keepingFields(id, what), () => this.out(id, objectOf(givenByKeeping(what)), 'what it did with the knowledge base'), FAILING)
+  }
+
+  /** The step `protect`, by what it does. */
+  private protect(method: ProtectMethod, id: string, what: Record<string, unknown> & StepOptions) {
+    if (!isGroup(what)) throw new DescriptionError(`The step "${id}" says what it works on, in which way and with which key: { value: w.input.receipt, way: 'aes-256-gcm', key: 'receipts' }.`)
+    const known = PROTECT_FIELDS[method] as readonly string[]
+    only(what, `The step "${id}" (${method})`, [...known, ...FAILING])
+    const options = Object.fromEntries(Object.entries(what).filter(([name]) => !known.includes(name)))
+    return this.add(id, 'protect', options, () => protectFields(id, method, what), () => this.out(id, givenByProtecting(method, what), 'what it did with a key'), FAILING)
+  }
+  encrypt(id: string, what: Record<string, unknown> & StepOptions) {
+    return this.protect('encrypt', id, what)
+  }
+  decrypt(id: string, what: Record<string, unknown> & StepOptions) {
+    return this.protect('decrypt', id, what)
+  }
+  sign(id: string, what: Record<string, unknown> & StepOptions) {
+    return this.protect('sign', id, what)
+  }
+  checkSignature(id: string, what: Record<string, unknown> & StepOptions) {
+    return this.protect('checkSignature', id, what)
   }
 
   end(result: string, options: Record<string, unknown> = {}) {

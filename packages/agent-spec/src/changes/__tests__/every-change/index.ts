@@ -1,7 +1,7 @@
 /** Every small change that the format allows in the two larger examples: a field less, another value, another order, another name. */
 import { example } from '../../../files/__tests__/helpers.ts'
 import { readPackage } from '../../../files/index.ts'
-import { PACKAGE_PARTS, readPart, StepSchema, type AgentPackage, type PackageJudge, type PackageTest, type PartName, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
+import { PACKAGE_PARTS, readPart, StepSchema, type AgentPackage, type PackageJudge, type PackageTest, type PartName, type ProtectInTest, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
 import type { Version } from '../../index.ts'
 
 type Path = (string | number)[]
@@ -192,6 +192,32 @@ export function* largerChanges(): Generator<OneChange> {
   const keep = (one: object) => step({ kind: 'keep-in-knowledge', connection: 'k', key: 'a', ...one })
   yield pair('it keeps the file instead of a text', keep({ text: 'So it goes.' }), keep({ file: '${input.a}' }))
   yield pair('it takes the document out', keep({ text: 'So it goes.' }), keep({ take_out: true }))
+  const protect = (one: object) => step({ kind: 'protect', do: 'decrypt', way: 'aes-256-gcm', key: 'k', value: '${input.a}', ...one })
+  yield pair('it is signed and not encrypted', protect({ do: 'encrypt' }), protect({ do: 'sign', way: 'ed25519' }))
+  yield pair('agents may read some of it', protect({}), protect({ agents_may_read: ['a'] }))
+  yield pair('agents may read all of it', protect({ agents_may_read: ['a'] }), protect({ agents_may_read: true }))
+  yield pair('agents may read other fields of it', protect({ agents_may_read: ['a', 'b'] }), protect({ agents_may_read: ['a', 'c'] }))
+  yield pair('nobody has to have signed it any more', protect({ way: 'openpgp', signed_by: 'a' }), protect({ way: 'openpgp' }))
+  yield pair('another key signed it', protect({ way: 'openpgp', signed_by: 'a' }), protect({ way: 'openpgp', signed_by: 'b' }))
+  yield pair('another key opens it', protect({}), protect({ key: 'l' }))
+  yield pair('another value is opened', protect({}), protect({ value: '${input.b}' }))
+  yield pair('it is locked for one more', protect({ do: 'encrypt', way: 'openpgp' }), protect({ do: 'encrypt', way: 'openpgp', more_keys: ['l'] }))
+  yield pair('it is signed too', protect({ do: 'encrypt', way: 'openpgp' }), protect({ do: 'encrypt', way: 'openpgp', sign_with: 'a' }))
+  yield pair('another key signs it too', protect({ do: 'encrypt', way: 'openpgp', sign_with: 'a' }), protect({ do: 'encrypt', way: 'openpgp', sign_with: 'b' }))
+  yield pair('only some of it is locked', protect({ do: 'encrypt' }), protect({ do: 'encrypt', fields: ['a'] }))
+  yield pair('other fields of it are locked', protect({ do: 'encrypt', fields: ['a', 'b'] }), protect({ do: 'encrypt', fields: ['a', 'c'] }))
+  yield pair('it is locked for one thing', protect({ do: 'encrypt' }), protect({ do: 'encrypt', bound_to: '${input.b}' }))
+  yield pair('it is locked for another thing', protect({ do: 'encrypt', bound_to: '${input.b}' }), protect({ do: 'encrypt', bound_to: '${input.c}' }))
+  yield pair('the new file has a name', protect({ do: 'encrypt', way: 'openpgp' }), protect({ do: 'encrypt', way: 'openpgp', file_name: 'a.pgp' }))
+  yield pair('the new file has another name', protect({ do: 'encrypt', way: 'openpgp', file_name: 'a.pgp' }), protect({ do: 'encrypt', way: 'openpgp', file_name: 'b.pgp' }))
+  const checks = (one: object) => protect({ do: 'check', way: 'hmac-sha256', ...one })
+  yield pair('the signature is a letter with its text', checks({ signature: '${input.b}' }), checks({}))
+  yield pair('the signature stands elsewhere', checks({ signature: '${input.b}' }), checks({ signature: '${input.c}' }))
+  yield pair('a partner writes it in another way', checks({}), checks({ layout: { as: 'hex' } }))
+  yield pair('a partner writes the bytes in another way', checks({ layout: { as: 'hex' } }), checks({ layout: { as: 'base64url' } }))
+  const order = ['text', 'nonce', 'tag']
+  yield pair('a partner writes the bytes as usual', protect({ layout: { as: 'hex', order } }), protect({ layout: { order } }))
+  yield pair('a partner writes the parts in another order', protect({ layout: { order } }), protect({ layout: { order: ['nonce', 'tag', 'text'] } }))
   const flow = (more: object) => step({ kind: 'workflow', workflow: 'check', ...more })
   const expects = { input: { type: 'object', properties: {} } }
   yield pair('a flow of another package', flow({}), flow({ package: 'credit-check', release: '^3.2', expects }))
@@ -261,6 +287,9 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('the upper row decides', table({ fits: 'priority', order: { level: ['high', 'low'] } }), table({ fits: 'first' }))
   yield pair('a person decides no more', rule({ decided_by: 'role:a' }), rule({ expressions: { a: 'true' } }))
   const tested = (one: Partial<PackageTest>) => versionOf({ tests: { t: { ...whole.tests['one-agent'], workflow: undefined, agent: undefined, ...one } as PackageTest } })
+  const locked = (...protect: ProtectInTest[]) => tested({ workflow: 'w', ...(protect.length > 0 && { protect }) })
+  yield pair('a test with something that is locked', locked(), locked({ at: 'a', do: 'encrypt', way: 'openpgp', key: 'k' }))
+  yield pair('a test with something else that is locked', locked({ at: 'a', do: 'encrypt', way: 'openpgp', key: 'k' }), locked({ at: 'b', do: 'sign', of: 'a', way: 'ed25519', key: 'k' }))
   yield pair('a test of an agent', tested({ workflow: 'w' }), tested({ agent: 'a' }))
   yield pair('a test of a rule', tested({ rule: 'r' }), tested({ action: 'a' }))
   yield pair('a test of another rule', tested({ rule: 'r' }), tested({ rule: 's' }))

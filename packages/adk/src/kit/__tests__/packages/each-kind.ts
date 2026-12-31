@@ -120,6 +120,7 @@ export const eachKind = workflow(
     w.remember('how-many', done, { look: true, onFailure: 'continue' })
     w.remember('one-more', done, { add: 1, onFailure: { steps: (f) => f.end('one-more-failed'), then: 'continue' } })
     w.keepInKnowledge('kept', { connection: 'solved', key: `ticket-${w.input.ticketId}`, text: 'It works again.', onFailure: { steps: (f) => f.end('kept-failed'), then: 'continue' } })
+    w.encrypt('locked', { value: w.input.ticketId, way: 'aes-256-gcm', key: 'notes', onFailure: { steps: (f) => f.end('locked-failed'), then: 'continue' } })
     w.code('compute', { connection: 'own', function: 'sum', version: '1', with: { a: 1 }, output: 'integer', retry: { ...TRY, errors: 'any_error' }, onFailure: { steps: (f) => f.end('compute-failed'), then: 'continue' } })
     w.workflow('more', tell, with_, { onFailure: { steps: (f) => f.end('more-failed'), then: 'continue' } })
     w.end('done')

@@ -192863,6 +192863,375 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/studio/projects/{projectId}/protect/try": {
+      "post": {
+        "operationId": "studio.protect.try",
+        "summary": "Try a step that encrypts or signs, there and back with made-up keys. It keeps nothing.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "problem": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "made": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "clear": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "signed": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "signature": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "valid": {
+                              "type": "boolean"
+                            },
+                            "problem": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "valid",
+                            "problem"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "signedBy": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "half": {
+                            "type": "string",
+                            "enum": [
+                              "both",
+                              "private",
+                              "public"
+                            ]
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "half",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "problem",
+                    "made",
+                    "clear",
+                    "signed",
+                    "signature",
+                    "signedBy",
+                    "keys"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "problem": null,
+                  "made": "refund",
+                  "clear": "refund",
+                  "signed": "refund",
+                  "signature": {
+                    "valid": false,
+                    "problem": null
+                  },
+                  "signedBy": [
+                    "refund"
+                  ],
+                  "keys": [
+                    {
+                      "name": "refund",
+                      "half": "both",
+                      "text": "Only a paid invoice can be refunded."
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "type": "object",
+                    "properties": {
+                      "do": {
+                        "type": "string",
+                        "enum": [
+                          "encrypt",
+                          "decrypt",
+                          "sign",
+                          "check"
+                        ]
+                      },
+                      "way": {
+                        "type": "string",
+                        "enum": [
+                          "aes-256-gcm",
+                          "rsa-oaep-256",
+                          "openpgp",
+                          "hmac-sha256",
+                          "rsa-sha256",
+                          "rsa-pss-sha256",
+                          "ed25519"
+                        ]
+                      },
+                      "key": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                      },
+                      "more_keys": {
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                        }
+                      },
+                      "sign_with": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                      },
+                      "signed_by": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                      },
+                      "fields": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 300
+                        }
+                      },
+                      "layout": {
+                        "type": "object",
+                        "properties": {
+                          "as": {
+                            "type": "string",
+                            "enum": [
+                              "base64",
+                              "base64url",
+                              "hex",
+                              "jws"
+                            ]
+                          },
+                          "order": {
+                            "minItems": 3,
+                            "maxItems": 3,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "nonce",
+                                "text",
+                                "tag"
+                              ]
+                            }
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "do",
+                      "way",
+                      "key"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "clear": {
+                    "type": "string",
+                    "maxLength": 349530
+                  },
+                  "file": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "boundTo": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "isInside": {
+                    "type": "boolean"
+                  },
+                  "theirs": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 349530
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "step",
+                  "clear",
+                  "file",
+                  "boundTo",
+                  "isInside",
+                  "theirs"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "step": {
+                  "do": "encrypt",
+                  "way": "aes-256-gcm",
+                  "key": "refund-allowed"
+                },
+                "clear": "refund",
+                "file": "ontology/rules/refund-allowed.yaml",
+                "boundTo": "refund",
+                "isInside": false,
+                "theirs": "refund"
+              }
+            }
+          }
+        },
+        "x-idempotency": "refused"
+      }
+    },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/ready-readers": {
       "get": {
         "operationId": "studio.readySkills.readers",

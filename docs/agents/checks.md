@@ -1617,6 +1617,115 @@ A package has an agent for people without an account, and somewhere the role of 
 
 <!-- end -->
 
+## What is encrypted and opened
+
+A step `protect` [encrypts, opens, signs and checks a signature](protect.md). What it has opened is hidden from people, from agents and in the
+record, and most steps get only a sign of it. So not every step can take it.
+
+<!-- codes: protect -->
+
+### PROTECT_DOES_NOT_FIT
+
+A step `protect`, or the list `protect` of a test, works on something that its way, or one of its fields, cannot take. A file, a text and the fields of a list are encrypted in different ways, and the step would fail in each run.
+
+`workflows/take-salaries.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ do: encrypt
+-way: rsa-oaep-256
+-key: bank-rsa
++way: openpgp
++key: bank-pgp
+ value: ${steps.table.output.file}
+```
+
+- **The check says:** RSA alone holds only a few letters, so a file cannot be encrypted with it.
+- **Repair:** Write "way: openpgp" in line 71 of workflows/take-salaries.yaml, which is made for files, or "way: aes-256-gcm".
+
+### PROTECT_FIELD_NOT_THERE
+
+A step `protect`, or the list `protect` of a test, names a field that is not there. Nothing would be encrypted there, and nobody would hear of it.
+
+`workflows/take-salaries.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ value: ${steps.sums.output.people}
+-fields: [account]
++fields: [iban]
+ bound_to: salaries ${input.month}
+```
+
+- **The check says:** There is no field "account" in the value. There are "number", "name", "iban", "gross", "net".
+- **Repair:** Write the name of a field that is there in line 53 of workflows/take-salaries.yaml, or take it out.
+
+### OPENED_VALUE_NOT_HERE
+
+Something that a step `protect` has opened goes to a place where it would not be hidden any more. What was encrypted on its way would stand there in the clear, for everybody who may look there.
+
+`workflows/take-salaries.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+       then: stop
+-  - { id: remember, title: Remember the sum, kind: remember, name: last-sum, set: "${steps.sums.output.gross}" }
+-  - { id: taken, title: The salaries are taken, kind: end, result: taken }
+-output:
+-  people: ${steps.answer.output.people}
+-  gross: ${steps.answer.output.gross}
+-  net: ${steps.answer.output.net}
+-  rows: ${steps.lock.output.value}
+-  for_bank: ${steps.for-bank.output.file}
+-  locked_with: ${steps.lock.output.key}
+-  signed_by: ${steps.open.output.signedBy}
+-kept:
+-  last-sum: { schema: { type: string, format: decimal }, keep: 400d }
++  - { id: taken, title: The salaries are taken, kind: end, result: taken }
++output:
++  people: ${steps.answer.output.people}
++  gross: ${steps.answer.output.gross}
++  net: ${steps.answer.output.net}
++  rows: ${steps.lock.output.value}
++  for_bank: ${steps.for-bank.output.file}
++  locked_with: ${steps.lock.output.key}
++  signed_by: ${steps.open.output.signedBy}
+```
+
+- **The check says:** ${steps.sums.output.gross} was opened by a step "protect", and this would put it into what a workflow keeps for its next run. There it would not be hidden any more.
+- **Repair:** Put in what is not secret in line 108 of workflows/take-salaries.yaml, or encrypt it again in a step "protect" before.
+
+### OPENED_VALUE_IS_A_SIGN
+
+**A warning.** An agent gets something that a step `protect` has opened, and may not read it. The model reads a sign in its place, and answers without knowing the value.
+
+`workflows/take-receipt.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     required: [number, booked, account, amount]
+-  agents_may_read: [number]
++  agents_may_read: [number, booked]
+ - id: note
+```
+
+- **The check says:** ${steps.open.output.value.booked} was opened by a step "protect", and the model reads only a sign such as "[opened 1 kfzqt]" there.
+- **Repair:** Name the field in "agents_may_read" of the step that opens it, when agents may read it. Or leave it out here, when the model does not need it.
+
+### SIGNATURE_NOT_ASKED
+
+**A warning.** A step `protect` looks whether a signature is right, and nothing asks for the answer. Whoever changes the text on its way is found, and the case goes on all the same.
+
+`workflows/take-receipt.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   layout: { as: hex }
+-- { id: refused, title: Somebody has changed it, kind: end, when: "${input.month} == '2027-02'", result: refused, state: failed, message: The signature of the bank is not right. }
++- { id: refused, title: Somebody has changed it, kind: end, when: "not ${steps.is-right.output.valid}", result: refused, state: failed, message: The signature of the bank is not right. }
+ - id: open
+```
+
+- **The check says:** The step "is-right" looks whether the signature is right, and nothing after it asks for the answer. The case goes on in the same way when the signature is wrong.
+- **Repair:** Add a step behind it that ends the case or asks a person, with "when: not ${steps.is-right.output.valid}".
+
+<!-- end -->
+
 ## Files that people give
 
 A step can [ask a person for a file](package-format.md#workflows). What it hands on is the number of the file, and not what is in it. An

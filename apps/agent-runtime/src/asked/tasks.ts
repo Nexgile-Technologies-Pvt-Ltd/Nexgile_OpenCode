@@ -7,7 +7,7 @@ import { type AskedTaskRow, listEndsOfRuns, listMadeFiles, listRunsOfTasks, list
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { type Caller, isProgramKey, type KeyCaller } from '../http/caller.ts'
 import { approvalView } from '../inbox/approval-view.ts'
-import { givenFile } from '../inbox/given-file.ts'
+import { givenFile, isShut } from '../inbox/given-file.ts'
 import { questionView } from '../inbox/question-view.ts'
 import type { Runtime } from '../runtime.ts'
 import { readEnd, type Said } from '../runs/end-of-run.ts'
@@ -164,7 +164,8 @@ async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: rea
     const all: Artifact[] = []
     const made: Artifact[] = []
     for (const { id, name, type, drawn } of files.get(runId) ?? []) {
-      if ((await givenFile(runtime, area, readerOf(asker), id)) === null) continue
+      const found = await givenFile(runtime, area, readerOf(asker), id)
+      if (found === null || isShut(found)) continue
       made.push({ artifactId: `file-${id}`, name, ...(drawn && { description: 'A picture that a model has made. It is marked as such in its metadata too.' }), parts: [{ url: `${urlOf(runtime.settings, area, address)}/files/${id}`, filename: name, mediaType: type }] })
     }
     let why: string | null = null

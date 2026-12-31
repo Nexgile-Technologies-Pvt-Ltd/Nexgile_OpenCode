@@ -173,6 +173,7 @@ import { studioGitHandlers } from './studio/git/routes.ts'
 import { studioMapHandlers } from './studio/ontology/routes.ts'
 import { studioToolTextsHandlers } from './studio/tool-texts/routes.ts'
 import { studioProgressHandlers } from './studio/progress/routes.ts'
+import { studioProtectHandlers } from './studio/protect/routes.ts'
 import { studioPipelineHandlers } from './studio/programs/routes.ts'
 import { studioProjectHandlers } from './studio/projects/routes.ts'
 import { withPlaces } from './studio/reading/places.ts'
@@ -363,6 +364,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioBuildersHandlers(deps),
       ...studioAgentHandlers(deps),
       ...studioProgressHandlers(deps),
+      ...studioProtectHandlers(deps),
       ...studioGitHandlers(deps),
       ...studioMapHandlers(deps),
       ...studioToolTextsHandlers(deps),

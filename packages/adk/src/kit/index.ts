@@ -20,6 +20,7 @@ export type { AnyExpr, BooleanExpr, Condition, DateExpr, DateWriting, DayUnit, D
 export type { ContentDataKind, ContentFollow, ContentHarmKind, ContentPlace, ContentRule, ContentRulesSpec, ContentSeverity, ContentSeveritySpec, JudgedRuleSpec, JudgedSpec } from './content-rules.ts'
 export { judge, judgeProgram } from './judges.ts'
 export type { JudgeCheckSpec, JudgeCodeSpec, Judged, JudgeEntry, JudgeProgramEntry, JudgeProgramSpec, JudgeScaleSpec, JudgeSpec } from './judges.ts'
+export type { CheckedSignature, CheckingSignature, Decrypted, Decrypting, Encrypted, Encrypting, Protected, ProtectedInTest, SignedValue, Signing } from './protected.ts'
 export type { DocumentToKeep, KeepEach, KeepOne, KeptDocument } from './kept-documents.ts'
 export { kept } from './kept.ts'
 export type { Kept, KeptList, KeptListSpec, KeptValue, KeptValueSpec, KeptWay } from './kept.ts'

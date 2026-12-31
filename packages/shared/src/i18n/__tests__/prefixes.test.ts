@@ -470,6 +470,8 @@ describe("prefix registry", () => {
       "studio.code.newFile.kinds.*": "apps/web/src/studio/code/NewFile.tsx",
       "studio.ready.about.*": "apps/web/src/studio/ready/ReadyDialog.tsx",
       "studio.proposals.is.*": "apps/web/src/studio/ready/Proposals.tsx",
+      "studio.protect.why.*": "apps/web/src/studio/protect/TryProtect.tsx",
+      "studio.protect.half.*": "apps/web/src/studio/protect/TryProtect.tsx",
       "studio.ready.group.*": "apps/web/src/studio/ready/ReadyDialog.tsx",
       "studio.ready.own.runtime.*": "apps/web/src/studio/ready/OwnFields.tsx",
       "studio.ready.own.type.*": "apps/web/src/studio/ready/OwnFields.tsx",
