@@ -133,10 +133,13 @@ export async function reportLines(tx: OrgTx, run: RunRow, userId: string, { only
   })
   const { lines: found, closed } = await linesOfRun(tx, run, userId, pages, { areas, only })
   const old = before ? (await linesOfRun(tx, before, userId, pagesBefore, { only })).lines : []
-  const seen = found.map((line) => {
+  const all = found.map((line) => {
     const last = before ? sameBefore(line, old) : undefined
     return { line, last, row: rows.get(line.same) ?? (last ? rows.get(last.same) : undefined) }
   })
+  // the open point that another line became is that line: a page that was taken over with a decision rests on it, and nobody has to say it again
+  const became = new Set(all.flatMap(({ line, row }) => (row?.pointId && row.pointId !== line.point?.id ? [row.pointId] : [])))
+  const seen = all.filter(({ line }) => !(line.id.startsWith('point:') && line.point && became.has(line.point.id)))
   const points = new Map((await whole(() => pointsOf(tx, run.projectId, seen.flatMap((s) => s.row?.pointId ?? [])))).map((p) => [p.id, p]))
   const each = seen.map(({ line, last, row }) => {
     const own = { ...line, same: row?.same ?? line.same, point: (row?.pointId ? points.get(row.pointId) : undefined) ?? line.point }

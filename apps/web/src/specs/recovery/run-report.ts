@@ -194,6 +194,10 @@ export function linesOf(lines: readonly RecoveryReportLine[], group: RecoveryRep
   return { open: own.filter((l) => l.state === 'open'), asked: own.filter((l) => l.state === 'asked'), decided: own.filter((l) => l.state === 'decided') }
 }
 
+/** What this person was asked and nobody answered yet: it needs them, so it is not folded with what others were asked. */
+export const askedOf = (lines: readonly RecoveryReportLine[], userId: string | null): RecoveryReportLine[] =>
+  userId === null ? [] : standing(lines).filter((l) => l.state === 'asked' && l.asked?.person.id === userId)
+
 /** Lines that a group shows before somebody asks for more: whoever comes sees the most costly ones of both groups at once. */
 export const SHOWN_AT_FIRST = 5
 /** So many more with each press: a thousand are not drawn at once. */
@@ -258,7 +262,7 @@ export function answersOf(line: RecoveryReportLine, t: T): Answer[] {
 }
 
 /** Where what a side says stands: the file at its words, the ticket, the code at the Git host. Null: nowhere that opens. */
-export function sideHref(side: RecoveryReportLine['sides'][number], place: { orgSlug: string; projectKey: string }): { href: string; isOutside: boolean } | null {
+export function sideHref(side: Pick<RecoveryReportLine['sides'][number], 'file' | 'url'>, place: { orgSlug: string; projectKey: string }): { href: string; isOutside: boolean } | null {
   if (side.file) return { href: knowledgeFilePath(place.orgSlug, place.projectKey, side.file.id, { version: side.file.version, passage: side.file.passage }), isOutside: false }
   return side.url && /^https?:\/\//i.test(side.url) ? { href: side.url, isOutside: true } : null
 }
@@ -295,9 +299,9 @@ export const askable = (lines: readonly RecoveryReportLine[]): RecoveryReportLin
 export const sayOf = (t: T): ReportSay => ({ t, number: formatNumber, money })
 
 /** The first sentences: what the run left, why it ended early, and how much needs a person. */
-export function headline(report: RecoveryReport, t: T): string {
+export function headline(report: RecoveryReport, t: T, userId: string | null = null): string {
   const { written, early, counts, product } = report
-  const [pages, open] = [written.features + written.designs, counts.differs.open + counts.nobody.open]
+  const [pages, open] = [written.features + written.designs, counts.differs.open + counts.nobody.open + askedOf(report.lines, userId).length]
   const what = t(pages === 0 ? `${K}.title.nothing` : early ? `${K}.title.${early}` : report.state === 'paused' ? `${K}.title.paused` : `${K}.title.done`, { product })
   const needs = t(open === 0 ? `${K}.title.free` : report.allowed.includes('decide') ? `${K}.title.needs` : `${K}.title.open`, { count: open, formatted: formatNumber(open) })
   return `${what} ${needs}`

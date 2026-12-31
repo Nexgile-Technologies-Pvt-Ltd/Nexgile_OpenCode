@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { setupI18n, i18n } from '@nexgile/shared/i18n'
 import { decidedWords } from '@nexgile/spec-model/run-report-words'
 import { RECOVERY_REPORT_KINDS, type RecoveryReport, type RecoveryReportLine } from '@nexgile/platform-client'
-import { aboutOf, answersOf, askable, elsewhereHref, headline, isMoving, linesOf, moved, nextOpen, othersOf, pageHref, pageOfLine, reportProblem, RunReportStore, sideHref, withReport } from '../run-report'
-import { BASKET, KIM, line, LINES, ORDERS, pageAt, report, ReportService, RETURNS, runSummary, RUN } from './report-fixtures'
+import { aboutOf, answersOf, askable, askedOf, elsewhereHref, headline, isMoving, linesOf, moved, nextOpen, othersOf, pageHref, pageOfLine, reportProblem, RunReportStore, sideHref, withReport } from '../run-report'
+import { BASKET, KIM, line, LINES, ME, ORDERS, pageAt, report, ReportService, RETURNS, runSummary, RUN } from './report-fixtures'
 import { refusedWith, treeId } from './tree-fixtures'
 
 setupI18n([])
@@ -42,6 +42,15 @@ describe('the lines', () => {
     const { open: waits, asked, decided } = linesOf(lines, 'differs')
     expect([waits.length, asked.map((l) => l.title), decided.map((l) => l.title)]).toEqual([5, [LINES[3]!.title], [LINES[1]!.title]])
     expect(linesOf(lines, 'nobody').open).toHaveLength(3)
+  })
+  test('that this person was asked are theirs, and nobody else\'s; one that is decided or stands with another one is none', () => {
+    const asked = (person: typeof KIM) => ({ state: 'asked' as const, asked: { person, at: '2026-12-30T08:00:00.000Z' } })
+    const lines = LINES.map((l, i) => (i === 0 ? { ...l, ...asked(ME) } : i === 1 ? { ...l, ...asked(KIM) } : i === 2 ? { ...l, ...asked(ME), sameAs: LINES[0]!.id } : i === 3 ? { ...l, ...asked(ME), state: 'decided' as const } : l))
+    expect(askedOf(lines, ME.id).map((l) => l.title)).toEqual([LINES[0]!.title])
+    expect([askedOf(lines, null), askedOf(LINES, ME.id)]).toEqual([[], []])
+    const now = report({ lines })
+    expect(headline(now, t, ME.id)).toBe('The shop is written down. 7 things need you.')
+    expect(headline(now, t)).toBe('The shop is written down. 6 things need you.')
   })
   test('that are not shown say what most of them are about', () => {
     const about = (name: string | null, n: number) => line({ n, kind: 'contradicts', title: `${n}`, about: name })

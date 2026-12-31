@@ -24,6 +24,11 @@ describe('the one line', () => {
     expect(line).toEndWith('word…')
     expect(shortened('x'.repeat(20), 10)).toBe(`${'x'.repeat(9)}…`)
   })
+  test('names a place in the code by its last word, not by the address that the document has for it', () => {
+    expect(designFactsOf('# A\n\nThe service in #[[folder:acme/shop//services/ordering-api/]] takes orders (#[[file:src/orders/place.ts#L4-L9]]).\n').line).toBe('The service in ordering-api takes orders (place.ts)')
+    expect(designFactsOf('# A\n\nAll of #[[folder:acme/shop//]] is about orders.\n').line).toBe('All of shop is about orders')
+    expect(designFactsOf('# A\n\n## Services\n\n| Service | What it does |\n| --- | --- |\n| Mail | Sends mail, #[[file:apps/mail/send.ts]] |\n').parts).toEqual([expect.objectContaining({ line: 'Sends mail, send.ts' })])
+  })
   test('a language without spaces or full stops, and an empty text', () => {
     expect(designFactsOf('# 結帳\n\n負責購物車、價格與訂單的服務，也負責把訂單送出去。然後結束。\n').line).toContain('負責購物車')
     expect(designFactsOf('').line).toBeNull()
