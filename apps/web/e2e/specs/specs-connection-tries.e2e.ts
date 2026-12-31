@@ -6,10 +6,13 @@
  * - For an Owner of an organisation there is no such page and no way to it; for who runs the product it stands in the menu, with every connection.
  * - Zoom from the first step to on for one organisation and off again: each step says what it waits for, what it saw, and once why it failed;
  *   the second computer sees it as it stands; a wrong address; the question before it is on for all.
+ * - SWI-3 (#2273): Microsoft Teams, Google Meet and recordings, from nothing to the proof, only by what the steps say.
  * - What goes wrong here: a slow answer and two presses, an answer that is lost, somebody else who ended the try, a switch that is off by hand.
  * - axe in light and dark, 1440 to 320 px, 200 %, and by keyboard alone.
  * A try is one for the whole platform, so these run one by one.
  */
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import type { TryPlace } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
@@ -20,12 +23,17 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { CHECKER as OPERATOR } from '../studio/support/given.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
-import { appAt, arrivalsPage, endSignIn, holdMeeting, lookNow, placeOf, SIGN_IN_PAGE, signInAtPlace, untilLooked } from './support/own-meetings.ts'
+import { panel } from './support/knowledge-page.ts'
+import { appAt, arrivalsPage, askAgain, endSignIn, holdMeeting, lookNow, PLACE_TITLES, placeOf, SIGN_IN_PAGE, signInAtPlace, untilLooked } from './support/own-meetings.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 test.describe.configure({ mode: 'serial' })
 
 const LIST = '/operate/connections'
+const REPOSITORY = join(import.meta.dirname, '../../../..')
+const HAS_MODELS = existsSync(join(REPOSITORY, 'infra/.data/models/parakeet-tdt-0.6b-v3'))
+/** Half a minute, two people. */
+const MEETING = join(REPOSITORY, 'apps/platform-api/src/knowledge/recordings/__tests__/fixtures/meeting.mp3')
 const at = (place: TryPlace) => `${LIST}/${place}`
 const t = (key: string, values?: Record<string, string | number>) => en(`specs.tries.${key}`, values)
 const row = (page: Page, place: TryPlace) => page.locator(`[data-try-row="${place}"]`)
@@ -247,6 +255,134 @@ test('Zoom with an account of one\'s own: each step says what it waits for and w
     expect((await clientOf(team).call('specs.arrivals.get', { params: { orgId: team.orgId, projectId: project.id } })).recent).toHaveLength(1)
   })
   await lookNow(team)
+})
+
+/** What a step asks the owner to do over there, word for word where a word decides: the exact names of the rights and of the settings (SWI-3). */
+const OVER_THERE = {
+  teams_meetings: ['Calendars.ReadBasic', 'OnlineMeetings.Read', 'OnlineMeetingTranscript.Read.All', 'offline_access', 'Microsoft Graph access', 'Include speaker attribution'],
+  google_meet: ['Google Meet REST API', 'Google Calendar API', 'Internal', 'Authorized redirect URIs'],
+} as const
+
+for (const kind of ['teams_meetings', 'google_meet'] as const)
+  test(`SWI-3 (#2273): ${kind} with an account of one's own, only by what the steps say, from nothing to the proof`, async ({ page, browser, specsTeam, requestGuard }) => {
+    test.setTimeout(600_000)
+    requestGuard.allow(SIGN_IN_PAGE)
+    await untried(kind, 'specs.arriving_meetings')
+    const team = await teamWithOperator(browser, specsTeam as never)
+    const project = await createProject(team, { name: 'Orders', key: 'ORD' })
+    await addProjectMember(team, project.id, OPERATOR, 'editor')
+    const { page: ops } = team.people[OPERATOR]!
+    const url = specsPaths.project(team.orgSlug, 'ORD')
+    const arrivals = () => clientOf(team).call('specs.arrivals.get', { params: { orgId: team.orgId, projectId: project.id } })
+
+    await test.step('it begins, and the step names each right and each setting as the place calls it', async () => {
+      await openShown(ops, team, at(kind), tryOf(ops, kind))
+      await part(ops, 'needs').locator('[data-try-org]').selectOption(team.orgId)
+      await part(ops, 'needs').locator('[data-try-start]').click()
+      await expect(ops.locator('[data-try-going]')).toContainText(team.org.name)
+      for (const words of OVER_THERE[kind]) await expect(step(ops, 'connect')).toContainText(words)
+      await expect.poll(async () => (await clientOf(team).call('flags.org', { params: { orgId: team.orgId } })).flags as Record<string, boolean>, { timeout: 30_000 }).toMatchObject({ [`specs.arriving_meetings.${kind}`]: true })
+    })
+
+    await test.step('the app is made there and connected here, with the form that the step names', async () => {
+      const app = await appAt(kind)
+      const form = ops.locator('[data-settings-dialog="connect"]')
+      await openShown(ops, team, `${url}/knowledge?meetings=arriving`, arrivalsPage(ops))
+      await ops.getByRole('link', { name: en('specs.knowledge.arrivals.none.connect') }).click()
+      await expect(form.locator(`[data-choice="kind:${kind}"]`)).toBeChecked()
+      for (const [field, value] of [['name', PLACE_TITLES[kind]], ...(app.tenant ? [['tenant', app.tenant]] : []), ['clientId', app.clientId], ['secret', app.secret]] as Array<[string, string]>) await form.locator(`[data-connection-field="${field}"]`).fill(value)
+      await form.getByRole('button', { name: en('web.settings.connections.connect'), exact: true }).click()
+      await expect(form).toHaveCount(0)
+      await openShown(ops, team, at(kind), tryOf(ops, kind))
+      await press(ops, 'connect').click()
+      await state(ops, 'connect', 'passed')
+    })
+
+    const title = `Weekly ${crypto.randomUUID().slice(0, 6)}`
+    await test.step('they sign in and choose by the words of the meeting', async () => {
+      await openShown(page, team, `${url}/knowledge?meetings=arriving`, placeOf(page, kind))
+      await signInAtPlace(page, kind, 'Olivia Owner')
+      await press(ops, 'sign_in').click()
+      await state(ops, 'sign_in', 'passed')
+      await press(ops, 'choose').click()
+      await state(ops, 'choose', 'waiting')
+      const { places } = await arrivals()
+      await clientOf(team).call('specs.arrivals.choose', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'words', connectionId: places[0]!.id, words: title, isPrivate: false, everyoneKnows: true, outsideKnow: false } })
+      await press(ops, 'choose').click()
+      await state(ops, 'choose', 'passed')
+    })
+
+    await test.step('both meetings are held with a second person; only the chosen one comes, with who said what', async () => {
+      const other = `Budget ${crypto.randomUUID().slice(0, 6)}`
+      for (const name of [title, other]) await holdMeeting(kind, { name, with: ['editor@acme.test'], lines: [['Olivia Owner', 'We take the blue one.', 4], ['Eddie Editor', 'Then I will order it.', 12]] })
+      // another test may have the company there say no for a moment: what was refused is asked for again
+      await untilLooked(team, async () => (await arrivals()).recent.some((m) => m.state === 'taken') || (await askAgain(team), false), 'the meeting came')
+      await expect(async () => {
+        await press(ops, 'arrive').click()
+        await state(ops, 'arrive', 'passed')
+      }).toPass({ timeout: 60_000 })
+      await expect(step(ops, 'arrive').locator('[data-step-seen]')).toContainText(t('seen.speakers_other', { n: '2' }))
+      expect((await arrivals()).recent.map((m) => m.name)).toEqual([title])
+      await openShown(page, team, `${url}/knowledge`, page.getByText(title).first())
+      await expect(page.getByText(other)).toHaveCount(0)
+      await step(ops, 'not_chosen').locator('[data-step-answer="yes"]').click()
+      await state(ops, 'not_chosen', 'passed')
+    })
+
+    await test.step('the right is taken away there: the try ends with its proof, and what came stays', async () => {
+      await endSignIn(kind, 'owner@acme.test')
+      await untilLooked(team, async () => (await arrivals()).places[0]?.signIn === 'ended', 'the look that is refused')
+      await expect(async () => {
+        if ((await ops.locator('[data-try-news]').count()) === 0) await press(ops, 'take_away').click()
+        await expect(ops.locator('[data-try-news="allDone"]')).toBeFocused({ timeout: 5_000 })
+      }).toPass({ timeout: 60_000 })
+      await expect(ops.locator('[data-proof-step]')).toHaveCount(6)
+      expect((await arrivals()).recent).toHaveLength(1)
+      await accessible(ops)
+      await everyWidth(ops)
+    })
+    await untried(kind, 'specs.arriving_meetings')
+  })
+
+test('SWI-3 (#2273): recordings, only by what the steps say: the models answer, a recording is written down and gone, and its words are right', async ({ page, browser, specsTeam }) => {
+  test.skip(!HAS_MODELS, 'needs the speech models: bun run models:fetch-speech')
+  test.setTimeout(480_000)
+  await untried('recordings', 'specs.knowledge_recordings')
+  const team = await teamWithOperator(browser, specsTeam as never)
+  const project = await createProject(team, { name: 'Orders', key: 'ORD' })
+  const { page: ops } = team.people[OPERATOR]!
+  const flag = async () => ((await clientOf(team).call('flags.org', { params: { orgId: team.orgId } })).flags as Record<string, boolean>)['specs.knowledge_recordings']
+
+  await openShown(ops, team, at('recordings'), tryOf(ops, 'recordings'))
+  await part(ops, 'needs').locator('[data-try-org]').selectOption(team.orgId)
+  await part(ops, 'needs').locator('[data-try-start]').click()
+  await expect(ops.locator('[data-try-going]')).toContainText(team.org.name)
+  await expect.poll(flag, { timeout: 30_000 }).toBe(true)
+  await press(ops, 'model').click()
+  await state(ops, 'model', 'passed')
+  await press(ops, 'upload').click()
+  await state(ops, 'upload', 'waiting')
+
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, project.key)}/knowledge`, panel(page))
+  await page.locator('[data-knowledge-file-input]').setInputFiles([{ name: 'two-people.mp3', mimeType: 'audio/mpeg', buffer: readFileSync(MEETING) }])
+  const question = page.locator('dialog[data-settings-dialog="recordings-agreed"]')
+  await question.locator('[data-recordings-agree]').check()
+  await question.locator('[data-recordings-upload]').click()
+  await expect(question).toHaveCount(0)
+  await expect(async () => {
+    await press(ops, 'upload').click()
+    await state(ops, 'upload', 'passed')
+  }).toPass({ timeout: 60_000 })
+  for (const id of ['written', 'deleted'])
+    await expect(async () => {
+      await press(ops, id).click()
+      await expect(step(ops, id)).toHaveAttribute('data-step-state', 'passed', { timeout: 5_000 })
+    }).toPass({ timeout: 240_000, intervals: [3_000] })
+  await step(ops, 'right_words').locator('[data-step-answer="yes"]').click()
+  await expect(ops.locator('[data-try-news="allDone"]')).toBeFocused()
+  await expect(ops.locator('[data-proof-step]')).toHaveCount(5)
+  await accessible(ops)
+  await untried('recordings', 'specs.knowledge_recordings')
 })
 
 test('@speed what goes wrong here: a slow answer pressed for twice, a lost one, somebody who ended the try, a switch that is off by hand; and the pages are quick', async ({ browser, specsTeam }) => {

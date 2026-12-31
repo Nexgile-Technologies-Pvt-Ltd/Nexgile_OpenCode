@@ -31,6 +31,7 @@ person cost two to four points; of the time that was written down, 98 % stand wi
 |---|---|---|---|---|
 | Half a minute, 2 people | 97.4 % of 155 | 95 % | 30 s, most of it for loading the models | 1.1 GB |
 | 31 minutes, 2 people | 97.7 % of 7,487 | 96 % (51 % before the turns were cut where the voice changes) | 16 s | 2.1 GB |
+| 3 hours, the 31 minutes six times one after the other | not counted | 3 speakers found where 2 spoke | 25 s, beside other work of the machine | 1.7 GB |
 | Two people, one in English and one in German, half a minute | 98.8 % of 80 | 97 % | as above | 1.1 GB |
 | Three talks with 2, 3 and 4 other voices, 11 to 13 minutes | not counted | 97 to 98 % | not counted | not counted |
 | Silence, noise, music, 2 minutes each | no line is written | | 5 to 10 s | 1.0 GB |
