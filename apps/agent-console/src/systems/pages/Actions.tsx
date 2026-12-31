@@ -17,6 +17,7 @@ import { Pill } from '../../ui/Pill.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { systemPath } from '../address.ts'
+import { EffectPill } from '../EffectPill.tsx'
 import { linesOf } from '../fields.ts'
 import { Right } from '../parts.tsx'
 import { askedBefore, isAllowed, type PackageUse } from '../state.ts'
@@ -230,13 +231,14 @@ function partsOf({ parts }: AppDescription, all: ReadonlyArray<[string, ActionDe
 }
 
 /** Whether it only reads, changes something, or asks a person each time, and whether something takes it back. */
-function Does({ one: { changes, undo, asks_first: asks = [] } }: { one: ActionDescription }) {
+function Does({ one }: { one: ActionDescription }) {
+  const { changes, undo, asks_first: asks = [] } = one
   const { t } = useTexts()
-  if (!changes) return <Pill tone="good">{t('connections.actions.reads')}</Pill>
+  if (!changes) return <EffectPill one={one} />
   const isAlways = asks.some(({ when }) => when === undefined)
   return (
     <>
-      <Pill tone={isAlways ? 'bad' : 'info'}>{t(isAlways ? 'connections.actions.first' : 'connections.actions.changes')}</Pill>
+      <EffectPill one={one} />
       {!isAlways && asks.length > 0 && <span className="mt-0.5 block">{t('connections.actions.first.sometimes')}</span>}
       <span className="mt-0.5 block text-secondary">{t(undo ? 'connections.actions.changes.undo' : 'connections.actions.changes.forGood')}</span>
     </>

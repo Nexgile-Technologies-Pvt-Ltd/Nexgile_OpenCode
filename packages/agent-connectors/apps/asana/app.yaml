@@ -260,6 +260,7 @@ actions:
     version: "1"
     part: projects
     title: { en: Find projects, de: Projekte finden }
+    about: { en: "By words of their names, or all that are open.", de: "Nach Wörtern aus dem Namen oder alle offenen." }
     words:
       en: [list projects, which projects are there, search a project, boards]
       de: [Projekte auflisten, welche Projekte gibt es, Projekt suchen, Boards]
@@ -763,6 +764,7 @@ actions:
     part: projects
     added: 2026-12-31
     title: { en: Open an archived project again, de: Ein archiviertes Projekt wieder öffnen }
+    about: { en: "It is in the lists again, with all its tasks.", de: "Es steht wieder in den Listen, mit allen Aufgaben." }
     words:
       en: [unarchive a project, bring a project back, restore a project]
       de: [Projekt aus dem Archiv holen, Projekt zurückholen, Projekt wiederherstellen]

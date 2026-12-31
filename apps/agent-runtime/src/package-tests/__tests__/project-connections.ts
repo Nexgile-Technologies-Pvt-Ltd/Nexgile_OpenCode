@@ -3,9 +3,9 @@ import { asanaToken, DEV_ASANA, DEV_TRELLO, type FakeApps, trelloToken } from '.
 
 export const PROJECT_KEYS = { ASANA_KEY: asanaToken('olivia'), TRELLO_KEY: trelloToken('olivia') }
 
-/** The two lines of the settings. */
-export const projectLines = ({ url }: Pick<FakeApps, 'url'>): string =>
+/** The two lines of the settings. `isShared`: every try works in the same world, where a test makes things before and looks at them after. */
+export const projectLines = ({ url }: Pick<FakeApps, 'url'>, isShared = false): string =>
   ([['asana', { workspace: DEV_ASANA.workspace }, 'ASANA_KEY'], ['trello', { api_key: DEV_TRELLO.key }, 'TRELLO_KEY']] as const)
-    .map(([app, fields, env]) => `      ${app}: ${JSON.stringify({ kind: 'app', settings: { app, sign_in: 'key', fields, made_up: url }, secret: { env }, test: { worlds: `${url}/_dev/worlds`, system: app } })}\n`).join('')
+    .map(([app, fields, env]) => `      ${app}: ${JSON.stringify({ kind: 'app', settings: { app, sign_in: 'key', fields, made_up: url }, secret: { env }, test: isShared || { worlds: `${url}/_dev/worlds`, system: app } })}\n`).join('')
 
 export const withProjects = (apps: Pick<FakeApps, 'url'>) => (settings: string): string => settings.replace('    connections:\n', `    connections:\n${projectLines(apps)}`)

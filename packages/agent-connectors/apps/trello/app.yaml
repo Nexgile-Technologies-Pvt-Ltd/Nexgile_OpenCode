@@ -225,6 +225,7 @@ actions:
     version: "1"
     part: boards
     title: { en: Find boards, de: Boards finden }
+    about: { en: "By words of their names, or all that are open.", de: "Nach Wörtern aus dem Namen oder alle offenen." }
     words:
       en: [list boards, which boards are there, search a board]
       de: [Boards auflisten, welche Boards gibt es, Board suchen]
@@ -271,8 +272,8 @@ actions:
     part: cards
     title: { en: Make a card, de: Eine Karte anlegen }
     about:
-      en: '"[@Name](mention:<name of the account>)" in the text names somebody on the board. Fields of your own are filled in with an action of their own.'
-      de: "„[@Name](mention:<Name des Kontos>)“ im Text nennt jemanden auf dem Board. Eigene Felder füllt eine eigene Aktion aus."
+      en: 'In a list of a board. "[@Name](mention:<name of the account>)" in the text names somebody on the board. Fields of your own are filled in with an action of their own.'
+      de: "In einer Liste eines Boards. „[@Name](mention:<Name des Kontos>)“ im Text nennt jemanden auf dem Board. Eigene Felder füllt eine eigene Aktion aus."
     words:
       en: [create a card, new card, add a card to a list, new to do, put on the board]
       de: [Karte erstellen, neue Karte, Karte in eine Liste legen, neues To-do, aufs Board legen]
