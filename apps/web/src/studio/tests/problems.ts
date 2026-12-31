@@ -6,7 +6,9 @@ import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
 const LIMITS: Readonly<Record<string, string>> = {
   studio_test_sets_per_project: 'studio.tests.refused.sets', studio_test_cases_per_project: 'studio.tests.refused.cases', studio_test_cases_bytes: 'studio.tests.refused.bytes',
 }
-const REASONS: Readonly<Record<string, string>> = { other_cases: 'studio.tests.refused.otherCases', changed: 'studio.tests.refused.changed', rule_changed: 'studio.tests.refused.ruleChanged', too_long: 'studio.tests.refused.tooLong', unreadable: 'studio.tests.refused.unreadable', taken: 'studio.proposed.refused.taken' }
+const REASONS: Readonly<Record<string, string>> = { other_cases: 'studio.tests.refused.otherCases', changed: 'studio.tests.refused.changed', rule_changed: 'studio.tests.refused.ruleChanged', too_long: 'studio.tests.refused.tooLong', unreadable: 'studio.tests.refused.unreadable', taken: 'studio.proposed.refused.taken',
+  asked: 'studio.tests.runs.refused.asked', nothing_decided: 'studio.tests.runs.refused.nothingDecided', not_asked: 'studio.tests.runs.refused.notAsked', own_change: 'studio.tests.runs.into.whyNot.own_change', is_a_file: 'studio.tests.runs.refused.isAFile',
+  not_of_runs: 'studio.tests.runs.refused.notOfRuns', of_runs: 'studio.tests.runs.refused.ofRuns', too_large_for_a_table: 'studio.tests.saved.tooLargeForTable' }
 /** By the field that did not fit. */
 const FIELDS: Readonly<Record<string, string>> = { ownerId: 'studio.tests.refused.owner', tests: 'studio.tests.refused.tests', who: 'studio.tests.refused.who', right: 'studio.tests.refused.right', said: 'studio.tests.refused.said' }
 

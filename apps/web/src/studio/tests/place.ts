@@ -6,8 +6,8 @@ import { MEASURES, SPANS, type Measure, type Span } from '../trend/values'
 export const CASE_LISTS = ['open', 'ready', 'locked', 'left_out'] as const
 export type CaseList = (typeof CASE_LISTS)[number]
 
-/** `new`: a new set. `edit`: its title and its owner. `file`: a file with cases. `judges`: who says whether an answer is good (QUA-1). `proposed`: tests from real cases (QUA-3). `report`: one test report (QUA-6). `simulate`: simulated users (QUA-4). `scores`: whether the scores of a step are right (FLW-6). `improve`: what goes wrong most, and a change for it (QUA-5). */
-const PAGES = ['new', 'edit', 'file', 'judges', 'proposed', 'report', 'simulate', 'scores', 'improve'] as const
+/** `new`: a new set. `edit`: its title and its owner. `file`: a file with cases. `judges`: who says whether an answer is good (QUA-1). `proposed`: tests from real cases (QUA-3). `report`: one test report (QUA-6). `simulate`: simulated users (QUA-4). `scores`: whether the scores of a step are right (FLW-6). `improve`: what goes wrong most, and a change for it (QUA-5). `saved`: a file that was saved from a set, into the set that is open or as a new one (EVA-6). */
+const PAGES = ['new', 'edit', 'file', 'saved', 'judges', 'proposed', 'report', 'simulate', 'scores', 'improve'] as const
 /** They belong to no set. */
 const WITHOUT_SET: readonly TestsPage[] = ['new', 'judges', 'proposed', 'report', 'simulate', 'scores', 'improve']
 export type TestsPage = (typeof PAGES)[number]
@@ -67,7 +67,7 @@ export function placeOf(search: string): TestsPlace {
   const [workflow, step] = [query.get('workflow') ?? '', query.get('step') ?? '']
   const isOfStep = page === 'scores' && set === null && NAME.test(workflow) && NAME.test(step)
   return {
-    set, page: page !== null && WITHOUT_SET.includes(page) === (set === null) ? page : null, list: set === null ? null : among(query.get('cases'), CASE_LISTS), search: set === null ? '' : (query.get('search')?.slice(0, 200) ?? ''),
+    set, page: page !== null && (page === 'saved' || WITHOUT_SET.includes(page) === (set === null)) ? page : null, list: set === null ? null : among(query.get('cases'), CASE_LISTS), search: set === null ? '' : (query.get('search')?.slice(0, 200) ?? ''),
     judge, file: judge === null ? named('file') : null, isProject: isJudges && query.get('of') === 'project', isSeverity: isJudges && query.get('change') === 'severity',
     proposal: page === 'proposed' && set === null && UUID.test(query.get('proposal') ?? '') ? query.get('proposal')!.toLowerCase() : null,
     report: page === 'report' && set === null && UUID.test(query.get('report') ?? '') ? query.get('report')!.toLowerCase() : null,

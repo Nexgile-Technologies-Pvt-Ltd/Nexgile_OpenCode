@@ -17,6 +17,7 @@ import { CaseCard } from './CaseCard'
 import { FIELD, LABEL, Refused, resultWords, Section } from './parts'
 import { testsProblem } from './problems'
 import { CASE_LISTS, type CaseList, type TestsPlace } from './place'
+import { useSaveSet } from './SaveSet'
 import { useCases, type Cases } from './use-cases'
 import type { Field } from './values'
 
@@ -35,17 +36,19 @@ export interface SetPageProps {
   onSearch(words: string): void
   mayEdit: boolean
   mayDecide: boolean
+  /** The switch `studio.gaps.qua`: a set can be saved as a file (EVA-6). */
+  hasQuality: boolean
   version: number
   onChanged(): void
   onSay(words: string | null): void
   onDeleted(focus: TakeFocus): void
 }
 
-export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTitle, fields, list, search, onSearch, mayEdit, mayDecide, version, onChanged, onSay, onDeleted }: SetPageProps) {
+export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTitle, fields, list, search, onSearch, mayEdit, mayDecide, hasQuality, version, onChanged, onSay, onDeleted }: SetPageProps) {
   const { t } = useTranslation()
   useNameInTitle(set.title)
   const [isDeleting, setDeleting] = useState(false)
-  const press = usePress(testsProblem)
+  const saved = useSaveSet(params, set)
   const lists = CASE_LISTS.filter((name) => name !== 'locked' || mayDecide)
   const counts: Record<CaseList, number> = { open: set.cases.open, ready: set.cases.ready, locked: set.locked, left_out: set.cases.leftOut }
   const shown = list && lists.includes(list) ? list : set.cases.open > 0 ? 'open' : 'ready'
@@ -61,10 +64,12 @@ export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTi
         </div>
         <div className="flex flex-wrap gap-2">
           {mayEdit && set.isThere && <ShellLink href={hrefOf({ set: set.id, page: 'file' })} onClick={onMove} className={total === 0 ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS} data-add-file="">{t('studio.tests.set.addFile')}</ShellLink>}
+          {hasQuality && total > 0 && saved.buttons}
           {mayDecide && <ShellLink href={hrefOf({ set: set.id, page: 'edit' })} onClick={onMove} className={SECONDARY_BUTTON_CLASS} data-edit-set="">{t('studio.tests.set.edit')}</ShellLink>}
           {mayDecide && <SecondaryButton onClick={() => setDeleting(true)} data-delete-set="">{t('studio.tests.set.delete')}</SecondaryButton>}
         </div>
       </header>
+      <Refused error={saved.error} />
       {!set.isThere && <p className="text-destructive" data-set-not-there="">{t('studio.tests.set.notThere')}</p>}
       {total === 0 && <p data-set-empty="">{t('studio.tests.set.empty')}</p>}
       {total > 0 && set.isThere && (
@@ -77,36 +82,51 @@ export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTi
       )}
       {mayDecide && set.cases.ready + set.locked > 0 && <LockForm client={client} params={params} set={set} onLocked={(words) => { onSay(words); onChanged() }} />}
       {(total >= FEW || search !== '') && <CaseSearch search={search} onSearch={onSearch} found={search === '' ? null : (found?.[shown] ?? null)} notSearched={mayDecide ? 0 : set.locked} />}
-      {total > 0 && (
-        <nav aria-label={t('studio.tests.cases.lists')} className="flex min-w-0 flex-wrap gap-1">
-          {lists.map((name) => (
-            <ShellLink key={name} href={hrefOf({ set: set.id, list: name, search })} onClick={() => onSay(null)} aria-current={name === shown ? 'page' : undefined} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-label-sm font-medium hover:bg-fill-hover ${name === shown ? 'bg-fill-selected' : ''}`} data-case-list={name}>
-              {t(`studio.tests.cases.list.${name}`, { number: formatNumber((search === '' ? null : found?.[name]) ?? counts[name]) })}
-            </ShellLink>
-          ))}
-        </nav>
-      )}
+      {total > 0 && <CaseLists lists={lists} open={shown} counts={counts} found={search === '' ? null : found} words="studio.tests.cases.list" hrefOf={(name) => hrefOf({ set: set.id, list: name, search })} onOpen={() => onSay(null)} />}
       {total > 0 && <CaseCards key={shown} client={client} params={params} heading={heading} set={set} fields={fields} list={shown} search={search} onFound={setFound} mayDecide={mayDecide} version={version} onChanged={onChanged} onSay={onSay} />}
-      {isDeleting && (
-        <ConfirmDialog
-          name="delete-test-set" danger title={t('studio.tests.delete.title', { title: set.title })} description={<p>{t('studio.tests.delete.text', { count: total, number: formatNumber(total) })}</p>}
-          confirmLabel={t('studio.tests.delete.confirm')} busyLabel={t('studio.tests.delete.busy')} describe={studioProblem} onClose={() => setDeleting(false)}
-          onConfirm={async () => {
-            const now = press()
-            await now.watch(untilGone(client.call('studio.tests.deleteSet', { params: { ...params, setId: set.id } })))
-            onDeleted(now.focus)
-          }}
-        />
-      )}
+      {isDeleting && <DeleteSet client={client} params={params} set={set} total={total} onClose={() => setDeleting(false)} onDeleted={onDeleted} />}
     </>
   )
 }
 
+/** The lists of a set, each with how many cases it has, or how many a search has found there. `words`: the names of the lists, by their key. */
+export function CaseLists({ lists, open, counts, found, words, hrefOf, onOpen }: { lists: readonly CaseList[]; open: CaseList; counts: Readonly<Record<CaseList, number>>; found: Cases['found']; words: 'studio.tests.cases.list' | 'studio.tests.runs.list'; hrefOf(list: CaseList): string; onOpen(): void }) {
+  const { t } = useTranslation()
+  return (
+    <nav aria-label={t('studio.tests.cases.lists')} className="flex min-w-0 flex-wrap gap-1">
+      {lists.map((name) => (
+        <ShellLink key={name} href={hrefOf(name)} onClick={onOpen} aria-current={name === open ? 'page' : undefined} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-label-sm font-medium hover:bg-fill-hover ${name === open ? 'bg-fill-selected' : ''}`} data-case-list={name}>
+          {t(`${words}.${name}`, { number: formatNumber(found?.[name] ?? counts[name]) })}
+        </ShellLink>
+      ))}
+    </nav>
+  )
+}
+
+/** Asks before the set goes with all its cases. */
+export function DeleteSet({ client, params, set, total, onClose, onDeleted }: Pick<SetPageProps, 'client' | 'params' | 'set' | 'onDeleted'> & { total: number; onClose(): void }) {
+  const { t } = useTranslation()
+  const press = usePress(testsProblem)
+  const inProject = (set.runs?.counts.rows ?? 0) > 0
+  return (
+    <ConfirmDialog
+      name="delete-test-set" danger title={t('studio.tests.delete.title', { title: set.title })} describe={studioProblem} onClose={onClose}
+      description={<><p>{t('studio.tests.delete.text', { count: total, number: formatNumber(total) })}</p>{inProject && <p>{t('studio.tests.runs.delete')}</p>}</>}
+      confirmLabel={t('studio.tests.delete.confirm')} busyLabel={t('studio.tests.delete.busy')}
+      onConfirm={async () => {
+        const now = press()
+        await now.watch(untilGone(client.call('studio.tests.deleteSet', { params: { ...params, setId: set.id } })))
+        onDeleted(now.focus)
+      }}
+    />
+  )
+}
+
 /** Fewer cases than this are seen at once: they need no search. */
-const FEW = 6
+export const FEW = 6
 
 /** Finds cases by what stands in them. `found`: how many the list below has, null before the answer. */
-function CaseSearch({ search, onSearch, found, notSearched }: Pick<SetPageProps, 'search' | 'onSearch'> & { found: number | null; notSearched: number }) {
+export function CaseSearch({ search, onSearch, found, notSearched }: Pick<SetPageProps, 'search' | 'onSearch'> & { found: number | null; notSearched: number }) {
   const { t } = useTranslation()
   const id = useId()
   const [words, setWords] = useTypedSearch(search, onSearch)
@@ -125,7 +145,7 @@ function CaseSearch({ search, onSearch, found, notSearched }: Pick<SetPageProps,
 const SHARE = 20
 
 /** Locks a share of the cases by chance. */
-function LockForm({ client, params, set, onLocked }: { client: StudioClient; params: SetPageProps['params']; set: StudioTestSet; onLocked(words: string): void }) {
+export function LockForm({ client, params, set, onLocked }: { client: StudioClient; params: SetPageProps['params']; set: StudioTestSet; onLocked(words: string): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [share, setShare] = useState(String(SHARE))
