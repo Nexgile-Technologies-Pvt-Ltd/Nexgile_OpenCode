@@ -47,6 +47,14 @@ describe('what stands on the page twice is said once', () => {
     expect(say(pageOf('Hall 4', '2? pleces? mlssing?', 'Meier'), hand(1, '2 pieces missing'), hand(2, 'Meier', { x: 45, w: 90 }))).toEqual(['Hall 4', '[written by hand] 2 pieces missing', '[written by hand] Meier'])
   })
 
+  test('the two readings do not see the same accents, or differ in one letter: the word is said once, and a number with another digit is another one', () => {
+    const page = pageOf('Bon de livraison 311', 'deux cartons abimes, verifier', 'recu')
+    expect(say(page, hand(1, 'deux cartons abîmés, à vérifier'), hand(2, 'reçu'))).toEqual(['Bon de livraison 311', '[written by hand] deux cartons abîmés, à vérifier', '[written by hand] reçu'])
+    expect(say(pageOf('pleese call', 'delivry wet', 'Total 64000'), hand(0, 'please call'), hand(1, 'delivery wet'), hand(2, 'Total 64100'))).toEqual(['[written by hand] please call', '[written by hand] delivery wet', '[written by hand] Total 64100', '64000'])
+    // short words with another letter are others, and what is said about a note is none of its words
+    expect(say(pageOf('hand not'), hand(0, 'now paid'))).toEqual(['[written by hand] now paid', 'hand not'])
+  })
+
   test('what the first reading has guessed of a page of handwriting goes, also beside the note; of a page of print it stays, with its mark', () => {
     const note = hand(1, 'Send it back within 14 days')
     expect(say(pageOf('Hall', 'Sd? n? bk?', 'wi1n? l4?', 'dys?'), note)).toEqual(['Hall', '[written by hand] Send it back within 14 days'])
