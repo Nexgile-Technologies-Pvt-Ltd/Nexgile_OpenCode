@@ -52,7 +52,7 @@ describe('the workspace asks the platform', () => {
 
   it('for a machine, for its rest and for an answer of it', async () => {
     answer = { status: 200, body: { machine: asPlatformSays } }
-    expect(await line.start({ threadId: 'thr_1', size: 'large', userId: person })).toEqual(machine)
+    expect(await line.start({ threadId: 'thr_1', size: 'large', userId: person })).toEqual({ ...machine, size: 'large' })
     await line.rest(machine.id, 'over', person)
     answer = { status: 200, body: { answer: { ok: true } } }
     expect(await line.call(machine.id, { kind: 'state' } as never, { userId: null, timeoutMs: 1_000 })).toEqual({ ok: true })
@@ -61,6 +61,18 @@ describe('the workspace asks the platform', () => {
       ['/internal/v1/runner/thread-machines/rest', 'Bearer nrs_test', { machineId: machine.id, how: 'over', userId: person }],
       ['/internal/v1/runner/thread-machines/call', 'Bearer nrs_test', { machineId: machine.id, userId: null, timeoutMs: 1_000, message: { kind: 'state' } }],
     ])
+  })
+
+  it('for the machines there are, the sizes to choose from, and the place of one that waits', async () => {
+    const place = { id: crypto.randomUUID(), place: 2, waiting: 2, aboutSeconds: 60, running: 3, max: 3 }
+    answer = { status: 200, body: { isOn: true, max: 3, sizes: ['small', 'medium'], ownSize: 'medium', items: [{ ...asPlatformSays, state: 'waiting', line: place }] } }
+    expect(await line.machines()).toEqual({
+      isOn: true, max: 3, ownSize: 'medium', sizes: [{ size: 'small', cpus: 1, memoryMiB: 2048 }, { size: 'medium', cpus: 2, memoryMiB: 4096 }],
+      items: [{ ...machine, state: 'waiting', size: 'large', line: { place: 2, running: 3, max: 3 } }],
+    })
+    // A platform from before the sizes were said
+    answer = { status: 200, body: { isOn: false, max: null, items: [] } }
+    expect(await line.machines()).toMatchObject({ isOn: false, max: null, items: [], sizes: THREAD_MACHINE_SIZES.map(size => ({ size })) })
   })
 
   it('a machine that is not offered is not waited for, one that has no place yet is', async () => {

@@ -1774,6 +1774,8 @@ export interface BrowserPaneCreateOptions {
   id?: string
   show?: boolean
   bindToSessionId?: string
+  /** The chat in whose panel the browser opens, without being that chat's own: it runs on the machine that the chat works on (MCH-2). */
+  forSessionId?: string
 }
 
 /** Empty-state launch request from the browser empty-state renderer (`browser-empty-state:launch`). */

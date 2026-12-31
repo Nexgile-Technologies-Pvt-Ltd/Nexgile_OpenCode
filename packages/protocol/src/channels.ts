@@ -1431,6 +1431,9 @@ export const RPC_CHANNELS = {
     GET_THREAD_STEP: 'threads:getThreadStep',
     SEND_TO_THREAD: 'threads:sendToThread',
     SET_THREAD_PROFILE: 'threads:setThreadProfile',
+    /** MCH-2: where a thread that did not start will work, and what became of a note that one on a machine of its own wrote for the memory. */
+    SET_THREAD_MACHINE: 'threads:setThreadMachine',
+    ANSWER_MEMORY_NOTE: 'threads:answerMemoryNote',
     RUN_INSIGHTS: 'threads:runInsights',
     USE_INSIGHTS_CHANGE: 'threads:useInsightsChange',
     REMEMBER_INSIGHTS: 'threads:rememberInsights',

@@ -105,6 +105,8 @@ import { LoadError, ProjectChatColumn, stopThread, useProjectThreads } from '@/c
 import { projectBrowserDockId } from '@nexgile/shared/projects/browser-dock'
 import { ProjectThreadsPanel, type ProjectChatRow } from '@/components/projects/threads/ProjectOverview'
 import { ThreadPane } from '@/components/projects/threads/ThreadPane'
+import { ThreadAppsProvider } from '@/components/projects/threads/ThreadApp'
+import { ThreadMachinesContext } from '@/components/projects/threads/ThreadOwnMachine'
 import { ThreadsSideBySide } from '@/components/projects/threads/ProjectAttempts'
 import { ProjectSidePane, useProjectSideQuestions } from '@/components/projects/threads/ProjectSidePane'
 import { setProjectPaused } from '@/components/projects/threads/ThreadLimitLines'
@@ -112,6 +114,8 @@ import { ProjectSettingsDialog } from './ProjectSettingsDialog'
 import { projectCommandAction } from './project-chat-commands'
 import { parseGoalCommand, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
+import type { ThreadRecord } from '@nexgile/shared/threads/types'
+import { localPort } from '@/lib/local-port'
 import { goalConditionOf } from '@nexgile/shared/slash-commands/goal'
 import { notifyGoalChanged } from '@/components/editor-commands/GoalChip'
 import { getContextDisplay, getContextDisplayLabels } from '@/components/app-shell/input/context-display'
@@ -182,6 +186,9 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     setPanes(prev => ({ ...prev, [slug]: next }))
   }, [setPanes, slug])
 
+  // The threads and the open one as they are when an address is clicked, for `openThreadUrl`
+  const threadsNow = useRef<ReadonlyMap<string, ThreadRecord>>(new Map())
+  const openPane = useRef(pane)
   const openThread = useCallback((threadId: string, runInsights?: boolean) => {
     setCompared(null)
     setPane({ threadId, ...(runInsights ? { runInsights } : {}) })
@@ -199,6 +206,16 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     if (opensInBrowserPanel({ url, external, host: hostKind, panelId: browserDockId, panelAvailable })) closePanel()
     onOpenUrl(url, external, browserDockId)
   }, [onOpenUrl, browserDockId, closePanel, hostKind])
+  // MCH-2: an app on a thread's own machine is at `localhost` only there: it opens in that thread's browser
+  const openThreadUrl = useCallback((threadId: string, url: string, external = false) => {
+    const thread = threadsNow.current.get(threadId)
+    if (!thread?.machine || !thread.sessionId || localPort(url) === null) {
+      openProjectUrl(url, external)
+      return
+    }
+    if (openPane.current?.threadId !== threadId) openThread(threadId)
+    onOpenUrl(url, external, thread.sessionId)
+  }, [openProjectUrl, openThread, onOpenUrl])
   const showPanel = useCallback((next: ProjectPanel, toggle = true) => {
     if (toggle && panel === next && !pane && !compared) {
       closePanel()
@@ -371,6 +388,9 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const paneThread = pane && state ? state.threads.find(th => th.id === pane.threadId) : undefined
   const threadDirectory = paneThread?.worktreeRemovedAt ? paneThread.folder : paneThread?.workDir || paneThread?.worktree || paneThread?.folder
   const threadsById = useMemo(() => new Map((state?.threads ?? []).map(th => [th.id, th])), [state?.threads])
+  threadsNow.current = threadsById
+  openPane.current = pane
+  const threadMachines = useMemo(() => (state?.machines ? { offer: state.machines, worksOn: projectThreadSettings(project.config).worksOn } : null), [state?.machines, project.config])
   // The address names one of this project's threads: it opens beside the chat as soon as the threads are here
   const threadAsked = useThreadOfAddress()
   useEffect(() => {
@@ -659,6 +679,8 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   return (
     <ArtifactPanelContext.Provider value={artifactOpener}>
     <MarkdownLinkScope directory={state?.folder || project.config.workingDirectory || project.folderPath} onUrlClick={openProjectUrl}>
+    <ThreadMachinesContext.Provider value={threadMachines}>
+    <ThreadAppsProvider workspaceId={workspaceId} projectSlug={slug} available={state?.appsAvailable === true} openUrl={openThreadUrl}>
     <div className="@container/chatpage flex h-full min-h-0 flex-col" data-testid="project-workspace" data-project-slug={slug}>
       {/* A hairline under the title row, as the session view's when content scrolls under it. */}
       {/* On a phone an open thread has the page to itself: its own header leads back here */}
@@ -728,7 +750,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
             ) : (
               <ProjectPanelSash panelRef={panelRef} onResize={setPanelWidth} onResized={keepPanelWidth} onReset={() => keepPanelWidth(null)} />
             ))}
-            <MarkdownLinkScope directory={threadDirectory}>
+            <MarkdownLinkScope directory={threadDirectory} {...(paneThread?.machine && !compared && { onUrlClick: (url: string, external?: boolean) => openThreadUrl(paneThread.id, url, external) })}>
               {panelContent}
             </MarkdownLinkScope>
           </aside>
@@ -756,6 +778,8 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         placeholder={t('projectsList.createDialogNamePlaceholder')}
       />
     </div>
+    </ThreadAppsProvider>
+    </ThreadMachinesContext.Provider>
     </MarkdownLinkScope>
     </ArtifactPanelContext.Provider>
   )

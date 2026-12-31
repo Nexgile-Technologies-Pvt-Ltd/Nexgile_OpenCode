@@ -38,6 +38,8 @@ import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { thinkingLevelsForModel } from '@nexgile/shared/agent/thinking-levels'
 import { THREADS_SETTING_LIMITS } from '@nexgile/shared/threads/settings'
 import type { ProjectThreadsSettingsInfo } from '@nexgile/shared/threads/types'
+import { ProjectSettingsBlock as Block } from './ProjectSettingsBlock'
+import { ThreadsWorkOnSetting } from './threads/ThreadOwnMachine'
 import {
   FINISHED_ALERTS,
   ISSUE_LABEL_MAX,
@@ -181,23 +183,6 @@ function SwitchRow({ label, hint, checked, disabled, onChange, testId }: {
       </div>
       <Switch aria-label={label} checked={checked} disabled={disabled} onCheckedChange={onChange} />
     </label>
-  )
-}
-
-/** A labelled block (a radio group, a picker, a text field) inside a group. */
-function Block({ label, hint, children, labelId, testId }: {
-  label: string
-  hint?: React.ReactNode
-  children: React.ReactNode
-  labelId?: string
-  testId?: string
-}) {
-  return (
-    <div className="space-y-2 px-3.5 py-3" data-testid={testId}>
-      <div id={labelId} className="text-label font-medium text-foreground">{label}</div>
-      {children}
-      {hint && <div className="text-label-sm text-tertiary">{hint}</div>}
-    </div>
   )
 }
 
@@ -523,6 +508,7 @@ export function ProjectThreadGeneralSettings({ workspaceId, project }: { workspa
           onChange={(statusBoard) => { void save({ statusBoard }) }}
           testId="project-settings-status-board"
         />
+        {info && <ThreadsWorkOnSetting machines={info.machines} value={settings.worksOn} onSave={(worksOn) => save({ worksOn })} />}
         <ThreadsAtOnceSetting value={settings.threadsAtOnce} onSave={(threadsAtOnce) => save({ threadsAtOnce })} />
         <PrPollSetting value={settings.prPollMinutes} onSave={(prPollMinutes) => save({ prPollMinutes })} />
         <CoordinatorSettings

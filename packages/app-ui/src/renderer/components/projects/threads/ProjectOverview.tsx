@@ -80,7 +80,8 @@ import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
 import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
 import { ThreadFolderRequestRow } from './ThreadFolders'
-import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
+import { ThreadMachineLine, ThreadMemoryLine } from './ThreadOwnMachine'
+import { threadStateLabelKey, threadStateLabelValues } from '@nexgile/shared/threads/waits'
 import { worktreeKeptText } from '@nexgile/shared/threads/worktrees'
 import { useThreadFolderActions } from './thread-folder-actions'
 import { tellUpdateFromBase } from './update-from-base'
@@ -622,7 +623,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
       data-pinned={thread.pinned ? 'true' : undefined}
     >
       <ThreadColorStripe color={thread.color} />
-      <span className="mt-0.5 shrink-0 in-data-compact:mt-0" role="img" aria-label={t(threadStateLabelKey(thread))} title={t(threadStateLabelKey(thread))}>
+      <span className="mt-0.5 shrink-0 in-data-compact:mt-0" role="img" aria-label={t(threadStateLabelKey(thread), threadStateLabelValues(thread))} title={t(threadStateLabelKey(thread), threadStateLabelValues(thread))}>
         <StateIcon className={cn('size-4', stateClass)} aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1 space-y-1 in-data-compact:contents in-data-compact:[&>:first-child]:min-w-0 in-data-compact:[&>:first-child]:flex-1">
@@ -655,6 +656,9 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
           {summary && <div className="line-clamp-2 text-label-sm text-tertiary" data-testid="overview-row-summary"><TextWithCode text={summary} /></div>}
           {/* THR-05: its branch, or why its worktree was kept or that it was removed */}
           <ThreadWorktreeLine thread={thread} />
+          {/* MCH-2: the machine that it has for itself, and what it wants to remember */}
+          <ThreadMachineLine thread={thread} />
+          <ThreadMemoryLine thread={thread} onOpen={onOpen} />
           <ThreadWaitsLine thread={thread} threads={threads} />
           <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
           {/* THR-22: "Approve: run `npm test`", up to five, with the buttons under each. */}

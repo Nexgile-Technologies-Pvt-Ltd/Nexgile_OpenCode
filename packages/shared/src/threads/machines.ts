@@ -38,6 +38,8 @@ export const threadMachineSchema = z.object({
   heardAt: isoTime.optional(),
   /** The machine does not run: the workspace shows what it heard last, and wakes it for a message. */
   asleep: z.boolean().optional(),
+  /** It sleeps still, and starts for what waits. */
+  wakes: z.boolean().optional(),
   /** All machines of the organisation work: its place in their line, how many work, and how many may. */
   line: z.object({ place: z.number().int().positive(), running: z.number().int().min(0), max: z.number().int().min(0).nullable() }).optional().catch(undefined),
   /** Why there is no machine for it, in the platform's word (`ThreadMachineProblem`), or `refused` with its words. */
@@ -51,18 +53,16 @@ export const threadMachineSchema = z.object({
 })
 export type ThreadMachineRecord = z.infer<typeof threadMachineSchema>
 
+/** A size with what a machine of it has. */
+export interface ThreadMachineOffered { size: ThreadMachineSize; cpus: number; memoryMiB: number }
+
 /** What a workspace may offer its threads. */
 export interface ThreadMachinesOffer {
   /** How many machines of the organisation may work at once, the one of the workspace included; null: no limit. */
   max: number | null
   /** The sizes to choose from, and the workspace's own, which a thread gets when nobody chooses. */
-  sizes: readonly ThreadMachineSize[]
+  sizes: readonly ThreadMachineOffered[]
   ownSize?: ThreadMachineSize
-}
-
-/** The most threads that a workstream can let work at once: with machines of their own as many as its organisation may have. */
-export function threadsAtOnceMax(usual: number, offer: Pick<ThreadMachinesOffer, 'max'> | undefined, worksOn: ThreadWorksOn): number {
-  return worksOn.own ? Math.max(1, Math.min(usual, offer?.max ?? usual)) : usual
 }
 
 /** MCH-2: a note that a thread on a machine of its own wrote into the memory of its workstream. A person says whether it stays. */
@@ -82,6 +82,24 @@ export function waitsForMachine(thread: Placed): boolean {
   return !!thread.machine && !thread.machine.since
 }
 
+/**
+ * What a page says of the machine of a thread, as the workspace knows it; null: the thread works on the workspace's.
+ *
+ * - `problem`: there is none for it, or it does not start (`machine.problem`).
+ * - `line`: every machine of the organisation works, and it waits (`machine.line`).
+ * - `starts`: it was asked for, or wakes for what waits.
+ * - `asleep`: it does not run, and what is on it is kept.
+ * - `deleted`: it is gone. What the workspace has of the thread is all there is, and its next message gets it a new one.
+ */
+export type ThreadMachineState = 'problem' | 'line' | 'starts' | 'works' | 'asleep' | 'deleted'
+export function threadMachineState({ machine }: Pick<Placed, 'machine'>): ThreadMachineState | null {
+  if (!machine) return null
+  if (machine.problem) return 'problem'
+  if (machine.line) return 'line'
+  if (machine.asleep && !machine.wakes) return machine.id ? 'asleep' : 'deleted'
+  return machine.since && !machine.asleep ? 'works' : 'starts'
+}
+
 /** Where a thread will work: as the person chose for it, else as its workstream says. */
 export function threadWorksOn(thread: Pick<Placed, 'worksOn'>, workstream: ThreadWorksOn): ThreadWorksOn {
   return thread.worksOn ?? workstream
@@ -90,6 +108,11 @@ export function threadWorksOn(thread: Pick<Placed, 'worksOn'>, workstream: Threa
 /** Whether the person may still choose where a thread works: it did not start, and has no machine yet. */
 export function mayChooseMachine(thread: Placed & { resolvedAt?: string }): boolean {
   return !thread.sessionId && !thread.machine && !thread.resolvedAt
+}
+
+/** Whether a thread that waits for a machine of its own may still work on the workspace's instead: nothing of it was done elsewhere. */
+export function mayWorkHere(thread: Placed & { resolvedAt?: string }): boolean {
+  return !thread.sessionId && waitsForMachine(thread) && !thread.resolvedAt
 }
 
 /**

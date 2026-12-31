@@ -468,7 +468,7 @@ export function BrowserDock(props: BrowserDockProps) {
   const newTab = async () => {
     if (watchOnly || switchedOff) return
     try {
-      const id = await window.electronAPI.browserPane.create({ show: false })
+      const id = await window.electronAPI.browserPane.create({ show: false, forSessionId: props.sessionId })
       updateDock(d => ({ ...d, tabs: [...d.tabs, id], active: id }))
     } catch (error) {
       console.error('[BrowserDock] Failed to open a new tab:', error)

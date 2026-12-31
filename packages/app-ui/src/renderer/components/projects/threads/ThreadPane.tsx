@@ -59,11 +59,12 @@ import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { ThreadFolderGrants, ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { RewindToHere, ThreadRewoundLine } from './ThreadRewind'
 import { StepItem } from './ThreadStepItem'
-import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
+import { threadStateLabelKey, threadStateLabelValues } from '@nexgile/shared/threads/waits'
 import { ReviewDecision } from './ReviewDecision'
 import { ThreadChanges } from './ThreadChanges'
 import { threadPrAction } from './thread-pr-action'
 import { ThreadHelperChats } from './ThreadHelperChats'
+import { ThreadMemoryNotes, ThreadRunsApp, ThreadWorksOn } from './ThreadOwnMachine'
 import { ThreadResumeLine } from './ThreadLifecycle'
 import { ThreadSetupLine, threadAction } from './ThreadSetup'
 import { setProjectPaused } from './ThreadLimitLines'
@@ -231,6 +232,10 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
     <div className="relative flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-3 empty:hidden">
       {/* MCH-1: the machine that it has for itself, in a cloud workspace. */}
       {Machine && <Machine.Card threadId={thread.id} />}
+      {/* MCH-2: where it will work, until it starts; the app that runs on its machine; what it wants to remember. */}
+      <ThreadWorksOn thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} readOnly={!!runningElsewhere} />
+      <ThreadRunsApp thread={thread} />
+      <ThreadMemoryNotes thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} readOnly={!!runningElsewhere} />
       {/* THR-23: stopped when the app closed (or the project was paused or archived): Resume. */}
       <ThreadResumeLine workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} held={held} />
       {/* THR-05: its setup runs, or failed: Retry setup and Start anyway. */}
@@ -396,7 +401,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
           <h2 id={titleId} className="min-w-0 truncate font-medium text-foreground" title={thread.title}>{thread.title}</h2>
         </nav>
         {/* A long state ("Stopped when Nexgile Code stopped") gives way before the title does */}
-        <Info_Badge color={STATE_COLORS[state]} dot data-thread-state={state} className="min-w-16 shrink in-data-compact:mr-auto" title={t(threadStateLabelKey(thread))}><span className="truncate">{t(threadStateLabelKey(thread))}</span></Info_Badge>
+        <Info_Badge color={thread.machine?.line && state === 'queued' ? 'warning' : STATE_COLORS[state]} dot data-thread-state={state} className="min-w-16 shrink in-data-compact:mr-auto" title={t(threadStateLabelKey(thread), threadStateLabelValues(thread))}><span className="truncate">{t(threadStateLabelKey(thread), threadStateLabelValues(thread))}</span></Info_Badge>
         {stoppable && (
           <IconButton size="md" tooltipSide="bottom" aria-label={t('threads.pane.stopHint')} tooltip icon={<Square className="size-3.5" />} onClick={() => onStop(thread.id)} data-testid="thread-pane-stop" />
         )}

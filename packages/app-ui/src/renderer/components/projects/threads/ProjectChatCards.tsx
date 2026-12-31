@@ -52,7 +52,9 @@ import {
 import { setupItemSummary, setupStatus } from '@nexgile/shared/threads/setup'
 import type { PlannedThread, ThreadRecord } from '@nexgile/shared/threads/types'
 import { usd } from '@nexgile/shared/threads/waits'
+import type { ThreadWorksOn } from '@nexgile/shared/threads/machines'
 import { TextWithCode } from './TextWithCode'
+import { PlannedWorksOn } from './ThreadOwnMachine'
 
 interface CardProps<C> {
   card: C
@@ -115,6 +117,8 @@ export function SuggestedThreadsCardView({ card, decisions, onAction }: CardProp
   const when = useWhen()
   const { busy, run, may } = useCardAction(card.id, onAction)
   const status = suggestionsStatus(card, decisions)
+  // MCH-2: where the person lets each of them work, until it starts
+  const [worksOn, setWorksOn] = useState<Record<string, ThreadWorksOn>>({})
   return (
     <CardFrame kind="suggested-threads" icon={<ListChecks className="size-3.5" aria-hidden="true" />} title={t('threads.cards.suggested.title')} testId="suggested-threads-card">
       <ul className="divide-y divide-separator rounded-sm bg-fill-hover/40" aria-label={t('threads.cards.suggested.title')}>
@@ -126,6 +130,9 @@ export function SuggestedThreadsCardView({ card, decisions, onAction }: CardProp
                 <div className="font-medium">{thread.title}</div>
                 <div className="line-clamp-3 whitespace-pre-wrap break-words text-label-sm text-secondary"><TextWithCode text={thread.task} /></div>
                 <BudgetLine thread={thread} />
+                {!started && !status.dismissed && (
+                  <PlannedWorksOn thread={thread} value={worksOn[thread.key] ?? thread.worksOn} onChange={next => setWorksOn(all => ({ ...all, [thread.key]: next }))} disabled={busy} />
+                )}
               </div>
               {started ? (
                 <Info_Badge color="success" dot>{t('threads.cards.suggested.started')}</Info_Badge>
@@ -136,7 +143,7 @@ export function SuggestedThreadsCardView({ card, decisions, onAction }: CardProp
                   disabled={busy}
                   aria-label={t('threads.cards.suggested.start', { title: thread.title })}
                   title={t('threads.cards.suggested.start', { title: thread.title })}
-                  onClick={() => { void run({ action: 'start', key: thread.key }) }}
+                  onClick={() => { void run({ action: 'start', key: thread.key, ...(worksOn[thread.key] ? { worksOn: worksOn[thread.key] } : {}) }) }}
                 >
                   <ArrowRight className="size-4" aria-hidden="true" />
                 </Button>
@@ -149,7 +156,7 @@ export function SuggestedThreadsCardView({ card, decisions, onAction }: CardProp
         <div className="text-label-sm text-tertiary" data-testid="card-dismissed">{t('threads.cards.dismissed', { time: when(status.dismissed.at) })}</div>
       ) : status.left.length > 0 && (
         <div className="flex gap-2">
-          {may('start_all') && <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void run({ action: 'start_all' }) }}>{t('threads.cards.suggested.startAll')}</Button>}
+          {may('start_all') && <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void run({ action: 'start_all', ...(Object.keys(worksOn).length ? { worksOn } : {}) }) }}>{t('threads.cards.suggested.startAll')}</Button>}
           {may('dismiss') ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>{t('threads.cards.dismiss')}</Button> : <WaitsForOthers />}
         </div>
       )}
@@ -222,6 +229,7 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
                     onChange={(event) => change(thread.key, { doneWhen: event.target.value.split('\n') })}
                   />
                   {waits.length > 0 && <div className="text-label-sm text-secondary">{t('threads.cards.plan.waitsFor', { titles: waits.map(w => `“${w}”`).join(', ') })}</div>}
+                  <PlannedWorksOn thread={thread} value={thread.worksOn} onChange={worksOn => change(thread.key, { worksOn })} disabled={busy} />
                   <Button size="sm" variant="ghost" onClick={() => remove(thread.key)} aria-label={t('threads.cards.plan.remove', { title: thread.title })}>
                     <Trash2 className="size-3.5" aria-hidden="true" />
                     {t('threads.cards.plan.removeShort')}
@@ -232,6 +240,7 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
                   <div className="font-medium">{thread.title}</div>
                   <div className="line-clamp-3 whitespace-pre-wrap break-words text-label-sm text-secondary"><TextWithCode text={thread.task} /></div>
                   <BudgetLine thread={thread} />
+                  <PlannedWorksOn thread={thread} value={thread.worksOn} />
                   {waits.length > 0 && (
                     <div className="text-label-sm text-secondary" data-testid="plan-waits-for">{t('threads.cards.plan.waitsFor', { titles: waits.map(w => `“${w}”`).join(', ') })}</div>
                   )}

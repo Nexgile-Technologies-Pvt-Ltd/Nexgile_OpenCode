@@ -25,7 +25,7 @@ import { projectModelChoiceSchema } from './project-settings.ts'
 import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts'
 import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
 import type { RequestsBy } from './pull-requests.ts'
-import { threadMachineSchema, threadMemoryNoteSchema, threadWorksOnSchema } from './machines.ts'
+import { threadMachineSchema, threadMemoryNoteSchema, threadWorksOnSchema, type ThreadMachinesOffer } from './machines.ts'
 import { runModelsSchema } from './run-models.ts'
 import { threadRunStepsSchema } from './run-steps.ts'
 import { BOT_REASONS } from '../git/person-git.ts'
@@ -871,6 +871,8 @@ export const plannedThreadSchema = z.object({
   mode: z.string().optional(),
   /** Its budget in USD, when the person gave one. */
   budgetUsd: z.number().positive().optional(),
+  /** MCH-2: where it will work, when somebody chose that for it; else as the workstream says. */
+  worksOn: threadWorksOnSchema.optional().catch(undefined),
 })
 export type PlannedThread = z.infer<typeof plannedThreadSchema>
 
@@ -1224,6 +1226,8 @@ export interface ProjectThreadsState {
   coordinatorSessionId?: string
   /** THR-14: the project has a run command and apps can run here: its threads' cards offer **Run**. */
   appsAvailable?: boolean
+  /** MCH-2: threads may work on machines of their own here. */
+  machines?: ThreadMachinesOffer
   /**
    * THR-09: the coordinator has worked on one turn for over 5 minutes: the chat shows "The
    * coordinator hasn't responded in over 5 minutes" with **Restart**.
@@ -1270,6 +1274,8 @@ export interface ProjectThreadsSettingsInfo {
    * **Base branch** picker offers (local and `origin`'s, by name).
    */
   folder: { path: string; isGit: boolean; branches?: { default: string; names: string[] } } | null
+  /** MCH-2: threads may work on machines of their own here (**Threads work on**). */
+  machines?: ThreadMachinesOffer
   /** Why **New issues start threads** starts none now, in `gh`'s or the app's words (not translated); absent when it does. */
   issueThreadsProblem?: string
 }

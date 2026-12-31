@@ -12,6 +12,7 @@ import { mayRaiseTaskLimits } from '../task-limit-rights'
 import { getThreadsSettings, getWorkspaceByNameOrId, getWorkspaces, isPathInside, normalizeFolderPath } from '@nexgile/shared/config'
 import { loadWorkspaceProjects } from '@nexgile/shared/projects'
 import { expandPath } from '@nexgile/shared/utils'
+import { threadWorksOnSchema } from '@nexgile/shared/threads/machines'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ThreadMarksPatch } from '@nexgile/shared/threads/types'
 import type { CardAction } from '@nexgile/shared/threads/cards'
@@ -61,6 +62,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.GET_THREAD_STEP,
   RPC_CHANNELS.threads.SEND_TO_THREAD,
   RPC_CHANNELS.threads.SET_THREAD_PROFILE,
+  RPC_CHANNELS.threads.SET_THREAD_MACHINE,
+  RPC_CHANNELS.threads.ANSWER_MEMORY_NOTE,
   RPC_CHANNELS.threads.RUN_INSIGHTS,
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
   RPC_CHANNELS.threads.REMEMBER_INSIGHTS,
@@ -355,7 +358,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const service = getThreadsService()
-    const state = service.getProjectState(workspace.id, projectIdOrSlug)
+    const machines = await service.machinesOffer()
+    const state = { ...service.getProjectState(workspace.id, projectIdOrSlug), ...(machines ? { machines } : {}) }
     return service.claimProject(workspace.id, state.projectId, ctx.clientId) ? state : { ...state, runningElsewhere: true }
   })
 
@@ -520,6 +524,19 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   server.handle(RPC_CHANNELS.threads.SET_THREAD_PROFILE, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, profile: { connection?: string; effort?: string }) => {
     const { id, threads } = service(workspaceId)
     return threads.setThreadProfile(id, projectIdOrSlug, threadId, profile as never)
+  })
+  // MCH-2: **Works on** of a thread that did not start; null: as its workstream says
+  server.handle(RPC_CHANNELS.threads.SET_THREAD_MACHINE, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, worksOn: unknown) => {
+    const { id, threads } = service(workspaceId)
+    threads.refuseElsewhere(id, projectIdOrSlug, ctx.clientId)
+    const choice = worksOn == null ? null : threadWorksOnSchema.safeParse(worksOn)
+    if (choice && !choice.success) throw new Error('Unknown machine')
+    return threads.setThreadMachine(id, projectIdOrSlug, threadId, choice?.data ?? null)
+  })
+  server.handle(RPC_CHANNELS.threads.ANSWER_MEMORY_NOTE, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, noteId: string, isKept: unknown) => {
+    const { id, threads } = service(workspaceId)
+    threads.refuseElsewhere(id, projectIdOrSlug, ctx.clientId)
+    return threads.answerMemoryNote(id, projectIdOrSlug, threadId, noteId, isKept === true)
   })
   server.handle(RPC_CHANNELS.threads.RUN_INSIGHTS, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
     const { id, threads } = service(workspaceId)
@@ -740,7 +757,8 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
       folder = { path, isGit, ...(branches ? { branches } : {}) }
     }
     const issueThreadsProblem = getThreadsService().issues.problem(project)
-    return { keepAwakeAvailable: sessionRuntimeHooks.keepThreadsAwake !== null, folder, ...(issueThreadsProblem ? { issueThreadsProblem } : {}) }
+    const machines = await getThreadsService().machinesOffer()
+    return { ...(machines ? { machines } : {}), keepAwakeAvailable: sessionRuntimeHooks.keepThreadsAwake !== null, folder, ...(issueThreadsProblem ? { issueThreadsProblem } : {}) }
   })
 
   // Restart coordinator: the reply it is writing is lost; threads are not affected.

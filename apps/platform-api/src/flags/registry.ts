@@ -571,7 +571,7 @@ export const FLAGS = [
   {
     key: 'cloud.thread_machines',
     description:
-      "Threads on machines of their own (MCH-1): while on for an organisation, a thread of a workspace gets a machine that starts with a copy of the workspace's disk, so that threads that build and test at the same time do not take each other's memory and ports. Off by default, because every such machine costs what a workspace costs. Off: 403 feature_disabled for a new one; those that are there go on, stop, and are deleted when their thread is over, and all threads work in the workspace as before.",
+      "Threads on machines of their own (MCH-1, MCH-2): while on for an organisation, a workstream has the setting Threads work on and the coordinator starts its threads there: a thread of a workspace gets a machine that starts with a copy of the workspace's disk, so that threads that build and test at the same time do not take each other's memory and ports. Off by default, because every such machine costs what a workspace costs. Off: 403 feature_disabled for a new one; those that are there go on, stop, and are deleted when their thread is over, and all threads work in the workspace as before.",
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,

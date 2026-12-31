@@ -27,7 +27,7 @@ import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDro
 import { cardOutcome, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
 import { THREAD_STATE_LABEL_KEYS, threadState, type ThreadState } from '@nexgile/shared/threads/state'
 import type { PlannedAttempt, ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
-import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
+import { threadStateLabelKey, threadStateLabelValues } from '@nexgile/shared/threads/waits'
 import { StepItem } from './ThreadStepItem'
 import { TextWithCode } from './TextWithCode'
 
@@ -56,7 +56,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 function StateBadge({ thread }: { thread: ThreadRecord }) {
   const { t } = useTranslation()
   const state = threadState(thread)
-  return <Info_Badge color={STATE_COLORS[state]} dot data-thread-state={state}>{t(threadStateLabelKey(thread))}</Info_Badge>
+  return <Info_Badge color={STATE_COLORS[state]} dot data-thread-state={state}>{t(threadStateLabelKey(thread), threadStateLabelValues(thread))}</Info_Badge>
 }
 
 /** "Attempt 2 · Work (claude-sonnet-5-5) · high effort". */

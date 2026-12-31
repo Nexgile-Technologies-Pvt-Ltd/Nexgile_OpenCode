@@ -1,0 +1,162 @@
+/**
+ * Where a thread works, as a person chooses it (MCH-2): for a thread before it starts, for one that waits for its machine, and what a
+ * person says to the notes that a thread on a machine of its own wrote for the memory.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createProject, getProjectMemoryPath } from '@nexgile/shared/projects'
+import { newThreadsId, readThreadsIndex, threadMachineState, updateThreads, type ThreadMachinesOffer, type ThreadRecord } from '@nexgile/shared/threads'
+import { ThreadsService, type ThreadsServiceHost } from '../service'
+import type { HomeThreadRunner } from './home-runner'
+import { LineError, type SeenMachine, type WorkspaceLine } from './line'
+
+const SMALL = { size: 'small', cpus: 1, memoryMiB: 2048 } as const
+const MEDIUM = { size: 'medium', cpus: 2, memoryMiB: 4096 } as const
+let dir: string
+let root: string
+let slug: string
+let offer: (ThreadMachinesOffer & { isOn: boolean; items: SeenMachine[] }) | Error
+let asked: number
+let ended: string[]
+let services: ThreadsService[]
+
+const make = (far = true): ThreadsService => {
+  const line: WorkspaceLine = {
+    machines: async () => { asked++; if (offer instanceof Error) throw offer; return offer },
+    start: async () => { throw new LineError('away', 'not now') },
+    rest: async (id: string, how: string) => { ended.push(`${id} ${how}`); return undefined as never },
+    call: async () => { throw new LineError('away', 'not now') },
+  } as never
+  const made = new ThreadsService({
+    resolveWorkspaceRoot: () => root,
+    onChanged: () => {},
+    settings: () => ({ maxAtOnce: 3 }),
+    sessions: { getSession: () => undefined, deleteSession: async () => {} },
+    ...(far ? {
+      far: {
+        line, workspaces: () => [{ id: 'ws', rootPath: root }], credentials: { list: async () => [], get: async () => null },
+        // What the workspace does after its start is not looked at here
+        chats: { waitForSessionsLoaded: () => new Promise(() => {}), sessionIdsOf: () => [], farThreadOf: () => undefined, keepFarSession: async () => {}, deleteSession: async () => {}, farSender: null },
+        dataFolder: root, browserFolder: join(root, 'browser'), scratch: join(dir, 'scratch'), push: () => {},
+      },
+    } : {}),
+  } as unknown as ThreadsServiceHost)
+  services.push(made)
+  return made
+}
+const thread = (id: string) => readThreadsIndex(root, slug).threads.find(th => th.id === id)!
+function add(over: Partial<ThreadRecord> = {}): string {
+  const id = newThreadsId('thr')
+  updateThreads(root, slug, threads => {
+    threads.push({ id, title: 'Voucher', task: 'Repair it.', createdAt: new Date().toISOString(), folder: dir, isolation: 'worktree', waitsFor: ['thr_never'], doneWhen: [], labels: [], ...over })
+  })
+  return id
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'mch2-choice-'))
+  root = join(dir, 'workspace')
+  slug = createProject(root, { name: 'Shop' }).slug
+  offer = { isOn: true, max: 3, sizes: [SMALL, MEDIUM], ownSize: 'small', items: [] }
+  asked = 0
+  ended = []
+  services = []
+})
+afterEach(async () => {
+  for (const made of services) made.farThreads?.close()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+describe('what a page offers', () => {
+  it('is what the platform has, asked once for many pages, and nothing with the switch off, on a desktop, or before the platform answered', async () => {
+    const service = make()
+    expect(await service.machinesOffer()).toEqual({ max: 3, sizes: [SMALL, MEDIUM], ownSize: 'small' })
+    await Promise.all([service.machinesOffer(), service.machinesOffer()])
+    expect(asked).toBe(1)
+    expect(await make(false).machinesOffer()).toBeNull()
+
+    offer = { isOn: false, max: 3, sizes: [SMALL], items: [] }
+    expect(await make().machinesOffer()).toBeNull()
+    offer = new LineError('not_offered', 'no')
+    expect(await make().machinesOffer()).toBeNull()
+    offer = new LineError('away', 'later')
+    expect(await make().machinesOffer()).toBeNull()
+  })
+})
+
+describe('a machine that sleeps', () => {
+  it('and was deleted meanwhile is not named any more, once a page asked what there is; one that is there stays', async () => {
+    const at = new Date().toISOString()
+    const [gone, there] = [add({ sessionId: 's1', resolvedAt: at, machine: { at, id: 'm1', since: at, asleep: true } }), add({ sessionId: 's2', resolvedAt: at, machine: { at, id: 'm2', since: at, asleep: true } })]
+    ;(offer as { items: SeenMachine[] }).items = [{ id: 'm2', threadId: there, state: 'stopped', problem: null }]
+    const service = make()
+    const { far } = service.runner as HomeThreadRunner
+    far.projects = () => [{ workspaceId: 'ws', project: service.project('ws', slug) }]
+    void far.waiting('ws', service.project('ws', slug), gone)
+    void far.waiting('ws', service.project('ws', slug), there)
+    await service.machinesOffer()
+    expect(thread(gone).machine).toEqual({ at, asleep: true })
+    expect(threadMachineState(thread(gone))).toBe('deleted')
+    expect(thread(there).machine).toMatchObject({ id: 'm2', since: at })
+    expect(threadMachineState(thread(there))).toBe('asleep')
+  })
+})
+
+describe('Works on, for one thread', () => {
+  it('is kept until it starts, with a size of the plan, and goes back to what the workstream says', async () => {
+    const service = make()
+    const id = add()
+    expect((await service.setThreadMachine('ws', slug, id, { own: true, size: 'medium' })).worksOn).toEqual({ own: true, size: 'medium' })
+    expect(thread(id).worksOn).toEqual({ own: true, size: 'medium' })
+    await expect(service.setThreadMachine('ws', slug, id, { own: true, size: 'large' })).rejects.toThrow('no machine of this size')
+    await service.setThreadMachine('ws', slug, id, { own: false })
+    expect(thread(id).worksOn).toEqual({ own: false })
+    await service.setThreadMachine('ws', slug, id, null)
+    expect(thread(id).worksOn).toBeUndefined()
+  })
+
+  it('is refused where there are no machines, and once the thread started, has its machine or is resolved', async () => {
+    const id = add()
+    await expect(make(false).setThreadMachine('ws', slug, id, { own: true })).rejects.toThrow('machine of the workspace here')
+    offer = { isOn: false, max: 3, sizes: [SMALL], items: [] }
+    await expect(make().setThreadMachine('ws', slug, id, { own: true })).rejects.toThrow('machine of the workspace here')
+    offer = { isOn: true, max: 3, sizes: [SMALL], items: [] }
+    const at = new Date().toISOString()
+    for (const over of [{ sessionId: 's1' }, { resolvedAt: at }, { machine: { id: 'm1', since: at } as never, sessionId: 's1' }]) {
+      const started = add(over)
+      const service = make()
+      await expect(service.setThreadMachine('ws', slug, started, { own: false })).rejects.toThrow('fixed once it has started')
+      await expect(service.setThreadMachine('ws', slug, started, { own: true })).rejects.toThrow('fixed once it has started')
+    }
+    expect(thread(id).worksOn).toBeUndefined()
+  })
+
+  it('of one that waits for a machine: it works on the machine of the workspace after all, and gives its place in the line back', async () => {
+    const id = add({ machine: { id: 'm1', askedAt: new Date().toISOString() } as never })
+    const service = make()
+    const changed = await service.setThreadMachine('ws', slug, id, { own: false })
+    expect(changed).toMatchObject({ id, worksOn: { own: false } })
+    expect(changed.machine).toBeUndefined()
+    expect(thread(id).machine).toBeUndefined()
+    // A second press finds the thread as the first one left it
+    expect((await service.setThreadMachine('ws', slug, id, { own: false })).worksOn).toEqual({ own: false })
+  })
+})
+
+describe('a note for the memory', () => {
+  const note = (id: string, text: string) => ({ id, at: new Date().toISOString(), heading: '2026-12-31 · Voucher', text })
+  const memory = () => (existsSync(getProjectMemoryPath(root, slug)) ? readFileSync(getProjectMemoryPath(root, slug), 'utf8') : '')
+
+  it('goes into the memory of the workstream when a person keeps it, once, and nowhere when not', () => {
+    const service = make()
+    const id = add({ sessionId: 's1', wantsToRemember: [note('n1', 'The tests need port 3000.'), note('n2', 'Never mind.')] })
+    expect(service.answerMemoryNote('ws', slug, id, 'n1', true).wantsToRemember?.map(({ id }) => id)).toEqual(['n2'])
+    expect(memory()).toContain('## 2026-12-31 · Voucher\n\nThe tests need port 3000.')
+    expect(() => service.answerMemoryNote('ws', slug, id, 'n1', true)).toThrow('decided this already')
+    expect(memory().split('port 3000')).toHaveLength(2)
+    expect(service.answerMemoryNote('ws', slug, id, 'n2', false).wantsToRemember).toBeUndefined()
+    expect(memory()).not.toContain('Never mind')
+  })
+})

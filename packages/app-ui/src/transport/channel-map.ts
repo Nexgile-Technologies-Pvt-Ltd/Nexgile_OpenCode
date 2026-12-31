@@ -992,6 +992,8 @@ export const CHANNEL_MAP = {
   'threads.getThreadStep': invoke(RPC_CHANNELS.threads.GET_THREAD_STEP),
   'threads.sendToThread': invoke(RPC_CHANNELS.threads.SEND_TO_THREAD),
   'threads.setThreadProfile': invoke(RPC_CHANNELS.threads.SET_THREAD_PROFILE),
+  'threads.setThreadMachine': invoke(RPC_CHANNELS.threads.SET_THREAD_MACHINE),
+  'threads.answerMemoryNote': invoke(RPC_CHANNELS.threads.ANSWER_MEMORY_NOTE),
   'threads.runInsights': invoke(RPC_CHANNELS.threads.RUN_INSIGHTS),
   'threads.useInsightsChange': invoke(RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE),
   'threads.rememberInsights': invoke(RPC_CHANNELS.threads.REMEMBER_INSIGHTS),

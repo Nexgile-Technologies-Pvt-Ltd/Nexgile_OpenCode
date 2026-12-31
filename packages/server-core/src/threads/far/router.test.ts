@@ -1,8 +1,8 @@
 /** MCH-2: which calls of a page go to a thread's own machine, and what comes back from there. */
 import { beforeEach, describe, expect, it } from 'bun:test'
-import { CodedError, RPC_CHANNELS, type PrincipalRole } from '@nexgile/shared/protocol'
+import { CodedError, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
-import type { HandlerFn, RequestContext } from '../../transport/types'
+import type { HandlerFn, Principal, RequestContext } from '../../transport/types'
 import { encodeWire } from '../../transport/codec'
 import { MachineStarts, type FarThreads } from './home'
 import { LineError } from './line'
@@ -30,7 +30,7 @@ const far = {
   },
 } as unknown as FarThreads
 
-const page = (role: PrincipalRole = 'editor', clientId = 'page-1'): RequestContext => ({
+const page = (role: Principal['role'] = 'editor', clientId = 'page-1'): RequestContext => ({
   clientId, workspaceId: 'ws', webContentsId: null, principal: { sub: 'u1', orgId: 'o', workspaceId: 'ws', role, name: 'Eddie', kind: 'person', tokenId: 't' },
 })
 const here: HandlerFn = () => 'from here'
@@ -188,7 +188,7 @@ describe('the table', () => {
     threads: `getSettings setSettings getProject getSummaries checkGitHubCli sendMessage openProject stopThread setThreadMarks markRead resolveThread reopenThread updateProjectSettings getSettingsInfo
       restartCoordinator stopCoordinator savePastedFile measureWorktrees cardAction getThreadSteps getApps recordingPreview getThreadStep sendToThread runInsights useInsightsChange rememberInsights setPrSwitch
       getPrJobLog getPrText answerBudget resumeThreads setViewing editMessage deleteMessage toggleReaction retryCoordinator askSideQuestion stopSideQuestion getSideQuestions clearSideQuestions getThreadChanges
-      applyToFolder moveBackToFolder getMoveTargets moveChatToThread setPaused continueChat compareThreads keepAttempt`,
+      applyToFolder moveBackToFolder getMoveTargets moveChatToThread setPaused continueChat compareThreads keepAttempt setThreadMachine answerMemoryNote`,
   }
 
   it('says of every call about a chat, a folder, a browser or a terminal where it is answered', () => {

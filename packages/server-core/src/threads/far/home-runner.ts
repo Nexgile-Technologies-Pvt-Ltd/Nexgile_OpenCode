@@ -146,7 +146,7 @@ export class HomeThreadRunner extends ThreadRunner {
   }
 
   /** The platform has no machine for this thread. One that began elsewhere goes on here with all that was handed over. */
-  private async worksHere(workspaceId: string, project: LoadedProject, threadId: string): Promise<void> {
+  async worksHere(workspaceId: string, project: LoadedProject, threadId: string): Promise<void> {
     const thread = this.threadOf(project, threadId)
     if (!onOwnMachine(thread)) return
     const began = !!thread.sessionId

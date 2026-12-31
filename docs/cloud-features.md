@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1018 channels.
+1020 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 802 | 0 |
+| Served by runner | 804 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 151 | |
@@ -1835,7 +1835,7 @@ Works in the cloud:
 
 ### threads
 
-72 channels: 70 work, 2 not offered.
+74 channels: 72 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1876,6 +1876,8 @@ Works in the cloud:
 | `threads:getThreadStep` | Served by runner | viewer and up | As on the desktop. |
 | `threads:sendToThread` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:setThreadProfile` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:setThreadMachine` | Served by runner | editor and up, with `cowork.threads.start` | Only here: the desktop app has no machines for threads. |
+| `threads:answerMemoryNote` | Served by runner | editor and up, with `cowork.settings` | Only here: the desktop app has no machines for threads. |
 | `threads:runInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:useInsightsChange` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:rememberInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |

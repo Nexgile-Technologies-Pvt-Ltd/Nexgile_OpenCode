@@ -25,7 +25,8 @@ beforeEach(() => {
   data = join(dir, 'data')
   root = join(data, 'config/workspaces/cloud')
   mkdirSync(root, { recursive: true })
-  project = createProject(root, { name: 'Shop', workingDirectory: join(data, 'workspace/shop') })
+  createProject(root, { name: 'Shop', workingDirectory: join(data, 'workspace/shop') })
+  project = loadProject(root, 'shop')!
   updateThreads(root, 'shop', (threads) => { threads.push(record('thr_1', { fromEntryId: 'msg_1' }), record('thr_2', { pendingNotes: ['not for it'] })) })
   for (const [id, threadId] of [['msg_1', undefined], ['msg_2', 'thr_1'], ['msg_3', 'thr_2']] as const) appendProjectChatEntry(root, 'shop', { id, at: '2026-12-31T00:00:00.000Z', kind: 'event', event: 'resumed', ...(threadId ? { threadId } : {}) } as Parameters<typeof appendProjectChatEntry>[2])
   put(join(data, 'config/config.json'), JSON.stringify({ workspaces: [{ id: 'ws', rootPath: root }] }))

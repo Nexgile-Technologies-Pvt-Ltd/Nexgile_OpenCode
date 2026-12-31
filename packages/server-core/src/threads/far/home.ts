@@ -40,6 +40,7 @@ const WAKE_WITHIN_MS = 25_000
 const OVER_AFTER_MS = 10 * 60_000
 /** How long it is known whether the platform has machines for threads. */
 const OFFER_KNOWN_MS = 30_000
+const OFFER_SHOWN_MS = 1_500
 /** How long changes of the thread's fields in the workspace are gathered before the machine hears of them. */
 const NOW_AFTER_MS = 300
 
@@ -203,14 +204,16 @@ export class FarThreads {
     const { machine } = at.thread
     const problem = seen.state === 'failed' ? { code: seen.problem ?? 'provider_error', at: machine.problem?.at ?? new Date(this.now()).toISOString() } : undefined
     const isAsleep = seen.state === 'stopped' || seen.state === 'stopping' ? true : machine.asleep
+    const wakes = (isAsleep && ['waiting', 'copying', 'starting', 'running'].includes(seen.state)) || undefined
     const line = seen.line ? { place: seen.line.place, running: seen.line.running, max: seen.line.max } : undefined
-    if (machine.id === seen.id && machine.problem?.code === problem?.code && machine.asleep === isAsleep && machine.size === (seen.size ?? machine.size) && JSON.stringify(machine.line) === JSON.stringify(line)) return
+    if (machine.id === seen.id && machine.problem?.code === problem?.code && machine.asleep === isAsleep && machine.wakes === wakes && machine.size === (seen.size ?? machine.size) && JSON.stringify(machine.line) === JSON.stringify(line)) return
     this.patchMachine(live, th => {
       // Another machine than the one that was: nothing of the thread is there yet
       if (th.id && th.id !== seen.id) th.since = undefined
       th.id = seen.id
       th.problem = problem
       th.asleep = isAsleep || undefined
+      th.wakes = wakes
       th.size = seen.size ?? th.size
       th.line = line
     })
@@ -232,11 +235,21 @@ export class FarThreads {
     this.look.unref?.()
   }
 
-  private async lookNow(): Promise<void> {
-    const waiting = [...this.live.values()].filter(live => {
-      const at = this.at(live)
-      return at && at.thread.machine && !at.thread.machine.problem && (!live.run || live.failures > 2)
+  /** The threads on machines of their own that this process knows, with their records, each workstream read once. */
+  private known(): Array<{ live: Live; machine: ThreadMachineRecord }> {
+    if (!this.live.size) return []
+    return this.projects().flatMap(({ project }) => {
+      try {
+        return readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.flatMap(({ id, machine }) => (machine && this.live.has(id) ? [{ live: this.live.get(id)!, machine }] : []))
+      } catch {
+        return []
+      }
     })
+  }
+
+  private async lookNow(): Promise<void> {
+    // A machine that sleeps is not looked at: it says so itself when somebody starts it
+    const waiting = this.known().filter(({ live, machine }) => !machine.problem && (live.failures > 2 || (!live.run && (!machine.asleep || this.hasToWake(live))))).map(({ live }) => live)
     if (!waiting.length) return
     try {
       const { items } = await this.host.line.machines()
@@ -258,6 +271,7 @@ export class FarThreads {
       machine.id = undefined
       machine.since = undefined
       machine.asleep = true
+      machine.wakes = undefined
       machine.problem = undefined
     })
     this.fellAsleep(live)
@@ -292,6 +306,7 @@ export class FarThreads {
   /** The answer to a message of the machine of `threadId`. The platform says whose it is. */
   async take(machineId: string, threadId: string, message: HomeMessage): Promise<unknown> {
     // Just after a start of the workspace: its chats are read from the disk first
+    void this.offer()
     await this.host.chats.waitForSessionsLoaded()
     const live = this.find(threadId)
     const at = live && this.at(live)
@@ -349,7 +364,7 @@ export class FarThreads {
     if (kit) live.kit = { id: kit.id, file }
     this.patchMachine(live, machine => {
       machine.since ??= new Date(this.now()).toISOString()
-      machine.asleep = undefined
+      machine.asleep = machine.wakes = machine.line = undefined
       machine.settled = undefined
       machine.problem = undefined
       machine.heardAt = new Date(this.now()).toISOString()
@@ -460,7 +475,7 @@ export class FarThreads {
     const machine = this.at(live)?.thread.machine
     if (machine && (machine.asleep || !machine.heardAt || this.now() - Date.parse(machine.heardAt) > 60_000)) {
       this.patchMachine(live, th => {
-        th.asleep = undefined
+        th.asleep = th.wakes = th.line = undefined
         th.settled = undefined
         th.problem = undefined
         th.heardAt = new Date(this.now()).toISOString()
@@ -563,6 +578,7 @@ export class FarThreads {
 
   /** What was said to the thread and its machine did not take yet stands at the end of its chat. */
   private showWaiting(live: Live): void {
+    if (!live.notes.waiting.length && !live.shown.size) return
     const chat = this.at(live)?.thread.sessionId
     if (!chat) return
     const byChat = new Map<string, Message[]>([[chat, []]])
@@ -612,14 +628,32 @@ export class FarThreads {
   /** What the platform has for threads now; null: nothing. While it does not answer, a thread waits for it. */
   async offer(): Promise<ThreadMachinesOffer | null> {
     if (this.offered && this.now() - this.offered.at < OFFER_KNOWN_MS) return this.offered.offer
+    const asleep = this.known().filter(({ machine }) => machine.asleep && machine.id)
     try {
-      const { isOn, max, sizes, ownSize } = await this.host.line.machines()
+      const { isOn, max, sizes, ownSize, items } = await this.host.line.machines()
       this.offered = { offer: isOn ? { max, sizes, ...(ownSize ? { ownSize } : {}) } : null, at: this.now() }
+      // Nobody tells the workspace that the machine of a thread that is over was deleted
+      const there = new Set(items.filter(({ state }) => state !== 'deleting').map(({ id }) => id))
+      for (const { live, machine } of asleep) if (!there.has(machine.id!) && this.at(live)?.thread.machine?.id === machine.id) this.wentAway(live)
     } catch (error) {
       if (lineReason(error) !== 'not_offered') return this.offered?.offer ?? { max: null, sizes: [] }
       this.offered = { offer: null, at: this.now() }
     }
     return this.offered.offer
+  }
+
+  /** What is known of it already, asked again behind it. */
+  knownOffer(): ThreadMachinesOffer | null {
+    void this.offer()
+    return this.offered?.offer ?? null
+  }
+
+  /** The same for a page: what is known already, asked again behind it; a page waits for the first answer only shortly. */
+  async shownOffer(): Promise<ThreadMachinesOffer | null> {
+    const asked = this.offer()
+    const offer = this.offered ? this.offered.offer : await Promise.race([asked, new Promise<null>(resolve => setTimeout(resolve, OFFER_SHOWN_MS, null))])
+    // Without a size the platform did not answer yet
+    return offer?.sizes.length ? offer : null
   }
 
   private sendSoon(live: Live, afterMs = 0): void {
@@ -909,7 +943,7 @@ export class FarThreads {
     for (const { workspaceId, project } of this.projects()) {
       for (const thread of readThreadsIndex(project.workspaceRootPath, project.config.slug).threads) {
         if (!onOwnMachine(thread)) continue
-        const live = this.liveOf(workspaceId, project, thread.id)
+        const live = this.liveOf(workspaceId, project, thread.id, thread)
         this.showWaiting(live)
         if (!thread.machine.id && !thread.resolvedAt && !thread.machine.since && !thread.machine.problem && !thread.machine.asleep) void this.getMachine(live)
         else if (thread.machine.since && !thread.machine.asleep) {
@@ -928,14 +962,9 @@ export class FarThreads {
     for (const live of this.live.values()) for (const timer of [live.timer, live.nowTimer, live.overTimer]) if (timer) clearTimeout(timer)
   }
 
-  /** Tests: the machines that this process knows. */
-  known(): string[] {
-    return [...this.live.keys()]
-  }
-
   // ─── Records ──────────────────────────────────────────────────────────────
 
-  private liveOf(workspaceId: string, project: LoadedProject, threadId: string): Live {
+  private liveOf(workspaceId: string, project: LoadedProject, threadId: string, thread?: ThreadRecord): Live {
     const known = this.live.get(threadId)
     if (known) return known
     const live: Live = {
@@ -943,7 +972,7 @@ export class FarThreads {
       queue: Promise.resolve(), failures: 0, asking: false, awaken: new Set(), shown: new Set(), usedAt: this.now(), folders: [],
     }
     this.live.set(threadId, live)
-    live.folders = foldersOf(this.at(live)?.thread)
+    live.folders = foldersOf(thread ?? this.at(live)?.thread)
     return live
   }
 

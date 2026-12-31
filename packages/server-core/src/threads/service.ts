@@ -28,7 +28,7 @@ import type { LoadedProject } from '@nexgile/shared/projects/types'
 import type { ProjectTools } from '@nexgile/shared/projects/tools'
 import { randomBytes } from 'node:crypto'
 import { expandPath } from '@nexgile/shared/utils'
-import { loadProjectMemory } from '@nexgile/shared/projects'
+import { appendProjectMemoryEntry, loadProjectMemory } from '@nexgile/shared/projects'
 import type { BtwExchange } from '@nexgile/shared/slash-commands/btw'
 import { buildProjectSnapshot } from '@nexgile/shared/threads'
 import { SIDE_QUESTION_CONTEXT_MAX_CHARS } from '@nexgile/shared/threads/chat-edits'
@@ -63,7 +63,7 @@ import { issueThreadTask, issueThreadTitle } from '@nexgile/shared/threads/issue
 import { assertPersonsPrompt } from '../sessions/persons-prompt'
 import type { ScheduledThreadStart } from '../sessions/session-manager/runtime'
 import { resolveAutomationsConfigPath } from '@nexgile/shared/automations/resolve-config-path'
-import { appendProjectChatEntry, newThreadsId, onOwnMachine, readProjectChat, readThreadsIndex, threadState, ThreadsRecordError, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
+import { appendProjectChatEntry, mayChooseMachine, mayWorkHere, newThreadsId, onOwnMachine, readProjectChat, readThreadsIndex, threadState, ThreadsRecordError, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
 import {
   applyOffered,
   moveBackState,
@@ -122,6 +122,7 @@ import {
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { ProjectCoordinator, ThreadStartRefusal, type CoordinatorSessions } from './coordinator'
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
+import type { ThreadMachinesOffer, ThreadWorksOn } from '@nexgile/shared/threads/machines'
 import type { FarThreads } from './far/home'
 import { HomeThreadRunner, type FarOptions } from './far/home-runner'
 import { GuestThreadRunner } from './far/guest-runner'
@@ -395,6 +396,7 @@ export class ThreadsService {
           ...(this.host.coordinatorSilentMs ? { silentMs: this.host.coordinatorSilentMs } : {}),
           // THR-24: Daily cap, over every project of every workspace.
           dailyCapRefusal: () => dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, this.threadsMadeToday()),
+          machinesOffer: () => this.farThreadsOf()?.knownOffer() ?? null,
           dailyCapRoom: () => {
             const cap = (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap
             return { left: cap - this.threadsMadeToday(), cap }
@@ -1455,6 +1457,62 @@ export class ThreadsService {
       changed = th
     })
     if (changed?.sessionId && effort) this.host.sessions?.setSessionThinkingLevel?.(changed.sessionId, effort as ThinkingLevel)
+    this.changed(workspaceId, config.id)
+    return changed!
+  }
+
+  /** MCH-2: what the platform has for threads that want a machine of their own; null: they all work in this workspace. */
+  async machinesOffer(): Promise<ThreadMachinesOffer | null> {
+    return (await this.farThreadsOf()?.shownOffer()) ?? null
+  }
+
+  private farThreadsOf(): FarThreads | null {
+    void this.runner
+    return this.farThreads
+  }
+
+  /**
+   * MCH-2: **Works on** of one thread, before it starts; null: as its workstream says. One that waits for a machine of its own may still
+   * work on the workspace's.
+   */
+  async setThreadMachine(workspaceId: string, projectIdOrSlug: string, threadId: string, worksOn: ThreadWorksOn | null): Promise<ThreadRecord> {
+    const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    if (worksOn && !worksOn.own && mayWorkHere(thread)) {
+      await (this.runner as HomeThreadRunner).worksHere(workspaceId, project, threadId)
+      return this.thread(workspaceId, projectIdOrSlug, threadId).thread
+    }
+    if (worksOn?.own) {
+      const offer = await this.farThreadsOf()?.offer()
+      if (!offer) throw new Error('Threads work on the machine of the workspace here.')
+      if (worksOn.size && offer.sizes.length && !offer.sizes.some(({ size }) => size === worksOn.size)) throw new Error('The plan of the organisation has no machine of this size.')
+    }
+    let changed: ThreadRecord | undefined
+    updateThreads(project.workspaceRootPath, project.config.slug, threads => {
+      const th = threads.find(t => t.id === threadId)
+      if (!th) return
+      if (!mayChooseMachine(th)) throw new Error('Where a thread works is fixed once it has started.')
+      if (worksOn) th.worksOn = worksOn
+      else delete th.worksOn
+      changed = th
+    })
+    this.changed(workspaceId, project.config.id)
+    return changed!
+  }
+
+  /** MCH-2: a note that a thread on a machine of its own wrote for the workstream's memory: a person keeps it, or not. */
+  answerMemoryNote(workspaceId: string, projectIdOrSlug: string, threadId: string, noteId: string, isKept: boolean): ThreadRecord {
+    const { project } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    const { workspaceRootPath: root, config } = project
+    let changed: ThreadRecord | undefined
+    updateThreads(root, config.slug, threads => {
+      const th = threads.find(t => t.id === threadId)
+      const note = th?.wantsToRemember?.find(({ id }) => id === noteId)
+      if (!th || !note) throw new Error('Somebody decided this already.')
+      if (isKept) appendProjectMemoryEntry(root, config.slug, note.heading, note.text)
+      const left = th.wantsToRemember!.filter(({ id }) => id !== noteId)
+      th.wantsToRemember = left.length ? left : undefined
+      changed = th
+    })
     this.changed(workspaceId, config.id)
     return changed!
   }

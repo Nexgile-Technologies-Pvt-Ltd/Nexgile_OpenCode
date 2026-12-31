@@ -35,7 +35,7 @@ beforeEach(() => {
 })
 afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
 
-const review = () => new ThreadReviewGit(join(dir, 'review'))
+const review = () => new ThreadReviewGit({ scratch: join(dir, 'review'), hooksBase: join(dir, 'hooks') })
 const pack = async (has: string[], last?: string, checkout: Partial<Parameters<typeof packWork>[0]['checkout']> = {}) =>
   packWork({ checkout: { worktree: there, folder: home, branch: BRANCH, base: 'main', ...checkout }, threadId: THREAD, has, last, file: join(dir, 'work.bundle'), review: review() })
 const change = (name: string, text = name) => { writeFileSync(join(there, name), text) }

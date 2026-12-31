@@ -22,8 +22,8 @@ import {
   RunnerThreadLineAnswer, RunnerThreadMachineAnswer, RunnerThreadMachines, THREAD_HOME_ROUTE, THREAD_MACHINES_ROUTE,
   type RunnerThreadHome, type RunnerThreadMachineCall, type RunnerThreadMachineRest, type RunnerThreadMachineStart,
 } from '@nexgile/platform-client/internal'
+import { RESOURCE_CLASS_NAMES, RESOURCE_CLASS_SIZES } from '@nexgile/platform-client'
 import { CodedError, RPC_CHANNELS, type MachineHomeCall, type MachineThreadCall, type PushTarget } from '@nexgile/shared/protocol'
-import { THREAD_MACHINE_SIZES } from '@nexgile/shared/threads/machines'
 import type { z } from 'zod'
 import type { ChannelGuard } from './channel-guard.ts'
 import { logEvent } from './log.ts'
@@ -78,7 +78,7 @@ export function workspaceLine(api: LineApi): WorkspaceLine {
   return {
     machines: async () => {
       const { isOn, max, sizes, ownSize, items } = await translated(ask(api, 'GET', THREAD_MACHINES_ROUTE, undefined, RunnerThreadMachines, 10_000))
-      return { isOn, max, sizes: sizes ?? THREAD_MACHINE_SIZES, ...(ownSize ? { ownSize } : {}), items: items.map(seen) }
+      return { isOn, max, sizes: (sizes ?? RESOURCE_CLASS_NAMES).map(size => ({ size, cpus: RESOURCE_CLASS_SIZES[size].cpus, memoryMiB: RESOURCE_CLASS_SIZES[size].memoryMiB })), ...(ownSize ? { ownSize } : {}), items: items.map(seen) }
     },
     start: async ({ threadId, size, userId }) =>
       seen((await translated(ask(api, 'POST', `${THREAD_MACHINES_ROUTE}/start`, { threadId, ...(size ? { resourceClass: size } : {}), userId } satisfies RunnerThreadMachineStart, RunnerThreadMachineAnswer, 30_000), true)).machine),

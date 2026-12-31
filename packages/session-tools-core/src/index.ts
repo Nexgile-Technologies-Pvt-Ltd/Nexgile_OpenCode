@@ -207,6 +207,7 @@ export type {
   ThreadJourneyRun,
   ReportToProjectToolInput,
   StartThreadToolInput,
+  ThreadMachineChoice,
   CardThreadToolInput,
   ProposeThreadsToolInput,
   StartAttemptsToolInput,

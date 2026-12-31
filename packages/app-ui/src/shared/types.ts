@@ -1595,6 +1595,10 @@ export interface ElectronAPI {
     sendToThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef): Promise<'steered' | 'resumed' | 'added' | 'budget'>
     /** THR-07: Profile of this thread: its own connection (before it starts) and effort. */
     setThreadProfile(workspaceId: string, projectIdOrSlug: string, threadId: string, profile: import('@nexgile/shared/threads/project-settings').ProjectModelChoice): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** MCH-2: where a thread that did not start will work; null: as its workstream says. One that waits for a machine may still work here. */
+    setThreadMachine(workspaceId: string, projectIdOrSlug: string, threadId: string, worksOn: import('@nexgile/shared/threads/machines').ThreadWorksOn | null): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** MCH-2: a note of a thread on a machine of its own goes into the workstream's memory, or away. */
+    answerMemoryNote(workspaceId: string, projectIdOrSlug: string, threadId: string, noteId: string, isKept: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-07: What went wrong?: one request over the thread; its answer is kept on the thread. */
     runInsights(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-07: Use this change: What went wrong?'s change made to the project's instructions. */
