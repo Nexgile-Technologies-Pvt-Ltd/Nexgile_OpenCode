@@ -308,6 +308,8 @@ describe('Run now and wake links run the task once (THR-20)', () => {
       return { id: 'sess-1' }
     }
     ;(sm as unknown as { sendEvent: unknown }).sendEvent = () => {}
+    // The sessions of the workspace are read: what the task's runs cost is known (AUT-5)
+    sm.sessionsGate.markReady()
     ;(sm as unknown as { sendMessage: unknown }).sendMessage = async () => {}
     setSessionRuntimeHooks({
       startScheduledThread: async (input) => {
@@ -514,6 +516,8 @@ describe('Skipped runs and GitHub event runs in the history (THR-20)', () => {
     inputs = []
     ;(sm as unknown as { createSession: unknown }).createSession = async () => ({ id: 'sess-1' })
     ;(sm as unknown as { sendEvent: unknown }).sendEvent = () => {}
+    // The sessions of the workspace are read: what the task's runs cost is known (AUT-5)
+    sm.sessionsGate.markReady()
     ;(sm as unknown as { sendMessage: unknown }).sendMessage = async () => {}
     setSessionRuntimeHooks({ startScheduledThread: async (input) => { inputs.push({ ...input }); return answer } })
   })

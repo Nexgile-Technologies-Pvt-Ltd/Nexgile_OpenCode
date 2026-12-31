@@ -398,7 +398,7 @@ export interface ManagedSession {
   // Token refresh manager for OAuth token refresh with rate limiting
   tokenRefreshManager: TokenRefreshManager
   // Metadata for sessions created by automations
-  triggeredBy?: { automationName?: string; automationId?: string; event?: string; timestamp?: number; depth?: number; startId?: string }
+  triggeredBy?: { automationName?: string; automationId?: string; event?: string; timestamp?: number; depth?: number; startId?: string; waited?: string }
   // Promise that resolves when the agent instance is ready (for title gen to await)
   agentReady?: Promise<void>
   agentReadyResolve?: () => void

@@ -1082,6 +1082,10 @@ export const CHANNEL_MAP = {
   updateProjectSchedule: invoke(RPC_CHANNELS.automations.UPDATE_SCHEDULE),
   runScheduleNow: invoke(RPC_CHANNELS.automations.RUN_SCHEDULE_NOW),
   onAutomationsChanged: listener(RPC_CHANNELS.automations.CHANGED),
+  getTaskLimits: invoke(RPC_CHANNELS.automations.GET_LIMITS),
+  setTaskLimits: invoke(RPC_CHANNELS.automations.SET_LIMITS),
+  raiseTaskLimits: invoke(RPC_CHANNELS.automations.RAISE_LIMITS),
+  onTaskLimitsChanged: listener(RPC_CHANNELS.automations.LIMITS_CHANGED),
 
   // Hooks (.nexgile/hooks/<id>.json, global hooks, automations.json agent events)
   listHooks: invoke(RPC_CHANNELS.hooks.LIST),

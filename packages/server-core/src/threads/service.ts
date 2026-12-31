@@ -54,7 +54,7 @@ import {
   type ScheduledRunTrigger,
   type WakeLink,
 } from '@nexgile/shared/threads/scheduled-tasks'
-import { taskStartMark, taskStartStamp, taskStartTitle, type TaskStart } from '@nexgile/shared/threads/task-starts'
+import { taskStartMark, taskStartStamp, taskStartTitle, type StampedStart, type TaskStart } from '@nexgile/shared/threads/task-starts'
 import { eventRunTitle, githubTriggerSchema, type GitHubEvent } from '@nexgile/shared/threads/github-events'
 import { appendAutomationHistoryEntry, createPromptHistoryEntry } from '@nexgile/shared/automations'
 import { GitHubEventWatcher, type GitHubEventReader, type GitHubTriggerTask } from './github-event-watcher'
@@ -104,7 +104,7 @@ import {
   type ThreadRecord,
 } from '@nexgile/shared/threads/types'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
-import { MAX_BUDGET_USD, parseBudget } from '@nexgile/shared/threads/waits'
+import { continuedBudget, MAX_BUDGET_USD, parseBudget } from '@nexgile/shared/threads/waits'
 import {
   cloudTaskThreadTask,
   cloudTaskThreadTitle,
@@ -252,6 +252,8 @@ export interface ThreadsServiceHost {
   workItemChanged?: (change: WorkItemThreadChanged) => void
   /** AUT-1: how a run stands that something from outside started (the cloud runner tells the platform; the desktop app sets none). */
   taskRunChanged?: (change: TaskRunChanged) => void
+  /** AUT-5: threads of a project changed, perhaps the run of a task: its limits look again. */
+  tasksChanged?: (workspaceId: string, projectId: string) => void
   /** CWK-2: the steps of a cloud run's thread changed (at most every 2 s per thread): `work_item_thread.steps`. */
   workItemStepsChanged?: (steps: WorkItemThreadStepsChanged) => void
   /** CWK-4: how a cloud run's change was tried out in the running application, once for each time: `work_item_thread.tried`. */
@@ -1559,6 +1561,10 @@ export class ThreadsService {
     input: {
       taskId: string; name: string; prompt: string; trigger: ScheduledRunTrigger; scriptText?: string; at?: Date
       event?: GitHubEvent; start?: TaskStart; runMode?: 'inside_thread' | 'new_thread'
+      /** AUT-5: what this run may cost; null for no limit, absent where the caller asked for none. */
+      runUsd?: number | null
+      /** AUT-5: the id of a start that waited for the task's limits. */
+      waited?: string
     },
   ): ScheduledThreadStart | null {
     if (!(this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).enabled) return null
@@ -1577,7 +1583,8 @@ export class ThreadsService {
     // The task's latest run, and whether it is still going.
     const own = scheduledTaskThreads(index.threads, input.taskId)
     const latest = own[0]
-    const going = (th: ThreadRecord | undefined) => !!th && !th.resolvedAt && SCHEDULED_RUN_OPEN.has(threadState(th))
+    // AUT-5: a run that stopped at what it may cost holds back no other
+    const going = (th: ThreadRecord | undefined) => !!th && !th.resolvedAt && !th.budget?.ask && SCHEDULED_RUN_OPEN.has(threadState(th))
     if (!isOwnRun(input.trigger) && going(latest)) return skip('the previous run is still going')
 
     if (input.runMode === 'inside_thread' && latest && !latest.resolvedAt) {
@@ -1586,6 +1593,7 @@ export class ThreadsService {
         ...(input.scriptText ? { scriptText: input.scriptText } : {}),
         ...(input.event ? { event: input.event } : {}),
         ...(input.start ? { start: input.start } : {}),
+        ...(input.waited ? { waited: input.waited } : {}),
       })
       const before = scheduledRunThread(latest)
       if (input.start) {
@@ -1593,6 +1601,7 @@ export class ThreadsService {
         if ((latest.pendingNotes?.length ?? 0) >= STARTS_THAT_WAIT) return skip(`${STARTS_THAT_WAIT} messages wait for its thread already: answer or resume the thread first`)
         if (!latest.sessionId && latest.task.length > QUEUED_TASK_MAX) return skip('its thread waits to start and has as much to read as fits')
       }
+      const spentUsd = this.runner.spentUsdOf(latest)
       updateThreads(root, config.slug, threads => {
         const th = threads.find(t => t.id === latest.id)
         if (th?.scheduled) {
@@ -1600,6 +1609,7 @@ export class ThreadsService {
             ...th.scheduled, trigger: keptTrigger(input.trigger), lastRunAt: at.toISOString(),
             start: input.start ? taskStartMark(input.start) : undefined,
           }
+          if (input.runUsd !== undefined) th.budget = continuedBudget(th, input.runUsd, spentUsd)
         }
       })
       // What came from outside is the app's to hand on, never a bubble of the person's
@@ -1618,11 +1628,13 @@ export class ThreadsService {
           ...(input.scriptText ? { scriptText: input.scriptText } : {}),
           ...(input.event ? { event: input.event } : {}),
           ...(input.start ? { start: input.start } : {}),
+          ...(input.waited ? { waited: input.waited } : {}),
         }),
         scheduled: {
           taskId: input.taskId, name: input.name, trigger: keptTrigger(input.trigger),
           ...(input.start ? { start: taskStartMark(input.start) } : {}),
         },
+        ...(input.runUsd != null ? { budgetUsd: input.runUsd } : {}),
       })
       this.host.log?.info(`[threads] ${config.slug}: scheduled task ${input.taskId} (${input.trigger}) started thread ${started.threadId}`)
       return { threadId: started.threadId }
@@ -1640,7 +1652,7 @@ export class ThreadsService {
    * waits, or its chat. The mark alone says nothing there: it is written before the words are handed over. What the kill left out is
    * made good: the card in the project chat.
    */
-  startedFor(workspaceId: string, projectIdOrSlug: string, taskId: string, start: Pick<TaskStart, 'id' | 'number' | 'at'>): Extract<ScheduledThreadStart, { threadId: string }> | null {
+  startedFor(workspaceId: string, projectIdOrSlug: string, taskId: string, start: StampedStart): Extract<ScheduledThreadStart, { threadId: string }> | null {
     const project = this.project(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     const stamp = taskStartStamp(start)
@@ -1648,7 +1660,7 @@ export class ThreadsService {
     const thread = own.find(th => th.task.includes(stamp)) ?? own.filter(th => th.scheduled?.lastRunAt).slice(0, CONTINUED_THREADS_READ).find(th => this.hasStart(th, stamp))
     if (!thread) return null
     this.coordinator.keepThreadCard(workspaceId, project, thread)
-    this.host.log?.info(`[threads] ${config.slug}: start ${start.id} of scheduled task ${taskId} is thread ${thread.id} already`)
+    this.host.log?.info(`[threads] ${config.slug}: the start ${stamp} of scheduled task ${taskId} is thread ${thread.id} already`)
     return thread.task.includes(stamp)
       ? { threadId: thread.id, repeated: true }
       : { threadId: thread.id, continued: true, before: scheduledRunThread(thread), repeated: true }
@@ -1670,7 +1682,7 @@ export class ThreadsService {
   }
 
   /** AUT-1: where the thread has the start, null while the message is still on its way to its chat. `chat`: to be written to the disk first. */
-  startKeptIn(workspaceId: string, projectIdOrSlug: string, threadId: string, start: Pick<TaskStart, 'number' | 'at'>): { chat?: string } | null {
+  startKeptIn(workspaceId: string, projectIdOrSlug: string, threadId: string, start: StampedStart): { chat?: string } | null {
     const project = this.project(workspaceId, projectIdOrSlug)
     const thread = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(th => th.id === threadId)
     const where = thread ? this.hasStart(thread, taskStartStamp(start)) : null
@@ -2275,6 +2287,7 @@ export class ThreadsService {
     this.workItemEvents?.changed(workspaceId, projectId)
     this.taskRunEvents?.changed(workspaceId, projectId)
     this.outsideEvents?.changed(workspaceId, projectId)
+    this.host.tasksChanged?.(workspaceId, projectId)
   }
 
   /** AUT-1: what the runs of starts from outside tell the platform; null where no one takes it. */

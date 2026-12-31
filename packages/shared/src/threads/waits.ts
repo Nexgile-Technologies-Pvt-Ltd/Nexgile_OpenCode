@@ -278,6 +278,16 @@ export function newBudget(usd: number): ThreadBudget {
   return { usd, base: usd, spentUsd: 0 }
 }
 
+/**
+ * AUT-5: the budget of a thread that one more run of its task goes on in: what this run may cost comes on top of what the
+ * thread spent, or of its whole budget while the run before it still works. Null: no limit, so none.
+ */
+export function continuedBudget(thread: Pick<ThreadRecord, 'budget' | 'running'>, runUsd: number | null, spentUsd: number): ThreadBudget | undefined {
+  if (runUsd === null) return undefined
+  const from = thread.running && thread.budget ? Math.max(thread.budget.usd, spentUsd) : spentUsd
+  return { ...newBudget(Math.round((from + runUsd) * 10_000) / 10_000), base: runUsd, spentUsd: Math.round(spentUsd * 10_000) / 10_000, ...(thread.budget?.withoutPrice ? { withoutPrice: true } : {}) }
+}
+
 /** Whether the thread has spent its budget. */
 export function budgetReached(budget: Pick<ThreadBudget, 'usd' | 'spentUsd'> | undefined): boolean {
   return !!budget && (budget.spentUsd ?? 0) >= budget.usd

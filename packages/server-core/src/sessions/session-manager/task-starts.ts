@@ -5,12 +5,13 @@
  * restart, a lost connection, or from its other copy. So each start is looked for before it is run: in the thread's task from its first
  * write, in what a thread that goes on was told, or on the chat. Only what is on the disk is told as settled.
  *
- * One call after the other, and each start after the one before it: the runs come in the order of the messages.
+ * One call after the other, and each start after the one before it: the runs come in the order of the messages. AUT-5: a task that is full
+ * and lets its starts wait is `held`: they stay with the platform, and the other tasks go on.
  *
  * Part of SessionManager: functions that take `this: SessionManager` are the bodies of its methods.
  */
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
-import { parseTaskStart, TASK_STARTS_PER_CALL, type TaskRunState, type TaskStart, type TaskStartResult } from '@nexgile/shared/threads/task-starts'
+import { parseTaskStart, TASK_STARTS_PER_CALL, type HeldTask, type StampedStart, type TaskRunState, type TaskStart, type TaskStartResult, type TaskStartsAnswer } from '@nexgile/shared/threads/task-starts'
 import type { SessionManager } from '../SessionManager'
 import { ScheduledTaskRefusal, turnError } from './automations'
 import type { ManagedSession } from './managed-session'
@@ -33,7 +34,7 @@ const calls = new Map<string, Promise<unknown>>()
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
-export async function startTasks(this: SessionManager, workspaceId: string, starts: unknown): Promise<TaskStartResult[]> {
+export async function startTasks(this: SessionManager, workspaceId: string, starts: unknown): Promise<TaskStartsAnswer> {
   const workspace = getWorkspaceByNameOrId(workspaceId)
   if (!workspace) throw new Error('Workspace not found')
   if (!Array.isArray(starts) || starts.length > TASK_STARTS_PER_CALL) throw new Error(`The starts of tasks are a list of at most ${TASK_STARTS_PER_CALL}`)
@@ -48,8 +49,9 @@ export async function startTasks(this: SessionManager, workspaceId: string, star
   }
 }
 
-async function startInOrder(this: SessionManager, workspaceId: string, starts: readonly unknown[], until: number): Promise<TaskStartResult[]> {
+async function startInOrder(this: SessionManager, workspaceId: string, starts: readonly unknown[], until: number): Promise<TaskStartsAnswer> {
   const results: TaskStartResult[] = []
+  const held = new Map<string, HeldTask>()
   for (const value of starts) {
     if (Date.now() >= until) break
     const start = parseTaskStart(value)
@@ -58,16 +60,18 @@ async function startInOrder(this: SessionManager, workspaceId: string, starts: r
       if (typeof id === 'string') results.push({ id, state: 'refused', code: 'invalid', message: 'This workspace cannot read what came in.' })
       continue
     }
+    if (held.has(start.taskId)) continue
     const result = await startOne.call(this, workspaceId, start)
     // What is not settled holds back what came after it, or the runs would change their order
     if (!result) break
-    results.push(result)
+    if ('taskId' in result) held.set(result.taskId, result)
+    else results.push(result)
   }
-  return results
+  return { results, held: [...held.values()] }
 }
 
-/** One start's result, or null while it is on its way. */
-async function startOne(this: SessionManager, workspaceId: string, start: TaskStart): Promise<TaskStartResult | null> {
+/** One start's result, or null while it is on its way. A `HeldTask`: the task takes it later. */
+async function startOne(this: SessionManager, workspaceId: string, start: TaskStart): Promise<TaskStartResult | HeldTask | null> {
   const waiting = onTheirWay.get(start.id)
   if (waiting && Date.now() - waiting.at < ON_ITS_WAY_MS) {
     if (!await isKept.call(this, workspaceId, start, waiting)) return null
@@ -76,7 +80,8 @@ async function startOne(this: SessionManager, workspaceId: string, start: TaskSt
   onTheirWay.delete(start.id)
   try {
     const run = await this.runScheduledTask({ workspaceId, taskId: start.taskId, trigger: 'start', start })
-    if (run.skipped !== undefined) return { id: start.id, state: 'skipped', reason: run.skipped }
+    if (run.limit?.waits) return { taskId: start.taskId, by: run.limit.by, until: run.limit.until }
+    if (run.skipped !== undefined) return { id: start.id, state: 'skipped', reason: run.skipped, ...(run.limit ? { limit: { by: run.limit.by, until: run.limit.until } } : {}) }
     if (run.threadId && run.projectId && run.continued) {
       const given = { projectId: run.projectId, threadId: run.threadId, at: Date.now() }
       onTheirWay.set(start.id, given)
@@ -100,7 +105,18 @@ async function startOne(this: SessionManager, workspaceId: string, start: TaskSt
 
 /** Waits a while until the thread has the start, and until that is on the disk. */
 async function isKept(this: SessionManager, workspaceId: string, start: TaskStart, given: Given): Promise<boolean> {
-  const until = Date.now() + KEPT_WAIT_MS
+  if (!await hasArrived.call(this, workspaceId, start, given, KEPT_WAIT_MS)) return false
+  onTheirWay.delete(start.id)
+  return true
+}
+
+/** AUT-5: a start that waited for the limits of its task and went to a thread that is there: until its words are on the disk. */
+export async function waitedArrived(this: SessionManager, workspaceId: string, waited: string, given: { projectId: string; threadId: string }): Promise<void> {
+  await hasArrived.call(this, workspaceId, { waited }, given, ON_ITS_WAY_MS)
+}
+
+async function hasArrived(this: SessionManager, workspaceId: string, start: StampedStart, given: { projectId: string; threadId: string }, forMs: number): Promise<boolean> {
+  const until = Date.now() + forMs
   const keptIn = () => sessionRuntimeHooks.startKeptIn ? sessionRuntimeHooks.startKeptIn({ workspaceId, projectId: given.projectId, threadId: given.threadId, start }) : {}
   let kept = keptIn()
   while (!kept) {
@@ -109,7 +125,6 @@ async function isKept(this: SessionManager, workspaceId: string, start: TaskStar
     kept = keptIn()
   }
   if (kept.chat) await this.flushSession(kept.chat)
-  onTheirWay.delete(start.id)
   return true
 }
 

@@ -1,7 +1,7 @@
 import { existsSync, watch } from 'fs'
 import { readFile, writeFile, stat } from 'fs/promises'
 import { join } from 'path'
-import { RPC_CHANNELS, type FileAttachment, type SendMessageOptions, type SessionEvent } from '@nexgile/shared/protocol'
+import { CodedError, RPC_CHANNELS, type FileAttachment, type SendMessageOptions, type SessionEvent } from '@nexgile/shared/protocol'
 import type { StoredAttachment } from '@nexgile/core/types'
 import { anyoneDrafts, getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { perf } from '@nexgile/shared/utils'
@@ -15,6 +15,7 @@ import type { HandlerDeps } from '../handler-deps'
 import { authorOf, personBehind, withAuthor } from '../message-author'
 import { setTransferableHandler } from './transfer'
 import { rememberSessionChoice } from './session-choice'
+import { mayRaiseTaskLimits, ONLY_OWNERS_RAISE } from '../task-limit-rights'
 import { getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { SENT_MEANWHILE } from '../../sessions/session-manager/checkpoints'
 import { projectMoveDestination, projectMoveSelection, projectRestoreStates } from '../../sessions/project-move'
@@ -612,6 +613,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         }
         return sessionManager.setSessionSupervised(sessionId, command.enabled)
       case 'setCostLimit':
+        // AUT-5: of a chat that a task started, it is the limit of the task
+        if (!mayRaiseTaskLimits(ctx) && sessionManager.isAboveTaskLimit?.(sessionId, command.usd)) throw new CodedError('FORBIDDEN_ROLE', ONLY_OWNERS_RAISE)
         return sessionManager.setSessionCostLimit(sessionId, command.usd)
       case 'respondHookConfirm':
         if (typeof command.messageId !== 'string' || !command.messageId) {
