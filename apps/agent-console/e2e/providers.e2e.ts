@@ -501,6 +501,7 @@ test('light and dark, in both languages, on every width: nothing is wider than t
   const { page, add } = await open(bench, context, 'furnace')
   const name = `a-${'very-long-name-'.repeat(3)}${crypto.randomUUID().slice(0, 6)}`
   await add(name, byIdentity(address), null, 'Donaudampfschifffahrtsgesellschaftskapitänsmützenhalterung مراجعة 🧾')
+  await page.reload()
   await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
   await expect(main(page).getByRole('heading', { level: 1, name: 'Modelle' })).toBeVisible()
   await expect(card(page, name)).toBeVisible()
