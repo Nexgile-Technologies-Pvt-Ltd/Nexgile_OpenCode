@@ -76,6 +76,7 @@ import { programRoutes } from './programs.ts'
 import { publicAgentRoutes } from './public-agents.ts'
 import { caseSetRoutes } from './case-sets.ts'
 import { caseTestRoutes } from './case-tests.ts'
+import { runClassRoutes } from './run-class.ts'
 import { qualityRoutes } from './quality.ts'
 import { qualityRoundRoutes } from './quality-rounds.ts'
 import { recoveryRoutes } from './recovery.ts'
@@ -153,6 +154,7 @@ export const ROUTES: readonly Route[] = [
   ...qualityRoutes,
   ...qualityRoundRoutes,
   ...caseTestRoutes,
+  ...runClassRoutes,
   ...caseSetRoutes,
   ...releaseRoutes,
   ...ruleFindRoutes, ...ruleMeasureRoutes, ...runTroubleRoutes,

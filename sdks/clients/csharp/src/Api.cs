@@ -86,6 +86,8 @@ internal static class Api
         quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
         case_tests.list GET /api/v1/areas/{area}/case-tests
         case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+        runs.class GET /api/v1/areas/{area}/runs/{run}/class
+        class_changes.list GET /api/v1/areas/{area}/class-changes
         case_sets.list GET /api/v1/areas/{area}/case-sets
         case_sets.get GET /api/v1/areas/{area}/case-sets/{set}
         case_sets.runs GET /api/v1/areas/{area}/case-sets/{set}/runs
@@ -373,6 +375,14 @@ public sealed record MeAreasSees
 }
 
 /// <summary>Of <c>me.get</c>.</summary>
+public sealed record MeAreasClasses
+{
+    /// <summary>unofficial, official, official-sensitive, protected, secret, top-secret</summary>
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+}
+
+/// <summary>Of <c>me.get</c>.</summary>
 public sealed record MeAreas
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -381,6 +391,7 @@ public sealed record MeAreas
     [JsonPropertyName("sees")] public MeAreasSees Sees { get; init; } = null!;
     /// <summary>a2a, alerts, answer_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, public_agents, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench</summary>
     [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
+    [JsonPropertyName("classes")] public IReadOnlyList<MeAreasClasses>? Classes { get; init; }
     [JsonPropertyName("isCheck")] public JsonElement? IsCheck { get; init; }
 }
 
@@ -859,6 +870,14 @@ public sealed record StartFormConnections
 }
 
 /// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormClasses
+{
+    /// <summary>unofficial, official, official-sensitive, protected, secret, top-secret</summary>
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
 public sealed record StartForm
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -876,6 +895,7 @@ public sealed record StartForm
     [JsonPropertyName("files")] public StartFormFiles? Files { get; init; }
     [JsonPropertyName("examples")] public IReadOnlyList<StartFormExamples> Examples { get; init; } = null!;
     [JsonPropertyName("connections")] public IReadOnlyList<StartFormConnections> Connections { get; init; } = null!;
+    [JsonPropertyName("classes")] public IReadOnlyList<StartFormClasses> Classes { get; init; } = null!;
 }
 
 /// <summary>Of <c>runs.start</c>.</summary>
@@ -905,6 +925,8 @@ public sealed record StartRequest
 {
     [JsonPropertyName("input")] public IReadOnlyDictionary<string, JsonElement> Input { get; init; } = null!;
     [JsonPropertyName("connections")] public IReadOnlyDictionary<string, string>? Connections { get; init; }
+    /// <summary>unofficial, official, official-sensitive, protected, secret, top-secret</summary>
+    [JsonPropertyName("class")] public string? Class { get; init; }
     [JsonPropertyName("package")] public string? Package { get; init; }
     [JsonPropertyName("trigger")] public string? Trigger { get; init; }
     [JsonPropertyName("inMyName")] public bool? InMyName { get; init; }
@@ -952,6 +974,7 @@ public sealed record Started
     [JsonPropertyName("isNew")] public bool IsNew { get; init; }
     [JsonPropertyName("waitsFor")] public StartedWaitsFor? WaitsFor { get; init; }
     [JsonPropertyName("callsWebhook")] public bool? CallsWebhook { get; init; }
+    [JsonPropertyName("isSeen")] public JsonElement? IsSeen { get; init; }
 }
 
 /// <summary>Of <c>events.tell</c>.</summary>

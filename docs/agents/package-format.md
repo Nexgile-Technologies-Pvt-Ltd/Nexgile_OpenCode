@@ -659,6 +659,7 @@ decides_about:
 | `case` | yes | fields | One piece of business work. The same case is not started twice. |
 | `case.key` | yes | text | What makes two starts the same case: "${input.invoiceId}". One value, because an expression does not put texts together. |
 | `case.keep` |  | text | For this time, the same key gives the run that is there. 30 days when nothing is written. |
+| `case.class` |  | `unofficial`, `official`, `official-sensitive`, `protected`, `secret`, `top-secret` or text | The class of its information, for the rules of the organisation: one that every case has, such as "protected", or the field that says it, such as "${input.class}". A marking in the texts of the case counts too: the higher one holds. What is no class counts as the highest that a rule names. |
 | `triggers` | yes | list: fields | What starts it. An empty list for a workflow that only other workflows use. |
 | `input` | yes | [shape](#shapes-of-data) of the type `object` | What is known at the start. |
 | `kept` |  | by name: fields | What this workflow keeps from one run for the next one, by its name. A step of the kind "remember" changes it, and "${kept.last-letter}" is the value as this run has found it when it began. |
@@ -2514,6 +2515,7 @@ id: closing-orders
 title: Closing orders
 source: closing-orders.pdf
 date: 2026-11-02
+class: official
 ---
 
 # Closing orders
@@ -2537,6 +2539,7 @@ Mia ordered number 7. Tom paid for it.
 | `title` | yes | text | What an answer names as its source. |
 | `source` |  | text | Where it comes from: the name of the file, or an address. |
 | `date` |  | day | From which day the text is. An agent hears it with each part. |
+| `class` |  | `unofficial`, `official`, `official-sensitive`, `protected`, `secret`, `top-secret` | The class of its information, such as "protected". The rules of the organisation for this class hold for the document and for every case that uses it. A marking in its text counts too: the higher one holds. |
 | `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about the document beside its text: "country: DE" or "country: [DE, AT]". For a read with "where" in tests and tries, in which this document stands in for one of a knowledge base (`test_documents`). |
 | `body` | yes | text | The text below the head, in Markdown. A line with "#" is a heading: an answer names it as the place. |
 

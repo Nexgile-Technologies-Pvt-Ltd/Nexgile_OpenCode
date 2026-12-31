@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto'
 import { type AgentPackage, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import type { CaseFiles } from '../agent-step/input-files.ts'
+import type { ClassDesk } from '../classes/index.ts'
 import type { ContentPolicy, MeaningFinder } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, JsonObject, Stops } from '../contracts/index.ts'
 import { type AreaActor, addCaseTest, agreeToCaseTest, type AreaTx, askForCaseTest, type CaseTestRow, type CaseTestWithBody, changeCaseTest, dropCaseTest, getCaseTest, getPersonInArea, getRelease, getRun, listCaseTests, listCaseTestsForStudio, listJudgedAgents, listJudgedRuns, noteCaseTestLeaves, noteCaseTestSent, noteCaseTestWaits, returnCaseTest, rolesOf, type SeenCaseTest, sha256, type Store } from '../store/index.ts'
@@ -45,6 +46,8 @@ export interface CaseTestDeskOptions {
   policyOf(areaId: string, of: { release: string }): Promise<ContentPolicy> | ContentPolicy
   meanings: MeaningFinder
   stops: Pick<Stops, 'covering'>
+  /** Of a case with a class from which something follows, such as PROTECTED, nobody makes a test (GRD-3). Without it, no case has one. */
+  classes?: Pick<ClassDesk, 'closedRuns'>
   /** Whether an administrator lets this area give out tests of its cases. */
   isOn(areaId: string): boolean
 }
@@ -67,10 +70,10 @@ export interface OpenCaseTest {
 
 /**
  * Why something was not done. `gone`: there is no such run or test, or its data is deleted. `changed`: somebody else was faster. `own`: a second
- * person has to agree. `off`: the area gives out no cases.
+ * person has to agree. `off`: the area gives out no cases. `classed`: the case has a class whose texts stay in it.
  */
 export type CaseTestProblem =
-  | { problem: 'gone' | 'changed' | 'own' | 'off' | 'is_test' | 'nothing_there' | 'not_looked_at' | NoTestOf }
+  | { problem: 'gone' | 'changed' | 'own' | 'off' | 'classed' | 'is_test' | 'nothing_there' | 'not_looked_at' | NoTestOf }
   /** What a person said does not fit to the case. */
   | { problem: 'not_usable'; field: 'text' | 'result' | 'actions' | 'unasked' | 'judge' | 'why'; message: string }
   /** Something of a real person is still in it. */
@@ -101,10 +104,11 @@ export class CaseTestDesk {
     const found = await store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
       const [open] = await listCaseTests(tx, { runIds: [runId], states: ['draft', 'asked', 'agreed'] })
-      return run && { run, open, release: await getRelease(tx, run.releaseId), judged: await listJudgedRuns(tx, { runId }) }
+      return run && { run, open, release: await getRelease(tx, run.releaseId), judged: await listJudgedRuns(tx, { runId }), isClosed: (await this.options.classes?.closedRuns(tx, [runId]))?.has(runId) ?? false }
     }, 'case_tests.look')
     if (!found?.release) return { problem: 'gone' }
-    const { run, open, release, judged } = found
+    const { run, open, release, judged, isClosed } = found
+    if (isClosed) return { problem: 'classed' }
     if (open) return { id: open.id, revision: open.revision }
     if (run.isTest) return { problem: 'is_test' }
     const never = canBeTest(run)
@@ -310,10 +314,12 @@ export class CaseTestDesk {
   }
 
   /** The draft that a person has before them. */
-  private async draft(areaId: string, { id, revision }: SeenCaseTest): Promise<{ row: CaseTestWithBody; body: Body; pkg: AgentPackage } | { problem: 'gone' } | { problem: 'changed'; row: CaseTestRow }> {
+  private async draft(areaId: string, { id, revision }: SeenCaseTest): Promise<{ row: CaseTestWithBody; body: Body; pkg: AgentPackage } | { problem: 'gone' | 'classed' } | { problem: 'changed'; row: CaseTestRow }> {
     const found = await this.read(areaId, id)
     if (!found?.body || !found.pkg) return { problem: 'gone' }
     const { row, body, pkg } = found
+    // the class can have come since the draft was made, and then it goes nowhere
+    if (await this.options.store.inArea(areaId, async (tx) => (await this.options.classes?.closedRuns(tx, [row.runId]))?.has(row.runId), 'case_tests.classed')) return { problem: 'classed' }
     return row.state === 'draft' && row.revision === revision ? { row, body, pkg } : { problem: 'changed', row }
   }
 

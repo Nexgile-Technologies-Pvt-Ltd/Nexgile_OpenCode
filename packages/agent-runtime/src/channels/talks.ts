@@ -47,6 +47,8 @@ export interface TalkAnswer {
   beside?: Array<{ title: string | null; link: string }>
   /** The conversation in the Console. */
   link: string | null
+  /** Its case, whose class says who may read it and where. */
+  caseId?: string
   /** Who may read it. What rests on the own rights of the person is for the asker alone, wherever they asked. */
   seenBy: 'asker' | 'everyone'
 }

@@ -1991,6 +1991,133 @@ exports[`every event has a sentence in every language en 1`] = `
     What goes to Studio: title: Ada Example has asked twice"
 ,
   
+"case.classed: The case is PROTECTED from here on: a text in it is marked so.
+    (waiting)
+    Class before: OFFICIAL"
+,
+  
+"case.classed: The case is PROTECTED from here on: it has a file of this class.
+    (waiting)
+    Class before: OFFICIAL"
+,
+  
+"case.classed: The case is PROTECTED from here on: nobody could read which class a file has, so it counts as the highest one.
+    (waiting)
+    Class before: OFFICIAL"
+,
+  
+"case.classed: The case is PROTECTED from here on: it has read something in a document of this class.
+    (waiting)
+    Class before: OFFICIAL"
+,
+  
+"case.classed: The case is PROTECTED from the start: its workflow says so.
+    (waiting)
+    Class before: OFFICIAL"
+,
+  
+"case.classed: The case is PROTECTED from here on: a run that belongs to it has this class.
+    (waiting)
+    Class before: OFFICIAL"
+,
+  
+"case.classed: The case is PROTECTED from here on: it has read what a case of this class had kept.
+    (waiting)
+    Class before: OFFICIAL"
+,
+  
+"case.classed: Mia Member gave the case the class OFFICIAL: Sensitive.
+    (waiting)"
+,
+  
+"case.class_asked: Mia Member asked that the case have no class and no longer be PROTECTED.
+    (waiting)
+    Reason: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner agreed: the case has no class any more. It was PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner did not agree: the case stays PROTECTED.
+    (bad)
+    Reason: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner no longer asks for a lower class: the case stays PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Nobody can agree to a lower class any more: something with a higher one has come in the meantime.
+    (plain)"
+,
+  
+"case.class_asked: Mia Member asked that the case be OFFICIAL and no longer PROTECTED.
+    (waiting)
+    Reason: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner agreed: the case is OFFICIAL and no longer PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner did not agree: the case stays PROTECTED.
+    (bad)
+    Reason: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner no longer asks for a lower class: the case stays PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Nobody can agree to a lower class any more: something with a higher one has come in the meantime.
+    (plain)"
+,
+  
+"case.class_asked: Mia Member asked that a file of the case have no class and no longer be PROTECTED.
+    (waiting)
+    Reason: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner agreed: a file of the case has no class any more. It was PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner did not agree: a file of the case stays PROTECTED.
+    (bad)
+    Reason: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner no longer asks for a lower class: a file of the case stays PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Nobody can agree to a lower class for a file of the case any more: its class has changed in the meantime.
+    (plain)"
+,
+  
+"case.class_asked: Mia Member asked that a file of the case be OFFICIAL and no longer PROTECTED.
+    (waiting)
+    Reason: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner agreed: a file of the case is OFFICIAL and no longer PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner did not agree: a file of the case stays PROTECTED.
+    (bad)
+    Reason: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner no longer asks for a lower class: a file of the case stays PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Nobody can agree to a lower class for a file of the case any more: its class has changed in the meantime.
+    (plain)"
+,
+  
 "case.kept_back: Olivia Owner took the test out of this case back. It was on its way already, so it can be in Studio all the same.
     (plain)"
 ,
@@ -5621,6 +5748,133 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Durch erfundene Daten ersetzt: 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerschei…
     Was an Studio geht: title: Ada Example has asked twice"
+,
+  
+"case.classed: Der Fall ist ab hier PROTECTED: Ein Text darin ist so gekennzeichnet.
+    (waiting)
+    Klasse davor: OFFICIAL"
+,
+  
+"case.classed: Der Fall ist ab hier PROTECTED: Er hat eine Datei mit dieser Klasse.
+    (waiting)
+    Klasse davor: OFFICIAL"
+,
+  
+"case.classed: Der Fall ist ab hier PROTECTED: Niemand konnte lesen, welche Klasse eine Datei hat, deshalb gilt sie als die höchste.
+    (waiting)
+    Klasse davor: OFFICIAL"
+,
+  
+"case.classed: Der Fall ist ab hier PROTECTED: Er hat etwas in einem Dokument mit dieser Klasse gelesen.
+    (waiting)
+    Klasse davor: OFFICIAL"
+,
+  
+"case.classed: Der Fall ist von Anfang an PROTECTED: Sein Ablauf sagt es.
+    (waiting)
+    Klasse davor: OFFICIAL"
+,
+  
+"case.classed: Der Fall ist ab hier PROTECTED: Ein Lauf, der zu ihm gehört, hat diese Klasse.
+    (waiting)
+    Klasse davor: OFFICIAL"
+,
+  
+"case.classed: Der Fall ist ab hier PROTECTED: Er hat gelesen, was ein Fall mit dieser Klasse aufgehoben hatte.
+    (waiting)
+    Klasse davor: OFFICIAL"
+,
+  
+"case.classed: Mia Member hat dem Fall die Klasse OFFICIAL: Sensitive gegeben.
+    (waiting)"
+,
+  
+"case.class_asked: Mia Member möchte, dass der Fall keine Klasse mehr hat. Er ist PROTECTED.
+    (waiting)
+    Begründung: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner hat zugestimmt: Der Fall hat keine Klasse mehr. Er war PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner hat nicht zugestimmt: Der Fall bleibt PROTECTED.
+    (bad)
+    Begründung: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner möchte keine niedrigere Klasse mehr: Der Fall bleibt PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Niemand kann einer niedrigeren Klasse mehr zustimmen: Inzwischen ist etwas mit einer höheren dazugekommen.
+    (plain)"
+,
+  
+"case.class_asked: Mia Member möchte, dass der Fall OFFICIAL ist und nicht mehr PROTECTED.
+    (waiting)
+    Begründung: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner hat zugestimmt: Der Fall ist OFFICIAL und nicht mehr PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner hat nicht zugestimmt: Der Fall bleibt PROTECTED.
+    (bad)
+    Begründung: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner möchte keine niedrigere Klasse mehr: Der Fall bleibt PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Niemand kann einer niedrigeren Klasse mehr zustimmen: Inzwischen ist etwas mit einer höheren dazugekommen.
+    (plain)"
+,
+  
+"case.class_asked: Mia Member möchte, dass eine Datei des Falls keine Klasse mehr hat. Sie ist PROTECTED.
+    (waiting)
+    Begründung: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner hat zugestimmt: Eine Datei des Falls hat keine Klasse mehr. Sie war PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner hat nicht zugestimmt: Eine Datei des Falls bleibt PROTECTED.
+    (bad)
+    Begründung: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner möchte keine niedrigere Klasse mehr: Eine Datei des Falls bleibt PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Niemand kann einer niedrigeren Klasse für eine Datei des Falls mehr zustimmen: Ihre Klasse hat sich inzwischen geändert.
+    (plain)"
+,
+  
+"case.class_asked: Mia Member möchte, dass eine Datei des Falls OFFICIAL ist und nicht mehr PROTECTED.
+    (waiting)
+    Begründung: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner hat zugestimmt: Eine Datei des Falls ist OFFICIAL und nicht mehr PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner hat nicht zugestimmt: Eine Datei des Falls bleibt PROTECTED.
+    (bad)
+    Begründung: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner möchte keine niedrigere Klasse mehr: Eine Datei des Falls bleibt PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Niemand kann einer niedrigeren Klasse für eine Datei des Falls mehr zustimmen: Ihre Klasse hat sich inzwischen geändert.
+    (plain)"
 ,
   
 "case.kept_back: Olivia Owner hat den Test aus diesem Fall zurückgenommen. Er war schon unterwegs und kann deshalb trotzdem in Studio sein.

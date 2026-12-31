@@ -16,7 +16,7 @@ import type { CaseFiles, FileOfCase, PicturesOfFile, RowsOfCase } from '../agent
 import { type ContentKind, type ContentOf, isHiddenFromAgents, type LinkedSystems, type RunScope } from '../contracts/index.ts'
 import type { GivenTables, GivenTablesQuestion, ReadsGivenTables } from '../own-tables/index.ts'
 import { type AboutFile, CHANGED_THERE, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isTable, LOST, NO_FILES_HERE, NO_TABLE, NOT_GIVEN, notRead, type Paper, readerTypeOf, type RowsOrder, sheetOfText, type TablesOfFile, type WholeFile, WHY_UNREADABLE } from '../documents/index.ts'
-import { beginOf, FileLost, FileNotGiven, FileParts, isLinked } from '../files/index.ts'
+import { BEGINS_ARE_READ, beginOf, FileLost, FileNotGiven, FileParts, isLinked } from '../files/index.ts'
 import { allOf, type GivenBytes, isAskedFor } from '../own-process/index.ts'
 import { nameOfNumber, type OwnerOfFile, type PageOfFile, type PageWaits, papersOfPicture, papersWithPictures, picturesOn, type ReadPages, recognise, type Written } from '../recognition/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
@@ -313,8 +313,6 @@ export const openedOf = async (parts: FileParts, { objects }: Pick<Store, 'objec
   ofRun ? parts.readable(areaId, ofRun, signal) : loadFile(objects, areaId, ofAnswer!)
 type WhyNoBytes = 'lost' | FileNotGiven['why']
 const noText = (why: WhyNoBytes) => ({ kind: 'no_text' as const, why })
-/** Texts without any order in them: an agent gets the begin of a very long one, and is told so. */
-const BEGINS_ARE_READ: ReadonlySet<string> = new Set([TYPES.csv, TYPES.text, TYPES.markdown])
 /** Each of them lies in the memory while somebody reads it. */
 const begins = new AtOnce(4)
 async function withBegin<T extends ReadFile>(isText: boolean, bytes: GivenBytes, read: (bytes: GivenBytes) => Promise<T>): Promise<T> {

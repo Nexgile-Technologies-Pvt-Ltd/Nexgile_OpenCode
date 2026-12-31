@@ -26,9 +26,9 @@ export const waitingFor = async (tx: AreaTx, { about, aboutId }: { about: InboxK
   about === 'approval' ? await getApproval(tx, aboutId, how) : await getQuestion(tx, { id: aboutId }, how)
 
 /** People of the area are asked as soon as those outside who can still answer are not enough any more. Who was asked already hears nothing twice. */
-export async function askInstead(tx: AreaTx, row: Waiting, now: Date): Promise<void> {
+export async function askInstead(deps: Pick<PeopleDeps, 'classes'>, tx: AreaTx, row: Waiting, now: Date): Promise<void> {
   await lookWhetherEnough(tx, row)
-  if (row.state === 'open' && !(await isOpenOutside(tx, row))) await askFirst(tx, kindOf(row), row, now)
+  if (row.state === 'open' && !(await isOpenOutside(tx, row))) await askFirst(deps, tx, kindOf(row), row, now)
 }
 
 /** The due step of an invitation. False: there was none. */
@@ -36,7 +36,7 @@ export async function stepOutside(deps: PeopleDeps, tx: AreaTx, { row, one }: He
   if (one.state !== 'asked') return false
   if (one.endsAt <= now) {
     await endOne(deps, tx, row, one, { state: 'over' }, now)
-    await askInstead(tx, row, now)
+    await askInstead(deps, tx, row, now)
     return true
   }
   if (one.remindedAt !== null) return false
@@ -44,7 +44,7 @@ export async function stepOutside(deps: PeopleDeps, tx: AreaTx, { row, one }: He
   await addOutsideMail(tx, { outsideId: one.id, kind: 'remind', linkNumber: one.linkNumber }, now)
   // half of the time is over: a call by somebody who knows them may bring more than one more email. Where several outside have to say yes, one person here
   // would answer for all of them, so nobody is asked before those outside are too few
-  if (row.state === 'open' && one.enough === null) await askFirst(tx, kindOf(row), row, now)
+  if (row.state === 'open' && one.enough === null) await askFirst(deps, tx, kindOf(row), row, now)
   return true
 }
 
@@ -55,7 +55,7 @@ export async function endUnlessAllowed(deps: PeopleDeps, tx: AreaTx, { row, one 
   if (why === null) return null
   await endOne(deps, tx, row, one, { state: 'not_allowed', why }, now)
   await tellNotAsked(tx, pkg, why, known.to?.domain ?? '', now)
-  await askInstead(tx, row, now)
+  await askInstead(deps, tx, row, now)
   return why
 }
 
@@ -67,5 +67,5 @@ export async function failOutside(deps: PeopleDeps, tx: AreaTx, { row, one }: He
   // where several have to say yes, the others can be enough
   const instead = one.enough === null ? 'People of the area are asked in their place.' : 'When too few are left who can still answer, people of the area are asked.'
   await addTrouble(tx, { code: `outside.${state}`, about: { package: pkg, [kindOf(row)]: row.id }, message: `"${pkg}" asks somebody outside the company, and ${why}. ${instead} A new link is on the page of the ${kindOf(row)}.`, at: now })
-  await askInstead(tx, row, now)
+  await askInstead(deps, tx, row, now)
 }

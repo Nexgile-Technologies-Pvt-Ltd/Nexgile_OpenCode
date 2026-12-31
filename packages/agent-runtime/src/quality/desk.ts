@@ -6,6 +6,7 @@
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
 import { type CodeDesk, judgesInBox } from '../code/index.ts'
+import { withTextsOf } from '../classes/index.ts'
 import { type Clock, type ContentChecks, type ModelClient, NotNow, type Stops } from '../contracts/index.ts'
 import { dayAfter, dayOf, endOfDay } from '../ledger/window.ts'
 import { addAreaEvent, readCaseKey } from '../record/index.ts'
@@ -235,7 +236,8 @@ export class QualityDesk {
   private async judgeOne(areaId: string, work: WorkToJudge, { setting, lot, key, written, today }: { setting: Quality; lot: LotOfSetting; key: string; written: string; today: string }, signal: AbortSignal): Promise<'judged' | 'waits'> {
     const { clock } = this.options
     const rest = this.rests.get(key)
-    const problem = await this.judge(areaId, work, { setting, lot, today }, signal).catch(async (error: unknown) => {
+    // the class of the case can go up while it is read, so each question to a model asks for it once more
+    const problem = await withTextsOf({ runId: work.runId }, () => this.judge(areaId, work, { setting, lot, today }, signal)).catch(async (error: unknown) => {
       if (signal.aborted) {
         await this.wait(areaId, work, null, clock.now()).catch(() => {})
         throw error

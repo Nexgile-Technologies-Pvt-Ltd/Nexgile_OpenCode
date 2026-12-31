@@ -95,7 +95,7 @@ export function judgedCheck({ labelsOf, onJudged, isOn = () => true, remembers =
     isFor: (areaId, place, { judged }) => judged !== null && isOn(areaId) && rulesAt(judged, place).length > 0,
     onlyMarks: (_areaId, place, policy) => policy.judged!.away === 'go_on' && followsOf(policy, place).every((follow) => follow === 'note' || follow === 'warn'),
     whenAway: (_areaId, { judged }) => judged!.away,
-    async check({ areaId, place, policy, texts: all, ofPackage, modelLabels, signal }): Promise<OutsideCheckAnswer> {
+    async check({ areaId, place, policy, texts: all, ofPackage, modelLabels, of, signal }): Promise<OutsideCheckAnswer> {
       const { model, most } = policy.judged!
       // "never promise a return" in the instructions of an agent breaks no rule
       const texts = ofPackage.size === 0 ? all : all.map((text, index) => (ofPackage.has(index) ? '' : text))
@@ -106,10 +106,10 @@ export function judgedCheck({ labelsOf, onJudged, isOn = () => true, remembers =
       const known = remembers ? kept.get(key) : null
       let judgement = known && { ...known, calls: 0, costUsd: '0', tookMs: 0 }
       if (!judgement) {
-        const asked = { areaId, place, rules, texts, labels, model, most, signal }
+        const asked = { areaId, place, rules, texts, labels, model, most, of, signal }
         judgement = await (remembers && place === 'to_model' ? judgeTalk(asked, base) : judge(asked, parts))
-        // a model that is away or slow may be there again
-        if (judgement.notJudged === null || isForGood(judgement.notJudged)) kept.set(key, judgement)
+        // a model that is away or slow may be there again, and in a case of another class the model may read the same text
+        if (judgement.notJudged === null || (isForGood(judgement.notJudged) && judgement.notJudged !== 'not_allowed')) kept.set(key, judgement)
         const { found, ...note } = judgement
         onJudged?.({ areaId, place, ...note, found: found.length })
       }

@@ -133,6 +133,7 @@ export const memoryActivityRoutes = [
   }),
   route({
     id: 'memory.try',
+    asks: true,
     method: 'POST',
     path: '/api/v1/areas/:area/memory-try',
     who: READERS,

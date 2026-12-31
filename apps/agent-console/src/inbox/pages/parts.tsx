@@ -22,7 +22,7 @@ import type { Approval } from '../words.ts'
 
 /** What the pages get from `src/pages/Inbox.tsx`. */
 export interface InboxPlace {
-  area: Pick<AreaOfMe, 'id' | 'roles' | 'features'>
+  area: Pick<AreaOfMe, 'id' | 'roles' | 'features' | 'classes'>
   me: { id: string; name: string }
   /** The search of the list from which the person came, with its "?": "back" and "the next one" keep to it. */
   search: string

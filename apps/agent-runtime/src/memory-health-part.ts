@@ -3,6 +3,7 @@
  * them; in which areas, and with which model. An area that has the part `memory` switched off has nothing of it, and one that says `health: false` no look.
  */
 import { type AgentMemoryOptions, KindDesk, KindSorter, MemoryHealth, MemoryRepairs } from '@nexgile/agent-runtime/agent-memory'
+import type { ClassDesk, OpenOnly } from '@nexgile/agent-runtime/classes'
 import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { Drafts } from '@nexgile/agent-runtime/knowledge-bases'
 import { DRAFT_ROLE } from '@nexgile/agent-runtime/models'
@@ -29,10 +30,11 @@ interface Base {
   labelsOf: LabelsOfAgents
   releases: Pick<StoredReleases, 'everyInUse'>
   stops: Pick<Stops, 'covering'>
+  classes: Pick<ClassDesk, 'openOnly'>
   log: Log
 }
 
-export function createMemoryHealth({ settings, areaSettings, store, clock, content, search, models, labelsOf, releases, stops, log }: Base): { repairs: MemoryRepairs; kinds: KindDesk; part: Part } {
+export function createMemoryHealth({ settings, areaSettings, store, clock, content, search, models, labelsOf, releases, stops, classes, log }: Base): { repairs: MemoryRepairs; kinds: KindDesk; part: Part } {
   const areas = (): string[] => settings.areas.map(({ id }) => id).filter((id) => hasFeature(settings, id, 'memory'))
   const ofArea = (area: string) => settings.areas.find(({ id }) => id === area)!
   const healthOf = (area: string) => (hasFeature(settings, area, 'memory') ? ofArea(area).memory.health : null)
@@ -42,14 +44,15 @@ export function createMemoryHealth({ settings, areaSettings, store, clock, conte
   const drafts = new Drafts({ store, clock, models, labelsOf, roleOf, allowed: search.forModel })
   const isStopped = async (area: string): Promise<boolean> => !hasFeature(settings, area, 'memory') || (await stops.covering({ areaId: area })) !== null
   const modelOf = (area: string) => search.models.of(area)?.model ?? null
+  const openOnly: OpenOnly = (areaIds, work) => classes.openOnly(areaIds, work)
   const health = new MemoryHealth({
-    store, clock, content, keys: settings.encryptionKeys, rulesOf, areas, healthOf, timeZoneOf, drafts, isStopped, log, modelOf,
+    store, clock, content, keys: settings.encryptionKeys, rulesOf, areas, healthOf, timeZoneOf, drafts, isStopped, log, modelOf, openOnly,
     async agentsOf(area) {
       const { packages, isWhole } = await releases.everyInUse(area)
       return isWhole ? packages.flatMap(({ manifest, agents }) => Object.keys(agents).map((agent) => ({ package: manifest.name, agent }))) : null
     },
   })
-  const sorter = new KindSorter({ store, clock, rulesOf, areas, drafts, isStopped, log })
+  const sorter = new KindSorter({ store, clock, rulesOf, areas, drafts, isStopped, log, openOnly })
   const over = new AbortController()
   let working: Promise<unknown> = Promise.resolve()
   let forget = (): void => {}

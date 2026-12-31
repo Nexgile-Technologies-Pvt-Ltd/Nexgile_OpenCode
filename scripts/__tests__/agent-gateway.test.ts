@@ -80,6 +80,10 @@ const OTHERS: Record<string, string> = {
   'apps/agent-runtime/src/package-tests/stored-files.ts ToolConnector.read': 'a connector itself, which only the gateway calls (FIL-5): in the tests of a package its files stand in place of those of the server, and a search for documents goes on to the connector of the made-up ones',
   'apps/agent-runtime/src/package-tests/repositories.ts ToolConnector.read': 'a connector itself, which only the gateway calls (TOL-5): in the tests of a package it adds what the test lets go wrong, and goes on to the connector that it stands around',
   'apps/agent-runtime/src/package-tests/repositories.ts ToolConnector.write': 'the same one',
+  'packages/agent-runtime/src/connectors/own-documents/connector.ts ToolConnector.read': 'a connector itself, which only the gateway calls (GRD-3): it leaves out the documents whose class of information this work may not have, and goes on to the connector of the others',
+  'packages/agent-runtime/src/connectors/own-documents/connector.ts ToolConnector.document': 'the same one',
+  'packages/agent-runtime/src/connectors/knowledge/connector.ts ToolConnector.read': 'the same for the documents of a knowledge base: the connector goes on to itself, and the database shows it no document of such a class',
+  'packages/agent-runtime/src/connectors/knowledge/connector.ts ToolConnector.document': 'the same one',
   'packages/agent-runtime/src/ontology-checks/calls.ts Systems.read': 'the command check-map: does the system answer as a draft of the business map says? With the password of the person who starts it, before anybody has approved the draft',
   'packages/agent-runtime/src/ontology-checks/calls.ts Systems.look': 'the same command: the check of an action is a read. It never calls the action',
 }

@@ -601,6 +601,24 @@ const saw = (what: string): PressedButton['open'] => async (bench, context) => {
   return { page, written, words: 'Seen with my own eyes.', button: () => answer.getByRole('button', { name: `Send: ${what}` }), shows: says(page, what === 'I cannot tell' ? 'That you looked stands in the record.' : 'Your answer stands in the record, and the run goes on from it.'), count: async () => (await view()).looks.length + ((await view()).answered ? 1 : 0) }
 }
 
+const CLASS_AREA = 'keep'
+const OFFICER = ['operator', 'case-officer']
+const PROTECTED = 'PROTECTED\n\nThe visit is on Friday.\n\nPROTECTED'
+/** The page of a run about this letter, in an area with rules for classes of information. `askedFor`: this person has asked for that lower class already. */
+async function classed(bench: Bench, context: BrowserContext, note: string, { askedFor }: { askedFor?: string } = {}) {
+  await bench.tell('starts', { area: CLASS_AREA, triggers: '- { id: desk, kind: manual }' })
+  let run = ''
+  const { page, get } = await at(bench, context, CLASS_AREA, 'runs', OFFICER, { first: async (send, get) => {
+    const order = unique('C')
+    await send('POST', 'workflows/returns/runs', { input: { order, note } })
+    run = (await get(`runs?q=${order}`)).runs[0].id
+    if (askedFor) await send('POST', `runs/${run}/class-changes`, { from: 'protected', to: askedFor, reason: 'It is over' })
+  } })
+  await page.goto(`${bench.address}/areas/${CLASS_AREA}/runs/${run}`)
+  await settled(page)
+  return { page, run, get }
+}
+
 /** Opens the dialog of a button and writes a reason into it. */
 /** `button`: what opens it. Null: it is open. */
 async function inDialog(page: Page, button: Locator | null, label: string, confirm: string): Promise<Pick<Opened, 'button' | 'written' | 'words'>> {
@@ -4080,6 +4098,47 @@ export const BUTTONS: Record<string, PressedButton> = {
       await bench.tell('changedTool', { id })
       const { page, get } = await at(bench, context, 'finance', `tools/refunds/action/${id}`, ['finance-lead'])
       return { page, button: () => page.getByRole('button', { name: 'Use the new tool' }), shows: says(page, 'This tool is right again, or its owner has confirmed it.'), count: async () => (JSON.stringify(await get('tool-changes')).includes(id) ? 0 : 1) }
+    },
+  },
+  'a higher class of a case': {
+    route: 'runs.raise_class',
+    hears: /^It is OFFICIAL from now on\./,
+    async open(bench, context) {
+      const { page, run, get } = await classed(bench, context, 'Good morning')
+      await main(page).getByRole('button', { name: 'Give it a class' }).click()
+      const written = (): Locator => dialog(page).getByLabel('New class')
+      await written().selectOption('official')
+      return {
+        page, written, words: 'official', button: () => dialog(page).getByRole('button', { name: 'Give it this class' }), shows: () => expect(page.locator('[data-class=official]')).toBeVisible(),
+        count: async () => (await get(`runs/${run}/class`)).why.length,
+      }
+    },
+  },
+  'a lower class that somebody asks for': {
+    route: 'runs.ask_lower_class',
+    hears: /^Asked\. Until another person agrees, the class stays as it is\./,
+    async open(bench, context) {
+      const { page, run, get } = await classed(bench, context, PROTECTED)
+      const opened = await inDialog(page, main(page).getByRole('button', { name: 'Ask for a lower class' }), 'Why it can be lower', 'Ask')
+      await dialog(page).getByLabel(/^Now it is PROTECTED/).selectOption('official')
+      return { page, ...opened, shows: () => expect(page.locator('[data-change]')).toBeVisible(), count: async () => (await get(`runs/${run}/class`)).changes.length }
+    },
+  },
+  'a second person who agrees to a lower class': {
+    route: 'class_changes.decide',
+    hears: /^The lower class counts from now on\./,
+    async open(bench, context) {
+      const other = await context.browser()!.newContext()
+      const { run } = await classed(bench, other, PROTECTED, { askedFor: 'official' })
+      await other.close()
+      const { page, get } = await at(bench, context, CLASS_AREA, `runs/${run}`, OFFICER)
+      await main(page).getByRole('button', { name: 'Agree: The case itself', exact: true }).click()
+      const written = (): Locator => dialog(page).getByRole('textbox')
+      await written().fill('Seen in the papers.')
+      return {
+        page, written, words: 'Seen in the papers.', button: () => dialog(page).getByRole('button', { name: 'Agree', exact: true }), shows: () => expect(page.locator('[data-class=official]')).toBeVisible(),
+        count: async () => (await get(`runs/${run}/class`)).changes.filter(({ decided }: { decided: object | null }) => decided !== null).length,
+      }
     },
   },
   'a problem that somebody has seen': {

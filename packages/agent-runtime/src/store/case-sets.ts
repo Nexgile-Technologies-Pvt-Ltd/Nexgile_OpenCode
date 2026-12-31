@@ -16,9 +16,9 @@ const listOf = (all: readonly string[]): string => JSON.stringify(all)
 /**
  * Why no test can be made of a run that somebody found. `at_work`: it goes on. `deleted`: its record or its data is gone. `test`: nobody did real work in it. `outside`: an agent of another kit
  * worked there. `conversation`, `asked`, `canceled`: as in `NO_TEST_OF`. `held`: a person keeps its case for a legal case. `has_test`: there is one already. `other_package`: a set is of one package.
- * `others_data`: the caller may not read what stands in it. `no_release`: its package cannot be read any more.
+ * `others_data`: the caller may not read what stands in it. `no_release`: its package cannot be read any more. `classed`: the case has a class whose texts stay in it.
  */
-export const SET_LEFT_OUT = ['at_work', 'deleted', 'test', 'outside', 'conversation', 'asked', 'canceled', 'held', 'has_test', 'other_package', 'others_data', 'no_release'] as const
+export const SET_LEFT_OUT = ['at_work', 'deleted', 'test', 'outside', 'conversation', 'asked', 'canceled', 'held', 'has_test', 'other_package', 'classed', 'others_data', 'no_release'] as const
 export type SetLeftOut = (typeof SET_LEFT_OUT)[number]
 export type LeftOutOfSet = Partial<Record<SetLeftOut, number>>
 

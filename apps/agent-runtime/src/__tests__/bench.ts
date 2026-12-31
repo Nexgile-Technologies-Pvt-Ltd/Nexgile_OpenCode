@@ -60,6 +60,7 @@ import { addKey, addPerson } from './callers.ts'
 import { caseOut, manyCaseTests, wayOfCase } from './cases-out.ts'
 import { changedSource } from './changed-source.ts'
 import { changedTool } from './changed-tool.ts'
+import { CLASS_AREAS, CLASS_CONNECTION, CLASS_PARTS, classSettings } from './classes-bench.ts'
 import { CONTENT_KEYS, contentLines } from './content-connections.ts'
 import { DeliveriesBench, DELIVERY_AREAS, type DeliveryPlay } from './deliveries-bench.ts'
 import { OWNER as BASE_OWNER } from './knowledge-base.ts'
@@ -306,6 +307,8 @@ BUDGET_AREAS.cuisse = { parts: ['organization_rules', 'programs'] }
 // and those of rules in words (GRD-4), which a model judges
 const ruleJudges = await startRulesJudges()
 for (const id of JUDGED_RULE_AREAS) BUDGET_AREAS[id] = { parts: JUDGED_RULE_PARTS, settings: judgedRuleSettings(id) }
+// and those with classes of information (GRD-3)
+for (const id of CLASS_AREAS) BUDGET_AREAS[id] = { parts: CLASS_PARTS, settings: classSettings(id) }
 // with the reports of what agents cost (OBS-3): with budgets and settings, and alone
 for (const id of ['florin', 'batzen', 'guinea', 'shilling', 'crown']) BUDGET_AREAS[id] = { parts: ['budgets', 'settings', 'usage'], settings: '    usage: { costCentres: [{ id: "4711", title: Service }, { id: "4712", title: Accounts }] }\n' }
 // limits by the hour and for any 24 hours, for one key and one person alone, and whom they tell (#2209)
@@ -524,7 +527,7 @@ MODEL_AREAS.cuisse = MODEL_AREAS.forge!
 for (const id of JUDGED_RULE_AREAS) MODEL_AREAS[id] = { roles: JUDGED_RULE_MODELS(id) }
 /** Who draws for agents (FIL-6). */
 const drawing = startPictureVendors()
-const MODEL_CONNECTIONS = (): string => `${ruleJudges.connection}    drawing: { kind: openai-compatible, address: '${drawing.address}/v1', key: { env: MEANING_KEY } }
+const MODEL_CONNECTIONS = (): string => `${ruleJudges.connection}${CLASS_CONNECTION}    drawing: { kind: openai-compatible, address: '${drawing.address}/v1', key: { env: MEANING_KEY } }
     meanings: { kind: openai-compatible, address: '${holdable.url.origin}/v1', key: { env: MEANING_KEY } }
     letters: { kind: openai-compatible, address: '${quality.writer.url}', key: none }
     judges: { kind: openai-compatible, address: '${quality.judge.url}', key: none }

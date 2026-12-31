@@ -4,6 +4,7 @@
  */
 import { takesType } from '@nexgile/agent-spec/file-kinds'
 import { ApiError, type Answer, type CallOptions, type Client, DISK_FULL } from '../api/client.ts'
+import type { NamedClass } from '../classes/words.ts'
 import type { Connection } from '../state/connection.ts'
 
 /** What a field takes. */
@@ -79,8 +80,8 @@ export interface FileWays {
 }
 
 /** For the input of a run. */
-const forRun = (client: Client, area: string): FileWays => ({
-  begin: (query) => client('files.begin', { params: { area }, query, body: new Blob([]) }),
+const forRun = (client: Client, area: string, classOf: FilesOnTheirWayOptions['classOf']): FileWays => ({
+  begin: (query) => client('files.begin', { params: { area }, query: { ...query, ...(classOf?.() && { class: classOf() }) }, body: new Blob([]) }),
   goOn: (file, from, body, options) => client('files.go_on', { params: { area, file }, query: { from }, body }, options),
   get: (file, options) => client('files.get', { params: { area, file } }, options),
   drop: (file) => client('files.drop', { params: { area, file } }),
@@ -92,6 +93,8 @@ export interface FilesOnTheirWayOptions {
   area: string
   /** Where they go, when it is not into the input of a run. */
   ways?: FileWays
+  /** What somebody says of the class of the files that they choose from now on (GRD-3). */
+  classOf?(): NamedClass['id'] | undefined
   /** Whoever takes them waits by itself for the look into them, so one is ready as soon as all of it is there. */
   isReadyWhenWhole?: boolean
   /** What looks into a file, which may come later than the page. */
@@ -127,10 +130,12 @@ export class FilesOnTheirWay {
   private begins: Promise<unknown> = Promise.resolve()
   private readonly listeners = new Set<() => void>()
   private count = 0
-  private readonly options: Required<FilesOnTheirWayOptions>
+  private readonly options: Required<Omit<FilesOnTheirWayOptions, 'classOf'>>
+  readonly classOf: () => NamedClass['id'] | undefined
 
-  constructor(options: FilesOnTheirWayOptions) {
-    this.options = { look, pause, now: () => performance.now(), ways: forRun(options.client, options.area), isReadyWhenWhole: false, ...options }
+  constructor({ classOf, ...options }: FilesOnTheirWayOptions) {
+    this.classOf = classOf ?? (() => undefined)
+    this.options = { look, pause, now: () => performance.now(), ways: forRun(options.client, options.area, classOf), isReadyWhenWhole: false, ...options }
     void this.options.look().catch(() => {})
   }
 

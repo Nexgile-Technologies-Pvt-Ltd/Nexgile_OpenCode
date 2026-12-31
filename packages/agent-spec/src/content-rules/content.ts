@@ -1,6 +1,7 @@
 /** What an area says about texts, as people write it: in the settings file, on a page, and in the rules of an organisation. */
 import { z } from 'zod'
 import { OnlyTopicsSchema, SenseSchema } from './fit.ts'
+import { CLASS_LIMITS, ClassRulesSchema } from '../classes/index.ts'
 import { JudgedSchema } from './judged/format.ts'
 import { QUESTION_IDS } from './judged/questions.ts'
 import { whyNoPattern } from './pattern.ts'
@@ -97,6 +98,8 @@ const contentFields = {
   severity: SeverityRulesSchema.optional(),
   /** What the model of the area judges: the questions of laws and standards, and rules in words (GRD-4). */
   judged: JudgedSchema.optional(),
+  /** Which models read a text of a class such as PROTECTED, where it may go, and who sees it (GRD-3). */
+  classes: ClassRulesSchema.optional(),
 }
 /** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
 export const ContentSchema = z.strictObject({
@@ -105,6 +108,8 @@ export const ContentSchema = z.strictObject({
   onlyTopics: z.union([OnlyTopicsSchema, z.array(OnlyTopicsSchema).min(1).max(5)]).optional(),
   /** Several, when some questions are asked in other places than the others. */
   judged: z.union([JudgedSchema, z.array(JudgedSchema).min(1).max(20)]).optional(),
+  /** Several, when a page of the Runtime was written on top of the settings file: each of them has to be kept. */
+  classes: z.union([ClassRulesSchema, z.array(ClassRulesSchema).min(1).max(CLASS_LIMITS.lists)]).optional(),
 })
 export type Content = z.input<typeof ContentSchema>
 /** The same, for the rules of an organisation. */

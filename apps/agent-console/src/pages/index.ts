@@ -7,6 +7,7 @@ import { API_ROUTES, type RouteId } from '../api/routes.ts'
 import type { Answer } from '../api/client.ts'
 import { type TextKey, withLateTexts } from '../i18n/index.ts'
 
+type NamedClass = NonNullable<Answer<'me.get'>['areas'][number]['classes']>[number]
 export type Feature = NonNullable<Answer<'area.get'>['features']>[number]
 
 export interface AreaOfMe {
@@ -17,6 +18,8 @@ export interface AreaOfMe {
   sees: { starts: boolean; runs: boolean; /** Whether there is a knowledge base for them, or they may make one. Left out where the area has none of it. */ bases?: boolean | undefined; /** Whether they see the alerts, or were told of one. Left out where the area has none. */ alerts?: boolean | undefined; /** Whether they are an administrator, where the page "Studio" is on. Left out elsewhere. */ studio?: boolean | undefined; /** Nexgile runs this Runtime for you, and they see who of its support may look inside. */ help?: boolean | undefined }
   /** The new parts that are on in this area. */
   features?: readonly Feature[] | undefined
+  /** What a case or a file can have there of a class such as PROTECTED, from the lowest to the highest. Left out: the area has no rules for them. */
+  classes?: ReadonlyArray<NamedClass> | undefined
   /** Whoever runs this Runtime looks there whether it works. Nobody has work in it. */
   isCheck?: true | undefined
 }
@@ -56,7 +59,7 @@ export interface ConsolePage {
 }
 
 export const PAGES: readonly ConsolePage[] = [
-  { path: 'overview', title: 'overview.title', group: 'work', needs: 'area.get', load: async () => (await withLateTexts(import('./Overview.tsx'), 'content', 'content.change', 'content.checks', 'content.clouds', 'content.fit', 'content.harm', 'content.kind', 'content.limit', 'content.mark', 'content.notPossible', 'content.onlyTopics', 'content.organization', 'content.packages', 'content.readable', 'content.sources', 'judged', 'proofs.last', 'rules', 'severity')).Overview },
+  { path: 'overview', title: 'overview.title', group: 'work', needs: 'area.get', load: async () => (await withLateTexts(import('./Overview.tsx'), 'classes', 'content', 'content.change', 'content.checks', 'content.clouds', 'content.fit', 'content.harm', 'content.kind', 'content.limit', 'content.mark', 'content.notPossible', 'content.onlyTopics', 'content.organization', 'content.packages', 'content.readable', 'content.sources', 'judged', 'proofs.last', 'rules', 'severity')).Overview },
   { path: 'inbox', title: 'inbox.title', group: 'work', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'content.kind', 'documents', 'inbox.agent', 'inbox.data', 'inbox.done', 'inbox.list', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sentences', 'inbox.sight', 'inbox.state', 'inbox.when', 'runs.content', 'runs.head')).Inbox },
   { path: 'runs', title: 'runs.title', group: 'work', needs: 'runs.list', sees: 'runs', load: async () => (await withLateTexts(import('./Runs.tsx'), 'problems', 'runs.waits')).Runs },
   { path: 'quality', title: 'quality.title', group: 'work', needs: 'quality.list', feature: 'quality', load: async () => (await import('./Quality.tsx')).Quality },

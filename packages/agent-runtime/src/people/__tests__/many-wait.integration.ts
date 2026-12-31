@@ -24,7 +24,7 @@ afterAll(() => w?.drop())
 
 const notices = async (): Promise<Record<string, number>> =>
   Object.fromEntries(((await w.sql`select kind || ' ' || (person_id = 'nils') as what, count(*)::int as n from notices group by 1`) as Array<{ what: string; n: number }>).map(({ what, n }) => [what, n]))
-const look = (): Promise<unknown> => w.t.store.inArea('finance', (tx) => lookAtRoles(tx, undefined, w.clock.now()))
+const look = (): Promise<unknown> => w.t.store.inArea('finance', (tx) => lookAtRoles({}, tx, undefined, w.clock.now()))
 
 test('whoever comes hears of all of them once, and nobody else hears anything again', async () => {
   const before = await notices()

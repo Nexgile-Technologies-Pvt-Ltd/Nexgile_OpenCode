@@ -41,6 +41,27 @@
               "type": "string",
               "pattern": "^([1-9][0-9]{0,6})([smhd])$",
               "description": "For this time, the same key gives the run that is there. 30 days when nothing is written."
+            },
+            "class": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "unofficial",
+                    "official",
+                    "official-sensitive",
+                    "protected",
+                    "secret",
+                    "top-secret"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                }
+              ],
+              "description": "The class of its information, for the rules of the organisation: one that every case has, such as \"protected\", or the field that says it, such as \"${input.class}\". A marking in the texts of the case counts too: the higher one holds. What is no class counts as the highest that a rule names."
             }
           },
           "required": [

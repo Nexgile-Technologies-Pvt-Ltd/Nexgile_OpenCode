@@ -6,6 +6,7 @@
  * So `if` and a loop of JavaScript decide when the package is built, not in a run. A loop that makes ten steps is fine. A decision about
  * a value of the case is the step `choose`.
  */
+import type { InformationClass } from '@nexgile/agent-spec/classes'
 import { askShape, type DataSchema, type Outside, type FormField } from '@nexgile/agent-spec/schema'
 import { type AgentEntry, type AnswerSourcesSpec, sourcesOf } from './agent.ts'
 import { askingOf, type MailSpec, type QuestionMailWords, type QuestionOutsideSpec } from './asks.ts'
@@ -611,7 +612,7 @@ export interface WorkflowSpec<I extends Shape> {
   /** The time zone, by its place: Europe/Berlin. */
   timeZone: string
   /** One piece of business work. The same case is not started twice. */
-  case: { /** What makes two starts the same case. */ key: string | ((values: { input: ObjectExpr<I> }) => AnyExpr | string); /** For this time, the same key gives the run that is there. 30 days when nothing is written. */ keep?: Duration }
+  case: { /** What makes two starts the same case. */ key: string | ((values: { input: ObjectExpr<I> }) => AnyExpr | string); /** For this time, the same key gives the run that is there. 30 days when nothing is written. */ keep?: Duration; /** The class of its information for the rules of the organisation: one that every case has, such as 'protected', or the field that says it. */ class?: InformationClass | ((values: { input: ObjectExpr<I> }) => AnyExpr) }
   /** What starts it. Without it, only other workflows use it. */
   triggers?: readonly Trigger[]
   /** What is known at the start. */
@@ -666,8 +667,9 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
     const remembered = keptOf(spec.kept, id, input)
     const whole = new Whole(id, spec.input, compiler, remembered.all)
     if (!isGroup(spec.case)) throw new DescriptionError('"case" says what makes two starts the same case: { key: ({ input }) => input.letterId }.')
-    only(spec.case, '"case"', ['key', 'keep'])
+    only(spec.case, '"case"', ['key', 'keep', 'class'])
     const key = typeof spec.case.key === 'function' ? expressionText(describing(() => (spec.case.key as (values: object) => unknown)({ input: input() }), touch), 'case.key') : spec.case.key
+    const ofClass = spec.case.class
     const main = whole.list(['steps'], steps)
     const failure = spec.onFailure === undefined ? undefined : { steps: whole.list(['on_failure', 'steps'], spec.onFailure, 'onFailure').steps }
     if (spec.budget !== undefined && !isGroup(spec.budget)) throw new DescriptionError(`"budget" says what one case may cost: { money: money('2.00', 'EUR') }.`)
@@ -679,7 +681,7 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
       title: spec.title ?? titleOf(id),
       description: spec.description,
       time_zone: spec.timeZone,
-      case: said({ key, keep: spec.case.keep }),
+      case: said({ key, keep: spec.case.keep, class: typeof ofClass === 'function' ? expressionText(describing(() => ofClass({ input: input() }), touch), 'case.class') : ofClass }),
       open_to: spec.openTo,
       triggers: (spec.triggers ?? []).map(triggerOf),
       input: objectOf(spec.input),

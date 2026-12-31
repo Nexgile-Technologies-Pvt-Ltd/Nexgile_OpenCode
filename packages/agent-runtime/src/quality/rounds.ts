@@ -9,6 +9,7 @@
 import { worstOf } from '@nexgile/agent-spec/judges'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { type CodeDesk, judgesInBox } from '../code/index.ts'
+import { withTextsOf } from '../classes/index.ts'
 import { type Clock, type ContentChecks, type Decimal, type JsonObject, type ModelClient, NotNow, type Stops } from '../contracts/index.ts'
 import { CannotTest, type JudgingPrices } from '../evals/index.ts'
 import { dayOf, endOfDay } from '../ledger/window.ts'
@@ -319,7 +320,7 @@ export class RoundDesk {
     const limit = moneyOf(areaId)
     const wait = (problem: string | null, nextAt: Date | null, isBroken: boolean): Promise<void> => store.inArea(areaId, (tx) => letRoundWorkWait(tx, work, { program, problem, nextAt, isBroken }), 'quality.round_waits')
     try {
-      const problem = await this.judge(areaId, taken, limit, AbortSignal.any([signal, lost.signal]))
+      const problem = await withTextsOf({ runId: taken.work.runId }, () => this.judge(areaId, taken, limit, AbortSignal.any([signal, lost.signal])))
       if (problem === null) {
         this.tooDear.delete(round.id)
         if (round.problem !== null || round.pauses > 0) await store.inArea(areaId, (tx) => goOnWithRound(tx, round.id), 'quality.round_goes_on')

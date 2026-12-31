@@ -31,6 +31,7 @@ export interface StartsBase {
   newParts: Pick<PartsInProgram, 'rests'>
   connectionsNow: ConnectionsNow
   store: Store
+  classes: StartsOptions['classes']
   record: StoredRunRecord
   releases: StartsOptions['releases']
   content: ContentChecks
@@ -62,7 +63,7 @@ const LOOK_MS = 60_000
 /** How a run gets to the engine whose rows are written, and how the keeper hears of one that has to wait for another. */
 export type StartLine = Pick<StartsOptions, 'onReady' | 'onWaits'>
 
-export function createStarts({ settings, areaSettings, newParts, connectionsNow, store, record, releases, content, hidesInName, holdsNotKept, harm, engine, workflows, stops, files, secretsOf, secrets, apps, asks, budgets, whole, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; series: RunSeries; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
+export function createStarts({ settings, areaSettings, newParts, connectionsNow, store, classes, record, releases, content, hidesInName, holdsNotKept, harm, engine, workflows, stops, files, secretsOf, secrets, apps, asks, budgets, whole, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; series: RunSeries; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
   const isTest = settings.development !== null
   const keeper = new StartKeeper({ store, engine, clock, log, isTest, budgets, places: whole?.places, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), tryAgain: (areaId) => series.round(areaId), openAnswers: () => starts.openAnswers })
   /** The pages and the clock of the tries belong to the part of the schedules, also for the runs that something else has started. */
@@ -78,6 +79,7 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
   }
   const starts = new Starts({
     store,
+    classes,
     releases,
     content,
     hidesInName,
@@ -95,7 +97,7 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
     onNew,
     triesAgain,
   })
-  const repeats: Repeats = new Repeats({ store, record, releases, content, clock, budgets, room: whole ?? undefined, isTest, ...line, onRepeated: (tx, runs) => series.repeated(tx, runs) })
+  const repeats: Repeats = new Repeats({ store, record, releases, content, clock, budgets, classes, room: whole ?? undefined, isTest, ...line, onRepeated: (tx, runs) => series.repeated(tx, runs) })
   const series = new RunSeries({ store, clock, repeats, releases, stops, isOn: triesAgain, log })
   const noCall = whyNoCallIn(connectionsNow)
   const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: (area) => hasFeature(settings, area, 'schedules'), whyNoCall: noCall, log })

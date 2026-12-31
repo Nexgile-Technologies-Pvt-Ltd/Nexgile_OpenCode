@@ -4,9 +4,10 @@
  * nothing of it. docs/agents/company-index.md is the page.
  */
 import { createHash } from 'node:crypto'
+import { type ClassDesk, OF_NO_CASE } from '@nexgile/agent-runtime/classes'
 import { connectionWithSecret } from '@nexgile/agent-runtime/connectors'
 import { aboutStore, addressOf, type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, indexDoor, keepsFiles, type LineParts, ownNamesOf, saysRights, StoreProblem, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
-import type { Clock, ConnectionTest, Json, JsonObject, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
+import type { Clock, ConnectionTest, Json, JsonObject, OfTexts, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
 import { StoredSignIns } from '@nexgile/agent-runtime/gateway'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { IndexOfBase } from '@nexgile/agent-runtime/knowledge-bases'
@@ -34,6 +35,7 @@ interface Base {
   env: Readonly<Record<string, string | undefined>>
   search: Pick<SearchInProgram, 'models' | 'questions' | 'second' | 'forSystem'>
   stops: Pick<Stops, 'covering'>
+  classes: Pick<ClassDesk, 'whyNoSystem' | 'whyNotWithBase'>
   clock: Clock
   log: Log
 }
@@ -58,7 +60,7 @@ export class CompanyIndexes {
   onOwnProblem: (areaId: string, base: string) => void = () => {}
 
   constructor(private readonly base: Base) {
-    const { settings, store, network, secrets, env, search, stops, clock, log } = base
+    const { settings, store, network, secrets, env, search, stops, classes, clock, log } = base
     this.lineParts = { fetch: network.fetch, now: () => clock.now(), secrets: localSecrets(env, settings.folder) }
     const withSecret = connectionWithSecret({ store, secretOf: (areaId, name) => secrets.toTry(areaId, name), kind: 'index' })
     this.lines = new CompanyIndexLines({
@@ -71,12 +73,13 @@ export class CompanyIndexes {
     this.signIns = new StoredSignIns({ store, clock, log })
     this.searchParts = {
       readers: readersOf(store), clock, models: search.models, questions: search.questions, second: search.second, mayLeave: search.forSystem,
+      whyNotTo: (areaId, connection) => classes.whyNoSystem(areaId, {}, connection),
       isHeld: async (areaId, connection) => (await stops.covering({ areaId, connection })) !== null,
       onWithout: (area, why, details) => log.info('search_without_meaning', { area, why, details }),
       onStrange: (area, connection, count) => log.warn('index_gave_other_parts', { area, connection, count }),
     }
     this.search = new OutsideSearch(this.searchParts)
-    this.own = new OwnIndexSearch({ store, clock, log, places: this.places, isHeld: this.searchParts.isHeld, mayLeave: this.mayLeave, onProblem: (areaId, base) => this.onOwnProblem(areaId, base) })
+    this.own = new OwnIndexSearch({ store, clock, log, places: this.places, isHeld: (areaId, connection) => this.isHeldFor({}, areaId, connection), mayLeave: this.mayLeave, onProblem: (areaId, base) => this.onOwnProblem(areaId, base) })
   }
 
   /** Without the switch `outside_index` every base is searched in our own database, whatever a page has saved before. */
@@ -99,7 +102,14 @@ export class CompanyIndexes {
     this.knownPlaces.set(one, made)
     return made
   }
-  readonly isHeld = (areaId: string, connection: string): Promise<boolean> => this.searchParts.isHeld(areaId, connection)
+  /** For whoever writes the parts of a base there. */
+  readonly isHeld = (areaId: string, connection: string): Promise<boolean> => this.isHeldFor(OF_NO_CASE, areaId, connection)
+  /** A person holds it back, or the base has a document whose class may not go there, or the question has one. Then the base is searched here. */
+  private async isHeldFor(of: OfTexts, areaId: string, connection: string): Promise<boolean> {
+    if (await this.searchParts.isHeld(areaId, connection)) return true
+    const base = this.connections(areaId).find(({ name }) => name === connection)?.base
+    return base !== undefined && (await this.base.classes.whyNotWithBase(areaId, of, base, connection)) !== null
+  }
   /** What of a question or of a document may go into a store outside, by the rules of the area. */
   readonly mayLeave = (areaId: string, value: Json, release?: string): Promise<Json | null> => this.base.search.forSystem(areaId, value, release)
 

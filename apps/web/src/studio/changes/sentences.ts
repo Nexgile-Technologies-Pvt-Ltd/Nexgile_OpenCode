@@ -84,6 +84,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('data.reading form_field.reading', { as: v.word('reading') }),
   ...all('agent.chat.keep agent.memory.keep kept.keep agent.timeout approval.deadline approval.give_up step.approval.deadline step.approval.give_up step.ask.deadline step.ask.give_up step.worker.timeout call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline manifest.keep_files', { as: v.duration }),
   ...all('document.date entry.valid.from', { as: v.day }),
+  ...all('document.class workflow.case.class', { as: v.informationClass }),
   ...all('entry.valid.until', { as: v.lastDay }),
   ...all('test.at', { as: v.moment }),
   ...all('agent.sources.every_sentence step.sources.every_sentence agent.memory.propose.ask data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),

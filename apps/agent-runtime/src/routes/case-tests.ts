@@ -120,8 +120,9 @@ async function readable(runtime: Runtime, area: string, id: string, caller: Call
   if ((await wordsFor(runtime, area, row.runId, caller)) !== 'shown') throw NOT_YOURS()
 }
 
-const WHY_NOT: Readonly<Record<Extract<CaseTestProblem['problem'], 'off' | 'is_test' | 'nothing_there' | (typeof NO_TEST_OF)[number]>, string>> = {
+const WHY_NOT: Readonly<Record<Extract<CaseTestProblem['problem'], 'off' | 'classed' | 'is_test' | 'nothing_there' | (typeof NO_TEST_OF)[number]>, string>> = {
   off: 'This area gives out no tests of its cases. A setting says so, or its Runtime knows no Studio.',
+  classed: 'This case has a class whose texts stay in it, so nobody makes a test of it.',
   is_test: 'This run was a test itself.',
   nothing_there: 'This does not stand in the test, or only as something that is made up already.',
   not_over: 'This run goes on. A test can be made of it when it is over.',

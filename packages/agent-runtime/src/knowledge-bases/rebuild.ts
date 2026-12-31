@@ -14,6 +14,7 @@ import type { Clock } from '../contracts/index.ts'
 import { type Cutting, isInPart, type NoteCode, type Part } from '../documents/index.ts'
 import { digestOf, EARLIER_SETTINGS, putDocument } from '../search/index.ts'
 import {
+  classOfDocument,
   type AboutBaseDocument, type AreaTx, type BaseRow, basesToReadAgain, countPiecesSeen, cutName, cutOf, getBase, getRebuild, hasMorePages, holdReread, keepBase, letGoRereads, listRebuilds, type MadeBy, openRebuilt, planRereads, readDocumentParts, rebuildProgress, rereadDone, rereadIsSame, type RereadRow, type SearchSettings,
   setRebuild, type SourceAbout, type Store, takeReread,
 } from '../store/index.ts'
@@ -129,7 +130,7 @@ export class Rebuilds {
         if (file !== null) await noteSeen(tx, one.of, file, found.seen)
         return 'same'
       }
-      const id = await putDocument(tx, base.shelf, { name: one.name, title: one.title, about, parts }, clock.now(), { fromEdition: null, fields: all, cut: cutName(cutting), isLast: true })
+      const id = await putDocument(tx, base.shelf, { name: one.name, title: one.title, about, parts }, clock.now(), { fromEdition: null, fields: all, cut: cutName(cutting), isLast: true, class: await classOfDocument(tx, one.of) })
       await rereadDone(tx, one.of, id)
       if (file !== null && found.kind === 'text') await noteSeen(tx, id, file, found.seen)
       return found.kind === 'text' ? 'read' : 'as_before'

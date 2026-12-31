@@ -77,6 +77,8 @@ quality_rounds.stop POST /api/v1/areas/{area}/quality/rounds/{round}/stop
 quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
 case_tests.list GET /api/v1/areas/{area}/case-tests
 case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+runs.class GET /api/v1/areas/{area}/runs/{run}/class
+class_changes.list GET /api/v1/areas/{area}/class-changes
 case_sets.list GET /api/v1/areas/{area}/case-sets
 case_sets.get GET /api/v1/areas/{area}/case-sets/{set}
 case_sets.runs GET /api/v1/areas/{area}/case-sets/{set}/runs
@@ -362,12 +364,19 @@ export interface MeAreasSees {
 }
 
 /** Of `me.get`. */
+export interface MeAreasClasses {
+  id: 'unofficial' | 'official' | 'official-sensitive' | 'protected' | 'secret' | 'top-secret' | (string & {})
+  name: string
+}
+
+/** Of `me.get`. */
 export interface MeAreas {
   id: string
   name: string
   roles: Array<string>
   sees: MeAreasSees
   features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'public_agents' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
+  classes?: Array<MeAreasClasses>
   isCheck?: unknown
 }
 
@@ -778,6 +787,12 @@ export interface StartFormConnections {
 }
 
 /** Of `starts.form`. */
+export interface StartFormClasses {
+  id: 'unofficial' | 'official' | 'official-sensitive' | 'protected' | 'secret' | 'top-secret' | (string & {})
+  name: string
+}
+
+/** Of `starts.form`. */
 export interface StartForm {
   id: string
   kind: 'manual' | 'api' | 'event' | 'app' | 'schedule' | (string & {})
@@ -793,6 +808,7 @@ export interface StartForm {
   files: StartFormFiles | null
   examples: Array<StartFormExamples>
   connections: Array<StartFormConnections>
+  classes: Array<StartFormClasses>
 }
 
 /** Of `runs.start`. */
@@ -816,6 +832,7 @@ export interface StartRequestTryAgain {
 export interface StartRequest {
   input: Record<string, unknown>
   connections?: Record<string, string>
+  class?: 'unofficial' | 'official' | 'official-sensitive' | 'protected' | 'secret' | 'top-secret' | (string & {})
   package?: string
   trigger?: string
   inMyName?: boolean
@@ -856,6 +873,7 @@ export interface Started {
   isNew: boolean
   waitsFor?: StartedWaitsFor
   callsWebhook?: boolean
+  isSeen?: unknown
 }
 
 /** Of `events.tell`. */

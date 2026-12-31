@@ -254,6 +254,7 @@ export const memoryEntryRoutes = [
   }),
   route({
     id: 'memory_entries.find',
+    asks: true,
     method: 'GET',
     path: '/api/v1/areas/:area/memory-entries-found',
     who: READS,

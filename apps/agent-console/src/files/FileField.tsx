@@ -14,7 +14,7 @@ import { Icon } from '../ui/Icon.tsx'
 import { visible } from '../ui/outside.ts'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { Said } from '../ui/Voice.tsx'
-import { type FileLimits, FilesOnTheirWay, isOnItsWay, type SentFile } from './sending.ts'
+import { type FileLimits, FilesOnTheirWay, type FilesOnTheirWayOptions, isOnItsWay, type SentFile } from './sending.ts'
 import type { LinkedFile } from './LinkToFile.tsx'
 import { howFarText, limitsText, problemOfFile, wentOnText } from './sending-words.ts'
 import { iconOf, isArchive, kindName } from './words.ts'
@@ -50,9 +50,12 @@ export interface FileDesk {
 }
 
 /** The files of one form. Null: the area takes none. They go with the page, unless a run has begun with them. */
-export function useFileDesk(area: string, rules: FileRules | null): FileDesk | null {
+/** `classOf`: what the person says of the class of a file when they choose it. */
+export function useFileDesk(area: string, rules: FileRules | null, classOf?: FilesOnTheirWayOptions['classOf']): FileDesk | null {
+  const asked = useRef(classOf)
+  asked.current = classOf
   const { client, connection } = useConsole()
-  const files = useMemo(() => new FilesOnTheirWay({ client, connection, area }), [client, connection, area])
+  const files = useMemo(() => new FilesOnTheirWay({ client, connection, area, classOf: () => asked.current?.() }), [client, connection, area])
   const known = useSyncExternalStore(files.subscribe, files.get, files.get)
   useEffect(() => () => files.removeAll(), [files])
   const isOn = rules !== null
@@ -199,7 +202,7 @@ export function FileField({ desk: { area, rules, files, known }, field, place, c
         </ul>
       )}
       {links && (canLink ? (
-        <OpenPage page={LINK} area={area} links={rules.links} of={title} isOff={isOff} onTaken={(there: LinkedFile) => put([() => files.addLinked(there, limits)])} />
+        <OpenPage page={LINK} area={area} links={rules.links} of={title} isOff={isOff} classOf={files.classOf} onTaken={(there: LinkedFile) => put([() => files.addLinked(there, limits)])} />
       ) : (
         <Button aria-label={t('sending.choose.of', { choose: t('sending.byLink'), title })} disabled={isOff} className="mt-2" onClick={() => setLinking(true)}>
           {t('sending.byLink')}

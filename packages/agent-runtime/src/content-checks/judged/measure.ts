@@ -26,7 +26,7 @@ const AT_ONCE = 4
 
 /** Asks about these texts, four at the same time. What the model said of the other rules counts for nobody. */
 export async function measureTexts(
-  { rules, key, texts, numbers, ...asked }: Omit<AskToJudge, 'texts' | 'rules' | 'most'> & { rules: readonly RuleToJudge[]; key: string; texts: readonly TestText[]; numbers: readonly number[] }, parts: JudgeParts,
+  { rules, key, texts, numbers, ...asked }: Omit<AskToJudge, 'texts' | 'rules' | 'most' | 'of'> & { rules: readonly RuleToJudge[]; key: string; texts: readonly TestText[]; numbers: readonly number[] }, parts: JudgeParts,
 ): Promise<MeasuredText[]> {
   const left = [...numbers]
   const done: MeasuredText[] = []
@@ -35,7 +35,7 @@ export async function measureTexts(
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, left.length) }, async () => {
     for (let number = left.shift(); number !== undefined; number = left.shift()) {
       const { text, isAgainst } = texts[number]!
-      const { found, notJudged, tookMs, costUsd } = await judge({ ...asked, rules, texts: [text], most }, parts)
+      const { found, notJudged, tookMs, costUsd } = await judge({ ...asked, rules, texts: [text], most, of: { textsOf: [] } }, parts)
       const isFound = found.some(({ rule }) => rule.key === key)
       done.push({ number, said: isFound === isAgainst && (notJudged === null || isFound) ? 'right' : notJudged !== null && !isFound ? 'none' : isAgainst ? 'missed' : 'alarm', why: notJudged, tookMs, costUsd })
     }

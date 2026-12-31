@@ -1,10 +1,11 @@
 /** What a change on the page makes of the rules (SAF-1). In the browser: apps/web/e2e/studio/content-rules.e2e.ts. */
 import { describe, expect, test } from 'bun:test'
 import { CONTENT_HARMS, CONTENT_PLACES, HARM_AT_FIRST, HARM_CHOICES, HARM_LEVELS, HARM_RULES, type HarmChoice, type HarmLevels, isSameHarm, looksForAnyHarm, withHarm } from '@nexgile/agent-spec/content'
+import type { ClassRule } from '@nexgile/agent-spec/classes'
 import { changesOfRules, KNOWN_CLOUD_CHECKS, KNOWN_MEMORY_SERVICES, type OrganizationRules, OrganizationRulesSchema } from '@nexgile/agent-spec/content-rules'
 import {
   type Change, checkAtFirst, checkOf, CLOUDS, differenceOf, harmOf, harmToChange, KIND_CHOICES, KINDS, type KindChoice, kindChoiceOf, kindLines, linesOf, ownChecks, type Rules, rulesOf, rulesOfKind, withCheck, withContent, withEntry, withHarmSetting,
-  listedChoiceOf, listedOf, sourcesOf, withKinds, withListed, withOneListed, withModels, withSources, withWords,
+  classesLeft, classRulesOf, listedChoiceOf, listedOf, sourcesOf, withClassRule, withKinds, withListed, withOneListed, withModels, withSources, withUnmarked, withWords,
 } from '../rules'
 
 const all = (...changes: Change[]): Rules => changes.reduce<Rules>((rules, change) => change(rules), {})
@@ -204,6 +205,45 @@ describe.each([['memory', KNOWN_MEMORY_SERVICES, 'mem0'], ['clouds', KNOWN_CLOUD
     expect(withOneListed(part, 'house', false)(rules)).toEqual({ [part]: { services: [one] } })
     // somebody else has left it to the areas meanwhile
     expect(withOneListed(part, one, false)({})).toEqual({ [part]: { services: KNOWN.filter((id) => id !== one) } })
+  })
+})
+
+describe('classes of information (GRD-3)', () => {
+  const OFFICER: ClassRule = { from: 'protected', models: { connections: ['own-au'] }, systems: [], roles: ['case-officer'] }
+  test('one rule for each class, from the lowest on, and without the last one nothing is said', () => {
+    const rules = all(withClassRule(null, OFFICER), withClassRule(null, { from: 'official-sensitive', models: { labels: ['australia'] } }), withUnmarked('official'))
+    expect(rules).toEqual({ content: { classes: { scheme: 'pspf', unmarked: 'official', rules: [{ from: 'official-sensitive', models: { labels: ['australia'] } }, OFFICER] } } })
+    isRight(rules)
+    expect(classesLeft(rules)).toEqual(['unofficial', 'official', 'secret', 'top-secret'])
+    expect(different({}, rules).map(({ part }) => part)).toEqual(['class_unmarked', 'class_label', 'class_connection', 'class_nowhere', 'class_role'])
+    expect(all(() => rules, withClassRule(OFFICER, null), withUnmarked(null))).toEqual({ content: { classes: { scheme: 'pspf', rules: [{ from: 'official-sensitive', models: { labels: ['australia'] } }] } } })
+    // also what an unmarked case counts as: without a rule it means nothing
+    expect(all(() => rules, withClassRule(OFFICER, null), withClassRule({ from: 'official-sensitive', models: { labels: ['australia'] } }, null))).toEqual({})
+    expect(withUnmarked('official')({})).toEqual({})
+  })
+  test('each part can be said and taken back, and to go nowhere is something else than to say nothing', () => {
+    const start = all(withClassRule(null, OFFICER))
+    const everywhere: ClassRule = { from: 'protected', roles: ['case-officer'] }
+    expect(classRulesOf(withClassRule(OFFICER, everywhere)(start))?.rules).toEqual([everywhere])
+    expect(classRulesOf(withClassRule(everywhere, { ...everywhere, systems: [] })(all(withClassRule(null, everywhere))))?.rules).toEqual([{ ...everywhere, systems: [] }])
+    expect(classRulesOf(withClassRule(OFFICER, { ...OFFICER, systems: ['registry'] })(start))?.rules).toEqual([{ ...OFFICER, systems: ['registry'] }])
+    expect(classRulesOf(withClassRule({ ...OFFICER, systems: ['registry'] }, OFFICER)(all(withClassRule(null, { ...OFFICER, systems: ['registry'] }))))?.rules).toEqual([OFFICER])
+  })
+  test('under another class it is the same rule, and never a second one of a class', () => {
+    const start = all(withClassRule(null, OFFICER), withClassRule(null, { from: 'secret', roles: ['reader'] }))
+    const moved = withClassRule(OFFICER, { ...OFFICER, from: 'official-sensitive' })(start)
+    expect(classRulesOf(moved)?.rules.map(({ from }) => from)).toEqual(['official-sensitive', 'secret'])
+    // somebody else has written one for this class meanwhile
+    expect(classRulesOf(withClassRule(null, { from: 'secret', systems: [] })(start))?.rules).toEqual([OFFICER, { from: 'secret', systems: [] }])
+    isRight(moved)
+  })
+  test('what somebody else has written meanwhile stays, and what they took away does not come back by itself', () => {
+    const theirs = all(withClassRule(null, { from: 'protected', models: { connections: ['own-au', 'own-nz'], labels: ['australia'] }, roles: ['case-officer', 'lawyer'] }))
+    // the person saw OFFICER, and added a role
+    expect(classRulesOf(withClassRule(OFFICER, { ...OFFICER, roles: ['case-officer', 'approver'] })(theirs))?.rules).toEqual([{ from: 'protected', models: { connections: ['own-au', 'own-nz'], labels: ['australia'] }, roles: ['case-officer', 'lawyer', 'approver'] }])
+    // the rule is gone: the change writes it anew
+    expect(classRulesOf(withClassRule(OFFICER, { ...OFFICER, roles: ['approver'] })({}))?.rules).toEqual([{ ...OFFICER, roles: ['approver'] }])
+    expect(withClassRule(OFFICER, null)({})).toEqual({})
   })
 })
 

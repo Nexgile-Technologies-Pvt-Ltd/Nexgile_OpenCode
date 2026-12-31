@@ -16,7 +16,7 @@ import { type ContentNote, noteEvent, saysSomething } from '../content-checks/no
 import { markOf } from '../content-checks/opened.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import {
-  type Actor, type Approvals, type AskedPeople, type BenchAnswer, type BenchCall, type Benches, type BenchLook, type BenchNet, type ContentChecks, type ContentShape, type DurableEngine, isHiddenFromAgents, type Json, type JsonObject, KINDS_FOR_AGENTS, type Observations, type PackageSource, type Problem, type RunEvent, type RunScope, type Stop, type StopPlace, type Stops, type WorkbenchDoes, type WorkbenchEnd,
+  type Actor, type Approvals, type AskedPeople, type BenchAnswer, type BenchCall, type Benches, type BenchLook, type BenchNet, type ContentChecks, type ContentShape, type DurableEngine, isHiddenFromAgents, type Json, type JsonObject, KINDS_FOR_AGENTS, type Observations, type PackageSource, type Problem, type RunEvent, type RunScope, type Stop, type StopPlace, type Stops, type WorkbenchDoes, type WorkbenchEnd, type WhyNotTo,
 } from '../contracts/index.ts'
 import { fileName, type Files, MOST_OF_A_MADE_FILE } from '../files/index.ts'
 import { startersOf } from '../gateway/facts.ts'
@@ -47,6 +47,8 @@ import type { BenchPlace, WorkOnBench } from './work.ts'
 
 export interface WorkbenchesOptions {
   store: Store
+  /** Why nothing of this run may go to a system of that name: the class of its case (GRD-3). Without it, it may. */
+  whyNotTo?: WhyNotTo
   objects: ObjectStore
   clock: { now(): Date }
   keys: RuntimeKeys
@@ -899,7 +901,9 @@ export class StoredWorkbenches {
   private async settingsOf({ areaId, runId }: Pick<RunScope, 'areaId' | 'runId'>, connection: string): Promise<{ row: JsonObject } | { problem: string }> {
     const { row, run } = await this.options.store.inArea(areaId, async (tx) => ({ row: await getConnection(tx, connection), run: await getRun(tx, runId) }), 'workbenches.connection')
     if (row?.kind !== 'web') return { problem: `This area has no connection "${connection}" of the kind "web".` }
-    return run?.isTry && !row.forTests ? { problem: notForTests(connection) } : { row: row.settings }
+    if (run?.isTry && !row.forTests) return { problem: notForTests(connection) }
+    const ofClass = await this.options.whyNotTo?.(areaId, { runId }, connection)
+    return ofClass ? { problem: ofClass } : { row: row.settings }
   }
 
   /** What the connection of the area allows of what the package wants. It is read for each act, so a change holds from the next one on. */

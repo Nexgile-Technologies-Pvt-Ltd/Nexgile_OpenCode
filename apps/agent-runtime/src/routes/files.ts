@@ -2,6 +2,7 @@
 import { type FileProblem, type FileRefused, isGone, MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { type FileGiver, type FileRow, listChatAgents, loadFile } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
+import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { type Caller, isProgramKey } from '../http/caller.ts'
@@ -10,6 +11,7 @@ import { Id } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { fileIsShut, type Found, GivenFile, givenFile, isShut, savedAs, viewOfFile } from '../inbox/given-file.ts'
 import { readableFile } from '../inbox/readable-file.ts'
+import { classStated } from './classes.ts'
 import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
 
@@ -92,6 +94,8 @@ export const fileRoutes = [
       digest: z.string().regex(/^[0-9a-fA-F]{64}$/, 'is not a SHA-256 in hexadecimal: 64 signs').transform((v) => v.toLowerCase()).optional(),
       /** What the sender thinks it is. The Runtime looks for itself. */
       type: z.string().max(200).optional(),
+      /** The class of its information, such as `protected`, where the area has rules for classes. A marking in the file can say a higher one. */
+      class: z.enum(INFORMATION_CLASSES).optional(),
     }),
     pieces: BYTES,
     answer: GivenFile,
@@ -102,7 +106,7 @@ export const fileRoutes = [
       const by = await giverOf(runtime, caller, area)
       // another copy of the Runtime may have changed how large a file can be a moment ago
       await runtime.areaSettings.look()
-      const begun = await runtime.files.begin({ areaId: area, by, ...query, size: query.size ?? lengthOf(request) })
+      const begun = await runtime.files.begin({ areaId: area, by, ...query, class: classStated(runtime, area, query.class), size: query.size ?? lengthOf(request) })
       if (begun.kind === 'refused') throw refusedFile(begun)
       return afterBytes(ctx, by, begun.file.id, 0)
     },
@@ -119,6 +123,8 @@ export const fileRoutes = [
       place: z.string().min(1).max(64),
       /** The way to the file below that place, such as `Hall 2/measurements.csv`, or its whole address. */
       path: z.string().trim().min(1).max(2000),
+      /** The class that whoever hands it in says, such as `protected`. A marking in the file can say a higher one. */
+      class: z.enum(INFORMATION_CLASSES).optional(),
     }),
     answer: GivenFile,
     status: 201,
@@ -126,7 +132,7 @@ export const fileRoutes = [
     async handle({ runtime, area, caller, body, request }) {
       const by = await giverOf(runtime, caller, area)
       await runtime.areaSettings.look()
-      const linked = await runtime.files.link({ areaId: area, by, place: body.place, at: body.path, signal: request.signal })
+      const linked = await runtime.files.link({ areaId: area, by, place: body.place, at: body.path, class: classStated(runtime, area, body.class), signal: request.signal })
       if (linked.kind === 'refused') throw refusedFile(linked)
       return viewOfFile(runtime, area, { kind: 'start', file: await runtime.files.whenLookedAt(area, linked.file, PATIENCE_MS) })
     },

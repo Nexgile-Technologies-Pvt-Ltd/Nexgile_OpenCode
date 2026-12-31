@@ -13,7 +13,7 @@ import { newFileKey, PART_BYTES } from '../files/parts.ts'
 import { ScannerAway } from '../files/viruses/index.ts'
 import { fileOfCase } from '../people/case-files.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { addWrittenFile, type FilePart, type FileRow, getFile, loadFile, type MostWritten, type Store, type ToldFile } from '../store/index.ts'
+import { addWrittenFile, classFile, type ClassSaid, type FilePart, type FileRow, getFile, loadFile, type MostWritten, type Store, type ToldFile } from '../store/index.ts'
 import { MOST_WRITTEN, type WrittenBy } from '../written-files/index.ts'
 import { namesOf, signersOf } from './values.ts'
 
@@ -223,17 +223,24 @@ export class StoredProtectedFiles implements ProtectedFiles {
       const end = ended()
       const written = { ...row, size, parts, link: null, givenBy: by.by }
       let [type, hasPassword, lookedBy]: [string, boolean, string | null] = [LOCKED_TYPE, false, null]
+      // of what is opened: its text can say one that nobody could read before
+      let ofClass: ClassSaid | undefined
       if (isLookedAt) {
         const found = await files.lookThrough(areaId, { id, name, by: by.by, places: this.parts.readable(areaId, written), bytes: () => this.parts.read(areaId, written, signal), areCopies: true })
         if (found.state === 'refused') return refused('file_not_taken', found.why === 'virus' ? 'The program that looks for viruses found one in the opened file, so nobody gets it.' : `The look into the opened file has refused it${found.why === 'two_kinds' ? ': for one program it is one kind of file, and for the next one another' : ''}.`)
         type = found.type
         hasPassword = found.hasPassword
         lookedBy = found.lookedBy
+        ofClass = found.ofClass
       }
       signal?.throwIfAborted()
-      const kept = await store.inArea(areaId, (tx) => addWrittenFile(tx, {
-        ...written, name, type, digest, hasPassword, lookedBy, givenBy: by.by, addedAt: clock.now(), runId, caseId, step: by.step, requestKey: by.requestKey ?? by.step, template: null, madeFrom: null, holds: null, told: source.told, opened,
-      }, most), 'files.protected')
+      const kept = await store.inArea(areaId, async (tx) => {
+        const kept = await addWrittenFile(tx, {
+          ...written, name, type, digest, hasPassword, lookedBy, givenBy: by.by, addedAt: clock.now(), runId, caseId, step: by.step, requestKey: by.requestKey ?? by.step, template: null, madeFrom: null, holds: null, told: source.told, opened,
+        }, most)
+        if (kept.kind !== 'too_many' && kept.isNew && ofClass) await classFile(tx, kept.file.id, ofClass)
+        return kept
+      }, 'files.protected')
       if (kept.kind === 'too_many') return refused('too_many_files', `This case has as many written files as one may have: ${most.files.toLocaleString('en-US')}, or ${most.bytes / 1024 / 1024 / 1024} GB.`)
       isKept = kept.file.id === id && kept.isNew
       return { kind: 'done', file: kept.file, isNew: isKept, ...end }

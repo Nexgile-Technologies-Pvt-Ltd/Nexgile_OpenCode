@@ -220,6 +220,8 @@ export interface Message {
   card?: AskCard
   /** It only changes the message that is there. When somebody has deleted that one, nothing is sent. */
   isOnlyThere?: boolean
+  /** It says something of this case, so the class of the case is looked at once more when it goes out. `toAll`: others read there too. */
+  ofCase?: { id: string; toAll: boolean }
 }
 
 /** A file of an answer. */

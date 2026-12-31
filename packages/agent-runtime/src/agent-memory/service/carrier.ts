@@ -3,6 +3,7 @@
  * trigger in the transaction of whoever changed an entry: so nothing is lost while the service does not answer, and a program that ends at any place
  * leaves the rest to the next one. An entry counts as kept there when the service has shown it with our text, and as deleted when it was asked again.
  */
+import { type ClassDesk, OF_NO_CASE, withTextsOf } from '../../classes/index.ts'
 import { AreaRounds } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
@@ -55,7 +56,9 @@ export interface MemoryCarrierParts {
   /** Somebody has stopped the area or everything, or the part is off there: then no text of it leaves. What is to be deleted still is. */
   isStopped(areaId: string): Promise<boolean>
   /** What of a text may leave the network, by the rules of the area. Null: nothing. */
-  forOutside(areaId: string, text: string): Promise<string | null>
+  forOutside(areaId: string, text: string, about: { to: string }): Promise<string | null>
+  /** Which runs belong to a case with a class whose texts stay in it. */
+  classes?: Pick<ClassDesk, 'closedRuns'>
   /** The last entry is gone, and nobody needs the key any more. In the transaction that says so. */
   onOver(tx: AreaTx, kind: string): Promise<void>
   /** Everything stands in the service `to` now, and agents read there. The one of before deletes, so its setting is to go. In the transaction that says so. */
@@ -248,7 +251,7 @@ export class MemoryCarrier {
       return { state: 'stays', of: one.newest, there: null, version: null, sent: null }
     }
     // the rules can have changed since it was written
-    if (!(await this.mayLeave(areaId, one))) return stays()
+    if (!(await this.mayLeave(areaId, open.row.kind, one))) return stays()
 
     const entry: OutsideEntry = { key: keyOfEntry(one), version: one.newest, text: one.text, about: one.about, memory: one.memory, package: one.package, agent: one.agent, at: one.at, until: one.until }
     if (there === null && one.triedAt !== null) {
@@ -283,8 +286,10 @@ export class MemoryCarrier {
     return this.shown(one, found, one.newest)
   }
 
-  private async mayLeave(areaId: string, { text, field, subject }: EntryToCarry): Promise<boolean> {
-    const isWhole = async (one: string): Promise<boolean> => (await this.parts.forOutside(areaId, one)) === one
+  private async mayLeave(areaId: string, to: string, { text, field, subject, runId }: EntryToCarry): Promise<boolean> {
+    // its case can have got a class since then: then what is there already goes
+    if (runId !== null && (await this.parts.store.inArea(areaId, async (tx) => (await this.parts.classes?.closedRuns(tx, [runId]))?.has(runId), 'memory_service.classed'))) return false
+    const isWhole = async (one: string): Promise<boolean> => (await withTextsOf(OF_NO_CASE, () => this.parts.forOutside(areaId, one, { to }))) === one
     const isDigest = field === null || subject.startsWith(HIDDEN) || subject.startsWith(LONG)
     return (await isWhole(text)) && (isDigest || (await isWhole(subject)))
   }

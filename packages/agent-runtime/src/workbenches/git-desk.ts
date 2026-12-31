@@ -7,7 +7,7 @@
  * nothing more is pushed.
  */
 import type { GitAction } from '@nexgile/agent-spec/schema'
-import type { Benches, CheckOfServer, CommentOfServer, ContentChecks, GitRepositories, GitRules, Json, JsonObject, NotGivenByServer, PullRequest, RepositorySource, RunScope } from '../contracts/index.ts'
+import type { Benches, CheckOfServer, CommentOfServer, ContentChecks, GitRepositories, GitRules, Json, JsonObject, NotGivenByServer, PullRequest, RepositorySource, RunScope, WhyNotTo } from '../contracts/index.ts'
 import type { GatewayFacts } from '../gateway/parts.ts'
 import { BadGit, branchProblem } from '../git/index.ts'
 import { type AreaTx, addBenchChange, getConnection, getRun, type RepositoryState, type Store } from '../store/index.ts'
@@ -21,6 +21,8 @@ import type { BenchPlace, WorkOnBench } from './work.ts'
 
 export interface GitOnBenchOptions {
   store: Store
+  /** Why nothing of this run may go to a system of that name: the class of its case (GRD-3). Without it, it may. */
+  whyNotTo?: WhyNotTo
   clock: { now(): Date }
   content: ContentChecks
   benches: Benches | null
@@ -117,7 +119,9 @@ export class GitOnBench {
     if (account === null) return { kind: 'not_given', message: `The agent may not use the system "${connection}" in this area. Somebody who gives agents their access has to add it.`, mayPass: false }
     const { row, run } = await this.options.store.inArea(areaId, async (tx) => ({ row: await getConnection(tx, account), run: await getRun(tx, runId) }), 'workbenches.connection')
     if (row?.kind !== 'git') return { kind: 'not_given', message: `This area has no connection "${account}" of the kind "git".`, mayPass: false }
-    return run?.isTry && !row.forTests ? { kind: 'not_given', message: notForTests(account), mayPass: false } : null
+    if (run?.isTry && !row.forTests) return { kind: 'not_given', message: notForTests(account), mayPass: false }
+    const ofClass = await this.options.whyNotTo?.(areaId, { runId }, account)
+    return ofClass ? { kind: 'not_given', message: ofClass, mayPass: false } : null
   }
   private async rulesOf({ areaId, runId }: Pick<RunScope, 'areaId' | 'runId'>, one: BenchRepository): Promise<GitRules | NotGivenByServer> {
     return (await this.whyNotHere({ areaId, runId }, one)) ?? this.options.repositories.rules({ areaId, connection: one.account! })

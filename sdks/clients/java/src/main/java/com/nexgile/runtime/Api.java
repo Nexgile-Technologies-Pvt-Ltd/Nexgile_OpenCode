@@ -89,6 +89,8 @@ public final class Api {
         quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
         case_tests.list GET /api/v1/areas/{area}/case-tests
         case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+        runs.class GET /api/v1/areas/{area}/runs/{run}/class
+        class_changes.list GET /api/v1/areas/{area}/class-changes
         case_sets.list GET /api/v1/areas/{area}/case-sets
         case_sets.get GET /api/v1/areas/{area}/case-sets/{set}
         case_sets.runs GET /api/v1/areas/{area}/case-sets/{set}/runs
@@ -398,13 +400,25 @@ public final class Api {
 
     /**
      * Of {@code me.get}.
+     * @param id unofficial, official, official-sensitive, protected, secret, top-secret
+     */
+    public record MeAreasClasses(String id, String name) {
+        static MeAreasClasses of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MeAreasClasses(As.read(it, "id", As::text), As.read(it, "name", As::text));
+        }
+    }
+
+    /**
+     * Of {@code me.get}.
      * @param features a2a, alerts, answer_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, public_agents, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
+     * @param classes can be null
      * @param isCheck can be null
      */
-    public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features, Object isCheck) {
+    public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features, List<MeAreasClasses> classes, Object isCheck) {
         static MeAreas of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new MeAreas(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "roles", As.list(As::text)), As.read(it, "sees", MeAreasSees::of), As.read(it, "features", As.list(As::text)), As.read(it, "isCheck", As::any));
+            return new MeAreas(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "roles", As.list(As::text)), As.read(it, "sees", MeAreasSees::of), As.read(it, "features", As.list(As::text)), As.read(it, "classes", As.list(MeAreasClasses::of)), As.read(it, "isCheck", As::any));
         }
     }
 
@@ -978,16 +992,27 @@ public final class Api {
 
     /**
      * Of {@code starts.form}.
+     * @param id unofficial, official, official-sensitive, protected, secret, top-secret
+     */
+    public record StartFormClasses(String id, String name) {
+        static StartFormClasses of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new StartFormClasses(As.read(it, "id", As::text), As.read(it, "name", As::text));
+        }
+    }
+
+    /**
+     * Of {@code starts.form}.
      * @param kind manual, api, event, app, schedule
      * @param title can be null
      * @param description can be null
      * @param needsPerson can be null
      * @param files can be null
      */
-    public record StartForm(String id, String kind, String title, String package_, String packageTitle, String workflow, String workflowTitle, String description, Map<String, Object> input, StartFormNeedsPerson needsPerson, Boolean isInYourName, StartFormFiles files, List<StartFormExamples> examples, List<StartFormConnections> connections) {
+    public record StartForm(String id, String kind, String title, String package_, String packageTitle, String workflow, String workflowTitle, String description, Map<String, Object> input, StartFormNeedsPerson needsPerson, Boolean isInYourName, StartFormFiles files, List<StartFormExamples> examples, List<StartFormConnections> connections, List<StartFormClasses> classes) {
         static StartForm of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartForm(As.read(it, "id", As::text), As.read(it, "kind", As::text), As.read(it, "title", As::text), As.read(it, "package", As::text), As.read(it, "packageTitle", As::text), As.read(it, "workflow", As::text), As.read(it, "workflowTitle", As::text), As.read(it, "description", As::text), As.read(it, "input", As.map(As::any)), As.read(it, "needsPerson", StartFormNeedsPerson::of), As.read(it, "isInYourName", As::flag), As.read(it, "files", StartFormFiles::of), As.read(it, "examples", As.list(StartFormExamples::of)), As.read(it, "connections", As.list(StartFormConnections::of)));
+            return new StartForm(As.read(it, "id", As::text), As.read(it, "kind", As::text), As.read(it, "title", As::text), As.read(it, "package", As::text), As.read(it, "packageTitle", As::text), As.read(it, "workflow", As::text), As.read(it, "workflowTitle", As::text), As.read(it, "description", As::text), As.read(it, "input", As.map(As::any)), As.read(it, "needsPerson", StartFormNeedsPerson::of), As.read(it, "isInYourName", As::flag), As.read(it, "files", StartFormFiles::of), As.read(it, "examples", As.list(StartFormExamples::of)), As.read(it, "connections", As.list(StartFormConnections::of)), As.read(it, "classes", As.list(StartFormClasses::of)));
         }
     }
 
@@ -1021,6 +1046,7 @@ public final class Api {
     /**
      * Of {@code runs.start}.
      * @param connections can be null
+     * @param class_ unofficial, official, official-sensitive, protected, secret, top-secret; can be null
      * @param package_ can be null
      * @param trigger can be null
      * @param inMyName can be null
@@ -1028,10 +1054,10 @@ public final class Api {
      * @param webhook can be null
      * @param tryAgain can be null
      */
-    public record StartRequest(Map<String, Object> input, Map<String, String> connections, String package_, String trigger, Boolean inMyName, Boolean trial, StartRequestWebhook webhook, StartRequestTryAgain tryAgain) {
+    public record StartRequest(Map<String, Object> input, Map<String, String> connections, String class_, String package_, String trigger, Boolean inMyName, Boolean trial, StartRequestWebhook webhook, StartRequestTryAgain tryAgain) {
         static StartRequest of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartRequest(As.read(it, "input", As.map(As::any)), As.read(it, "connections", As.map(As::text)), As.read(it, "package", As::text), As.read(it, "trigger", As::text), As.read(it, "inMyName", As::flag), As.read(it, "trial", As::flag), As.read(it, "webhook", StartRequestWebhook::of), As.read(it, "tryAgain", StartRequestTryAgain::of));
+            return new StartRequest(As.read(it, "input", As.map(As::any)), As.read(it, "connections", As.map(As::text)), As.read(it, "class", As::text), As.read(it, "package", As::text), As.read(it, "trigger", As::text), As.read(it, "inMyName", As::flag), As.read(it, "trial", As::flag), As.read(it, "webhook", StartRequestWebhook::of), As.read(it, "tryAgain", StartRequestTryAgain::of));
         }
     }
 
@@ -1072,11 +1098,12 @@ public final class Api {
      * Of {@code runs.start}.
      * @param waitsFor can be null
      * @param callsWebhook can be null
+     * @param isSeen can be null
      */
-    public record Started(String runId, Boolean isNew, StartedWaitsFor waitsFor, Boolean callsWebhook) {
+    public record Started(String runId, Boolean isNew, StartedWaitsFor waitsFor, Boolean callsWebhook, Object isSeen) {
         static Started of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new Started(As.read(it, "runId", As::text), As.read(it, "isNew", As::flag), As.read(it, "waitsFor", StartedWaitsFor::of), As.read(it, "callsWebhook", As::flag));
+            return new Started(As.read(it, "runId", As::text), As.read(it, "isNew", As::flag), As.read(it, "waitsFor", StartedWaitsFor::of), As.read(it, "callsWebhook", As::flag), As.read(it, "isSeen", As::any));
         }
     }
 

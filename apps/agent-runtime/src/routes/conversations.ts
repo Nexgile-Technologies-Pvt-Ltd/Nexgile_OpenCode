@@ -500,6 +500,7 @@ export const conversationRoutes = [
   }),
   route({
     id: 'conversations.list',
+    asks: true,
     method: 'GET',
     path: '/api/v1/areas/:area/conversations',
     who: OWN,

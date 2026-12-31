@@ -132,6 +132,8 @@ message StartRequest {
   // same key: it is done once.
   optional string key = 10;
   map<string, string> connections = 11;
+  // One of: unofficial, official, official-sensitive, protected, secret, top-secret.
+  optional string class = 12;
 
   message Webhook {
     string address = 1;
@@ -165,6 +167,7 @@ message Started {
   bool is_new = 2;
   LimitWait waits_for = 3;
   optional bool calls_webhook = 4;
+  optional bool is_seen = 5;
 }
 
 message LimitWait {
@@ -647,6 +650,8 @@ message FilePart {
   optional int64 received = 7;
   // The next bytes, at most 4 MB in a message.
   bytes data = 8;
+  // One of: unofficial, official, official-sensitive, protected, secret, top-secret.
+  optional string class = 9;
 }
 
 message File {

@@ -136,6 +136,8 @@ export function linkedBytes(systems: LinkedSystems, areaId: string, file: FileEl
   }
 }
 
+/** Texts without any order in them: an agent gets the begin of a very long one, and is told so. */
+export const BEGINS_ARE_READ: ReadonlySet<string> = new Set([TYPES.csv, TYPES.text, TYPES.markdown])
 /** So much of a long text is what one agent can be given of it, with room for its longest letters. */
 const MOST_OF_A_TEXT = 16 * MB
 const LONGEST_LINE = 1 * MB

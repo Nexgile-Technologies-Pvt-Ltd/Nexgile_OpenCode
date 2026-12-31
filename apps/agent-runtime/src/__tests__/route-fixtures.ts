@@ -1111,6 +1111,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'run_views.delete': { who: 'any_role', keys: false, onlyFor: ['administrator'], saysNo: 'to_all', status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/run-views/${await sharedView(program)}?version=1` }) },
   'runs.get': { who: 'any_role', onlyFor: EVERY_ROLE, programKey: ['start'], programStatus: 404, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}` }) },
   'runs.agents': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/agents` }) },
+  'runs.class': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/class` }) },
+  // this area has no rules for classes: whoever may give one hears that. With rules: run-class.integration.ts
+  'runs.raise_class': { who: ['operator'], keys: false, status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/class`, body: { class: 'protected' } }) },
+  'runs.ask_lower_class': { who: ['operator'], keys: false, status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/class-changes`, body: { from: 'protected', to: null, reason: 'It is published' } }) },
+  'class_changes.list': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/class-changes') },
+  'class_changes.decide': { who: ['operator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/class-changes/${crypto.randomUUID()}/decision`, body: { decision: 'approved' } }) },
   'runs.times': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/times` }) },
   'runs.events': { who: 'any_role', onlyFor: EVERY_ROLE, programKey: ['start'], programStatus: 404, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/events?after=1` }) },
   'runs.picture': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/picture` }) },

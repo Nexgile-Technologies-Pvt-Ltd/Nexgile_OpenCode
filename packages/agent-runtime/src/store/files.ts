@@ -2,8 +2,10 @@
  * Files that somebody hands in to begin a run with (FIL-1), those that a program of an agent writes (SBX-3), and those that the Runtime writes from data
  * (FIL-4). The bytes lie in the object store, encrypted, in the parts in which they came (`../files`). Here are the rows: who gave a file, how much of it has arrived, what a look into it found, and the run that began with it.
  */
+import type { InformationClass } from '@nexgile/agent-spec/classes'
 import type { OpenedMark } from '../contracts/index.ts'
 import type { ReadingLevel } from '@nexgile/agent-spec/schema'
+import { classFile, type ClassSaid } from './classes.ts'
 import { all, one, pageSize, partOf, rowsOfEach, sqlOf, type AreaTx } from './internal.ts'
 import { addLinkOfFile, type LinkOfFile, linkOf } from './linked-files.ts'
 import { runFamily } from './run-family.ts'
@@ -47,6 +49,8 @@ export interface FileRow {
   hasPassword: boolean
   /** Null: the bytes are the file, as somebody sent it. */
   told: ToldFile | null
+  /** The class that whoever gave it has said (GRD-3). It counts from the look on. */
+  stated: InformationClass | null
   parts: FilePart[]
   dataKey: { ciphertext: Uint8Array; keyId: string } | null
   givenBy: FileGiver
@@ -122,11 +126,12 @@ const fromRow = ({ parts, holds, drawn, opened, link, dataKey, keyId, givenAs, g
 })
 
 const columnsOf = (tx: AreaTx) => partOf(tx)`
-  id, state, name, type, size::float8 as size, received::float8 as received, digest, has_password as "hasPassword", told, parts::text as parts, data_key as "dataKey", key_id as "keyId",
+  id, state, name, type, size::float8 as size, received::float8 as received, digest, has_password as "hasPassword", told, class_stated as stated, parts::text as parts, data_key as "dataKey", key_id as "keyId",
   given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, coalesce(reading, (select b.reading from knowledge_bases b where b.area_id = ${tx.area} and b.id = base_id)) as reading, step, request_key as "requestKey", newer, version, template, made_from as "madeFrom", holds::text as holds, drawn::text as drawn, opened::text as opened, ${linkOf(tx)} as link`
 
 export interface NewFile extends Pick<FileRow, 'id' | 'name' | 'type' | 'size' | 'digest' | 'givenBy' | 'addedAt'> {
   told?: ToldFile | null
+  stated?: InformationClass | undefined
   /** Null: its bytes stay where they are. */
   dataKey: FileRow['dataKey']
   /** It is one that somebody has handed in as a link. The Runtime gets it, or looks at it over there. */
@@ -149,8 +154,8 @@ export async function addFile(tx: AreaTx, f: NewFile, most: MostUnused): Promise
     select count(*)::int as files, coalesce(sum(size) filter (where data_key is not null), 0)::float8 as bytes from files where area_id = ${tx.area} and given_by = ${f.givenBy.id} and run_id is null and base_id is null and state in ('coming', 'waiting', 'ready')`
   if (held!.files >= most.files || held!.bytes + (f.dataKey ? f.size : 0) > most.bytes) return false
   await sql`
-    insert into files (area_id, id, state, name, type, size, digest, told, data_key, key_id, given_as, given_by, added_at, until)
-    values (${tx.area}, ${f.id}, ${f.link ? 'waiting' : 'coming'}, ${f.name}, ${f.type}, ${f.size}, ${f.digest}, ${f.told ?? null}, ${f.dataKey?.ciphertext ?? null}, ${f.dataKey?.keyId ?? null}, ${f.givenBy.kind}, ${f.givenBy.id}, ${f.addedAt}, ${f.until})`
+    insert into files (area_id, id, state, name, type, size, digest, told, class_stated, data_key, key_id, given_as, given_by, added_at, until)
+    values (${tx.area}, ${f.id}, ${f.link ? 'waiting' : 'coming'}, ${f.name}, ${f.type}, ${f.size}, ${f.digest}, ${f.told ?? null}, ${f.stated ?? null}, ${f.dataKey?.ciphertext ?? null}, ${f.dataKey?.keyId ?? null}, ${f.givenBy.kind}, ${f.givenBy.id}, ${f.addedAt}, ${f.until})`
   if (f.link) await addLinkOfFile(tx, f.id, f.link)
   return true
 }
@@ -208,7 +213,7 @@ export async function letGoOfLook(tx: AreaTx, id: string): Promise<void> {
   await sqlOf(tx)`update files set busy_until = null where area_id = ${tx.area} and id = ${id} and state = 'waiting'`
 }
 
-export type FileFound = { digest: string | null; type: string; hasPassword: boolean; lookedBy: string | null; at: Date } & ({ state: 'ready' } | { state: 'refused'; why: FileRefusal; finding: string | null })
+export type FileFound = { digest: string | null; type: string; hasPassword: boolean; lookedBy: string | null; at: Date } & ({ state: 'ready'; /** The class that it has (GRD-3). Left out: none. */ ofClass?: ClassSaid } | { state: 'refused'; why: FileRefusal; finding: string | null })
 
 /** What the look found. A refused file keeps its row for the sender, and loses its bytes and the key to them. Null: somebody else has ended it. */
 export async function endLook(tx: AreaTx, id: string, found: FileFound): Promise<FileRow | null> {
@@ -217,6 +222,7 @@ export async function endLook(tx: AreaTx, id: string, found: FileFound): Promise
     update files set state = ${found.state}, digest = ${found.digest}, type = ${found.type}, has_password = ${found.hasPassword}, looked_by = ${found.lookedBy}, looked_at = ${found.at}, busy_until = null, why = ${why}, finding = ${finding},
       parts = case when ${found.state} = 'refused' then '[]'::jsonb else parts end, data_key = case when ${found.state} = 'refused' then null else data_key end, key_id = case when ${found.state} = 'refused' then null else key_id end
     where area_id = ${tx.area} and id = ${id} and state = 'waiting' returning ${columnsOf(tx)}`)
+  if (row && found.state === 'ready' && found.ofClass) await classFile(tx, id, found.ofClass)
   return row && fromRow(row)
 }
 

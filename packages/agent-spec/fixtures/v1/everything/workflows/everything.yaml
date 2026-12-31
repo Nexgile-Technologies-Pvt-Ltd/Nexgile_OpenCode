@@ -2,7 +2,7 @@ id: everything
 title: Everything
 description: Every kind of step, with every field.
 time_zone: Europe/Berlin
-case: { key: "${input.orderId}", keep: 7d }
+case: { key: "${input.orderId}", keep: 7d, class: official-sensitive }
 triggers:
   - { id: by-hand, title: By hand, kind: manual, open_to: [role:shop-lead], case_key: "${run.id}", limit: { at_once: 1, per_hour: 10 } }
   - { id: by-program, title: By a program, kind: api, case_key: "${run.id}", limit: { at_once: 1 } }

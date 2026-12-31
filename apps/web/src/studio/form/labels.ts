@@ -5,6 +5,7 @@
  */
 import type { TFunction } from 'i18next'
 import { isScriptLanguage, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
+import { isInformationClass, nameOfClass } from '@nexgile/agent-spec/classes'
 import { READY } from '@nexgile/agent-spec/judges'
 import { waysGroup } from '@nexgile/agent-spec/new-parts'
 import { i18n } from '@nexgile/shared/i18n'
@@ -72,6 +73,7 @@ export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: 
   if (typeof path.at(-1) === 'number') return wordOf(t, `studio.form.choice.${parent}_${value}`) ?? contentWord(t, path, value) ?? (parent === 'hide' ? wordOf(t, `studio.unit.contentKind.${value}`) : null) ?? String(value)
   if (name === 'level' || (path[0] === 'content_rules' && (name === 'severity' || path[2] === 'of'))) return contentWord(t, path, value) ?? String(value)
   if (name === 'language' && !isScriptLanguage(value)) return formatLanguageName(String(value))
+  if (name === 'class' && isInformationClass(value)) return nameOfClass(value)
   if (name === 'ready') return READY.find(({ id }) => id === value)?.title ?? String(value)
   return (group && wordOf(t, `studio.changes.word.${group}.${value}`))
     ?? wordOf(t, `studio.form.choice.${parent}_${name}_${value}`) ?? wordOf(t, `studio.form.choice.${name}_${value}`) ?? String(value)

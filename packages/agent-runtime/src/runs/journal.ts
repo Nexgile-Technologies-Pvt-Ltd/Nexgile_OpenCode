@@ -5,6 +5,7 @@
  * Each function holds the row of the run first. So what is written about one run is written one after the other, and nothing is written once
  * the run is over. A step that is done again after a stop of the process writes nothing new: what is there counts.
  */
+import { tellClasses } from '../classes/index.ts'
 import { type Actor, type Clock, type Json, type JsonObject, type Problem, recordedProblem, type RunEvent, type RunScope } from '../contracts/index.ts'
 import { eventOfFile, fileIdsIn } from '../files/index.ts'
 import type { InnerRuns, Journal, RunEnding, RunResult, RunStart, StepEnding, StepName, TakenStep } from '../interpreter/index.ts'
@@ -20,6 +21,8 @@ export interface JournalOptions {
   clock: Pick<Clock, 'now'>
   /** Calls of models that the end of a run has written into the record. Whoever waits for their place in a budget hears of it. */
   onCallsTold?(areaId: string, runId: string, callKeys: readonly string[]): void
+  /** Whether the area has rules for classes of information, so that a case can get one. */
+  hasClasses?(areaId: string): boolean
 }
 
 /** The run has ended, for example because a person canceled it: nothing begins any more. */
@@ -61,6 +64,7 @@ export class StoredJournal implements Journal {
       for (const file of files.toSorted((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))) {
         await this.tell(tx, scope, `file.given:${file.id}`, file.givenBy.kind === 'person' ? { kind: 'person', id: file.givenBy.id } : SYSTEM, eventOfFile(file))
       }
+      await this.tellClasses(tx, scope)
     })
     return stand
   }
@@ -81,6 +85,7 @@ export class StoredJournal implements Journal {
       const run = await this.hold(tx, scope.runId)
       if (isOver(run.state)) return false
       told = await this.tellCalls(tx, scope)
+      await this.tellClasses(tx, scope)
       await moveRun(tx, scope.runId, { from: OPEN, to: result, at: this.now(), observationIds, ...(result === 'done' && { output: kept }), ...(problem && { error: errorOf(problem) }) })
       await this.waitsNoMore(tx, scope.runId)
       if (turn) await turnIsOver(tx, turn, result, this.now())
@@ -115,6 +120,7 @@ export class StoredJournal implements Journal {
       if (!isLast && (await countCallsAtWork(tx, runId)).unsaid > 0) return 'waits'
       const scope: RunScope = { areaId, runId, caseId: run.caseId, releaseDigest: run.releaseDigest }
       told = await this.tellCalls(tx, scope)
+      await this.tellClasses(tx, scope)
       const problem: Problem = { code: 'canceled', message: reason }
       const at = this.now()
       for (const { key, attempt } of await listOpenSteps(tx, runId)) {
@@ -185,6 +191,7 @@ export class StoredJournal implements Journal {
       if (before?.endedAt) return { output: before.output, details: (await getRunEvent(tx, runId, `step.finished:${key}:${retries}`))?.details }
       if (isOver(run.state)) throw new RunIsOver(`The run is ${run.state}`)
       const at = this.now()
+      await this.tellClasses(tx, scope)
       await Promise.all([
         // Without a start when it is skipped, and when a person let the run go on in the middle of the step
         !before && startStep(tx, { runId, key, attempt, step: id, kind, at }),
@@ -213,6 +220,11 @@ export class StoredJournal implements Journal {
 
   async hasPins(scope: RunScope, pins: { steps: string[]; reads: string[] }): Promise<void> {
     await this.write(scope, 'pins', (tx, run) => this.tell(tx, scope, 'answers.pinned', workflowOf(run), { type: 'answers.pinned', v: 1, ...pins }))
+  }
+
+  /** The classes that the case has got since the last time. Each stands in the record of a run once, and before what the step has brought. */
+  private async tellClasses(tx: AreaTx, scope: RunScope): Promise<void> {
+    if (this.options.hasClasses?.(scope.areaId)) await tellClasses(tx, this.options.record, scope)
   }
 
   // --- Small parts --------------------------------------------------------------------------------------------------------------------------
