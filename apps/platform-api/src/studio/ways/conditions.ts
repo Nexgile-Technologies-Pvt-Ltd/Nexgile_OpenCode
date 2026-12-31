@@ -134,6 +134,7 @@ export async function conditionsOf(env: Pick<ReleaseEnv, 'now'>, tx: OrgTx, w: W
     passage, missing, needs: { yes: because.length === 0 ? null : { because, title: because.includes('people') ? asks!.title : null, ...(await whoMay()) }, step },
     who: everybody,
     letInBy: because.length === 0 && missing.length === 0 && passage?.kind !== 'skips' ? (yes[0] ?? null) : null,
-    helps: (userId) => because.length === 0 || because.includes('protected') || (because.includes('second') && isSecond(userId)) || (because.includes('people') && asks!.people.includes(userId)),
+    // a yes of a second person, or of somebody whom the step names, is also the yes that a protected branch wants: while one of these is missing, the yes of anybody else changes nothing
+    helps: (userId) => (because.includes('second') && isSecond(userId)) || (because.includes('people') && asks!.people.includes(userId)) || (!because.includes('second') && !because.includes('people')),
   }
 }

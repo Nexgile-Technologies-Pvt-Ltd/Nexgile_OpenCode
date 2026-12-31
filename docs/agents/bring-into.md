@@ -98,6 +98,9 @@ What was brought in later and stands on it goes first, and the answer names it. 
 
 The branch that came is not changed by that. When it is brought in again, all of it comes again.
 
+What was brought back stays away, also when a third branch still has it: when that one is brought in, Studio takes out what somebody brought back here. A value from which something was taken out says again what the branch said there last, in the words
+of a change that is still there, and never the words of one that was brought back too. A paragraph has no place of its own, so in the rare case that nobody can tell which one belongs there, a person decides about the text.
+
 ## The history
 
 The list has everything that went from one branch of the project to another, the newest first: who asked, who said yes, when it came, which version it made, and whether it was brought back. It can be searched by the name of a branch and by the
@@ -140,7 +143,8 @@ the numbers of versions and no names or words ([audit log](../cloud/audit-log.md
 ## How it is worked out
 
 `history.ts` is a pure program: it knows branches, versions and what went where, and says which versions two branches have in common, what is new, and what has to be taken out so that one of them can be brought back. `trees.ts` applies that
-to the files, and reads only those that are different.
+to the files, and reads only those that are different. `past.ts` reads what a file said in earlier versions, and only when something was taken out of it. Two tests play thousands of histories by chance, one with numbers alone and one with files, and
+look after each step whether every change is there once and whether the words at a place that everybody writes are still there.
 
 What was brought is in `studio_promotions` ([database](../cloud/database.md)); a row is never deleted while the project is there, because what two branches have in common is worked out from all of them. The job
 `studio.promotions.request` works on one pull request, one job at a time, and keeps each step as soon as the Git server has done it. `studio.promotions.requests` looks every minute for those that nobody told of.

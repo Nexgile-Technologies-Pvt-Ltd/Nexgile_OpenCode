@@ -83,6 +83,16 @@ export function joinTexts(file: string, base: string, theirs: string, mine: stri
   return wholeFile(base, theirs, mine, prefer)
 }
 
+/** The pieces of a text that `joinTexts` puts together: statements, lines, or paragraphs with the head of the file. A file of another kind is one piece. */
+export function piecesOf(file: string, text: string): string[] {
+  if (isNoText(text)) return [text]
+  if (/\.cedar$/i.test(file)) return statements(text)
+  if (/\.(?:py|js)$/i.test(file)) return lines(text)
+  if (!/\.md$/i.test(file)) return [text]
+  const head = FRONT_MATTER.exec(text)?.[0] ?? ''
+  return [...(head === '' ? [] : [head]), ...paragraphs(text.slice(head.length))]
+}
+
 const WHOLE: Place = { path: [], what: 'file' }
 /** A side for every place leaves a whole file to the caller, which knows of the files that one side deleted. */
 function wholeFile(base: string, theirs: string, mine: string, prefer: Prefer | undefined): JoinedText {

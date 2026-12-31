@@ -9,7 +9,7 @@ import { type Standing } from '../../authz/policy.ts'
 import { grantOf } from '../../authz/studio-project.ts'
 import { encodeCursor, type Cursor } from '../../modules/orgs/store.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
-import { intList, textList } from '../lists.ts'
+import { intList, textList, uuidList } from '../lists.ts'
 import type { PackageFile } from './files.ts'
 
 const DAY_MS = 86_400_000
@@ -318,6 +318,13 @@ export function contentsBetween(tx: OrgTx, projectId: string, first: number, las
     select f.path, f.from_version as "fromVersion", f.to_version as "toVersion", f.size_bytes as "sizeBytes" from studio_files f
     where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.from_version <= ${last} and (f.to_version is null or f.to_version > ${first})
       and f.path = any(${textList(tx, paths)}) order by f.path, f.from_version`
+}
+
+/** Each content that a file ever had in these projects, the oldest of each project first. */
+export function pastOfFile(tx: OrgTx, projectIds: readonly string[], path: string): Promise<Array<{ projectId: string; from: number; to: number | null; sha256: string }>> {
+  return tx.named('studio.files.past')<{ projectId: string; from: number; to: number | null; sha256: string }>`
+    select f.project_id as "projectId", f.from_version as "from", f.to_version as "to", f.sha256 from studio_files f
+    where f.org_id = ${tx.orgId} and f.project_id = any(${uuidList(tx, projectIds)}) and f.path = ${path} order by f.project_id, f.from_version`
 }
 
 /** The texts of these contents, by path and first version. */
