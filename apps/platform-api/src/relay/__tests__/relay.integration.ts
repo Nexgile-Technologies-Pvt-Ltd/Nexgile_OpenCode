@@ -182,6 +182,23 @@ describe('signed requests', () => {
     expect(await rows('relay_nonces')).toBe(1)
   })
 
+  // LST-4: at night one relay that waits rang the alarms for slow answers
+  test('the time that a relay waits for work is no slowness of ours in the numbers', async () => {
+    const { id, relay } = await paired()
+    const { requestDuration } = app.deps.metrics
+    const work = { route: 'relay.work', method: 'POST' }
+    const before = requestDuration.observed(work)
+    const waits = relay.work()
+    await Bun.sleep(1_500)
+    const asked = list(id)
+    const orders = (await waits).body.orders as { id: string }[]
+    const after = requestDuration.observed(work)
+    expect([orders.length, after.count - before.count]).toEqual([1, 1])
+    expect(after.sum - before.sum).toBeLessThan(1)
+    await relay.answer(orders[0]!.id, EMPTY)
+    await asked
+  })
+
   test('of two that send the same at the same moment one is refused', async () => {
     const { relay } = await paired()
     const again = { nonce: 'both-at-the-same-time', time: w.clock.now }

@@ -92,6 +92,7 @@ One JSON object per line on stdout, no other output. platform-api's line (PLT-01
 | `event` | named events | a dotted or snake_case name; `request` is the access line |
 | `trace_id`, `span_id`, `request_id` | lines of a request | |
 | `route`, `method`, `status`, `duration_ms` | the access line | exactly one access line per request, whatever its outcome (404, 405, 413, 401, a preflight, a handler that throws) |
+| `waited_ms` | the access line of a request that waited | how long it waited because its caller asked for it (a thread's `waitFor=change`, a shared chat that is open, a relay that asks for work). `duration_ms` and `http_request_duration_seconds` leave it out: `onPurpose` in `apps/platform-api/src/http/waited.ts` |
 | `org_id`, `workspace_id`, `user_id` | when known | ids only |
 | `err` | error lines | `{ name, message, stack, code?, cause? }`, redacted |
 
@@ -204,7 +205,7 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | SLO name | Series | Labels | Status |
 |---|---|---|---|
 | `nexgile.api.requests` | `http_requests_total` | `route`, `method`, `status` | on main (PLT-01) |
-| `nexgile.api.duration` | `http_request_duration_seconds` | `route`, `method` | on main (PLT-01) |
+| `nexgile.api.duration` | `http_request_duration_seconds` | `route`, `method` | on main (PLT-01); without the time that a request waited because its caller asked for it (LST-4) |
 | `nexgile.gateway.connections` | `gateway_connections_open` | none | on main (PLT-08) |
 | `nexgile.gateway.connect.duration` | `gateway_upstream_connect_seconds` | none (the outcome is `gateway_upgrades_total{outcome}`) | on main (PLT-08) |
 | `nexgile.gateway.forward.duration` | `gateway_relay_latency_seconds` | `direction` (1 in 100 sampled) | on main (PLT-08 added it) |

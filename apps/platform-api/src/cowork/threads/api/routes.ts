@@ -15,6 +15,7 @@ import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
 import type { RateLimitRule } from '../../../http/middleware/rate-limit.ts'
+import { onPurpose } from '../../../http/waited.ts'
 import { requireRecentAuth } from '../../../modules/identity/recent-auth.ts'
 import { listThreads, mayWork, readThread, sendMessage, START_OUTSIDE_FLAG, startThread, stopThread, type DoorCaller } from '../service.ts'
 import { apiCaller, nothingNamed, workspacesOfToken } from './callers.ts'
@@ -58,13 +59,13 @@ export function coworkThreadHandlers(deps: AppDeps): Handlers<typeof COWORK_THRE
   }
 
   async function follow(ctx: RequestContext, caller: DoorCaller, threadId: string, known: number | undefined, seconds: number): Promise<CoworkThread> {
-    const until = Date.now() + seconds * 1000
+    const until = performance.now() + seconds * 1000
     const follower = await deps.threadFollowers.join(caller.tokenId ?? caller.userId, threadId.toLowerCase())
     try {
       let thread = await readThread(caller, threadId)
       const from = known ?? thread.version
       while (thread.version === from) {
-        const isRung = await follower.next(until - Date.now(), ctx.signal)
+        const isRung = await onPurpose(ctx, () => follower.next(until - performance.now(), ctx.signal))
         if (ctx.signal.aborted) return thread
         // also at the end of its time: what it cost grew, and a notification may have been lost
         thread = await readThread(caller, threadId)

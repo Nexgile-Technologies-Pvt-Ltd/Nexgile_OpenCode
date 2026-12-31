@@ -183,6 +183,12 @@ export class Histogram extends LabeledMetric<{ counts: number[]; sum: number; co
     state.count += 1
   }
 
+  /** What was observed under these labels so far, for tests. */
+  observed(labels: Labels): { count: number; sum: number } {
+    const { count, sum } = this.entry(labels, () => ({ counts: this.buckets.map(() => 0), sum: 0, count: 0 }))
+    return { count, sum }
+  }
+
   render(): string {
     const lines = [`# HELP ${this.name} ${escapeHelp(this.help)}`, `# TYPE ${this.name} histogram`]
     for (const { values, state } of this.series.values()) {

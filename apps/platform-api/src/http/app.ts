@@ -19,6 +19,7 @@ import { clientIpMiddleware } from './middleware/client-ip.ts'
 import { constantTimeEqual } from './middleware/csrf.ts'
 import { requestIdMiddleware } from './middleware/request-id.ts'
 import { CORS_ALLOWED_HEADERS, CORS_ANY_ALLOWED_HEADERS, isCorsOrigin, securityHeadersMiddleware } from './middleware/security-headers.ts'
+import { Waited } from './waited.ts'
 import { methodLabel, PROMETHEUS_CONTENT_TYPE } from '../observability/metrics.ts'
 import { DEV_OBJECTS_PATH } from '../modules/storage/dev-signing.ts'
 import type { DevObjectStore } from '../modules/storage/local-stores.ts'
@@ -45,6 +46,8 @@ function observeMiddleware(deps: AppDeps, listener: Listener): MiddlewareHandler
     c.set('traceId', span.traceId)
     c.set('spanId', span.spanId)
     c.set('spanAttributes', {})
+    const waited = new Waited(c.env?.allowSilence)
+    c.set('waited', waited)
     c.set('principal', ANONYMOUS)
     c.set('log', logger.child({ request_id: c.get('requestId'), trace_id: span.traceId, span_id: span.spanId }))
     metrics.inFlight.inc()
@@ -55,7 +58,8 @@ function observeMiddleware(deps: AppDeps, listener: Listener): MiddlewareHandler
       const status = c.res?.status ?? 500
       const routeId = c.get('routeId') ?? 'unmatched'
       const method = methodLabel(c.req.method)
-      const seconds = (performance.now() - started) / 1000
+      const waitedMs = waited.ms
+      const seconds = Math.max(0, performance.now() - started - waitedMs) / 1000
       metrics.requestsTotal.inc({ route: routeId, method, status: String(status) })
       metrics.requestDuration.observe({ route: routeId, method }, seconds)
       const principal = c.get('principal') ?? ANONYMOUS
@@ -65,6 +69,7 @@ function observeMiddleware(deps: AppDeps, listener: Listener): MiddlewareHandler
         method,
         status,
         duration_ms: Math.round(seconds * 1000 * 100) / 100,
+        ...(waitedMs > 0 ? { waited_ms: Math.round(waitedMs) } : {}),
         client_ip: c.get('clientIp'),
         listener,
         principal: principal.kind,

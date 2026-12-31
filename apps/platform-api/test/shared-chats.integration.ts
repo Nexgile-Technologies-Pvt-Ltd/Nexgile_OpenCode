@@ -707,6 +707,10 @@ describe('a page that waits', () => {
     const got = SharedChatEntries.parse((await waits).body)
     expect([got.n, got.entries.map(({ entry: e }) => e.id)]).toEqual([2, ['m2']])
     expect(performance.now() - began).toBeLessThan(1_500)
+    // LST-4: the time that a page waits is no slowness of ours in the numbers
+    const line = app.logs().findLast((l) => l.event === 'request' && Number(l.waited_ms) > 0)!
+    expect(line.waited_ms).toBeWithin(200, 5_000)
+    expect(line.duration_ms).toBeLessThan(1_000)
 
     // what the reader may do has changed, and no entry
     const second = entriesOf(P.viewer, share.id, `?after=2&mark=${got.mark}&waitFor=change`)

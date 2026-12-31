@@ -21,8 +21,10 @@ import {
 import { type SharedChatAskedLook, SharedChatLooked, type SharedChatRunnerAnswer, SharedChatTaken, type SharedChatWords } from '@nexgile/platform-client/internal'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
+import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { onPurpose } from '../../http/waited.ts'
 import { isOutdated, isStillStarting, type Mover } from '../../modules/chat-moves/service.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
 import { refusedByRules, rulesFor, within } from '../../modules/rule-sets/hold.ts'
@@ -322,16 +324,16 @@ async function entriesNow(deps: SharesDeps, { orgId, sharedChatId }: One, by: Pe
 }
 
 /** With `waitFor` the answer comes with the next change, at the end of the share (404), or after `waitSeconds` with nothing. */
-export async function entries(deps: SharesDeps, at: One, by: Person, query: SharedChatEntriesQuery, signal: AbortSignal): Promise<SharedChatEntries> {
+export async function entries(deps: SharesDeps, at: One, by: Person, query: SharedChatEntriesQuery, ctx: Pick<RequestContext, 'signal' | 'waited'>): Promise<SharedChatEntries> {
   if (query.waitFor === undefined || query.after === undefined) return (await entriesNow(deps, at, by, query, true))!
-  const until = Date.now() + SHARED_CHAT_LIMITS.waitSeconds * 1_000
+  const until = performance.now() + SHARED_CHAT_LIMITS.waitSeconds * 1_000
   const follower = await deps.sharedChatFollowers.join(by.userId, at.sharedChatId.toLowerCase())
   try {
     for (;;) {
-      const isLast = Date.now() >= until || signal.aborted
+      const isLast = performance.now() >= until || ctx.signal.aborted
       const found = await entriesNow(deps, at, by, query, isLast)
       if (found) return found
-      await follower.next(Math.min(LOOK_AGAIN_MS, until - Date.now()), signal)
+      await onPurpose(ctx, () => follower.next(Math.min(LOOK_AGAIN_MS, until - performance.now()), ctx.signal))
     }
   } finally {
     follower.leave()
