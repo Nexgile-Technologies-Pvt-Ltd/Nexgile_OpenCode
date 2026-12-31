@@ -75,6 +75,19 @@ pushes another limit for the basket while the run writes, and a budget that is f
 | Cost and time | 3.11 US dollars and 40 minutes of work, of which 1.59 dollars went to a second agent that looks for what is missing on a page |
 | Not good | One page describes points for good customers, which no code calls. Its first sentences say so and the report asks whether they are wanted, but an owner would rather have had the question at the tree |
 
+## A public system that we did not write
+
+On 31 December 2026, with `deepseek-flash`, over a public open-source shop of a dozen languages: 664 files in 27 parts that run or are
+shared. Nothing of it stands here, neither its name nor its words. Only a part was written, to see code that nobody made for this test.
+
+| | |
+| --- | --- |
+| The tree | 5 features with 21 parts below them after 2 and a half minutes, for 9 cents. All have names of what people do, no folder and no service |
+| What it wrote | 4 features with 15 requirements and 137 criteria (9.1 for each), in 20 minutes of work, for 1.05 US dollars with the check against the code |
+| Read by hand against the code | 134 criteria: 133 are right, 1 is wrong. It says how an amount of money is read, as the code means it. The code reads one with a zero behind the point wrongly (1.05 as 1.50), and neither the page nor the report saw that |
+| Good finds | The number beside the basket counts products on the web and pieces on the phone. The note of one service promises something that its code does not do |
+| Not good | 2 of the 4 differences were none, see below; repaired |
+
 ## The same start with other papers
 
 Both runs went as far as the tree, with `deepseek-flash`, and were stopped there. They cost 5 cents together.
@@ -101,3 +114,4 @@ Both runs went as far as the tree, with `deepseek-flash`, and were stopped there
 | The report named the top of the repository as a folder: "1 file (/)" | It says "1 file" |
 | A second run in the same organisation stood still for minutes at "One agent now makes one tree", because each step of the first run took the place that got free before the second one looked again | A new job lets those that waited longer go first |
 | Each page of a run over code had a heading Rules with only its line of guidance under it, and the report said "9 pages have a heading with nothing below it" | A page of a run has no heading Rules or Words when nothing stands there, as in a run for a new product |
+| Two of four differences of the public system were none: the note of one service was held against the code of another, and the report said that "the code has no such flag" | What stands beside the code of a service is held against the code of that service only |
