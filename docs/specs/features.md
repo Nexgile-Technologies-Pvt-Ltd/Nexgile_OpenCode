@@ -15,14 +15,13 @@ The web side is `apps/web/src/specs/features/`; the API is the "Feature document
 ## The Features page
 
 A project's **Features** page (`/o/<org>/specs/<KEY>/features`) shows its feature documents as a tree (see
-[The feature tree](#the-feature-tree)), each with the file it becomes in a repository (`.nexgile/features/<name>.md`)
-and when it last changed. Everyone in the project sees it. People who may create specs (Editors and above) see **New
-feature**, and **Rename** and the move buttons in the bar above the tree; Admins and Owners also see **Delete**. These
-act on the selected feature: the one you last clicked or reached with the arrow keys. A project holds at most 1,000
+[The feature tree](#the-feature-tree)), and what is open in each ([below](#what-there-is-and-what-is-open)). Everyone in the project sees it. People who may
+create specs (Editors and above) see **New feature**, and **Rename** and the move buttons in the **Details** of a feature; Admins and Owners also see
+**Delete**. A project holds at most 1,000
 features ([How much room a project has](#how-much-room-a-project-has)). The tree follows changes made by others
 (another tab, another person) without a reload: a new, renamed, moved or deleted feature shows within a second or two.
 
-**What changed?** above the tree compares the code of every feature with the code its rules were read from, and has the
+**All tools** in the menu has what is done with all features at once. **What changed?** compares the code of every feature with the code its rules were read from, and has the
 agent read only what does something else now: [feature-rechecks.md](feature-rechecks.md). **Second look** in a feature's
 section **Rules** has its code read once more and compares the rules: [second-look.md](second-look.md). **Compare with another system**
 finds the same capability in other projects, and where its rules differ: [compare-systems.md](compare-systems.md). **Forks** says
@@ -34,31 +33,21 @@ gives no name: type one. A name that Windows keeps for a device (`con`, `prn`, `
 repository with such a file cannot be checked out there. A name another feature of the project has, or had until it was deleted in the last 30 days,
 is refused under the name. Create opens the new feature in the editor. A double click creates one feature.
 
-A new feature starts with five sections, each with a line of guidance in italics to replace:
-
-| Section | What goes in it |
-|---|---|
-| Overview | What the feature is for, who uses it and where it starts |
-| Terminology | The words the feature uses, and what each one means here |
-| Requirements | What the feature does today, one requirement a line |
-| Behaviour and rules | How it behaves in each case: limits, errors, who may do what, and what happens at the edges |
-| Out of scope | What it does not do, so nobody assumes it |
-
-In a project that writes its documents in German or French ([Language of documents](templates.md)), the sections and
-their lines are in that language: Überblick, Begriffe, Anforderungen, Verhalten und Regeln, Nicht im Umfang; Vue
-d'ensemble, Terminologie, Exigences, Comportement et règles, Hors périmètre. The lines under **Requirements** and
-**Behaviour and rules** are rules in all three languages, whatever the project's setting is. The agent that brings a
+A new feature starts with the project's own template, which its Owners and Admins change under **Settings**, **Templates**, **Feature**
+([The page of a feature](templates.md#the-page-of-a-feature)). Ours has five sections, each with a line of guidance in italics to replace: Overview, Words,
+Requirements, Rules, and Not part of this. In a project that writes its documents in German or French
+([Language of documents](templates.md)), they are in that language. The lines under **Requirements** and **Rules** are rules in all three
+languages, whatever the project's setting is, and so are those under **Behaviour and rules**, as the section is called on older pages. The agent that brings a
 feature up to date keeps the sections and the language the feature has, also when the spec is in another one.
 
-Who may write makes a new feature here also when nothing of it is built yet. With the switch `specs.full_depth`, a new feature starts with the project's own template instead, which its Owners and Admins change under
-**Settings**, **Templates**, **Feature**: [The page of a feature](templates.md#the-page-of-a-feature).
+Who may write makes a new feature here also when nothing of it is built yet.
 
 Select a line of guidance and write over it, or press Enter at its end: what you write is
 [plain text](editing.md#lines-of-guidance), not in italics. A line that is all in italics counts as guidance and is no rule.
 
 ### What there is and what is open
 
-With the switch `specs.full_depth` the Features page is a calm list (EAS-1, `apps/web/src/specs/features/in-depth/`). Without it, the page is as described above.
+The Features page is a calm list (EAS-1, `apps/web/src/specs/features/in-depth/`).
 
 ![The Features page of a made-up shop: the sentence "26 features, 20 complete, 7 flags to decide", the views, the button Only with something open and the menus Filter and Show; below them one line for each feature with its letters, name, sentence, requirements and criteria, how far the work is, its flags, how complete it is and when it changed last](assets/features-in-depth.webp)
 
@@ -103,10 +92,9 @@ The section **Rules** says which rules hold today, which will change and which a
 
 ## One page for each feature
 
-With the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth) a feature has one page from its first day (DPH-7). As long as
+A feature has one page from its first day (DPH-7). As long as
 nothing of a feature is built and nobody approved its page, the feature is a **draft**: everything that somebody says about it goes straight into that page, and no
-spec stands beside it. Finished work from the past does not end that: the feature is shown as built, and its page can still be written. Without the switch, [Get started](getting-started.md#start-with-the-agent) makes a feature document and a spec of the same
-name for each feature, as before.
+spec stands beside it. Finished work from the past does not end that: the feature is shown as built, and its page can still be written.
 
 | What you want | Where it is written |
 |---|---|
@@ -230,7 +218,7 @@ feature the spec did not change gets no suggestion.
 
 #### Its requirements come word for word
 
-With the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth) the requirements of a finished spec go into the feature as they
+The requirements of a finished spec go into the feature as they
 are written, each with its title, its story and every criterion with its number, and not as one line that an agent made of them. No AI model writes them,
 so they come also without an AI connection.
 
@@ -324,7 +312,7 @@ knows the words of the form, `feature-rules.ts` reads the page.)
 
 ### Numbers come by themselves
 
-With the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth) nobody has to write a number.
+Nobody has to write a number.
 
 - **Insert requirement** (in the menu of the page, and with `/`) writes the parts of a requirement at the end of **Requirements**, in the language of
   the page. Its title gets the number a few seconds after the first words. The same happens to a heading that somebody types, with
@@ -363,7 +351,7 @@ Over the API it is the [agent job](agent-jobs.md#the-new-form-of-a-page) `requir
 
 ## How complete a page is
 
-With the switch `specs.full_depth`, each requirement goes through a [list of cases](templates.md#the-cases). From what was said about them follows how
+Each requirement goes through a [list of cases](templates.md#the-cases). From what was said about them follows how
 complete a page is (EAS-1, DPH-6). The same numbers stand everywhere: on the page, in the tree beside it, in the list of features, on the home of the project, over the API and for the agent.
 
 | Word | What it means |
@@ -430,7 +418,7 @@ other: edited together, commented, with a history and an export. (MAP-4, `apps/p
 `apps/web/src/specs/feature-designs/`.)
 
 **Where it is.** The [line under the name](editing.md#what-there-is-to-know-of-a-document-in-one-line) of a feature says how it stands with
-its design; a press opens **How it works inside** with the way to it, and the design names its feature there. With `specs.full_depth` both have **Where it lives on the map** there, which opens the map with [the parts of this feature](design-documents.md#the-features-on-the-map). In the tree beside a design, on the map of the system and in the lists of the Design page the designs of the features
+its design; a press opens **How it works inside** with the way to it, and the design names its feature there. Both have **Where it lives on the map** there, which opens the map with [the parts of this feature](design-documents.md#the-features-on-the-map). In the tree beside a design, on the map of the system and in the lists of the Design page the designs of the features
 stand together under **By feature**. The map also names the designs of specs there, but no more once a spec is finished and what it decided stands
 in the design of each feature that it changed. **How features work inside**, in the menu (**…**) of the Features page, lists every feature with how new its design is.
 
@@ -440,7 +428,7 @@ at once; those with finished specs and without a text are chosen already. The ag
 newest 20 in the order in which they were finished, and the code of the project's repositories. Without a finished spec that has a
 design and without a repository there is nothing to write from: the page says so, and no document is made.
 
-With `specs.full_depth` (DGN-3) this text says more, and what is not settled first:
+What is not settled stands first in this text (DGN-3):
 
 - It begins with **Not settled yet**: each open [flag](comments.md#flags) of the feature with its question, what the code does today and what changes when it is decided the other way. A point that the answer
   says nothing about stands there too, with the words that nobody has looked at it yet. An update after a finished spec adds the points that came since then, and leaves the paragraphs that are there.
@@ -451,7 +439,7 @@ With `specs.full_depth` (DGN-3) this text says more, and what is not settled fir
   feature there is still nothing to write from.
 - When a flag is decided, the design gets a suggestion at its paragraph, also when the decision was made before somebody accepted the text.
 
-**A place from the start.** With the switch `specs.full_depth` every feature has its design in the tree of the designs at once, under the same feature as in the
+**A place from the start.** Every feature has its design in the tree of the designs at once, under the same feature as in the
 tree of the requirements: a page that nobody has written yet is an empty place, which says what belongs there and has **Write it myself** and, once
 somebody wrote something on the page of the feature, **Let the agent draft it**. The page itself is made with the first word, so an empty place
 counts nowhere: not in the 1,000 designs, not in the export, not in the search. (DGN-5, `feature-designs/places.ts`.)
@@ -491,7 +479,7 @@ that wait. What a person rejected is not proposed again. The design names the pa
 | The document is there, but it has no text yet | Nobody wrote in it, and no suggestion waits |
 | The agent is working on it | A run is queued or at work |
 | 2 finished specs are not in it yet | A spec with a design was finished, no run read it, and nobody changed the design since |
-| The requirements of the feature were changed after it was written | With `specs.full_depth`, while nothing of the feature is built: its page has a new rule, or one that says something else. A value that alone changed has [a way of its own](value-changes.md) |
+| The requirements of the feature were changed after it was written | While nothing of the feature is built: its page has a new rule, or one that says something else. A value that alone changed has [a way of its own](value-changes.md) |
 | 3 suggestions of the agent wait in it | They wait for a person |
 | It is up to date | None of these |
 
@@ -506,8 +494,7 @@ design, the card is gone, also when every suggestion was rejected, until the pag
 **Read what changed**, with the page then and now beside each other.
 
 The switches are those of the feature updates: `specs.feature_updates` for the runs after a finish, `specs.agent_drafting` for every run. A
-retired feature keeps its design, and no run changes it. With the switch `specs.full_depth` the design is retired, deleted and restored with its feature;
-without it, the design of a feature that is deleted stays as a document of the scope Feature without a feature.
+retired feature keeps its design, and no run changes it. The design is retired, deleted and restored with its feature.
 
 ## Live, planned or retired
 
@@ -638,27 +625,22 @@ The features a project had before the tree came were put in the order of their t
 
 ### On the page
 
-The Features page and the left side of a feature's page show the same tree (DOC-2.2). This is how it is without the switch `specs.full_depth`. With it,
-the page has the [views, the search and the filters of its own](#what-there-is-and-what-is-open): **A to Z**, **Last changed**, **Open first** and **Find a
+The Features page and the left side of a feature's page show the same tree (DOC-2.2).
+The page has the [views, the search and the filters of its own](#what-there-is-and-what-is-open): **A to Z**, **Last changed**, **Open first** and **Find a
 feature**; the specs of a feature stand below it once **Changes below each feature** is chosen under **Show**; and the buttons that move a feature, its unread
 comments and its waiting suggestions are under **Details**. Dragging and the keys are the same, and **Space** opens the details.
 
-- **Views.** **Tree** shows the features under their parents. **A-Z** lists every feature at one level by title, and
-  **Recently edited** lists them with the last edited first. Each feature keeps its specs under it in every view.
-- **Filter by title** narrows all three views to the features whose title holds the text, in any case and in any
-  script ("ｗａｌｌｅｔ" finds "Wallet"). In Tree, the features above a match stay so that you can see where it is.
-  The view and the filter are kept in the page's address, so a reload, Back or a shared link keeps them.
-- **Unread comments.** A feature or spec with a comment thread you have not read shows a dot with the number of such
-  threads. It is yours alone: the others see their own. Opening the thread clears it.
-- **Moving a feature** (Editors and above, in the Tree view):
+- **Unread comments.** A feature or spec with a comment thread you have not read shows the number of such
+  threads under **Details**. It is yours alone: the others see their own. Opening the thread clears it.
+- **Moving a feature** (Editors and above, in the tree):
   - drag the feature onto another one: onto its middle to put it under it, onto its top or bottom edge to put it
     before or after it;
   - or select it and press **Alt** with an arrow: Up and Down move it before or after the feature beside it, Right
     puts it last under the feature above it, Left takes it out to just after its parent;
-  - or use the **Up**, **Down**, **In** and **Out** buttons above the tree, which do the same.
-  With a filter on, Up and Down pass over the features the filter hides. Each move shows at once and says where the
-  feature went ("Saved cards moved under Checkout: level 2, 1 of 1."). A move that cannot be made says why under the
-  view and filter, for example "A feature cannot go under itself or one of its own sub-features." If the server
+  - or use the **Up**, **Down**, **In** and **Out** buttons under **Details**, which do the same.
+  With a search or a filter on, Up and Down pass over the features that it hides. Each move shows at once and says where the
+  feature went ("Saved cards moved under Checkout: level 2, 1 of 1."). A move that cannot be made says why in the same
+  place, for example "A feature cannot go under itself or one of its own sub-features." If the server
   refuses a move (someone else changed the tree meanwhile), the feature goes back and the sentence says so.
 - **Keys.** The tree is one stop of the Tab key. Up and Down go through the rows, Home and End to the first and last,
   Right opens a closed feature and then goes to its first row, Left closes an open one and then goes to its parent,
@@ -777,7 +759,7 @@ Two buttons stand beside it:
   a year. Nothing is done there. Open each one and decide.
 - **Divide the project**, for those who may make a project: choose the parts of the product that get a project of their own. Each is
   copied with everything below it and with its designs, as [Copy project](getting-started.md) copies them. Then those who may delete
-  features can press **Delete them here**. What was deleted can be restored for 30 days. With `specs.full_depth` the one design of a
+  features can press **Delete them here**. What was deleted can be restored for 30 days. The one design of a
   feature is deleted and restored with it; the dialog says so when the designs were not copied. Specs, work items and their history
   stay in the first project. Whoever closes the dialog in between has both, and loses nothing. If the copy stops in the middle, nothing
   can be deleted here: the home of the new project offers **Copy the rest**, and once everything is there the dialog offers **Delete

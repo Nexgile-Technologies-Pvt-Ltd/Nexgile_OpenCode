@@ -244,7 +244,7 @@ model is asked: it goes by rules, and the same code gives the same parts.
 
 #### In full depth
 
-With the switch `specs.full_depth` (DGN-1, off by default) the same press finds more, and still by rules alone:
+The same press finds more (DGN-1), and still by rules alone:
 
 - **Names as people say them.** A service that its files call `ordering-api` is "Ordering": the words that only say what it is for a machine
   (`api`, `service`, `svc`, `server`, `backend`) go, while the shorter name is still the name of one part alone. The block keeps the name of the files
@@ -276,7 +276,7 @@ With the switch `specs.full_depth` (DGN-1, off by default) the same press finds 
 
 ### The features on the map
 
-With the switch `specs.full_depth` (DGN-4) the map knows on which boxes each feature of the product lives, and nobody has to say it.
+The map knows on which boxes each feature of the product lives (DGN-4), and nobody has to say it.
 `GET …/design-map/features` answers every feature that is not retired with its boxes; `design-map/feature-places.ts` works them out each time from
 what is there now, so nothing of it is kept that could become old. A feature stands on every box that one of these names, and the answer says which it was (`by`):
 
@@ -761,7 +761,7 @@ reverse engineering run can leave out what is covered and name what is not.
 
 **Designs** (`/o/<org>/specs/<KEY>/design`) opens with [the map of the system](#the-map-of-the-system)
 (MAP-2, `apps/web/src/specs/design-map/`). At the left stands what there is: the whole system, the parts that run, the pieces that
-several parts use, the designs of the features, the decisions, and what must not be touched. With `specs.full_depth` the pages about the whole
+several parts use, the designs of the features, the decisions, and what must not be touched. The pages about the whole
 system, such as the overview, stand below **Whole system**.
 
 - **Map, List, Text.** The picture and the list are made from the same answer, so they say the same: the same boxes in the
@@ -777,7 +777,7 @@ system, such as the overview, stand below **Whole system**.
   boxes show, one at a time, and under it what each word on the map means. Each state has a border of its own too, so that they are told
   apart without colour. It is in the address (`?show=work`), and on paper the meanings stand under the map. In a narrow window the list
   begins at the top: the switch stays at the lower end of the window, and the meanings stand after the list.
-- **Features** (DGN-4, behind `specs.full_depth`) stands first in this switch and is what the map shows first where a feature is written. Each box has the
+- **Features** (DGN-4) stands first in this switch and is what the map shows first where a feature is written. Each box has the
   [features that live on it](#the-features-on-the-map) as small marks, in at most three rows, those with something open first: orange with a dot for a flag or for work that is
   planned or being done, teal for one with nothing open. What has no room is one mark with a number ("6 more"), and a press on it lists all of them. A closed part has those of its
   pieces too, a group those of all that it joins. The boxes say then only that their text and the code differ. The bar says how many features are placed.

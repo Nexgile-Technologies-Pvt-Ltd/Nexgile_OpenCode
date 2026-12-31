@@ -110,7 +110,7 @@ order, and goes further down: each document opens to its **requirements**, with 
 to its headings. The product overview stands first, unless somebody put it into a folder, and the [features](features.md#the-feature-tree) come
 last, below one another.
 
-- **A feature and its changes.** With the switch `specs.full_depth` each name stands in the tree once: the page of a feature, and below it, under **Changes**, the
+- **A feature and its changes.** Each name stands in the tree once: the page of a feature, and below it, under **Changes**, the
   specs that change it. The page of a feature says what it does. A change says what will be different. While a feature has [a second
   page](features.md#features-with-a-second-page) with the same name, that one is marked **second page**, below the feature too.
 - **To a requirement.** A press on it moves the text there and marks the place for two seconds. The page is not loaded again, and the address then
@@ -176,7 +176,7 @@ you know, and sends nothing:
 | Start | For |
 |---|---|
 | **A new product** | Nothing is written yet. The agent asks what it needs to know, then proposes the folders and the first specs |
-| **What the existing code does** | The product exists and its specification does not. It reads the code, documents and tickets, divides them by what the product's users do, and says what it read and what it did not. With the switch `specs.full_depth` this one is **Write down what the product does** and opens [the page of that name](recovery-runs.md#the-start) in place of the question box |
+| **Write down what the product does** | The product exists and its specification does not. It opens [the page of that name](recovery-runs.md#the-start) in place of the question box: agents read the code, documents and tickets, divide them by what the product's users do, and say what they read and what they did not |
 | **Put the specs in order** | Many specs in one list, or one that has grown too large |
 | **A change or an addition** | It finds every spec that the change touches, and suggests the new text in each |
 

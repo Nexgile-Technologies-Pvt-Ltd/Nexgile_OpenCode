@@ -453,7 +453,7 @@ refused), and only the people on the finding's list see the item's link "Made fr
 A project whose code is older than its specs has a past: what was merged long before anybody wrote a work item. Nexgile
 can read it from the history of the connected repositories (PAS-1) and proposes **phases** and **finished items**: what was done, for which
 feature, from when to when, and in which pull requests, commits and tickets it can be seen. It is a proposal beside the work items until somebody
-[takes it over](#correct-it-and-take-it-over). The feature comes with **Specs in full depth** (`specs.full_depth`). The API has it as `specs.pastWork.*`.
+[takes it over](#correct-it-and-take-it-over). The API has it as `specs.pastWork.*`.
 
 - **Who.** Everyone who reads the project's documents reads the proposal. Who edits them starts it, stops it and deletes it. Who may change work items
   corrects it, takes it over and takes that back.

@@ -322,7 +322,7 @@ comment with it, and the list of threads answers `reviewedAt`.
 
 A flag is a comment with a kind that an agent sets **while it writes a page**: two of its sources do not agree, the code does something else, or
 nobody says what has to be said. The page says what holds for now, and the flag stands at the sentence with what the other place says, what was
-written for now and why, a question, and two or three answers of which one can be recommended. This is there while the switch `specs.full_depth` is on.
+written for now and why, a question, and two or three answers of which one can be recommended.
 
 - **Before the page is there** its flags wait with the proposal. The card in the chat has their number by kind and, under **What needs a decision**, each
   with its place and its question. The answer names only the most important ones. Those of a long run can be

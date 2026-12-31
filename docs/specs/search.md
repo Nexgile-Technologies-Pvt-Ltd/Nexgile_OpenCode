@@ -202,7 +202,7 @@ Below its title, a result names the spec and the section it is in: most specs ha
 Of two documents of one name each has its short name beside it, "Basket (basket)" and "Basket (basket-2)", and of two things found by
 one name that have no key, such as two test runs, each has the day it was last changed.
 
-With `specs.full_depth` the box stands in the header of the window on every page of Specs, called **Search everything**
+The box stands in the header of the window on every page of Specs, called **Search everything**
 (`HeaderSearch.tsx`), and no page has a search of its own beside it. In a window without the room for it, it is a button that
 leads to the page of the search. On a page of a project it looks in this project first; when nothing is there, its last line is
 **Search all projects**.
@@ -263,8 +263,8 @@ The end-to-end checks are in `apps/web/e2e/specs/specs-search.e2e.ts` and, for t
 
 ## One search with a tab for each kind
 
-EAS-5 (#2279), while the organisation has `specs.full_depth`. Without it everything on this page is as described above. The search page, the
-quick field and the agent's `search_specs` then ask one function, `searchEverywhere` (`specs/search/everywhere/index.ts`), so all three find
+EAS-5 (#2279). The search page, the
+quick field and the agent's `search_specs` ask one function, `searchEverywhere` (`specs/search/everywhere/index.ts`), so all three find
 the same: the passages above, the text of the files of Knowledge, the messages of Feedback, and what has the words as its name.
 
 | Tab | What is in it |
