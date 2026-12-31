@@ -64,6 +64,12 @@ describe('the course of a requirement', () => {
     const doubt = afterLook(newCourse(['done_twice']), look({ done_twice: { is: 'not_needed', why: 'It is a rule.' } }), likely)
     expect(afterFill(doubt, fillOf({ done_twice: rule }), likely)).toMatchObject({ step: 'done', cases: { done_twice: { is: 'answered', at: { where: 'a7', words: 'of two changes the first is saved' }, why: '', doubt: false } } })
   })
+  test('the writer names a question of the page that asks it already: the case is asked there, and nobody is asked again', () => {
+    const there: Filled = { do: 'asked', where: 'Q3', words: 'Who may do it twice?' }
+    const c = afterFill(afterLook(newCourse(['done_twice']), look({ done_twice: missing }), o), fillOf({ done_twice: there }), o)
+    expect(c).toMatchObject({ step: 'done', cases: { done_twice: { is: 'question', at: { where: 'Q3', words: 'Who may do it twice?' }, question: null } } })
+    expect(countsOfCourses([c])).toMatchObject({ answered: 0, asked: 1 })
+  })
   test('nonsense: asked once more, then "not looked at", never "answered"', () => {
     const once = afterLook(newCourse(['limits', 'no_right']), null, o)
     expect(once).toMatchObject({ step: 'look', rounds: 0, tries: 1 })
