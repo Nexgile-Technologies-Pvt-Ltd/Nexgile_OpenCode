@@ -152,6 +152,7 @@ test('WHL-2: the whole way with the keyboard, two people, a reader, another orga
   expect(approved.features.filter((f) => f.state === 'in').every((f) => f.approvedAt !== null)).toBe(true)
   expect(approved.features.filter((f) => f.state === 'left_out').map((f) => [f.name, f.approvedAt])).toEqual([['Orders of a company', null]])
   // what was approved can be read from now on, and Back does not bring the question again
+  await eddie.locator('[data-work-rest] > summary').click()
   await eddie.locator('[data-recovery-tree] summary').first().click()
   await expect(row(eddie, 'MSG')).toContainText('Messages to partners')
   await expect(eddie.locator('[data-tree-change], [data-tree-approve]')).toHaveCount(0)
@@ -250,7 +251,7 @@ test('WHL-2: a line that breaks and a sign-in that ends lose nothing', async ({ 
   await expect(page.locator('[data-tree-stuck="unsent"]')).toBeVisible()
   await expect(approve(page)).toHaveAttribute('aria-disabled', 'true')
   // who goes away is asked first
-  await page.getByRole('link', { name: en('specs.recovery.back') }).click()
+  await page.getByRole('link', { name: en('specs.wholeProduct.back') }).click()
   await expect(dialog(page)).toBeVisible()
   await page.keyboard.press('Escape')
   await context.unroute(/\/tree\/changes$/)
@@ -277,7 +278,7 @@ test('WHL-2: 400 features open in a second, and a key is answered at once', asyn
   // from another page of the project, as somebody comes to it
   const opened: number[] = []
   for (let i = 0; i < 6; i++) {
-    await page.getByRole('link', { name: en('specs.recovery.back') }).click()
+    await page.getByRole('link', { name: en('specs.wholeProduct.back') }).click()
     await expect(tree(page)).toHaveCount(0)
     await expect(page.locator('main h1')).toBeVisible()
     opened.push(await page.evaluate(async () => {
