@@ -158,6 +158,21 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
     await open('/?as=viewer&nobody', async (page) => expect(await page.locator('[data-start-who]').getAttribute('data-start-who')).toBe('0'))
   }, 60_000)
 
+  test('tickets are read too: one sentence for each tracker, with no choice, and none where there is none', async () => {
+    await open('/?of=tickets', async (page) => {
+      expect(await page.locator('[data-start-tickets]').allInnerTexts()).toEqual([
+        'Jira SHOP, 1,240 tickets. The agents read those that belong to a page while they write it.',
+        'Jira APP, 1 ticket. The agents read it if it belongs to a page that they write.',
+        'Azure DevOps, 40 tickets. The agents read those that belong to a page while they write it.',
+      ])
+      expect(await page.locator('[data-start-tickets] input').count()).toBe(0)
+    })
+    await open('/?of=many', async (page) => {
+      await page.locator('[data-start-read]').first().waitFor()
+      expect(await page.locator('[data-start-tickets]').count()).toBe(0)
+    })
+  }, 60_000)
+
   test('thirty documents: the first of them, a search, and the rest at once', async () => {
     await open('/?of=many', async (page) => {
       const rows = page.locator('[data-start-read]')
@@ -175,6 +190,30 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       await page.locator('[data-start-search]').fill('nothing like this')
       await page.getByRole('status').filter({ hasText: /./ }).waitFor()
       expect(await rows.count()).toBe(0)
+    })
+  }, 60_000)
+
+  test('as many documents as there can be: the form is there within a second, and all of them after one press', async () => {
+    await open('/?of=most', async (page) => {
+      const took: number[] = []
+      for (let i = 0; i < 20; i++) {
+        await page.goto(page.url(), { waitUntil: 'commit' })
+        // from the first line of the page to the one in which the rows are there
+        took.push(await page.evaluate(async () => {
+          while (!document.querySelector('[data-start-read]')) await new Promise(requestAnimationFrame)
+          return performance.now()
+        }))
+      }
+      // (a second is what it may take on a calm machine; this one may have other tests beside it)
+      expect(took.sort((a, b) => a - b)[18]!).toBeLessThan(2_000)
+      const all = await page.evaluate(async () => {
+        const began = performance.now()
+        ;(document.querySelector('[data-start-all]') as HTMLElement).click()
+        while (document.querySelectorAll('[data-start-read]').length < 500) await new Promise(requestAnimationFrame)
+        return performance.now() - began
+      })
+      expect(all).toBeLessThan(1_000)
+      if (process.env.SAY_TIMES) console.log('start form', took[18], 'all', all)
     })
   }, 60_000)
 

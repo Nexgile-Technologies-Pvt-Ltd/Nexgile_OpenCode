@@ -8,12 +8,18 @@ const isTexts = (value: unknown): value is string[] => Array.isArray(value) && v
 
 /** Null: only its JSON says it, such as another way to catch up. */
 export function settingWords(texts: Texts, value: unknown): string | null {
-  const { title, at, timeZone, leaveOut, tryAgain } = (value ?? {}) as Partial<Record<string, unknown>>
+  const { title, at, timeZone, leaveOut, tryAgain, call } = (value ?? {}) as Partial<Record<string, unknown>>
   const when = isTexts(at) ? (whenWords(texts, at) ?? at.join('; ')) : null
   const starts = [when !== null && typeof timeZone === 'string' ? texts.t('schedules.when.in', { when, city: cityOf(timeZone) }) : when, ...notOn(texts, leaveOut)].filter((part) => part !== null).join(', ')
   const tried = isTryAgain(tryAgain) ? triesWords(texts, tryAgain) : null
-  const said = [title, [starts, tried].filter(Boolean).join('; ')].filter((part): part is string => typeof part === 'string' && part !== '')
+  const said = [title, [callWords(call), starts, tried].filter(Boolean).join('; ')].filter((part): part is string => typeof part === 'string' && part !== '')
   return said.length === 0 ? null : said.map(visible).join(': ')
+}
+
+/** `POST /v2/reports/day · shop`. Null: it starts a workflow. */
+function callWords(call: unknown): string | null {
+  const { method, path, connection } = (call ?? {}) as Partial<Record<string, unknown>>
+  return typeof method === 'string' && typeof path === 'string' && typeof connection === 'string' ? `${method} ${path} · ${connection}` : null
 }
 
 /** The setting has only the code of a place: `de-be` is "Germany (DE-BE)". */

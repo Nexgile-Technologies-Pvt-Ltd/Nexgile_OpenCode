@@ -430,7 +430,19 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     }
     return { ...input, id: input.objectId, key, mediaType, personal: false, put: { sizeBytes: joined.sizeBytes, sha256: input.sha256, ...(joined.versionId ? { versionId: joined.versionId } : {}) } }
   }
-  const dropJoined = (input: StoredInput) => store.deleteObject(specOf(input.class).bucket, input.key).catch(() => {})
+  /**
+   * What was joined goes when its row did not come to be. Two calls that finish one upload at once can both join it, into the same object:
+   * the slower one finds the row of the other, whose object it is then. Not known: it stays, since a file that is missing is worse than one too many.
+   */
+  const dropJoined = async (input: StoredInput) => {
+    try {
+      const orgId = input.orgId!
+      if (await db.withOrg(orgId, (tx) => selectObject(tx, { id: input.id, orgId }), { name: 'storage.joined_twice' })) return
+      await store.deleteObject(specOf(input.class).bucket, input.key)
+    } catch {
+      options.log?.warn('An object that was joined and has no row may have stayed in the storage', { event: 'storage_joined_left', class: input.class, object_id: input.id })
+    }
+  }
 
   /** Without a version (a bucket without versioning), the stored object must still be the one that was checked: its signed PUT works for 15 minutes. */
   const stillChecked = async (object: ObjectRow): Promise<void> => {

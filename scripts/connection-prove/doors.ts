@@ -15,8 +15,8 @@ export interface ConnectorDoorsOptions {
   connectionOf(): Promise<HttpConnection | null>
   fetch?: Fetch
   now?: () => Date
-  /** For a test: the functions of the catalogue by its clock. */
-  code?: Pick<AppConnectorOptions, 'functions' | 'prepares' | 'shows'>
+  /** For a test: the functions of the catalogue by its clock, and no pause where a system wants one between two calls. */
+  code?: Pick<AppConnectorOptions, 'functions' | 'prepares' | 'shows' | 'paces'>
 }
 
 /** The check tries all that the catalogue offers, also what an area has to name by itself (`when_named`): whoever sits here has asked for it. */

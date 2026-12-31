@@ -639,7 +639,7 @@ export interface ApiRoutes {
         ready?: {
           app: string
           system: string
-          way: "key" | "channel" | "program" | "certificate" | "area" | "person" | "service_account"
+          way: "none" | "key" | "channel" | "program" | "certificate" | "area" | "person" | "service_account"
           isInstalled: boolean
           account: {
             state: "none" | "ready" | "over" | "taken_back"
@@ -1011,7 +1011,7 @@ export interface ApiRoutes {
       ready?: {
         app: string
         system: string
-        way: "key" | "channel" | "program" | "certificate" | "area" | "person" | "service_account"
+        way: "none" | "key" | "channel" | "program" | "certificate" | "area" | "person" | "service_account"
         isInstalled: boolean
         account: {
           state: "none" | "ready" | "over" | "taken_back"
@@ -1136,6 +1136,10 @@ export interface ApiRoutes {
         workflow: string
         workflowTitle: string | null
         since: string
+      }>
+      schedules: Array<{
+        id: string
+        title: string
       }>
       bases: Array<{
         id: string
@@ -4257,7 +4261,7 @@ export interface ApiRoutes {
         role: string
         people: number
       }>
-      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown" | "tries_over">
+      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown" | "tries_over" | "calls_wrong">
       alerts: Array<{
         alert: string
         rule: Record<string, unknown>
@@ -9585,6 +9589,7 @@ export interface ApiRoutes {
           isSure: boolean
         }>
       } | null
+      timeZone: string
       isLook: boolean
     }
   }
@@ -9794,7 +9799,7 @@ export interface ApiRoutes {
       to: string
       today: string
       counts: Array<{
-        kind: "runs" | "approvals" | "answers" | "decisions" | "stops" | "texts" | "faults" | "releases" | "roles" | "deleted" | "settings" | "keys" | "lists" | "sign_ins"
+        kind: "runs" | "approvals" | "answers" | "decisions" | "stops" | "texts" | "faults" | "releases" | "roles" | "deleted" | "requests" | "settings" | "keys" | "lists" | "sign_ins"
         count: number
         exceptions: number | null
       }>
@@ -9868,6 +9873,336 @@ export interface ApiRoutes {
       language?: "en" | "de"
       separator?: "comma" | "semicolon" | "semicolon_point"
     }
+    body: undefined
+    answer: unknown
+  }
+  /** What people have asked about their own data, what is due first in front, or of those that are over what was done last, 50 at a time. */
+  'person_requests.list': {
+    params: {
+      area: string
+    }
+    query: {
+      state?: "open" | "over"
+      what?: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+      search?: string
+      after?: string
+    }
+    body: undefined
+    answer: {
+      requests: Array<{
+        number: number
+        what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+        laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+        came: string
+        by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
+        who: {
+          name: string
+          contact: string | null
+          texts: Array<string>
+        } | null
+        due: string
+        send: string
+        heard: string | null
+        latest: string | null
+        dues: Array<{
+          law: "gdpr" | "ccpa" | "pdpa-sg" | "hipaa" | null
+          place: string | null
+          due: string
+          more: string | null
+        }>
+        wasDue: string | null
+        isLate: boolean
+        needsProof: boolean
+        proof: {
+          how: "signed_in" | "known_contact" | "paper" | "in_person" | "agent_paper"
+          at: string
+        } | null
+        state: "open" | "answered" | "over"
+        work: "look" | "delete" | null
+        after: string | null
+        answer: "done" | "partly" | "refused" | null
+        why: "law_keeps" | "legal_case" | "not_proven" | "nothing_here" | "others_rights" | "too_much" | "other" | null
+        words: string | null
+        answered: string | null
+        done: string | null
+        version: number
+        notedBy: {
+          id: string
+          name: string | null
+        }
+        notedAt: string
+      }>
+      next: string | null
+      counts: {
+        open: number
+        late: number
+        over: number
+      }
+      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+      today: string
+    }
+  }
+  /** Notes that a person has asked something about their data. The record gets the day, the kind and the laws, and no name. The same `key` twice is one request. */
+  'person_requests.add': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      key: string
+      what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+      came: string
+      by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
+      name: string
+      contact: string | null
+      texts: Array<string>
+    }
+    answer: {
+      number: number
+    }
+  }
+  /** By when such a request has to be answered, before somebody notes it: what each of these laws says, counted from the day it came. */
+  'person_requests.days': {
+    params: {
+      area: string
+    }
+    query: {
+      what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+      laws?: string
+      came: string
+    }
+    body: undefined
+    answer: {
+      due: string
+      send: string
+      heard: string | null
+      latest: string | null
+      dues: Array<{
+        law: "gdpr" | "ccpa" | "pdpa-sg" | "hipaa" | null
+        place: string | null
+        due: string
+        more: string | null
+      }>
+      needsProof: boolean
+    }
+  }
+  /** One request, with how far each place is in which something of the person can be, and how much was found there. */
+  'person_requests.get': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      number: number
+      what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+      came: string
+      by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
+      who: {
+        name: string
+        contact: string | null
+        texts: Array<string>
+      } | null
+      due: string
+      send: string
+      heard: string | null
+      latest: string | null
+      dues: Array<{
+        law: "gdpr" | "ccpa" | "pdpa-sg" | "hipaa" | null
+        place: string | null
+        due: string
+        more: string | null
+      }>
+      wasDue: string | null
+      isLate: boolean
+      needsProof: boolean
+      proof: {
+        how: "signed_in" | "known_contact" | "paper" | "in_person" | "agent_paper"
+        at: string
+      } | null
+      state: "open" | "answered" | "over"
+      work: "look" | "delete" | null
+      after: string | null
+      answer: "done" | "partly" | "refused" | null
+      why: "law_keeps" | "legal_case" | "not_proven" | "nothing_here" | "others_rights" | "too_much" | "other" | null
+      words: string | null
+      answered: string | null
+      done: string | null
+      version: number
+      notedBy: {
+        id: string
+        name: string | null
+      }
+      notedAt: string
+      places: {
+        looked: Array<{
+          place: "cases" | "memory" | "kept" | "bases" | "channels"
+          state: "waits" | "looks" | "looked" | "failed"
+          at: string | null
+          seen: number | null
+          of: number | null
+          notRead: number
+          found: {
+            found: number
+            delete: number
+            gone: number
+            right: number
+            stays: number
+            not_them: number
+          }
+        }>
+        byHand: Array<{
+          place: string
+          state: "open" | "done" | "nothing" | "kept"
+          by: {
+            id: string
+            name: string | null
+          } | null
+          at: string | null
+        }>
+        events: number | null
+        accounts: number | null
+      } | null
+      mayChange: boolean
+    }
+  }
+  /** What was found of the person, 100 at a time, by its place. */
+  'person_requests.finds': {
+    params: {
+      area: string
+      request: number
+    }
+    query: {
+      place?: "cases" | "memory" | "kept" | "bases" | "channels"
+      state?: "found" | "delete" | "gone" | "right" | "stays" | "not_them"
+      after?: string
+    }
+    body: undefined
+    answer: {
+      finds: Array<{
+        place: "cases" | "memory" | "kept" | "bases" | "channels"
+        id: string
+        what: {
+          kind: "case" | "memory" | "proposal" | "kept" | "entry" | "document" | "question" | "channel"
+          name: string | null
+          package: string | null
+          of: string | null
+          id: string | null
+          at: string | null
+          isOpen: boolean
+          isAbout: boolean
+          where: Array<string>
+        } | null
+        owner: string | null
+        state: "found" | "delete" | "gone" | "right" | "stays" | "not_them"
+        why: "open" | "held" | "away" | "outside" | "record" | null
+        tries: number
+        by: {
+          id: string
+          name: string | null
+        } | null
+        changedAt: string
+      }>
+      next: string | null
+    }
+  }
+  /** Somebody stands up for it that it is this person who asks. From then on the program looks where something of them is. `error.reason` says why it was refused, such as `changed`: somebody else was faster. */
+  'person_requests.prove': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: {
+      version: number
+      how: "signed_in" | "known_contact" | "paper" | "in_person" | "agent_paper"
+    }
+    answer: null
+  }
+  /** Looks through every place once more, also for other texts. What somebody has decided stays. `error.reason` says why it was refused, such as `changed`: somebody else was faster. */
+  'person_requests.look': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: {
+      version: number
+      texts: Array<string> | null
+    }
+    answer: null
+  }
+  /** Says what becomes of what was found: `delete`, `right` (it was corrected), `stays`, `not_them` (it is of somebody else), or `found` to take a decision back. What is deleted cannot come back. `error.reason` says why it was refused, such as `changed`: somebody else was faster. */
+  'person_requests.decide': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: {
+      version: number
+      place: "cases" | "memory" | "kept" | "bases" | "channels"
+      ids: Array<string> | null
+      as: "delete" | "right" | "stays" | "not_them" | "found"
+    }
+    answer: {
+      decided: number
+      left: number
+    }
+  }
+  /** What a person has found, or done, in a place in which the program cannot look. `error.reason` says why it was refused, such as `changed`: somebody else was faster. */
+  'person_requests.place': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: {
+      version: number
+      place: string
+      state: "open" | "done" | "nothing" | "kept"
+    }
+    answer: null
+  }
+  /** Takes the longer time that the laws allow once: the person has to hear in the first time why. `error.reason` says why it was refused, such as `changed`: somebody else was faster. */
+  'person_requests.longer': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: {
+      version: number
+    }
+    answer: null
+  }
+  /** The person has got their answer. "done" is refused as long as a place was not looked through, or something is undecided or not deleted. What waits is still deleted, and the request is over after it. `error.reason` says why it was refused, such as `changed`: somebody else was faster. */
+  'person_requests.answer': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: {
+      version: number
+      answer: "done" | "partly" | "refused"
+      why: "law_keeps" | "legal_case" | "not_proven" | "nothing_here" | "others_rights" | "too_much" | "other" | null
+      words: string | null
+    }
+    answer: {
+      isOver: boolean
+    }
+  }
+  /** Everything that was found of the person, one JSON object on each line, without what somebody has called the data of another person. Read it before it goes out: a case can hold something of others, too. */
+  'person_requests.copy': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
     body: undefined
     answer: unknown
   }
@@ -20729,7 +21064,7 @@ export interface ApiRoutes {
     }
     answer: null
   }
-  /** What starts runs in the area, as its active releases say: people, programs, events and the clock, each with its limit and the runs that wait in its line. Whoever has only a role that a package names gets the starts that are open to them. */
+  /** What starts runs in the area, as its active releases say: people, programs, events and the clock (a schedule that only calls a web address has no release, and stands in `schedules.list`), each with its limit and the runs that wait in its line. Whoever has only a role that a package names gets the starts that are open to them. */
   'starts.list': {
     params: {
       area: string
@@ -21038,7 +21373,7 @@ export interface ApiRoutes {
     }
     query: {
       search?: string
-      state?: "on" | "paused" | "stopped" | "gone"
+      state?: "on" | "paused" | "stopped" | "gone" | "no_connection"
       after?: string
       limit?: number
     }
@@ -21056,6 +21391,23 @@ export interface ApiRoutes {
         version: string | null
         workflow: string
         workflowTitle: string | null
+        call: {
+          connection: string
+          method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE"
+          path: string
+          expects: {
+            from: number
+            to: number
+            contains: string | null
+          }
+          within: number
+          sameTwice: boolean
+          tell: {
+            failed: number
+            slowerThan: number | null
+          }
+          trouble: "gone" | "other_kind" | "of_people" | "in_message" | null
+        } | null
         at: Array<string>
         timeZone: string
         leaveOut: {
@@ -21080,7 +21432,7 @@ export interface ApiRoutes {
           tellEach?: boolean
         } | null
         safeAgain: "from_start" | "from_failed_step" | null
-        state: "on" | "paused" | "stopped" | "gone"
+        state: "on" | "paused" | "stopped" | "gone" | "no_connection"
         paused: {
           at: string
           by: {
@@ -21162,6 +21514,13 @@ export interface ApiRoutes {
         id: "day" | "day_before" | "week_start" | "last_week_start" | "last_week_end" | "month" | "last_month" | "month_start" | "last_month_start" | "last_month_end" | "year" | "moment"
         now: string
       }>
+      connections: Array<{
+        name: string
+        address: string
+        trouble: "of_people" | "in_message" | null
+      }>
+      mayChangeOutside: boolean
+      callMakers: Array<string>
       twoPeople: boolean
     }
   }
@@ -21194,6 +21553,7 @@ export interface ApiRoutes {
         caseKey: string
       } | null
       isSameCase: boolean
+      now: Record<string, unknown> | null
     }
   }
   /** One schedule, and what the area says about it. */
@@ -21217,6 +21577,23 @@ export interface ApiRoutes {
         version: string | null
         workflow: string
         workflowTitle: string | null
+        call: {
+          connection: string
+          method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE"
+          path: string
+          expects: {
+            from: number
+            to: number
+            contains: string | null
+          }
+          within: number
+          sameTwice: boolean
+          tell: {
+            failed: number
+            slowerThan: number | null
+          }
+          trouble: "gone" | "other_kind" | "of_people" | "in_message" | null
+        } | null
         at: Array<string>
         timeZone: string
         leaveOut: {
@@ -21241,7 +21618,7 @@ export interface ApiRoutes {
           tellEach?: boolean
         } | null
         safeAgain: "from_start" | "from_failed_step" | null
-        state: "on" | "paused" | "stopped" | "gone"
+        state: "on" | "paused" | "stopped" | "gone" | "no_connection"
         paused: {
           at: string
           by: {
@@ -21418,7 +21795,17 @@ export interface ApiRoutes {
             name: string | null
           } | null
         } | null
+        calls: Array<{
+          run: string
+          at: string
+          tookMs: number
+          status: number | null
+          problem: string | null
+          begins: string | null
+          isCut: boolean
+        }>
       }>
+      showsAnswers: boolean
       open: Array<{
         id: string
         plannedAt: string
@@ -21484,6 +21871,23 @@ export interface ApiRoutes {
         version: string | null
         workflow: string
         workflowTitle: string | null
+        call: {
+          connection: string
+          method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE"
+          path: string
+          expects: {
+            from: number
+            to: number
+            contains: string | null
+          }
+          within: number
+          sameTwice: boolean
+          tell: {
+            failed: number
+            slowerThan: number | null
+          }
+          trouble: "gone" | "other_kind" | "of_people" | "in_message" | null
+        } | null
         at: Array<string>
         timeZone: string
         leaveOut: {
@@ -21508,7 +21912,7 @@ export interface ApiRoutes {
           tellEach?: boolean
         } | null
         safeAgain: "from_start" | "from_failed_step" | null
-        state: "on" | "paused" | "stopped" | "gone"
+        state: "on" | "paused" | "stopped" | "gone" | "no_connection"
         paused: {
           at: string
           by: {
@@ -21572,6 +21976,23 @@ export interface ApiRoutes {
         version: string | null
         workflow: string
         workflowTitle: string | null
+        call: {
+          connection: string
+          method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE"
+          path: string
+          expects: {
+            from: number
+            to: number
+            contains: string | null
+          }
+          within: number
+          sameTwice: boolean
+          tell: {
+            failed: number
+            slowerThan: number | null
+          }
+          trouble: "gone" | "other_kind" | "of_people" | "in_message" | null
+        } | null
         at: Array<string>
         timeZone: string
         leaveOut: {
@@ -21596,7 +22017,7 @@ export interface ApiRoutes {
           tellEach?: boolean
         } | null
         safeAgain: "from_start" | "from_failed_step" | null
-        state: "on" | "paused" | "stopped" | "gone"
+        state: "on" | "paused" | "stopped" | "gone" | "no_connection"
         paused: {
           at: string
           by: {
@@ -21671,6 +22092,77 @@ export interface ApiRoutes {
     }
     query: undefined
     body: undefined
+    answer: {
+      runId: string
+      isNew: boolean
+      waitsFor?: {
+        for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        package?: string
+        agent?: string
+        unit?: string | null
+        per: "hour" | "day" | "week" | "month" | "any_60_minutes" | "any_24_hours" | "any_7_days"
+        until: string
+        isHeld: boolean
+        isClosed?: true
+        isCall?: true
+        isSlow?: true
+        share?: "full" | "grows"
+        says?: string
+        own?: {
+          what: "tokens" | "runs"
+          limit: number
+          left: number
+        }
+        seconds?: number
+        message: string
+      }
+    }
+  }
+  /** Makes a schedule that calls a web address, or changes it: the connection of the area, the method, the path, what is sent, the expected answer and the times. With another method than GET or HEAD it needs a role that the area names in `callMakers`. The same request twice makes one change. */
+  'schedules.keep_call': {
+    params: {
+      area: string
+      name: string
+    }
+    query: undefined
+    body: {
+      value: Record<string, unknown>
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+    }
+  }
+  /** Takes away a schedule that calls a web address. A call that has gone out is not taken back, and its history and its runs stay. */
+  'schedules.remove_call': {
+    params: {
+      area: string
+      name: string
+    }
+    query: undefined
+    body: {
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+    }
+  }
+  /** Calls the address once and at once as this value says, before somebody keeps it. It is a run like those of the clock, with the same rules, limits and record, and `schedules.history` has it under this name. With the header Idempotency-Key, the same request can be sent again. What is kept is called with `schedules.start`. */
+  'schedules.try_call': {
+    params: {
+      area: string
+      name: string
+    }
+    query: undefined
+    body: {
+      value: Record<string, unknown>
+    }
     answer: {
       runId: string
       isNew: boolean
@@ -22654,6 +23146,11 @@ export interface ApiRoutes {
         state: "read" | "unclear" | "blank" | "failed"
         words: number
         unsure: number
+        found: {
+          state: "open" | "reading" | "waiting" | "read" | "failed"
+          pieces: number
+          unsure: number
+        } | null
       }>
       count: number | null
       papers: Array<{
@@ -22662,9 +23159,33 @@ export interface ApiRoutes {
         count: number
       }>
       isAway: boolean
+      reading: {
+        level: "text" | "everything" | "itself" | null
+        levelOfArea: "text" | "everything" | "itself"
+        reader: {
+          kind: "here" | "model" | "service"
+          name: string
+          title: string | null
+          model: string | null
+          goesTo: string | null
+        } | null
+        why: "no_folder" | "no_model" | "not_seeing" | "no_price" | "no_service" | null
+        read: number
+        coming: number
+        costUsd: string
+        next: {
+          everything: number
+          itself: number
+        }
+        usdOfPage: string | null
+        usdOfFile: string | null
+        usdOfDay: string | null
+        pagesOfFile: number
+        mayChange: boolean
+      } | null
     }
   }
-  /** What a program has read on one page of a scan or a photo: each word with its place and whether it is sure. */
+  /** What a program has read on one page of a scan or a photo: each word with its place and whether it is sure, and everything else that was found there. */
   'files.page': {
     params: {
       area: string
@@ -22678,6 +23199,11 @@ export interface ApiRoutes {
       state: "read" | "unclear" | "blank" | "failed"
       words: number
       unsure: number
+      found: {
+        state: "open" | "reading" | "waiting" | "read" | "failed"
+        pieces: number
+        unsure: number
+      } | null
       width: number
       height: number
       angle: number
@@ -22689,12 +23215,130 @@ export interface ApiRoutes {
         w: number
         h: number
         isSure: boolean
+        isReplaced: boolean
         corrected: {
           was: string
           by: string | null
           at: string
         } | null
       }>>>
+      everything: {
+        state: "open" | "reading" | "waiting" | "read" | "failed"
+        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+        dueAt: string | null
+        readAt: string | null
+        isWanted: boolean
+        askedAt: string | null
+        readBy: {
+          kind: "here" | "model" | "service"
+          name: string
+          title: string | null
+          model: string | null
+          goesTo: string | null
+        } | null
+        costUsd: string
+        lacks: Array<"print" | "handwriting" | "table" | "formula" | "chart" | "stamp" | "signature" | "picture" | "tick">
+        pieces: Array<{
+          number: number
+          content: {
+            kind: "print"
+            text: string
+          } | {
+            kind: "handwriting"
+            text: string
+            isCrossedOut?: true
+          } | {
+            kind: "table"
+            rows: Array<Array<string>>
+          } | {
+            kind: "formula"
+            latex: string
+          } | {
+            kind: "chart"
+            chart: {
+              form: "bars" | "lines" | "pie" | "other"
+              title: string
+              series: Array<string>
+              scale: "axis" | "percent" | "none"
+              rows: Array<{
+                name: string
+                values: Array<number | null>
+              }>
+            }
+          } | {
+            kind: "stamp"
+            text: string
+            day: string | null
+          } | {
+            kind: "signature"
+            isThere: boolean
+          } | {
+            kind: "picture"
+            text: string
+          } | {
+            kind: "tick"
+            isOn: boolean
+            text: string
+          }
+          x: number
+          y: number
+          w: number
+          h: number
+          certainty: number
+          isSure: boolean
+          isUsed: boolean
+          inWords: {
+            en: string
+            de: string
+          } | null
+          corrected: {
+            was: {
+              kind: "print"
+              text: string
+            } | {
+              kind: "handwriting"
+              text: string
+              isCrossedOut?: true
+            } | {
+              kind: "table"
+              rows: Array<Array<string>>
+            } | {
+              kind: "formula"
+              latex: string
+            } | {
+              kind: "chart"
+              chart: {
+                form: "bars" | "lines" | "pie" | "other"
+                title: string
+                series: Array<string>
+                scale: "axis" | "percent" | "none"
+                rows: Array<{
+                  name: string
+                  values: Array<number | null>
+                }>
+              }
+            } | {
+              kind: "stamp"
+              text: string
+              day: string | null
+            } | {
+              kind: "signature"
+              isThere: boolean
+            } | {
+              kind: "picture"
+              text: string
+            } | {
+              kind: "tick"
+              isOn: boolean
+              text: string
+            }
+            by: string | null
+            at: string
+            isGone: boolean
+          } | null
+        }>
+      } | null
+      text: Array<string>
       mayCorrect: boolean
     }
   }
@@ -22751,6 +23395,11 @@ export interface ApiRoutes {
       state: "read" | "unclear" | "blank" | "failed"
       words: number
       unsure: number
+      found: {
+        state: "open" | "reading" | "waiting" | "read" | "failed"
+        pieces: number
+        unsure: number
+      } | null
       width: number
       height: number
       angle: number
@@ -22762,13 +23411,399 @@ export interface ApiRoutes {
         w: number
         h: number
         isSure: boolean
+        isReplaced: boolean
         corrected: {
           was: string
           by: string | null
           at: string
         } | null
       }>>>
+      everything: {
+        state: "open" | "reading" | "waiting" | "read" | "failed"
+        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+        dueAt: string | null
+        readAt: string | null
+        isWanted: boolean
+        askedAt: string | null
+        readBy: {
+          kind: "here" | "model" | "service"
+          name: string
+          title: string | null
+          model: string | null
+          goesTo: string | null
+        } | null
+        costUsd: string
+        lacks: Array<"print" | "handwriting" | "table" | "formula" | "chart" | "stamp" | "signature" | "picture" | "tick">
+        pieces: Array<{
+          number: number
+          content: {
+            kind: "print"
+            text: string
+          } | {
+            kind: "handwriting"
+            text: string
+            isCrossedOut?: true
+          } | {
+            kind: "table"
+            rows: Array<Array<string>>
+          } | {
+            kind: "formula"
+            latex: string
+          } | {
+            kind: "chart"
+            chart: {
+              form: "bars" | "lines" | "pie" | "other"
+              title: string
+              series: Array<string>
+              scale: "axis" | "percent" | "none"
+              rows: Array<{
+                name: string
+                values: Array<number | null>
+              }>
+            }
+          } | {
+            kind: "stamp"
+            text: string
+            day: string | null
+          } | {
+            kind: "signature"
+            isThere: boolean
+          } | {
+            kind: "picture"
+            text: string
+          } | {
+            kind: "tick"
+            isOn: boolean
+            text: string
+          }
+          x: number
+          y: number
+          w: number
+          h: number
+          certainty: number
+          isSure: boolean
+          isUsed: boolean
+          inWords: {
+            en: string
+            de: string
+          } | null
+          corrected: {
+            was: {
+              kind: "print"
+              text: string
+            } | {
+              kind: "handwriting"
+              text: string
+              isCrossedOut?: true
+            } | {
+              kind: "table"
+              rows: Array<Array<string>>
+            } | {
+              kind: "formula"
+              latex: string
+            } | {
+              kind: "chart"
+              chart: {
+                form: "bars" | "lines" | "pie" | "other"
+                title: string
+                series: Array<string>
+                scale: "axis" | "percent" | "none"
+                rows: Array<{
+                  name: string
+                  values: Array<number | null>
+                }>
+              }
+            } | {
+              kind: "stamp"
+              text: string
+              day: string | null
+            } | {
+              kind: "signature"
+              isThere: boolean
+            } | {
+              kind: "picture"
+              text: string
+            } | {
+              kind: "tick"
+              isOn: boolean
+              text: string
+            }
+            by: string | null
+            at: string
+            isGone: boolean
+          } | null
+        }>
+      } | null
+      text: Array<string>
       mayCorrect: boolean
+    }
+  }
+  /** A person has looked at a thing that was found on a page, such as a note by hand or a chart, and says what stands there, or that nothing does. Agents read it so from then on, also when the page is read again, and the record of the run says who has said it. For an operator, and for whoever is asked something that names the file. */
+  'files.correct_piece': {
+    params: {
+      area: string
+      file: string
+      page: number
+      piece: number
+    }
+    query: undefined
+    body: {
+      was: {
+        kind: "print"
+        text: string
+      } | {
+        kind: "handwriting"
+        text: string
+        isCrossedOut?: true
+      } | {
+        kind: "table"
+        rows: Array<Array<string>>
+      } | {
+        kind: "formula"
+        latex: string
+      } | {
+        kind: "chart"
+        chart: {
+          form: "bars" | "lines" | "pie" | "other"
+          title: string
+          series: Array<string>
+          scale: "axis" | "percent" | "none"
+          rows: Array<{
+            name: string
+            values: Array<number | null>
+          }>
+        }
+      } | {
+        kind: "stamp"
+        text: string
+        day: string | null
+      } | {
+        kind: "signature"
+        isThere: boolean
+      } | {
+        kind: "picture"
+        text: string
+      } | {
+        kind: "tick"
+        isOn: boolean
+        text: string
+      }
+      since?: string | null
+      now: {
+        kind: "print"
+        text: string
+      } | {
+        kind: "handwriting"
+        text: string
+        isCrossedOut?: true
+      } | {
+        kind: "table"
+        rows: Array<Array<string>>
+      } | {
+        kind: "formula"
+        latex: string
+      } | {
+        kind: "chart"
+        chart: {
+          form: "bars" | "lines" | "pie" | "other"
+          title: string
+          series: Array<string>
+          scale: "axis" | "percent" | "none"
+          rows: Array<{
+            name: string
+            values: Array<number | null>
+          }>
+        }
+      } | {
+        kind: "stamp"
+        text: string
+        day: string | null
+      } | {
+        kind: "signature"
+        isThere: boolean
+      } | {
+        kind: "picture"
+        text: string
+      } | {
+        kind: "tick"
+        isOn: boolean
+        text: string
+      } | null
+    }
+    answer: {
+      page: number
+      state: "read" | "unclear" | "blank" | "failed"
+      words: number
+      unsure: number
+      found: {
+        state: "open" | "reading" | "waiting" | "read" | "failed"
+        pieces: number
+        unsure: number
+      } | null
+      width: number
+      height: number
+      angle: number
+      lines: Array<Array<Array<{
+        number: number
+        text: string
+        x: number
+        y: number
+        w: number
+        h: number
+        isSure: boolean
+        isReplaced: boolean
+        corrected: {
+          was: string
+          by: string | null
+          at: string
+        } | null
+      }>>>
+      everything: {
+        state: "open" | "reading" | "waiting" | "read" | "failed"
+        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+        dueAt: string | null
+        readAt: string | null
+        isWanted: boolean
+        askedAt: string | null
+        readBy: {
+          kind: "here" | "model" | "service"
+          name: string
+          title: string | null
+          model: string | null
+          goesTo: string | null
+        } | null
+        costUsd: string
+        lacks: Array<"print" | "handwriting" | "table" | "formula" | "chart" | "stamp" | "signature" | "picture" | "tick">
+        pieces: Array<{
+          number: number
+          content: {
+            kind: "print"
+            text: string
+          } | {
+            kind: "handwriting"
+            text: string
+            isCrossedOut?: true
+          } | {
+            kind: "table"
+            rows: Array<Array<string>>
+          } | {
+            kind: "formula"
+            latex: string
+          } | {
+            kind: "chart"
+            chart: {
+              form: "bars" | "lines" | "pie" | "other"
+              title: string
+              series: Array<string>
+              scale: "axis" | "percent" | "none"
+              rows: Array<{
+                name: string
+                values: Array<number | null>
+              }>
+            }
+          } | {
+            kind: "stamp"
+            text: string
+            day: string | null
+          } | {
+            kind: "signature"
+            isThere: boolean
+          } | {
+            kind: "picture"
+            text: string
+          } | {
+            kind: "tick"
+            isOn: boolean
+            text: string
+          }
+          x: number
+          y: number
+          w: number
+          h: number
+          certainty: number
+          isSure: boolean
+          isUsed: boolean
+          inWords: {
+            en: string
+            de: string
+          } | null
+          corrected: {
+            was: {
+              kind: "print"
+              text: string
+            } | {
+              kind: "handwriting"
+              text: string
+              isCrossedOut?: true
+            } | {
+              kind: "table"
+              rows: Array<Array<string>>
+            } | {
+              kind: "formula"
+              latex: string
+            } | {
+              kind: "chart"
+              chart: {
+                form: "bars" | "lines" | "pie" | "other"
+                title: string
+                series: Array<string>
+                scale: "axis" | "percent" | "none"
+                rows: Array<{
+                  name: string
+                  values: Array<number | null>
+                }>
+              }
+            } | {
+              kind: "stamp"
+              text: string
+              day: string | null
+            } | {
+              kind: "signature"
+              isThere: boolean
+            } | {
+              kind: "picture"
+              text: string
+            } | {
+              kind: "tick"
+              isOn: boolean
+              text: string
+            }
+            by: string | null
+            at: string
+            isGone: boolean
+          } | null
+        }>
+      } | null
+      text: Array<string>
+      mayCorrect: boolean
+    }
+  }
+  /** How much is read on the pages of this file that are pictures: only its words, everything on them, or everything where the words are not sure. The pages that lack something are read at once, for no more money than the area allows. For an operator, and for whoever is asked something that names the file. */
+  'files.set_reading': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: {
+      level: "text" | "everything" | "itself"
+      was: "text" | "everything" | "itself" | null
+    }
+    answer: {
+      pages: number
+    }
+  }
+  /** Reads one page once more, with everything on it, whatever holds for the file. What a person has put right stays. For an operator, and for whoever is asked something that names the file. */
+  'files.read_page': {
+    params: {
+      area: string
+      file: string
+      page: number
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      pages: number
     }
   }
   /** The versions of a file that a step or an agent has written, the newest first, and the approvals that somebody still has to give and that name this one. For whoever may open the file. */
@@ -31197,6 +32232,7 @@ export interface ApiRoutes {
       examples: Array<string>
       may: {
         start: boolean
+        startWith: string | null
         talk: boolean
         makeKey: boolean
       }
@@ -31456,6 +32492,18 @@ evidence.get ~/evidence au
 .exceptions ~/evidence/exceptions au
 .changes ~/evidence/changes au
 .files ~/evidence/files au
+person_requests.list ~/person-requests ou
+.add +~/person-requests o
+.days ~/person-request-days ou
+.get ~/person-requests/{request} ou
+.finds ~/person-requests/{request}/finds ou
+.prove +~/person-requests/{request}/proof o
+.look +~/person-requests/{request}/look o
+.decide +~/person-requests/{request}/decisions o
+.place =~/person-requests/{request}/places o
+.longer +~/person-requests/{request}/longer o
+.answer +~/person-requests/{request}/answer o
+.copy ~/person-requests/{request}/copy o
 studio.page ~/studio bpoua
 .connect +~/studio/connection a
 .leave +~/studio/connection/end a
@@ -31690,6 +32738,9 @@ schedules.list ~/schedules bpoua
 .pause +~/schedules/{schedule}/pause oa
 .go_on +~/schedules/{schedule}/go-on oa
 .start +~/schedules/{schedule}/start oa
+.keep_call =~/schedules/calls/{name} a
+.remove_call +~/schedules/calls/{name}/remove a
+.try_call +~/schedules/calls/{name}/try a
 files.list ~/files ou
 .begin +~/files * application/octet-stream
 .space ~/files-space oua
@@ -31718,6 +32769,9 @@ files.pages ~/files/{file}/pages
 .page_picture ~/files/{file}/pages/{page}/picture
 .table ~/files/{file}/table
 .correct_word +~/files/{file}/pages/{page}/words/{word}
+.correct_piece +~/files/{file}/pages/{page}/pieces/{piece}
+.set_reading =~/files/{file}/reading
+.read_page +~/files/{file}/pages/{page}/read
 .versions ~/files/{file}/versions
 .lines ~/files/{file}/lines
 .text ~/files/{file}/text

@@ -126,6 +126,28 @@ export const isAsked = (p: PlaceRow): boolean => p.means === 'waiting' && (isFor
 /** Whether an agent still has to look for sentences that tell an old rule in other words. */
 export const waitsForReading = ({ facts }: Pick<ChangeRow, 'facts'>): boolean => facts.kind === 'rule' && facts.near === 'waits'
 
+/** Whether it goes on with that by itself. */
+export const isBeingRead = (c: Pick<ChangeRow, 'facts' | 'meaning'>): boolean => waitsForReading(c) && (c.meaning === 'waiting' || c.meaning === 'asked')
+
+const WRITTEN_ON: ReadonlySet<PlaceRow['foundOn']> = new Set(['page', 'title', 'test', 'item', 'term', 'comment'])
+/** Whether a program can write it: the data of a test, a drawing and code are made anew by whoever makes them. */
+export const isWritable = (p: Pick<PlaceRow, 'foundOn' | 'nowText' | 'stays'>): boolean => WRITTEN_ON.has(p.foundOn) && p.nowText !== null && p.stays === null
+
+/** A place that a person can still do something about. */
+export const isOpen = (p: PlaceRow): boolean => p.state === 'open' && isForPeople(p) && p.means !== 'other'
+
+/** What a change is, by its places: open while one of them waits for a person, or an agent still reads. With an item the lines of code are somebody's work. */
+export function statusOf(change: Pick<ChangeRow, 'facts' | 'meaning' | 'itemId'>, places: readonly PlaceRow[]): 'open' | 'changed' | 'flagged' | 'over' {
+  if (isBeingRead(change)) return 'open'
+  const hasItem = change.itemId !== null
+  const has = (is: (p: PlaceRow) => boolean) => places.some(is)
+  if (has((p) => isOpen(p) && isWritable(p))) return 'open'
+  if (has((p) => p.state === 'changed' || p.state === 'suggested')) return 'changed'
+  if (has((p) => p.state === 'flagged')) return 'flagged'
+  if (has((p) => isOpen(p) && !(hasItem && p.foundOn === 'code'))) return 'open'
+  return hasItem || has((p) => p.state === 'left') ? 'flagged' : 'over'
+}
+
 /** With `lock` a change of the same page that is stored now waits, and is looked at on its own. */
 export async function readLook(tx: OrgTx, documentId: string, { lock = true }: { lock?: boolean } = {}): Promise<LookRow | null> {
   const [row] = await tx.named('specs.value_changes.look_read')<LookRow>`

@@ -1,6 +1,6 @@
 /** WHL-2: changes of the tree on their way to the service: they show at once, arrive one after another and once, and none is lost or made over somebody else's. */
 import { describe, expect, test } from 'bun:test'
-import type { RecoveryTreeChange } from '@nexgile/platform-client'
+import type { RecoveryTreeFeatureChange } from '@nexgile/platform-client'
 import { isUnsent } from '../product-tree'
 import { ProductTreeStore } from '../product-tree-store'
 import { refusedWith, tree, TreeService } from './tree-fixtures'
@@ -18,7 +18,7 @@ async function open(service = new TreeService()) {
   await store.read()
   const id = (code: string) => store.get().features.find((f) => f.code === code)!.id
   const nameOf = (code: string) => store.get().features.find((f) => f.code === code)?.name
-  const rename = (code: string, name: string): RecoveryTreeChange => ({ do: 'rename', id: id(code), version: store.get().features.find((f) => f.code === code)!.version, name })
+  const rename = (code: string, name: string): RecoveryTreeFeatureChange => ({ do: 'rename', id: id(code), version: store.get().features.find((f) => f.code === code)!.version, name })
   const sent = () => service.calls.filter((c) => c.name === 'specs.recovery.tree.change').length
   return { service, store, id, nameOf, rename, sent }
 }

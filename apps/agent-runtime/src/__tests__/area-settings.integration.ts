@@ -363,6 +363,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   modelFacts: { key: 'large', value: { connection: 'house', model: 'large', prices: { input: '1.00', output: '2.00' } } },
   models: { key: 'judge', value: { connection: 'house', model: 'small' } },
   observationDays: { value: 30 },
+  callMakers: { value: ['finance-lead'] },
   pageOwners: { value: ['finance-lead'] },
   pageReading: { value: { level: 'text', by: 'here', moneyOfDay: '3.00', moneyOfFile: '1.00', pagesOfFile: 50, atOnce: 2, sends: 'checked' } },
   pageServices: { key: 'azure-document-intelligence', value: { address: 'https://pages.cognitiveservices.azure.com', key: { vault: 'agents/pages#key' }, extras: ['formulas'], priceOf1000: '16.00', pagesLeaveTheNetwork: true } },

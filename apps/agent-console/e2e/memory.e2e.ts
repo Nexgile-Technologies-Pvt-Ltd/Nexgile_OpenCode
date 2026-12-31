@@ -14,6 +14,7 @@ const open = async (bench: Bench, context: BrowserContext, path = 'memory', role
 const customer = (): string => `C-${crypto.randomUUID().slice(0, 8)}`
 
 test('an operator finds what an agent remembers about a customer, corrects one entry, deletes another and then all', async ({ context, bench }) => {
+  await bench.asWritten('finance')
   const [who, other] = [customer(), customer()]
   const { run } = await bench.tell('remembered', { value: who, texts: ['Wants letters on paper.', 'Is deaf. Never call.'] })
   await bench.tell('remembered', { value: other, texts: ['Pays late.'] })
@@ -21,7 +22,7 @@ test('an operator finds what an agent remembers about a customer, corrects one e
   const page = await open(bench, context)
   // whoever does not see the page hears that it was done
   const hears = (text: string) => expect.poll(async () => (await heardOn(page)).filter(({ by }) => by === 'voice').map((one) => one.text)).toContain(text)
-  await expect(page.getByRole('heading', { name: 'Memory' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Memory', level: 1 })).toBeVisible()
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Memory' })).toBeVisible()
   await page.getByLabel('A word, or the number of a customer').fill(who)
   await page.keyboard.press('Enter')
@@ -65,7 +66,7 @@ test('an operator finds what an agent remembers about a customer, corrects one e
   const all = page.getByRole('dialog', { name: 'Delete everything in this memory?' })
   await all.getByLabel('Why?').fill('She asked for it.')
   await all.getByRole('button', { name: 'Delete everything' }).click()
-  await expect(page.getByRole('heading', { name: 'Memory' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Memory', level: 1 })).toBeVisible()
   await hears('Everything in this memory is deleted.')
   await page.getByLabel('A word, or the number of a customer').fill(who)
   await page.keyboard.press('Enter')
@@ -115,6 +116,7 @@ test('nobody deletes a text that they have not read: an agent writes a new one w
 })
 
 test('an auditor reads and has no buttons, a builder has no such page, and strange texts break nothing', async ({ context, bench, browser }) => {
+  await bench.asWritten('finance')
   const who = `<img src=x onerror=alert(1)>${'W'.repeat(200)}`
   const { id } = await bench.tell('remembered', { value: who, texts: [`<script>alert(1)</script> \u0627\u0628\u062C ${'W'.repeat(1500)}`] })
   const page = await open(bench, context, `memory/${id}`, ['auditor'])

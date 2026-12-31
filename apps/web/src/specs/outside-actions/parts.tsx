@@ -31,18 +31,19 @@ function Part({ label, children }: { label: string | null; children: ReactNode }
 const Old = ({ children, name }: { children: ReactNode; name: string }) => <div dir="auto" className="min-w-0 whitespace-pre-wrap border-s-2 border-border ps-2.5 text-label-sm text-secondary wrap-anywhere" data-outside-there={name}>{children}</div>
 
 /**
- * Exactly what is written there, letter for letter, and of a change what stands there now. `isWhole`: before a yes, where nothing is folded away.
+ * Exactly what is written there, letter for letter, and of a change what stands there now, or stood there before it was done. `isWhole`: before a yes, where nothing is folded away.
  */
 export function Exactly({ entry, isWhole = false }: { entry: OutsideAction; isWhole?: boolean }) {
   const { t } = useTranslation()
   const { kind, content: c, there } = entry
   const isChange = kind === 'ticket_change'
+  const isDone = entry.state === 'done'
   const old = (name: 'title' | 'text', words: string | null | undefined) => {
     if (!isChange || !words) return null
     if (name === 'title' || isWhole) return <Old name={name}>{words}</Old>
     return (
       <details className="min-w-0 text-label-sm">
-        <summary className="cursor-pointer text-accent">{t('specs.outsideActions.card.thereNow')}</summary>
+        <summary className="cursor-pointer text-accent">{t(isDone ? 'specs.outsideActions.card.thereBefore' : 'specs.outsideActions.card.thereNow')}</summary>
         <div className="mt-1.5"><Old name={name}>{words}</Old></div>
       </details>
     )
@@ -61,7 +62,7 @@ export function Exactly({ entry, isWhole = false }: { entry: OutsideAction; isWh
         </Part>
       )}
       {c.text !== null && (
-        <Part label={kind === 'page_change' ? t(c.was !== null ? 'specs.outsideActions.card.instead' : 'specs.outsideActions.card.behind') : isChange ? t('specs.outsideActions.card.textNew') : c.title !== null ? t('specs.outsideActions.card.textOf') : null}>
+        <Part label={kind === 'page_change' ? t(c.was !== null ? (isDone ? 'specs.outsideActions.card.insteadDone' : 'specs.outsideActions.card.instead') : 'specs.outsideActions.card.behind') : isChange ? t('specs.outsideActions.card.textNew') : c.title !== null ? t('specs.outsideActions.card.textOf') : null}>
           {kind === 'page_change' ? <Old name="passage">{c.was ?? c.after}</Old> : isWhole ? old('text', there?.text) : null}
           <p dir="auto" className={BOX} data-outside-text="">{c.text}</p>
           {!isWhole && kind !== 'page_change' && old('text', there?.text)}

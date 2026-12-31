@@ -314,7 +314,7 @@ function Step({ client, one, step, n, actions }: { client: SpecsClient; one: Con
               {theirs && <p className="wrap-anywhere" data-step-theirs="">{t('specs.tries.theirWords', { system })} <code dir="ltr" className="font-mono text-caption">{theirs}</code></p>}
               <p>{t('specs.tries.usually')}</p>
               <ul className="flex list-disc flex-col gap-0.5 ps-5" data-step-why="">
-                {whyKeys(step.wrong).map((key) => <li key={key} className="wrap-anywhere">{t(key)}</li>)}
+                {whyKeys(step.wrong, one.place).map((key) => <li key={key} className="wrap-anywhere">{t(key)}</li>)}
               </ul>
             </div>
           )}
@@ -466,7 +466,7 @@ function Switch({ client, one, actions }: { client: SpecsClient; one: Connection
           </ul>
         )}
         {one.organizations > one.on.length && <p className="text-secondary">{t('specs.tries.switch.more', { n: formatNumber(one.on.length) })}</p>}
-        {(own.length > 0 || one.everybody) && <p className="text-secondary">{t(`specs.tries.slow.${FAMILIES[one.place]}`)}</p>}
+        {[...own.map((o) => o.numbers), one.everybody].some((n) => n && n.arrived + n.failed > 0) && <p className="text-secondary" data-switch-slow="">{t(`specs.tries.slow.${FAMILIES[one.place]}`)}</p>}
       </div>
       {(mayOpen || one.state === 'on_for_all') && (
         <div className="flex min-w-0 flex-col items-start gap-2 border-t border-border pt-3" data-switch-all={one.state === 'on_for_all' ? 'on' : 'off'}>

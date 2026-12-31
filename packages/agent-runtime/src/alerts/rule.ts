@@ -75,6 +75,8 @@ const whenSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('action_unknown') }),
   /** A run failed at its last try, or a person has to go on with it. Where its start says so, also each try that failed. */
   z.strictObject({ kind: z.literal('tries_over') }),
+  /** A schedule that calls a web address went wrong so many times one after the other, or a call took too long: each of them says when (`call.tell`). */
+  z.strictObject({ kind: z.literal('calls_wrong') }),
 ])
 export type AlertWhen = z.output<typeof whenSchema>
 export type AlertKind = AlertWhen['kind']

@@ -20,7 +20,7 @@ import { literal, systemSql } from './support/chat-turns.ts'
 import { connectModel } from './support/connect-model.ts'
 import { barAction, DESK, dialogOf, fileOf, noWiderThanScreen } from './support/knowledge-shop.ts'
 import { cardLines, cardOf, cards, keepRecording, meetingOf, meetingShop, panelOf, PRICES_MEETING, putFound, RETURNS_MEETING, uploadFile, uploadMeeting, WEEKLY_MEETING, type MeetingShop } from './support/meeting.ts'
-import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, testBefore, userIdOf } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -42,7 +42,7 @@ const PICTURE = [
   'Invoice payment | A new page, not before February | New, under Checkout / Payment | 3:20',
 ]
 
-test('a meeting becomes suggestions in the right pages with two presses, and a requirement leads back to its minute', async ({ browser, specsTeam }) => {
+testBefore('a meeting becomes suggestions in the right pages with two presses, and a requirement leads back to its minute', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const shop = await meetingShop(team, { [EDITOR]: 'editor' })
@@ -294,7 +294,7 @@ test('another page for a decision, a contradiction with both sides, and what was
   })
 })
 
-test('who reads only has no buttons, who is asked has them, and another organisation finds nothing', async ({ browser, specsTeam }) => {
+testBefore('who reads only has no buttons, who is asked has them, and another organisation finds nothing', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const shop = await meetingShop(team, { [EDITOR]: 'editor', [VIEWER]: 'viewer' })
@@ -359,7 +359,7 @@ test('who reads only has no buttons, who is asked has them, and another organisa
   })
 })
 
-test('a reading that goes on, stops, goes on, is old, and found nothing', async ({ browser, specsTeam }) => {
+testBefore('a reading that goes on, stops, goes on, is old, and found nothing', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const shop = await meetingShop(team, { [EDITOR]: 'editor' })
@@ -431,7 +431,7 @@ test('a reading that goes on, stops, goes on, is old, and found nothing', async 
   })
 })
 
-test('slow and refused answers: a press counts once, says what went wrong, and goes again', async ({ browser, specsTeam }) => {
+testBefore('slow and refused answers: a press counts once, says what went wrong, and goes again', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const shop = await meetingShop(team, { [EDITOR]: 'editor' })
@@ -489,7 +489,7 @@ test('slow and refused answers: a press counts once, says what went wrong, and g
   })
 })
 
-test('on a phone, in the dark, at 200 % and with the keyboard alone', async ({ browser, specsTeam }) => {
+testBefore('on a phone, in the dark, at 200 % and with the keyboard alone', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])
   const shop = await meetingShop(team)

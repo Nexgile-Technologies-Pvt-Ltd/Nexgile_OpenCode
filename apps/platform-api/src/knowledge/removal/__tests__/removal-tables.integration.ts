@@ -75,6 +75,8 @@ const GOES = [
   // which parts of it a long recovery run read, and what it promises that no code does (SOU-1)
   'recovery_reads',
   'recovery_promises',
+  // and what in it tells an agent what to do (WLK-2)
+  'recovery_orders',
   'objects',
 ]
 
@@ -185,7 +187,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the Runtimes for real work that Nexgile runs: their region, size, keys, settings and steps, the addresses that they may reach, and their own names with the certificates': `studio_hosted studio_hosted_addresses studio_hosted_domains studio_hosted_challenges`,
   'the whole copies of its database by when and how much, never what is in one, each time that one was brought back and why, its versions, and its exports': `studio_hosted_copies studio_hosted_restores studio_hosted_updates studio_hosted_exports`,
   'how often such a Runtime was there, what it takes beside its limits, the address that hears of a break, and who of Nexgile may look inside': `studio_hosted_looks studio_hosted_windows studio_hosted_breaks studio_hosted_watch studio_hosted_messages studio_hosted_doors`,
-  'short names that people give the agents of Studio to find them again: folders, tags, roles and filters': `studio_registry_folders studio_registry_notes studio_registry_views`,
+  'short names that people give the agents of Studio to find them again: folders, tags, roles, filters, and the names and choices of the notes that every agent has': `studio_registry_folders studio_registry_notes studio_registry_views studio_registry_fields`,
   'what was deleted of the knowledge and can be brought back, by its name and its folders: a file that is removed is taken out of it': `knowledge_deletions`,
   'folders and settings of a source, never a file of it': `knowledge_connections knowledge_folders knowledge_source_folders knowledge_sources knowledge_sync_runs`,
 }
@@ -338,6 +340,7 @@ async function fileEverywhere(mark: string) {
   await sql`insert into recovery_reads (id, org_id, run_id, message_id, file_id, reading, parts, chars, read_at) values (gen_random_uuid(), ${org}, ${recovery}, gen_random_uuid(), ${file}, 1, '{[0,1)}', 100, now())`
   await sql`insert into recovery_promises (id, org_id, run_id, message_id, says, file_id, file_version, label, heading_path, quote, quote_key, created_at)
     values (gen_random_uuid(), ${org}, ${recovery}, gen_random_uuid(), ${`The ${mark} deal closes in May`}, ${file}, 2, ${`pricing-${n}.md`}, ${`{"The ${mark} deal"}`}::text[], ${sentence}, ${KEY}, now())`
+  await sql`insert into recovery_orders (id, org_id, run_id, file_id, label, quote, quote_key, created_at) values (gen_random_uuid(), ${org}, ${recovery}, ${file}, ${`pricing-${n}.md`}, ${sentence}, ${KEY}, now())`
 
   // TRC-9: what an agent wrote from the file and nobody let through yet
   await sql`insert into spec_held_texts (id, org_id, project_id, person_id, origin, caller, tool, content, file_ids, expires_at)
@@ -596,6 +599,8 @@ describe('what the report reads', () => {
     studio_text_versions: 'sha256 state folder_sha256 notices source origin_sum upstream',
     studio_text_files: 'path sha256',
     studio_registry_outside: 'address does card_address problem owner_role tags',
+    // the name is read as somebody wrote it, and `agent` is the name of a file
+    studio_registry_values: 'agent name_key',
     studio_decision_tables: 'name owner_role',
     studio_decision_table_versions: 'fits state',
     studio_judges: 'name',
@@ -616,7 +621,7 @@ describe('what the report reads', () => {
     // the page that an area writes, by its kind and its names
     recovery_areas: 'repository_name name paths state commit_sha last_error words branch page page_key page_name',
       // `models` and `away`: the names of models and connections
-    recovery_runs: 'state pause error repositories kind model_word way report models away',
+    recovery_runs: 'state pause error repositories kind model_word way report models away left_out',
     recovery_report_lines: 'same_key same_as costs weighed_by choice',
     recovery_features: 'code places state changed changed_by page_name',
     recovery_tree_changes: 'changed_by state error',

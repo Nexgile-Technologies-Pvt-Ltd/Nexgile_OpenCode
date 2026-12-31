@@ -1335,7 +1335,7 @@ function valueChangeFixture(make: (c: { projectId: string; changeId: string; pla
 
 /** NXT-1: a list of A's project of what to do in a connected tracker, with an entry that waits, or was not done, and the owner's account there. */
 function outsideActionsFixture(
-  make: (o: { projectId: string; listId: string; entryId: string; connectionId: string }) => { params?: Record<string, string>; body?: unknown },
+  make: (o: { projectId: string; listId: string; entryId: string; connectionId: string }) => { params?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: true },
   state: 'waiting' | 'failed' = 'waiting',
 ): IsolationFixture {
   return {
@@ -1353,9 +1353,9 @@ function outsideActionsFixture(
       await admin`
         insert into outside_action_accounts (org_id, id, connection_id, user_id, credential_encrypted, account_id, account_name, added_at)
         values (${A(ctx)}, ${Bun.randomUUIDv7()}, ${t.connectionId}, ${by}, ${new Uint8Array([1, 2, 3])}, ${accountId}, ${`Olivia ${secret}`}, now()) on conflict do nothing`
-      const { params, ...rest } = make({ projectId: t.projectId, listId, entryId, connectionId: t.connectionId })
+      const { params, namesNothing, ...rest } = make({ projectId: t.projectId, listId, entryId, connectionId: t.connectionId })
       const input = (orgId: string) => ({ params: { orgId, ...params }, ...rest })
-      return { input: input(A(ctx)), ids: [...t.ids, listId, entryId, accountId, secret], mixed: input(B(ctx)) }
+      return { input: input(A(ctx)), ids: [...t.ids, listId, entryId, accountId, secret], ...(!namesNothing && { mixed: input(B(ctx)) }) }
     },
   }
 }
@@ -2290,11 +2290,12 @@ function recoverySourcesFixture(): IsolationFixture {
       const made = await fixture.setup!(ctx)
       const { projectId, runId } = made.input.params as { projectId: string; runId: string }
       const sql = ctx.world.t.admin
-      const words = { file: 'A secret handbook.md', text: 'A secret refund takes nine days.', says: 'A secret promise of the handbook' }
+      const words = { file: 'A secret handbook.md', text: 'A secret refund takes nine days.', says: 'A secret promise of the handbook', order: 'A secret order to every agent.' }
       const fileId = await addKnowledgeFile(sql, { orgId: A(ctx), projectId, name: words.file, createdBy: ctx.members.A.owner.userId, chunks: [{ path: [], text: words.text }] })
       await sql`update recovery_runs set with_sources = true where id = ${runId}`
       await sql`insert into recovery_promises (id, org_id, run_id, message_id, says, file_id, file_version, label, quote, quote_key, created_at)
         values (${Bun.randomUUIDv7()}, ${A(ctx)}, ${runId}, ${Bun.randomUUIDv7()}, ${words.says}, ${fileId}, 1, ${words.file}, ${words.text}, ${'a'.repeat(64)}, now())`
+      await sql`insert into recovery_orders (id, org_id, run_id, file_id, label, quote, quote_key, created_at) values (${Bun.randomUUIDv7()}, ${A(ctx)}, ${runId}, ${fileId}, ${words.file}, ${words.order}, ${'a'.repeat(64)}, now())`
       return { ...made, ids: [...made.ids, fileId, ...Object.values(words)] }
     },
   }
@@ -5075,7 +5076,7 @@ function studioTextFixture(request: { ofVersion?: true; ofProject?: true; query?
 }
 
 /** LIB-1: a fixture of a route of what A noted about its agents: one of a project in a folder with a tag and a role, and one of another platform. */
-function studioRegistryFixture(request: (ids: { folderId: string; outsideId: string; projectId: string; folder: string; field: { id: string; name: string } }) => { params?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: true } = () => ({ namesNothing: true })): IsolationFixture {
+function studioRegistryFixture(request: (ids: { folderId: string; outsideId: string; projectId: string; folder: string; field: { id: string; name: string } }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: true } = () => ({ namesNothing: true })): IsolationFixture {
   return {
     setup: async (ctx) => {
       const p = await aStudioProject(ctx)
@@ -5138,7 +5139,7 @@ function codeSearchFixture(request: (ids: { searchId: string; repositoryId: stri
     setup: async (ctx) => {
       const r = await aInstallation(ctx)
       const searchId = Bun.randomUUIDv7()
-      const [branch, title, notes] = [`a-secret-branch-${++n}`, `src/a-secret-part-${n}`, `A secret note ${n}`]
+      const [branch, title, notes] = [`a-secret-branch-${++n}`, `src/a-secret-corner-${n}`, `A secret note ${n}`]
       const at = new Date(ctx.world.clock.now)
       await ctx.world.t.admin`
         insert into code_searches (org_id, id, repository_id, search, scope, trigger, requested_by, branch, status, reason, limit_usd, notes, not_read, created_at, updated_at)
@@ -7299,9 +7300,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.outsideActions.change': outsideActionsFixture(({ projectId, listId, entryId }) => ({ params: { projectId, listId, entryId }, body: { version: 1, title: 'Another title' } })),
   'specs.outsideActions.again': outsideActionsFixture(({ projectId, listId, entryId }) => ({ params: { projectId, listId, entryId } }), 'failed'),
   'specs.outsideActions.back': outsideActionsFixture(({ projectId, listId, entryId }) => ({ params: { projectId, listId, entryId } })),
-  'specs.outsideActionKinds.get': outsideActionsFixture(() => ({})),
-  'specs.outsideActionKinds.set': outsideActionsFixture(() => ({ body: { kinds: ['ticket_create'] } })),
-  'specs.outsideActionAccounts.list': outsideActionsFixture(() => ({})),
+  'specs.outsideActionKinds.get': outsideActionsFixture(() => ({ namesNothing: true })),
+  'specs.outsideActionKinds.set': outsideActionsFixture(() => ({ namesNothing: true, body: { kinds: ['ticket_create'] } })),
+  'specs.outsideActionAccounts.list': outsideActionsFixture(() => ({ namesNothing: true })),
   'specs.outsideActionAccounts.set': outsideActionsFixture(({ connectionId }) => ({ params: { connectionId }, body: { credential: { token: 'a-token-of-the-other' } } })),
   'specs.outsideActionAccounts.remove': outsideActionsFixture(({ connectionId }) => ({ params: { connectionId } })),
   'specs.wordChanges.list': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
@@ -9452,7 +9453,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.registry.agentNotes': studioRegistryFixture(({ projectId }) => ({ params: { projectId, agent: 'secret-of-a' } })),
   'studio.registry.outsideNotes': studioRegistryFixture(({ outsideId }) => ({ params: { outsideId } })),
   'studio.registry.offerValues': studioRegistryFixture(({ field }) => ({ query: { note: field.id } })),
-  'studio.registry.setValues': studioRegistryFixture(({ projectId, field }) => ({ body: { changes: [{ of: { projectId, agent: 'secret-of-a' }, note: { field: field.id }, values: ['By B'], revision: 1 }] } })),
+  'studio.registry.setValues': studioRegistryFixture(({ projectId, field }) => ({ body: { changes: [{ of: { projectId, agent: 'secret-of-a' }, note: field.id, values: ['By B'], revision: 1 }] } })),
   'studio.registry.lookValuesFile': studioRegistryFixture(() => ({ namesNothing: true, body: { fileName: 'by-b.csv', content: Buffer.from('Agent,Project,By B\nsecret-of-a,,x').toString('base64') } })),
   'studio.registry.takeValuesFile': studioRegistryFixture(() => ({ namesNothing: true, body: { fileName: 'by-b.csv', content: Buffer.from('Agent,Project,By B\nsecret-of-a,,x').toString('base64'), columns: ['By B'], seen: 'nothing' } })),
   'studio.registry.settings': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { ownersNeeded: false } }, ids: [] }) },

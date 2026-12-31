@@ -35,6 +35,9 @@ export async function storeAgentDays(tx: OrgTx, runtimeId: string, days: readonl
   return lines.length - written.length
 }
 
+/** How people reach an agent beside the Console. A newer Runtime can know more ways than this Studio. */
+const DOORS: ReadonlySet<string> = new Set(['channel', 'public'])
+
 /** An area that a Runtime has is told every few hours. One of which nothing was told for so long is gone from its settings. */
 const FORGOTTEN_DAYS = 30
 
@@ -47,8 +50,9 @@ export async function storeAgents(tx: OrgTx, runtimeId: string, areas: StudioLin
   if (lists.size === 0) return 0
   const notLater = (time: string | null | undefined) => (time ? new Date(Math.min(Date.parse(time), at.getTime())) : null)
   const agents = [...lists].flatMap(([area, list]) =>
-    [...new Map(list.map((one) => [`${one.package} ${one.agent}`, one])).values()].map(({ package: named, agent, lastUsedAt, asked, problem, lowWaiting }) => ({
+    [...new Map(list.map((one) => [`${one.package} ${one.agent}`, one])).values()].map(({ package: named, agent, lastUsedAt, asked, problem, lowWaiting, doors }) => ({
       area, package: named, agent, problem, lastUsedAt: notLater(lastUsedAt), askedAt: notLater(asked?.at), since: notLater(asked?.since), answers: asked?.answers ?? null, tookMs: asked?.tookMs ?? null, lowWaiting: lowWaiting ?? null,
+      doors: doors?.filter((door) => DOORS.has(door)) ?? null,
     })),
   )
   await alone(tx, runtimeId)
@@ -61,18 +65,18 @@ export async function storeAgents(tx: OrgTx, runtimeId: string, areas: StudioLin
   const written = await tx.named('studio.runtimes.agents')`
     with told as (
       select * from jsonb_to_recordset(${JSON.stringify(agents.map((one, nth) => ({ ...one, nth })))}::text::jsonb)
-        as n(nth int, area text, package text, agent text, "lastUsedAt" timestamptz, "askedAt" timestamptz, answers boolean, since timestamptz, "tookMs" int, problem text, "lowWaiting" int)
+        as n(nth int, area text, package text, agent text, "lastUsedAt" timestamptz, "askedAt" timestamptz, answers boolean, since timestamptz, "tookMs" int, problem text, "lowWaiting" int, doors text[])
     ), had as (
       select area, package, agent from studio_runtime_agents where org_id = ${tx.orgId} and runtime_id = ${runtimeId}
     ), placed as (
       select t.*, h.area is not null as again, (select count(*) from had) + row_number() over (partition by h.area is not null order by t.nth) as place
       from told t left join had h using (area, package, agent)
     )
-    insert into studio_runtime_agents (org_id, runtime_id, area, package, agent, known_since, last_used_at, asked_at, answers, took_ms, since, problem, low_waiting, told_at)
-    select ${tx.orgId}, ${runtimeId}, n.area, n.package, n.agent, ${at}, n."lastUsedAt", n."askedAt", n.answers, n."tookMs", n.since, n.problem, n."lowWaiting", ${at}
+    insert into studio_runtime_agents (org_id, runtime_id, area, package, agent, known_since, last_used_at, asked_at, answers, took_ms, since, problem, low_waiting, told_at, doors)
+    select ${tx.orgId}, ${runtimeId}, n.area, n.package, n.agent, ${at}, n."lastUsedAt", n."askedAt", n.answers, n."tookMs", n.since, n.problem, n."lowWaiting", ${at}, n.doors
     from placed n where n.again or n.place <= ${L.agentLinesOfDay}
     on conflict (org_id, runtime_id, area, package, agent) do update set last_used_at = excluded.last_used_at, asked_at = excluded.asked_at, answers = excluded.answers, took_ms = excluded.took_ms,
-      since = excluded.since, problem = excluded.problem, low_waiting = excluded.low_waiting, told_at = excluded.told_at
+      since = excluded.since, problem = excluded.problem, low_waiting = excluded.low_waiting, told_at = excluded.told_at, doors = excluded.doors
     returning 1`
   return agents.length - written.length
 }

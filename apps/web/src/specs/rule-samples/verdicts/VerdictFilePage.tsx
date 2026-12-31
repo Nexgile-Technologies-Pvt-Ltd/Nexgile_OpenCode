@@ -32,6 +32,7 @@ import { WithProject } from '../../pages/ProjectHomePage'
 import { oldSystemPath, samplePath, verdictFilePath } from '../../paths'
 import { projectAllows } from '../../permissions'
 import { useVersionTimes } from '../../versions/parts'
+import { controlNear } from './control-near'
 import { BringDialog } from './dialogs'
 import { namesOf, notesOf, notNowKey, SHOWS, STATE_KEYS, tilesOf, verdictProblem, type Tile, type VerdictProblem } from './model'
 import { useVerdictFile, type VerdictFileParams } from './useVerdictFile'
@@ -104,7 +105,7 @@ function VerdictFileView({ org, project, client, sampleId, fileId }: ViewProps) 
     const at = rows.status === 'ready' ? rows.page.items.findIndex((r) => r.id === row.id) : -1
     return run('decide', async () => {
       await put(await client.call('specs.ruleSamples.decideFile', { params, body: { rows: [{ id: row.id, ...decision }] } }))
-    }).then(() => focusSoon(() => (isFocusLost() ? (controlNear(list.current, row.id, at) ?? heading.current) : null), { preventScroll: true }))
+    }).then(() => focusSoon(() => (isFocusLost() ? controlNear(list.current, row.id, at, heading.current) : null), { preventScroll: true }))
   }
 
   const isBusy = busy !== null
@@ -221,13 +222,6 @@ function VerdictFileView({ org, project, client, sampleId, fileId }: ViewProps) 
       )}
     </ProjectFrame>
   )
-}
-
-/** What can be pressed in this row, or in the one that stands in its place now. */
-function controlNear(list: HTMLElement | null, rowId: string, at: number): HTMLElement | null {
-  const rows = [...(list?.querySelectorAll<HTMLElement>('[data-verdict-row]') ?? [])]
-  const row = rows.find((r) => r.dataset.verdictRow === rowId) ?? rows[Math.min(Math.max(at, 0), rows.length - 1)]
-  return row?.querySelector<HTMLElement>('select:not(:disabled), button:not(:disabled)') ?? null
 }
 
 function Unreadable({ error, toSample, onRetry }: { error: unknown; toSample: string; onRetry(): void }) {

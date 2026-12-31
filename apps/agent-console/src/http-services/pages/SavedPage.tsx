@@ -229,6 +229,7 @@ function Losing({ area, name, kind }: { area: string; name: string; kind: string
   const known = useAnswer('connections.uses', { params: { area, connection: name } })
   const titles = (known.data?.packages ?? []).filter(({ isActive }) => isActive).map(({ title }) => visible(title))
   const bases = (known.data?.bases ?? []).map(({ title }) => visible(title))
+  const schedules = (known.data?.schedules ?? []).map(({ title }) => visible(title))
   const index = known.data?.index
   return (
     <KnownPart known={known} isSecond>
@@ -237,6 +238,7 @@ function Losing({ area, name, kind }: { area: string; name: string; kind: string
         {titles.length === 0 ? !index && t('connect.remove.unused') : t('connect.remove.used', { packages: new Intl.ListFormat(language).format(titles), count: titles.length })} {t('connect.remove.secret')}
       </p>
       {bases.length > 0 && <p className="mt-2 text-label wrap-anywhere">{t(kind === 'document_system' ? 'connect.remove.documents' : 'connect.remove.bases', { bases: new Intl.ListFormat(language).format(bases), count: bases.length })}</p>}
+      {schedules.length > 0 && <p className="mt-2 text-label wrap-anywhere">{t('connect.remove.schedules', { schedules: new Intl.ListFormat(language).format(schedules), count: schedules.length })}</p>}
     </KnownPart>
   )
 }

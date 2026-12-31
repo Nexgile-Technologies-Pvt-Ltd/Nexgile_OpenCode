@@ -310,6 +310,8 @@ async function fullRun(): Promise<RunScope> {
   const group = crypto.randomUUID()
   await w.sql`insert into wrong_groups (area_id, id, package, name, cause, made_at) values (${scope.areaId}, ${group}, 'refunds', ${`Forgets the day ${group}`}, 'rule', now())`
   await w.sql`insert into wrong_cases (area_id, id, package, kind, run_id, at, group_id) values (${scope.areaId}, ${crypto.randomUUID()}, 'refunds', 'mark', ${scope.runId}, now(), ${group})`
+  // what a service has answered to a schedule
+  await w.sql`insert into schedule_calls (area_id, id, trigger_id, run_id, at, took_ms, status, begins) values (${areaId}, ${`call-${runId}`}, 'form', ${runId}, ${at}, 12, 200, ${`{"customer":"${ADA}"}`})`
   return scope
 }
 
@@ -341,6 +343,7 @@ const TABLES: Record<string, string> = {
   leaving_results: 'x.run_id = $run',
   file_links: 'x.run_id = $run',
   schedule_starts: 'x.run_id = $run',
+  schedule_calls: 'x.run_id = $run',
   run_series: 'x.id = $run or x.run_id = $run',
   run_tries: 'x.run_id = $run',
   agent_memory_calls: 'x.run_id = $run',
@@ -453,6 +456,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'source_answers.said': 'titles and passages of documents of the company, as approved_pages has them, and nothing of the case',
   'source_answers.answered_by': 'who did something',
   'schedule_starts.*': 'what became of a time of a schedule, in words of ours',
+  'schedule_calls.problem': 'a word of ours',
   'rule_finds.*': 'names of rules, of the package and of its agents, and words of ours: no word of a text',
   'run_series.*': 'when a run is tried again, and why no more, in words of ours',
   'agent_memory_calls.*': 'names of the package and of memories, and words of ours: no text of an entry and nothing that was asked',

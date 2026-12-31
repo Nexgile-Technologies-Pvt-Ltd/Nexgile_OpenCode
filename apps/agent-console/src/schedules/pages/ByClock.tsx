@@ -1,6 +1,6 @@
 /**
  * `areas/<area>/starts/clock`: what the clock starts, when each one comes next and what became of the last time, with Start now, Pause and Go on (docs/agents/schedules.md).
- * `?open=refunds.refund.nightly`: with one of them below the list, `?new=yes`: with a new one. The address has the search in it too.
+ * `?open=refunds.refund.nightly`: with one of them below the list, `?new=yes`: with a new one, `?new=call`: with a new one that calls a web address. The address has the search in it too.
  */
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { TextKey } from '../../i18n/index.ts'
@@ -17,12 +17,15 @@ import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { momentIn } from '../../ui/time.ts'
+import { Segments } from '../../ui/Segments.tsx'
 import { Said } from '../../ui/Voice.tsx'
 import { type Asked, askedOf, listQuery, NOTHING, type Open, pathTo, STATES } from '../asked.ts'
 import type { OneSchedule } from '../form.ts'
 import { dayTime } from '../clock.ts'
 import { nameOf, wrongWords } from '../words.ts'
+import { NoConnection } from './CallFields.tsx'
 import { History } from './History.tsx'
+import { LastCalls } from './LastCalls.tsx'
 import { soon, useAfter } from './use-soon.ts'
 import type { DoneWith } from './ScheduleButtons.tsx'
 import { ScheduleFacts } from './ScheduleFacts.tsx'
@@ -31,7 +34,7 @@ import { ScheduleList, type Schedules } from './ScheduleList.tsx'
 
 /** More than these do not stand on one screen, so there is a search for them. */
 const FEW = 10
-const STATE_WORDS: Readonly<Record<(typeof STATES)[number], TextKey>> = { on: 'schedules.state.on', paused: 'schedules.state.paused', stopped: 'schedules.state.stopped', gone: 'schedules.state.gone' }
+const STATE_WORDS: Readonly<Record<(typeof STATES)[number], TextKey>> = { on: 'schedules.state.on', paused: 'schedules.state.paused', stopped: 'schedules.state.stopped', gone: 'schedules.state.gone', no_connection: 'schedules.state.noConnection' }
 
 interface Said {
   text: TextKey
@@ -123,8 +126,8 @@ export function ByClock({ area, me, tabs }: { area: AreaOfMe; me: { id: string }
             )}
           </KnownPart>
         </section>
-        {open.kind === 'schedule' && last.current && <One key={open.schedule} area={area} me={me} id={open.schedule} asked={asked} changes={changes} refreshList={refresh} say={(text, at, done) => setDone({ text, at: pathTo(area.id, at), ...(done && { done }) })} />}
-        {open.kind === 'new' && mayChange && <NewOne area={area} me={me} asked={asked} refreshList={refresh} say={(text, at) => setDone({ text, at: pathTo(area.id, at) })} />}
+        {open.kind === 'schedule' && last.current && <One key={open.schedule} area={area} me={me} id={open.schedule} asked={asked} changes={changes} mayAct={last.current.mayAct} refreshList={refresh} say={(text, at, done) => setDone({ text, at: pathTo(area.id, at), ...(done && { done }) })} />}
+        {open.kind === 'new' && mayChange && <NewOne area={area} me={me} asked={asked} changes={changes} refreshList={refresh} say={(text, at) => setDone({ text, at: pathTo(area.id, at) })} />}
       </div>
     </Page>
   )
@@ -175,12 +178,13 @@ interface BelowProps {
   area: AreaOfMe
   me: { id: string }
   asked: Asked
+  changes: number
   refreshList(): void
   /** `at`: the address at which it is read. */
   say(text: TextKey, at: Asked, done?: DoneWith): void
 }
 
-function One({ area, me, id, asked, changes, refreshList, say }: BelowProps & { id: string; changes: number }) {
+function One({ area, me, id, asked, changes, mayAct, refreshList, say }: BelowProps & { id: string; mayAct: boolean }) {
   const { t } = useTexts()
   const { address } = useConsole()
   const known = useAnswer('schedules.get', { params: { area: area.id, schedule: id } })
@@ -198,23 +202,31 @@ function One({ area, me, id, asked, changes, refreshList, say }: BelowProps & { 
     address.go(pathTo(area.id, without))
     refreshList()
   }, [isGone])
+  const isCall = data?.schedule.call != null
+  /** Beside the form of a call stand its last calls, and below them what the form itself puts there. */
+  const [beside, setBeside] = useState<HTMLElement | null>(null)
+  const onDone = ({ text, run }: { text: TextKey; run: string | null }): void => say(text, asked, { text, title: data ? nameOf(data.schedule) : '', run: run === null ? null : { runId: run, isNew: true } })
+  const isForm = data !== undefined && data.mayChange && data.setting?.may !== 'locked'
   return (
     <div className={`grid items-start gap-4 ${(data?.schedule.tryAgain?.times ?? 0) > 0 ? 'xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]' : 'xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]'}`}>
-      <Box id={SCHEDULE_HEADING} title={data ? t('schedules.box.when', { title: nameOf(data.schedule) }) : t('schedules.form.when')} close={() => address.go(pathTo(area.id, without))}>
+      <Box id={SCHEDULE_HEADING} title={data ? (isCall ? nameOf(data.schedule) : t('schedules.box.when', { title: nameOf(data.schedule) })) : t('schedules.form.when')} close={() => address.go(pathTo(area.id, without))}>
         <KnownPart known={known} isSecond>
           {data && (
             <>
               {data.schedule.state === 'gone' && <Notice kind="bad">{t(data.schedule.isOwn ? 'schedules.gone.own' : 'schedules.gone')}</Notice>}
+              {data.schedule.call?.trouble && <Notice kind="bad">{t(`schedules.call.trouble.${data.schedule.call.trouble}.now`, { connection: data.schedule.call.connection })}</Notice>}
               {data.schedule.state === 'stopped' && <Notice>{t('schedules.stopped')}</Notice>}
               {data.schedule.wrong && <Notice kind="bad">{t('schedules.wrong.now', { why: wrongWords({ t }, data.schedule.wrong) })}</Notice>}
               <div className="mt-3 first:mt-0">
-                {data.mayChange && data.setting?.may !== 'locked' ? (
+                {isForm ? (
                   <Changeable
                     area={area}
                     me={me}
                     one={data}
                     known={known}
+                    beside={beside}
                     refresh={refreshList}
+                    onCalled={refreshList}
                     onSaved={(text) => say(text, asked)}
                     onGoing={(is) => (isGoing.current = is)}
                     onRemoved={(text) => {
@@ -230,7 +242,13 @@ function One({ area, me, id, asked, changes, refreshList, say }: BelowProps & { 
           )}
         </KnownPart>
       </Box>
-      {data && <History area={area} schedule={data.schedule} changes={changes} onDone={({ text, run }) => say(text, asked, { text, title: nameOf(data.schedule), run: run === null ? null : { runId: run, isNew: true } })} />}
+      {data && !isCall && <History area={area} schedule={data.schedule} changes={changes} onDone={onDone} />}
+      {data && isCall && (
+        <div className="min-w-0 space-y-4">
+          <LastCalls area={area} id={id} schedule={data.schedule} timeZone={data.schedule.timeZone} changes={changes} buttons={mayAct ? { hasStart: !isForm, at: known.at, refresh: refreshList, onDone: (done) => say(done.text, asked, done) } : null} onDone={onDone} />
+          <div ref={setBeside} className="space-y-4 empty:hidden" />
+        </div>
+      )}
     </div>
   )
 }
@@ -238,7 +256,9 @@ function One({ area, me, id, asked, changes, refreshList, say }: BelowProps & { 
 interface ChangeableProps extends Pick<BelowProps, 'area' | 'me'> {
   one: OneSchedule
   known: Shown<OneSchedule>
+  beside: HTMLElement | null
   refresh(): void
+  onCalled(): void
   onSaved(text: TextKey): void
   onGoing(is: boolean): void
   onRemoved(text: TextKey): void
@@ -253,22 +273,38 @@ function Changeable({ area, me, one, known, ...rest }: ChangeableProps) {
   )
 }
 
-function NewOne({ area, me, asked, refreshList, say }: BelowProps) {
+const WAYS = ['workflow', 'call'] as const
+
+function NewOne({ area, me, asked, changes, refreshList, say }: BelowProps) {
   const { t } = useTexts()
   const { address } = useConsole()
   const choices = useAnswer('schedules.choices', { params: { area: area.id } })
   const without: Asked = { ...asked, open: { kind: 'nothing' } }
-  const mayStart = choices.data?.workflows.some(({ whyNot }) => whyNot === null) ?? false
-  return (
-    <Box id={SCHEDULE_HEADING} title={t('schedules.new')} close={() => address.go(pathTo(area.id, without))} className="max-w-3xl">
+  const isCall = asked.open.kind === 'new' && asked.open.isCall === true
+  const isPossible = choices.data ? (isCall ? choices.data.connections.length > 0 : choices.data.workflows.some(({ whyNot }) => whyNot === null)) : false
+  const [beside, setBeside] = useState<HTMLElement | null>(null)
+  /** What the form says was called, before anybody has kept it. */
+  const [called, setCalled] = useState<string | null>(null)
+  const box = (
+    <Box id={SCHEDULE_HEADING} title={t(isCall ? 'schedules.call.title' : 'schedules.new')} close={() => address.go(pathTo(area.id, without))} className={isCall ? '' : 'max-w-3xl'}>
+      <div className="mb-4">
+        <Segments label={t('schedules.new.what')} field="what" options={WAYS.map((way) => ({ id: way, name: t(`schedules.new.${way}`) }))} chosen={isCall ? 'call' : 'workflow'} onChoose={(way) => address.go(pathTo(area.id, { ...asked, open: { kind: 'new', isCall: way === 'call' } }))} />
+      </div>
       <KnownPart known={choices} isSecond>
         {choices.data &&
-          (mayStart ? (
+          (isPossible ? (
             <ScheduleForm
+              key={isCall ? 'call' : 'workflow'}
               area={area}
               me={me}
               choices={choices.data}
               one={null}
+              isNewCall={isCall}
+              beside={beside}
+              onCalled={(id) => {
+                setCalled(id)
+                refreshList()
+              }}
               at={null}
               refresh={refreshList}
               onSaved={(text, id) => {
@@ -279,10 +315,24 @@ function NewOne({ area, me, asked, refreshList, say }: BelowProps) {
               }}
               onRemoved={() => undefined}
             />
+          ) : isCall ? (
+            <NoConnection area={area} />
           ) : (
             <p className="text-label">{t('schedules.new.noWorkflow')}</p>
           ))}
       </KnownPart>
     </Box>
+  )
+  // the same element for both ways, so that whoever chooses one with the keyboard goes on where they are
+  return (
+    <div className={isCall ? 'grid items-start gap-4 xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]' : ''}>
+      {box}
+      {isCall && (
+        <div className="min-w-0 space-y-4 empty:hidden">
+          {called !== null && <LastCalls area={area} id={called} schedule={null} timeZone={choices.data?.timeZone ?? 'UTC'} changes={changes} buttons={null} onDone={() => refreshList()} />}
+          <div ref={setBeside} className="space-y-4 empty:hidden" />
+        </div>
+      )}
+    </div>
   )
 }

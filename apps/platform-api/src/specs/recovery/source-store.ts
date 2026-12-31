@@ -177,6 +177,7 @@ export async function moveSources(tx: OrgTx, from: string, to: string): Promise<
 export async function forgetInRuns(tx: OrgTx, fileId: string): Promise<void> {
   await tx.readFilesAs('platform', async () => {
     await tx.named('specs.recovery.promises_forget')`delete from recovery_promises where org_id = ${tx.orgId} and file_id = ${fileId}`
+    await tx.named('specs.recovery.orders_forget')`delete from recovery_orders where org_id = ${tx.orgId} and file_id = ${fileId}`
     await tx.named('specs.recovery.reads_forget')`delete from recovery_reads where org_id = ${tx.orgId} and file_id = ${fileId}`
   })
 }

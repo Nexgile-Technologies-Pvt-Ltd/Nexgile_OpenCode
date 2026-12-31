@@ -103,5 +103,12 @@ export function reportDocument(report: RecoveryReport, words: ReportWords): JSON
     return l.files > 0 ? `${leftOutWords(l, words)}. ${leftOutFiles(l.files, words)}${names}` : `${leftOutWords(l, words)}${names}.`
   }
   if (report.leftOut.length > 0) content.push(heading(1, t('specs.recovery.report.leftOut.title')), bullets(report.leftOut.map(leftOutLine)))
+  if (report.odd) {
+    const { products, orders } = report.odd
+    const about = products.map((p) => t(p.isUsed ? 'specs.recovery.odd.line.used' : 'specs.recovery.odd.line.product', { file: p.file, name: p.name, why: p.why }).replace(/ {2,}/g, ' '))
+    content.push(heading(1, t('specs.recovery.odd.title')))
+    if (about.length > 0) content.push(bullets(about))
+    if (orders.length > 0) content.push(paragraph(text(t('specs.recovery.odd.orders', { count: orders.length, formatted: number(orders.length) }))), bullets(orders.map((o) => t('specs.recovery.odd.line.order', { place: o.name, words: o.words.replace(/\s+/g, ' ') }))))
+  }
   return { type: N.doc, content }
 }

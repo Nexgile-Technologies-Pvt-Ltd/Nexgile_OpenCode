@@ -15,8 +15,8 @@ import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { checkTrustSeal, sealTrust } from '../studio-trust/seal.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedEventSecret, type EncryptedMarker, type EncryptedSecret, type EncryptedValue, type EncryptedWebhookSecret, getStudioLink, holdStudioTrust, type KeyUse, listAreas, listStudioTrust, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putCheckKey, putEncryptedCall, putEncryptedSessions, putEventMessageKey, putEventSecretKey, putGuardMapKey, putFileKey, putHiddenValues, putMarker, putOutsideLink, putQuestionKey, putRunFileKey, putSettingSeal, putStoredSecret, putTrustSeal, putWebhookSecretKey, renewStudioKey, type Store,
-  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedChecks, takeEncryptedQuestions, takeEncryptedSessions, takeEventMessageKeys, takeEventSecrets, takeGuardMaps, takeFileKeys, takeHiddenValues, takeMarkers, takeOutsideLinks, takeRunFileKeys, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedEventSecret, type EncryptedMarker, type EncryptedSecret, type EncryptedValue, type EncryptedWebhookSecret, type FindSeal, getStudioLink, holdStudioTrust, type KeyUse, listAreas, listStudioTrust, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putCheckKey, putEncryptedCall, putEncryptedSessions, putEventMessageKey, putEventSecretKey, putGuardMapKey, putFileKey, putFindSeal, putHiddenValues, putMarker, putOutsideLink, putQuestionKey, putRequestSeal, putRunFileKey, putSettingSeal, putStoredSecret, putTrustSeal, putWebhookSecretKey, renewStudioKey, type Store,
+  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedChecks, takeEncryptedQuestions, takeEncryptedSessions, takeEventMessageKeys, takeEventSecrets, takeGuardMaps, takeFileKeys, takeFindSeals, takeHiddenValues, takeMarkers, takeOutsideLinks, takeRequestSeals, takeRunFileKeys, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
 } from '../store/index.ts'
 
 export interface RenewOptions {
@@ -162,6 +162,14 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
     await inArea(areaId, 'guard_map', (tx, after: string | null) => takeGuardMaps(tx, { ...from, after }), {
       cursor: ({ id }) => id, id: ({ id }) => id, put: each(putGuardMapKey),
       anew: (row) => ({ ...row, ...anew(['guard_map', areaId, row.id], row) }),
+    })
+    await inArea(areaId, 'person_request', (tx, after: number | null) => takeRequestSeals(tx, { ...from, after }), {
+      cursor: ({ number }) => number, id: ({ number }) => String(number), put: each(putRequestSeal),
+      anew: (row) => ({ ...row, ...anew(['person_request', areaId, String(row.number)], row) }),
+    })
+    await inArea(areaId, 'person_request', (tx, after: Pick<FindSeal, 'number' | 'place' | 'id'> | null) => takeFindSeals(tx, { ...from, after }), {
+      cursor: ({ number, place, id }) => ({ number, place, id }), id: ({ number, place }) => `${number}, ${place}`, put: each(putFindSeal),
+      anew: (row) => ({ ...row, ...anew(['person_request', areaId, String(row.number), row.place, row.id], row) }),
     })
     await inArea(areaId, 'secret', (tx, after: Pick<EncryptedEventSecret, 'triggerId' | 'number'> | null) => takeEventSecrets(tx, { ...from, after }), {
       cursor: ({ triggerId, number }) => ({ triggerId, number }), id: ({ triggerId }) => `the events of ${triggerId}`, put: each(putEventSecretKey),

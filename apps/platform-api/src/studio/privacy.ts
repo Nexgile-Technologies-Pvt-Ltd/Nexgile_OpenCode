@@ -8,7 +8,7 @@
  * the designs for emails that they took into use, and the pages before ours that they allowed, `studio-mail-designs.json` (STP-3), without the designs;
  * the versions of judges that they wrote and the answers that they marked for one, `studio-judges.json` (QUA-1); for which cases of a step they said
  * which class is right, `studio-class-cases.json` (FLW-6), without the cases; what they did with the content rules of the organisation, `studio-content-rules.json` (SAF-1), without the rules, and which examples for them they wrote (SAF-2), without the texts; the agents that they answer for
- * with the lists of agents that they keep, `studio-agents.json` (LIB-1); and what they locked, unlocked and asked to unlock in projects,
+ * with the lists of agents that they keep and the notes about agents that name them, `studio-agents.json` (LIB-1, BLD-3); and what they locked, unlocked and asked to unlock in projects,
  * `studio-locks.json` (ORG-4). The files, the entries, the cases and the
  * reports belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
  *
@@ -114,6 +114,7 @@ interface AgentsRow {
   org_id: string
   answers_for: Array<{ projectId: string; agent: string } | { outsideId: string; name: string }>
   views: Array<{ name: string; filters: unknown; createdAt: string }>
+  named_in: Array<{ projectId?: string; agent?: string; outsideId?: string; note: string; isNow: boolean; at: string }>
 }
 
 interface GivenStepRow {
@@ -365,8 +366,10 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
           select * from (select ${tx.orgId}::uuid as org_id,
             coalesce((select jsonb_agg(jsonb_build_object('projectId', project_id, 'agent', agent) order by project_id, agent) from studio_registry_notes where org_id = ${tx.orgId} and owner_id = ${ctx.userId}), '[]')
               || coalesce((select jsonb_agg(jsonb_build_object('outsideId', id, 'name', name) order by id) from studio_registry_outside where org_id = ${tx.orgId} and owner_id = ${ctx.userId}), '[]') as answers_for,
-            coalesce((select jsonb_agg(jsonb_build_object('name', name, 'filters', query, 'createdAt', created_at) order by created_at, id) from studio_registry_views where org_id = ${tx.orgId} and user_id = ${ctx.userId}), '[]') as views) a
-          where answers_for <> '[]' or views <> '[]'`,
+            coalesce((select jsonb_agg(jsonb_build_object('name', name, 'filters', query, 'createdAt', created_at) order by created_at, id) from studio_registry_views where org_id = ${tx.orgId} and user_id = ${ctx.userId}), '[]') as views,
+            coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('projectId', v.project_id, 'agent', v.agent, 'outsideId', v.outside_id, 'note', h.name, 'isNow', h.revision = v.revision, 'at', h.changed_at)) order by h.changed_at, h.value_id)
+              from studio_registry_value_history h join studio_registry_values v on v.org_id = h.org_id and v.id = h.value_id where h.org_id = ${tx.orgId} and h.person_id = ${ctx.userId}), '[]') as named_in) a
+          where answers_for <> '[]' or views <> '[]' or named_in <> '[]'`,
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
@@ -475,9 +478,12 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   ctx.count('studioContentRules', rules.length)
   ctx.archive.addRedactedJson(
     'studio-agents.json',
-    agents.map((r) => ({ orgId: r.org_id, answersFor: r.answers_for, views: r.views.map((view) => ({ ...view, createdAt: new Date(view.createdAt).toISOString() })) })),
+    agents.map((r) => ({
+      orgId: r.org_id, answersFor: r.answers_for, views: r.views.map((view) => ({ ...view, createdAt: new Date(view.createdAt).toISOString() })),
+      namedIn: r.named_in.map((note) => ({ ...note, at: new Date(note.at).toISOString() })),
+    })),
   )
-  ctx.count('studioAgents', agents.reduce((sum, r) => sum + r.answers_for.length + r.views.length, 0))
+  ctx.count('studioAgents', agents.reduce((sum, r) => sum + r.answers_for.length + r.views.length + r.named_in.length, 0))
   ctx.archive.addRedactedJson(
     'studio-locks.json',
     locks.map((r) => ({ orgId: r.org_id, projectId: r.project_id, project: r.title, path: r.path, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),

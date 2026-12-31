@@ -1,20 +1,29 @@
 /**
- * The pages of a scan or a photo (docs/agents/files.md): the page as a picture, the words that a person has to look at, and the places where the values stand
- * that an agent has given. The Runtime decides who may open the file, and who may say what a word is.
+ * The pages of a scan or a photo (docs/agents/files.md): the page as a picture, the words that a person has to look at, everything else that was found
+ * there (`FoundPart.tsx`), and the places where the values stand that an agent has given. The Runtime decides who may open the file, and who may say what a word is.
  */
-import { useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { addressOf, type Answer } from '../api/client.ts'
+import { withLateTexts } from '../i18n/index.ts'
+import { OpenPage } from '../shell/OpenPage.tsx'
+import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
 import { FIELD } from '../ui/field.ts'
+import { Link } from '../ui/Link.tsx'
 import { visible } from '../ui/outside.ts'
 import { KnownPart } from '../ui/Page.tsx'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { Said, useHeard } from '../ui/Voice.tsx'
 import { Paper, PartOfPaper } from './Paper.tsx'
-import { lineOf, type PageView, type Placed, placesOf, textOfLine, type Value, wordsOf, type WordView } from './recognised.ts'
+import type { FoundPartProps, ReadingView } from './FoundPart.tsx'
+import { askAgainIn } from './found.ts'
+import { isUnsure, keyOfPlaced, lineOf, type PageView, type Placed, placesOf, textOfLine, type Value, wordsOf, type WordView } from './recognised.ts'
 import { MOST_WAITED_MS } from './waits.ts'
 import { WordForm } from './WordForm.tsx'
+
+/** What was found beside the words: most files have none of it. */
+const FOUND = { path: 'files/found', load: async () => (await withLateTexts(import('./FoundPart.tsx'), 'paper', 'pieces')).FoundPart }
 
 /** So many at first, and all with a click. */
 const FIRST_WORDS = 20
@@ -33,15 +42,20 @@ export interface PageViewerProps {
   goTo(page: number): void
   /** A word was corrected: what else on the page says how many are left asks again. */
   onCorrected?(): Promise<void>
+  /** On the page of the file alone: what was found stands beside the picture. Elsewhere a link leads there. */
+  isAlone?: boolean
 }
 
 export function PageViewer({ area, file, page, goTo, ...rest }: PageViewerProps) {
   const { t } = useTexts()
+  const { address } = useConsole()
+  const alone = areaPath(area, 'file', file.id, String(page))
   const pages = useAnswer('files.pages', { params: { area, file: file.id } }, { timeoutMs: MOST_WAITED_MS })
   const read = pages.data?.pages ?? []
   const count = pages.data?.count ?? null
   const papers = pages.data?.papers ?? []
   const paper = papers.find(({ first, count: many }) => page >= first && page < first + many)
+  const reading = pages.data?.reading ?? null
   const known = read.find((one) => one.page === page)
   const others = read.filter((one) => one.page !== page && (one.unsure > 0 || one.state === 'failed' || one.state === 'unclear'))
   useHeard(() => (!pages.data ? null : paper ? t('paper.inside.shown', { name: visible(paper.name), page: page - paper.first + 1, count: paper.count }) : t('paper.page.shown', { page })), { when: page })
@@ -50,6 +64,11 @@ export function PageViewer({ area, file, page, goTo, ...rest }: PageViewerProps)
       <div className="space-y-4">
         {papers.length > 0 && <PaperChooser papers={papers} chosen={paper} goTo={goTo} />}
         <Pager page={page} count={count} goTo={goTo} />
+        {known && !rest.isAlone && address.leadsTo(alone) !== null && (
+          <p className="text-label">
+            <Link to={alone}>{t('paper.page.alone')}</Link>
+          </p>
+        )}
         {others.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-label">
             <span className="text-secondary">{t('paper.page.others')}</span>
@@ -61,7 +80,7 @@ export function PageViewer({ area, file, page, goTo, ...rest }: PageViewerProps)
           </div>
         )}
         {known ? (
-          <ReadPage key={page} area={area} file={file} page={page} refreshPages={pages.refresh} {...rest} />
+          <ReadPage key={page} area={area} file={file} page={page} listed={`${reading?.level ?? reading?.levelOfArea} ${known.found?.state}`} reading={reading} refreshPages={pages.refresh} {...rest} />
         ) : pages.data?.isAway ? (
           <p className="text-label text-secondary">{t('paper.page.away')}</p>
         ) : (
@@ -140,33 +159,56 @@ function PlainPage({ area, file, page }: { area: string; file: PageViewerProps['
 }
 
 interface ReadPageProps extends Omit<PageViewerProps, 'goTo'> {
+  /** What the list of the pages says about this one: somebody has chosen how much is read, or a page has come. */
+  listed: string
+  reading: ReadingView | null
   refreshPages(): Promise<void>
 }
 
-function ReadPage({ area, file, page: number, refreshPages, onCorrected, values, title }: ReadPageProps) {
-  const known = useAnswer('files.page', { params: { area, file: file.id, page: number } })
+function ReadPage({ area, file, page: number, listed, reading, refreshPages, onCorrected, values, title, isAlone = false }: ReadPageProps) {
+  const known = useAnswer('files.page', { params: { area, file: file.id, page: number } }, { every: (last) => askAgainIn(last?.everything?.state) })
   const { data, at, refresh } = known
   const again = async (): Promise<void> => void (await Promise.all([refresh(), refreshPages(), onCorrected?.()]))
+  // a page that was read meanwhile changes what the others and the head of the page say
+  const state = data?.everything?.state
+  const before = useRef(state)
+  useEffect(() => {
+    if (before.current !== undefined && state !== before.current) void Promise.all([refreshPages(), onCorrected?.()])
+    before.current = state
+  }, [state])
+  const listedBefore = useRef(listed)
+  useEffect(() => {
+    if (listed !== listedBefore.current) void refresh()
+    listedBefore.current = listed
+  }, [listed])
   return (
     <KnownPart known={known} isSecond>
-      {data && <Page area={area} file={file} page={data} at={at} refresh={again} values={values} title={title} />}
+      {data && <Page area={area} file={file} page={data} at={at} refresh={again} values={values} title={title} reading={reading} isAlone={isAlone} />}
     </KnownPart>
   )
 }
 
-function Page({ area, file, page, at, refresh, values, title }: { area: string; file: PageViewerProps['file']; page: PageView; at: number | null; refresh(): Promise<void>; values: readonly Value[]; title: string }) {
+interface OnePageProps extends Pick<ReadPageProps, 'area' | 'file' | 'values' | 'title' | 'reading'> {
+  page: PageView
+  at: number | null
+  isAlone: boolean
+  refresh(): Promise<void>
+}
+
+function Page({ area, file, page, at, refresh, values, title, reading, isAlone }: OnePageProps) {
   const { t } = useTexts()
   const { address, voice } = useConsole()
   const sheet = `sheet${useId().replace(/\W/g, '')}`
-  const [chosen, setChosen] = useState<{ word: number } | { place: Placed } | null>(null)
+  const [chosen, setChosen] = useState<{ word: number } | { place: Placed } | { piece: number } | null>(null)
   const focusOn = useFocusAfterDrawing()
   const box = useRef<HTMLDivElement>(null)
   const cameFrom = useRef<HTMLElement | null>(null)
   const words = useMemo(() => wordsOf(page), [page])
-  const unsure = words.filter(({ isSure }) => !isSure)
+  const unsure = words.filter(isUnsure)
   const placed = useMemo(() => placesOf(page, values), [page, values])
   const word = chosen && 'word' in chosen ? words.find((one) => one.number === chosen.word) : undefined
   const place = chosen && 'place' in chosen ? chosen.place : null
+  const piece = chosen && 'piece' in chosen ? chosen.piece : null
   const open = (one: Pick<WordView, 'number'>): void => {
     if (document.activeElement instanceof HTMLElement) cameFrom.current = document.activeElement
     setChosen({ word: one.number })
@@ -182,8 +224,24 @@ function Page({ area, file, page, at, refresh, values, title }: { area: string; 
     setChosen(null)
     focusOn(() => box.current)
   }
-  return (
-    <div className="space-y-4">
+  const picture = (
+    <Paper
+      key={page.page}
+      address={pictureOf(address.base, area, file.id, page.page)}
+      label={t('paper.page.picture', { page: page.page, name: visible(file.name) })}
+      page={page}
+      sheet={sheet}
+      chosen={word ? [word.number] : (place?.places.flat() ?? [])}
+      onWord={open}
+      chosenPieces={piece !== null ? [piece] : (place?.pieces ?? [])}
+      onPiece={({ number }) => setChosen(number === piece ? null : { piece: number })}
+    />
+  )
+  const found = (page.everything !== null || (isAlone && reading !== null)) && (
+    <OpenPage<FoundPartProps> page={FOUND} area={area} file={file} view={page} at={at} sheet={sheet} reading={reading} chosen={piece} onChoose={(number) => setChosen(number === null ? null : { piece: number })} refresh={refresh} />
+  )
+  const rest = (
+    <>
       {page.state !== 'read' && <p className="text-label">{t(`paper.page.state.${page.state}`)}</p>}
       {words.length > 0 && (
         <div ref={box} tabIndex={-1} className="space-y-4">
@@ -191,17 +249,20 @@ function Page({ area, file, page, at, refresh, values, title }: { area: string; 
           {word && <WordForm key={word.number} area={area} file={file.id} page={page} at={at} sheet={sheet} word={word} refresh={refresh} onDone={(text) => done(word.number, text)} onClose={close} />}
         </div>
       )}
-      <Paper
-        key={page.page}
-        address={pictureOf(address.base, area, file.id, page.page)}
-        label={t('paper.page.picture', { page: page.page, name: visible(file.name) })}
-        page={page}
-        sheet={sheet}
-        chosen={word ? [word.number] : (place?.places.flat() ?? [])}
-        onWord={open}
-      />
-      {words.length > 0 && values.length > 0 && <Places page={page} sheet={sheet} placed={placed} title={title} chosen={place} onChoose={(one) => setChosen(one === null ? null : { place: one })} />}
-      {words.length > 0 && <TextOfPage page={page} onChoose={open} />}
+      {!isAlone && picture}
+      {values.length > 0 && (words.length > 0 || page.everything !== null) && <Places page={page} sheet={sheet} placed={placed} title={title} chosen={place} onChoose={(one) => setChosen(one === null ? null : { place: one })} />}
+      {!isAlone && found}
+      {(words.length > 0 || page.text.length > 0) && <TextOfPage page={page} onChoose={open} />}
+    </>
+  )
+  if (!isAlone) return <div className="space-y-4">{rest}</div>
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <div className="min-w-0 lg:sticky lg:top-4">{picture}</div>
+      <div className="min-w-0 space-y-4">
+        {found}
+        {rest}
+      </div>
     </div>
   )
 }
@@ -250,7 +311,7 @@ interface PlacesProps {
 function Places({ page, sheet, placed, title, chosen, onChoose }: PlacesProps) {
   const { t } = useTexts()
   const [isWhole, setWhole] = useState(false)
-  const key = chosen?.places.join('|')
+  const key = chosen && keyOfPlaced(chosen)
   return (
     <div>
       <Heading>{title}</Heading>
@@ -261,9 +322,9 @@ function Places({ page, sheet, placed, title, chosen, onChoose }: PlacesProps) {
           <p className="mb-2 text-label text-secondary">{t('paper.places.more')}</p>
           <ul className="divide-y divide-subtle rounded-lg border bg-paper">
             {(isWhole ? placed : placed.slice(0, FIRST_VALUES)).map((one) => {
-              const isChosen = one.places.join('|') === key
+              const isChosen = keyOfPlaced(one) === key
               return (
-                <li key={one.places.join('|')}>
+                <li key={keyOfPlaced(one)}>
                   <button type="button" aria-pressed={isChosen} onClick={() => onChoose(isChosen ? null : one)} className="flex min-h-9 w-full flex-wrap items-baseline gap-x-3 px-3 py-1.5 text-start text-label hover:bg-fill-hover aria-pressed:bg-accent-tint pointer-coarse:min-h-11">
                     <span className="min-w-0 break-words text-secondary">
                       <bdi>{visible(one.name)}</bdi>
@@ -271,7 +332,7 @@ function Places({ page, sheet, placed, title, chosen, onChoose }: PlacesProps) {
                     <span className="min-w-0 font-medium break-words">
                       <bdi>{visible(String(one.value))}</bdi>
                     </span>
-                    {one.places.length > 1 && <span className="text-secondary">{t('paper.places.count', { count: one.places.length })}</span>}
+                    {one.places.length + one.pieces.length > 1 && <span className="text-secondary">{t('paper.places.count', { count: one.places.length + one.pieces.length })}</span>}
                     {!one.isSure && <span className="rounded-full bg-info-tint px-2 font-medium">{t('paper.places.look')}</span>}
                   </button>
                   <Said className="space-y-2 px-3 pt-1 pb-3 text-label break-words empty:hidden">{isChosen && <Marked page={page} sheet={sheet} place={one} />}</Said>
@@ -294,7 +355,14 @@ function Places({ page, sheet, placed, title, chosen, onChoose }: PlacesProps) {
 function Marked({ page, sheet, place }: { page: PageView; sheet: string; place: Placed }) {
   const { t } = useTexts()
   const words = wordsOf(page)
-  return place.places.map((numbers) => {
+  const pieces = (page.everything?.pieces ?? []).filter(({ number }) => place.pieces.includes(number))
+  const inPieces = pieces.map((piece) => (
+    <div key={`piece ${piece.number}`}>
+      <p className="mb-1">{t(`paper.places.in.${piece.content.kind}`)}</p>
+      <PartOfPaper page={page} sheet={sheet} piece={piece} label={t('paper.word.large')} />
+    </div>
+  ))
+  return [...inPieces, ...place.places.map((numbers) => {
     const at = lineOf(page, numbers[0]!)
     if (!at) return null
     const says = t('paper.places.at', { line: at.line, text: visible(at.text) })
@@ -304,7 +372,7 @@ function Marked({ page, sheet, place }: { page: PageView; sheet: string; place: 
         <PartOfPaper page={page} sheet={sheet} words={words.filter(({ number }) => numbers.includes(number))} label={t('paper.word.large')} />
       </div>
     )
-  })
+  })]
 }
 
 /** The whole text for whoever does not see the picture or wants to copy it, and the way to each word without a mouse. */
@@ -334,8 +402,8 @@ function TextOfPage({ page, onChoose }: { page: PageView; onChoose(word: WordVie
           </ul>
         )}
         <div dir="auto" className="overflow-x-auto font-mono text-mono-ui whitespace-pre-wrap wrap-anywhere">
-          {page.lines.map((cells, index) => (
-            <p key={index}>{visible(textOfLine(cells))}</p>
+          {(page.everything === null ? page.lines.map(textOfLine) : page.text).map((line, index) => (
+            <p key={index}>{visible(line)}</p>
           ))}
         </div>
       </div>

@@ -21,7 +21,7 @@ import { useStep } from '../use-step'
 import { changesIn, choiceOf, chosenBy, withAnswer, withoutRule, withRule, withSchema, withTable, type Choice } from './choice'
 import { NotRead, Pill, Refused } from './parts'
 import { ANSWERS, TableDialog } from './TableDialog'
-import { dataProblem, listOf, ruleTitle, shownWord, tableTitle } from './words'
+import { DATABASE_PART, dataProblem, listOf, ruleTitle, shownWord, tableTitle } from './words'
 
 const SMALL = 'min-h-8 px-3 pointer-coarse:min-h-11'
 const FIRST_RULES = 30
@@ -41,7 +41,7 @@ export function SeenCard({ connection, onSave, onOld }: { connection: DataConnec
   const isDirty = changes.length > 0
   const isOvertaken = draft !== null && isDirty && changesIn(draft.from, saved).length > 0
   const { busy, error, run, clear } = useStep()
-  useUnsaved(isDirty, 'web.data.seen.leaving')
+  useUnsaved(isDirty, 'web.data.seen.leaving', DATABASE_PART)
   const [text, setText] = useState('')
   const query = useSettled(text.trim(), 250)
   const [schema, setSchema] = useState('')

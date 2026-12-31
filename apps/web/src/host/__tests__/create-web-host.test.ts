@@ -4,6 +4,7 @@
  * tab answers the runner's client capabilities, and FND-03's capabilities follow the dispositions.
  */
 import { describe, expect, test } from 'bun:test'
+import { leavePageKeeping, resetPageLeaveForTests } from '@nexgile/app-ui/shared/page-leave'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { installAppHost, resetAppHostForTests } from '@/host'
@@ -284,6 +285,26 @@ describe('host capabilities (FND-03)', () => {
     expect(blocked.host.capabilities.osNotifications).toBe(true)
     expect(blocked.host.capabilities.notificationState?.()).toBe('denied')
   })
+})
+
+test('CTL-3: the page that loads again by itself waits for a call that does something, and not for one that only reads', async () => {
+  resetPageLeaveForTests() // other tests leave calls that never end
+  const { api, client } = setupHost()
+  const answers: Record<string, (value?: unknown) => void> = {}
+  client.invoke = ((channel: string) => new Promise(resolve => { answers[channel] = resolve })) as typeof client.invoke
+  try {
+    void api.getWorkspaces()
+    const sent = api.sendMessage('s1', 'Do not lose this')
+    let gone = false
+    const leaving = leavePageKeeping(() => { gone = true })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(gone).toBe(false)
+    answers['sessions:sendMessage']!()
+    await Promise.all([sent, leaving])
+    expect(gone).toBe(true)
+  } finally {
+    resetPageLeaveForTests()
+  }
 })
 
 describe('dispose while the shared app waits for an answer', () => {

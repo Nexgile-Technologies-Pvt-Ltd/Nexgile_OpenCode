@@ -136,7 +136,8 @@ test('a new version while the page is open: a notice, and a page whose code is g
   await bench.tell('start', { next: true })
   try {
     await page.getByRole('link', { name: 'People and keys' }).click()
-    await expect(statusOf(page)).toContainText('There is a new version of this page')
+    // a page that asked something while the Runtime was away waits up to 15 seconds until it asks again
+    await expect(statusOf(page)).toContainText('There is a new version of this page', { timeout: 30_000 })
     await expect(page.getByRole('alert')).toContainText('This page could not be loaded')
     await expectAccessible(page)
     expect(await isMarked(page)).toBe(true)

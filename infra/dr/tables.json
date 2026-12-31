@@ -1082,6 +1082,9 @@
   "recovery_jobs": {
     "optional": true
   },
+  "recovery_orders": {
+    "optional": true
+  },
   "recovery_promises": {
     "optional": true
   },
@@ -1752,6 +1755,9 @@
   "studio_projects": {
     "optional": true
   },
+  "studio_registry_fields": {
+    "optional": true
+  },
   "studio_registry_folders": {
     "optional": true
   },
@@ -1759,6 +1765,12 @@
     "optional": true
   },
   "studio_registry_outside": {
+    "optional": true
+  },
+  "studio_registry_value_history": {
+    "optional": true
+  },
+  "studio_registry_values": {
     "optional": true
   },
   "studio_registry_views": {

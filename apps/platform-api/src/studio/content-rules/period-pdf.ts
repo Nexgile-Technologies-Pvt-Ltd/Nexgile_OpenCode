@@ -2,7 +2,7 @@
  * The report for a time as a document that `pdfOf` prints (GRD-1). An auditor reads the first two pages: how many rules of each set held, and every one
  * that did not or that nobody has proven. Behind them stand all rules, all points of the standard, who approved what, and which days are missing.
  */
-import type { StudioPeriodRule, StudioPeriodSet, StudioRulesPeriod } from '@nexgile/platform-client'
+import type { StudioPeriodRequests, StudioPeriodRule, StudioPeriodSet, StudioRulesPeriod } from '@nexgile/platform-client'
 import { N } from '@nexgile/spec-editor'
 import type { JSONContent } from '@tiptap/core'
 import type { DocFileDocument, DocFileJob } from '../../doc-files/content.ts'
@@ -16,6 +16,8 @@ const AREAS_SHOWN = 200
 /** Areas in the row of one rule. */
 const AREAS_OF_RULE = 5
 const MISSING_SHOWN = 10
+/** Requests of people that the PDF names, those that are late first. */
+const REQUESTS_SHOWN = 100
 /** What somebody has to look at before they sign anything. */
 const OPEN = ['broken', 'not_proven', 'needs_answer', 'exceptions'] as const
 
@@ -32,6 +34,7 @@ export function periodPdf(report: StudioRulesPeriod, t: Translate, timeZone: str
       heading(1, w('period.summary')), ...report.notes.map((note) => paragraph([text(note)])), say.time(report), say.summary(sets),
       heading(1, w('period.open')), ...sets.flatMap((set) => say.open(set, sets.length > 1)),
       ...sets.flatMap((set) => say.set(set)),
+      ...(report.requests ? say.requests(report.requests) : []),
       heading(1, w('report.versions')), say.versions(report), paragraph([text(w('report.digestAbout', { number: version.number, digest: version.digest }))]),
       heading(1, w('report.areas')), ...say.areas(report),
     ],
@@ -141,6 +144,23 @@ class Said {
     return table([this.w('period.point'), this.w('period.inOurWords'), this.w('period.whose'), this.w('report.state')], points.map(({ id, title, list, verdict, answer }) => [
       [[bold(id)]], [[text(title)], ...(answer ? typed(answer.words) : [])], [[text(this.w(`period.list.${list}`))]], [[text(verdict === null ? '' : this.w(`period.verdict.${verdict}`))]],
     ]))
+  }
+
+  requests({ count, late, open, list, more, untold }: StudioPeriodRequests): JSONContent[] {
+    const rest = more + Math.max(0, list.length - REQUESTS_SHOWN)
+    return [
+      heading(1, this.w('period.requests')), paragraph([text(this.w('period.requestsAbout'))]),
+      paragraph([text(count === 0 ? this.w('period.request.none') : [this.counted('period.request.count', count), this.counted('period.request.lateCount', late), this.counted('period.request.openCount', open)].join(' '))]),
+      ...(count === 0 ? [] : [table([this.w('period.request.name'), this.w('period.csv.came'), this.w('period.csv.due'), this.w('period.csv.request.answered'), this.w('period.csv.done')], list.slice(0, REQUESTS_SHOWN).map((one) => [
+        [[bold(this.w('period.request.number', { number: one.number, what: one.title }))], [text(`${one.runtime}, ${one.area}`)]],
+        [[text(this.date(one.came))]],
+        [[text(this.date(one.due))]],
+        [[one.late ? bold(this.w('period.request.late')) : text(one.answered === null ? this.w('period.request.open') : this.date(one.answered))], ...(one.late && one.answered !== null ? [[text(this.date(one.answered))]] : []), ...(one.answer === null ? [] : [[text(this.w(`request.answer.${one.answer}`))]])],
+        [[text(one.done === null ? '' : this.date(one.done))]],
+      ]))]),
+      ...(rest > 0 ? [paragraph([text(this.counted('period.request.more', rest))])] : []),
+      ...(untold > 0 ? [paragraph([text(this.counted('period.request.untold', untold))])] : []),
+    ]
   }
 
   versions({ versions }: StudioRulesPeriod): JSONContent {

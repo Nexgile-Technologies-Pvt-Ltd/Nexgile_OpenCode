@@ -87,6 +87,7 @@ export interface OpenPullRequest {
   /** The newest commit, or the beginning of its id; null: the host does not know it yet. */
   head: string | null
   isDraft: boolean
+  openedAt: string | null
   /** Its last change, a comment too; null: the host does not say it. */
   changedAt: string | null
 }

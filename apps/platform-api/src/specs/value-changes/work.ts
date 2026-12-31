@@ -20,7 +20,7 @@ import type { ValueChangesEnv } from './env.ts'
 import { FULL_DEPTH_FLAG, said } from './events.ts'
 import { codeQuery, hasCode } from './find.ts'
 import { SAME_VALUE_KIND } from './kind.ts'
-import { changesOfJob, changesToAsk, isAsked, isForPeople, nowOf, placesOfChanges, readChange, readPlaces, waitsForReading, writeChange, writePlaces, type ChangeRow, type PlaceRow } from './store.ts'
+import { changesOfJob, changesToAsk, isAsked, isForPeople, nowOf, placesOfChanges, readChange, readPlaces, statusOf, waitsForReading, writeChange, writePlaces, type ChangeRow, type PlaceRow } from './store.ts'
 
 export const VALUE_CHANGES_WORK_JOB = 'specs.value_changes.work'
 export const VALUE_CHANGES_FINISHED_SUBSCRIBER = 'value_changes.job_finished'
@@ -115,19 +115,22 @@ async function nobodySays(env: ValueChangesEnv, tx: OrgTx, changeId: string, err
   if (!keepsJob) await writePlaces(tx, places.filter(isAsked).map((p) => ({ ...p, means: 'unsure' as const })), at)
   // nothing but the code was left to look at, and nobody could
   const isOver = places.length === 0 && !keepsJob
-  await writeChange(tx, { ...change, meaning: places.some((p) => p.judgedBy === 'agent') ? 'said' : 'silent', meaningError: error, ...(keepsJob ? {} : { agentJobId: null }), ...(isOver ? { state: 'over' as const } : {}) }, at)
+  await writeChange(tx, { ...change, meaning: places.some((p) => p.judgedBy === 'agent') ? 'said' : 'silent', meaningError: error, ...(keepsJob ? {} : { agentJobId: null }), state: isOver ? 'over' : stateRead(change, places) }, at)
   await said(tx, env.events, null, change, isOver ? 'over' : 'judged', countsOf(places))
   env.logger.info('Changed value: no agent said what its places mean', { event: 'specs.value_changes.silent', change_id: changeId, reason: error })
 }
 
 const countsOf = (places: readonly PlaceRow[]) => ({ places: places.length, same: places.filter((p) => p.means === 'same').length, other: places.filter((p) => p.means === 'other').length })
 
+/** Where it stands once nobody reads on: some of its places may have been written already. */
+const stateRead = (change: ChangeRow, places: readonly PlaceRow[]): ChangeRow['state'] => (places.every((p) => p.state === 'open') ? change.state : statusOf({ ...change, meaning: 'said' }, places))
+
 /** Every place has its meaning: over when none of them is about the same thing. */
 async function ends(env: ValueChangesEnv, tx: OrgTx, change: ChangeRow, at: Date): Promise<void> {
   const places = await readPlaces(tx, change.id)
   const open = places.filter((p) => p.state === 'open' && isForPeople(p))
   const isOver = open.every((p) => p.means === 'other') && places.every((p) => p.state === 'open')
-  await writeChange(tx, { ...change, meaning: 'said', meaningError: null, tries: 0, agentJobId: null, ...(isOver ? { state: 'over' as const } : {}) }, at)
+  await writeChange(tx, { ...change, meaning: 'said', meaningError: null, tries: 0, agentJobId: null, state: isOver ? 'over' : stateRead(change, places) }, at)
   await said(tx, env.events, null, change, isOver ? 'over' : 'judged', countsOf(places))
 }
 

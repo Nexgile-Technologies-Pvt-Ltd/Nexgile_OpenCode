@@ -182,6 +182,12 @@ export class TreeService {
 
   /** What somebody else does. */
   change(change: RecoveryTreeChange, by: 'person' | 'agent' = 'person'): string[] {
+    if (change.do === 'use_document') {
+      const { fileId, use } = change
+      if (!this.now.read.some((r) => r.id === fileId && r.otherProduct)) throw refusedWith('conflict', 'tree_document_gone')
+      this.now = { ...this.now, read: this.now.read.map((r) => (r.id === fileId && r.otherProduct ? { ...r, otherProduct: { ...r.otherProduct, isUsed: use } } : r)) }
+      return []
+    }
     const made = changeTree(this.now.features, change, { by, newId: () => treeId(0x9000 + ++next), limits: LIMITS })
     if (!made.ok) throw made.reason === 'version' ? refusedWith('version_conflict') : refusedWith('conflict', `tree_${made.reason === 'gone' ? 'feature_gone' : made.reason}`)
     this.undoable.push(this.now.features)

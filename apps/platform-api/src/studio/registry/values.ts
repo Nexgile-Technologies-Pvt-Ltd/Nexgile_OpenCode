@@ -31,14 +31,16 @@ export const runsRegistry = ({ standing }: Reader): boolean => memberAllows(stan
 
 /** Whether somebody who may change the project of an agent changes this field of it too. */
 export const mayChangeField = (changedBy: db.FieldRow['changedBy'], ownerId: string | null, by: Reader): boolean =>
-  changedBy === 'edit' || runsRegistry(by) || (changedBy === 'owner' && ownerId === by.userId)
+  changedBy === 'edit' || runsRegistry(by) || (changedBy === 'answers' && ownerId === by.userId)
 
 /** The members, when a field asks for one. */
 export async function membersFor(tx: OrgTx, fields: readonly db.FieldRow[]): Promise<ReadonlySet<string>> {
   return fields.some(({ kind }) => kind === 'person') ? new Set((await db.listMembers(tx)).map(({ id }) => id)) : new Set()
 }
 
-const cut = (value: string, most: number): string => (value.length > most ? value.slice(0, most).replace(/[\uD800-\uDBFF]$/, '') : value)
+/** Characters as a person counts them, and as the schemas do: a sign that takes two places is one. */
+export const isLonger = (value: string, most: number): boolean => value.length > most && [...value].length > most
+const cut = (value: string, most: number): string => (isLonger(value, most) ? [...value].slice(0, most).join('') : value)
 
 export interface NoteNow {
   key: string
@@ -61,7 +63,7 @@ export function noteNow(row: db.ValueRow, field: db.FieldRow | null, isMember: (
 
 export function valueJson({ kept, problem, row }: NoteNow, most = V.text as number): StudioNoteValue | null {
   if (!row || isEmpty(kept)) return null
-  const isCut = kept.vals.some((value) => value.length > most)
+  const isCut = kept.vals.some((value) => isLonger(value, most))
   return {
     values: isCut ? kept.vals.map((value) => cut(value, most)) : [...kept.vals], person: person(kept.personId, row.personName), problem, isCut,
     changedBy: person(row.changedBy, row.changedByName), changedAt: row.changedAt.toISOString(),
@@ -83,7 +85,7 @@ export async function notesOf(tx: OrgTx, of: StudioAgentRef, by: Reader): Promis
   } else {
     if ((await thoseWithFiles(tx, [of])).length === 0) throw noAgent()
     ownerId = (await listNotes(tx, of.projectId)).find(({ agent }) => agent === of.agent)?.ownerId ?? null
-    isTheirs = (await rightsInProjects(tx, 'studio.package.edit', [of.projectId], { ...by.standing, userId: by.userId })).get(of.projectId) ?? false
+    isTheirs = isTheirs && ((await rightsInProjects(tx, 'studio.package.edit', [of.projectId], { ...by.standing, userId: by.userId })).get(of.projectId) ?? false)
   }
   const fields = await db.listFields(tx)
   const members = await membersFor(tx, fields)
@@ -181,7 +183,7 @@ export async function write(env: RegistryEnv, tx: OrgTx, by: Writer, reader: Rea
     const shut = wanted.find(({ of, field }) => field && !mayChangeField(field.changedBy, ownerOf(of), reader))
     if (shut) {
       const { name, changedBy } = shut.field!
-      throw new ApiError('forbidden', changedBy === 'admin' ? `Only an Owner or an Admin changes "${name}".` : `Only the person who answers for the agent, an Owner or an Admin changes "${name}".`, { details: { reason: 'field_right', field: name } })
+      throw new ApiError('forbidden', changedBy === 'manages' ? `Only an Owner or an Admin changes "${name}".` : `Only the person who answers for the agent, an Owner or an Admin changes "${name}".`, { details: { reason: 'field_right', field: name } })
     }
   }
 
@@ -191,7 +193,9 @@ export async function write(env: RegistryEnv, tx: OrgTx, by: Writer, reader: Rea
     const nameKey = field?.nameKey ?? registryKeyOf(name)
     const now = rows.get(`${db.refKey(of)} ${nameKey}`) ?? null
     if (isSameValue(now ?? EMPTY, kept)) return []
-    if (revision !== null && revision !== (now?.revision ?? 0)) stale.push({ name: 'outsideId' in of ? outside.get(of.outsideId)!.name : of.agent, by: now })
+    // whoever saw nothing there writes over nothing when somebody took it away meanwhile, or long ago
+    const sawIt = revision === null || revision === (now?.revision ?? 0) || (revision === 0 && isEmpty(now ?? EMPTY))
+    if (!sawIt) stale.push({ name: 'outsideId' in of ? outside.get(of.outsideId)!.name : of.agent, by: now })
     return [{
       id: now?.id ?? Bun.randomUUIDv7(), projectId: 'outsideId' in of ? null : of.projectId, agent: 'outsideId' in of ? null : of.agent, outsideId: 'outsideId' in of ? of.outsideId : null,
       name: field?.name ?? now?.name ?? name, nameKey, vals: kept.vals, personId: kept.personId, revision: (now?.revision ?? 0) + 1,

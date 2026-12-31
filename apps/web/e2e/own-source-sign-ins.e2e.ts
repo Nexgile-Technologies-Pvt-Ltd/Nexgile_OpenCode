@@ -184,6 +184,51 @@ test.describe('sources that people sign in to themselves (CTL-7)', () => {
     }
   })
 
+  test('a call with somebody\'s own sign-in asks for approval as any other: nothing is written before it, nor after a No', async ({ page, browser, org, fakeGithub, scriptedModel, addMember, consoleGuard }) => {
+    test.setTimeout(300_000)
+    await turnOwnSignInsOn(org)
+    const model = await deskModel(scriptedModel, { tool: /write_ticket$/, args: (word) => ({ text: word }) })
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model, guard: consoleGuard })
+    await grant(org, workspace, await addMember(org, 'member@acme.test', 'editor'), 'editor')
+    const owner = await openRpc(page, { orgId: org.id, workspaceId: workspace.id })
+    const engine = await engineWorkspace(owner)
+    const slug = await addDesk(owner, engine)
+    await chooseWhose(org, workspace, slug, 'own')
+    const chat = async (permissionMode: string) => (await owner.call<{ id: string }>('sessions:create', engine, { permissionMode, llmConnection: 'pi-api-key', workingDirectory: 'none', enabledSourceSlugs: [slug] })).id
+    const mia = await openAs(() => browser.newContext(), 'member@acme.test', at(org, workspace, chatOf(await chat('ask'))))
+    const yes = mia.page.getByRole('button', { name: en('chat.permissionYes'), exact: true })
+    const asked = async (word: string) => {
+      await expect(mia.page.getByText('write_ticket', { exact: false }).last()).toBeVisible({ timeout: 90_000 })
+      await expect(yes).toBeVisible()
+      expect(await askedAs(word)).toEqual([])
+    }
+    try {
+      const first = cueOf()
+      await writes(mia.page, `DESK ${first}`)
+      await yes.click({ timeout: 90_000 }) // to be asked for the sign-in
+      await expect(waiting(mia.page)).toBeVisible({ timeout: 90_000 })
+      await signInThere(mia.page, () => signIn(mia.page).click(), 'mia@tickets.test')
+      await asked(first)
+      await mia.page.getByRole('button', { name: en('chat.permissionNo'), exact: true }).click()
+      await expect(yes).toHaveCount(0)
+
+      const second = cueOf()
+      await writes(mia.page, `DESK ${second}`)
+      await asked(second)
+      await yes.click()
+      await expect.poll(() => askedAs(second), { timeout: 60_000 }).toEqual(['mia'])
+      expect(await askedAs(first)).toEqual([])
+
+      // where it only plans, it asks as well
+      const third = cueOf()
+      await mia.page.goto(at(org, workspace, chatOf(await chat('safe'))))
+      await writes(mia.page, `DESK ${third}`)
+      await asked(third)
+    } finally {
+      await mia.context.close()
+    }
+  })
+
   test('refused, closed and blocked windows say what to do, and the work goes on without the source', async ({ page, browser, org, fakeGithub, scriptedModel, addMember, consoleGuard }) => {
     test.setTimeout(480_000)
     await turnOwnSignInsOn(org)

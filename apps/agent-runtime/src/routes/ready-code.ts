@@ -89,7 +89,7 @@ export const readyCodeRoutes = [
       hasChat: z.boolean(),
       /** What its package gives people to begin a conversation with. */
       examples: z.array(z.string()),
-      may: z.object({ start: z.boolean(), talk: z.boolean(), makeKey: z.boolean() }),
+      may: z.object({ start: z.boolean(), /** The start by hand that is for a person who asks. Null: there is none. */ startWith: z.string().nullable(), talk: z.boolean(), makeKey: z.boolean() }),
       /** The names of at most five administrators, for whoever is none. */
       administrators: z.array(z.string()),
     }),

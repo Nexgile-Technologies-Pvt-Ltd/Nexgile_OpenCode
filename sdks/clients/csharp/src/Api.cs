@@ -117,6 +117,10 @@ internal static class Api
         evidence.exceptions GET /api/v1/areas/{area}/evidence/exceptions
         evidence.changes GET /api/v1/areas/{area}/evidence/changes
         evidence.files GET /api/v1/areas/{area}/evidence/files
+        person_requests.list GET /api/v1/areas/{area}/person-requests
+        person_requests.days GET /api/v1/areas/{area}/person-request-days
+        person_requests.get GET /api/v1/areas/{area}/person-requests/{request}
+        person_requests.finds GET /api/v1/areas/{area}/person-requests/{request}/finds
         studio.page GET /api/v1/areas/{area}/studio
         studio.releases GET /api/v1/areas/{area}/studio/releases
         studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
@@ -270,6 +274,9 @@ internal static class Api
         schedules.pause POST /api/v1/areas/{area}/schedules/{schedule}/pause
         schedules.go_on POST /api/v1/areas/{area}/schedules/{schedule}/go-on
         schedules.start POST /api/v1/areas/{area}/schedules/{schedule}/start
+        schedules.keep_call PUT /api/v1/areas/{area}/schedules/calls/{name}
+        schedules.remove_call POST /api/v1/areas/{area}/schedules/calls/{name}/remove
+        schedules.try_call POST /api/v1/areas/{area}/schedules/calls/{name}/try
         files.list GET /api/v1/areas/{area}/files
         files.begin POST /api/v1/areas/{area}/files
         files.space GET /api/v1/areas/{area}/files-space

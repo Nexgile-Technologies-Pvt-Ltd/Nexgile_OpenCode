@@ -363,10 +363,13 @@ export interface AlertRuns {
   agent?: string | undefined
 }
 
-/** The runs `r` with their facts `f` that count: no test, and none whose record was deleted. */
+/**
+ * The runs `r` with their facts `f` that count: no test, and none whose record was deleted. Of an area, those by which a schedule calls a web address are left out:
+ * hundreds of good ones in a day would hide that every tenth run of an agent fails, and they have an alert of their own (`listCallsWrong`).
+ */
 const ofReal = (tx: AreaTx, { package: name, agent }: AlertRuns) => {
   const part = partOf(tx)
-  return part`r.area_id = ${tx.area} and r.record_deleted_by is null and not r.is_test ${name === undefined ? part`` : part`and r.package = ${name}`} ${agent === undefined ? part`` : part`and f.uses @> array['agent:' || ${agent}::text]`}`
+  return part`r.area_id = ${tx.area} and r.record_deleted_by is null and not r.is_test ${name === undefined ? part`and r.package <> 'call._'` : part`and r.package = ${name}`} ${agent === undefined ? part`` : part`and f.uses @> array['agent:' || ${agent}::text]`}`
 }
 
 /** Of the runs that ended after `from`, how many failed. One that a person canceled is neither, and so is one that failed and is tried again. `most`: the workflow with the most of them. */

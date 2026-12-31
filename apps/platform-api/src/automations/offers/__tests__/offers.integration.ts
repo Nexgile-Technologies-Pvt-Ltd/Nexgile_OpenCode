@@ -11,6 +11,8 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AutomationOffers, OFFER_EVERY_HOURS, OFFER_QUIET_DAYS, OFFER_SETTLED_MINUTES, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS, type AutomationOfferAnswer } from '@nexgile/platform-client'
+import { LINES } from '@nexgile/spec-model/automations/lines'
+import { entryOf, RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automations/recommended'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { writeMarkdown } from '../../../../test/helpers/feature-rules.ts'
 import { orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person } from '../../../../test/helpers/two-orgs.ts'
@@ -49,6 +51,8 @@ const press = (projectId: string, offer: string, answer: AutomationOfferAnswer |
   answer === 'close'
     ? w.call(who, 'POST', at(projectId, `/${offer}/close`), undefined, headers)
     : w.call(who, 'POST', at(projectId, `/${offer}${answer === 'try' ? '/try' : ''}`), { number, ...(answer === 'try' ? {} : { answer }) }, headers)
+/** What the project's automations are called. */
+const namesOf = async (projectId: string): Promise<string[]> => ((await w.t.admin`select name from automations where project_id = ${projectId} order by created_at, id`) as Array<{ name: string }>).map((a) => a.name)
 const automations = async (projectId: string) =>
   (await w.t.admin`select id, enabled, recommended_id as "of", run_as_user_id::text as "runAs" from automations where project_id = ${projectId} order by created_at`) as Array<{ id: string; enabled: boolean; of: string; runAs: string }>
 const runs = async (projectId: string) =>
@@ -256,6 +260,8 @@ describe('the moments, and what Yes does at once', () => {
     expect(offer).toMatchObject({ offer: 'design', cause: { kind: 'requirement', documentId: s.requirements, title: 'Refunds' }, first: { runs: 1, documents: 0 } })
     await press(s.id, 'design', 'yes')
     expect((await automations(s.id)).map((a) => [a.of, a.enabled])).toEqual([['requirements-and-design-in-step', true]])
+    // the home, the runs and the letters call it what the offer called it
+    expect(await namesOf(s.id)).toEqual([LINES.design.name])
     expect((await runs(s.id)).map((r) => [r.summary.type, r.summary.documentId, r.by])).toEqual([['document_edited', s.requirements, P.editor.userId]])
   })
 
@@ -510,6 +516,7 @@ describe('one answer counts for the project', () => {
     const tried = parsed(await press(s.id, 'sort', 'try'))
     expect(tried.offers.map((o) => o.offer)).toEqual(['sort'])
     expect((await automations(s.id)).map((a) => a.enabled)).toEqual([false])
+    expect(await namesOf(s.id)).toEqual([LINES.sort.name])
     const first = await runs(s.id)
     expect(first.map((r) => [r.summary.feedback, r.test])).toEqual([['FB-6', true], ['FB-7', true], ['FB-8', true]])
     expect(tried.outcomes).toMatchObject([{ offer: 'sort', what: 'tried', runs: first.map((r) => ({ runId: r.id })) }])
@@ -644,6 +651,14 @@ describe('who, and when not', () => {
       for (const what of ['yes', 'try', 'close'] as const) expect(errorOf(await press(s.id, 'sort', what)).slice(0, 2)).toEqual([403, 'feature_disabled'])
     })
     expect(await automations(s.id)).toEqual([])
+  })
+
+  test('a line that is switched on by hand makes an automation of its name; with specs.full_depth off it keeps the name of the recommended one', async () => {
+    const s = await scene()
+    const turnOn = async (line: string) => expect((await w.call(P.editor, 'POST', `${org()}/spec-projects/${s.id}/automation-lines/${line}`, { on: true })).status).toBe(200)
+    await turnOn('sort')
+    await without('specs.full_depth', () => turnOn('design'))
+    expect(await namesOf(s.id)).toEqual([LINES.sort.name, entryOf(RECOMMENDED_AUTOMATIONS, LINES.design.entryId)!.name])
   })
 
   test('wrong input stores nothing', async () => {

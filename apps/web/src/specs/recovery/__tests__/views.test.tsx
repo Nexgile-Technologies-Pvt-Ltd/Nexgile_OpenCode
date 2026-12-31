@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { RecoveryArea, RecoveryRun } from '@nexgile/platform-client'
+import { formatDateTime } from '../../../format'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
 import { NO_OWNER, ownersOfRun } from '../../code-owners/model'
@@ -72,6 +73,22 @@ describe('where a run is', () => {
   })
 
   const facts = (over: Partial<RecoveryRun>, areas: RecoveryArea[] = []) => textOf(render(createElement(RunFacts, { run: run(over), areas, onReview: nothing })))
+
+  test('one that rests after failed tries says until when, and only who can have a part tried again is told how to end it', () => {
+    const areas = { waiting: 6, running: 0, done: 0, failed: 1, left_out: 0 }
+    const restsUntil = '2026-12-31T08:01:42.000Z'
+    const rests = en('specs.recovery.now.rests', { time: formatDateTime(restsUntil) })
+    expect(said({ areas, restsUntil, allowed: ['plan', 'pause'] })).toBe(`${rests} ${en('specs.recovery.now.restsAgain')}`)
+    expect(said({ areas, restsUntil, allowed: [] })).toBe(rests)
+    // nothing failed for good yet, so there is no such button
+    expect(said({ areas: { ...areas, failed: 0 }, restsUntil, allowed: ['plan'] })).toBe(rests)
+  })
+
+  test('a paused run with a tree speaks of helpers, and one without of areas', () => {
+    const areas = { waiting: 2, running: 1, done: 3, failed: 0, left_out: 0 }
+    expect(said({ state: 'paused', pause: 'person', way: 'tree', areas })).toMatch(/1 helper still finishes what it began\.$/)
+    expect(said({ state: 'paused', pause: 'person', way: 'areas', areas })).toMatch(/1 area that was being worked on is still being finished\.$/)
+  })
 
   test('one without a free machine says what it waits for, and not that the next area starts soon', () => {
     const areas = { waiting: 6, running: 0, done: 0, failed: 0, left_out: 0 }

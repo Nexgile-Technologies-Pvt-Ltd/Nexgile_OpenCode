@@ -42,7 +42,8 @@ describe('the page has words for', () => {
   // recordings and emails begin on a machine of ours
   test('each system that is connected says first what to do over there', () => expect(missing(TRY_PLANS.filter((p) => p.place !== 'recordings' && p.place !== 'mail').map(({ place, steps }) => `specs.tries.there.${place}.${steps[0]!.id}`))).toEqual([]))
   test('no step that is not there', () => {
-    const known = new Set(TRY_PLANS.flatMap(({ place, steps }) => steps.flatMap(({ id }) => [`specs.tries.step.${familyOf(place)}.${id}.title`, `specs.tries.step.${familyOf(place)}.${id}.here`, `specs.tries.there.${place}.${id}`])))
+    // a system has words of its own for a step that is another thing there (`OWN_STEPS` of the web app)
+    const known = new Set(TRY_PLANS.flatMap(({ place, steps }) => steps.flatMap(({ id }) => [...[familyOf(place), place].flatMap((words) => [`specs.tries.step.${words}.${id}.title`, `specs.tries.step.${words}.${id}.here`]), `specs.tries.there.${place}.${id}`])))
     expect(Object.keys(texts).filter((key) => /^specs\.tries\.(step|there)\.\w+\.\w/.test(key) && !known.has(key))).toEqual([])
   })
   test('what is needed, its name and what it costs', () =>

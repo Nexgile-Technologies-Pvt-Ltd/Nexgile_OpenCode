@@ -68,10 +68,10 @@ export const isAsking = (c: Pick<ValueChange, 'state' | 'meaning'>): boolean => 
 export const isBusy = (c: Pick<ValueChange, 'state'>): boolean => c.state === 'changing' || c.state === 'going_back'
 /** Something waits for a person there, or is being written: the page has the tab and the chip. */
 export const isWaiting = (c: Pick<ValueChangeSummary, 'state' | 'counts'>): boolean => isBusy(c) || (c.state === 'open' && c.counts.open + c.counts.code > 0)
-/** For some days after everything was written it can still be taken back from the page, without a chip; later from the line of the project's history. */
+/** For some days after everything was written it can still be taken back from the page, without a chip, also while an agent still looks for more; later from the line of the project's history. */
 export const RECENT_MS = VALUE_CHANGE_LIMITS.days * 24 * 3_600_000
 export const isRecent = (c: Pick<ValueChangeSummary, 'state' | 'counts' | 'createdAt'>, now: number): boolean =>
-  (c.state === 'changed' || c.state === 'flagged') && c.counts.changed + c.counts.suggested + c.counts.flagged > 0 && now - Date.parse(c.createdAt) < RECENT_MS
+  (c.state === 'open' || c.state === 'changed' || c.state === 'flagged') && c.counts.changed + c.counts.suggested + c.counts.flagged > 0 && now - Date.parse(c.createdAt) < RECENT_MS
 /** Something is still coming, so it is read again. */
 export const isComing = (c: Pick<ValueChange, 'state' | 'meaning' | 'isWhole'>): boolean => isBusy(c) || isAsking(c) || (c.state === 'open' && !c.isWhole)
 
@@ -85,6 +85,8 @@ export function countWords(c: ValueChange, t: TFunction): string[] {
   const places = textPlaces(c)
   const n = (count: number) => ({ count, number: formatNumber(count) })
   const isDecided = c.kind === 'rule' && c.now !== null
+  // written everywhere it should be: what it said stands there no longer, and each place says what became of it
+  if (c.state === 'changed' && places.length > 0) return [t(isDecided ? 'specs.valueChange.count.wereRuleOther' : c.kind === 'rule' ? 'specs.valueChange.count.wereRule' : 'specs.valueChange.count.were', n(places.length))]
   const out = [places.length === 0 ? t(c.kind === 'rule' ? 'specs.valueChange.count.noneRule' : 'specs.valueChange.count.none') : t(isDecided ? 'specs.valueChange.count.placesRuleOther' : c.kind === 'rule' ? 'specs.valueChange.count.placesRule' : 'specs.valueChange.count.places', n(places.length))]
   if (places.length === 0) return out
   if (isAsking(c)) return [...out, t('specs.valueChange.count.asking')]

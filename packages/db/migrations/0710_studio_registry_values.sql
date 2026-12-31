@@ -3,7 +3,8 @@
 --
 -- studio_registry_fields: a name that the organisation fixes for every agent: which kind of value it has, whether it must be there, and who
 -- changes it. `choices`: what can be chosen, for the kind `choice`. `several`: more than one of them at once. `changed_by_whom`: `edit` everybody
--- who may change the project of the agent, `owner` the person who answers for the agent, `admin` Owners and Admins.
+-- who may change the project of the agent, `answers` the person who answers for the agent, `manages` Owners and
+-- Admins.
 --
 -- studio_registry_values: one note of one agent, which is `agent` of a project or an agent of another platform (`outside_id`). A value belongs to
 -- a field by its name (`name_key`, the name without the difference between capital and small letters), so what was noted before a field is
@@ -27,7 +28,7 @@ create table studio_registry_fields (
   choices text[] not null default '{}' check (cardinality(choices) <= 100),
   several boolean not null default false,
   is_required boolean not null default false,
-  changed_by_whom text not null default 'edit' check (changed_by_whom in ('edit', 'owner', 'admin')),
+  changed_by_whom text not null default 'edit' check (changed_by_whom in ('edit', 'answers', 'manages')),
   revision integer not null default 1 check (revision >= 1),
   created_by uuid references users(id) on delete set null,
   created_at timestamptz not null default now(),

@@ -196,6 +196,20 @@ export async function endLook(tx: AreaTx, id: string, found: FileFound): Promise
   return row && fromRow(row)
 }
 
+/** Whichever of the two tables has the file: how much is read on its pages that are pictures. False: it does not say `was` any more, or it is gone. */
+export async function setFileReading(tx: AreaTx, { fileId, was, level }: { fileId: string; was: ReadingLevel | null; level: ReadingLevel }): Promise<boolean> {
+  const sql = sqlOf(tx)
+  const of = await sql`update files set reading = ${level} where area_id = ${tx.area} and id = ${fileId} and state = 'ready' and base_id is null and reading is not distinct from ${was} and ${level} is distinct from ${was} returning id`
+  if (of.length > 0) return true
+  return (await sql`update question_files set reading = ${level} where area_id = ${tx.area} and id = ${fileId} and state <> 'gone' and reading is not distinct from ${was} and ${level} is distinct from ${was} returning id`).length > 0
+}
+/** What somebody has said for the file. Null: nobody has. Undefined: there is no such file. */
+export async function readingOfFile(tx: AreaTx, fileId: string): Promise<ReadingLevel | null | undefined> {
+  return one(await sqlOf(tx)<{ reading: ReadingLevel | null }>`
+    select reading from files where area_id = ${tx.area} and id = ${fileId} and state = 'ready' and base_id is null
+    union all select reading from question_files where area_id = ${tx.area} and id = ${fileId} and state <> 'gone'`)?.reading
+}
+
 /** From now on the files belong to this run and to its case. False: one of them is not there any more, or another run has begun with it. */
 export async function giveFilesToRun(tx: AreaTx, files: readonly FileOfField[], { runId, caseId }: { runId: string; caseId: string }): Promise<boolean> {
   if (files.length === 0) return true

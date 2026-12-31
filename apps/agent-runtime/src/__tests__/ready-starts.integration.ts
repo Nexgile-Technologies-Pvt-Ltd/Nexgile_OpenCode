@@ -111,6 +111,11 @@ test('a tool takes the first start that is for its caller, where a workflow has 
   expect(await startOf(await keyFor('four-starts', 'tool'), 'by-key')).toBe('orders.four-starts.from-shop')
   expect(await startOf(uma, 'by-lead')).toBe('orders.four-starts.for-heads')
   expect(await startOf(tom, 'by-shop')).toBe('orders.four-starts.for-shops')
+  // the page with the example names the same start by hand, so that a try begins with it
+  const mayOf = async (who: TestCaller): Promise<any> => (await w.api(who, 'GET', 'ready-code?kind=workflow&package=orders&name=four-starts')).may
+  expect(await mayOf(uma)).toMatchObject({ start: true, startWith: 'for-heads' })
+  expect(await mayOf(tom)).toMatchObject({ start: true, startWith: 'for-shops' })
+  expect(await mayOf(await addPerson(w.program, 'Ada', { finance: ['administrator'] }))).toMatchObject({ start: false, startWith: null })
   // whoever may begin with none of them hears of no tool
   expect((await call(w.program, viola, 'POST', `${AREA}/workflows/orders/four-starts/mcp`, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { accept: 'application/json, text/event-stream' })).status).toBe(404)
 })

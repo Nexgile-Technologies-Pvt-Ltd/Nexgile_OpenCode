@@ -20,7 +20,7 @@ import { EMPTY, fit, FREE, isEmpty, isSameValue, type Kept } from './note-kinds.
 import type { RegistryEnv, Writer } from './notes.ts'
 import { listNotes, listOutside, lockRegistry } from './store.ts'
 import type { ReadValuesTable } from './values-table.ts'
-import { mayChangeField, mayEdit, runsRegistry, write, type Reader, type Wanted } from './values.ts'
+import { isLonger, mayChangeField, mayEdit, runsRegistry, write, type Reader, type Wanted } from './values.ts'
 import * as db from './values-store.ts'
 
 type Column = StudioValuesFileLooked['columns'][number]
@@ -94,7 +94,7 @@ async function read(tx: OrgTx, by: Reader, { content, columns: chosen }: { conte
     const key = registryKeyOf(name)
     const field = fields.find(({ nameKey }) => nameKey === key) ?? null
     const is: (typeof STUDIO_FILE_COLUMNS)[number] = IDS.has(key) || NAMES.has(key) ? 'agent' : PROJECTS.has(key) ? 'project'
-      : field ? (field.changedBy === 'admin' && !runsRegistry(by) ? 'not_yours' : 'note')
+      : field ? (field.changedBy === 'manages' && !runsRegistry(by) ? 'not_yours' : 'note')
       : spelled.has(key) ? 'note' : KNOWN.has(key) ? 'known' : StudioNoteName.safeParse(name).success && secretsInWords(name).length === 0 ? 'new' : 'no_name'
     return { name, is, isTaken: (is === 'note' || is === 'new') && (taken ? taken.has(key) : is === 'note'), field, key }
   })
@@ -149,7 +149,7 @@ async function read(tx: OrgTx, by: Reader, { content, columns: chosen }: { conte
           say('not_yours', name)
           continue
         }
-        if (text.length > V.text) { say('too_long', name, text); continue }
+        if (isLonger(text, V.text)) { say('too_long', name, text); continue }
         if (HIDDEN.test(text) || !noBidiControls(text)) { say('hidden_signs', name); continue }
         // never shown again: it is a key
         if (secretsInWords(text).length > 0) { say('secret', name); continue }

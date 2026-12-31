@@ -111,11 +111,6 @@ export class Rebuilds {
     return store.inArea(areaId, async (tx) => {
       // somebody can have changed the settings again, or taken the document out
       if (!(await keepBase(tx, one.base)) || !(await holdReread(tx, one.of, holder, until()))) return 'gone'
-      // whoever finds more on its pages says so afterwards, and then it is read once more
-      if (read.kind === 'behind' && rebuild.what === 'read_again') {
-        await rereadIsSame(tx, one.of)
-        return 'same'
-      }
       const wanted = await getRebuild(tx, one.base)
       if (!wanted || wanted.what !== rebuild.what || cutOf(wanted.settings) !== cutName(cutting)) {
         await letGoRereads(tx, holder, one.of)

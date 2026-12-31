@@ -1,7 +1,7 @@
 /** The other half of the page about agents of other platforms (OPN-4, #2060): which of ours they may ask, who may, the card that they read, and what came of it. */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
@@ -267,17 +267,18 @@ test('a thousand workflows: the page is there at once, one is found by its name,
   await expect.poll(count).toBe(1000)
   const times: number[] = []
   for (let round = 0; round < 20; round++) {
-    await main(page).getByRole('link', { name: 'MCP servers' }).or(page.getByRole('link', { name: 'People and keys' })).first().click()
+    await (ALL_ON ? page.getByRole('navigation', { name: 'Lists' }).getByRole('link', { name: 'MCP servers' }) : page.getByRole('link', { name: 'People and keys' })).click()
     await expect.poll(count).toBe(0)
     // from the click until the thousand stand there, with the answer of the Runtime. In the page: a test that asks from outside measures itself
-    times.push(await page.evaluate(async () => {
-      const link = document.querySelector<HTMLAnchorElement>('nav a[href$="/connections"]')!
+    times.push(await page.evaluate(async (list) => {
+      const link = document.querySelector<HTMLAnchorElement>(`nav a[href$="/connections${list}"]`)!
       const start = performance.now()
       link.click()
       while (document.querySelectorAll('section[aria-labelledby="they"] ul > li').length < 1000) await new Promise(requestAnimationFrame)
       await new Promise(requestAnimationFrame)
       return performance.now() - start
-    }))
+      // beside systems of other kinds, the workflows stand on a list of the page
+    }, ALL_ON ? '?list=agents' : ''))
   }
   times.sort((one, other) => one - other)
   console.log(`1,000 workflows: p50 ${Math.round(times[9]!)} ms, p95 ${Math.round(times[18]!)} ms`)

@@ -54,10 +54,10 @@ const Count = z.number().int().min(0)
 export const STUDIO_FIELD_KINDS = ['text', 'number', 'day', 'choice', 'person'] as const
 export type StudioFieldKind = (typeof STUDIO_FIELD_KINDS)[number]
 /**
- * Who changes the values of a field, among those who may change the project of the agent: `edit` all of them, `owner` the person who answers for
- * the agent, `admin` Owners and Admins. Owners and Admins may change those of `owner` too, because a role or nobody can answer for an agent.
+ * Who changes the values of a field, among those who may change the project of the agent: `edit` all of them, `answers` the person who answers
+ * for the agent, `manages` Owners and Admins. Owners and Admins may change those of `answers` too, because a role or nobody can answer for an agent.
  */
-export const STUDIO_FIELD_CHANGERS = ['edit', 'owner', 'admin'] as const
+export const STUDIO_FIELD_CHANGERS = ['edit', 'answers', 'manages'] as const
 export type StudioFieldChanger = (typeof STUDIO_FIELD_CHANGERS)[number]
 
 /** A colon parts the name from the value in the address of a list, `note=SAP module:FI`. */

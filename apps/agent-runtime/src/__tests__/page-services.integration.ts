@@ -130,7 +130,7 @@ describe('an administrator', () => {
     const gone = await shop.ask('POST', `/settings/pageServices.${NAME}/back`, { to: 0, replaces: change.number, ...why }, ada)
     expect([gone.status, JSON.stringify(gone.body)]).toEqual([400, expect.stringContaining('reads the pages of this area now')])
 
-    area().files.pictures.services = ['amazon-textract']
+    area().files.pictures = { ...area().files.pictures, services: ['amazon-textract'] }
     shop.program.runtime.pageReaders.forget('finance')
     try {
       expect(await shop.program.runtime.pageReaders.of('finance')).toMatchObject({ reader: null, why: 'no_service' })
@@ -140,7 +140,7 @@ describe('an administrator', () => {
       const refused = await ask(`pageServices.${NAME}`, { ...settingOf(NAME), priceOf1000: '17.00' })
       expect([refused.status, JSON.stringify(refused.body)]).toEqual([400, expect.stringContaining('files.pictures.services')])
     } finally {
-      area().files.pictures.services = null
+      area().files.pictures = { ...area().files.pictures, services: null }
       shop.program.runtime.pageReaders.forget('finance')
     }
   })

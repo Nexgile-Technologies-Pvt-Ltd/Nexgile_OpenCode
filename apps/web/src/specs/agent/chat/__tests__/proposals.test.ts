@@ -46,6 +46,11 @@ describe('what a proposal says', () => {
     expect(proposalLine(document({ documentType: 'feature', title: 'Shopping list' }), en)).toBe('New feature document: Shopping list')
     expect(proposalLine(document({ sourceCount: 1 }), en)).toBe('New system design document: Billing service · with 1 source')
     expect(proposalLine(document({ sourceCount: 12 }), en)).toBe('New system design document: Billing service · with 12 sources')
+    // specs.full_depth: a page's requirements and criteria are counted in its text, whatever the agent's sentence says
+    const page = document({ documentType: 'feature', title: 'Saved basket', sourceCount: 2, markdown: '# Saved basket\n\n## Requirements\n\n### REQ-BAS-001: Keep the basket\n\n**User Story:** As a buyer, I want it kept.\n\n#### Acceptance Criteria\n\n1. WHEN I come back, THE shop SHALL show it.\n2. WHEN it is empty, THE shop SHALL say so.\n\n### REQ-BAS-002: Clear it\n\n#### Acceptance Criteria\n\n1. WHEN I press Clear, THE shop SHALL empty it.\n' })
+    expect(proposalLine(page, en, true)).toBe('New feature document: Saved basket · 2 requirements · 3 criteria · with 2 sources')
+    expect(proposalLine(page, en)).toBe('New feature document: Saved basket · with 2 sources')
+    expect(proposalLine(document({ documentType: 'feature', title: 'Shopping list', markdown: '# Shopping list\n\nNothing yet.\n' }), en, true)).toBe('New feature document: Shopping list')
     // RUL-1: lines of code
     expect(proposalLine(document({ evidenceCount: 1 }), en)).toBe('New system design document: Billing service · with 1 piece of evidence from the code')
     expect(proposalLine(document({ sourceCount: 2, evidenceCount: 40 }), en)).toBe('New system design document: Billing service · with 2 sources · with 40 pieces of evidence from the code')

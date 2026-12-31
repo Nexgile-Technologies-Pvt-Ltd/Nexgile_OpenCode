@@ -518,6 +518,35 @@ describe('what comes in between (WHL-3)', () => {
     expect((await b.documents(ids)).some((d) => /Doing F2\b/.test(d.markdown) && !/\/features\/doing-f2\b/.test(d.markdown))).toBe(true)
   })
 
+  test('after a failed try nothing starts for a minute, and the run says until when; whoever has a part tried again waits for nothing', async () => {
+    const writes = writesAll()
+    const isAway = { now: true }
+    b.agent.script = async (t) => {
+      if (!isAway.now) return writes(t)
+      await t.work(t.features[0] === 'Doing F1' ? 9 : 2, 0.01)
+      t.end('turn_failed')
+    }
+    const ids = await started(families(2, 1))
+    await b.go(ids, { minutes: 1 })
+    expect(b.working().length).toBe(2)
+    expect(await b.run(ids)).not.toHaveProperty('restsUntil')
+    b.ok(await change(ids, await areaOf(ids, 'Doing F1'), { stopped: true }))
+    await b.go(ids, { until: async () => (await areaOf(ids, 'Doing F2')).tries === 1 })
+    // nobody works, something waits, and the page can say why
+    const failedAt = b.w.clock.now
+    expect(await b.run(ids)).toMatchObject({ state: 'running', areas: { running: 0, waiting: 1, failed: 1 }, noMachine: false, restsUntil: new Date(failedAt + MINUTE).toISOString() })
+    await b.settle(ids)
+    expect(b.working().length).toBe(0)
+
+    isAway.now = false
+    b.ok(await change(ids, await areaOf(ids, 'Doing F1'), { leftOut: false }))
+    await b.settle(ids)
+    expect([b.w.clock.now - failedAt, b.working().map((t) => t.features[0]).sort()]).toEqual([0, ['Doing F1', 'Doing F2']])
+    expect(await b.run(ids)).not.toHaveProperty('restsUntil')
+    await b.go(ids)
+    expect(await b.run(ids)).toMatchObject({ state: 'done', areas: { done: 2, failed: 0 } })
+  })
+
   test('an answer that writes the same page again and again is no progress', async () => {
     const writes = writesAll()
     b.agent.script = async (t) => {

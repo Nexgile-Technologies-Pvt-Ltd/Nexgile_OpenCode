@@ -11,6 +11,7 @@ import { rests } from './support/whole-graph.ts'
 
 
 test('who sees what: whoever only searches asks and changes nothing, another role finds no fact of a document that it may not read, and an area without the part has no such page', async ({ context, page, bench, browser }) => {
+  await bench.asWritten(BASE_AREA)
   const secret = { key: 'secret', title: 'For the board', text: '# For the board\n\nOrder 4799 waits for unit U-7.', readers: ['role:board'] }
   const { at } = await factsOf(bench, context, page, { changes: [[...PLANT, secret]], facts: [...PLANT_FACTS, fact('secret', ['order', '4799'], 'waits-for', ['unit', 'U-7'], 'Order 4799 waits for unit U-7.')], path: '/facts' })
   await ask(page)

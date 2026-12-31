@@ -4,6 +4,7 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import { attemptOf } from '@nexgile/agent-connectors/testing'
 import { type FakeApps, startFakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
 import type { AskForStart, FoundWrite, JsonObject, ToolOutcome } from '../../../../contracts/index.ts'
+import { NO_PAUSES } from '../../../http/__tests__/paces-world.ts'
 import { type AppConnector, createAppConnector } from '../../index.ts'
 
 export const MINUTE = 60_000
@@ -16,9 +17,9 @@ export interface World {
   app: string
   service: Service
   /** How a person signs in, where the system has no key. The secret is the access that this leads to. */
-  signIn?: JsonObject
+  signIn?: JsonObject | 'none'
   /** The secret of a person. */
-  secretOf(person: string): string
+  secretOf(person: string): string | null
   /** Who asks when a test names nobody. */
   person: string
   /** One for all, or for a system where the settings name whoever signs in, by the person. */
@@ -36,7 +37,7 @@ export function madeUpWorld({ app: id, service, signIn, secretOf, person, fields
   let count = 0
   let connector: AppConnector
   const kept = new Map<string, JsonObject>()
-  const connect = (sign_in: JsonObject | 'key', secret: string, who = person): void => void (connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in, made_up: apps.url, per_second: PER_SECOND, ...(fields && { fields: typeof fields === 'function' ? fields(who) : fields }), ...(only && { only }), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }) }, secret }) }))
+  const connect = (sign_in: JsonObject | 'key' | 'none', secret: string | null, who = person): void => void (connector = createAppConnector({ paces: NO_PAUSES, now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in, made_up: apps.url, per_second: PER_SECOND, ...(fields && { fields: typeof fields === 'function' ? fields(who) : fields }), ...(only && { only }), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }) }, secret }) }))
   const as = (who: string) => connect(signIn ?? 'key', secretOf(who), who)
   beforeAll(async () => { apps = await startFakeApps({ port: 0, now: () => time }) })
   afterAll(() => apps.stop())

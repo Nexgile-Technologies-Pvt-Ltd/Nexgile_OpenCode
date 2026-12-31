@@ -10,12 +10,12 @@ import { answerIn, partsOf, WAITS_FOR, waitsOf } from '../asked/tasks.ts'
 import type { Caller, KeyCaller, PersonCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import type { RouteContext } from '../http/routes.ts'
-import { beginRun } from '../routes/starts.ts'
+import { beginRun, idempotencyKey } from '../routes/starts.ts'
 import { readEnd } from '../runs/end-of-run.ts'
 import { isOver } from '../runs/follow.ts'
 import { whenEnough } from '../runs/following.ts'
-import { MAY_START, rolesOf, runsOf } from '../runs/may-see.ts'
-import { isOpenTo } from './grant.ts'
+import { rolesOf, runsOf } from '../runs/may-see.ts'
+import { startByHand } from './grant.ts'
 
 /** The tools beside the one that does the work. An id of a package has no underscore, so no workflow and no agent is called like this. */
 export const RUN_TOOL = 'state_of_run'
@@ -73,10 +73,7 @@ async function saidOfRun(ctx: Context, caller: Caller, { run, waits }: { run: Ru
 
 /** A tool has no field for it, so it takes the first start that is for this caller, as over A2A. Undefined: there is none, and the start says why. */
 function startFor(caller: Caller, area: string, { pkg, id }: ToolPlace): string | undefined {
-  const { triggers } = pkg.workflows[id]!
-  if (caller.kind !== 'person') return triggers.find(({ kind }) => kind === 'api')?.id
-  const roles = rolesOf(caller, area)
-  return triggers.find((one) => one.kind === 'manual' && (MAY_START.some((role) => roles.has(role)) || isOpenTo(roles, one.open_to)))?.id
+  return caller.kind === 'person' ? startByHand(rolesOf(caller, area), pkg, id) : pkg.workflows[id]!.triggers.find(({ kind }) => kind === 'api')?.id
 }
 
 function toolsOfWorkflow(ctx: Context, caller: Exclude<Caller, { kind: 'nobody' }>, place: ToolPlace): ReadyTool[] {
@@ -142,7 +139,7 @@ function toolsOfAgent(ctx: Context, { person, throughKey }: Speaker, { pkg, id }
       },
       call: async (given) => {
         const conversation = textIn(given, 'conversation')
-        const common = { areaId: area, person: { id: person.id, roles: rolesOf(person, area) }, text: textIn(given, 'message'), headers: request.headers, ...(throughKey !== null && { throughKey }) }
+        const common = { areaId: area, person: { id: person.id, roles: rolesOf(person, area) }, text: textIn(given, 'message'), key: idempotencyKey(request), headers: request.headers, ...(throughKey !== null && { throughKey }) }
         // a conversation with another agent is not one of this tool
         const known = conversation === '' ? null : await runtime.conversations.get(area, person.id, conversation)
         if (conversation !== '' && (known?.package !== pkg.manifest.name || known.agent !== id)) return refused('no_such_conversation', 'There is no such conversation with this agent. Leave "conversation" out to begin a new one.')

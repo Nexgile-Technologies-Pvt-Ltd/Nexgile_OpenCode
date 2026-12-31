@@ -105,6 +105,7 @@ describe('the kinds', () => {
     models: [{ connection: 'house', model: 'small' }, { connection: 'other', model: 'x', price: undefined }].map((one) => JSON.parse(JSON.stringify(one)) as Json),
     modelFacts: [{ connection: 'house', model: 'small', prices: { input: '2.40', output: '12.00' }, ends: '2027-06-30', instead: 'larger' }, { connection: 'house', model: 'own', contextTokens: 131_072, tools: true }],
     observationDays: [1, 36_500],
+    callMakers: [[], ['administrator', 'finance-lead']],
     pageOwners: [[], ['finance-lead', 'it']],
     pageReading: [{}, { level: 'itself', by: 'main', moneyOfDay: '5.00', moneyOfFile: '1.00', pagesOfFile: 50, atOnce: 2, sends: 'checked' }],
     pageServices: [

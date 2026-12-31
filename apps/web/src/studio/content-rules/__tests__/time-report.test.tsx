@@ -82,7 +82,7 @@ const report = (sets: object[], more: object = {}) => StudioRulesPeriod.parse({
   format: 'nexgile.rules-period/v1', made_at: '2027-01-02T10:00:00.000Z', made_by: 'Olivia Owner', organization: { id: IDS.acme, name: 'Acme' }, runtime: null, from: '2026-12-01', to: '2026-12-31', last_whole_day: '2026-12-31', notes: ['It is no legal advice.'],
   version: { number: 8, digest: 'a'.repeat(64), key: 'Key of 2027', signed_at: '2026-11-03T08:00:00.000Z' },
   versions: [{ number: 8, signed_at: '2026-11-03T08:00:00.000Z', digest: 'a'.repeat(64), written_by: ['Adam Admin'], reason: 'The first standard.', approved_by: 'Olivia Owner', approved_at: '2026-11-03T08:00:00.000Z', approved_words: 'Read.', sets: ['soc2'] }],
-  sets, areas: [], projects: [], ...more,
+  sets, areas: [], projects: [], requests: null, ...more,
 })
 const shown = (sets: object[], more: object = {}) => whole(<Shown report={report(sets, more)} />)
 const row = (html: string, id: string) => html.split('<tr').find((part) => part.includes(`data-time-rule="${id}"`))!.split('</tr>')[0]!
@@ -148,6 +148,33 @@ describe('what the page says', () => {
     const points = pointsOfSet(findLawSet('soc2')).map(({ id, list, rules }) => ({ id, title: `Point ${id}`, list, verdict: list === 'not_touched' ? null : 'held', rules, answer: null }))
     expect(plain(shown([set([rule('a')], { points })]))).toContain(`Points of the standard: ${points.length}`)
     expect(plain(shown([set([rule('a')])]))).not.toContain('Points of the standard')
+  })
+  test('what people asked about their own data: the days, what is late, what has no answer, and nobody by name', () => {
+    const one = (number: number, more: object = {}) => ({ runtime: 'Kiel', area: 'finance', number, what: 'delete', title: 'Delete', laws: ['ccpa'], came: '2026-12-01', due: '2027-01-15', answered: '2026-12-20', answer: 'partly', done: '2026-12-28', late: false, ...more })
+    const card = (requests: object | null) => shown([set([])], { requests }).split('id="time-requests').at(-1) ?? ''
+    const line = (html: string, number: number) => plain(`<${html.split('<tr').find((part) => part.includes(`data-time-request="${number}"`))!.split('</tr>')[0]!}`)
+    expect(shown([set([])], { requests: null })).not.toContain('data-time-requests')
+    expect(plain(card({ count: 0, late: 0, open: 0, list: [], more: 0, untold: 0 }))).toContain('Nobody noted such a request in this time.')
+
+    const html = shown([set([])], { requests: { count: 60, late: 2, open: 1, more: 1_200, untold: 1, list: [
+      one(3, { due: '2026-12-10', answered: null, answer: null, done: null, late: true }), one(4, { answered: null, answer: null, done: null }), one(5, { what: 'no_sale', answered: '2026-12-29', due: '2026-12-22', answer: 'refused', late: true }),
+      ...Array.from({ length: 57 }, (_, i) => one(i + 10)),
+    ] } })
+    const words = plain(html)
+    expect(words).toContain('60 requests were open at some moment of this time. 2 of them are late. 1 of them has no answer yet.')
+    expect(line(html, 3)).toMatch(/request 3\).*Kiel.*finance.*Late/)
+    expect(line(html, 3)).not.toContain('No answer yet')
+    expect(line(html, 4)).toContain('No answer yet')
+    expect(line(html, 4)).not.toContain('Late')
+    expect(line(html, 5)).toMatch(/Late.*Refused/)
+    expect(line(html, 10)).toMatch(/Done in part/)
+    // fifty, and a button for the others
+    expect(html.match(/data-time-request="/g)).toHaveLength(50)
+    expect(words).toContain('Show all 60 requests')
+    expect(words).toContain('And 1,200 more, in the evidence (ZIP).')
+    expect(words).toContain('1 more was noted or answered')
+    // whatever a Runtime and an area are called stands as text
+    expect(plain(shown([set([])], { requests: { count: 1, late: 0, open: 0, more: 0, untold: 0, list: [one(1, { runtime: '<b>Kiel</b>', area: '<script>' })] } }))).toContain('<b>Kiel</b>')
   })
   test('the areas: holes first, and one that is gone, keeps it back, or has many holes', () => {
     const area = (name: string, more: object = {}) => ({ runtime: { id: IDS.user, name: 'Kiel' }, area: name, is_there: true, kept_back: false, first_day: '2026-12-01', days: 31, missing: [], evidence: null, check: 'nexgile-runtime record check', ...more })

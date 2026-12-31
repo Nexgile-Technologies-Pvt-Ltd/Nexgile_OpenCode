@@ -82,6 +82,11 @@ export function OneQuestion(props: OneQuestionProps) {
     setIsAsking(false)
     requestAnimationFrame(() => title.current?.focus())
   }
+  /** A choice is only half of an answer: on a low screen the button that sends it stands below the edge, so it comes into view. */
+  const choose = (next: CoursePick) => {
+    change({ ...draft, at, picks: { ...draft.picks, [q.id]: next } })
+    if (next.choice !== pick.choice && next.choice !== OWN) requestAnimationFrame(() => root.current?.querySelector('[data-course-take]')?.scrollIntoView({ block: 'nearest' }))
+  }
   const isTooSoon = () => performance.now() - shownAt.current < TWICE_MS
   const send = (what: string, answers: CardAnswers) => {
     if (busy || isTooSoon()) return
@@ -108,7 +113,7 @@ export function OneQuestion(props: OneQuestionProps) {
   return (
     <div ref={root} className="flex min-w-0 flex-col gap-3" data-one-question={q.id} data-one-question-at={at + 1}>
       {!isPlan && <CourseLine n={n} more={more} locale={locale} />}
-      <QuestionBody id={id} q={q} pick={pick} isLocked={busy} isAsking={isAsking} locale={locale} titleRef={title} onPick={(next) => change({ ...draft, at, picks: { ...draft.picks, [q.id]: next } })} onTake={take} />
+      <QuestionBody id={id} q={q} pick={pick} isLocked={busy} isAsking={isAsking} locale={locale} titleRef={title} onPick={choose} onTake={take} />
       {isAsking && props.ask ? (
         <AskHere
           ask={props.ask}

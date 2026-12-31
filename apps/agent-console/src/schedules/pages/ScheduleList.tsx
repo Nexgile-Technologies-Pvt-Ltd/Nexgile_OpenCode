@@ -12,6 +12,7 @@ import type { Schedule } from '../form.ts'
 import { cityOf, leaveOutWords, whenWords } from '../when.ts'
 import { dayTime, took } from '../clock.ts'
 import { endedWords, nameOf, toneOf, wrongWords } from '../words.ts'
+import { None } from './None.tsx'
 import { ScheduleButtons, type ScheduleButtonsProps } from './ScheduleButtons.tsx'
 
 export type Schedules = Answer<'schedules.list'>
@@ -53,7 +54,7 @@ function OneSchedule({ schedule, areaZone, mayAct, asked, ...shared }: ScheduleB
         <Link to={pathTo(area, { ...asked, open: { kind: 'schedule', schedule: schedule.id } })} aria-current={isOpen ? 'true' : undefined} className={`underline underline-offset-2 hover:no-underline ${isOpen ? 'font-semibold' : 'font-medium'}`}>
           {nameOf(schedule)}
         </Link>
-        <span className="block text-secondary">{ofWorkflow(schedule)}</span>
+        <span className="block text-secondary wrap-anywhere">{ofWorkflow(schedule)}</span>
       </RowName>
       <Cell of="when">
         <Times schedule={schedule} />
@@ -77,8 +78,9 @@ function OneSchedule({ schedule, areaZone, mayAct, asked, ...shared }: ScheduleB
   )
 }
 
-/** `Refund the customers of a day · Refunds 1.8.0`. A workflow with the name of its package says it once. */
-export const ofWorkflow = ({ workflowTitle, workflow, packageTitle, package: name, version }: Schedule): string => {
+/** `Refund the customers of a day · Refunds 1.8.0`. A workflow with the name of its package says it once. Of a call `POST /v2/reports/day · shop`. */
+export const ofWorkflow = ({ workflowTitle, workflow, packageTitle, package: name, version, call }: Schedule): string => {
+  if (call) return `${call.method} ${visible(call.path)} · ${call.connection}`
   const [title, ofPackage] = [visible(workflowTitle ?? workflow), visible(packageTitle ?? name)]
   return `${title === ofPackage ? '' : `${title} · `}${[ofPackage, version].filter(Boolean).join(' ')}`
 }
@@ -126,12 +128,6 @@ export function NextTime({ schedule: { nextAt, timeZone, state }, areaZone }: { 
 }
 
 /** A dash for whoever sees it, and words for whoever hears it. */
-export const None = ({ text }: { text: string }) => (
-  <>
-    <span aria-hidden>—</span>
-    <span className="sr-only">{text}</span>
-  </>
-)
 
 /** `Today, 07:00 · 41 sec` for one that is done. Everything else has its word: `21 Dec, 05:00: Failed`. */
 export function LastTime({ area, schedule: { last, lastAt, timeZone } }: { area: string; schedule: Schedule }) {
@@ -184,5 +180,6 @@ export function State({ schedule: { state, paused, wrong } }: { schedule: Schedu
   }
   if (state === 'on') return <Pill tone="good">{t('schedules.state.on')}</Pill>
   if (state === 'paused') return <Pill tone="info">{paused?.by.name ? t('schedules.state.paused.by', { who: visible(paused.by.name) }) : t('schedules.state.paused')}</Pill>
+  if (state === 'no_connection') return <Pill tone="bad">{t('schedules.state.noConnection')}</Pill>
   return state === 'stopped' ? <Pill tone="info">{t('schedules.state.stopped')}</Pill> : <Pill tone="bad">{t('schedules.state.gone')}</Pill>
 }

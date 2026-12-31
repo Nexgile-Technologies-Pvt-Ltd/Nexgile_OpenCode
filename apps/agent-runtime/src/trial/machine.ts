@@ -30,11 +30,11 @@ const Given = z.object({ door: z.string().min(32), models: z.string().min(32), c
 /** The made-up systems on this machine, beside the Runtime (infra/dev/trial-systems.ts). */
 export interface SystemsBeside {
   /**
-   * A connection to each of them, as the settings have it, and its secret. What it gave before is over: each one begins anew. They keep nothing, so the next machine of the trial begins
+   * A connection to each of them, as the settings have it, and its secret, or null where nobody signs in. What it gave before is over: each one begins anew. They keep nothing, so the next machine of the trial begins
    * anew too. `ownData`: it cannot hold the data that the examples of the package bring, such as a field that it does not have, and has begun with its own. `account`: where an administrator
    * agrees to it in a browser, as if somebody had done so.
    */
-  connect(wanted: readonly WantedSystem[]): Promise<Array<{ name: string; connection: object; secret: string; ownData: boolean; account?: GivenAccount }>>
+  connect(wanted: readonly WantedSystem[]): Promise<Array<{ name: string; connection: object; secret: string | null; ownData: boolean; account?: GivenAccount }>>
 }
 
 export interface MachineOf {
@@ -156,8 +156,8 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     const beside = await of.beside.connect(systems)
     ownData = new Set(beside.flatMap((one) => (one.ownData ? [one.name] : [])))
     if (ownData.size > 0) log.info('trial_own_data', { connections: [...ownData].sort().join(', ') })
-    const secrets = Object.fromEntries(beside.map(({ secret }, i) => [`TRIAL_SYSTEM_${i}`, secret]))
-    const connections = Object.fromEntries(beside.map(({ name, connection }, i) => [name, { ...connection, secret: { env: `TRIAL_SYSTEM_${i}` } }]))
+    const secrets = Object.fromEntries(beside.flatMap(({ secret }, i) => (secret === null ? [] : [[`TRIAL_SYSTEM_${i}`, secret]])))
+    const connections = Object.fromEntries(beside.map(({ name, connection, secret }, i) => [name, { ...connection, ...(secret !== null && { secret: { env: `TRIAL_SYSTEM_${i}` } }) }]))
     const all = { ...env, ...secrets }
     const settings = parseSettings(trialSettings({ address, port: freePort(), studio: of.studio, models: of.models }, { ...holds, connections, keys: now.keys }), { folder, env: all })
     program = await startProgram(settings, { log, env: all, fetch: signIn.fetch, signal: ending.signal, ...of.program })

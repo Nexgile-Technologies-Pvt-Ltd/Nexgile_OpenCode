@@ -88,6 +88,7 @@ export interface FakePullRequest {
   labels: string[]
   fork: boolean
   author: { id: string; name: string; email: string }
+  createdAt: number
   closedAt: number | null
   mergeCommit: string | null
   /** The head that each push to the source branch brought. */
@@ -145,6 +146,7 @@ export function makePullRequest(c: GitContext, seed: AzurePullRequestSeed): Fake
     labels: seed.labels ?? [],
     fork: seed.fork ?? false,
     author: { id: idOf(author.email), ...author },
+    createdAt: c.now(),
     closedAt: null,
     mergeCommit: null,
     iterations: [],
@@ -348,7 +350,7 @@ function pullRequestJson(c: GitContext, pr: FakePullRequest): Record<string, unk
   const target = c.git.head(pr.target)
   return {
     pullRequestId: pr.id, codeReviewId: pr.id, status: pr.status, title: pr.title, ...(pr.description ? { description: pr.description } : {}), isDraft: pr.draft,
-    createdBy: { displayName: pr.author.name, uniqueName: pr.author.email, id: pr.author.id }, creationDate: at(new Date(c.now())),
+    createdBy: { displayName: pr.author.name, uniqueName: pr.author.email, id: pr.author.id }, creationDate: at(new Date(pr.createdAt)),
     ...(pr.closedAt === null ? {} : { closedDate: at(new Date(pr.closedAt)) }),
     sourceRefName: `${HEADS}${pr.source}`, targetRefName: `${HEADS}${pr.target}`,
     mergeStatus: pr.status === 'active' && head && target && c.git.conflicts(target, head) ? 'conflicts' : 'succeeded',

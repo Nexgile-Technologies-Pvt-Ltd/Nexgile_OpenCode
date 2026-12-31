@@ -1,4 +1,4 @@
-/** The notes of one's own about agents, in the database (BLD-3; migration 0707_studio_registry_values.sql says what the rows mean). Rules are in fields.ts and values.ts. */
+/** The notes of one's own about agents, in the database (BLD-3; migration 0710_studio_registry_values.sql says what the rows mean). Rules are in fields.ts and values.ts. */
 import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_VALUES_LIMITS as V, type StudioFieldChanger, type StudioFieldKind } from '@nexgile/platform-client'
 import { textList } from '../lists.ts'
@@ -149,4 +149,4 @@ export interface MemberRow {
 /** The members of the organisation, for the fields that name a person. */
 export const listMembers = (tx: OrgTx): Promise<MemberRow[]> =>
   tx.named('studio.registry.members')<MemberRow>`
-    select u.id::text as id, u.display_name as name, u.email from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and (m.ends_at is null or m.ends_at > now()) order by u.display_name, u.id`
+    select u.id::text as id, coalesce(nullif(trim(u.display_name), ''), u.primary_email::text) as name, u.primary_email::text as email from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and (m.ends_at is null or m.ends_at > now()) order by 2, u.id`

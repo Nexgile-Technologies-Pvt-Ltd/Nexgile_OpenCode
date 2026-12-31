@@ -36,6 +36,9 @@ export const ABILITIES = {
   'lines-checked': program(PROVEN_BY.lines, 'runs'),
   erase: program(PROVEN_BY.forgotten, 'deleted'),
   copy: program(PROVEN_BY.found, 'runs'),
+  explained: program(PROVEN_BY.decisions, 'runs', 'decisions'),
+  requests: program(PROVEN_BY.requests, 'requests', 'deleted'),
+  'who-asks': program(PROVEN_BY.whoAsks, 'requests'),
 
   // ── what the set switches on in the texts ───────────────────────────────────
   cards: {
@@ -118,6 +121,8 @@ export const ABILITIES = {
   virus: fact({ by: 'fact', fact: 'files_unscanned', most: 0 }, 'settings'),
   'network-limited': fact({ by: 'fact', fact: 'network_limited', least: 1 }, 'settings'),
   clock: fact({ by: 'fact', fact: 'clock_off_seconds', most: 2 }, 'lists'),
+  'requests-in-time': fact({ by: 'fact', fact: 'requests_late', most: 0 }, 'requests'),
+  groups: { held: { by: 'groups' }, proof: ['releases'], test: PROVEN_BY.groups },
 
   // ── what only a person can answer, and answers again after its time ─────────
   watched: person(QUARTER, 'settings'),
@@ -127,6 +132,14 @@ export const ABILITIES = {
   'incident-plan': person(YEAR, 'stops'),
   'up-to-date': person(MONTH),
   'second-factor': person(YEAR),
+  accountable: person(YEAR),
+  notice: person(YEAR),
+  purpose: person(YEAR),
+  'no-sale': person(YEAR),
+  abroad: person(YEAR),
+  'can-leave': person(YEAR),
+  'told-of-ai': person(YEAR),
+  'person-decides': person(YEAR, 'approvals', 'decisions'),
 } as const satisfies Record<string, Ability>
 export type AbilityId = keyof typeof ABILITIES
 

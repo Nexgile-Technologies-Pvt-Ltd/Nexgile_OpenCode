@@ -65,6 +65,15 @@ export async function writeQuestions(tx: OrgTx, runId: string, questions: readon
     update recovery_runs set tree = jsonb_set(tree, '{questions}', (${{ v: questions }}::jsonb) -> 'v'), updated_at = ${at} where org_id = ${tx.orgId} and id = ${runId} and tree is not null`
 }
 
+/** WLK-2: whether a file that an agent took for one about another product is read all the same. False: it is none of these, or it is so already. The caller holds the run's row. */
+export async function writeFileUse(tx: OrgTx, runId: string, fileId: string, isUsed: boolean, at: Date): Promise<boolean> {
+  const { read } = await readBeside(tx, runId)
+  if (!read.some((r) => r.id === fileId && r.otherProduct && r.otherProduct.isUsed !== isUsed)) return false
+  const now = read.map((r) => (r.id === fileId && r.otherProduct ? { ...r, otherProduct: { ...r.otherProduct, isUsed } } : r))
+  await tx.named('specs.recovery.tree_file_use')`update recovery_runs set tree = jsonb_set(tree, '{read}', (${{ v: now }}::jsonb) -> 'v'), updated_at = ${at} where org_id = ${tx.orgId} and id = ${runId}`
+  return true
+}
+
 /** What was read and what is left out, as the plan of a reading knows it before anybody made a tree (WHL-1): the run has no version of a tree yet. */
 export async function writeBeside(tx: OrgTx, runId: string, beside: TreeBeside, at: Date): Promise<void> {
   await tx.named('specs.recovery.tree_beside')`update recovery_runs set tree = ${beside}::jsonb, updated_at = ${at} where org_id = ${tx.orgId} and id = ${runId} and tree_version = 0`

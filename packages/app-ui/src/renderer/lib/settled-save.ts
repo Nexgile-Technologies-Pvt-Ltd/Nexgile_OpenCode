@@ -40,8 +40,9 @@ export function createSettledSave(wait: number, maxWait = Number.POSITIVE_INFINI
 
 // One listener for all of them: Chromium calls a window's own listeners in the order they were added, also with `capture`
 const leaving = { first: new Set<() => void>(), then: new Set<() => void>() }
-const pageLeaves = () => { for (const saves of [leaving.first, leaving.then]) for (const save of [...saves]) save() }
-const pageHidden = () => { if (document.visibilityState === 'hidden') pageLeaves() }
+/** Saves what the page would save when it goes away, now. */
+export const saveBeforeLeaving = () => { for (const saves of [leaving.first, leaving.then]) for (const save of [...saves]) save() }
+const pageHidden = () => { if (document.visibilityState === 'hidden') saveBeforeLeaving() }
 
 /**
  * Calls `save` when the page may go away: hidden, reloaded or closed. With `first`, before those without it, for a field
@@ -51,16 +52,16 @@ export function onPageLeaving(save: () => void, { first = false }: { first?: boo
   // Its own entry, so that the same function given twice is taken away one at a time
   const entry = () => save()
   if (leaving.first.size + leaving.then.size === 0) {
-    window.addEventListener('beforeunload', pageLeaves)
-    window.addEventListener('pagehide', pageLeaves)
+    window.addEventListener('beforeunload', saveBeforeLeaving)
+    window.addEventListener('pagehide', saveBeforeLeaving)
     document.addEventListener('visibilitychange', pageHidden)
   }
   const saves = first ? leaving.first : leaving.then
   saves.add(entry)
   return () => {
     if (!saves.delete(entry) || leaving.first.size + leaving.then.size > 0) return
-    window.removeEventListener('beforeunload', pageLeaves)
-    window.removeEventListener('pagehide', pageLeaves)
+    window.removeEventListener('beforeunload', saveBeforeLeaving)
+    window.removeEventListener('pagehide', saveBeforeLeaving)
     document.removeEventListener('visibilitychange', pageHidden)
   }
 }

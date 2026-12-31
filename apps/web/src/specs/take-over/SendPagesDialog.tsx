@@ -26,11 +26,13 @@ export interface SendPagesDialogProps {
   projectId: string
   /** Those that may be sent; one: it is the one that is read. */
   pages: readonly PageToTake[]
+  /** They are of a long run, which everybody in the project may read, and not of a chat of the person's own. */
+  ofRun?: boolean
   onSend(to: string | null, pages: readonly PageToTake[]): Promise<void>
   onClose(): void
 }
 
-export function SendPagesDialog({ client, orgId, projectId, pages, onSend, onClose }: SendPagesDialogProps) {
+export function SendPagesDialog({ client, orgId, projectId, pages, ofRun = false, onSend, onClose }: SendPagesDialogProps) {
   const { t } = useTranslation()
   const people = useLoaded(projectId, () => client.call('specs.sentPages.people', { params: { orgId, projectId } }))
   const flagged = pages.filter((p) => p.flags > 0 && !isWithAnother(p))
@@ -67,7 +69,7 @@ export function SendPagesDialog({ client, orgId, projectId, pages, onSend, onClo
       wide
       scrollBody
       title={pages.length === 1 ? t('specs.takeOver.send.titleOne', { title: pages[0]!.title }) : t('specs.takeOver.send.title')}
-      description={<p className="wrap-anywhere">{t('specs.takeOver.send.intro')}</p>}
+      description={<p className="wrap-anywhere">{t(ofRun ? 'specs.takeOver.send.introRun' : 'specs.takeOver.send.intro')}</p>}
       busy={busy}
       onClose={onClose}
       onSubmit={() => void submit()}

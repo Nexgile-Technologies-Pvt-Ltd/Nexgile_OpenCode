@@ -34,6 +34,16 @@ const SettingSchema = z.strictObject({
   optional: z.literal(true).describe('Everything works without it, only the system tells nothing by itself. It can stand in "event" of a start, in "own_server", in "own_tokens" and the address of such an interface, and beside a key or a program when there is another way to sign in: then whoever signs in like that needs it.').optional(),
 }).describe('Something that an administrator fills in, such as the name of the site.')
 
+/** What a system counts by the address on the internet from which it is asked. */
+const TogetherSchema = z
+  .strictObject({
+    at: z.array(IdSchema).min(1).describe('The names in "addresses" that count as one.'),
+    every: DurationSchema.describe('One call at a time, and the next one begins no sooner than so long after the one before: "3s".').optional(),
+    per_hour: z.int().min(1).max(10_000_000).describe('So many calls in one hour.').optional(),
+  })
+  .refine(({ every, per_hour: perHour }) => (every === undefined) !== (perHour === undefined), { error: 'Say either "every" or "per_hour".' })
+  .describe('The system knows us by our address on the internet and by no account. So this holds for all areas of the Runtime and all copies of its program together, however many connections there are.')
+
 /** How the secret of a connection is sent when it is a key. */
 const KeySignInSchema = z.strictObject({
   as: z.union([
@@ -562,8 +572,8 @@ export const AppDescriptionSchema = z
       })
       .describe('For the few calls that a system has only in SOAP 1.1, with "as: soap". The rest of it speaks JSON.')
       .optional(),
-    pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional(), own_day: z.array(IdSchema).min(1).max(10).describe('The names in "addresses" whose calls the system counts for themselves, each with a limit of its own for the day. When that is used up, only they rest, and the others go on. Two names can have one address.').optional(), own_limit: z.array(IdSchema).min(1).max(10).describe('The names in "addresses" whose calls the system counts for themselves in a shorter time, such as in a minute. When it asks for a pause with one of them, only its calls rest, and the others go on.').optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
-    sign_in: z.strictObject({ key: KeySignInSchema.optional(), channel: z.literal(true).describe('The bot with which people talk in a channel of the area signs in with such a key too, so one account can serve both. The channel has the id of this system.').optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account".' }),
+    pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional(), own_day: z.array(IdSchema).min(1).max(10).describe('The names in "addresses" whose calls the system counts for themselves, each with a limit of its own for the day. When that is used up, only they rest, and the others go on. Two names can have one address.').optional(), own_limit: z.array(IdSchema).min(1).max(10).describe('The names in "addresses" whose calls the system counts for themselves in a shorter time, such as in a minute. When it asks for a pause with one of them, only its calls rest, and the others go on.').optional(), together: z.array(TogetherSchema).min(1).max(5).optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
+    sign_in: z.strictObject({ none: z.literal(true).describe('Nobody signs in: the system tells everybody the same and knows no account. Then there is no other way beside it, nothing has a right, nothing changes anything, and "account" is only a question.').optional(), key: KeySignInSchema.optional(), channel: z.literal(true).describe('The bot with which people talk in a channel of the area signs in with such a key too, so one account can serve both. The channel has the id of this system.').optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account", or "none" when nobody does.' }),
     rights: z.record(line(500), RightSchema),
     acts_for: ActsForSchema.optional(),
     /** Where an administrator of that system gives a right. `{client}` is the id of the program. */
@@ -571,14 +581,15 @@ export const AppDescriptionSchema = z
     account: z
       .strictObject({
         request: RequestSchema,
-        name: PlaceSchema,
+        name: PlaceSchema.optional(),
         id: PlaceSchema,
         or: z.strictObject({ name: PlaceSchema, id: PlaceSchema }).describe('Where they stand when "name" and "id" have nothing: for a system that answers otherwise than its documents say.').optional(),
         also: RequestSchema.describe('Is asked too when somebody tests the connection, and only has to be answered: for a system where one service says who somebody is, and another one, with settings of its own, does the work.').optional(),
         of_program: z.literal('itself').describe('A program that signs in without a person has no account over there that it could ask for. It is itself, with the id of its client, or the account for which its certificate speaks.').optional(),
+        as_xml: z.literal(true).describe('The answer is XML.').optional(),
         is_setting: FieldNameSchema.describe('The system tells nobody whose account it is, so it is the one that this setting names. "id" is then a place that the answer has only when the sign-in is right.').optional(),
       })
-      .describe('Asks whose account this is. It changes nothing, so it is the test of a connection too.'),
+      .describe('Asks whose account this is. It changes nothing, so it is the test of a connection too. Where nobody signs in it is only that: it has no "name", and "id" is a place that the answer has whenever it is one of this system.'),
     refusals: RefusalsSchema.optional(),
     fields_of: z
       .strictObject({
@@ -794,6 +805,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   if (app.account.is_setting !== undefined) requests(['account', 'is_setting'], `\${settings.${app.account.is_setting}}`)
   if (app.fields_of) rights(['fields_of'], app.fields_of.right)
   for (const own of ['own_day', 'own_limit'] as const) for (const name of app.pace?.[own] ?? []) if (!Object.hasOwn(app.addresses, name)) say(['pace', own], `"addresses" has no "${name}".`)
+  for (const [index, { at }] of (app.pace?.together ?? []).entries()) for (const name of at) if (!Object.hasOwn(app.addresses, name) || app.pace!.together!.some((other, before) => before < index && other.at.includes(name))) say(['pace', 'together', index, 'at'], Object.hasOwn(app.addresses, name) ? `"${name}" is counted once more above.` : `"addresses" has no "${name}".`)
   if (app.parts) {
     const named = new Set(Object.values(app.actions).map(({ part }) => part))
     for (const id of Object.keys(app.parts)) if (!named.has(id)) say(['parts', id], 'No action stands under it.')
@@ -879,6 +891,12 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     })
   }
   const { of_program: isItself } = app.account
+  if (app.sign_in.none) {
+    if (Object.keys(app.sign_in).length > 1) say(['sign_in', 'none'], 'Nobody signs in, so there is no other way beside it.')
+    for (const field of ['name', 'or', 'also', 'is_setting'] as const) if (app.account[field] !== undefined) say(['account', field], 'Nobody signs in, so there is no account that has a name.')
+    if (Object.keys(app.rights).length > 0) say(['rights'], 'Nobody signs in, so nobody has a right.')
+    for (const [id, { changes }] of Object.entries(app.actions)) if (changes) say(['actions', id, 'changes'], 'Nobody signs in, so nobody could say who has changed something.')
+  } else if (app.account.name === undefined) say(['account', 'name'], 'Say where the answer has it.')
   if (isItself !== undefined && !app.sign_in.program && !app.sign_in.certificate) say(['account', 'of_program'], 'No program signs in here.')
   if (Object.values(app.rights).some(({ of_program: name }) => name !== undefined) && !app.sign_in.program && !app.sign_in.certificate && !app.sign_in.channel) say(['rights'], 'No program signs in here, so no right has a name for one.')
   for (const [name, { includes = [] }] of Object.entries(app.rights)) for (const one of includes) if (!Object.hasOwn(app.rights, one) || one === name) say(['rights', name], `There is no other right "${one}".`)

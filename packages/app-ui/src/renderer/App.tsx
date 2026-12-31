@@ -37,9 +37,11 @@ import { navigate, routes } from './lib/navigate'
 
 // The onboarding wizard is only needed before setup, so it loads on demand.
 const OnboardingWizard = lazyPart(() => import('@/components/onboarding/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })))
+import { draftsOverReload } from './lib/drafts-over-reload'
 import { attachmentFromContentRef, DRAFTS_LOADED_EVENT, toDraftRef } from './lib/drafts'
 import { awaitsDictation, chatsMadeHere, discardsWhenLeft, holdsDraft } from './lib/empty-chat'
-import { createSettledSave, onPageLeaving, type SettledSave } from './lib/settled-save'
+import { createSettledSave, onPageLeaving, saveBeforeLeaving, type SettledSave } from './lib/settled-save'
+import { holdPageFor, keepBeforeLeaving } from '../shared/page-leave'
 import { stripMarkdown } from '../shared/plain-text'
 import { classifyTurnEnd, needsInputBody, turnEndPreview } from '../shared/session-notification'
 import { appendRestoredInput, coerceInputText, holdsOnlyRestored, restoresIntoThisBox } from './lib/input-text'
@@ -454,6 +456,10 @@ export default function App() {
   // during typing; attachments are stored as lightweight refs (path + name) and
   // hydrated via readFileAttachment() on session switch.
   const sessionDraftsRef = useRef<Map<string, SessionDraft>>(new Map())
+  /** What the server could not be told before the page goes, by chat; and `schedulePersistDraft`, for what the page before left */
+  const [overReload] = useState(() => draftsOverReload(() => peekAppHost()?.memberId))
+  const untoldDraftsRef = useRef<Map<string, SessionDraft>>(new Map())
+  const schedulePersistDraftRef = useRef<((sessionId: string) => void) | null>(null)
   /** Whether the kept drafts have arrived: until then nobody knows that a chat holds none */
   const draftsArrivedRef = useRef(false)
   // Unified session options for all session-scoped settings
@@ -884,13 +890,15 @@ export default function App() {
     // is opened so app startup isn't delayed by reading potentially large files.
     window.electronAPI.getAllDrafts().then((drafts) => {
       draftsArrivedRef.current = true
-      if (Object.keys(drafts).length > 0) {
-        // What was typed while they were on their way is newer
-        sessionDraftsRef.current = new Map([...Object.entries(drafts), ...sessionDraftsRef.current])
+      // What the page before could not tell the server is newer than what the server has, and what was typed while they were on their way is newer still
+      const untold = overReload.take()
+      if (Object.keys(drafts).length + Object.keys(untold).length > 0) {
+        sessionDraftsRef.current = new Map([...Object.entries({ ...drafts, ...untold }), ...sessionDraftsRef.current])
+        Object.keys(untold).forEach(sessionId => schedulePersistDraftRef.current?.(sessionId))
         window.dispatchEvent(new CustomEvent(DRAFTS_LOADED_EVENT))
       }
     })
-  }, [appState, loadSessionsFromServer, resolveDefaultConnectionSlug])
+  }, [appState, loadSessionsFromServer, overReload, resolveDefaultConnectionSlug])
 
   // Subscribe to LLM connections change events (live updates when models are fetched)
   useEffect(() => {
@@ -1527,7 +1535,7 @@ export default function App() {
     changeSession(sessionId, { name }, { type: 'rename', name })
   }, [changeSession])
 
-  const handleSendMessage = useCallback(async (sessionId: string, rawMessage: string, attachments?: FileAttachment[], skillSlugs?: string[], rawExternalBadges?: ContentBadge[], sendOptions?: Pick<SendMessageOptions, 'intent' | 'replyTo'>) => {
+  const sendMessageNow = useCallback(async (sessionId: string, rawMessage: string, attachments?: FileAttachment[], skillSlugs?: string[], rawExternalBadges?: ContentBadge[], sendOptions?: Pick<SendMessageOptions, 'intent' | 'replyTo'>) => {
     // A reply the box handed over (taken before any await, so no other send can carry it)
     const replyTo = sendOptions?.replyTo ?? takeOutgoingReply(sessionId)
     let optimisticId: string | null = null
@@ -1751,6 +1759,8 @@ export default function App() {
       }))
     }
   }, [sessionOptions, updateSessionById, skills, sources, windowWorkspaceId, t])
+  // Between the box and the answer of the server the words are nowhere else: the page does not load again by itself meanwhile
+  const handleSendMessage = useCallback((...message: Parameters<typeof sendMessageNow>) => holdPageFor(sendMessageNow(...message)), [sendMessageNow])
   // Sends a message queued with Ctrl+Enter once its chat's turn completes (the event handler above
   // is set up once, so it reaches the current send through this ref)
   sendQueuedMessageRef.current = (sessionId: string, message: QueuedMessage) =>
@@ -1805,17 +1815,28 @@ export default function App() {
 
   // Handle input draft changes per session with debounced persistence
   const draftSavesRef = useRef<Map<string, SettledSave>>(new Map())
+  const draftSendsRef = useRef<Set<Promise<unknown>>>(new Set())
 
   // Cleanup draft save timers on unmount to prevent memory leaks; a page that goes away saves what still waits
   useEffect(() => {
     const saves = draftSavesRef.current
-    const stop = onPageLeaving(() => saves.forEach(save => save.flush()))
+    const stop = onPageLeaving(() => {
+      saves.forEach(save => save.flush())
+      // The answer to these may come too late, or never: the connection may be gone
+      overReload.keep(untoldDraftsRef.current)
+    })
+    // The app's own page load (a changed role) waits until the kept drafts have arrived, also what a message left that could not be sent
+    const stopKeeping = keepBeforeLeaving(async () => {
+      saveBeforeLeaving()
+      await Promise.all(draftSendsRef.current)
+    })
     return () => {
       stop()
+      stopKeeping()
       saves.forEach(save => save.cancel())
       saves.clear()
     }
-  }, [])
+  }, [overReload])
 
   // Getter for draft text - reads from ref without triggering re-renders
   const getDraft = useCallback((sessionId: string): string => {
@@ -1877,10 +1898,18 @@ export default function App() {
     save.touch(() => {
       const draft = kept()
       // Refused for a person who may only read, and not said: nobody asked for a save. The next change saves again.
-      window.electronAPI.setDraft(sessionId, draft).catch(() => {})
+      untoldDraftsRef.current.set(sessionId, draft)
+      const told = () => {
+        if (untoldDraftsRef.current.get(sessionId) !== draft) return
+        untoldDraftsRef.current.delete(sessionId)
+        overReload.forget(sessionId)
+      }
+      const sent = window.electronAPI.setDraft(sessionId, draft).then(told, error => { if (!isConnectionLoss(error)) told() }).finally(() => draftSendsRef.current.delete(sent))
+      draftSendsRef.current.add(sent)
       // A pasted file travels with every save: it waits for a real pause (the box hands its text on every 2 s of typing)
     }, kept().attachments?.some(attachment => attachment.content) ? 3_000 : undefined)
-  }, [store])
+  }, [overReload, store])
+  schedulePersistDraftRef.current = schedulePersistDraft
 
   // A message queued with Ctrl+Enter, sent, edited or removed: its chat's kept draft holds it, or no longer does
   useEffect(() => {

@@ -7,7 +7,7 @@ import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
 import { MOST_KEEP_DAYS } from '@nexgile/agent-runtime/event-addresses'
-import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldKept, deleteOldMemory, deleteOldMemoryCalls, deleteOldMemoryDeletions, deleteOldProofDays, deleteOldRefusals, deleteOldRuleFinds, deleteOldRuleMeasures, deleteOldRunFiles, deleteOldScheduleStarts, deleteOldSeries, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldKept, deleteOldMemory, deleteOldMemoryCalls, deleteOldMemoryDeletions, deleteOldPersonRequests, deleteOldProofDays, deleteOldRefusals, deleteOldRuleFinds, deleteOldRuleMeasures, deleteOldRunFiles, deleteOldScheduleCalls, deleteOldScheduleStarts, deleteOldSeries, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import type { StoredWorkbenches } from '@nexgile/agent-runtime/workbenches'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
@@ -33,6 +33,8 @@ const KEEP_STUDIO_DAYS_MS = 400 * DAY
 /** What the record held on each day, for the rules of a standard: an audit looks at a year, and comes months after its end. */
 const KEEP_PROOF_DAYS_MS = 800 * DAY
 
+/** What people asked about their data, after it was over: California wants to see two years of it (section 7101), and an audit comes months after its end. No name stands in it. */
+const KEEP_REQUESTS_MS = 1_100 * DAY
 /** What was refused to agents of other platforms: whoever comes again after this is counted anew. */
 const KEEP_REFUSALS_MS = 30 * DAY
 /** What became of each time of a schedule: one that comes once a year shows the last one. */
@@ -56,6 +58,7 @@ export function cleaning({ settings, store, workbenches, clock, log }: { setting
     let memories = 0
     let kept = 0
     let refusals = 0
+    let requests = 0
     for (const { id } of settings.areas) {
       troubles += await store.inArea(id, (tx) => deleteOldTroubles(tx, before(KEEP_TROUBLES_MS)), 'cleaning')
       memories += await store.inArea(id, (tx) => deleteOldMemory(tx, clock.now(), { isNoted: hasFeature(settings, id, 'memory') }), 'cleaning')
@@ -64,11 +67,12 @@ export function cleaning({ settings, store, workbenches, clock, log }: { setting
       // a run that is still going on holds on to what it found when it began
       kept += await store.inArea(id, (tx) => deleteOldKept(tx, before(KEEP_KEPT_MS)), 'cleaning')
       refusals += await store.inArea(id, (tx) => deleteOldRefusals(tx, before(KEEP_REFUSALS_MS)), 'cleaning')
-      await store.inArea(id, async (tx) => [await deleteOldScheduleStarts(tx, before(KEEP_SCHEDULE_STARTS_MS)), await deleteOldSeries(tx, before(KEEP_SCHEDULE_STARTS_MS))], 'cleaning')
+      await store.inArea(id, async (tx) => [await deleteOldScheduleStarts(tx, before(KEEP_SCHEDULE_STARTS_MS)), await deleteOldScheduleCalls(tx, before(KEEP_SCHEDULE_STARTS_MS)), await deleteOldSeries(tx, before(KEEP_SCHEDULE_STARTS_MS))], 'cleaning')
       while ((await store.inArea(id, (tx) => deleteOldEventMessages(tx, { now: clock.now(), most: MOST_KEEP_DAYS }), 'cleaning')) > 0) if (stopped.signal.aborted) break
       await store.inArea(id, (tx) => deleteEndedEventSecrets(tx, clock.now()), 'cleaning')
       await store.inArea(id, (tx) => deleteOldEventArrivals(tx, before(KEEP_EVENT_ARRIVALS_MS)), 'cleaning')
       await store.inArea(id, async (tx) => [await deleteOldRuleFinds(tx, before(KEEP_RULE_FINDS_MS)), await deleteOldRuleMeasures(tx, before(KEEP_RULE_FINDS_MS))], 'cleaning')
+      requests += await store.inArea(id, (tx) => deleteOldPersonRequests(tx, before(KEEP_REQUESTS_MS)), 'cleaning')
       eventNames += await store.inArea(id, (tx) => deleteOldTriggerEvents(tx, before(KEEP_EVENT_NAMES_MS)), 'cleaning')
     }
     let observations = 0
@@ -81,7 +85,7 @@ export function cleaning({ settings, store, workbenches, clock, log }: { setting
       // in an area with the part `runs` this is done every few minutes (run-files-part.ts). Here for those that have switched it off
       runFiles += await store.inArea(id, (tx) => deleteOldRunFiles(tx, clock.now()), 'cleaning')
     }
-    return { ...done, troubles, eventNames, memories, kept, refusals, observations, folders, runFiles }
+    return { ...done, troubles, eventNames, memories, kept, refusals, requests, observations, folders, runFiles }
   }
 
   const run = async (): Promise<void> => {

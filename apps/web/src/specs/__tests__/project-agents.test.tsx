@@ -109,6 +109,9 @@ describe('the words of a line', () => {
     expect(new Set(stands).size).toBe(6)
     expect(said({ ...WORK.recovery_run, state: 'needs_you', waitsFor: 'start' })).toBe('The plan to write the specs from the code')
     expect(said({ ...WORK.recovery_run, of: 'check', state: 'needs_you', waitsFor: 'start' })).toBe('The plan to check the specs against the code')
+    // WLK-1: a whole product from one tree may have no code at all, so nothing says "from the code"
+    const whole = { ...WORK.recovery_run, isWhole: true as const }
+    expect([said({ ...whole, state: 'needs_you', waitsFor: 'start' }), said(whole), said({ ...whole, writing: { written: 1, all: 8, helpers: 1 } }), said({ ...whole, state: 'done', step: null })]).toEqual(['The tree of the whole product', 'Making the tree of the whole product', 'Writing the specification of the product', 'Wrote the specification of the product'])
   })
 
   test('the agent asks its person: one question, three, and about what', () => {

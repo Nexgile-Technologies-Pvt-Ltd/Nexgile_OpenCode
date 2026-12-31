@@ -118,9 +118,9 @@ export async function settleBranch(tx: OrgTx, run: RunRow, area: AreaRow, job: J
     goesOn = course.goesOn
     if (course.state === 'waiting') Object.assign(changed, { state: 'waiting', lastError: course.lastError } satisfies Partial<AreaRow>)
     else await over(course.state, course.lastError)
-    // branches that worked at the same time fail together, as when the model does not answer: that is one failure of the run (it began after the last one)
+    // branches that worked at the same time fail together, as when the model does not answer: that is one failure of the run (it began after the last one; what a person stopped is none)
     if (course.isFailure) {
-      const lastFailed = Math.max(0, ...(await readJobs(tx, run.id, { state: 'failed' })).map((j) => j.finishedAt!.getTime()))
+      const lastFailed = Math.max(0, ...(await readJobs(tx, run.id, { state: 'failed' })).filter((j) => j.error !== 'canceled').map((j) => j.finishedAt!.getTime()))
       if (job.startedAt.getTime() > lastFailed) failures += 1
     }
   }

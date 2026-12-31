@@ -23,11 +23,11 @@ export interface LaterPagesParts {
 export class LaterPages {
   constructor(private readonly parts: LaterPagesParts) {}
 
-  /** Reads those of an area whose time has come. How many. */
-  async round(areaId: string, signal: AbortSignal): Promise<number> {
+  /** Reads those of an area whose time has come, or those of one of its files. How many. */
+  async round(areaId: string, signal: AbortSignal, file: string | null = null): Promise<number> {
     const { pieces, onError } = this.parts
     let read = 0
-    for (const { fileId, pages } of await pieces.due(areaId)) {
+    for (const { fileId, pages } of await pieces.due(areaId, file)) {
       signal.throwIfAborted()
       const done = await this.read(areaId, fileId, pages, signal).catch((error: unknown) => {
         signal.throwIfAborted()

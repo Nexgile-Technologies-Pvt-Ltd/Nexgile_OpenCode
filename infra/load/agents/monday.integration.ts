@@ -44,6 +44,7 @@ it.skipIf(!(await hasDocker()))('nothing is lost or done twice while everything 
   expect(result.refused).toEqual({ count: expect.any(Number), weaker: 0 })
   expect(result.refused.count).toBeGreaterThan(1_000)
   // then back to a copy of 15 seconds before the end
+  expect(result.restored, result.notes.join('\n')).not.toBeNull()
   const { books, outside, ...restored } = result.restored!
   expect(books.examples).toEqual([])
   expect(books.right).toBe(books.cases)

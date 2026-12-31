@@ -560,7 +560,10 @@ describe("a run's words", () => {
     expect(fired({ type: 'test_case_edited', caseId: RUN, case: 'TC-12', lastEditAt: T0 })).toStartWith('Edits to TC-12 that stopped at ')
     expect(fired({ type: 'bug_reported', bugId: RUN, bug: 'BUG-3' })).toBe('BUG-3 was reported')
     expect(fired({ type: 'test_run_completed', testRunId: RUN, pass: 1200, fail: 3, blocked: 1, skipped: 2, invalid: 0, untested: 4 })).toBe('A test run ended: 1,200 passed, 3 failed, 7 other')
+    // SWI-2: the message that is sorted
+    expect(fired({ type: 'feedback_created', objectType: 'feedback_item', objectId: RUN, feedback: 'FB-2' })).toBe('FB-2 arrived')
     // a key that is not one, or markup, is never shown
+    expect(fired({ type: 'feedback_created', feedback: SCRIPT })).toBe(fired({ type: 'feedback_created' }))
     expect(fired({ type: 'test_case_created', case: SCRIPT })).toBe('A test case is created')
     expect(fired({ type: 'bug_reported', bug: 'BUG-0' })).toBe('A bug is reported')
     expect(fired({ type: 'test_run_completed', testRunId: RUN, pass: -1, fail: 2 })).toBe('A test run ends')
@@ -573,6 +576,8 @@ describe("a run's words", () => {
     expect(link({ type: 'bug_reported', bug: 'BUG-3' })).toEqual({ href: '/o/acme-dev/specs/NEX/tests/bugs/3', key: 'specs.automations.run.openBug', values: { bug: 'BUG-3' } })
     expect(link({ type: 'test_run_completed', testRunId: RUN })?.href).toBe(`/o/acme-dev/specs/NEX/tests/runs/${RUN}`)
     expect(link({ type: 'test_run_completed', testRunId: '../../settings' })).toBeNull()
+    expect(link({ type: 'feedback_created', feedback: 'FB-2' })).toEqual({ href: '/o/acme-dev/specs/NEX/feedback/FB-2', key: 'specs.automations.run.openFeedback', values: { feedback: 'FB-2' } })
+    expect(link({ type: 'feedback_created', feedback: SCRIPT })).toBeNull()
     expect(link({ type: 'bug_reported', bug: SCRIPT })).toBeNull()
     expect(link({ type: 'work_item_created', objectId: RUN })).toBeNull()
   })

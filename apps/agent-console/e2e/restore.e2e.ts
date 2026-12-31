@@ -2,6 +2,7 @@
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { looksRight } from './support/looks-right.ts'
 import { saidByFrame } from './support/said.ts'
 
 const BANNER = 'After a restore, no action leaves this area'
@@ -142,6 +143,64 @@ test('the banner lists what was done outside after the moment, for whoever compa
   await bench.tell('restored', { area: 'finance', since: { count: 0, actions: [] } })
   await page.reload()
   await expect(banner).toContainText('Nothing was done outside after that moment.')
+})
+
+test('a thousand of them come at once, can be searched, and show every name as it was written', async ({ browser, context, bench }) => {
+  const many = actions(1_000)
+  const long = `Müller & Söhne <b>🚲</b> שלום ${'x'.repeat(170)}`
+  Object.assign(many[0]!, { about: [long], at: '2026-10-25T00:30:00Z' })
+  // the clocks went back: half past two was twice on this night in Berlin
+  Object.assign(many[1]!, { about: ['INV-second'], at: '2026-10-25T01:30:00Z' })
+  await bench.tell('restored', { area: 'finance', since: { count: 1_204, actions: many } })
+  await bench.signInAs(context, 'Olga', { finance: ['operator'] })
+  const page = await context.newPage()
+  const [banner, summary] = [page.getByRole('region', { name: BANNER }), page.getByText('1,204 actions were done outside after that moment', { exact: true }).first()]
+  const rows = banner.getByRole('table').getByRole('row')
+  const took: number[] = []
+  for (let time = 0; time < 20; time++) {
+    const from = Date.now()
+    await page.goto(`${bench.address}/areas/finance/overview`)
+    await summary.click()
+    await expect(rows).toHaveCount(51)
+    took.push(Date.now() - from)
+  }
+  const p95 = took.sort((a, b) => a - b)[18]!
+  console.log(`1,000 actions after a restore: p50 ${took[10]} ms, p95 ${p95} ms`)
+  expect(p95).toBeLessThan(1000)
+
+  await expect(rows.nth(1)).toContainText(long)
+  await expect(page.locator('b')).toHaveCount(0)
+  await expect(rows.nth(1).getByRole('cell').nth(2)).toHaveText(/25 October 2026.*02:30/)
+  await expect(rows.nth(2).getByRole('cell').nth(2)).toHaveText(/25 October 2026.*02:30/)
+  await looksRight(page)
+
+  // only with the keyboard: the field, a number of an invoice, and nothing that fits
+  const field = banner.getByRole('searchbox', { name: 'Find by action, field or key' })
+  await summary.focus()
+  await page.keyboard.press('Tab')
+  await expect(field).toBeFocused()
+  await page.keyboard.type('inv-99')
+  await expect(rows).toHaveCount(12)
+  await expect(banner.getByText('11 actions found.')).toBeVisible()
+  await expect(saidByFrame(page).getByText('11 actions found.')).toHaveCount(1)
+  await expect(banner).toContainText('The oldest 1,000 stand here.')
+  await field.fill('nothing like this')
+  await expect(banner.getByText('0 actions found.')).toBeVisible()
+  await expect(banner.getByRole('table')).toHaveCount(0)
+  await expectAccessible(page)
+  await field.fill('')
+  await expect(rows).toHaveCount(51)
+
+  const phone = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 }, colorScheme: 'dark' })
+  await bench.signInAs(phone, 'Olga', { finance: ['operator'] })
+  const small = await phone.newPage()
+  await small.goto(`${bench.address}/areas/finance/overview`)
+  await small.getByText('1.204 Aktionen sind nach diesem Zeitpunkt außerhalb geschehen', { exact: true }).first().click()
+  await small.getByRole('searchbox', { name: 'Nach Aktion, Feld oder Schlüssel suchen' }).fill('müller')
+  await expect(small.getByText('1 Aktion gefunden.')).toBeVisible()
+  await fits(small)
+  await expectAccessible(small)
+  await phone.close()
 })
 
 test('a copy to look at says so over every page, and says why nothing can be changed', async ({ context, bench }) => {

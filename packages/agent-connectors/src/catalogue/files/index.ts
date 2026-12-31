@@ -4,6 +4,7 @@ import type { ShownExamples } from '../example.ts'
 
 export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDescription }>>> = {
   "apollo": () => import('./apollo.ts'),
+  "arxiv": () => import('./arxiv.ts'),
   "asana": () => import('./asana.ts'),
   "box": () => import('./box.ts'),
   "calendly": () => import('./calendly.ts'),
@@ -18,6 +19,7 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
   "github": () => import('./github.ts'),
   "google-maps": () => import('./google-maps.ts'),
   "google-workspace": () => import('./google-workspace.ts'),
+  "hacker-news": () => import('./hacker-news.ts'),
   "hubspot": () => import('./hubspot.ts'),
   "instagram": () => import('./instagram.ts'),
   "instantly": () => import('./instantly.ts'),
@@ -45,6 +47,7 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
 
 export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: ShownExamples }>>> = {
   "apollo": () => import('./apollo.examples.ts'),
+  "arxiv": () => import('./arxiv.examples.ts'),
   "asana": () => import('./asana.examples.ts'),
   "box": () => import('./box.examples.ts'),
   "calendly": () => import('./calendly.examples.ts'),
@@ -59,6 +62,7 @@ export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: Sho
   "github": () => import('./github.examples.ts'),
   "google-maps": () => import('./google-maps.examples.ts'),
   "google-workspace": () => import('./google-workspace.examples.ts'),
+  "hacker-news": () => import('./hacker-news.examples.ts'),
   "hubspot": () => import('./hubspot.examples.ts'),
   "instagram": () => import('./instagram.examples.ts'),
   "instantly": () => import('./instantly.examples.ts'),

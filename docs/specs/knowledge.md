@@ -1167,7 +1167,10 @@ line stands below its text. For every other file the button is in its menu.
 - **Several lines that say the same** of what was decided, such as a rule and the design of the feature, each get a card with the same words of the
   meeting, so that none of them keeps the old value.
 - **The opposite of what a page says** is never a quiet change. It becomes a comment on that line with both places, and people decide
-  which one holds ([comments.md](comments.md)).
+  which one holds ([comments.md](comments.md)). With `specs.full_depth` on, a decision whose people named the old rule, or said that it changes
+  ("so far it gets one file each night"), is a change and no contradiction.
+- **What you agreed to leave out** ("not in the first version") goes, with `specs.full_depth` on, into the list **Not part of this** of its page, or of the
+  page about the whole product when its own has none.
 - **"Not before February"** is a time and no requirement: it becomes a note of the phase of the plan. Without a phase it is a comment on the page.
 - **A requirement that shall go** is a suggestion to delete it, like any other.
 - **To do**: what somebody has to do stands below the cards and becomes a work item when you press **Make a work item**.
@@ -1181,7 +1184,7 @@ line stands below its text. For every other file the button is in its menu.
 - **If you may not suggest on a page**, somebody who may is asked: who had the meeting read, else who looks after the page. They must be able
   to open the file. It waits on their home, and they get one notice for all of it. Whoever may only read sees the cards without buttons.
 - **A long meeting** is read in parts of about half an hour. The cards of each part are there at once. When it stops, the panel says how far it
-  came and why, and **Go on reading** goes on from there. Of a meeting of more than eight hours the end is not read, and the panel says so.
+  came and why, and **Go on reading** goes on from there. An agent that noted decisions and then gave none is asked once more by itself. Of a meeting of more than eight hours the end is not read, and the panel says so.
 - **A new text of the file**: the panel says that the cards are of the older one. **Read it again** starts from the beginning and keeps what
   became something.
 - **Who said it** stands on the card. In **Settings → General** of the project an Admin can take the tick from **Show who said something**: then it

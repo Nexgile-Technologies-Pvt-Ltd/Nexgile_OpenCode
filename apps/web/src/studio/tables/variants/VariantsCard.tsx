@@ -65,7 +65,7 @@ function Entry({ href, isShown, title, says, news, name }: { href: string; isSho
   return (
     <li>
       <ShellLink href={href} aria-current={isShown ? 'true' : undefined} className={`flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 rounded-lg px-2 py-1.5 ${FOCUS} ${isShown ? 'bg-accent-tint' : 'hover:bg-fill-hover'}`} data-variant={name}>
-        <span dir="auto" className="min-w-0 flex-1 basis-24 font-semibold wrap-anywhere">{title}</span>
+        <span dir="auto" className="min-w-0 grow font-semibold wrap-anywhere">{title}</span>
         <span className="ms-auto text-end text-secondary">{says}</span>
         {(wrong > 0 || things > 0 || held > 0) && (
           <span className="flex w-full flex-wrap gap-x-3 gap-y-0.5">

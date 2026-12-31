@@ -114,6 +114,8 @@ export interface AreaSettings {
   doorRequestsPerMinute: number
   /** The roles that may say which documents agents may decide with. Empty: nobody may, and an agent that has to decide finds nothing. */
   pageOwners: string[]
+  /** The roles whose people and keys may make a schedule that calls a web address and can change something there (STP-6). They look after the settings of the area beside that. Empty: nobody may. */
+  callMakers: string[]
   /** When somebody is told that something is wrong, who, and by which way. They work where the feature `alerts` is on. */
   alerts: AlertRules
   /** What the area says about its schedules, by their names: when they start, on which days they do not, and with what. They hold where the feature `schedules` is on. */
@@ -442,10 +444,14 @@ const NO_CHECK_ID = 'is not the id of a check: small letters, digits and "-", at
 const MOST_CHECKS = 50
 
 /** The fields of an area that a page of the Console can change too: each reads what the file has, and what comes from a page. */
+/** Without a word of the area, whoever looks after its settings may make each call. */
+export const CALL_MAKERS: readonly string[] = ['administrator']
+
 export const AREA_VALUES = {
   observationDays: z.int().min(1).max(36_500),
   fileDays: z.union([z.literal(false), z.int().min(1).max(36_500)], { error: 'is not a number of days from 1 to 36500, and not false' }),
   pageOwners: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
+  callMakers: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
   confirmWithinDays: z.int().min(1).max(365),
   doorRequestsPerMinute: z.int().min(1).max(100_000),
   testsFromCases: z.boolean(),
@@ -659,6 +665,7 @@ function schemas({ folder, env }: SettingsSource) {
     modelLabels: labelsOfModels.nullish().transform((v) => v ?? []),
     modelFacts: AREA_VALUES.modelFacts.nullish().transform((v): FactsOfArea => v ?? {}),
     pageOwners: AREA_VALUES.pageOwners.nullish().transform((v) => v ?? []),
+    callMakers: AREA_VALUES.callMakers.nullish().transform((v) => v ?? [...CALL_MAKERS]),
     confirmWithinDays: AREA_VALUES.confirmWithinDays.nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
     doorRequestsPerMinute: AREA_VALUES.doorRequestsPerMinute.nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
     alerts: AREA_VALUES.alerts.nullish().transform((v): AlertRules => v ?? {}),

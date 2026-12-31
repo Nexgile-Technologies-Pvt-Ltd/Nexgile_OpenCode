@@ -8,7 +8,7 @@
  * - **What ended is settled:** what it cost, also of a try that failed; the area is done, goes on in another answer (it ran
  *   out of time with something written), waits for its next try, or failed after three.
  * - **The run pauses** when the agent cannot work (`agent_unavailable`), after five tries that failed one after another
- *   (`failures`; one that found no free machine is none), when its budget is spent (`budget`) and when the organisation's long runs reached their limit of the day
+ *   (`failures`; one that found no free machine is none; after it nothing starts for a minute, and longer each time, until a person has a part tried again), when its budget is spent (`budget`) and when the organisation's long runs reached their limit of the day
  *   (`daily_limit`: it goes on the next day by itself), or when what a person approved first of its tree is written (`part`, WHL-2). What works then still ends, but for the first.
  * - **Each step has its model** (TIM-3, step-models.ts), by the word of the run. While the provider of one does not answer, what needs it waits, which counts
  *   as no failed try; one that is not offered any more, or was silent for some hours, pauses the run (`model_away`).
@@ -77,7 +77,7 @@ import { endRun, RECOVERY_FLAG, said, type DayLimit } from './service.ts'
 import { isAwayForGood, MODEL_AWAY, modelSaid, modelsOfRun, withAway, withEnded, withStarted } from './step-models.ts'
 import { readArea, readAreas, readRun, readRunMap, writeArea, writeRun, writeRunMap, type AreaRow, type RunRow } from './store.ts'
 import { hasOpenFeatures } from './tree-store.ts'
-import { answersInLine, endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, renewLease, withoutMachine, isForLater, type JobRow } from './work-store.ts'
+import { answersInLine, endJob, enqueueWork, FAILED_WAIT_MS, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, renewLease, restsUntil, withoutMachine, isForLater, type JobRow } from './work-store.ts'
 import { budgetEnded } from '../../modules/usage/budget-gate.ts'
 
 export interface RecoveryWorkEnv extends BranchEnv {
@@ -104,8 +104,6 @@ export const WORK_EVERY_MS = 60_000
 const WAITING_EVERY_MS = 900_000
 /** Pauses that end by themselves once what the run waits for is there. */
 const BY_ITSELF: ReadonlySet<RecoveryPause> = new Set(['daily_limit', 'model_away'])
-/** After a failed try nothing starts for this long, for two in a row twice as long, and so on: a fault that passes costs a run few tries. */
-export const FAILED_WAIT_MS = 60_000
 /** The longest an answer may take: the life of its token for the Specs tools. */
 export const AREA_TIMEOUT_MS = 900_000
 /** Answers of one try: one that ran out of time goes on in the next while there is money left for it. */
@@ -301,8 +299,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   const jobs = await readJobs(tx, run.id)
   const without = withoutMachine(jobs)
   if (without && at.getTime() < without.finishedAt!.getTime() + Math.min(jobs.length - 1 - jobs.findLastIndex((j) => !isForLater(j.error)), NO_MACHINE_WAITS) * FAILED_WAIT_MS) return plan
-  const failedAt = Math.max(0, ...jobs.filter((j) => j.state === 'failed').map((j) => j.finishedAt!.getTime()))
-  if (run.failures > 0 && at.getTime() < failedAt + run.failures * FAILED_WAIT_MS) return plan
+  if (at.getTime() < restsUntil(run.failures, jobs)) return plan
   // one at a time asks whether a machine is free by now
   const atOnce = without ? 1 : isTree ? (await branchesNow(env, tx)).now : RECOVERY_LIMITS.areasAtOnce
   let reserved = checks.reservedUsd + running.reduce((n, j) => n + j.maxCostUsd, 0)

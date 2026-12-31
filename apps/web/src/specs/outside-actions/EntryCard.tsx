@@ -60,7 +60,7 @@ export function EntryCard({ entry: e, list, at, open, draft, headingId, onDraft 
     <div ref={box} className="flex min-w-0 flex-col gap-3" data-outside-card={e.id} data-state={e.state}>
       <header className="flex min-w-0 flex-col gap-0.5">
         <h2 id={headingId} tabIndex={-1} dir="auto" className="text-label-lg font-semibold outline-none wrap-anywhere focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-accent">{nameOf(e, t)}</h2>
-        <p className="text-label-sm text-secondary">{t(e.state === 'waiting' ? (can('change') ? 'specs.outsideActions.card.asThereChange' : 'specs.outsideActions.card.asThere') : 'specs.outsideActions.card.asWritten')}</p>
+        <p className="text-label-sm text-secondary">{t(e.state === 'waiting' ? (can('change') ? 'specs.outsideActions.card.asThereChange' : 'specs.outsideActions.card.asThere') : e.state === 'done' ? 'specs.outsideActions.card.asDone' : 'specs.outsideActions.card.asWritten')}</p>
       </header>
       {outcome && (
         <div role="status" className={`flex min-w-0 flex-col gap-1 rounded-md border px-3 py-2 text-label-sm wrap-anywhere ${TONES[outcome.tone]}`} data-outside-outcome={outcome.tone}>
@@ -86,7 +86,7 @@ export function EntryCard({ entry: e, list, at, open, draft, headingId, onDraft 
           {e.source.quote && <q className="mt-0.5 block text-secondary" dir="auto" data-outside-quote="">{e.source.quote}</q>}
         </Row>
         {e.why && <Row name="why" label={t('specs.outsideActions.card.why')}>{e.why}</Row>}
-        {e.ifNothing && <Row name="nothing" label={t('specs.outsideActions.card.ifNothing')}>{e.ifNothing}</Row>}
+        {e.ifNothing && e.state !== 'done' && <Row name="nothing" label={t('specs.outsideActions.card.ifNothing')}>{e.ifNothing}</Row>}
         <Row name="back" label={t('specs.outsideActions.card.back')}>{wayBackWords(e, t)}</Row>
         {e.changedBy && <Row name="changed" label={t('specs.outsideActions.card.changedBy')}>{e.changedBy.name || t('specs.outsideActions.somebody')}</Row>}
       </dl>

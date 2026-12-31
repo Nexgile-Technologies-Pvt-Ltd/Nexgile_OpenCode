@@ -80,7 +80,7 @@ const REASONS: Readonly<Record<string, DataReason>> = {
 function failed(error: unknown, statedBytes: number | null, limit: number): NoAnswer {
   if (error instanceof NoAnswer) return error
   // what it can change is for whoever looks after the connection
-  if (error instanceof MayWrite) return new NoAnswer('failed', 'not_ready', 'The account of this connection can change something in the database, so nobody asks with it until an administrator has repaired it.', statedBytes)
+  if (error instanceof MayWrite) return new NoAnswer('failed', 'not_ready', 'The account of this connection can change something in the database, so nobody asks with it until that is repaired under Settings, Databases.', statedBytes)
   if (error instanceof SqlFailure) {
     // the words of the library are for the settings of a file, which nobody has here
     if (error.code === 'too_expensive') return new NoAnswer('over_limit', 'bytes', `This question would read more than ${bytesInWords(limit)}, which is the limit of the connection for one question. It was not asked.`, statedBytes)
@@ -92,8 +92,8 @@ function failed(error: unknown, statedBytes: number | null, limit: number): NoAn
 
 const notReady = (row: store.ConnectionRow): string | null => {
   if (row.isPaused) return 'This connection is paused.'
-  if (row.provenAt === null) return row.checkId !== null ? 'This connection is being checked. Ask again in a minute.' : 'Nobody has shown yet that the account of this connection can only read. An administrator sees why under Settings, Databases.'
-  return row.cataloguePlace === null ? 'Nobody knows yet what is in this database. An administrator checks it under Settings, Databases.' : null
+  if (row.provenAt === null) return row.checkId !== null ? 'This connection is being checked. Ask again in a minute.' : 'Nobody has shown yet that the account of this connection can only read. Whoever looks after it sees why under Settings, Databases.'
+  return row.cataloguePlace === null ? 'Nobody knows yet what is in this database. Whoever looks after it can check it under Settings, Databases.' : null
 }
 
 /** What the check of a statement has to know: every table that it can be about. */
@@ -113,8 +113,8 @@ function whyClosed(tables: readonly store.TableRow[]): NoAnswer | null {
   if (!closed) return null
   const name = `${closed.schema}.${closed.name}`
   return closed.state === 'look_at_view'
-    ? new NoAnswer('refused', 'look_at_view', `The view "${name}" can show columns that are hidden. An administrator looks at it first, under Settings, Databases.`)
-    : new NoAnswer('refused', 'lost_rule', `In the table "${name}" a column that was hidden is not there any more, so it can have another name now. An administrator says which, under Settings, Databases.`)
+    ? new NoAnswer('refused', 'look_at_view', `The view "${name}" can show columns that are hidden. Whoever looks after the connection has to look at it first, under Settings, Databases.`)
+    : new NoAnswer('refused', 'lost_rule', `In the table "${name}" a column that was hidden is not there any more, so it can have another name now. Whoever looks after the connection has to say which, under Settings, Databases.`)
 }
 
 interface Read {
@@ -155,7 +155,7 @@ async function stated(env: DataEnv, orgId: string, { row, sql, paths }: Read, si
 
 /** Whether it fits into the limits of a question. The day is looked at where the question is written down. */
 function overQuestion({ limits }: store.ConnectionRow, bytes: number | null): NoAnswer | null {
-  if (bytes === null) return limits.asksWithoutEstimate ? null : new NoAnswer('over_limit', 'no_estimate', 'The database does not say how much this question would read, and this connection asks only questions of which it is known. It was not asked. An administrator can allow it under Settings, Databases.')
+  if (bytes === null) return limits.asksWithoutEstimate ? null : new NoAnswer('over_limit', 'no_estimate', 'The database does not say how much this question would read, and this connection asks only questions of which it is known. It was not asked. Whoever looks after it can allow it under Settings, Databases.')
   return bytes > limits.bytes ? new NoAnswer('over_limit', 'bytes', `This question would read ${bytesInWords(bytes)}, and the limit of the connection for one question is ${bytesInWords(limits.bytes)}. It was not asked. Ask for fewer days or fewer columns.`, bytes) : null
 }
 function overDay({ limits }: store.ConnectionRow, before: number, bytes: number | null): NoAnswer | null {

@@ -396,6 +396,18 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // WLK-2: a text that tells an agent what to do; the words of a file only for who may read it
+  recovery_orders: {
+    columns: ['id', 'org_id', 'run_id', 'file_id', 'file_version', 'tracker_id', 'ticket_key', 'comment', 'repository_id', 'path', 'line', 'label', 'quote', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_recovery_orders')<Row>`
+        select t.id, t.org_id, t.run_id, t.file_id, t.file_version, t.tracker_id, t.ticket_key, t.comment, t.repository_id, t.path, t.line, t.label, t.quote, t.created_at
+        from recovery_orders t
+        where t.org_id = ${tx.orgId}
+          and exists (select 1 from recovery_runs r join spec_projects p on p.org_id = r.org_id and p.id = r.project_id where r.org_id = t.org_id and r.id = t.run_id)
+          and (t.file_id is null or exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id))
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
   // Features: their rules with who confirmed them and why one left, where a feature is live, and which are retired (IMP-3, IMP-11, RUL-2, RPL-7)
   feature_rules: {
     columns: [

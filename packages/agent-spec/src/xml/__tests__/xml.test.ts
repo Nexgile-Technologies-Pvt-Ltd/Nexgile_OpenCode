@@ -3,7 +3,7 @@ import { fitData } from '../../schema/data-check.ts'
 import type { DataSchema } from '../../schema/data.ts'
 import type { Json } from '../../schema/values.ts'
 import { pick, randomFrom } from '../../files/__tests__/random.ts'
-import { elementOf, emptyElements, fillTemplate, piecesWithReferences, qualifiedName, readTemplate, readXml, valueOfXml, XmlValueError, type XmlElement, type XmlValueOptions } from '../index.ts'
+import { elementOf, emptyElements, fillTemplate, piecesWithReferences, qualifiedName, readingXml, readTemplate, readXml, valueOfXml, XmlValueError, type XmlElement, type XmlValueOptions } from '../index.ts'
 import { ANSWERS } from './answers.ts'
 
 const rootOf = (text: string): XmlElement => {
@@ -181,4 +181,19 @@ describe('a template that is wrong is refused with its place', () => {
     expect(pieces.map(({ text, isAlone, isAttribute }) => [text, isAlone, isAttribute])).toEqual([['${input.x}', true, true], ['- ${input.y}', false, true], ['${input.z}', true, false], ['x ${input.z}', false, false]])
     for (const piece of pieces) expect(text.slice(piece.from).startsWith(piece.text)).toBe(true)
   })
+})
+
+test('two long texts that are read in turns do not disturb each other', () => {
+  const long = (name: string, count: number): string => `<${name}>${Array.from({ length: count }, (_, index) => `<one><${name}-name>${name} ${index}</${name}-name></one>`).join('\n')}</${name}>`
+  const all = [['a', 7_000], ['some-longer-name', 5_100]] as const
+  const reading = all.map(([name, count]) => ({ name, count, work: readingXml(long(name, count)), steps: 0, read: null as ReturnType<typeof readXml> | null }))
+  while (reading.some(({ read }) => read === null)) {
+    for (const one of reading) {
+      if (one.read !== null) continue
+      const step = one.work.next()
+      if (step.done) one.read = step.value
+      else one.steps++
+    }
+  }
+  for (const { name, count, steps, read } of reading) expect([name, steps > 4, read?.ok && read.root.children.length, read?.ok && read.root.children.at(-1)!.children[0]!.text]).toEqual([name, true, count, `${name} ${count - 1}`])
 })

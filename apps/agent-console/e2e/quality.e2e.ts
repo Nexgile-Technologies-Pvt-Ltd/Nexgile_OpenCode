@@ -398,6 +398,7 @@ test('two administrators change the same agent: the second one is told, and noth
 })
 
 test('a second administrator has to agree, the settings file has locked it, or it alone says what is judged', async ({ context, browser, bench }) => {
+  await bench.asWritten('sonata')
   await Promise.all(['ballad', 'opera', 'sonata'].map((area) => bench.tell('service', { area })))
   const { page } = await open(bench, context, 'ballad', { path: 'quality/judged' })
   await main(page).getByRole('button', { name: 'Judge an agent' }).click()
@@ -556,6 +557,7 @@ test('every answer takes long, the server has a mistake, or the line is gone: th
 })
 
 test('where the part is off there is no page, no address and no question on the page of a run', async ({ context, bench }) => {
+  await bench.asWritten('kiln')
   await bench.tell('testedBookings', { area: 'kiln', models: ['large'] })
   const { page, api } = await open(bench, context, 'kiln')
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Models' })).toBeVisible()

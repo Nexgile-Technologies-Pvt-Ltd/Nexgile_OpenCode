@@ -9,6 +9,8 @@
  * - Who opens a chat whose agent is still writing, or waits for their answer to its questions, came for that: it begins at its end.
  * - Taken along means: just as far as the end of the answer shows. The question box under it makes room, so that it does not push
  *   the list out at the top.
+ * - Of a question of the agent that is higher than the visible part, the beginning shows and not the end (EAS-2, #2276): who has to
+ *   answer reads the question first, and then the choices.
  * - While the person writes in the question box, the box is what stays. Where the box has a place of its own at the lower end (#1854,
  *   agent-drawer.css), it stays by itself: the text is kept, and what stands behind the box does not show.
  * - The chat scrolls in the drawer, or with the whole page (the Agent page): the nearest ancestor that scrolls.
@@ -22,6 +24,8 @@ import { useEffect, useState } from 'react'
 const END_PX = 24
 /** What stands right under the last answer while it is written, with its Cancel. */
 const UNDER_PX = 56
+/** What stays free over a question of the agent that is higher than the visible part. */
+const OVER_PX = 8
 /** For so long the thing that was pressed stays where it is. */
 const PRESSED_MS = 1_000
 
@@ -30,6 +34,8 @@ const TEXT = '[data-chat-message="person"], [data-answer-body] > *'
 const ANY = '[data-chat-message]'
 /** An answer that is being written, and questions of the agent that nobody answered yet. */
 const GOES_ON = '[data-answer-status="streaming"], [data-questions-state="open"]'
+/** The one question that waits, where the agent asks one at a time. */
+const ONE_QUESTION = '[data-questions-state="open"]:has([data-one-question])'
 
 export interface Place {
   /** The person was at the end: where the chat has to be scrolled at least to show the end of the last answer; null: they read elsewhere. */
@@ -85,12 +91,14 @@ export function keepPlace(list: HTMLElement): () => void {
     }
     return null
   }
-  /** How far the chat is scrolled at least when the end of the last answer shows. */
+  /** How far the chat is scrolled at least when the end of the last answer shows, or the beginning of a question that is higher than the visible part. */
   const endShown = () => {
     const under = covered()
     // with the box in its place, also what belongs to the answer and stands under it: the documents it changed
     const end = (under > 0 && chat.querySelector('[data-chat-end]')) || list
-    return end.getBoundingClientRect().bottom - topOf() + scroller.scrollTop + (under || UNDER_PX) - scroller.clientHeight
+    const shown = end.getBoundingClientRect().bottom - topOf() + scroller.scrollTop + (under || UNDER_PX) - scroller.clientHeight
+    const question = [...list.querySelectorAll(ONE_QUESTION)].at(-1)
+    return question ? Math.min(shown, question.getBoundingClientRect().top - topOf() + scroller.scrollTop - OVER_PX) : shown
   }
   /** The question box, while something is being written there. */
   const writtenIn = (): Element | null => {

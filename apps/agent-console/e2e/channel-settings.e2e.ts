@@ -273,6 +273,7 @@ test('who sees what: an auditor reads, an operator sends a test message, others 
 })
 
 test('what the settings file sets up is shown and not changed, and where no page may change anything it says who can', async ({ context, bench }) => {
+  await bench.asWritten('jetty', 'isthmus')
   const { page } = await open(bench, context, 'jetty')
   await expect(rows(page)).toContainText('Works')
   await expect(rows(page)).toContainText('Bot “Agents of the jetty”')

@@ -315,6 +315,7 @@ test('SWI-1: who starts a run over the whole code ticks what keeps its documents
   const ticks = dialog.locator('[data-first-week-choose]')
 
   // switched off, the dialog is the one from before
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   await openShown(page, team, url, page.locator('[data-recovery-run-state="planned"]'))
   await start.click()
   await expect(dialog).toContainText('$5.00')
@@ -471,7 +472,7 @@ test.describe('with runner containers', () => {
 
     await press(page, 'sort', 'try').click()
     await expect(outcome(page, 'sort')).toHaveAttribute('data-offer-state', 'going', { timeout: 15_000 })
-    await expect(outcome(page, 'sort')).toContainText(en('specs.automations.offers.outcome.tried'))
+    await expect(outcome(page, 'sort')).toContainText(en('specs.automations.offers.outcome.tried', { name: en('specs.automations.lines.sort.name') }))
     const automation = async () => (await client.call('specs.automations.list', { params: at })).items[0]!
     expect((await automation()).enabled).toBe(false)
     const runs = async () => (await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId: (await automation()).id }, query: { limit: 25 } })).items

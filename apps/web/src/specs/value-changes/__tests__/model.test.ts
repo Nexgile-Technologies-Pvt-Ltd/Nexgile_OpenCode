@@ -55,6 +55,10 @@ describe('the words above the list', () => {
     const [same, other, unsure] = [place(), place({ means: 'other' }), place({ means: 'unsure' })]
     expect(countWords(change([]), t)).toEqual(['The old value stands nowhere else.'])
     expect(countWords(change([], { kind: 'rule' }), t)).toEqual(['No other place says the same.'])
+    // once they were changed it stands there no longer
+    expect(countWords(change([same, same, other], { state: 'changed' }), t)).toEqual(['The old value stood in 3 other places.'])
+    expect(countWords(change([same], { state: 'changed', kind: 'rule', now: null }), t)).toEqual(['1 other place talked about it.'])
+    expect(countWords(change([same, same], { state: 'changed', kind: 'rule' }), t)).toEqual(['2 other places still said something else.'])
     expect(countWords(change([same, same, other]), t)).toEqual(['The old value stands in 3 other places.', 'In 2 it means the same.'])
     expect(countWords(change([same, same]), t)).toEqual(['The old value stands in 2 other places.', 'It means the same in all of them.'])
     expect(countWords(change([same]), t)).toEqual(['The old value stands in 1 other place.', 'In 1 it means the same.'])
@@ -93,6 +97,9 @@ describe('when the page says something', () => {
     expect([isRecent(done, day + 1), isRecent(done, day + 25 * 3_600_000), isRecent(done, day + RECENT_MS)]).toEqual([true, true, false])
     expect(isRecent(change([], { state: 'back' }), day)).toBe(false)
     expect(isRecent(change([], { state: 'flagged' }), day)).toBe(false)
+    // pressed while an agent still reads: the page keeps the list, without a chip
+    const more = change([place({ state: 'changed' })], { meaning: 'asked' })
+    expect([more.state, isWaiting(more), isRecent(more, day + 1), isRecent(change([], { meaning: 'asked' }), day + 1)]).toEqual(['open', false, true, false])
   })
   test('it is read again while an agent reads, the code is looked through, or pages are written', () => {
     expect([isAsking(change([], { meaning: 'asked' })), isComing(change([], { isWhole: false })), isComing(change([], { state: 'going_back' })), isComing(change([]))]).toEqual([true, true, true, false])

@@ -632,6 +632,28 @@ so the stack does not set it. The `runner-fake-llm` seed configures only the hos
 container runner gets its model connection from the test or the person (WEB-06), with the base
 URL above.
 
+### Workspaces with a made-up Azure DevOps or Bitbucket
+
+platform-api asks the made-up Azure DevOps and Bitbucket in the place of `dev.azure.com`, `bitbucket.org` and `api.bitbucket.org`. A
+workspace does not: its container goes to the real host, where the made-up repositories are not, so its checkout ends "Authentication
+failed". On Docker Engine for Linux, one more program leads the containers to the made-up hosts under the real names (PRQ-3):
+
+```sh
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach --gitlab=fake
+bun infra/dev/made-up-names.ts up      # stays in the foreground; run it again after `bun run runner:image`
+bun infra/dev/made-up-names.ts down    # takes it away, and the image is as it was built
+```
+
+It gives the runner image `nexgile/cloud-runner:dev` one layer with a certificate of its own, and the network `nexgile-runners` addresses
+that a workspace's gateway may go to. The gateway, its list of allowed hosts and the certificate check of Git stay as they are. Delete the
+workspaces that run before you start or end it: Docker keeps a network that is in use.
+
+The browser tests that need it say so when they are skipped, and run with `NEXGILE_E2E_MADE_UP_NAMES=1`:
+
+```sh
+NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MADE_UP_NAMES=1 bun run test:e2e:web -- pull-request-review-hosts.e2e.ts --project=chromium
+```
+
 ## Fake AI model
 
 `infra/dev/fake-llm.ts` (port 4120) is an OpenAI-compatible server with model `fake-model` that

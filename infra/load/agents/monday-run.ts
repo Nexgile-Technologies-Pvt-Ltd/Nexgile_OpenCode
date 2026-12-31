@@ -174,7 +174,10 @@ export async function runMonday(plan: MondayPlan, options: MondayOptions, before
       orders: await stateOf('order', orders), doubled: orderRuns - orders.orders.size - tried.length, talks: (await withoutEnd(installation, talks)).length + (ongoing ? (await withoutEnd(installation, ongoing)).length : 0), sums: (await stateOf('sum', sums)) + wrongSums,
       reports: await stateOf('report', reports), files: files.wrong.length, judged: judges.missing, open, waiting: waits - stillWaiting, libraries: [...served.taken].filter((invoice) => !served.paid.has(invoice)).length,
     }
-    const restored = taken.copy && (await goBack(monday, await taken.copy, accepted, { trier, usualFirstWordMs: usual.firstWordMs.p50 ?? 0, ratePerSecond: Math.max(20, 4 * plan.ordersPerSecond) }))
+    // the hours before it stay counted, whatever happens on the way back. Without its numbers, nobody takes the day for a good one
+    const notBack: string[] = []
+    const isBack = taken.copy?.then((copy) => goBack(monday, copy, accepted, { trier, usualFirstWordMs: usual.firstWordMs.p50 ?? 0, ratePerSecond: Math.max(20, 4 * plan.ordersPerSecond) }))
+    const restored = (await isBack?.catch((err: Error) => void notBack.push(`the way back to the copy: ${err.stack ?? err.message}`.slice(0, 2_000)))) ?? null
     return {
       books: compared,
       repeated: books.repeated,
@@ -200,7 +203,7 @@ export async function runMonday(plan: MondayPlan, options: MondayOptions, before
       used: { ...used, grownBytes },
       notes: [
         ...said({ talks, orders, sums, reports, pages: looked, searches, files, judges, 'the area beside it': empty, ...(ongoing && { 'the long conversation': ongoing }), ...(refused && { 'what is not theirs': refused }), 'the person': monday.approver, 'programs of customers': served }),
-        ...files.wrong.slice(0, 5).map((one) => `files: ${one}`), ...compared.examples, ...(record.status === 0 ? [] : [`the record: ${record.said.slice(0, 500)}`]), ...(restored?.notes.map((one) => `the restore: ${one}`) ?? []),
+        ...files.wrong.slice(0, 5).map((one) => `files: ${one}`), ...compared.examples, ...(record.status === 0 ? [] : [`the record: ${record.said.slice(0, 500)}`]), ...notBack, ...(restored?.notes.map((one) => `the restore: ${one}`) ?? []),
       ],
     }
   } finally {

@@ -19,8 +19,9 @@ export type ChangeFacts =
   /**
    * `ref`: its number; null when it has none, or one that only counts inside of its page ("2.1"). `now`: what it says since somebody decided it
    * (`decided-rules.ts`); without it the rule is gone. `near`: whether an agent still has to look for sentences that say it in other words.
+   * `seen`: keys of the sentences that it has looked at, while there are more than one question holds.
    */
-  | { kind: 'rule'; ref: string | null; text: string; now?: string; near?: 'waits' | 'read' };
+  | { kind: 'rule'; ref: string | null; text: string; now?: string; near?: 'waits' | 'read'; seen?: string[] };
 
 export interface WhatChanged {
   facts: ChangeFacts;

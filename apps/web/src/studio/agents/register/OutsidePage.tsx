@@ -29,6 +29,7 @@ import { FIELD, LABEL, useStep } from '../../release/parts'
 import { studioProblem, untilGone } from '../../studio-errors'
 import { keepUnsent } from '../../unsent'
 import { useWhileOn } from '../../while-on'
+import { AgentNotes } from './AgentNotes'
 import { REFRESH_MS } from './AgentPage'
 import { OwnerFields, ownerInput, Refused, rolesOf, tagsOf, useOrgPeople, type OwnerDraft, type OwnerKind } from './dialogs'
 import { EMPTY_NEW, fieldsOf, inputOf, isSame, keptOf, placeOf, type Fields, type NewFields } from './outside-fields'
@@ -251,6 +252,7 @@ function OpenOutside({ client, outsideId }: { client: StudioClient; outsideId: s
         <div className="grid min-w-0 items-start gap-4 sm:gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
             <About outside={outside} now={now} />
+            <AgentNotes client={client} orgId={orgId} item={page.item} title={t('studio.registry.notes.title')} onChanged={again} />
             {page.card && <CardSays card={page.card} />}
           </div>
           <Noted client={client} orgId={orgId} item={page.item} mayEdit={mayEdit} by={page.changedBy} at={page.changedAt} onChanged={again} />

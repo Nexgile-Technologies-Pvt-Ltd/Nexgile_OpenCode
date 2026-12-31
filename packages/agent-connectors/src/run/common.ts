@@ -3,6 +3,9 @@ import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import type { FieldType } from './fields.ts'
 
+/** So many entries of a list: as many as somebody asks for with "most", without it so many as are of use to one who reads them, and never more than the package takes. */
+export const mostOf = ({ input, limit }: { input: JsonObject; limit: number }, usual: number): number => Math.min(limit, typeof input.most === 'number' ? input.most : usual)
+
 export const isText = (value: Json | undefined): value is string => typeof value === 'string' && value.trim() !== ''
 
 /** When the attempt began, to the thousandth of a second: its number begins with it (UUID version 7). */

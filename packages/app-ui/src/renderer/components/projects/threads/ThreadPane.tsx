@@ -65,6 +65,7 @@ import { ThreadChanges } from './ThreadChanges'
 import { threadPrAction } from './thread-pr-action'
 import { ThreadHelperChats } from './ThreadHelperChats'
 import { ThreadMemoryNotes, ThreadRunsApp, ThreadWorksOn } from './ThreadOwnMachine'
+import { useLooksOnly } from './use-looks-only'
 import { ThreadResumeLine } from './ThreadLifecycle'
 import { ThreadSetupLine, threadAction } from './ThreadSetup'
 import { setProjectPaused } from './ThreadLimitLines'
@@ -85,7 +86,7 @@ import {
   StyledDropdownMenuItem,
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
-import { NoStartRight } from '@/components/NoStartRight'
+import { LooksOnly, LooksOnlyContext, NoStartRight } from '@/components/NoStartRight'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 const STATE_COLORS: Record<ReturnType<typeof threadState>, BadgeColor> = {
@@ -155,6 +156,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   const state = threadState(thread)
   const stoppable = STOPPABLE.has(state)
   const started = !!thread.sessionId
+  const looksOnly = useLooksOnly(thread)
   const looksBack = !!thread.lastReport || (!!thread.stopped && thread.stopped.reason !== 'rewound') || !!thread.resolvedAt
   // Another thread opened here starts on its chat (on What went wrong? when opened from it).
   const [view, setView] = useState<PaneView>(runInsights ? 'insights' : 'chat')
@@ -228,8 +230,18 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   // long list scrolls on its own). Once it started they go to its chat (`transcriptTop`): at the top
   // of its chat's column while its browser is beside it, so the browser takes the pane's whole height.
   const Machine = threadMachinesOfHost()
+  const asksYou = (
+    <>
+      {/* THR-22: the question it put to you: Suggested answers, Your answer, Send. */}
+      {thread.lastReport?.report.question && <ThreadQuestion thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} readOnly={!!runningElsewhere} />}
+      {/* THR-22: every ask it waits on, with Approve, Allow for this thread and Deny. */}
+      {(thread.asks?.length ?? 0) > 0 && <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
+    </>
+  )
   const waits = (
     <div className="relative flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-3 empty:hidden">
+      {/* MCH-2: what it asks stands above its machine and its app, which would push Send and Approve out of sight. */}
+      {thread.machine && asksYou}
       {/* MCH-1: the machine that it has for itself, in a cloud workspace. */}
       {Machine && <Machine.Card threadId={thread.id} />}
       {/* MCH-2: where it will work, until it starts; the app that runs on its machine; what it wants to remember. */}
@@ -248,10 +260,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
       <ThreadWaitsLine thread={thread} threads={threads} ways />
       {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
       {thread.rewound && <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: held }} />}
-      {/* THR-22: the question it put to you: Suggested answers, Your answer, Send. */}
-      {thread.lastReport?.report.question && <ThreadQuestion thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} readOnly={!!runningElsewhere} />}
-      {/* THR-22: every ask it waits on, with Approve, Allow for this thread and Deny. */}
-      {(thread.asks?.length ?? 0) > 0 && <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
+      {!thread.machine && asksYou}
       {/* THR-13: its other repositories and folders, and its folder request (Allow reading / Allow changes / Deny). */}
       {(thread.folderRequest || thread.repos?.length || thread.readFolders?.length || thread.folderGrants?.length) ? (
         <div className="flex flex-col gap-1.5">
@@ -303,25 +312,25 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
             <span className="flex-1">{t('threads.pane.openChat')}</span>
           </StyledDropdownMenuItem>
         )}
-        {thread.resolvedAt && !thread.movedToFolderAt && (
+        {thread.resolvedAt && !thread.movedToFolderAt && !looksOnly && (
           <StyledDropdownMenuItem disabled={busy} onClick={() => run('reopenThread')} data-testid="thread-reopen">
             <RotateCcw className="h-3.5 w-3.5" />
             <span className="flex-1">{t('threads.row.reopen')}</span>
           </StyledDropdownMenuItem>
         )}
-        {!thread.resolvedAt && hasWorktree && !thread.running && (
+        {!thread.resolvedAt && hasWorktree && !thread.running && !looksOnly && (
           <StyledDropdownMenuItem disabled={busy} onClick={() => run('updateFromBase')} data-testid="thread-update-from-base">
             <GitMerge className="h-3.5 w-3.5" />
             <span className="flex-1">{t('threads.row.updateFromBase')}</span>
           </StyledDropdownMenuItem>
         )}
-        {applyOffered(thread) && (
+        {applyOffered(thread) && !looksOnly && (
           <StyledDropdownMenuItem disabled={!!folderActions.busy} onClick={() => void folderActions.run('apply')} data-testid="thread-pane-apply">
             <ArrowDownToLine className="h-3.5 w-3.5" />
             <span className="flex-1">{t('threads.apply.action')}</span>
           </StyledDropdownMenuItem>
         )}
-        {moveBack !== 'hidden' && (
+        {moveBack !== 'hidden' && !looksOnly && (
           <StyledDropdownMenuItem
             disabled={moveBack !== 'offered' || !!folderActions.busy}
             title={moveBackDisabledKey(moveBack) ? t(moveBackDisabledKey(moveBack)!) : undefined}
@@ -402,13 +411,13 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
         </nav>
         {/* A long state ("Stopped when Nexgile Code stopped") gives way before the title does */}
         <Info_Badge color={thread.machine?.line && state === 'queued' ? 'warning' : STATE_COLORS[state]} dot data-thread-state={state} className="min-w-16 shrink in-data-compact:mr-auto" title={t(threadStateLabelKey(thread), threadStateLabelValues(thread))}><span className="truncate">{t(threadStateLabelKey(thread), threadStateLabelValues(thread))}</span></Info_Badge>
-        {stoppable && (
+        {stoppable && !looksOnly && (
           <IconButton size="md" tooltipSide="bottom" aria-label={t('threads.pane.stopHint')} tooltip icon={<Square className="size-3.5" />} onClick={() => onStop(thread.id)} data-testid="thread-pane-stop" />
         )}
         {canReviewChanges(thread) && (
           <IconButton size="md" tooltipSide="bottom" aria-label={t('threads.review.open')} tooltip aria-pressed={view === 'review'} icon={<FileDiff className="size-4" />} onClick={() => toggle('review')} data-testid="thread-pane-review" />
         )}
-        {!thread.resolvedAt && thread.sessionId && (
+        {!thread.resolvedAt && thread.sessionId && !looksOnly && (
           <IconButton size="md" tooltipSide="bottom" aria-label={t('threads.row.resolve')} tooltip disabled={busy} icon={<CheckCircle2 className="size-4" />} onClick={() => run('resolveThread')} data-testid="thread-resolve" />
         )}
         {moreMenu}
@@ -504,6 +513,7 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
   // Its own ref and no list search: the session view's are not this chat's.
   const chatRef = useRef<ChatDisplayHandle>(null)
   const threadId = thread.id
+  const looksOnly = useLooksOnly(thread)
   const value = useMemo<AppShellContextType>(() => ({
     ...parent,
     chatDisplayRef: chatRef as React.RefObject<ChatDisplayHandle>,
@@ -535,7 +545,9 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
   }), [parent, workspaceId, projectSlug, threadId, readOnly, t, setReplyDrafts])
   return (
     <AppShellProvider value={value}>
-      <ChatPage sessionId={thread.sessionId!} hideHeader transcriptTop={top} />
+      <LooksOnlyContext.Provider value={looksOnly}>
+        <ChatPage sessionId={thread.sessionId!} hideHeader transcriptTop={top} />
+      </LooksOnlyContext.Provider>
     </AppShellProvider>
   )
 }
@@ -589,6 +601,7 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection,
   const [sent, setSent] = useState<'steered' | 'resumed' | 'added' | 'budget' | null>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
   const mayWrite = useRightsAllow('threads:sendToThread')
+  const looksOnly = useLooksOnly(thread)
   // A resolved thread takes words too: they reopen it (its placeholder says so)
   const resolved = !!thread.resolvedAt
   const locked = !!readOnly
@@ -606,6 +619,7 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection,
     }
   }
   const placeholder = readOnly ? t('threads.windows.placeholder') : resolved ? t('threads.pane.resolved') : !thread.sessionId ? t(thread.stopped ? 'threads.pane.stoppedUnstarted' : 'threads.pane.notStarted') : t('threads.pane.boxPlaceholder')
+  if (looksOnly) return <LooksOnly />
   if (!mayWrite) return <NoStartRight />
   return (
     <form className="space-y-1" onSubmit={(event) => { event.preventDefault(); void send() }} data-testid="thread-pane-composer">

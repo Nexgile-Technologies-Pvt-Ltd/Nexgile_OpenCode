@@ -48,6 +48,7 @@ interface Told {
   area?: string
   counts?: object | null
   facts?: object | null
+  requests?: object | null
   whole?: boolean
 }
 const dayOf = (one: Told) => ({ area: 'finance', counts: COUNTS, facts: GOOD, whole: true, ...one })
@@ -477,6 +478,79 @@ describe('the files', () => {
     const rows = await sql()`select action, details from audit_events where action = 'studio.rules.report_saved' order by occurred_at desc, id desc limit 1`
     expect(await count()).toBe(before + 1)
     expect(rows[0]).toMatchObject({ action: 'studio.rules.report_saved', details: { sets: ['pci-dss'], from: day(30), to: day(1), format: 'pdf', number: 1 } })
+  })
+})
+
+/** What a Runtime tells of a request of a person: a number, a kind, laws and days. */
+const requestOf = (number: number, more: object = {}) => ({ number, what: 'delete', laws: ['ccpa'], came: day(20), due: day(-25), answered: null, answer: null, done: null, ...more })
+describe('requests of people about their own data', () => {
+  const requests = (...list: object[]) => ({ requests: { list, left: 0 } })
+  const seen = async (query?: string) => (await report(query)).requests
+
+  test('each stands as it was told last until the end of the time, the late ones first, with the day it came and the day it was done', async () => {
+    await signed(on({}, 'ccpa'))
+    const runtime = await plant()
+    await told(runtime, from(40, (one) => (one === day(20) ? requests(requestOf(1), requestOf(2, { due: day(5) })) : one === day(35) ? requests(requestOf(3, { came: day(35), due: day(10), what: 'know' })) : one === day(12)
+      ? requests(requestOf(1, { answered: day(12), answer: 'done', done: day(12) }), requestOf(4, { came: day(38), due: day(15), answered: day(12), answer: 'partly' })) : {})))
+    const made = (await seen())!
+    const list = [
+      { runtime: 'Plant', area: 'finance', number: 3, what: 'know', title: 'See what is there', laws: ['ccpa'], came: day(35), due: day(10), answered: null, answer: null, done: null, late: true },
+      { runtime: 'Plant', area: 'finance', number: 2, what: 'delete', title: 'Delete their data', laws: ['ccpa'], came: day(20), due: day(5), answered: null, answer: null, done: null, late: true },
+      { runtime: 'Plant', area: 'finance', number: 4, what: 'delete', title: 'Delete their data', laws: ['ccpa'], came: day(38), due: day(15), answered: day(12), answer: 'partly', done: null, late: true },
+      { runtime: 'Plant', area: 'finance', number: 1, what: 'delete', title: 'Delete their data', laws: ['ccpa'], came: day(20), due: day(-25), answered: day(12), answer: 'done', done: day(12), late: false },
+    ]
+    expect(made).toEqual({ count: 4, late: 3, open: 2, list, more: 0, untold: 0 } as never)
+    // an answer after the end of the time is not there yet. One that was noted late stands in the time in which it came, and one that was over before the time is no part of it
+    expect((await seen(`from=${day(30)}&to=${day(15)}`))!.list.map(({ number, late, answered: at, done }) => [number, late, at, done])).toEqual([[4, true, null, null], [3, false, null, null], [1, false, null, null], [2, false, null, null]])
+    expect((await seen(`from=${day(11)}&to=${day(1)}`))!.list.map(({ number }) => number)).toEqual([3, 2, 4])
+    expect(await seen(`from=${day(39)}&to=${day(39)}`)).toEqual({ count: 0, late: 0, open: 0, list: [], more: 0, untold: 0 })
+  })
+
+  test('only those of the laws in the report, of the Runtime that was asked for, and none of a report about a standard', async () => {
+    await signed(on({}, 'ccpa', 'gdpr', 'soc2'))
+    const [one, other] = [await plant('One'), await plant('Other', { areas: ['care'] })]
+    await told(one, from(3, () => requests(requestOf(1), requestOf(2, { laws: ['gdpr'] }), requestOf(3, { laws: ['hipaa'] }), requestOf(4, { laws: [] }), requestOf(5, { laws: ['ccpa', 'gdpr', 'of-a-newer-program'] }))))
+    await told(other, from(3, () => requests(requestOf(1))).map((of) => ({ ...of, area: 'care' })))
+    const time = `from=${day(10)}&to=${day(1)}`
+    const numbers = async (query: string) => (await seen(`${time}&${query}`))?.list.map(({ runtime, number, laws }) => `${runtime} ${number} ${laws.join(' ')}`).sort()
+    expect(await numbers('sets=ccpa')).toEqual(['One 1 ccpa', 'One 5 gdpr ccpa', 'Other 1 ccpa'])
+    expect(await numbers('sets=gdpr')).toEqual(['One 2 gdpr', 'One 5 gdpr ccpa'])
+    expect(await numbers(`runtime=${other.id}`)).toEqual(['Other 1 ccpa'])
+    expect(await seen(`${time}&sets=soc2`)).toBeNull()
+  })
+
+  test('a kind of a newer Runtime is counted and not named, a day that comes again takes the place of the first, and what is kept back is gone', async () => {
+    await signed(on({}, 'ccpa'))
+    const runtime = await plant()
+    await told(runtime, [{ day: day(2), requests: { list: [requestOf(1), requestOf(2, { what: 'of_tomorrow' })], left: 7 } }])
+    expect(await seen()).toMatchObject({ count: 1, untold: 8 })
+    await told(runtime, [{ day: day(2), requests: null }])
+    expect(await seen()).toMatchObject({ count: 0, untold: 0 })
+    await told(runtime, [{ day: day(2), ...requests(requestOf(1)) }])
+    const wrong = [{ number: 0 }, { came: '2026-02-30' }, { answer: 'maybe' }, { laws: ['Dana Osei'] }]
+    for (const more of wrong) expect((await runtime.send('POST', '/proofs', JSON.stringify({ days: [dayOf({ day: day(2), ...requests(requestOf(1, more)) })] }))).status).toBe(400)
+    // what nobody asked for is not kept: a Runtime cannot send a name by mistake
+    await told(runtime, [{ day: day(2), ...requests(requestOf(1, { who: 'Dana Osei' })) }])
+    expect(JSON.stringify(await sql()`select * from studio_proof_days`)).not.toContain('Dana Osei')
+    expect(await seen()).toMatchObject({ count: 1 })
+    await says(runtime, [{ id: 'finance' }], { keepsBack: ['proofs'] })
+    expect(await seen()).toMatchObject({ count: 0 })
+  })
+
+  test('more than the page names: they are counted, and the archive has every one, in the table and in the list of digests', async () => {
+    await signed(on({}, 'ccpa'))
+    const runtime = await plant('=Plant')
+    const many = (start: number) => requests(...Array.from({ length: 400 }, (_, at) => requestOf(start + at, at === 7 ? { due: day(3), answered: day(2), answer: 'refused' } : {})))
+    await told(runtime, [{ day: day(2), ...many(1) }, { day: day(3), ...many(401) }])
+    const made = (await seen())!
+    expect([made.count, made.late, made.open, made.list.length, made.more, made.list[0]!.late]).toEqual([800, 2, 798, 500, 300, true])
+    const files = unzipSync((await saved(`from=${day(30)}&to=${day(1)}&format=zip`)).bytes)
+    expect(strFromU8(files.SHA256SUMS!)).toContain('  requests.csv\n')
+    expect(strFromU8(files['README.txt']!)).toContain('requests.csv: ')
+    const lines = strFromU8(files['requests.csv']!).split('\r\n')
+    expect([lines[0], lines.length - 2]).toEqual(['Runtime,Area,Request,What was asked,Laws,Came on,Answer due by,Answered on,Answer,Done on,In time', 800])
+    expect(lines).toContain(`'=Plant,finance,8,Delete their data,CCPA,${day(20)},${day(3)},${day(2)},Refused,,Late`)
+    expect((await saved(`from=${day(30)}&to=${day(1)}&format=pdf`)).status).toBe(200)
   })
 })
 

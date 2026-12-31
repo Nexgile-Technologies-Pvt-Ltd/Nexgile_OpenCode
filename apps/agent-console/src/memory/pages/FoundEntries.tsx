@@ -3,6 +3,7 @@ import type { Answer } from '../../api/client.ts'
 import { LongText } from '../../inbox/pages/Values.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -35,6 +36,7 @@ export function FoundEntries({ area, search, found }: { area: string; search: st
         about.length > 0 && <Notice>{t('memories.found.none')}</Notice>
       )}
       {more && <p className="text-label text-secondary">{t('memories.found.more')}</p>}
+      {entries.length + about.length > 0 && <AreaClock timeZone={found.timeZone} />}
     </div>
   )
 }

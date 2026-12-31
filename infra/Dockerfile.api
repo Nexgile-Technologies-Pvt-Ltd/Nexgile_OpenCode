@@ -54,6 +54,7 @@ COPY packages/document-systems/package.json packages/document-systems/
 COPY packages/file-readers/package.json packages/file-readers/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
+COPY packages/protect/package.json packages/protect/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/redaction/package.json packages/redaction/
 COPY packages/server/package.json packages/server/
@@ -228,6 +229,7 @@ COPY packages/diagram-source/src packages/diagram-source/src
 COPY packages/document-systems/src packages/document-systems/src
 COPY packages/file-readers/src packages/file-readers/src
 COPY packages/platform-client/src packages/platform-client/src
+COPY packages/protect/src packages/protect/src
 COPY packages/protocol/src packages/protocol/src
 COPY packages/redaction/src packages/redaction/src
 COPY packages/server-core/src packages/server-core/src

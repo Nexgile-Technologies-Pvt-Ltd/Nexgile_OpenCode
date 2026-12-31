@@ -1,7 +1,7 @@
 /** The addresses of an area to which other systems send events: how each one signs, what came to it in the last day, and which one needs a secret. */
 import type { Answer } from '../../api/client.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
-import { None } from '../../schedules/pages/ScheduleList.tsx'
+import { None } from '../../schedules/pages/None.tsx'
 import { dayTime } from '../../schedules/clock.ts'
 import { useNow, useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'

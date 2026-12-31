@@ -45,6 +45,9 @@ export function systemState(connections: readonly Connected[]): SystemState {
   return IN_ORDER.find((one) => states.has(one)) ?? 'off'
 }
 
+/** Everybody gets the same answers from it: there is no account, and no key. */
+export const isFree = ({ signIn }: Pick<AppSummary, 'signIn'>): boolean => signIn.includes('none')
+
 export const TONES: Readonly<Record<State | SystemState, PillTone>> = {
   ready: 'good', people: 'info', waits: 'info', untested: 'info', paused: 'none', off: 'none', over: 'bad', taken_back: 'bad', problem: 'bad', lacks: 'bad', bad: 'bad',
 }

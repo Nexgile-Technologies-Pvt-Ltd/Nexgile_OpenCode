@@ -465,6 +465,29 @@ describe('once more', () => {
     expect(await markdownOf(s.approve)).not.toContain('deputy')
   })
 
+  test('an answer that noted decisions and gave none is asked for once more; twice the same is no meeting without decisions', async () => {
+    const NOTES = { talked: Array.from({ length: 4 }, (_, i) => ({ about: `thing ${i}`, end: 'Olivia said so', is: 'decided', places: [] })), points: [], back: [] }
+    const s = await scene()
+    let asked = 0
+    agent.script = (prompt) => (isCases(prompt) || ++asked > 1 ? answering()(prompt) : block(NOTES))
+    const m = await read(s)
+    expect(m.reading).toMatchObject({ state: 'done', parts: 1, partsRead: 1, problem: null })
+    expect(m.points.map((p) => p.short)).toEqual([TWO, DEPUTY, CREDIT])
+    expect((await jobsOf(s)).map((j) => [j.kind, j.status, j.source, j.result.counts.unfinished ?? 0])).toEqual([['meeting_points', 'succeeded', 'person', 1], ['meeting_points', 'succeeded', 'automation', 0], ['meeting_cases', 'succeeded', 'automation', 0]])
+
+    // the second answer is no better: the reading stops and says so, and never that nothing was decided
+    const never = await scene()
+    asked = 0
+    agent.script = () => { asked++; return block(NOTES) }
+    const stopped = await read(never)
+    expect([asked, stopped.reading, stopped.points]).toMatchObject([2, { state: 'stopped', partsRead: 0, problem: { code: 'no_verdict', reason: null } }, []])
+    expect((await jobsOf(never)).map((j) => [j.status, j.error])).toEqual([['succeeded', null], ['failed', 'no_verdict']])
+    // the next press begins anew: the agent has two tries again
+    asked = 0
+    agent.script = (prompt) => (isCases(prompt) || ++asked > 1 ? answering()(prompt) : block(NOTES))
+    expect((await read(never)).points.map((p) => p.short)).toEqual([TWO, DEPUTY, CREDIT])
+  })
+
   test('a German meeting whose speakers have no names, for a page in English: its words stay German, its criteria are English, and nobody is named', async () => {
     const said = { deputy: 'Wenn jemand weg ist, geht die Freigabe an die Vertretung.', record: 'Im Verlauf steht, wer für wen freigegeben hat.' }
     const s = await scene({ lines: [['00:00:09', null, 'Guten Morgen zusammen, heute geht es um die Freigaben.'], ['00:02:30', null, said.deputy], ['00:03:05', null, said.record]] })

@@ -31,19 +31,18 @@ import { Facts, NotRead, Pill, Refused } from './parts'
 import { PeopleCard } from './PeopleCard'
 import { RecordCard } from './RecordCard'
 import { SeenCard } from './SeenCard'
-import { dataProblem, stateOf, systemTitle } from './words'
+import { DATABASE_PART, dataProblem, stateOf, systemTitle } from './words'
 
 /** A check runs, and shows by itself when it is over. */
 const CHECKING_MS = 2_000
 const REREAD_MS = 30_000
 const SEARCH_FROM = 8
-const PARAMETER = 'connection'
 
-export const dataSettingsPath = (orgSlug: string, connectionId: string | null = null): string => `${settingsPath(orgSlug, 'databases')}${connectionId === null ? '' : `?${PARAMETER}=${encodeURIComponent(connectionId)}`}`
+export const dataSettingsPath = (orgSlug: string, connectionId: string | null = null): string => `${settingsPath(orgSlug, 'databases')}${connectionId === null ? '' : `?${DATABASE_PART}=${encodeURIComponent(connectionId)}`}`
 
 export default function DataPage() {
   const { orgId, slug } = useCurrentOrg()
-  const id = new URLSearchParams(useShellSearch()).get(PARAMETER)
+  const id = new URLSearchParams(useShellSearch()).get(DATABASE_PART)
   const [isOff, setOff] = useState(false)
   const onOff = useCallback(() => {
     setOff(true)
@@ -194,7 +193,7 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
       {dialog === 'delete' && (
         <ConfirmByTyping
           name="data-delete" title={t('web.data.remove.title', { name: shortName(name) })} description={t('web.data.remove.about')} expected={name} typeLabel={t('web.data.remove.type')} confirmLabel={t('web.data.remove.button')} busyLabel={t('web.data.remove.busy')}
-          onClose={() => setDialog(null)} describe={dataProblem} onConfirm={async () => { await platform.call('data.delete', { params }); navigateShell(dataSettingsPath(slug), { replace: true }) }}
+          onClose={() => setDialog(null)} describe={dataProblem} onConfirm={async () => { await platform.call('data.delete', { params }); navigateShell(dataSettingsPath(slug), { isGone: true }) }}
         />
       )}
     </>

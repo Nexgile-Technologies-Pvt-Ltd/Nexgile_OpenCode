@@ -167,7 +167,7 @@ const LONG_RUNS = JSON.stringify(Object.keys(WORKFLOW_SKILL_SOURCES))
 export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId: string; chatId: string }, chosenSkillId: string | null, { plans = false, task = null }: { plans?: boolean; task?: AgentChatTask | null } = {}): Promise<LongRun | null> {
   if (!(await mayRunWorkflow(tx, who))) return null
   if (plans) return 'plan'
-  // HLP-2: one card, or one first draft: a turn like another
+  // HLP-2: one card, or one first draft: no workflow. In full depth the draft has the time of a request to write (`asksForWriting`)
   if (task === 'new_change' || task === 'go_on') return null
   if (task !== null) return LONG_TOOLS[task]
   if (chosenSkillId !== null) return workflowOfSkill(tx, who, chosenSkillId)
@@ -186,15 +186,27 @@ export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId
 
 /**
  * TIM-1: whether a question asks for something to be written, by its words, or because it goes on with an answer whose work ended before all was
- * written or that asked the person something. `text`: null for one that has no words of its own.
+ * written or that asked the person something. The first draft of a new change is one too: it reads the sources and thinks for minutes before its first
+ * line, and only the card before it is quick. `text`: null for one that has no words of its own.
  */
 export async function asksForWriting(tx: OrgTx, who: { userId: string; projectId: string; chatId: string }, { text, answers = false, task = null }: { text: string | null; answers?: boolean; task?: AgentChatTask | null }): Promise<boolean> {
-  if (task === 'new_change' || !(await mayRunWorkflow(tx, who))) return false
+  if (!(await mayRunWorkflow(tx, who))) return false
+  if (task === 'new_change') return hasAgreedCard(tx, who)
   if (!answers && task !== 'go_on' && text !== null && asksToWrite(text)) return true
   if (!answers && task !== 'go_on' && (text === null || !asksToGoOn(text))) return false
   const [last] = await tx.named('specs.agent_chat.last_work')<{ work: unknown }>`
     select work from spec_agent_chat_messages where org_id = ${tx.orgId} and chat_id = ${who.chatId} and role = 'agent' order by created_at desc, id desc limit 1`
   return workOf(last?.work) !== null
+}
+
+/** Whether the person agreed to the card of a new change in this chat: what they send for it then is no card, it is the first draft of its page. */
+async function hasAgreedCard(tx: OrgTx, who: { chatId: string }): Promise<boolean> {
+  const rows = await tx.named('specs.agent_chat.agreed_card')<{ id: string }>`
+    select id from spec_agent_chat_messages m
+    where org_id = ${tx.orgId} and chat_id = ${who.chatId} and role = 'agent'
+      and exists (select 1 from jsonb_array_elements(m.proposals) p where p ->> 'kind' = 'document' and jsonb_typeof(p -> 'change') = 'object' and jsonb_typeof(p -> 'applied') = 'object')
+    limit 1`
+  return rows.length > 0
 }
 
 /** Notes that the turn's answer called a tool that takes long, so that the turn gets its time (`longRunRead`). */

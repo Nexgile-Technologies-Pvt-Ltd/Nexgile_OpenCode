@@ -1082,6 +1082,30 @@ exports[`every event has a sentence in every language en 1`] = `
     What stands there: May | 42"
 ,
   
+"file.reading_asked: Mia Member chose how much is read on the pages of a file: everything on the page.
+    (plain)
+    Pages to read next: 12"
+,
+  
+"file.reading_asked: Mia Member chose how much is read on the pages of a file: what each page needs.
+    (plain)
+    Pages to read next: 1"
+,
+  
+"file.reading_asked: Mia Member chose how much is read on the pages of a file: the text alone.
+    (plain)
+    Pages to read next: 0"
+,
+  
+"file.reading_asked: Mia Member chose how much is read on the pages of a file: other_level.
+    (plain)
+    Pages to read next: 2"
+,
+  
+"file.reading_asked: Mia Member asked for everything on page 7 of a file.
+    (plain)"
+,
+  
 "file.shown: The model of “Read the letter” saw a page of a file as a picture.
     (plain)
     Pages: 1"
@@ -4386,6 +4410,30 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Was gelesen wurde: May | 40
     Was dort steht: May | 42"
+,
+  
+"file.reading_asked: Mia Member hat gewählt, wie viel auf den Seiten einer Datei gelesen wird: alles auf der Seite.
+    (plain)
+    Seiten, die jetzt gelesen werden: 12"
+,
+  
+"file.reading_asked: Mia Member hat gewählt, wie viel auf den Seiten einer Datei gelesen wird: was jede Seite braucht.
+    (plain)
+    Seiten, die jetzt gelesen werden: 1"
+,
+  
+"file.reading_asked: Mia Member hat gewählt, wie viel auf den Seiten einer Datei gelesen wird: nur der Text.
+    (plain)
+    Seiten, die jetzt gelesen werden: 0"
+,
+  
+"file.reading_asked: Mia Member hat gewählt, wie viel auf den Seiten einer Datei gelesen wird: other_level.
+    (plain)
+    Seiten, die jetzt gelesen werden: 2"
+,
+  
+"file.reading_asked: Mia Member wollte alles auf Seite 7 einer Datei gelesen haben.
+    (plain)"
 ,
   
 "file.shown: Das Modell von „Read the letter“ hat eine Seite einer Datei als Bild gesehen.

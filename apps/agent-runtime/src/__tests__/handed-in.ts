@@ -1,5 +1,5 @@
 /** Files that somebody has handed in to begin a run with, for tests of the routes. */
-import { type GivenPages, type KeptPage, type OwnerOfFile, type PageReader, ReadPages } from '@nexgile/agent-runtime/recognition'
+import { type GivenPages, type KeptPage, type OwnerOfFile, type PageReader, PagePieces, type PiecesAnswer, ReadPages } from '@nexgile/agent-runtime/recognition'
 import { type FileRow, getFile, getRelease, getRun } from '@nexgile/agent-runtime/store'
 import { StoredCaseFiles, StoredFilesToSend } from '@nexgile/agent-runtime/people'
 import { type FileToWrite, StoredWrittenFiles } from '@nexgile/agent-runtime/written-files'
@@ -147,6 +147,25 @@ export async function photoOfRun(program: Program, lines: readonly string[] = ['
   const row = await program.runtime.store.inArea('finance', (tx) => getFile(tx, made.file), 'test')
   if (row!.caseId !== null) await readIn(program, { ...made, caseId: row!.caseId }, lines)
   return made
+}
+
+/** The same, with one thing on the page that somebody wrote by hand (BLD-4). */
+export async function noteOfRun(program: Program): Promise<{ file: string; run: string }> {
+  const made = await photoOfRun(program)
+  const row = await program.runtime.store.inArea('finance', (tx) => getFile(tx, made.file), 'test')
+  if (row!.caseId === null) return made
+  await findOnPage(program, { areaId: 'finance', runId: made.run, caseId: row!.caseId }, { id: made.file, form: 'picture', bytes: new Uint8Array(1) }, 1, {
+    says: { kind: 'read', costUsd: null, found: { width: 1000, height: 1400, angle: 0, pieces: [{ kind: 'handwriting', text: 'two missing', certainty: 60, place: { x: 500, y: 300, w: 400, h: 60 } }] } },
+  })
+  return made
+}
+
+/** As if a reader had looked for everything on this page, whose words were read before. `by`: the role of a model, or the name of a service, in the settings of the area. */
+export async function findOnPage(program: Program, owner: OwnerOfFile, file: GivenPages, page: number, { says, by = 'here', model = null }: { says: PiecesAnswer; by?: string; model?: string | null }): Promise<void> {
+  const { store, clock, settings, record, files } = program.runtime
+  const plan = { level: 'everything' as const, name: by, model, reader: { read: async () => says }, atOnce: 1, mostPages: 9, money: null }
+  const pages = [...(await files.pages.kept(owner, file.id)).values()].filter((one) => one.page === page)
+  await new PagePieces({ store, clock, record, keys: settings.encryptionKeys, planOf: async () => plan }).read(owner, file, pages)
 }
 
 /** A small picture. */

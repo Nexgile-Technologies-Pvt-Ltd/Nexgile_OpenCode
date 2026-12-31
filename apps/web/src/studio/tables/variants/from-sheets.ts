@@ -59,6 +59,12 @@ function headIn(columns: readonly TableColumn[], { rows }: SheetText, least: num
   }
   return null
 }
+/** Of a sheet with one column for each variant. Its head may know no column of the table: then it is the first line with more than a title in it. */
+function wideHeadIn(columns: readonly TableColumn[], { rows }: SheetText): Head | null {
+  const lines = rows.slice(0, LOOKED_FOR_HEAD).map(({ cells }, at) => ({ at, places: columnsNamed(columns, cells), filled: cells.filter((cell) => cell.trim() !== '').length }))
+  const head = lines.find(({ places }) => places.some((place) => place !== null && place !== 'note')) ?? lines.find(({ filled }) => filled >= 2) ?? lines[0]
+  return head ? { at: head.at, places: head.places } : null
+}
 const whole = (columns: readonly TableColumn[]): number => Math.min(2, columns.length)
 const namesIn = ({ rows }: SheetText, { at, places }: Head): string[] => rows[at]!.cells.flatMap((name, index) => (places[index] === null && name.trim() !== '' ? [name.trim()] : []))
 
@@ -66,7 +72,7 @@ const namesIn = ({ rows }: SheetText, { at, places }: Head): string[] => rows[at
 export function guessHow({ columns, draft }: Pick<TableAsked, 'columns' | 'draft'>, sheets: readonly SheetText[]): HowMeant {
   const tables = sheets.filter((sheet) => headIn(columns, sheet, whole(columns)))
   // one sheet with columns that the table does not have, beside those by which its rows are known
-  const wide = sheets.find((sheet) => { const head = headIn(columns, sheet, 1) ?? headIn(columns, sheet, 0); return head !== null && namesIn(sheet, head).length >= 2 })
+  const wide = sheets.find((sheet) => { const head = wideHeadIn(columns, sheet); return head !== null && namesIn(sheet, head).length >= 2 })
   const by = tables.length >= 2 || !wide ? 'sheets' as const : 'columns' as const
   const basis = tables.find(({ name }) => BASES.has(plain(name)))?.name ?? null
   return { by, basis: draft.rows.length === 0 ? (basis ?? tables[0]?.name ?? null) : basis, sheet: (wide ?? sheets[0])?.name ?? '', column: columnFor(columns, wide) }
@@ -74,15 +80,23 @@ export function guessHow({ columns, draft }: Pick<TableAsked, 'columns' | 'draft
 
 /** The column of the table that can read the most of what stands in the columns of the variants, and of two such the one that takes less. */
 function columnFor(columns: readonly TableColumn[], sheet: SheetText | undefined): number {
-  const head = sheet && headIn(columns, sheet, 0)
+  const head = sheet && wideHeadIn(columns, sheet)
   if (!head) return Math.max(0, columns.findIndex(({ schema }) => schema.type !== 'object'))
-  const texts = sheet.rows.slice(head.at + 1).flatMap(({ cells }) => cells.filter((text, index) => head.places[index] === null && text.trim() !== '' && (sheet.rows[head.at]!.cells[index] ?? '').trim() !== ''))
+  const under = head.places.flatMap((place, index) => {
+    if (place !== null || (sheet.rows[head.at]!.cells[index] ?? '').trim() === '') return []
+    const said = sheet.rows.slice(head.at + 1).map(({ cells }) => (cells[index] ?? '').trim()).filter((text) => text !== '')
+    return said.length > 0 ? [said] : []
+  })
+  // a column of words beside the amounts explains the row, and says nothing against them
+  const withDigits = under.filter((said) => said.some((text) => /\d/.test(text)))
   const scores = columns.map((column, index) => {
     const { schema } = column
-    const read = texts.filter((text) => meaningOf(column, text) !== null).length / Math.max(1, texts.length)
+    const readOf = (texts: readonly string[]) => texts.filter((text) => meaningOf(column, text) !== null).length / Math.max(1, texts.length)
+    const read = readOf(under.flat())
     // a free text takes everything, and a column that stands in the sheet already is the basis of itself
     const isStrict = isOfNumbers(schema) || schema.type === 'boolean' || (schema.type === 'string' && (schema.enum !== undefined || schema.format !== undefined))
-    return schema.type === 'object' || schema.type === 'array' ? -1 : read + (isStrict ? 0.5 : 0) + (head.places.includes(index) ? 0 : 0.25)
+    // a single "on request" between amounts is a mistake to name, and many of them say that another column is meant
+    return schema.type === 'object' || schema.type === 'array' ? -1 : read + (isStrict && readOf((withDigits.length > 0 ? withDigits : under).flat()) >= 0.75 ? 0.5 : 0) + (head.places.includes(index) ? 0 : 0.25)
   })
   return scores.indexOf(Math.max(...scores))
 }
@@ -235,7 +249,7 @@ const ALONE = 1 / 3
 
 function byColumns(asked: TableAsked, sheet: SheetText | undefined, column: number): FoundInFile {
   const { columns, draft } = asked
-  const head = sheet && headIn(columns, sheet, 0)
+  const head = sheet && wideHeadIn(columns, sheet)
   if (!sheet || !head) return { variants: [], basis: null, left: sheet && sheet.rows.length > 0 ? [{ sheet: sheet.name, why: 'no_head', names: [] }] : [] }
   const { places } = head
   const names = sheet.rows[head.at]!.cells

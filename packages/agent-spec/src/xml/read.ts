@@ -170,6 +170,8 @@ function* read(source: string, keepSpaces: boolean, most: number): Generator<und
       const found = TAG.exec(source)
       if (!found || (root && open.length === 0)) throw new NotXml(next)
       if (open.length >= MOST_DEPTH) throw new NotXml(next, 'too_large')
+      // before it rests: another text that is read meanwhile moves the place of the pattern, which all of them share
+      at = TAG.lastIndex
       if (++count % AT_ONCE === 0) yield
       const [, tag = '', said = '', closed] = found
       const before = open.at(-1)?.spaces ?? XML_SPACE
@@ -198,7 +200,6 @@ function* read(source: string, keepSpaces: boolean, most: number): Generator<und
       open.at(-1)?.element.children.push(element)
       root ??= element
       if (closed === '') open.push({ element, tag, spaces })
-      at = TAG.lastIndex
     }
   }
   if (!root || open.length > 0) throw new NotXml(source.length)

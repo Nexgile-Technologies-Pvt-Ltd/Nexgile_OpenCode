@@ -1,6 +1,6 @@
 /** Who may read what the reviews of a repository say (PRQ-1, PRQ-2): one place for all routes. */
 import type { OrgTx } from '@nexgile/db'
-import { isAzurePullRequestUrl, prRepoOf } from '@nexgile/shared/threads/pull-requests'
+import { prRepoOf, requestHostOf } from '@nexgile/shared/threads/pull-requests'
 import { type Who } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -54,7 +54,8 @@ async function idByName(tx: OrgTx, fullName: string, provider: string | null = n
 
 /**
  * By the page of a pull request. Its address begins with that of the repository, which tells two servers apart that have a repository of the same name.
- * Azure DevOps has more than one address for a repository (an older host, no project where it has the repository's name): there the name counts.
+ * Azure DevOps has more than one address for a repository (an older host, no project where it has the repository's name), and GitHub is
+ * one server for all, which a workspace may know under another name than platform-api, as in the local stack: there the name counts.
  */
 async function idByUrl(tx: OrgTx, url: string): Promise<string | null> {
   const page = url.replace(/[?#].*$/, '').toLowerCase()
@@ -63,8 +64,9 @@ async function idByUrl(tx: OrgTx, url: string): Promise<string | null> {
     order by length(html_url) desc, removed_at is null desc, id desc limit 100`
   const found = rows.find((r) => canBeReviewed(r.provider))
   if (found) return found.id
-  const fullName = isAzurePullRequestUrl(url) ? prRepoOf(url) : undefined
-  return fullName === undefined ? null : idByName(tx, fullName, 'azure_devops')
+  const host = requestHostOf(url)
+  const fullName = host === undefined || host === 'azure_devops' ? prRepoOf(url) : undefined
+  return fullName === undefined ? null : idByName(tx, fullName, host ?? 'github')
 }
 
 /**

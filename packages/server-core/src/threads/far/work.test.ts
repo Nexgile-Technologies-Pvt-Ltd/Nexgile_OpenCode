@@ -1,9 +1,9 @@
 /** MCH-2: a thread's branch and what it did not commit, handed over to the workspace's repository. With the real Git. */
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { spawnSync } from 'child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { delimiter, join } from 'path'
 import type { ThreadRecord } from '@nexgile/shared/threads'
 import { threadTurnRef } from '@nexgile/shared/threads/review'
 import { ThreadReviewGit } from '../review'
@@ -20,8 +20,23 @@ const git = (cwd: string, ...args: string[]) => {
   return run.stdout.trim()
 }
 
+// In the cloud each Git runs in a sandbox of its repository, and has no path to where the runner keeps what goes over the line
+const path = process.env.PATH
+let sandbox: string
+beforeAll(() => {
+  sandbox = mkdtempSync(join(tmpdir(), 'far-git-'))
+  writeFileSync(join(sandbox, 'git'), `#!/bin/sh\nfor word; do case "$word" in */packs/*) echo "fatal: Unable to create '$word': No such file or directory" >&2; exit 128;; esac; done\nexec ${JSON.stringify(Bun.which('git')!)} "$@"\n`)
+  chmodSync(join(sandbox, 'git'), 0o755)
+  process.env.PATH = `${sandbox}${delimiter}${path}`
+})
+afterAll(() => {
+  process.env.PATH = path
+  rmSync(sandbox, { recursive: true, force: true })
+})
+
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'far-work-'))
+  mkdirSync(join(dir, 'packs'))
   home = join(dir, 'home')
   mkdirSync(home)
   git(home, 'init', '-q', '-b', 'main')
@@ -37,7 +52,7 @@ afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
 
 const review = () => new ThreadReviewGit({ scratch: join(dir, 'review'), hooksBase: join(dir, 'hooks') })
 const pack = async (has: string[], last?: string, checkout: Partial<Parameters<typeof packWork>[0]['checkout']> = {}) =>
-  packWork({ checkout: { worktree: there, folder: home, branch: BRANCH, base: 'main', ...checkout }, threadId: THREAD, has, last, file: join(dir, 'work.bundle'), review: review() })
+  packWork({ checkout: { worktree: there, folder: home, branch: BRANCH, base: 'main', ...checkout }, threadId: THREAD, has, last, file: join(dir, 'packs', 'work.bundle'), review: review() })
 const change = (name: string, text = name) => { writeFileSync(join(there, name), text) }
 
 describe('the work of a thread elsewhere', () => {
