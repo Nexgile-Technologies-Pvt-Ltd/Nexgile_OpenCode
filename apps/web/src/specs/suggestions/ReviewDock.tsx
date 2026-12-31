@@ -712,11 +712,11 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     setBusy('undo')
     setProblem(null)
     setNote(null)
-    void undoDecision(client, stack, entry, t).then(({ words, back, problem: key, canRetry }) => {
+    void undoDecision(client, stack, entry, t).then(({ words, back, problem: key, left }) => {
       isAtWork.current = false
       if (!canRead.current) return
       setBusy(null)
-      if (key !== null) setProblem({ key, ids: [], retry: canRetry ? () => undo(entry, from) : null })
+      if (key !== null) setProblem({ key, ids: [], retry: left && (() => undo(left, from)) })
       const elsewhere = back.has(documentId) ? undefined : entry.parts.find((part) => back.has(part.documentId) && part.href !== null)
       setNote({ words, link: elsewhere?.href ? { href: elsewhere.href, documentId: elsewhere.documentId, words: t('specs.suggestions.dock.openDocument', { name: elsewhere.name }) } : undefined })
       announce(words.join(' '))

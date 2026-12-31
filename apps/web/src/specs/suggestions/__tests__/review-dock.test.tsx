@@ -205,7 +205,7 @@ describe('bringing a decision back', () => {
     const done = await undoDecision(client, stack, stack.entries()[0]!, t)
     expect(asked).toEqual([[DOC, { ids: ['s1'] }], [OTHER, { ids: ['s9'] }]])
     expect(done.words).toEqual(['2 changes in Basket merge wait again.', 'The text in Checkout service (design) was changed since, so your decision stays.'])
-    expect([[...done.back], done.problem, done.canRetry]).toEqual([[[DOC, ['s1', 's2']]], null, false])
+    expect([[...done.back], done.problem, done.left]).toEqual([[[DOC, ['s1', 's2']]], null, null])
     expect(stack.entries()).toEqual([])
   })
 
@@ -223,14 +223,17 @@ describe('bringing a decision back', () => {
     const tried = async (answers: Record<string, unknown>) => {
       const stack = createUndoStack(null, 'x')
       stack.add(both)
-      const { canRetry, problem } = await undoDecision(server(answers).client, stack, stack.entries()[0]!, t)
-      return [canRetry, problem !== null, stack.entries().flatMap((e) => e.parts).length]
+      const { left, problem } = await undoDecision(server(answers).client, stack, stack.entries()[0]!, t)
+      // what can be tried again is what the bar and the box find in the list
+      if (left) expect(stack.entries()).toEqual([left])
+      return [left?.parts.map((p) => p.documentId) ?? null, problem !== null, stack.entries().flatMap((e) => e.parts).length]
     }
-    expect(await tried({ [DOC]: failed(503), [OTHER]: failed(503) })).toEqual([true, true, 2])
-    expect(await tried({ [DOC]: failed(403), [OTHER]: failed(403) })).toEqual([false, true, 0])
+    expect(await tried({ [DOC]: failed(503), [OTHER]: failed(503) })).toEqual([[DOC, OTHER], true, 2])
+    expect(await tried({ [DOC]: failed(403), [OTHER]: failed(403) })).toEqual([null, true, 0])
     // the document is approved: nothing to try again now, and still there once it is open again
-    expect(await tried({ [DOC]: failed(409, 'document_locked'), [OTHER]: failed(409, 'document_locked') })).toEqual([false, true, 2])
-    expect(await tried({ [DOC]: { undone: [record('s1')], refused: [] }, [OTHER]: failed(503) })).toEqual([false, true, 1])
+    expect(await tried({ [DOC]: failed(409, 'document_locked'), [OTHER]: failed(409, 'document_locked') })).toEqual([null, true, 2])
+    // only the document that nobody answered for: the box that says "Try again" has its Undo for it
+    expect(await tried({ [DOC]: { undone: [record('s1')], refused: [] }, [OTHER]: failed(503) })).toEqual([[OTHER], true, 1])
   })
 })
 
