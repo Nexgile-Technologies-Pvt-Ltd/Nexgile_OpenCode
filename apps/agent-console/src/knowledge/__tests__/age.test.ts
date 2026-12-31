@@ -1,7 +1,7 @@
 /** How much newer documents count more, as the page says it (KNW-9). That its numbers are those of the package format is tested in scripts/__tests__/knowledge-base-page.test.ts. */
 import { describe, expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
-import { type Age, ageOf, agesToMeasure, type AgesOfGroup, ageText, atPlace, daysTogether, halfText, isOwnAge, isSameAge, PLACES, placeOf, weightText, withoutDay, writtenAge, type WrittenAge, wrongAge } from '../age.ts'
+import { type Age, ageOf, agesToMeasure, type AgesOfGroup, ageText, atPlace, daysTogether, halfText, isOwnAge, isSameAge, PLACES, placeOf, sumTexts, weightText, withoutDay, writtenAge, type WrittenAge, wrongAge } from '../age.ts'
 
 const AGE: Age = { days: 400, floor: 0.3, day: 'field', field: 'valid from' }
 const written = (more: Partial<WrittenAge> = {}): WrittenAge => ({ ...writtenAge(AGE), ...more })
@@ -63,4 +63,7 @@ test('in words, in both languages', () => {
     'not at all', 'after 400 days half as much, never below 0.3, by the field “valid from”', 'nach 36.500 Tagen halb so viel, nie unter 0,3, nach dem Tag, an dem es entstand',
   ])
   expect([weightText(en, 0.954), weightText(de, 1)]).toEqual(['× 0.95', '× 1,00'])
+  // beside the part these are 1.00, × 0.80 and 0.79
+  expect(sumTexts(en, { fits: 0.9999, weight: 0.7972, score: 0.7971 })).toEqual({ fits: '1.000', weight: '× 0.797', score: '0.797' })
+  expect(sumTexts(de, { fits: 0.5, weight: 1, score: 0.5 })).toEqual({ fits: '0,500', weight: '× 1,000', score: '0,500' })
 })

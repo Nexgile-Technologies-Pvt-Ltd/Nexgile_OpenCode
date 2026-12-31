@@ -102,3 +102,8 @@ export const halfText = ({ t, language }: T, { days, floor }: Pick<Age, 'days' |
 export const ageText = (texts: T, age: Age | null): string => (age === null ? texts.t('bases.age.not') : texts.t('bases.age.short', { count: age.days, days: number(texts.language, age.days), floor: number(texts.language, age.floor), day: byText(texts, age) }))
 /** `× 0.95` */
 export const weightText = ({ language }: Pick<T, 'language'>, weight: number): string => `× ${new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(weight)}`
+/** What stands beside a part is short, so there 1.00 × 0.80 can seem to make 0.79. In the sentence that explains it, whoever multiplies gets it to a thousandth. */
+export function sumTexts({ language }: Pick<T, 'language'>, { fits, weight, score }: { fits: number; weight: number; score: number }): { fits: string; weight: string; score: string } {
+  const exact = new Intl.NumberFormat(language, { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+  return { fits: exact.format(fits), weight: `× ${exact.format(weight)}`, score: exact.format(score) }
+}

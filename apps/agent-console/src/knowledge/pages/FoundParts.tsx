@@ -12,7 +12,7 @@ import { Pill } from '../../ui/Pill.tsx'
 import { changedDayIn, dateIn, dayIn } from '../../ui/time.ts'
 import { useMoves } from '../../ui/use-moves.ts'
 import { documentPath } from '../address.ts'
-import { weightText } from '../age.ts'
+import { sumTexts, weightText } from '../age.ts'
 import { nameOfIndex } from '../name-of-index.ts'
 import { type Answered, BY_TONES, countBy, type Found, isInOwnOrder, lacksOf, msText, scoreText, type Sent, whyText } from '../testing.ts'
 import { type OneBase, quotedList, standsOutside } from '../words.ts'
@@ -232,7 +232,7 @@ export function PartCard({ area, base, bases = [], question, version, part, plac
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="min-w-0 text-label text-secondary wrap-anywhere">
           {t('bases.test.why', { why: whyText(texts, part) })}
-          {aged && <span className="block">{t('bases.age.why', { fits: scoreText(texts, aged.fits), weight: weightText(texts, aged.weight), score: scoreText(texts, score), place: aged.place })}</span>}
+          {aged && <span className="block">{t('bases.age.why', { ...sumTexts(texts, { ...aged, score }), place: aged.place })}</span>}
           {alsoIn.length > 0 && <span className="block">{t('bases.test.alsoIn', { documents: new Intl.ListFormat(language, { type: 'conjunction' }).format(alsoIn.map(visible)) })}</span>}
         </p>
         {base.mayMark && <Marks area={area} base={base.id} question={question} version={version} part={part} onMarked={onMarked} />}
