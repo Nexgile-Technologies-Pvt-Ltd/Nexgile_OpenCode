@@ -39,13 +39,19 @@ let t: TestInstallation
 let program: Program
 let kinds: Map<string, Kind>
 
-beforeAll(async () => {
+async function open(): Promise<void> {
   // a database of this machine can be tried: the settings file allows it
   t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n') + 'proxies: 1\n')
   program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   kinds = await everybody()
-})
-afterAll(() => t.drop())
+}
+
+// For what a person asks about their data the program looks through every run of the area, again for each of these calls: they come before the others make runs.
+const isAboutPerson = (id: string): boolean => id.startsWith('person_requests.')
+const inOrder = [...ROUTES.filter(({ id }) => isAboutPerson(id)), ...ROUTES.filter(({ id }) => !isAboutPerson(id))]
+/** Each part has a database of its own. All routes in one left thousands of runs behind, and what goes through all of them took a minute and more for one route. */
+const PARTS = 5
+const inPart = (part: number) => inOrder.slice(Math.floor((inOrder.length * part) / PARTS), Math.floor((inOrder.length * (part + 1)) / PARTS))
 
 async function everybody(): Promise<Map<string, Kind>> {
   const kinds = new Map<string, Kind>()
@@ -119,30 +125,36 @@ describe('every route', () => {
     }
   })
 
-  test.each(ROUTES.map((route) => [route.id, route] as const))('%s', async (id, route) => {
-    const entry = ROUTE_FIXTURES[id]!
-    const found: Record<string, number> = {}
-    const right: Record<string, number> = {}
-    for (const [name, kind] of entry.endsSession ? await everybody() : kinds) {
-      const { path, body, headers } = await entry.request(program, kind.roles, kind.caller)
-      const answer = await call(program, kind.caller, route.method, path, body, headers)
-      found[name] = answer.status
-      right[name] = wanted(entry, kind)
-      // an address for clients of JSON-RPC says the same in their form: the HTTP status as the number, and the code in `data`
-      if (answer.status !== entry.status && route.errorsAs === 'json-rpc') expect(answer.body).toMatchObject({ jsonrpc: '2.0', id: null, error: { code: answer.status, message: expect.any(String), data: { code: expect.any(String) } } })
-      else if (answer.status !== entry.status) expect(answer.body.error.code).toBeString()
-      expect(answer.headers.get('x-content-type-options')).toBe('nosniff')
-      expect(answer.headers.get('cache-control')).toBe(entry.cache ?? 'no-store')
-    }
-    expect(found).toEqual(right)
-    // A route is asked by about 45 kinds of callers, each with a request made for it. Alone that takes up to 2.5 seconds, and beside
-    // other tests on the same machine more than the 5 seconds that a test has when nothing is said. Where each request needs a knowledge
-    // base whose document the Runtime has read first, it takes 10 to 31 seconds alone. How fast an answer comes is not what is tested here.
-  }, 120_000)
+  describe.each(Array.from({ length: PARTS }, (_, part) => [part + 1, part] as const))('part %d', (_, part) => {
+    beforeAll(open, 60_000)
+    afterAll(() => t.drop())
 
-  test('an area that does not exist is not told apart from one without a role', async () => {
-    const admin = kinds.get('administrator of the area')!.caller
-    const answers = await Promise.all(['sales', 'nowhere', '*', '%2A', '..%2Ffinance', 'FINANCE'].map((area) => call(program, admin, 'GET', `/api/v1/areas/${area}/people`)))
-    for (const { status, body } of answers) expect({ status, message: body.error.message }).toEqual({ status: 404, message: 'There is no such area, or you have no role in it.' })
+    test.each(inPart(part).map((route) => [route.id, route] as const))('%s', async (id, route) => {
+      const entry = ROUTE_FIXTURES[id]!
+      const found: Record<string, number> = {}
+      const right: Record<string, number> = {}
+      for (const [name, kind] of entry.endsSession ? await everybody() : kinds) {
+        const { path, body, headers } = await entry.request(program, kind.roles, kind.caller)
+        const answer = await call(program, kind.caller, route.method, path, body, headers)
+        found[name] = answer.status
+        right[name] = wanted(entry, kind)
+        // an address for clients of JSON-RPC says the same in their form: the HTTP status as the number, and the code in `data`
+        if (answer.status !== entry.status && route.errorsAs === 'json-rpc') expect(answer.body).toMatchObject({ jsonrpc: '2.0', id: null, error: { code: answer.status, message: expect.any(String), data: { code: expect.any(String) } } })
+        else if (answer.status !== entry.status) expect(answer.body.error.code).toBeString()
+        expect(answer.headers.get('x-content-type-options')).toBe('nosniff')
+        expect(answer.headers.get('cache-control')).toBe(entry.cache ?? 'no-store')
+      }
+      expect(found).toEqual(right)
+      // A route is asked by about 45 kinds of callers, each with a request made for it. Alone that takes up to 2.5 seconds, and beside
+      // other tests on the same machine more than the 5 seconds that a test has when nothing is said. Where each request needs a knowledge
+      // base whose document the Runtime has read first, it takes 10 to 31 seconds alone. How fast an answer comes is not what is tested here.
+    }, 120_000)
+
+    if (part > 0) return
+    test('an area that does not exist is not told apart from one without a role', async () => {
+      const admin = kinds.get('administrator of the area')!.caller
+      const answers = await Promise.all(['sales', 'nowhere', '*', '%2A', '..%2Ffinance', 'FINANCE'].map((area) => call(program, admin, 'GET', `/api/v1/areas/${area}/people`)))
+      for (const { status, body } of answers) expect({ status, message: body.error.message }).toEqual({ status: 404, message: 'There is no such area, or you have no role in it.' })
+    })
   })
 })

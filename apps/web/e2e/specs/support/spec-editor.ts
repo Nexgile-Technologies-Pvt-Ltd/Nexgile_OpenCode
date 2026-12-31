@@ -185,6 +185,19 @@ export async function caretAtEndOf(page: Page, text: string): Promise<void> {
   }
 }
 
+/** Selects the whole text with the keys for it. Just after it got the focus the editor can put its own selection back, as above (WebKit on a phone): then they are pressed again. */
+export async function selectWholeText(page: Page): Promise<void> {
+  await editorContent(page).focus()
+  await expect(async () => {
+    await page.keyboard.press('ControlOrMeta+a')
+    const [chosen, all] = await editorContent(page).evaluate((element) => {
+      const { doc, selection } = (element as unknown as { editor: { state: { doc: { textContent: string; textBetween(from: number, to: number): string }; selection: { from: number; to: number } } } }).editor.state
+      return [doc.textBetween(selection.from, selection.to), doc.textContent]
+    })
+    expect(chosen).toBe(all)
+  }, 'the whole text is selected').toPass({ timeout: 15_000 })
+}
+
 async function placeCaretAtEndOf(page: Page, text: string): Promise<void> {
   const found = await page.evaluate((text) => {
     const root = document.querySelector('[data-spec-editor-content]')!
