@@ -701,6 +701,24 @@ async function ofChatMove(ctx: TwoOrgContext) {
   return { input: { params: { orgId: A(ctx), ...params } }, ids: m.ids, mixed: { params: { orgId: B(ctx), ...params } } }
 }
 
+/** CLI-8: what a chat of a workspace of A is now, as its runner said, with a secret question. */
+async function aWorkEntry(ctx: TwoOrgContext): Promise<{ workspaceId: string; id: string; askId: string; ids: string[] }> {
+  const ws = await aWorkspace(ctx)
+  const [id, title, text] = [`secret-chat-${++n}`, `a-secret-title-${n}`, `a-secret-question-${n}`]
+  const askId = `question:secret-${n}`
+  const list = Bun.randomUUIDv7()
+  const at = new Date(ctx.world.clock.now)
+  const entry = {
+    kind: 'chat', id, project: null, title, state: 'waits', isWaiting: true, isInTurn: false, ask: { id: askId, kind: 'question', text, choices: [] }, doing: null, result: null,
+    repository: null, folder: null, branch: null, costUsd: 0, pullRequest: null, isClosed: false, startedAt: at.toISOString(), changedAt: at.toISOString(),
+  }
+  await ctx.world.t.admin`insert into work_lists (org_id, workspace_id, runner_instance_id, list, n, is_complete, told_at) values (${A(ctx)}, ${ws.id}, ${Bun.randomUUIDv7()}, ${list}, 1, true, ${at})`
+  await ctx.world.t.admin`
+    insert into work_entries (org_id, workspace_id, kind, id, list, entry, words, is_waiting, is_running, is_in_turn, changed_at, told_at)
+    values (${A(ctx)}, ${ws.id}, 'chat', ${id}, ${list}, ${JSON.stringify(entry)}::text::jsonb, ${`${title} ${text}`}, true, false, false, ${at}, ${at})`
+  return { workspaceId: ws.id, id, askId, ids: [ws.id, ws.name, id, title, text] }
+}
+
 /** An environment that A builds ahead (MCH-3), with a build that is over and what it printed. */
 async function anEnvironment(ctx: TwoOrgContext): Promise<{ id: string; name: string; repositoryId: string; line: string }> {
   const { repoId: repositoryId } = await aInstallation(ctx)
@@ -6614,6 +6632,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.personSources': { exempt: "a runner's session token names its workspace and organisation; takes no id of either, and what it tells is kept for that workspace alone (modules/person-sources/__tests__/person-sources.integration.ts)" },
   'runner.personSourceStates': { exempt: "a runner's session token names its workspace and organisation; a person who does not work in that workspace is nobody, and a source that it does not have is left out (modules/person-sources/__tests__/person-sources.integration.ts)" },
   'runner.sourceSignIns.create': { exempt: "a runner's session token names its workspace and organisation; a userId not on that workspace's access list is 403 (source-sign-ins.integration.ts)" },
+  'runner.allWork': { exempt: "a runner's session token names its workspace and organisation, and the list is written for these alone (all-work.integration.ts)" },
   'runner.chatMoves.content': { exempt: "a runner's session token names its workspace and organisation; a move into another workspace or organisation is 404 (chat-moves.integration.ts)" },
   'runner.chatMoves.begin': { exempt: "a runner's session token names its workspace and organisation; a move out of another workspace or organisation is 404 (chat-moves-out.integration.ts)" },
   'runner.chatMoves.part': { exempt: "a runner's session token names its workspace and organisation; a move out of another workspace or organisation is 404 (chat-moves-out.integration.ts)" },
@@ -7443,6 +7462,26 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       await ctx.world.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${ws.id}`
       const body = { repositoryId: ws.repoId }
       return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name, ws.repoId, ws.fullName], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+  // CLI-8: what the chats and threads of A's workspaces are now
+  'allWork.list': {
+    setup: async (ctx) => {
+      const { ids } = await aWorkEntry(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids }
+    },
+  },
+  'allWork.waiting': {
+    setup: async (ctx) => {
+      const { ids } = await aWorkEntry(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids }
+    },
+  },
+  'allWork.answer': {
+    setup: async (ctx) => {
+      const { workspaceId, id, askId, ids } = await aWorkEntry(ctx)
+      const body = { kind: 'chat', id, askId, answer: { text: 'Yes' } }
+      return { input: { params: { orgId: A(ctx), workspaceId }, body }, ids, mixed: { params: { orgId: B(ctx), workspaceId }, body } }
     },
   },
   // CLI-5: the chats that A's people move into their workspaces

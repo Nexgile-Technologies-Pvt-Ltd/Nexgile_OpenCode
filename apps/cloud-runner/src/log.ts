@@ -71,6 +71,8 @@ export type RunnerLogEvent =
   | 'runner.file_transfer'
   | 'runner.chat_moved'
   | 'runner.chat_given'
+  | 'runner.all_work'
+  | 'runner.all_work_answered'
   | 'runner.chat_moves_tidied'
   // CWK-5: how a film of a cloud run went to the platform (outcome, run id, round, bytes, reason; never a word of it, a name or a path)
   | 'runner.run_film'

@@ -42,6 +42,7 @@
  * POST /internal/v1/runner/run-films/:filmId/complete          runner.runFilms.complete  the session token (CWK-5)
  * POST /internal/v1/runner/previews         runner.previews.create       the session token (SHW-2)
  * POST /internal/v1/runner/editor-settings  runner.webEditor.settings    the session token (SHW-6)
+ * POST /internal/v1/runner/work             runner.allWork               the session token (CLI-8)
  * GET  /internal/v1/runner/chat-moves/:moveId/content   runner.chatMoves.content   the session token (CLI-5)
  * POST /internal/v1/runner/chat-moves/:moveId/begin      runner.chatMoves.begin     the session token (CLI-6)
  * PUT  /internal/v1/runner/chat-moves/:moveId/parts/:part runner.chatMoves.part     the session token (CLI-6)
@@ -73,6 +74,7 @@ import { COMMIT_SIGNING_ROUTE, RunnerCommitSigning, RunnerCommitSigningRequest, 
 import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest, RunnerPersonReadRequest } from './person-git.ts'
 import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
 import { RUN_FILMS_ROUTE, RUN_PICTURE_TYPE, RunFilmBegin, RunFilmCompleted, RunFilmParams, RunFilmPartParams, RunFilmPictureParams, RunFilmReceived, RunFilmWanted } from './run-films.ts'
+import { ALL_WORK_ROUTE, RunnerAllWork, RunnerAllWorkAnswer } from './all-work.ts'
 import {
   RunnerChatMoveBeginRequest, RunnerChatMoveBeginResponse, RunnerChatMoveContentQuery, RunnerChatMoveFinishResponse, RunnerChatMoveParams, RunnerChatMovePartParams,
   RunnerChatMovePartQuery, RunnerChatMovePartResponse,
@@ -281,6 +283,17 @@ export const RUNNER_ROUTES = {
     auth: 'runner',
     scope: 'none',
     idempotency: 'supported',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // CLI-8: what the chats and threads of the workspace are now (internal/all-work.ts).
+  'runner.allWork': defineRoute({
+    id: 'runner.allWork',
+    method: 'POST',
+    path: `/internal/v1/runner/${ALL_WORK_ROUTE}`,
+    body: RunnerAllWork,
+    response: RunnerAllWorkAnswer,
+    auth: 'runner',
+    scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
   // CLI-5: the file of a chat that a person moves into the workspace, piece by piece (internal/chat-moves.ts).

@@ -970,6 +970,10 @@ describe('the registry', () => {
       'ai.dictation.modelFile',
       'ai.dictation.put',
       'ai.dictation.transcribe',
+      // CLI-8: one list of the chats and threads of a person
+      'allWork.answer',
+      'allWork.list',
+      'allWork.waiting',
       // SEE-6: what stands above the audit log; the log itself, its export and following it are not gated
       'audit.look',
       'audit.look.see',

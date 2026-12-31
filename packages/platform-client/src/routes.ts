@@ -22,6 +22,7 @@ import { BILLING_ROUTES } from './schemas/billing.ts'
 import { FILE_TRANSFER_ROUTES } from './schemas/file-transfers.ts'
 import { PREVIEW_ROUTES } from './schemas/previews.ts'
 import { WEB_EDITOR_ROUTES } from './schemas/web-editor.ts'
+import { ALL_WORK_ROUTES } from './schemas/all-work.ts'
 import { CHAT_MOVE_ROUTES } from './schemas/chat-moves.ts'
 import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
@@ -318,6 +319,7 @@ export const ROUTES = {
   ...FILE_TRANSFER_ROUTES,
   ...PREVIEW_ROUTES,
   ...WEB_EDITOR_ROUTES,
+  ...ALL_WORK_ROUTES,
   ...CHAT_MOVE_ROUTES,
   ...SOURCE_SIGN_IN_ROUTES,
   ...NOTIFICATION_ROUTES,

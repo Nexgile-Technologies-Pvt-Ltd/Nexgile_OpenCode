@@ -2611,6 +2611,9 @@ The base tables:
 - `0743_knowledge_readers_counted.sql` (SRC-7, [who reads the copy](../specs/knowledge-sources.md#who-reads-the-copy)) adds `count_knowledge_principals()` and `count_knowledge_principal_members()`
   (`security definer`, fixed search path, nothing in or out). They count the two tables inside the transaction that has just stored a large group. PostgreSQL's own
   count, about once a minute, does not see rows that are not committed: when it fell into the first large group, the check of each member read everybody.
+- `0744_all_work.sql` (CLI-8, [all work](all-work.md)) adds, on the tenant convention, `work_entries`, one row for each chat and thread of a workspace as it
+  is now, and `work_lists`, how far the runner of the workspace told them. Both are written by the internal route `runner.allWork` only and read by `allWork.list`
+  and `allWork.waiting`, which wake no workspace. A row that is gone stays an hour without its words, so that open pages hear of it.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

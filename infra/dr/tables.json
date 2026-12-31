@@ -990,6 +990,12 @@
   "chat_moves": {
     "optional": true
   },
+  "work_lists": {
+    "optional": true
+  },
+  "work_entries": {
+    "optional": true
+  },
   "preview_rules": {
     "optional": true
   },

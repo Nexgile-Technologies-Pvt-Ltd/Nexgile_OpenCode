@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1035 channels.
+1036 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 811 | 0 |
+| Served by runner | 812 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 159 | |
@@ -2164,6 +2164,16 @@ Not offered:
 | `chatToCloud:goOn` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
 | `chatToCloud:stop` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
 | `chatToCloud:changed` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
+
+### allWork
+
+1 channels: 1 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `allWork:answer` | Served by runner | platform services only | CLI-8: a person answers a chat or a thread from the list of all work, in words or whether it may do what it asked; from platform-api's all-work service, which checked their rights. What is asked each time is answered in the chat only. |
 
 ### chatToComputer
 

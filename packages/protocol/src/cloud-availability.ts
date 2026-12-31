@@ -883,6 +883,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'webEditor:state': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-6: how the editor of one person is: its start, its memory, its extensions, from platform-api\'s web-editor service (runner token).' },
   'webEditor:close': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-6: ends the editor of one person, from platform-api\'s web-editor service (runner token).' },
 
+  // allWork (1): a person's answer from the list of all work (CLI-8), for platform-api only.
+  'allWork:answer': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-8: a person answers a chat or a thread from the list of all work, in words or whether it may do what it asked; from platform-api\'s all-work service, which checked their rights. What is asked each time is answered in the chat only.' },
   // chatMoves (6): Chats that move here from a person's computer (CLI-5) and to it (CLI-6), for platform-api only.
   'chatMoves:prepare': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-5: which commits and sources of a chat that a person wants to move here the workspace has already, from platform-api\'s chat-moves service (runner only).' },
   'chatMoves:take': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-5: makes the chat, its folder and its changes from what the person sent, once for each move, from platform-api\'s chat-moves service (runner only).' },

@@ -266,6 +266,7 @@ import {
   WIKI_LIMITS,
   WORKSPACE_LINE_LIMITS,
   PREVIEW_MAX_DAYS,
+  ALL_WORK_LIMITS,
   CHAT_MOVE_LIMITS,
   PREVIEW_PEOPLE_MAX,
   PREVIEWS_PER_WORKSPACE,
@@ -368,6 +369,7 @@ import { JOB_SOURCE_PROMPT_CHARS } from '../../apps/platform-api/src/specs/agent
 import { CODE_TTL_SECONDS as OAUTH_CODE_TTL_SECONDS, REQUEST_TTL_SECONDS as OAUTH_REQUEST_TTL_SECONDS } from '../../apps/platform-api/src/modules/oauth/tokens.ts'
 import { CONNECTING_QUEUE_MAX, UPSTREAM_QUEUE_MAX_BYTES } from '../../apps/platform-api/src/modules/gateway/connection.ts'
 import { MAX_PENDING, REFUSALS_PER_MINUTE } from '../../apps/platform-api/src/modules/gateway/relay.ts'
+import { ALL_WORK_WORDS_DAYS } from '../../apps/platform-api/src/cowork/all-work/store.ts'
 import { MOVE_LIFETIME_MS } from '../../apps/platform-api/src/modules/chat-moves/store.ts'
 import { PLACE_WAIT_MS, PREVIEW_BYTES, PREVIEW_IN_FLIGHT, PREVIEW_LOOK_UPS, PREVIEW_REQUESTS } from '../../apps/platform-api/src/modules/previews/limits.ts'
 import { ANSWER_MS as PREVIEW_ANSWER_MS } from '../../apps/platform-api/src/modules/previews/door.ts'
@@ -552,6 +554,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['repositories.*', 'PLT-05'],
   ['workspaces.*', 'PLT-07'],
   ['chatMoves.*', 'CLI-5'],
+  ['allWork.*', 'CLI-8'],
+  ['runner.allWork', 'CLI-8'],
   ['runner.chatMoves.*', 'CLI-5'],
   ['previews.create', 'SHW-1'],
   ['previews.end', 'SHW-1'],
@@ -1501,6 +1505,23 @@ function chatMovesArea(): LimitArea {
       row('One part of a move', 'part', bytes(CHAT_MOVE_LIMITS.partBytes), '400 `bad_request` (`details.reason`: `part_size`)'),
       row('How long what was sent is kept', 'move', duration(MOVE_LIFETIME_MS / 1000), 'the move ends (`expired`) and what was sent is deleted'),
       row('Folders of a chat, and commits asked for in each', 'request', `${num(CHAT_MOVE_LIMITS.folders)} and ${num(CHAT_MOVE_LIMITS.commits)}`, '400 `validation_failed`'),
+    ],
+  }
+}
+
+/** CLI-8: one list of the chats and threads of a person. */
+function allWorkArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'CLI-8' })
+  return {
+    title: 'The list of all work',
+    intro: 'What the chats and threads of every workspace are now, in one list ([all-work.md](all-work.md)).',
+    limits: [
+      row('Chats and threads that the list knows', 'workspace, and computer', num(ALL_WORK_LIMITS.entries), 'what waits and works is kept, then what changed last; the others are in their workspace'),
+      row('Entries in one answer', 'organisation', num(ALL_WORK_LIMITS.listed), '`hasMore`; the search finds the others'),
+      row('What a search finds', 'organisation', num(ALL_WORK_LIMITS.found), '`hasMore`'),
+      row('An answer in words', 'answer', `${num(ALL_WORK_LIMITS.answer)} characters`, '400 `validation_failed`'),
+      row('A question that is answered in the list', 'entry', `${num(ALL_WORK_LIMITS.question)} characters and ${num(ALL_WORK_LIMITS.choices)} suggested answers`, 'the chat is opened to answer it'),
+      row('The last words of a chat', 'entry', `${num(ALL_WORK_LIMITS.result)} characters, for ${num(ALL_WORK_WORDS_DAYS)} days after its last change`, 'the rest is in the chat'),
     ],
   }
 }
@@ -3385,6 +3406,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     previewsArea(),
     webEditorArea(),
     chatMovesArea(),
+    allWorkArea(),
     storageArea(config),
     notificationArea(config),
     specsArea(config),

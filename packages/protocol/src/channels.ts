@@ -1717,6 +1717,11 @@ export const RPC_CHANNELS = {
     /** Push: the overview */
     CHANGED: 'chatToCloud:changed',
   },
+  /** A person's answer from the list of all work (CLI-8: shared `all-work/types.ts`), on the runner of a workspace for platform-api's all-work service. */
+  allWork: {
+    /** (AllWorkRunnerAnswer) → AllWorkAnswerResult */
+    ANSWER: 'allWork:answer',
+  },
   /**
    * A chat of a cloud workspace comes to this computer (CLI-6: shared `chat-moves/to-computer.ts`). Local only, also in a window of a cloud
    * workspace: the folders, their Git and the cloud account are on this computer.

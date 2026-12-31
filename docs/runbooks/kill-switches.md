@@ -3536,7 +3536,8 @@ turned off as a kill switch is.
 Off by default until the owner turns it on (`set cloud.handoff --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of
 [chats that go on in the cloud, and of those that come back to a computer](../cloud/move-a-chat.md).
 
-- **When**: a workspace takes chats that it should not take, a move fills the disks of workspaces or the storage, or a chat arrives in another state than it left.
+- **When**: a workspace takes chats that it should not take, a move fills the disks of workspaces or the storage, or a chat arrives in another state than it left; or the list of all work
+  shows what it should not, or its calls are too much for the database.
 - **Command and back on**: `set cloud.handoff --enabled false`, or `set cloud.handoff --deny-org <slug>` for one organisation, then
   `set cloud.handoff --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
 - **What people see**: the desktop app does not offer **Go on in the cloud** any more. A move that is on its way ends with "This is switched off
@@ -3544,6 +3545,8 @@ Off by default until the owner turns it on (`set cloud.handoff --enabled true`, 
 - **What stops**: `chatMoves.targets`, `ask`, `begin`, `part`, `finish`, `get`, `look`, `out` and `content` answer 403 `feature_disabled`, the job `chat_moves.take` makes no chat, and a runner refuses to
   make one or to store the file of one that goes to a computer. `chatMoves.drop` works, so that
   what was sent can be thrown away, and `chatMoves.arrived`, so that a chat that is on a computer already can say so. The rest is deleted after a day.
+  The list of all work ([CLI-8](../cloud/all-work.md)): `allWork.list`, `allWork.waiting` and `allWork.answer` answer 403 too, no page names it, and the runners tell nothing of their chats. When it is
+  on again each runner tells its whole list anew.
 - **How to check**: `select state, failure, count(*) from chat_moves where created_at > now() - interval '1 day' group by 1, 2` shows how the moves of today
   ended (add `way` for the two directions); the log lines are `chat_moved` and `chat_move_failed` (platform-api), `runner.chat_moved` and `runner.chat_given` (the runner).
 

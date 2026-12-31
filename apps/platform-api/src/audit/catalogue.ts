@@ -1697,6 +1697,12 @@ export const AUDIT_ACTIONS = {
     description: 'A person answered a question of a thread in the message on their phone or computer (EVR-1); the answer itself is in the thread.',
     sample: { thread_id: 'th-1' },
   },
+  'workspace.work_answered': {
+    targetType: 'workspace',
+    details: z.strictObject({ kind: z.enum(['chat', 'thread']), id: z.string().max(200), answer: z.enum(['words', 'allowed', 'refused']) }),
+    description: 'A person answered a chat or a thread of a workspace from the list of all work (CLI-8): in words, or whether it may do what it asked to do; what was asked and the words are in the chat.',
+    sample: { kind: 'thread', id: 'th-1', answer: 'allowed' },
+  },
   'workspace.stopped': {
     targetType: 'workspace',
     details: z.strictObject({ reason: WorkspaceReason, from_state: WorkspaceStateCode }),

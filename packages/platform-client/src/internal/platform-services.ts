@@ -148,6 +148,11 @@ export const PLATFORM_SERVICES = {
    */
   'chat-moves': { channels: ['chatMoves:prepare', 'chatMoves:take', 'chatMoves:drop', 'chatMoves:look', 'chatMoves:give', 'chatMoves:gone'], pushes: [] },
   /**
+   * The list of all work (CLI-8): a person's answer to what a chat or a thread asks, given in the list. The runner takes it only for what the
+   * chat still asks, and only for what the list shows whole: a question in words, a command, a call of a connected program.
+   */
+  'all-work': { channels: ['allWork:answer'], pushes: [] },
+  /**
    * Starts of tasks from outside (AUT-1): platform-api reads the runner's one local workspace id (`workspaces:get`) and hands over what
    * came in for its tasks, such as a message to a task's address, acting for the owner of the workspace who allowed it. Each start has an
    * id, and the runner runs it once. It can start nothing but a task that the workspace has, with the permission mode that the task

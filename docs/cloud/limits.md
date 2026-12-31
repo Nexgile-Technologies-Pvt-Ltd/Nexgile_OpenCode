@@ -36,6 +36,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `ai.policy.get` (GET /api/v1/orgs/:orgId/ai-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.policy.put` (PUT /api/v1/orgs/:orgId/ai-policy) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.use.put` (PUT /api/v1/orgs/:orgId/ai-use) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `allWork.answer` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/work/answer) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-8 |
+| `allWork.list` (GET /api/v1/orgs/:orgId/work) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-8 |
+| `allWork.waiting` (GET /api/v1/orgs/:orgId/work/waiting) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-8 |
 | `audit.export` (POST /api/v1/orgs/:orgId/audit-events/export) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `audit.follow` (GET /api/v1/orgs/:orgId/audit-events/follow) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `audit.list` (GET /api/v1/orgs/:orgId/audit-events) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
@@ -553,6 +556,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `ruleSets.take` (DELETE /api/v1/orgs/:orgId/rule-sets/:setId/places/:placeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
 | `ruleSets.update` (PATCH /api/v1/orgs/:orgId/rule-sets/:setId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
 | `runner.aiSettings` (GET /internal/v1/runner/ai-settings) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `runner.allWork` (POST /internal/v1/runner/work) | runner instance | 180 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-8 |
 | `runner.chatMoves.begin` (POST /internal/v1/runner/chat-moves/:moveId/begin) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `runner.chatMoves.content` (GET /internal/v1/runner/chat-moves/:moveId/content) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `runner.chatMoves.finish` (POST /internal/v1/runner/chat-moves/:moveId/finish) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
@@ -2904,6 +2908,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `relay.part` | request | 2 MiB | — | 413 `payload_too_large` | RPO-9 |
 | A request body of `relay.systems` | request | 2 MiB | — | 413 `payload_too_large` | MCH-12 |
 | A request body of `relay.work` | request | 64 KiB | — | 413 `payload_too_large` | SRC-10 |
+| A request body of `runner.allWork` | request | 1 MiB | — | 413 `payload_too_large` | CLI-8 |
 | A request body of `runner.chatMoves.begin` | request | 1 MiB | — | 413 `payload_too_large` | CLI-5 |
 | A request body of `runner.chatMoves.finish` | request | 1 MiB | — | 413 `payload_too_large` | CLI-5 |
 | A request body of `runner.chatMoves.part` | request | 5 MiB | — | 413 `payload_too_large` | CLI-5 |
@@ -3239,6 +3244,19 @@ A chat that a person sends from their computer into a workspace ([move-a-chat.md
 | One part of a move | part | 5 MiB | — | 400 `bad_request` (`details.reason`: `part_size`) | CLI-5 |
 | How long what was sent is kept | move | 1 day | — | the move ends (`expired`) and what was sent is deleted | CLI-5 |
 | Folders of a chat, and commits asked for in each | request | 50 and 400 | — | 400 `validation_failed` | CLI-5 |
+
+## The list of all work
+
+What the chats and threads of every workspace are now, in one list ([all-work.md](all-work.md)).
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Chats and threads that the list knows | workspace, and computer | 2,000 | — | what waits and works is kept, then what changed last; the others are in their workspace | CLI-8 |
+| Entries in one answer | organisation | 1,000 | — | `hasMore`; the search finds the others | CLI-8 |
+| What a search finds | organisation | 200 | — | `hasMore` | CLI-8 |
+| An answer in words | answer | 10,000 characters | — | 400 `validation_failed` | CLI-8 |
+| A question that is answered in the list | entry | 1,000 characters and 4 suggested answers | — | the chat is opened to answer it | CLI-8 |
+| The last words of a chat | entry | 600 characters, for 30 days after its last change | — | the rest is in the chat | CLI-8 |
 
 ## Storage
 

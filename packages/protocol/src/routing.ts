@@ -1235,6 +1235,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatMoves.GIVE,
   RPC_CHANNELS.chatMoves.GONE,
 
+  // allWork — CLI-8: a person's answer from the list of all work, on the cloud runner, for platform-api's all-work service
+  RPC_CHANNELS.allWork.ANSWER,
+
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live
   RPC_CHANNELS.workbench.READ_TEXT_FILE,

@@ -585,6 +585,8 @@ const [
   { createDatabases },
   { EnvironmentBuilds },
   { MovedFolders, RunnerChatMoves },
+  { WorkTeller },
+  { followWork, workOfProcess },
   { generateSessionId },
   { isSourceUsable, loadWorkspaceSources },
   { bringGuest, createHome },
@@ -645,6 +647,8 @@ const [
   import('./databases.ts'),
   import('./environment/channels.ts'),
   import('./chat-moves.ts'),
+  import('./all-work.ts'),
+  import('@nexgile/server-core/all-work/of-process'),
   import('@nexgile/shared/sessions'),
   import('@nexgile/shared/sources'),
   import('./thread-machine.ts'),
@@ -736,6 +740,20 @@ const chatMoves = platformApi && session && !building && !cfg.copyOf
     diskFull: () => disk.state().full,
     used: () => activity.touch('person_active'),
     backoffMs: 1000 * cfg.timeScale,
+  })
+  : null
+// CLI-8: the platform knows what the chats and threads of the workspace are now. The machine of a thread has none of its own
+let workHere: ReturnType<typeof workOfProcess> = null
+const workTeller = platformApi && session && !building && !cfg.copyOf
+  ? new WorkTeller({
+    api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 15_000, logs: 'failures' }),
+    token: session.token,
+    workspace: () => {
+      const workspace = engineWorkspaceId ? getWorkspaceByNameOrId(engineWorkspaceId) : null
+      return workspace ? { id: workspace.id, name: workspace.name, root: workspace.rootPath } : null
+    },
+    work: () => workHere,
+    timeScale: cfg.timeScale,
   })
   : null
 // AUT-1: the platform knows the workspace's tasks, so that something from outside can start one (none without a platform)
@@ -1797,6 +1815,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     previews,
     webEditors,
     chatMoves,
+    workTeller,
     webReader,
     volumeHold,
     threadLine: { home: homeSide ? ({ machineId, threadId, message }) => threadsBackground.takeFromThreadMachine(machineId, threadId, message) : null, guest: guestSide },
@@ -1918,6 +1937,15 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // CLI-5: what a move left that the runner before this one did not end
     void chatMoves?.tidy().catch(error => logEvent('runner.chat_moves_tidied', { result: 'error', reason: error instanceof Error ? error.name : 'unknown' }, 'error'))
     watchIdleAgents(sessionManager)
+    if (workTeller) {
+      const teller = workTeller
+      followWork(sessionManager, () => teller.hint())
+      // Before every chat is known the list would say that the others are gone
+      void sessionManager.waitForSessionsLoaded().then(() => {
+        workHere = workOfProcess(sessionManager, { home: null, log: { warn: message => logEvent('runner.all_work', { result: 'warning', message }, 'warn') } })
+        teller.start()
+      }).catch(() => {})
+    }
     runnerState.sessionManagerReady = true
   },
   cleanupSessionManager: async (sessionManager) => {
@@ -1939,7 +1967,10 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       // SessionEnd hooks of the chats still open (reason app_quit), time-capped
       await sessionManager.endSessionsForQuit()
       await sessionManager.flushAllSessions()
+      // CLI-8: what the last turns ended with; the platform needs it no longer than the stop may take
+      await Promise.race([workTeller?.tell(), new Promise(resolve => setTimeout(resolve, Math.round(2_000 * cfg.timeScale)))]).catch(() => {})
     } finally {
+      workTeller?.stop()
       sessionManager.cleanup()
     }
   },

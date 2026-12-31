@@ -2455,8 +2455,12 @@ export class ThreadsService {
     for (const id of projectIds) this.farThreads?.projectChanged(id)
   }
 
+  /** CLI-8: called at each change of a thread. */
+  readonly changeListeners = new Set<() => void>()
+
   changed(workspaceId: string, projectId: string): void {
     this.host.onChanged({ workspaceId, projectId })
+    for (const listener of this.changeListeners) listener()
     this.runner.followRunSteps(workspaceId, projectId)
     this.host.guest?.changed()
     this.farThreads?.projectChanged(projectId)
