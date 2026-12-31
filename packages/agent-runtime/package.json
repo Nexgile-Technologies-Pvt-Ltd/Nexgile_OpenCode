@@ -31,6 +31,7 @@
     "@nexgile/diagram-source": "workspace:*",
     "@nexgile/document-systems": "workspace:*",
     "@nexgile/file-readers": "workspace:*",
+    "@nexgile/protect": "workspace:*",
     "@nexgile/redaction": "workspace:*",
     "@nexgile/text-recognition": "workspace:*",
     "@nexgile/text-vectors": "workspace:*",

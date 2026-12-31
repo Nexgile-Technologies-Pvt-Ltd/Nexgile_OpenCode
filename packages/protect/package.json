@@ -1,0 +1,22 @@
+{
+  "name": "@nexgile/protect",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Locks, opens, signs and checks texts and files with AES-256-GCM, RSA, HMAC, Ed25519 and OpenPGP, for the step \"protect\" of a workflow.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src/"
+  },
+  "dependencies": {
+    "@nexgile/agent-spec": "workspace:*"
+  },
+  "devDependencies": {
+    "jose": "^6.3.1"
+  }
+}
