@@ -293,6 +293,8 @@ export const FLAG_KEYS = [
   'specs.model_words',
   // PRQ-1: pull requests are reviewed by themselves, in the repositories that an owner or admin chose
   'cloud.auto_review',
+  // PRQ-9: small pull requests are approved by a rule of the organisation, once an owner opened its lock
+  'cloud.auto_approve',
   'cloud.uploads',
   'cloud.email',
   'cloud.desktop_workspaces',

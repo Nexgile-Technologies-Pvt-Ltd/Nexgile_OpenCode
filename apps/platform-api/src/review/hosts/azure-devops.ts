@@ -11,12 +11,12 @@
  *   Azure DevOps does not say who closed a thread.
  * - The check is a status of the pull request on the iteration (`nexgile/review`), which a branch policy can ask for.
  */
-import { AZURE_COMPARE_MAX_FILES, type AzureDevOpsHostClient, type AzureStatusState, type Change } from '../../specs/repo-sync/azure-host-client.ts'
+import { AZURE_COMPARE_MAX_FILES, messageOf, type AzureDevOpsHostClient, type AzureStatusState, type Change } from '../../specs/repo-sync/azure-host-client.ts'
 import { itemsOf, objectOf } from '../../modules/git/azure-devops/api.ts'
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { pullRequestDataOfAzure } from '../../drift/connected-host.ts'
 import { HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
-import { REVIEW_CHECK_NAME, type CheckState } from '../host.ts'
+import { ApprovalRefused, REVIEW_CHECK_NAME, type CheckState, type OwnAccount } from '../host.ts'
 import { changedFileOf, isRefused, openPullRequests, spanOf, type Talk, type TalkComment, type TalkHost, type ToWrite } from './connected.ts'
 
 /** Files of a pull request whose differences are made. */
@@ -77,6 +77,13 @@ export function azureTalks(client: AzureDevOpsHostClient): TalkHost {
     const first = obj(Array.isArray(body.comments) ? body.comments[0] : null)
     if (typeof body.id !== 'number' || typeof first.id !== 'number') throw new HostRequestError('azure_devops', op, 200, 'Azure DevOps gave the comment no id.', false)
     return azureCommentId(body.id, first.id)
+  }
+
+  const vote = (number: number, us: OwnAccount, value: 10 | 0) => client.send('reviewers.vote', `/pullRequests/${number}/reviewers/${encodeURIComponent(us.accountId!)}`, { method: 'PUT', json: { id: us.accountId, vote: value } })
+  const voteOf = async (number: number, us: OwnAccount): Promise<number> => {
+    const list = itemsOf(client.ok('reviewers.list', await client.send('reviewers.list', `/pullRequests/${number}/reviewers`)))
+    const mine = list.find((r) => text(r.id)?.toLowerCase() === us.accountId)
+    return typeof mine?.vote === 'number' ? mine.vote : 0
   }
 
   return {
@@ -142,6 +149,22 @@ export function azureTalks(client: AzureDevOpsHostClient): TalkHost {
       const { thread, comment: id } = azureThreadOf(commentId)
       // it has one sign for a comment, a "like"
       await client.send('comments.like', at(number, `/${thread}/comments/${id}/likes`), { method: 'POST', json: {} })
+    },
+    approvals: {
+      // a service principal and the account of a person sign in alike here
+      us: async () => ({ login: null, accountId: await client.currentUserId(), isProgram: false }),
+      standing: async (number, us) => ((await voteOf(number, us)) > 0 ? { ref: us.accountId!, commit: null } : null),
+      /** https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-reviewers/create-pull-request-reviewer. A vote names no commit: the newest one is asked for before it. */
+      async give(number, headSha, us) {
+        const pr = await client.pullRequest(number)
+        if (pr?.sha !== headSha) return 'moved'
+        const res = await vote(number, us, 10)
+        if (res.status >= 300) throw new ApprovalRefused(messageOf(res))
+        return { ref: us.accountId!, commit: headSha }
+      },
+      async take(number, _approval, us) {
+        client.ok('reviewers.vote', await vote(number, us, 0))
+      },
     },
     async showCheck({ number, headSha }, state, url) {
       const wanted: AzureStatusState = state.status !== 'completed' ? 'pending' : STATES[state.conclusion ?? 'neutral']

@@ -82,6 +82,7 @@ const MATRIX: Record<Action, string> = {
   'studio.git.manage': '✓ ✓ · ·',
   'studio.store.approve': '✓ ✓ · ·',
   'studio.store.give': '✓ · · ·',
+  'review.approvals.unlock': '✓ · · ·',
   'studio.hosted.order': '✓ · · ·',
   'studio.skill.approve': '✓ ✓ · ·',
   'studio.project.share': '✓ ✓ ✓ ·',

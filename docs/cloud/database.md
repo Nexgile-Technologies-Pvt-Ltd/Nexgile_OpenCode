@@ -2550,6 +2550,11 @@ The base tables:
   `org_address_ranges`: the ranges, each with its name and for whom it is. Both are read whole for a guest too, whose requests are decided with them. `org_address_refusals`
   (`guest_limit`): who was refused or would have been, one row for each caller, address and program with a count, for 30 days. `org_address_ways_back` (`guest_limit`): the
   links with which an Owner came in who was refused, by the hash of their token. Expand only: new tables.
+- `0726_review_approvals.sql` (PRQ-9, [approving small pull requests by a rule](approval-rules.md)) adds to `org_git_settings` whether the lock "Agents never approve" is open
+  (`approvals_open`, false also without a row), who changed it and when, and two tables on the tenant convention. `review_approval_rules`: what a pull request of a repository has to
+  be like, and whether the rule watches, approves or is off; the table itself refuses a rule that approves before it watched for 14 days. `review_approvals`: what a rule said of a
+  pull request at a commit, with what this stood on, and whether people decided the same. At most one approval stands for a pull request. Both go with the repository; a rule that
+  is deleted leaves its record. Expand only: new tables and columns with a usual value or null.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

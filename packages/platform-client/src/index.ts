@@ -9,7 +9,7 @@
  * - secrets and their name rules (`SECRET_ROUTES`, `secretNameProblem`) and the platform's public keys (`Jwks`, PLT-09);
  * - GitHub App installations and repositories (`GIT_ROUTES`, `REPOSITORY_ROUTES`, `GIT_INSTALL_ERRORS`, PLT-05);
  * - workspaces and their states (`WORKSPACE_ROUTES`, `WORKSPACE_STATES`, `isTimeZone`, PLT-07), and the line for a free one (`WORKSPACE_LINE_ROUTES`, TIM-4), and the machines of threads (`THREAD_MACHINE_ROUTES`, MCH-1);
- * - the automatic review of pull requests (`REVIEW_ROUTES`, PRQ-1);
+ * - the automatic review of pull requests (`REVIEW_ROUTES`, PRQ-1), and the rules by which small ones are approved (`REVIEW_APPROVAL_ROUTES`, PRQ-9);
  * - the API for threads (`COWORK_THREAD_ROUTES`, `COWORK_THREAD_API_LIMITS`, DOR-2), and the words of a thread that something outside starts (`CoworkThread`, DOR-1);
  * - what starts a task of a Cowork workspace from outside: its address and the messages to it (`TASK_START_ROUTES`, `TASK_START_LIMITS`, AUT-1);
  * - whether a ticket that is assigned to an agent, or a comment that mentions it, starts work (`TICKET_START_ROUTES`, DOR-7);
@@ -254,6 +254,7 @@ export * from './schemas/rule-sets.ts'
 export * from './schemas/personal-data.ts'
 export * from './schemas/privacy.ts'
 export * from './schemas/repositories.ts'
+export * from './schemas/review-approvals.ts'
 export * from './schemas/reviews.ts'
 export * from './schemas/pull-requests.ts'
 export * from './schemas/pull-request-review.ts'

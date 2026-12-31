@@ -1,3 +1,4 @@
+
 # The audit log
 
 Who did what, when and from where in an organisation: who invited a member, changed a role, connected a repository,
@@ -442,6 +443,15 @@ audit rows until retention or OPS-07 removes them.
 | `review.requested` | `repository` | `pr_number` |  | A person asked for a new review of a pull request in Nexgile (PRQ-1). |
 | `review.finding_changed` | `pull_request_review_finding` | `repository_id`, `pr_number`, `status` |  | A person said that a finding of an automatic review is no problem (closed), or is one after all (open; PRQ-1). |
 | `review.finished` | `pull_request_review` | `repository_id`, `pr_number`, `status`, `reason`, `must`, `should`, `note`, `cost_usd` |  | An automatic review of a pull request is over (actor system): how it ended, how many findings are open, and what it cost (PRQ-1). |
+| `review.approvals_lock_opened` | `organization` | (none) |  | An owner opened the lock "Agents never approve": from now on a rule that has watched for 14 days may be let to approve (PRQ-9). Nothing is approved by that alone. |
+| `review.approvals_lock_closed` | `organization` | `rules`, `approvals` |  | An owner or admin closed the lock "Agents never approve": the rules that approved watch again (`rules`), and what stood is taken back (`approvals`; PRQ-9). |
+| `review.approval_rule_created` | `review_approval_rule` | `repository_id`, `paths`, `max_lines`, `accounts`, `checks`, `max_per_day` |  | An owner or admin made a rule for approving small pull requests of a repository; it only watches for 14 days (PRQ-9). |
+| `review.approval_rule_changed` | `review_approval_rule` | `repository_id`, `state`, `old_state`, `conditions_changed`, `paths`, `max_lines`, `accounts`, `checks`, `max_per_day`, `approvals` |  | An owner or admin let a rule approve, put it back to watching, turned it off, or changed what it asks for, after which it watches anew (PRQ-9). `approvals`: how many that stood are taken back. |
+| `review.approval_rule_deleted` | `review_approval_rule` | `repository_id`, `old_state`, `approvals` |  | An owner or admin deleted a rule for approving pull requests (PRQ-9). `approvals`: how many that stood are taken back. |
+| `review.approval_given` | `review_approval` | `repository_id`, `pr_number`, `commit`, `rule_id` |  | A pull request was approved at the code host by a rule of the organisation, at this commit (actor system; PRQ-9). |
+| `review.approval_refused` | `review_approval` | `repository_id`, `pr_number`, `commit`, `rule_id`, `why` |  | The code host did not take an approval by a rule (actor system; PRQ-9). |
+| `review.approval_withdrawn` | `review_approval` | `repository_id`, `pr_number`, `commit`, `rule_id`, `why` |  | An approval was taken back at the code host (actor system), and why: a new commit, the lock, the rule, a person, or because no rule had given it (PRQ-9). |
+| `review.approval_taken_back` | `review_approval` | `repository_id`, `pr_number`, `commit` |  | A person took back an approval by a rule in Nexgile; no rule approves that pull request again (PRQ-9). |
 | `git.installation.detached` | `git_installation` | `provider`, `external_id`, `repositories_removed` |  | An admin detached a GitHub App installation; its repositories are marked removed (the App stays installed on GitHub). |
 | `git.connection.created` | `git_installation` | `provider`, `host`, `kind`, `scopes`, `expires_at`, `repositories`, `validation_path`, `sign_in` |  | An admin connected a GitLab project or group, or a Git server, with an access token, or an Azure DevOps organisation with a service principal or a personal token (`sign_in`), or a workspace, project or repository of Bitbucket with an access token, after it was validated (PLT-06, RPO-3.1, RPO-4). |
 | `git.connection.token_rotated` | `git_installation` | `provider`, `host`, `scopes`, `expires_at`, `sign_in`, `repositories_removed` |  | An admin replaced a connection's token with a new one that was validated first (PLT-06). `repositories_removed` counts those that the new one cannot read. |

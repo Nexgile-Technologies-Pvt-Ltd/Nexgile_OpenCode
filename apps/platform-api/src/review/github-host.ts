@@ -11,6 +11,9 @@
  * - Whoever writes `/nexgile fix` under a finding sees that it was read by a pair of eyes at the comment
  *   (https://docs.github.com/en/rest/reactions/reactions#create-reaction-for-a-pull-request-review-comment) and gets one answer in the conversation
  *   (https://docs.github.com/en/rest/pulls/comments#create-a-reply-for-a-review-comment), which changes as the work goes on.
+ * - PRQ-9: an approval by a rule is a review of its own with `event: APPROVE` for one commit, and is dismissed when it does not hold any more
+ *   (https://docs.github.com/en/rest/pulls/reviews#dismiss-a-review-for-a-pull-request). A branch may leave that to a few people: then a review that asks for
+ *   changes takes its place, since GitHub counts the last word of an account.
  */
 import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRateLimitError, GitHubRequestError, type GitHubClient } from '../modules/git/github/client.ts'
 import type { PermissionSetName } from '../modules/git/github/permission-sets.ts'
@@ -20,13 +23,14 @@ import { mayWrite } from '../drift/command.ts'
 import { pullRequestDataOf } from '../drift/pull-request-job.ts'
 import type { ChangedFile } from './diff.ts'
 import { GITHUB_WORDS } from './hosts/words.ts'
-import { findingIn, HostTrouble, REVIEW_CHECK_NAME, SUMMARY_MARK, type CheckState, type FindingToWrite, type OwnComment, type ReviewHost, type WrittenHow } from './host.ts'
+import { ApprovalRefused, findingIn, HostTrouble, REVIEW_CHECK_NAME, sameAccount, SUMMARY_MARK, type CheckState, type FindingToWrite, type OwnComment, type ReviewApprovals, type ReviewHost, type StandingApproval, type WrittenHow } from './host.ts'
 
 /** GitHub lists at most 3,000 files of a pull request (https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files). */
 export const GITHUB_MAX_FILES = 3_000
 const PAGE = 100
 const THREAD_PAGES = 10
 const COMMENT_PAGES = 30
+const REVIEW_PAGES = 20
 /** Our answer is looked for among the newest comments: it was written minutes ago, if at all. */
 const ANSWER_PAGES = 3
 const STATUSES = new Set(['added', 'removed', 'modified', 'renamed', 'copied', 'changed', 'unchanged'])
@@ -77,7 +81,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
   const { owner, name } = splitRepo(o.repository)
   const repo = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`
 
-  const call = async <T>(op: string, method: 'GET' | 'POST' | 'PATCH', path: string, opts: { json?: unknown; query?: Record<string, string | number> } = {}): Promise<T> =>
+  const call = async <T>(op: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, opts: { json?: unknown; query?: Record<string, string | number> } = {}): Promise<T> =>
     (await o.client.request<T>({ endpoint: `review.${op}`, method, path, auth: { kind: 'token', token: await o.token('review') }, ...opts })).data
   const guarded = async <T>(op: string, run: () => Promise<T>): Promise<T> => {
     try {
@@ -150,8 +154,52 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
     }
   }
 
+  const isRefusal = (err: unknown): err is GitHubError => (err instanceof GitHubRequestError && err.status === 422) || (err instanceof GitHubAuthError && err.status === 403)
+
+  const approvals: ReviewApprovals = {
+    us: () =>
+      guarded('approval_us', async () => {
+        const login = await o.botLogin()
+        return login === null ? null : { login, accountId: null, isProgram: true }
+      }),
+    standing: (number, us) =>
+      guarded('approval_read', async () => {
+        let last: (StandingApproval & { isApproval: boolean }) | null = null
+        for (let page = 1; page <= REVIEW_PAGES; page++) {
+          const list = await call<Array<{ id?: unknown; state?: unknown; commit_id?: unknown; user?: { login?: string } | null }>>('approval_read', 'GET', `${repo}/pulls/${number}/reviews`, { query: { per_page: PAGE, page } })
+          for (const r of Array.isArray(list) ? list : []) {
+            if (typeof r.id !== 'number' || (r.state !== 'APPROVED' && r.state !== 'CHANGES_REQUESTED')) continue
+            if (sameAccount(us, { login: r.user?.login ?? null, accountId: null })) last = { ref: String(r.id), commit: typeof r.commit_id === 'string' ? r.commit_id : null, isApproval: r.state === 'APPROVED' }
+          }
+          if (!Array.isArray(list) || list.length < PAGE) break
+        }
+        return last?.isApproval ? { ref: last.ref, commit: last.commit } : null
+      }),
+    give: (number, headSha, _us, body) =>
+      guarded('approval_give', async () => {
+        try {
+          const { id } = await call<{ id: number }>('approval_give', 'POST', `${repo}/pulls/${number}/reviews`, { json: { commit_id: headSha, event: 'APPROVE', body } })
+          return { ref: String(id), commit: headSha }
+        } catch (err) {
+          if (isRefusal(err)) throw new ApprovalRefused(err instanceof GitHubRequestError && err.reasons.length > 0 ? err.reasons.join(' ') : err.message)
+          throw err
+        }
+      }),
+    take: (number, { ref }, _us, body) =>
+      guarded('approval_take', async () => {
+        try {
+          await call('approval_take', 'PUT', `${repo}/pulls/${number}/reviews/${encodeURIComponent(ref)}/dismissals`, { json: { message: body } })
+        } catch (err) {
+          if (err instanceof GitHubNotFoundError) return
+          if (!isRefusal(err)) throw err
+          await call('approval_take_over', 'POST', `${repo}/pulls/${number}/reviews`, { json: { event: 'REQUEST_CHANGES', body } })
+        }
+      }),
+  }
+
   return {
     words: GITHUB_WORDS,
+    approvals,
     // GitHub keeps the head of every pull request there, that of a fork too
     checkoutOf: (pr) => ({ ref: `refs/pull/${pr.number}/head` }),
 

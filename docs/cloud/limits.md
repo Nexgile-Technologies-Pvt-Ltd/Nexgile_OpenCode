@@ -439,6 +439,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `repositories.list` (GET /api/v1/orgs/:orgId/repositories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `repositories.sync` (POST /api/v1/orgs/:orgId/repositories/sync) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `reviews.again` (POST /api/v1/orgs/:orgId/review/pull-request/again) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-1 |
+| `reviews.approvals.lock` (PUT /api/v1/orgs/:orgId/review/approvals/lock) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-9 |
+| `reviews.approvals.overview` (GET /api/v1/orgs/:orgId/review/approvals) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-9 |
+| `reviews.approvals.records` (GET /api/v1/orgs/:orgId/review/approvals/records) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-9 |
+| `reviews.approvals.rules.create` (POST /api/v1/orgs/:orgId/review/approvals/rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-9 |
+| `reviews.approvals.rules.delete` (DELETE /api/v1/orgs/:orgId/review/approvals/rules/:ruleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-9 |
+| `reviews.approvals.rules.update` (PATCH /api/v1/orgs/:orgId/review/approvals/rules/:ruleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-9 |
+| `reviews.approvals.takeBack` (POST /api/v1/orgs/:orgId/review/approvals/records/:approvalId/take-back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-9 |
 | `reviews.findings.fix` (POST /api/v1/orgs/:orgId/review/findings/:findingId/fix) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-1 |
 | `reviews.findings.update` (PATCH /api/v1/orgs/:orgId/review/findings/:findingId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-1 |
 | `reviews.get` (GET /api/v1/orgs/:orgId/review/pull-request) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-1 |
@@ -3578,6 +3585,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Cost of the automatic reviews of a repository, where an Owner or Admin set it | repository | none until it is set | a UTC day; a UTC month | the review is left out, the check says until when; after a higher limit it can be made up | PRQ-2 |
 | Characters of a team's rules for the reviews (`REVIEW.md`) | review | 32,000 of one file, 40,000 together | — | the end is not read; the page and the summary say so | PRQ-2 |
 | Months in one file of the numbers of the reviews | request | 13 | — | 400 that names `to` | PRQ-2 |
+| Days that a rule watches before it may approve | rule | 14 | — | 409 `still_watching`; a change of its conditions begins them again | PRQ-9 |
+| Rules that approve small pull requests | organisation | 100 | — | 409 `too_many_rules` | PRQ-9 |
+| Changed lines and changed files of a pull request that a rule approves | pull request | 500 lines, 50 unless the rule says otherwise; 50 files | — | the rule leaves it to a person, and its record says why | PRQ-9 |
+| Approvals by a rule | rule | 10 unless the rule says otherwise, 100 at most | a UTC day | the pull request waits for the next day | PRQ-9 |
 | Automatic reviews that work at the same time | organisation | 3 | at once | the others wait as `queued` | PRQ-1 |
 | Characters of a change that a review reads, and of one file | review | 180,000; 60,000 | — | the parts where a mistake costs most are read first; the summary names the files that were not read | PRQ-1 |
 | Findings | review | 25 | — | the agent is asked for the most important ones; the rest is left out | PRQ-1 |

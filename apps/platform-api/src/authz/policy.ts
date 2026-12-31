@@ -89,6 +89,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'studio.store.approve': ADMINS,
   // LIB-4: whether projects of the organisation go to other organisations at all
   'studio.store.give': OWNER,
+  // PRQ-9: whether a rule of the organisation may approve a pull request at all; whoever may change the rules closes it
+  'review.approvals.unlock': OWNER,
   // RDY-6: what costs money each month, ends a Runtime with everything in it, or takes everything along
   'studio.hosted.order': OWNER,
   // LIB-2: never of a version of a skill that they wrote something in (studio/skills/service.ts)

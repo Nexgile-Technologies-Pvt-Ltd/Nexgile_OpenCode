@@ -363,6 +363,29 @@ function reviewFixture(make: (r: { repoId: string; findingId: string }, ctx: Two
   }
 }
 
+/** PRQ-9: a rule of A that approved a pull request, with the lock open. */
+function approvalFixture(make: (r: { repoId: string; ruleId: string; approvalId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aInstallation(ctx)
+      const org = ctx.orgA.id
+      const [ruleId, approvalId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [at, since] = [new Date(ctx.world.clock.now), new Date(ctx.world.clock.now - 20 * 86_400_000)]
+      const by = ctx.members.A.owner.userId
+      const rule = { paths: ['a-secret/**'], maxLines: 40, authors: [], checks: ['a secret check'], maxPerDay: 3 }
+      await ctx.world.t.admin`insert into org_git_settings (org_id, approvals_open, approvals_open_by, approvals_open_at, updated_at) values (${org}, true, ${by}, ${at}, ${at}) on conflict (org_id) do update set approvals_open = true`
+      await ctx.world.t.admin`
+        insert into review_approval_rules (id, org_id, repository_id, paths, max_lines, checks, max_per_day, state, watch_since, approve_since, created_by, created_at, changed_by, changed_at)
+        values (${ruleId}, ${org}, ${c.repoId}, array['a-secret/**'], 40, array['a secret check'], 3, 'approve', ${since}, ${at}, ${by}, ${since}, ${by}, ${at})`
+      await ctx.world.t.admin`
+        insert into review_approvals (id, org_id, repository_id, rule_id, rule, pr_number, head_sha, state, files, lines, checks, host_ref, given_at, looked_at, created_at, changed_at)
+        values (${approvalId}, ${org}, ${c.repoId}, ${ruleId}, ${rule}::jsonb, 7, ${'a'.repeat(40)}, 'approved', 1, 2, (${{ v: [{ name: 'a secret check', state: 'passed' }] }}::jsonb) -> 'v', '1', ${at}, ${at}, ${at}, ${at})`
+      const input = make({ repoId: c.repoId, ruleId, approvalId }, ctx)
+      return { input, ids: [c.repoId, c.fullName, ruleId, approvalId, 'a-secret/**', 'a secret check'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** An open pull request of a repository of A (PRQ-4) with the page that it showed last, so that no Git host has to be asked. */
 async function aPullRequest(ctx: TwoOrgContext): Promise<{ repositoryId: string; url: string; ids: string[] }> {
   const repo = await aInstallation(ctx)
@@ -6892,6 +6915,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'reviews.get': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx) }, query: { repositoryId: r.repoId, number: '7' } })),
   'reviews.again': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx) }, body: { repositoryId: r.repoId, number: 7 } })),
   'reviews.findings.update': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), findingId: r.findingId }, body: { status: 'closed' } })),
+  'reviews.approvals.overview': approvalFixture((_r, ctx) => ({ params: { orgId: A(ctx) } })),
+  'reviews.approvals.lock': approvalFixture((_r, ctx) => ({ params: { orgId: A(ctx) }, body: { isOpen: false } })),
+  'reviews.approvals.rules.create': approvalFixture((r, ctx) => ({ params: { orgId: A(ctx) }, body: { repositoryId: r.repoId, paths: ['docs/**'], maxLines: 50, authors: [], checks: [], maxPerDay: 10 } })),
+  'reviews.approvals.rules.update': approvalFixture((r, ctx) => ({ params: { orgId: A(ctx), ruleId: r.ruleId }, body: { state: 'off', version: 1 } })),
+  'reviews.approvals.rules.delete': approvalFixture((r, ctx) => ({ params: { orgId: A(ctx), ruleId: r.ruleId }, query: { version: '1' } })),
+  'reviews.approvals.records': approvalFixture((_r, ctx) => ({ params: { orgId: A(ctx) } })),
+  'reviews.approvals.takeBack': approvalFixture((r, ctx) => ({ params: { orgId: A(ctx), approvalId: r.approvalId } })),
   'reviews.findings.fix': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), findingId: r.findingId } })),
   'repositories.list': {
     setup: async (ctx) => {

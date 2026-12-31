@@ -485,6 +485,19 @@ export const FLAGS = [
     enforcedIn: 'review/pull-request-job.ts (each pull request), review/run.ts (each step of a review), per organisation',
   },
   {
+    key: 'cloud.auto_approve',
+    description:
+      "Approving small pull requests by a rule (PRQ-9): an Owner or Admin says for a repository what a pull request must be like (its files, its lines, who opened it, its checks), the rule only watches for 14 days and writes down what it would have approved, and after that it may approve, up to a number a day. Every organisation has the lock \"Agents never approve\", which only an Owner opens. It works on top of cloud.auto_review: what no review looked at is never approved. Each approval has its record, and one that does not hold any more is taken back. It never merges. Off by default. Off: nothing is approved, what stands is taken back within minutes, the routes answer 403 feature_disabled, and Settings does not mention it. Rules, the lock and the record stay.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    needsAi: true,
+    gates: { routes: ['reviews.approvals.overview', 'reviews.approvals.lock', 'reviews.approvals.rules.create', 'reviews.approvals.rules.update', 'reviews.approvals.rules.delete', 'reviews.approvals.records', 'reviews.approvals.takeBack'] },
+    enforcedIn: 'review/approvals/job.ts (each look at a pull request, and once more before the code host is asked), together with cloud.auto_review, per organisation',
+  },
+  {
     key: 'cloud.dictation_languages',
     description:
       "Dictation in the person's language, everywhere one writes (EVR-3): while on for an organisation, people choose the language or leave it to the model that listens, words appear while they speak, names of files and functions are written right, and every long field has the microphone. An Owner or Admin says under Settings, AI where speech is turned into text, and a person can have it done in the browser by a model that is fetched when they choose it. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, and the microphone of the chat works as before, in English. A choice under Settings, AI holds in the workspaces even then, so that no speech goes where an organisation did not want it.",

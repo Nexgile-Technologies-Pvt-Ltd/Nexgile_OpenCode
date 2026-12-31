@@ -302,6 +302,8 @@ export interface AuditActionSpec {
 }
 
 const Uuid = z.uuid()
+const CommitSha = z.string().max(64).regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+const ApprovalRuleState = z.enum(['watch', 'approve', 'off'])
 const Code = z.string().max(64).regex(/^[a-z0-9_.:-]{1,64}$/)
 /** SGN-8: the deputy of the member the entry is about, their first and last day, and in how many projects (null: in all). */
 const DeputyDetails = z.strictObject({ deputy_user_id: Uuid, from: z.iso.date(), until: z.iso.date(), projects: z.number().int().min(1).max(50).nullable() })
@@ -320,6 +322,8 @@ const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
 const SecuritySettings = { acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM), repairsAtOnce: Count } as const
+/** PRQ-9: how many of each a rule names, never which. */
+const APPROVAL_CONDITIONS = { paths: Count, max_lines: Count, accounts: Count, checks: Count, max_per_day: Count }
 /** A ready skill with its version and its language, as the head of a copy names it (BLD-6). */
 const ReadyCopy = z.string().max(80).regex(/^[a-z][a-z0-9-]{0,63} \d{1,3}\.\d{1,3} (?:en|de)$/)
 /** One system of a connection that is tried by itself (`TRY_PLACES`). */
@@ -1427,6 +1431,61 @@ export const AUDIT_ACTIONS = {
     }),
     description: 'An automatic review of a pull request is over (actor system): how it ended, how many findings are open, and what it cost (PRQ-1).',
     sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', pr_number: 214, status: 'completed', must: 1, should: 1, note: 2, cost_usd: 0.34 },
+  },
+  // PRQ-9: approving by a rule. Never a file, an account or a check, and not what the code host said.
+  'review.approvals_lock_opened': {
+    targetType: 'organization',
+    details: z.strictObject({}),
+    description: 'An owner opened the lock "Agents never approve": from now on a rule that has watched for 14 days may be let to approve (PRQ-9). Nothing is approved by that alone.',
+    sample: {},
+  },
+  'review.approvals_lock_closed': {
+    targetType: 'organization',
+    details: z.strictObject({ rules: Count, approvals: Count }),
+    description: 'An owner or admin closed the lock "Agents never approve": the rules that approved watch again (`rules`), and what stood is taken back (`approvals`; PRQ-9).',
+    sample: { rules: 1, approvals: 2 },
+  },
+  'review.approval_rule_created': {
+    targetType: 'review_approval_rule',
+    details: z.strictObject({ repository_id: Uuid, ...APPROVAL_CONDITIONS }),
+    description: 'An owner or admin made a rule for approving small pull requests of a repository; it only watches for 14 days (PRQ-9).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', paths: 1, max_lines: 50, accounts: 0, checks: 2, max_per_day: 10 },
+  },
+  'review.approval_rule_changed': {
+    targetType: 'review_approval_rule',
+    details: z.strictObject({ repository_id: Uuid, state: ApprovalRuleState, old_state: ApprovalRuleState, conditions_changed: z.boolean(), ...APPROVAL_CONDITIONS, approvals: Count }),
+    description: 'An owner or admin let a rule approve, put it back to watching, turned it off, or changed what it asks for, after which it watches anew (PRQ-9). `approvals`: how many that stood are taken back.',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', state: 'approve', old_state: 'watch', conditions_changed: false, paths: 1, max_lines: 50, accounts: 0, checks: 2, max_per_day: 10, approvals: 0 },
+  },
+  'review.approval_rule_deleted': {
+    targetType: 'review_approval_rule',
+    details: z.strictObject({ repository_id: Uuid, old_state: ApprovalRuleState, approvals: Count }),
+    description: 'An owner or admin deleted a rule for approving pull requests (PRQ-9). `approvals`: how many that stood are taken back.',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', old_state: 'approve', approvals: 1 },
+  },
+  'review.approval_given': {
+    targetType: 'review_approval',
+    details: z.strictObject({ repository_id: Uuid, pr_number: Count, commit: CommitSha, rule_id: Uuid.optional() }),
+    description: 'A pull request was approved at the code host by a rule of the organisation, at this commit (actor system; PRQ-9).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', pr_number: 214, commit: 'a94a8fe5ccb19ba61c4c0873d391e987982fbbd3', rule_id: '01a2273d-97a2-7000-9e62-918f72541c85' },
+  },
+  'review.approval_refused': {
+    targetType: 'review_approval',
+    details: z.strictObject({ repository_id: Uuid, pr_number: Count, commit: CommitSha, rule_id: Uuid.optional(), why: Code }),
+    description: 'The code host did not take an approval by a rule (actor system; PRQ-9).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', pr_number: 214, commit: 'a94a8fe5ccb19ba61c4c0873d391e987982fbbd3', rule_id: '01a2273d-97a2-7000-9e62-918f72541c85', why: 'host_refused' },
+  },
+  'review.approval_withdrawn': {
+    targetType: 'review_approval',
+    details: z.strictObject({ repository_id: Uuid, pr_number: Count, commit: CommitSha, rule_id: Uuid.optional(), why: Code.optional() }),
+    description: 'An approval was taken back at the code host (actor system), and why: a new commit, the lock, the rule, a person, or because no rule had given it (PRQ-9).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', pr_number: 214, commit: 'a94a8fe5ccb19ba61c4c0873d391e987982fbbd3', rule_id: '01a2273d-97a2-7000-9e62-918f72541c85', why: 'new_commit' },
+  },
+  'review.approval_taken_back': {
+    targetType: 'review_approval',
+    details: z.strictObject({ repository_id: Uuid, pr_number: Count, commit: CommitSha }),
+    description: 'A person took back an approval by a rule in Nexgile; no rule approves that pull request again (PRQ-9).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', pr_number: 214, commit: 'a94a8fe5ccb19ba61c4c0873d391e987982fbbd3' },
   },
   'git.installation.detached': {
     targetType: 'git_installation',

@@ -499,6 +499,8 @@ describe('bun run db:migrate', () => {
       'requirement_sources',
       'restricted_finding_people',
       'restricted_findings',
+      'review_approval_rules',
+      'review_approvals',
       'review_kinds',
       'review_repositories',
       'review_rules',

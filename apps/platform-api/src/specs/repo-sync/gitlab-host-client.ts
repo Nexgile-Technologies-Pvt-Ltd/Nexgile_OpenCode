@@ -198,7 +198,7 @@ interface GitLabCompare {
 type GitLabDiff = Record<'old_path' | 'new_path' | 'a_mode' | 'b_mode' | 'diff' | 'new_file' | 'renamed_file' | 'deleted_file', unknown>
 
 /** GitLab's words for a refusal: `message` or `error` (strings, arrays or field maps), at most 300 characters. */
-function gitlabMessage(res: SafeResponse): string {
+export function gitlabMessage(res: SafeResponse): string {
   let body: unknown = null
   try {
     body = res.json()

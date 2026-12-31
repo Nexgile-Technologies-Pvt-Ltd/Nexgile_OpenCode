@@ -1,6 +1,6 @@
 /**
  * The automatic review of pull requests (PRQ-1) in the export of an organisation: which repositories have it, each review with what it cost,
- * what was found, and which kinds of finding people do not want (PRQ-2). Each is `tables/<table>.jsonl` like the other table files (export-tables.ts, which takes them in).
+ * what was found, which kinds of finding people do not want (PRQ-2), the rules that approve small ones and what each of them said (PRQ-9). Each is `tables/<table>.jsonl` like the other table files (export-tables.ts, which takes them in).
  *
  * Left out, each with its reason in `docs/privacy/data-inventory.md`: what one step of a review leaves for the next, digests of lines, and who works on it.
  */
@@ -54,5 +54,22 @@ export const REVIEW_TABLE_FILES: Record<string, TableFile> = {
         where org_id = ${tx.orgId} and (${repository}::uuid is null or (repository_id, kind) > (${repository}::uuid, ${kind}))
         order by repository_id, kind limit ${limit}`
     },
+  },
+  review_approval_rules: {
+    columns: ['id', 'org_id', 'repository_id', 'paths', 'max_lines', 'authors', 'checks', 'max_per_day', 'state', 'watch_since', 'approve_since', 'version', 'created_by', 'created_at', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_review_approval_rules')<Row>`
+      select id, org_id, repository_id, paths, max_lines, authors, checks, max_per_day::int as max_per_day, state, watch_since, approve_since, version, created_by, created_at, changed_by, changed_at
+      from review_approval_rules where org_id = ${tx.orgId} and (${afterKey(after)}::uuid is null or id > ${afterKey(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  review_approvals: {
+    columns: [
+      'id', 'org_id', 'repository_id', 'rule_id', 'rule', 'pr_number', 'head_sha', 'review_id', 'state', 'why', 'about', 'files', 'lines', 'findings', 'checks', 'host_says', 'given_at', 'taken_by', 'taken_at', 'decided', 'decided_how', 'decided_at',
+      'superseded_at', 'created_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_review_approvals')<Row>`
+      select id, org_id, repository_id, rule_id, rule, pr_number, head_sha, review_id, state, why, about, files, lines, findings, checks, host_says, given_at, taken_by, taken_at, decided, decided_how, decided_at, superseded_at, created_at
+      from review_approvals where org_id = ${tx.orgId} and (${afterKey(after)}::uuid is null or id > ${afterKey(after)}::uuid)
+      order by id limit ${limit}`,
   },
 }

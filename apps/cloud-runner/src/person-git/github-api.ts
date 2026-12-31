@@ -7,6 +7,7 @@
  *   `POST /repos/{owner}/{repo}/pulls`). Any other way to open one is refused in words.
  * - **A merge**, and a branch that is deleted after it, has the token that may write to the repository. Whether the agent may merge
  *   is asked before the command runs, as ever.
+ * - **An approval** is refused where an agent never approves (`neverApproves`, PRQ-9), however it is asked for.
  * - **Everything else** (comments, labels, reviews, checks) has a token that reads the repository's files only, so GitHub itself
  *   refuses a commit that somebody writes through the API.
  *
@@ -33,6 +34,8 @@ export interface GitHubApiOptions {
   apiBase: string
   /** The bot's token: `merge` may write to the repository, `talk` reads its files only. It throws in words. */
   token(use: 'talk' | 'merge', repository: string | null): Promise<string>
+  /** PRQ-9: why no session approves a pull request, or undefined. */
+  neverApproves?(): string | undefined
   /** Opens it in the name of the person who works in the session. It throws in words. */
   openPull(pull: PullToOpen): Promise<RunnerPersonPull>
   send?: (url: string, init: RequestInit) => Promise<Response>
@@ -94,6 +97,19 @@ export function readRequest(method: string, path: string, body: string): Asked {
   return { kind: 'send', use: isMerge ? 'merge' : 'talk', repository: repositoryIn(plain) }
 }
 
+/** Whether a request approves a pull request, whatever tool wrote it. */
+export function isApproval(method: string, path: string, body: string): boolean {
+  if (method !== 'POST' && method !== 'PUT') return false
+  if (path === '/graphql') {
+    const asked = GraphQl.safeParse(parsed(body))
+    // the word stands in the question itself, or in its variables, in any spelling that JSON allows
+    return asked.success && /\b(?:add|submit)PullRequestReview\b/.test(asked.data.query) && /\bAPPROVE\b/.test(JSON.stringify(asked.data))
+  }
+  if (!/\/pulls\/[^/]+\/reviews(?:\/[^/]+\/events)?\/*$/i.test(path)) return false
+  const said = parsed(body) as { event?: unknown } | null
+  return typeof said?.event === 'string' && said.event.trim().toUpperCase() === 'APPROVE'
+}
+
 function repositoryIn(path: string): string | null {
   const [, owner, name] = REPOSITORY.exec(path) ?? []
   return owner ? `${owner}/${name}` : null
@@ -137,6 +153,11 @@ export function startGitHubApiSocket(options: GitHubApiOptions): GitHubApiSocket
     if ((request.headers.get('host') ?? '').toLowerCase().startsWith('uploads.')) return no(path, 403, 'Files of a release are not uploaded from here: this organisation puts what goes out in the name of a person.')
     const body = await textOf(request)
     if (body === null) return no(path, 413, 'This is too large for the GitHub API from here.')
+    const never = options.neverApproves?.()
+    if (never && isApproval(request.method, path, body)) {
+      logEvent('git.api_request', { method: request.method, asked: 'approve' }, 'warn')
+      return no(path, 403, never)
+    }
     const asked = readRequest(request.method, path, body)
     logEvent('git.api_request', { method: request.method, asked: asked.kind === 'send' ? asked.use : asked.kind }, asked.kind === 'refuse' ? 'warn' : 'info')
     if (asked.kind === 'refuse') return no(path, 403, asked.text)

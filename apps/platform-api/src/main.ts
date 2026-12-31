@@ -146,7 +146,7 @@ import { registerDrawingJobs, registerDrawingResolver } from './specs/drawings/r
 import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
 import { registerDifferences, registerDifferencesExportPart, startDifferencePushes, startDifferenceWork } from './drift/differences/index.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
-import { handOnReviews, registerReviewJobs, reviewEnv, subscribeReviewDeliveries, watchFixes } from './review/index.ts'
+import { handOnReviews, registerReviewJobs, reviewEnv, subscribeApprovalDeliveries, subscribeReviewDeliveries, watchFixes } from './review/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
 import { registerSpecsOrgExportPart } from './specs/org-export.ts'
@@ -931,6 +931,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       const review = reviewEnv(deps)
       const stopReviewDeliveries = subscribeReviewDeliveries(deps.git.bus, () => review)
       deps.lifecycle.onShutdown('review.deliveries', async () => stopReviewDeliveries())
+      // PRQ-9: and what may change what a rule that approves says of one
+      const stopApprovalDeliveries = subscribeApprovalDeliveries(deps.git.bus, () => review)
+      deps.lifecycle.onShutdown('review.approval_deliveries', async () => stopApprovalDeliveries())
       // SCN-2: a push to a branch of a version is searched for weaknesses
       const stopSearchPushes = subscribeSearchPushes(deps.git.bus, searchEnv(deps))
       deps.lifecycle.onShutdown('code_search.pushes', async () => stopSearchPushes())

@@ -90,6 +90,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'push.keys',
       'relay',
       'retention.sweep',
+      'review.approval_sweep',
       'review.look_sweep',
       'rule_reasons.follow',
       'runner.auth',

@@ -1235,6 +1235,12 @@
   "restricted_findings": {
     "optional": true
   },
+  "review_approval_rules": {
+    "optional": true
+  },
+  "review_approvals": {
+    "optional": true
+  },
   "review_kinds": {
     "optional": true
   },

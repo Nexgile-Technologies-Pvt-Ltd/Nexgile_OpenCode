@@ -67,6 +67,7 @@ import { PULL_REQUEST_REVIEW_ROUTES } from './schemas/pull-request-review.ts'
 import { PULL_REQUESTS_ROUTES } from './schemas/pull-requests.ts'
 import { REPOSITORY_WIKI_ROUTES } from './schemas/repository-wiki.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
+import { REVIEW_APPROVAL_ROUTES } from './schemas/review-approvals.ts'
 import { REVIEW_ROUTES } from './schemas/reviews.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
@@ -275,6 +276,7 @@ export const ROUTES = {
   ...GIT_SIGN_IN_ROUTES,
   ...REPOSITORY_ROUTES,
   ...REVIEW_ROUTES,
+  ...REVIEW_APPROVAL_ROUTES,
   ...PULL_REQUESTS_ROUTES,
   ...PULL_REQUEST_REVIEW_ROUTES,
   ...REPOSITORY_WIKI_ROUTES,

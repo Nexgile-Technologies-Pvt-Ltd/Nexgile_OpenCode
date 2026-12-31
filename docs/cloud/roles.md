@@ -125,6 +125,9 @@ An agent works for whoever wrote to it, often long after they did. It does these
 - **Use sources**: every tool of a connected source.
 - **Use saved sign-ins of the browser**: opening a page with a sign-in that is saved for a test environment, or typing a saved test account.
 
+Where `cloud.auto_approve` is on, an agent never approves a pull request, whoever wrote to it: only a [rule of the organisation](approval-rules.md) approves one
+without a person, with a record.
+
 The answer of each heartbeat of the workspace (every 30 seconds) names whoever may work in it, with the rights of those who do not have all. So a change holds for
 running work within that time. If several people wrote to one turn, all of them need the right. Work that nobody known asked for, such as a schedule, has the rights
 of the owner of the workspace. Somebody who left is refused. If the platform has not answered for two minutes, the agent does none of these things and says so;

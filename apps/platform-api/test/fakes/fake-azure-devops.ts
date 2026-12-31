@@ -127,7 +127,8 @@ export interface FakeAzureOrganisation {
   /** `count` repositories `r-0001`, … in a project. */
   fill(project: string, count: number): void
   /** A service principal (by its client id) or a person (by e-mail address) as a user, with the projects it is in. */
-  user(identity: string, options?: { level?: AccessLevel; licensingSource?: string; projects?: Record<string, ProjectRole> }): void
+  /** Its id. */
+  user(identity: string, options?: { level?: AccessLevel; licensingSource?: string; projects?: Record<string, ProjectRole> }): string
   removeUser(identity: string): void
   /** PRQ-8: identities that may see no build and no test ("View builds"). */
   readonly noBuilds: Set<string>
@@ -604,6 +605,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
         if (o.licensingSource) user.licensingSource = o.licensingSource
         if (o.projects) user.projects = new Map(Object.entries(o.projects).map(([name, role]) => [handle.project(name).id, role]))
         org.users.set(key, user)
+        return user.id
       },
       removeUser(identity) {
         org.users.delete(identity.toLowerCase())

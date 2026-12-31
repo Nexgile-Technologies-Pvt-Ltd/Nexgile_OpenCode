@@ -202,7 +202,8 @@ export interface FakeGitLabMergeRequest {
   author: string
   /** The head when the project has no repository (else its source branch's head). */
   sha: string
-  pipeline: { id: number; status: string; updatedAt: string } | null
+  /** `sha`: the commit for which it ran, which a push leaves behind. */
+  pipeline: { id: number; sha: string; status: string; updatedAt: string } | null
   /** GitLab's `detailed_merge_status` when a test set it; else worked out (`not_open`, `draft_status`, `conflict`, `not_approved`, `mergeable`). */
   mergeStatus: string | null
   approvalsRequired: number
@@ -249,6 +250,8 @@ export interface FakeGitLab {
   readonly people: FakeGitLabPeople
   /** PRQ-5: false before 19.7: `bulk_publish` then publishes every draft of the person. */
   knowsDraftIds: boolean
+  /** PRQ-9: the number of an account that has none of its own, as merge requests name it. */
+  idOf(username: string): number
   /** PRQ-6: the files of Git LFS, by project path. */
   readonly lfs: FakeLfs
   /** SCN-3: the vulnerability report, and the results of jobs (fake-gitlab-findings.ts). */
@@ -1137,7 +1140,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       web_url: `${web}/-/merge_requests/${mr.iid}`,
       references: { short: `!${mr.iid}`, relative: `!${mr.iid}`, full: `${fullPathOf(p)}!${mr.iid}` },
       head_pipeline: mr.pipeline
-        ? { id: mr.pipeline.id, iid: mr.pipeline.id, project_id: mr.projectId, sha: head, ref: mr.sourceBranch, status: mr.pipeline.status, source: 'push', updated_at: mr.pipeline.updatedAt, web_url: `${web}/-/pipelines/${mr.pipeline.id}` }
+        ? { id: mr.pipeline.id, iid: mr.pipeline.id, project_id: mr.projectId, sha: mr.pipeline.sha, ref: mr.sourceBranch, status: mr.pipeline.status, source: 'push', updated_at: mr.pipeline.updatedAt, web_url: `${web}/-/pipelines/${mr.pipeline.id}` }
         : null,
       detailed_merge_status: status,
       merge_status: status === 'mergeable' ? 'can_be_merged' : status === 'conflict' ? 'cannot_be_merged' : 'checking',
@@ -1262,7 +1265,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     id: number
     childId?: number
   }
-  const pipelines = new Map<number, { projectId: number; jobs: KeptJob[]; updatedAt: string }>()
+  const pipelines = new Map<number, { projectId: number; jobs: KeptJob[]; updatedAt: string; sha?: string }>()
   let nextJobId = 9_000
   let logsRefused = false
   let noFileComments = false
@@ -1514,7 +1517,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
 
   const mayApprove = (tok: FakeGitLabToken, p: FakeGitLabProject, mr: FakeGitLabMergeRequest): boolean => {
     const { username } = tokenUser(tok)
-    return mayWrite(tok, p) && mr.state === 'opened' && !mr.approvedBy.includes(username) && !mr.mayNotApprove.has(username) && !(mr.authorMayNotApprove && mr.author === username)
+    return mayWrite(tok, p) && tok.role !== 'reporter' && mr.state === 'opened' && !mr.approvedBy.includes(username) && !mr.mayNotApprove.has(username) && !(mr.authorMayNotApprove && mr.author === username)
   }
   const approvalsJson = (tok: FakeGitLabToken, p: FakeGitLabProject, mr: FakeGitLabMergeRequest) => ({
     id: mr.projectId * 1000 + mr.iid,
@@ -1716,7 +1719,10 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     let list = statusList(p.id).filter((s) => s.sha === sha && (!name || s.name === name) && (!ref || s.ref === ref))
     // the latest of each name unless `all`
     if (!all) list = list.filter((s) => !list.some((o) => o.name === s.name && o.ref === s.ref && o.id > s.id))
-    return page([...list].reverse().map((s) => ({ id: s.id, sha: s.sha, ref: s.ref, status: s.status, name: s.name, description: s.description, target_url: s.targetUrl })), url)
+    // the jobs of the commit's pipelines stand there too, the newest of each name (PRQ-9)
+    const jobs = new Map([...pipelines.values()].filter((x) => x.projectId === p.id && x.sha === sha).flatMap((x) => x.jobs).filter((j) => !name || j.name === name).map((j) => [j.name, j]))
+    const ofJobs = [...jobs.values()].map((j) => ({ id: j.id, sha, ref: 'change', status: GITLAB_STATUS[j.state ?? 'passed'], name: j.name, description: null, target_url: null, allow_failure: j.allowedToFail === true }))
+    return page([...ofJobs, ...[...list].reverse().map((s) => ({ id: s.id, sha: s.sha, ref: s.ref, status: s.status, name: s.name, description: s.description, target_url: s.targetUrl }))], url)
   }
 
   /** GitLab keeps `refs/merge-requests/<iid>/head` at each merge request's head (a seeded repository's, before a fetch). */
@@ -1831,6 +1837,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     mergeRequest(projectId, iid) {
       return mrOrThrow(projectId, iid)
     },
+    idOf: (username) => user(username).id,
     openMergeRequest(projectId, o) {
       const p = projects.get(projectId)
       if (!p) throw new Error(`fake GitLab: no project ${projectId}`)
@@ -1849,13 +1856,14 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     setPipeline(projectId, iid, status) {
       const mr = mrOrThrow(projectId, iid)
       const id = mr.pipeline?.id ?? newPipeline(projectId, [])
-      mr.pipeline = status === null ? null : { id, status, updatedAt: new Date().toISOString() }
+      mr.pipeline = status === null ? null : { id, sha: headOf(mr), status, updatedAt: new Date().toISOString() }
       touch(mr)
     },
     runPipeline(projectId, iid, jobs) {
       const mr = mrOrThrow(projectId, iid)
       const id = newPipeline(projectId, jobs)
-      mr.pipeline = { id, status: GITLAB_STATUS[stateOfRun(jobs)], updatedAt: new Date().toISOString() }
+      pipelines.get(id)!.sha = headOf(mr)
+      mr.pipeline = { id, sha: headOf(mr), status: GITLAB_STATUS[stateOfRun(jobs)], updatedAt: new Date().toISOString() }
       touch(mr)
       return id
     },
@@ -1864,7 +1872,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const pipeline = pipelines.get(mr.pipeline?.id ?? 0)
       if (!pipeline?.jobs.some((j) => j.name === name)) throw new Error(`no job ${name} in the pipeline of !${iid}`)
       pipeline.jobs = pipeline.jobs.map((j) => (j.name === name ? { ...j, ...job, id: nextJobId++ } : j))
-      mr.pipeline = { id: mr.pipeline!.id, status: GITLAB_STATUS[stateOfRun(pipeline.jobs)], updatedAt: new Date(Date.now() + pipelines.size + nextJobId).toISOString() }
+      mr.pipeline = { id: mr.pipeline!.id, sha: mr.pipeline!.sha, status: GITLAB_STATUS[stateOfRun(pipeline.jobs)], updatedAt: new Date(Date.now() + pipelines.size + nextJobId).toISOString() }
       touch(mr)
     },
     refuseLogs(refused) {

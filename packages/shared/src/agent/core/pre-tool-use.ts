@@ -1202,7 +1202,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // CTL-3: what whoever the turn works for may not do themselves, in every mode
   const [, server = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
   const isSource = tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(server);
-  const notTheirs = personToolRefusal(sessionId, isSource ? { source: server, tool: tool.join('__') } : { command: input.command });
+  const notTheirs = personToolRefusal(sessionId, isSource ? { source: server, tool: tool.join('__'), input } : { command: input.command });
   if (notTheirs) {
     onDebug?.(`Person's rights: blocking ${toolName}`);
     return { type: 'block', reason: notTheirs };
