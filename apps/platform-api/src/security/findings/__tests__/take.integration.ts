@@ -3,6 +3,7 @@
  * Run by `bun run test:platform security/findings/__tests__/take` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { CODE_FINDING_LIMITS } from '@nexgile/platform-client'
 import type { IncomingFinding } from '../types.ts'
 import { DAY, findingsWorld, type FindingsWorld, OURS, PLATFORM, scan, SONAR, weakFile } from './world.ts'
 import { addFindings } from '../take.ts'
@@ -217,6 +218,11 @@ describe('taking in', () => {
     await expect(take(await w.newRepository('acme/imported', { provider: 'import' }))).rejects.toMatchObject({ code: 'not_found' })
     await w.w.t.admin`update repositories set removed_at = now() where id = ${w.repository}`
     await expect(take(w.repository)).rejects.toMatchObject({ code: 'not_found' })
+    expect(await w.rows()).toEqual([])
+  })
+
+  test('is refused as a whole when it is more than one take-in holds', async () => {
+    await expect(w.take(Array.from({ length: CODE_FINDING_LIMITS.perTake + 1 }, (_, i) => one({ path: `src/${i}.ts` })))).rejects.toMatchObject({ code: 'limit_reached' })
     expect(await w.rows()).toEqual([])
   })
 
