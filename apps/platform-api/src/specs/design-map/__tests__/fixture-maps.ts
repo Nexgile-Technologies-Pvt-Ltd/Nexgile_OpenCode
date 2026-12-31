@@ -52,6 +52,8 @@ export const FIXTURE_MAPS: Readonly<Record<string, FixtureMap>> = {
   'exports-demo': { ...NOTHING_RUNS, missing: ['the app on ServiceNow', 'the app on Power Platform', 'the program in SAP'] },
   'figures-demo': { ...NOTHING_RUNS, missing: ['the load package of the night', 'the data warehouse', 'the report'] },
   'hello-world': NOTHING_RUNS,
+  // functions of a made-up shop for the agent of incidents; no service of it has a build file, and nothing starts one
+  'incidents-shop': { ...NOTHING_RUNS, missing: ['the catalogue, the checkout and the other services', 'the company that takes the cards'] },
   'platforms-demo': { ...NOTHING_RUNS, missing: ['the app on Salesforce', 'the program in SAP'] },
   'rules-demo': { ...NOTHING_RUNS, missing: ['the order desk with its process engine'] },
   'shop-demo': { ...NOTHING_RUNS, missing: ['the company that takes the cards', 'Postlane, which sends the emails'] },

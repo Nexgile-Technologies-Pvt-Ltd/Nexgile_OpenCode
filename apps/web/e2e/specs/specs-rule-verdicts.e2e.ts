@@ -160,7 +160,7 @@ test('OLD-3: a run that checks the rules, by keyboard: nothing to check, its rul
   // a Viewer reads all of it and has nothing to press
   await openShown(viewer, team, `${home(team)}?rules=all`, viewer.locator('[data-recovery-rule]').first())
   await expect(viewer.locator('[data-recovery-rule]')).toHaveCount(4)
-  await expect(viewer.locator('[data-recovery-press], [data-recovery-check], [data-recovery-plan], [data-rule-choose]')).toHaveCount(0)
+  await expect(viewer.locator('[data-recovery-press], [data-recovery-check], [data-recovery-plan], [data-recovery-go-on], [data-rule-choose]')).toHaveCount(0)
 
   // given up: nothing was checked
   await press(editor, 'stop').click()
@@ -176,7 +176,8 @@ test('OLD-3: a run that checks the rules, by keyboard: nothing to check, its rul
   try {
     await expect(async () => {
       await reloadShown(editor, team, run(editor, 'stopped'))
-      await expect(editor.locator('[data-recovery-plan]')).toBeVisible({ timeout: 2_000 })
+      // with specs.full_depth the way to another run leads to the form of the start
+      await expect(editor.locator('[data-recovery-plan], [data-recovery-go-on]')).toBeVisible({ timeout: 2_000 })
       await expect(editor.locator('[data-recovery-check]')).toHaveCount(0, { timeout: 1_000 })
     }).toPass({ timeout: 60_000 })
   } finally {

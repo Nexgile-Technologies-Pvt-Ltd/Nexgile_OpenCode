@@ -20,6 +20,7 @@ import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person
 import { specsActionsOf, type SpecsAction, type SpecsRole } from '../authz.ts'
 import { archiveProject, connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext, type SpecsLimits } from '../store.ts'
 import { createApprovalTemplate } from '../approval-templates.ts'
+import { FLAGS } from '../../flags/registry.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { startCollab, type CollabService } from '../collab/index.ts'
 import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
@@ -544,6 +545,12 @@ interface RouteCase {
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
+/**
+ * What a route behind `specs.full_depth` (#2219) answers here, where nobody turned the switch on or off for the organisation: `status` where
+ * it is on for everybody, and 403 `feature_disabled` where it is not. The tests of each part turn it on by themselves.
+ */
+const inDepth = (status: number): number => (FLAGS.some((f) => f.key === 'specs.full_depth' && f.defaultOn) ? status : 403)
+
 /** #2408: the project as a copy (of itself) that stopped before its labels. */
 const aStoppedCopy = (projectId: string) =>
   w.t.admin`insert into spec_project_copies (id, org_id, source_project_id, project_id, parts, done, status, failed_part, error) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${projectId}, '{product,labels}', '{product}', 'failed', 'labels', 'interrupted') on conflict do nothing`
@@ -934,26 +941,26 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.features.ofSpec': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/features`) },
   'specs.features.setForSpec': { action: 'document.edit', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'PUT', `${org()}/specs/${s.specId}/features`, { documentIds: [] }) },
   'specs.features.changes': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/changes`) },
-  // EAS-1: how complete they are; behind specs.full_depth, which is off here (the rest: src/specs/depth/__tests__/numbers.integration.ts)
-  'specs.features.numbers': { action: 'document.read', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/numbers`) },
+  // EAS-1: how complete they are; behind specs.full_depth (the rest: src/specs/depth/__tests__/numbers.integration.ts)
+  'specs.features.numbers': { action: 'document.read', ok: inDepth(200), fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/numbers`) },
   // DPH-7: what comes next for a feature; behind the same switch (the rest: src/specs/one-page/__tests__/feature-next.integration.ts)
-  'specs.features.next': { action: 'document.read', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/next`) },
+  'specs.features.next': { action: 'document.read', ok: inDepth(200), fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/next`) },
   // DGN-4: the features on the map; behind specs.full_depth too (the rest: src/specs/design-map/__tests__/feature-map.integration.ts)
-  'specs.mapFeatures.get': { action: 'document.read', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map/features`) },
-  'specs.mapFeatures.about': { action: 'document.read', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map/about?feature=${s.featureId}`) },
-  'specs.mapFeatures.place': { action: 'document.edit', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.featureId}/map-places`, { add: ['name:orders'], version: 0 }) },
+  'specs.mapFeatures.get': { action: 'document.read', ok: inDepth(200), fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map/features`) },
+  'specs.mapFeatures.about': { action: 'document.read', ok: inDepth(200), fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map/about?feature=${s.featureId}`) },
+  'specs.mapFeatures.place': { action: 'document.edit', ok: inDepth(404), fresh: { feature: true }, call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.featureId}/map-places`, { add: ['name:orders'], version: 0 }) },
   // DPH-7: a feature and its second page; behind the same switch (the rest: src/specs/one-page/__tests__/join.integration.ts)
-  'specs.featurePairs.list': { action: 'document.edit', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/feature-pairs`) },
-  'specs.featurePairs.join': { action: 'document.edit', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-pairs/join`, { featureId: s.featureId, specId: s.specId }) },
-  'specs.featurePairs.takeBack': { action: 'document.edit', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-pairs/take-back`, { joinId: s.featureId }) },
+  'specs.featurePairs.list': { action: 'document.edit', ok: inDepth(200), fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/feature-pairs`) },
+  'specs.featurePairs.join': { action: 'document.edit', ok: inDepth(409), fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-pairs/join`, { featureId: s.featureId, specId: s.specId }) },
+  'specs.featurePairs.takeBack': { action: 'document.edit', ok: inDepth(404), fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-pairs/take-back`, { joinId: s.featureId }) },
   'specs.features.tree': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/tree`) },
   'specs.features.connected': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/connected`) },
   // MAP-4: how each feature works inside; a feature with nothing to write its design from is refused (the rest: src/specs/feature-designs/__tests__)
   'specs.featureDesigns.list': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/feature-designs`) },
   'specs.featureDesigns.write': { action: 'document.edit', ok: 409, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-designs`, { featureIds: [s.featureId] }) },
   // DGN-5: the place of a design that nobody wrote yet; behind specs.full_depth (the rest: src/specs/feature-designs/__tests__/places.integration.ts)
-  'specs.featureDesigns.place': { action: 'document.read', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/feature-designs/places/checkout`) },
-  'specs.featureDesigns.begin': { action: 'spec.create', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-designs/places`, { featureId: s.featureId, text: 'A table.' }) },
+  'specs.featureDesigns.place': { action: 'document.read', ok: inDepth(200), fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/feature-designs/places/checkout`) },
+  'specs.featureDesigns.begin': { action: 'spec.create', ok: inDepth(201), fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-designs/places`, { featureId: s.featureId, text: 'A table.' }) },
   // MAP-1: the map of the project's designs, and the parts that the code shows (the rest of its cases: specs/design-map/__tests__/design-map.integration.ts)
   'specs.designMap.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map`) },
   'specs.designMap.marks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map/marks?component=Checkout`) },
@@ -991,8 +998,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.reviewWalk.skip': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk/skip`, { threadId: s.threadId ?? s.designId }) },
   'specs.reviewWalk.ask': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk/ask`, { threadId: s.threadId ?? s.designId, userId: P.owner.userId }) },
   // SOU-2: a comment that is not there is no flag to decide, and a chat of nobody has none (the rest: src/specs/flags/__tests__)
-  // SOU-2: behind specs.full_depth, which is off here (the rest: src/specs/flags/__tests__/flags.integration.ts)
-  'specs.flags.decide': { action: 'document.suggest', ok: 403, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/comment-threads/${crypto.randomUUID()}/decide`, { madeAt: '2026-12-30T10:00:00.000Z', n: 0 }) },
+  // SOU-2: behind specs.full_depth (the rest: src/specs/flags/__tests__/flags.integration.ts)
+  'specs.flags.decide': { action: 'document.suggest', ok: inDepth(404), call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/comment-threads/${crypto.randomUUID()}/decide`, { madeAt: '2026-12-30T10:00:00.000Z', n: 0 }) },
   'specs.secondLook.get': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/second-look`) },
   'specs.secondLook.start': { action: 'document.suggest', ok: 409, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/second-look`) },
   'specs.secondLook.take': { action: 'document.suggest', ok: 404, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/second-look/take`, { jobId: crypto.randomUUID(), as: 'suggestion', rules: [0] }) },
@@ -1002,10 +1009,10 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.meetings.read': { action: 'document.suggest', ok: 409, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/read`, {}) },
   'specs.meetings.update': { action: 'project.view', ok: 404, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${meetingPath(s)}/points/${crypto.randomUUID()}`, { ticked: false }) },
   'specs.meetings.suggest': { action: 'project.view', ok: 404, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/suggest`, { points: [crypto.randomUUID()] }) },
-  // SOU-4: behind specs.full_depth, which is off here (the rest: meetings/__tests__/cases.integration.ts)
-  'specs.meetings.cases': { action: 'project.view', ok: 403, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/cases`, {}) },
-  'specs.meetings.answer': { action: 'project.view', ok: 403, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${meetingPath(s)}/questions/${crypto.randomUUID()}`, { answer: 'skip' }) },
-  'specs.meetings.ask': { action: 'project.view', ok: 403, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/ask`, { questions: [crypto.randomUUID()] }) },
+  // SOU-4: behind specs.full_depth (the rest: meetings/__tests__/cases.integration.ts)
+  'specs.meetings.cases': { action: 'document.suggest', ok: inDepth(409), fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/cases`, {}) },
+  'specs.meetings.answer': { action: 'project.view', ok: inDepth(404), fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${meetingPath(s)}/questions/${crypto.randomUUID()}`, { answer: 'skip' }) },
+  'specs.meetings.ask': { action: 'project.view', ok: inDepth(404), fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/ask`, { questions: [crypto.randomUUID()] }) },
   // KNW-6: a person's own meetings; no place is connected here (the rest: knowledge/meetings/__tests__)
   'specs.arrivals.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', arrivalsPath(s)) },
   'specs.arrivals.series': { action: 'project.keep', ok: 404, call: (s, who) => api(who, 'GET', `${arrivalsPath(s)}/series/${crypto.randomUUID()}`) },
@@ -1518,9 +1525,9 @@ const MATRIX: Record<string, RouteCase> = {
   },
   'specs.shares.mine': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/shared-documents`) },
   // SPC-14: every member may search; the search keeps to the projects they can view (search.integration.ts)
-  // EAS-5: behind specs.full_depth, which is off here (the rest: src/specs/search/everywhere/__tests__)
-  'specs.search.everywhere': { action: 'org.read', ok: 403, call: (_s, who) => api(who, 'GET', `${org()}/specs-search/everywhere?q=matrix`) },
-  'specs.search.code': { action: 'project.view', ok: 403, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-search?q=matrix`) },
+  // EAS-5: behind specs.full_depth (the rest: src/specs/search/everywhere/__tests__)
+  'specs.search.everywhere': { action: 'org.read', ok: inDepth(200), call: (_s, who) => api(who, 'GET', `${org()}/specs-search/everywhere?q=matrix`) },
+  'specs.search.code': { action: 'project.view', ok: inDepth(200), call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-search?q=matrix`) },
   'specs.search.query': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/specs-search?q=matrix`) },
   'specs.knowledge.search': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge/search?q=matrix`) },
   'specs.knowledge.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}`) },
