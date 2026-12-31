@@ -44,6 +44,7 @@ export async function copyWorld() {
         await (await world.check(name, { recorder })).run()
         await world.again(name, { recorder })
         await world.look(name, { recorder })
+        await world.asItIs(name, { recorder })
       }
       return recorder.record
     },
@@ -70,6 +71,11 @@ export async function copyWorld() {
       await apps.settle()
       const before = state()
       return { report: (await run()).report, hasChanged: state() !== before }
+    },
+    /** A check that changes nothing, of an account in which nobody has checked anything yet: people have worked there, so an issue has somebody who does it. */
+    async asItIs(one: string, more: MoreOfCheck = {}): Promise<CheckReport> {
+      world.reset()
+      return (await (await world.check(one, { may: { changes: false, lasts: false }, ...more })).run()).report
     },
     async check(one: string, { recorder = new Recorder(), alters = (_, answer) => answer, around = (go) => go(), without = [], takesMs = 250, ...more }: MoreOfCheck = {}) {
       const { system = one, fields = {}, sign_in = 'key', given = {}, only, person, before, finds, token, others } = COPIES[one]!

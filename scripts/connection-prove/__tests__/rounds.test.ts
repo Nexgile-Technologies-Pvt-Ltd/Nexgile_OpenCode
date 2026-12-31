@@ -96,6 +96,10 @@ describe.each(Object.keys(APPS).sort())('%s', (id) => {
     expect(reads.filter(({ state }) => state === 'differs').map(({ name: action, differences }) => [action, differences])).toEqual([])
     expect(reads.filter(({ state, name: action }) => state !== 'works' && !NOT_FOR[name]?.(action)).map(({ name: action, why }) => `${action}: ${why}`)).toEqual((NOT_THERE[name] ?? []).map((action) => `${action}: thing_missing`))
   }, 20_000)
+  test.each(Object.entries(COPIES).filter(([name, { system = name }]) => system === id).map(([name]) => name))('%s: a check that only reads, where people have worked and no check was before, finds no difference', async (name) => {
+    const { results } = await world.asItIs(name, { recorder, copy: copyOf(await COPY_RECORDS[id]!()) })
+    expect(results.filter(({ state }) => state === 'differs').map(({ name: action, differences }) => [action, differences])).toEqual([])
+  }, 20_000)
   test('nothing of the catalogue is left out', () => {
     const all = [...Object.keys(app.actions).map((name) => `action ${name}`), ...Object.keys(app.starts ?? {}).map((name) => `start ${name}`), ...Object.keys(app.choices ?? {}).map((name) => `choice ${name}`)]
     expect(all.filter((one) => !worked.has(one))).toEqual([])
