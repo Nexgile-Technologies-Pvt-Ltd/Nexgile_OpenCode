@@ -301,6 +301,26 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     await title(page, /8 things need you/)
   }), 60_000)
 
+  test('nobody sends a question to themselves: what the reader may know waits for their answer', () => open(`?me=${KIM.id}`, async (page) => {
+    const step = page.locator('[data-report-next-step="questions"]')
+    // three are open, one of them is Kim's own
+    await step.getByText('Send the 2 questions to Adam Orders').waitFor()
+    await step.locator('[data-report-start]').click()
+    const dialog = page.locator('[data-settings-dialog="report-questions"]')
+    await dialog.locator('[data-report-question]').nth(1).waitFor()
+    expect(await dialog.locator('[data-report-question]').evaluateAll((all) => all.map((one) => one.getAttribute('data-report-question')))).toEqual([LONGEST, GIFT])
+    await dialog.getByRole('button', { name: 'Send 1 question' }).waitFor()
+  }), 60_000)
+
+  test('all of them are the reader\'s own: they still go to whom the reader chooses, and to nobody before', () => open(`?me=${KIM.id}&lines=30`, async (page) => {
+    const step = page.locator('[data-report-next-step="questions"]')
+    await step.getByText('Send the 10 questions to people who may know').waitFor()
+    await step.locator('[data-report-start]').click()
+    const dialog = page.locator('[data-settings-dialog="report-questions"]')
+    await dialog.locator('[data-report-question]').nth(9).waitFor()
+    expect(await dialog.locator('[data-report-question] select').evaluateAll((all) => all.map((one) => (one as HTMLSelectElement).value).join(''))).toBe('')
+  }), 60_000)
+
   test('the automations are switched on after a look at each, not by the first press', () => open('', async (page) => {
     await page.locator('[data-report-start="in-step"]').click()
     const dialog = page.locator('[data-settings-dialog="report-in-step"]')

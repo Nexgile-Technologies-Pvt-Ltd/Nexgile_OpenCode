@@ -160,6 +160,9 @@ describe('where a run is', () => {
     for (const words of ['It took', 'About 5 hours', 'Worked for', '4 files changed in the code since']) expect(text).toContain(words)
     expect(text).not.toContain('Cost so far')
     expect(facts({ ...over, startedBy: null })).toContain('Former member')
+    // WHL-5: with a tree there is a report, and nobody looks through the chats
+    expect(facts({ questions: 2 })).toContain('2 questions that the code does not answer. They are in the chats')
+    expect(facts({ questions: 2, way: 'tree' })).toContain('2 questions that the code does not answer. They are in the report.')
     expect(facts({ state: 'planned', startedAt: null, startedBy: null, questions: 0 })).not.toMatch(/Works for|Documents|Questions/)
   })
 })

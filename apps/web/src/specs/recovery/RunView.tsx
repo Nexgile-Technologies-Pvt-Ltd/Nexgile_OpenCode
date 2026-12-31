@@ -214,7 +214,7 @@ export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pages
           {mapHref !== null && ((run.map.state === 'drawn' && run.map.parts > 0) || run.map.state === 'failed') && <ShellLink href={mapHref} className="underline underline-offset-2 hover:text-accent" data-recovery-map-open="">{t('specs.recovery.map.open')}</ShellLink>}
         </Fact>
       )}
-      {run.questions > 0 && <Fact label={t('specs.recovery.facts.questions')} data-recovery-questions={run.questions}>{t('specs.recovery.facts.asked', { count: run.questions, questions: formatNumber(run.questions) })}</Fact>}
+      {run.questions > 0 && <Fact label={t('specs.recovery.facts.questions')} data-recovery-questions={run.questions}>{t(run.way === 'tree' ? 'specs.recovery.facts.askedTree' : 'specs.recovery.facts.asked', { count: run.questions, questions: formatNumber(run.questions) })}</Fact>}
       {changed > 0 && <Fact label={t('specs.recovery.facts.changed')} data-recovery-changed={changed}>{t('specs.recovery.facts.changedFiles', { count: changed, files: formatNumber(changed) })}</Fact>}
     </dl>
   )

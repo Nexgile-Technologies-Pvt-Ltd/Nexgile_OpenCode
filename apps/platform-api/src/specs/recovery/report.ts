@@ -15,6 +15,7 @@ import {
   type RecoveryReportSide,
 } from '@nexgile/platform-client'
 import { guessedWeight, type LineToWeigh, type LineWeight } from '@nexgile/spec-model/run-report-order'
+import { isOnlyPlaces } from '@nexgile/spec-model/run-report-words'
 import { codeOwnerKey } from '@nexgile/shared/codebase-index/code-owners'
 import { ApiError } from '../../http/errors.ts'
 import { findLiveProject } from '../authz.ts'
@@ -68,7 +69,7 @@ export { stateOf } from './report-same.ts'
 
 const WHO: Readonly<Record<RecoveryReportSide['who'], string>> = { file: 'Document', ticket: 'Ticket', code: 'Code', page: 'Page', agent: 'The agent' }
 /** What somebody says of a line, in one sentence: for the agent that weighs it, and for the note of an open point. */
-export const sideText = (s: RecoveryReportSide): string => `${[s.name ? `${WHO[s.who]} ${s.name}` : WHO[s.who], s.headings.at(-1)].filter((x) => x).join(', ')}: ${s.says ?? 'says nothing about it'}`
+export const sideText = (s: RecoveryReportSide): string => `${[s.name ? `${WHO[s.who]} ${s.name}` : isOnlyPlaces(s) ? 'Where to look' : WHO[s.who], s.headings.at(-1)].filter((x) => x).join(', ')}: ${s.says ?? 'says nothing about it'}`
 export const toWeigh = (line: RunLine): LineToWeigh => ({ kind: line.kind, title: line.title, sides: [...line.sides.map(sideText), ...(line.now ? [`Written for now: ${line.now}`] : [])], about: line.page?.title ?? line.about })
 
 /** The decision about a line: at its open point, in the report, where it was found, or in the report of an earlier run. */
