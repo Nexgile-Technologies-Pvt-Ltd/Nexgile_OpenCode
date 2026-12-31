@@ -300,8 +300,9 @@ does not know in `rules` is listed as `SKILL_RULES_UNKNOWN` in the section **Che
 While the switch `specs.full_depth` is on for an organisation (off by default), whatever an agent of ours writes as a requirement follows the same
 rules, however somebody asked for it (DPH-4, issue #2239):
 
-- **A part of its own in the rules.** The requirements writing rules (version 10) and Reverse engineering (version 43) have a section
-  **In full depth**: first the list of the requirements, then each one through the project's
+- **A part of its own in the rules.** The requirements writing rules (version 11) and Reverse engineering (version 43) have a section
+  **In full depth**: first the list of the requirements, each one thing that somebody does, with its limits, rights and errors as its criteria and
+  not as requirements of their own, then each one through the project's
   [list of cases](templates.md#the-cases), what no source answers as an open question at its requirement, a source for each
   criterion, story and criteria also on the page of a feature, and a long page in parts. It stands in the text of the skill, so a team reads and
   edits it like the rest. While the switch is off, the agent gets the skill without that section, word for word as it was before.
@@ -380,7 +381,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 
 | Built-in skill | Story that writes it | Shipped |
 |---|---|---|
-| Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 10 (since DPH-4 with a part for [requirements in full depth](#requirements-in-full-depth)), design at 4 (since DGN-2 with the pages of the whole system: a part that runs and a shared piece, each with an example), work items at 8 |
+| Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 11 (since DPH-4 with a part for [requirements in full depth](#requirements-in-full-depth)), design at 4 (since DGN-2 with the pages of the whole system: a part that runs and a shared piece, each with an example), work items at 8 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
 | Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 13 (DPH-7, #2242: one page for each feature where `specs.full_depth` is on; version 12, WHL-7, #2250: with more than one feature it offers to have the whole product written in one go; version 11, HLP-2, #1888: the section "A new change", by which the page **New change** is answered; version 8, #1111: starts from the project's description, and a proposed document has a row for each measure; version 4, RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |

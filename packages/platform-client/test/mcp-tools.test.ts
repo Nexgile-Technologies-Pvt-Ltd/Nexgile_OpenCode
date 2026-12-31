@@ -1346,6 +1346,42 @@ describe('SPECS_MCP_TOOLS', () => {
     for (const bad of [{ ...words, heading: 'Lending' }, { section: 'Lending' }, { ...words, documentId: DOC, section: 'Lending' }]) expect({ bad, taken: read(bad).success }).toEqual({ bad, taken: false })
   })
 
+  test('DPH-4: an answer that adds words needs no words to follow; one that changes some still does', () => {
+    const flag = { at: 'AC-LND-001.2', kind: 'missing', says: 'Nobody says it.', question: 'Who may lend it on?' }
+    const read = (answers: unknown[]) => SPECS_MCP_TOOLS.propose_document.input.safeParse({ ...VALID.propose_document, flags: [{ ...flag, answers }] })
+    const nobody = { title: 'Nobody', change: 'keep' }
+    const adds = { title: 'Its neighbours', change: 'insert', text: 'WHEN a neighbour asks THEN THE product SHALL lend it on.' }
+    expect(read([nobody, adds]).data!.flags![0]!.answers).toEqual([nobody, adds] as never)
+    for (const bad of [{ ...adds, change: 'replace' }, { title: 'Nobody', change: 'delete' }]) expect(JSON.stringify(read([nobody, bad]).error?.issues)).toContain('changes words: name them in quote')
+    // a comment on a page that exists quotes its words, whatever its answers do
+    const comment = SPECS_MCP_TOOLS.comment_on_document.input.safeParse({ ...VALID.comment_on_document, quote: undefined, kind: 'missing', question: flag.question, answers: [nobody, adds] })
+    expect(JSON.stringify(comment.error?.issues)).toContain('changes words: name them in quote')
+  })
+
+  test('DPH-4: answers that only say what is decided stand as words in the flag, and the page is taken', () => {
+    const flag = { at: 'AC-LND-001.2', kind: 'missing', says: 'Nobody says when', question: 'When is it told?', recommended: 1 }
+    const read = (over: Record<string, unknown>) => SPECS_MCP_TOOLS.propose_document.input.safeParse({ ...VALID.propose_document, flags: [{ ...flag, ...over }] })
+    const [only] = read({ answers: [{ title: 'At once, by email.' }, { title: 'Decided later', con: 'It stays open' }] }).data!.flags!
+    expect(only).toEqual({ at: flag.at, kind: 'missing', says: 'Nobody says when. Possible answers: At once, by email; Decided later.', question: flag.question } as never)
+    // one that a button can do beside one that it cannot: a choice of one is none
+    const [mixed] = read({ says: 'Nobody says when.', answers: [{ title: 'Never', change: 'keep' }, { title: 'At once' }] }).data!.flags!
+    expect(mixed).toMatchObject({ says: 'Nobody says when. Possible answers: Never; At once.' })
+    expect(mixed).not.toHaveProperty('answers')
+    // what the flag says has an end
+    const [long] = read({ says: 'x'.repeat(490), answers: [{ title: 'At once' }, { title: 'Later' }] }).data!.flags!
+    expect([long!.says.length, long!.says.endsWith('\u2026')]).toEqual([500, true])
+    // a new text without a word on what becomes of it, and an answer for the other page, are not understood
+    for (const bad of [{ title: 'At once', text: 'at once' }, { title: 'At once', side: 'there' }]) expect(JSON.stringify(read({ answers: [{ title: 'Never', change: 'keep' }, bad] }).error?.issues)).toContain('expected one of')
+    // a contradiction is one that a person decides with a press
+    expect(read({ kind: 'unclear', answers: [{ title: 'At once' }] }).success).toBe(false)
+  })
+
+  test('DPH-4: a rule that is called read may have its words in sources; one that nothing says is still refused', () => {
+    const read = (states: unknown[], sources: unknown[] = [{ anchor: 'AC-LND-001.2', fileId: DOC, quote: 'Fourteen days.' }]) => SPECS_MCP_TOOLS.propose_document.input.safeParse({ ...VALID.propose_document, type: 'feature', sources, states })
+    for (const rule of ['AC-LND-001.2', 'ac-lnd-001.2', 'REQ-LND-001']) expect({ rule, taken: read([{ rule, state: 'read' }]).success }).toEqual({ rule, taken: true })
+    for (const rule of ['AC-LND-001.1', 'AC-LND-001.20', 'REQ-LND-0010', 'REQ-LND-002']) expect({ rule, said: JSON.stringify(read([{ rule, state: 'read' }]).error?.issues) }).toEqual({ rule, said: expect.stringContaining(`no evidence in this call is for ${rule}`) })
+  })
+
   test('JSY-1.2: a proposed work item may say the status it starts in, but none that ends it', () => {
     const takes = (item: Record<string, unknown>) => SPECS_MCP_TOOLS.propose_work_items.input.safeParse({ items: [{ title: 'Pay by card', ...item }], summary: 's' }).success
     for (const status of ['backlog', 'ready', 'in_progress', 'in_review']) expect([status, takes({ status })]).toEqual([status, true])

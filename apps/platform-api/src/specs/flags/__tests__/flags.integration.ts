@@ -384,6 +384,37 @@ describe('deciding', () => {
     expect(flagged(await s.threads(documentId))[0]!.status).toBe('open')
   })
 
+  test('an answer that adds a whole criterion makes it one of its own, after the line of the flag or the last one of its requirement (DPH-4)', async () => {
+    const projectId = await s.project()
+    const page = '## Overview\n\nLending of tools.\n\n## Requirements\n\n### REQ-LND-001: Lend a tool\n\n**User Story:** As a neighbour, I want to lend a tool, so that I need not buy it.\n\n#### Acceptance Criteria\n\n1. WHEN a neighbour asks for a tool THEN THE product SHALL reserve it.\n2. IF the tool is lent already THEN THE product SHALL show the day it comes back.\n'
+    const open = (over: Record<string, unknown>) => ({ kind: 'missing', says: 'Nobody says it.', ...over })
+    const adds = (text: string) => ({ title: 'Yes', change: 'insert', text })
+    const no = { title: 'No', change: 'keep' }
+    const turn = await s.turn(projectId)
+    const answer = await s.propose(turn, 'Lend a tool', page, [
+      open({ at: 'AC-LND-001.1', question: 'Is it told by email?', answers: [adds('2. WHEN a tool is reserved THEN THE product SHALL send an email to its owner.'), no] }),
+      open({ at: 'REQ-LND-001', question: 'May it be given back early?', answers: [adds('WHEN a neighbour gives a tool back early THEN THE product SHALL offer it again.'), no] }),
+      open({ at: 'AC-LND-001.2', question: 'Which day?', answers: [adds('The day is one of the calendar.'), no] }),
+    ])
+    expect([code(answer), said(answer)]).toEqual([null, expect.stringContaining('Its 3 flags stand at their lines')])
+    const { documentId } = await s.create(turn, 'p1')
+    const threads = flagged(await s.threads(documentId))
+    const at = (question: string) => threads.find((t) => t.flag!.question!.text === question)!
+    expect(at('May it be given back early?').anchor).toMatchObject({ quote: { exact: expect.stringContaining('IF the tool is lent already') } })
+    for (const question of ['Is it told by email?', 'May it be given back early?', 'Which day?']) expect((await s.decide('editor', documentId, at(question), 0, { accept: true }))[0]).toMatchObject({ state: 'accepted' })
+    const criteria = (await s.markdown(documentId)).split('\n').filter((line) => /^\d+\. /.test(line))
+    expect(criteria.map((line) => line.replace(/^\d+\. /, '')).toSorted()).toEqual([
+      'IF the tool is lent already THEN THE product SHALL show the day it comes back. The day is one of the calendar.',
+      'WHEN a neighbour asks for a tool THEN THE product SHALL reserve it.',
+      'WHEN a neighbour gives a tool back early THEN THE product SHALL offer it again.',
+      'WHEN a tool is reserved THEN THE product SHALL send an email to its owner.',
+    ])
+    expect(new Set(criteria.map((line) => line.split('.')[0])).size).toBe(4)
+    // over a heading nobody sees where the new words would go
+    const wide = await s.propose(await s.turn(projectId), 'Lend a tool twice', page.replaceAll('LND-001', 'LND-007'), [open({ at: 'Overview', question: 'Is it told?', answers: [adds('It is told by email.'), no] })])
+    expect([code(wide), said(wide)]).toEqual(['source_refused', expect.stringContaining('its answers add words, and #overview is a heading: name in at the criterion that they follow')])
+  })
+
   test('both are right: the text stays, the flag is settled with the reason, and it can be opened again', async () => {
     const { projectId, fileId } = await shop()
     const documentId = await s.page(projectId, 'Cancel an order', pageOf(cancelRule), [flagOf(fileId)])

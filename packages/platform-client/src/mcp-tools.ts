@@ -1937,11 +1937,16 @@ const NamedRuleStates = z
     'feature only: every rule you concluded, with the reason; one with evidence counts as read. Only a person confirms a rule.',
   )
 
-/** RUL-2: a rule that is called read has its lines in the same call. */
-function readHasEvidence(v: { states?: z.infer<typeof NamedRuleStates>; evidence?: z.infer<typeof NamedEvidenceList> }, ctx: z.RefinementCtx): void {
+/**
+ * RUL-2: a rule that is called read has its lines in the same call, or (DPH-4) the words that ask for it in `sources`: its own, or those of a criterion
+ * of the requirement that is named. Nothing is kept of it then: only what an agent concluded has a state of its own.
+ */
+function readHasEvidence(v: { states?: z.infer<typeof NamedRuleStates>; evidence?: z.infer<typeof NamedEvidenceList>; sources?: ReadonlyArray<{ anchor: string }> | undefined }, ctx: z.RefinementCtx): void {
   const evidence = new Set((v.evidence ?? []).map((e) => e.rule.toUpperCase()))
+  const sources = (v.sources ?? []).map((s) => s.anchor.toUpperCase())
+  const isSaid = (rule: string) => evidence.has(rule) || sources.some((a) => a === rule || a.startsWith(`${rule.replace(/^REQ-/, 'AC-')}.`))
   for (const [i, s] of (v.states ?? []).entries()) {
-    if (s.state === 'read' && !evidence.has(s.rule.toUpperCase())) {
+    if (s.state === 'read' && !isSaid(s.rule.toUpperCase())) {
       ctx.addIssue({ code: 'custom', message: `no evidence in this call is for ${s.rule}: name the lines that say it, or call the rule concluded with the reason`, path: ['states', i, 'state'] })
     }
   }
@@ -2068,38 +2073,65 @@ const OtherPlaceInWords = z
   .pipe(OtherPlace as unknown as z.ZodType<z.output<typeof OtherPlace>, Record<string, unknown>>)
 
 /** SOU-2: an answer to a flag, as an agent gives it. */
+const FLAG_ANSWER = {
+  /** What its button says. */
+  title: z.string().trim().min(1).max(ANSWER_LIMITS.titleChars).refine(oneLine, { message: 'must be one line' }),
+  change: z.enum(ANSWER_CHANGES),
+  /** `there`: the change is for the words of the other place, a document. */
+  side: z.enum(['here', 'there']).optional(),
+  /** WHL-3: the words that it changes, for an agent that names them here and not in the flag (`flagQuoteOf`). */
+  quote: z.string().trim().min(1).max(COMMENT_LIMITS.quoteExact).optional(),
+  text: z.string().max(COMMENT_LIMITS.offerChars).optional(),
+  pro: z.string().max(ANSWER_LIMITS.sideChars).optional(),
+  con: z.string().max(ANSWER_LIMITS.sideChars).optional(),
+}
+const isWithItsText = (a: { change: string; text?: string | undefined }) => (a.change === 'keep' || a.change === 'delete') === !a.text?.trim()
 const FlagAnswer = z
-  .strictObject({
-    /** What its button says. */
-    title: z.string().trim().min(1).max(ANSWER_LIMITS.titleChars).refine(oneLine, { message: 'must be one line' }),
-    change: z.enum(ANSWER_CHANGES),
-    /** `there`: the change is for the words of the other place, a document. */
-    side: z.enum(['here', 'there']).optional(),
-    /** WHL-3: the words that it changes, for an agent that names them here and not in the flag (`flagQuoteOf`). */
-    quote: z.string().trim().min(1).max(COMMENT_LIMITS.quoteExact).optional(),
-    text: z.string().max(COMMENT_LIMITS.offerChars).optional(),
-    pro: z.string().max(ANSWER_LIMITS.sideChars).optional(),
-    con: z.string().max(ANSWER_LIMITS.sideChars).optional(),
-  })
-  .refine((a) => (a.change === 'keep' || a.change === 'delete') === !a.text?.trim(), { message: 'is for replace and insert, which need it', path: ['text'] })
+  .strictObject(FLAG_ANSWER)
+  .refine(isWithItsText, { message: 'is for replace and insert, which need it', path: ['text'] })
   .refine((a) => a.side !== 'there' || a.change !== 'keep', { message: 'keep has no side', path: ['side'] })
+/** DPH-4: one that only says what is decided and not what it changes; a proposed page takes it as words (`withAnswersInWords`). */
+const AnswerInWords = z.strictObject({ title: FLAG_ANSWER.title, pro: FLAG_ANSWER.pro, con: FLAG_ANSWER.con })
 const FlagAnswers = z.array(inWords(FlagAnswer)).max(ANSWER_LIMITS.answers)
+/** The answers of a flag of a proposed page. What is wrong with one that says what it changes is named as in {@link FlagAnswers}. */
+const PageFlagAnswers = z
+  .array(z.record(z.string(), z.unknown()))
+  .max(ANSWER_LIMITS.answers)
+  .transform((answers, ctx) => answers.flatMap((answer, i): Array<z.output<typeof FlagAnswer> | z.output<typeof AnswerInWords>> => {
+    const inWordsOnly = AnswerInWords.safeParse(answer)
+    if (inWordsOnly.success) return [inWordsOnly.data]
+    const read = FlagAnswer.safeParse(answer)
+    if (read.success) return [read.data]
+    for (const { path, message } of read.error.issues) ctx.addIssue({ code: 'custom', message, path: [i, ...path] })
+    return []
+  }))
 const FLAG_ANSWER_WORDS = '{title: its button, change: keep (the text stays), replace, insert or delete (the words in quote, beside answers), text: the new words, side: there to change the other document}'
+
+interface ChangingAnswer {
+  title: string
+  quote?: string | undefined
+  side?: string | undefined
+  change?: string | undefined
+}
+const changesHere = (a: ChangingAnswer): boolean => a.side !== 'there' && a.change !== undefined && a.change !== 'keep'
 
 /**
  * The words that the answers of a flag change: its own `quote`, or that of its answers. Most agents that see "replace" name the words beside it, and
  * one that is refused for it sends its whole page again.
  */
-export function flagQuoteOf(f: { quote?: string | undefined; answers?: ReadonlyArray<{ quote?: string | undefined; side?: string | undefined; change: string }> | undefined }): string | undefined {
-  return f.quote ?? f.answers?.find((a) => a.quote !== undefined && a.side !== 'there' && a.change !== 'keep')?.quote
+export function flagQuoteOf(f: { quote?: string | undefined; answers?: ReadonlyArray<ChangingAnswer> | undefined }): string | undefined {
+  return f.quote ?? f.answers?.find((a) => a.quote !== undefined && changesHere(a))?.quote
 }
 
-/** What the answers to a flag need of it: words to change, a document to change instead, and one that is recommended. */
-function answersFit(f: { quote?: unknown; other?: { documentId?: string; quote?: string } | undefined; answers?: z.output<typeof FlagAnswers> | undefined; recommended?: number | undefined }, ctx: z.RefinementCtx): void {
+/**
+ * What the answers to a flag need of it: words to change, a document to change instead, and one that is recommended. `hasLine`: it stands at a line of
+ * the text (`at`), so what an answer adds follows that line when no words are named.
+ */
+function answersFit(f: { hasLine?: boolean; quote?: unknown; other?: { documentId?: string; quote?: string } | undefined; answers?: readonly ChangingAnswer[] | undefined; recommended?: number | undefined }, ctx: z.RefinementCtx): void {
   for (const [i, a] of (f.answers ?? []).entries()) {
     if (a.side === 'there' && (!f.other?.documentId || !f.other.quote)) ctx.addIssue({ code: 'custom', message: 'there needs other with a documentId and the quote to change', path: ['answers', i, 'side'] })
-    if (a.side !== 'there' && a.change !== 'keep' && f.quote === undefined) ctx.addIssue({ code: 'custom', message: 'changes words: name them in quote, beside answers and not in one of them', path: ['answers', i, 'change'] })
-    if (a.quote !== undefined && a.side !== 'there' && a.change !== 'keep' && typeof f.quote === 'string' && a.quote !== f.quote) ctx.addIssue({ code: 'custom', message: 'names other words than quote: a flag is about one passage, so make two flags', path: ['answers', i, 'quote'] })
+    if (changesHere(a) && f.quote === undefined && !(f.hasLine && a.change === 'insert')) ctx.addIssue({ code: 'custom', message: 'changes words: name them in quote, beside answers and not in one of them', path: ['answers', i, 'change'] })
+    if (a.quote !== undefined && changesHere(a) && typeof f.quote === 'string' && a.quote !== f.quote) ctx.addIssue({ code: 'custom', message: 'names other words than quote: a flag is about one passage, so make two flags', path: ['answers', i, 'quote'] })
   }
   if (f.recommended !== undefined && f.recommended >= (f.answers?.length ?? 0)) ctx.addIssue({ code: 'custom', message: 'is not one of answers', path: ['recommended'] })
 }
@@ -2850,20 +2882,32 @@ const NAMED_FLAG = {
   wrote: z.string().trim().max(FLAG_LIMITS.wroteChars).refine(oneLine, { message: 'must be one line' }).optional().describe('What you wrote for now, and why'),
   question: z.string().trim().min(1).max(ANSWER_LIMITS.questionChars).refine(oneLine, { message: 'must be one line' }),
   other: OtherPlaceInWords.optional().describe('That place with its exact words: {fileId, quote}, {ticket, comment, quote}, {documentId, quote} or {path, line, endLine, quote}'),
-  answers: FlagAnswers.optional().describe(`2 or 3: ${FLAG_ANSWER_WORDS}`),
+  answers: PageFlagAnswers.optional().describe(`2 or 3: ${FLAG_ANSWER_WORDS}`),
   recommended: AnswerNumber.optional(),
 }
 const flagFits = (f: Pick<z.output<z.ZodObject<typeof NAMED_FLAG>>, 'kind' | 'other' | 'answers' | 'quote' | 'recommended'>, ctx: z.RefinementCtx): void => {
   const answers = f.answers ?? []
   if (f.other === undefined && (f.kind === 'contradicts' || f.kind === 'differs' || f.kind === 'twice')) ctx.addIssue({ code: 'custom', message: `is needed: ${f.kind} is about two places`, path: ['other'] })
   if (answers.length < 2 && (answers.length > 0 || f.kind === 'contradicts' || f.kind === 'differs' || f.kind === 'unclear')) ctx.addIssue({ code: 'custom', message: 'must be at least 2, so that a person has a choice', path: ['answers'] })
-  answersFit({ ...f, quote: flagQuoteOf(f) }, ctx)
+  answersFit({ ...f, hasLine: true, quote: flagQuoteOf(f) }, ctx)
 }
-const NamedFlag = z.strictObject(NAMED_FLAG).superRefine(flagFits)
+type FittingAnswer = z.output<typeof FlagAnswer>
+/**
+ * DPH-4: a question whose answers only say what is decided ("Decided later", "An email at once") and not what each changes in the text. No button can
+ * do that, so they stand as words in what the flag says, and a person answers in their own. An agent that is refused for it sends its whole page again.
+ */
+export function withAnswersInWords<T extends { says: string; answers?: ReadonlyArray<{ title: string; change?: string }> | undefined; recommended?: number | undefined }>(flag: T): Omit<T, 'answers'> & { answers?: FittingAnswer[] | undefined } {
+  const { answers, recommended: _recommended, ...rest } = flag
+  if (!answers || answers.every((a) => a.change !== undefined)) return flag as Omit<T, 'answers'> & { answers?: FittingAnswer[] | undefined }
+  const titles = answers.map((a) => a.title.replace(/[.;]+$/, '')).join('; ')
+  return { ...(rest as unknown as Omit<T, 'answers'>), says: fitted(`${flag.says}${/[.!?]$/.test(flag.says) ? '' : '.'} Possible answers: ${titles}.`, FLAG_LIMITS.saysChars) }
+}
+const fitted = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')}…` : text)
+const NamedFlag = z.strictObject(NAMED_FLAG).superRefine(flagFits).transform(withAnswersInWords)
 /** A flag for a page that another answer proposed: `page` is its name. */
 const PAGE_FLAG = z.strictObject({ page: z.string().trim().min(1).max(200), ...NAMED_FLAG })
-const PageFlag = PAGE_FLAG.superRefine(flagFits)
-export type PageFlagInput = z.output<typeof PAGE_FLAG>
+const PageFlag = PAGE_FLAG.superRefine(flagFits).transform(withAnswersInWords)
+export type PageFlagInput = z.output<typeof PageFlag>
 
 /**
  * One flag of `note_only_on_paper`, read for itself, so that a call keeps its other flags. When only its answers do not fit, such as one that changes
@@ -2878,7 +2922,7 @@ export function readPageFlag(input: Record<string, unknown>): { flag: PageFlagIn
   if (issues.some((i) => i.path[0] !== 'answers' && i.path[0] !== 'recommended')) return { problem: said(issues) }
   const { answers: _answers, recommended: _recommended, ...rest } = input
   const bare = PAGE_FLAG.safeParse(rest)
-  return bare.success ? { flag: bare.data, without: said(issues) } : { problem: said(bare.error.issues) }
+  return bare.success ? { flag: withAnswersInWords(bare.data), without: said(issues) } : { problem: said(bare.error.issues) }
 }
 const NamedFlags = z
   .array(NamedFlag)

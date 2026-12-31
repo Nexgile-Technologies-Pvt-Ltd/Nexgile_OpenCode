@@ -334,6 +334,10 @@ written for now and why, a question, and two or three answers of which one can b
   suggestion, or is in the text at once for who chose **Accept at once**, and **Undo** takes it back. **Both are right, because …** (or **It
   stays as it is, because …**) keeps the text and resolves the flag with the reason. **Ask somebody** mentions a person who reads the page, with the
   question and its answers.
+- **An answer that adds a whole criterion** makes it one of its own, with the next number: after the line of the flag, or after the last criterion when
+  the flag stands at the requirement. Other words that an answer adds follow in the same line.
+- **Answers that only say what is decided** ("At once, by email") and not what they change in the text cannot be done with a press. They stand as
+  "Possible answers" in what the flag says, and a person answers in their own words.
 - **When the sentence was changed** since, the answers do not fit any more and are not offered. The flag stays until somebody says why the text stays, or
   resolves it.
 - **The same difference in other places**, on this page or another one of the project, can be decided together with it when it rests on the same words of the
