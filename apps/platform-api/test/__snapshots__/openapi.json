@@ -140317,6 +140317,42 @@
                     "mayChange"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "states": [
+                    {
+                      "point": "ISM-0393",
+                      "state": "effective",
+                      "evidence": "good",
+                      "reason": "Looked at on 28 December: every database is on the list.",
+                      "edition": "December 2026",
+                      "revision": 2,
+                      "changedBy": {
+                        "id": "01a2b3c4-0b20-7d2a-8f31-1c9e4a6b5d80",
+                        "name": "Adam Admin"
+                      },
+                      "changedAt": "2026-12-28T09:30:00.000Z"
+                    }
+                  ],
+                  "files": [
+                    {
+                      "id": "01a2b3c4-7a10-7c3e-8a55-3f0c5d2e9b71",
+                      "name": "Databases.xlsx",
+                      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                      "bytes": 48213,
+                      "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+                      "points": [
+                        "ism:ISM-0393"
+                      ],
+                      "revision": 1,
+                      "addedBy": {
+                        "id": "01a2b3c4-0b20-7d2a-8f31-1c9e4a6b5d80",
+                        "name": "Adam Admin"
+                      },
+                      "addedAt": "2026-12-28T09:20:00.000Z"
+                    }
+                  ],
+                  "mayChange": false
                 }
               }
             }
