@@ -539,6 +539,9 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.security.state.*': 'apps/platform-api/src/security/findings/csv.ts',
   'web.security.source.*': 'apps/platform-api/src/security/findings/csv.ts',
   'web.security.file.columns.*': 'apps/platform-api/src/security/findings/csv.ts',
+  // SCN-1: what a finding is about, and the two kinds of files that the list is written into.
+  'web.security.area.*': 'apps/web/src/cloud/security/words.ts',
+  'web.security.write.*': 'apps/web/src/cloud/security/FileDialogs.tsx',
   'web.notifications.inbox.findings.*': 'apps/web/src/notifications/catalogue.ts',
   // EVR-1: the kinds of messages, what a message shows, and a device by what it is, what became of it and why it was taken off.
   'web.notifications.push.kinds.*': 'apps/web/src/account/push/KindsCard.tsx',
