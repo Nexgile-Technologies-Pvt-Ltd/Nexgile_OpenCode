@@ -49,14 +49,15 @@ $ docker run --privileged alpine
 docker: Error response from daemon: Not allowed in a workspace: --privileged. …
 ```
 
-That is so for `--privileged`, more capabilities, devices, the namespaces of the machine (`--pid=host`, `--ipc=host`, `--userns=host`), and mounts outside of the
+That is so for `--privileged`, more capabilities, devices, the processes of the others (`--pid=host`), and mounts outside of the
 project. `--network host` works: the "host" is the small machine that holds the containers, and not the one of the workspace. The engine's socket can be
 given to a container (`-v /var/run/docker.sock:/var/run/docker.sock`), and the same rules hold there.
 
 ### The network
 
 Containers reach what the workspace may reach, and nothing else ([Network access](organisation-settings.md#network-access)). An Owner or Admin
-allows the hosts of a registry with one press, under Settings, Network access: **Docker Hub**, **GitHub Container Registry** and **Debian packages**.
+allows the hosts of a registry with one press, under Settings, Network access: **Docker Hub**, **GitHub Container Registry**,
+**Microsoft's images** and **Debian packages**. A workspace takes a change of this list when it starts next.
 Each connection stands in the network record of the workspace.
 
 - A program in a container does not have to know a proxy: names and connections just work, for ports that the list allows. What does not use TCP (ping, UDP) does not
@@ -66,9 +67,10 @@ Each connection stands in the network record of the workspace.
 
 ### Images that need a sign-in
 
-In a project's settings, Environment, **Sign in to a registry** takes the address, a user name and a token. It is kept as the project's secret
-`DOCKER_AUTH_CONFIG`, which `docker`, Compose, Buildx and Testcontainers all read. The page never shows it again. The same name works as a secret of the organisation or of a workspace
-([Secrets](organisation-settings.md#secrets)), with the content of a `config.json`:
+In a workstream's settings, Environment, **Sign in to a registry** takes the address, a user name and a token, for up to
+ten registries at once. They are kept as the workstream's secret `DOCKER_AUTH_CONFIG`, which `docker`, Compose, Buildx and
+Testcontainers all read. Nobody can read it again, so **Sign in again** writes all of them anew. The same name works as a
+secret of the organisation or of a workspace ([Secrets](organisation-settings.md#secrets)), with the content of a `config.json`:
 `{"auths":{"registry.example.com":{"auth":"<user:token in Base64>"}}}`. A token that can only read is enough. `docker login` works too, and stays in this workspace.
 
 ### What is slower, and what does not work
@@ -93,7 +95,7 @@ $ sudo apt-get install -y libvips-dev postgresql-client
   `deb.debian.org` has to be allowed: **Debian packages** under Network access.
 - What was installed stays, in every terminal and for every agent of this workspace, also after a stop. The first installation takes about 700 MB of the workspace's disk, because
   the system folders become the workspace's own.
-- The project's settings, Environment, name the packages, and add and remove them there. **Put back** gives the image's folders again.
+- The settings of a workstream, Environment, name the packages; there they are added and removed as well. **Put back** gives the image's folders again.
 - For every new workspace, write them into the [environment](environments.md) of the repository: `packages: [libvips-dev]`. An agent that installs one
   for a project should propose that.
 - `sudo` is not an administrator of the machine. It changes `/usr`, `/etc`, `/var` and `/opt` as the workspace sees them, and nothing else. A program that needs the kernel
@@ -105,9 +107,9 @@ $ sudo apt-get install -y libvips-dev postgresql-client
 
 ## Where it is set
 
-- **Organisation**: Settings, Workspaces, **Docker**: on or off, memory and disk. Every member reads it; Owners and Admins change it, which the
+- **Organisation**: Settings, Workspaces, **Docker and system packages**: Docker on or off, memory and disk. Every member reads it; Owners and Admins change it, which the
   [audit log](audit-log.md) keeps as `org.containers_changed`. While no machine of the organisation can have it, the switch cannot be turned on, and the page says why.
-- **Workspace**: the settings of a project, Environment, **Docker**: on or off in this workspace, what it uses now, **Delete everything**, and the
+- **Workspace**: the settings of a workstream, Environment, **Docker and system packages**: Docker on or off in this workspace, what it uses now, **Delete everything**, and the
   packages. Whoever may change the workspace may change it (`workspace.containers_changed` in the audit log); viewers read it.
 - **Use**: Settings, Usage, **Docker and system packages** shows for each workspace of the month how long Docker ran, the most memory it had, and what images and packages take
   of the disk. It has no price of its own: it is part of the workspace's machine.

@@ -62,6 +62,7 @@ import {
   type DailyGroup,
 } from './usage-model'
 import { UsageThreadsCard } from './UsageThreads'
+import { UsageContainersCard } from './UsageContainers'
 import { workspaceTitle } from './workspaces-model'
 
 const UsageChart = lazy(() => import('./UsageChart'))
@@ -149,6 +150,7 @@ function MetersSection() {
         {period === 'current' && <FilesAtSource />}
       </SettingsCard>
       <UsageThreadsCard period={period} />
+      <UsageContainersCard period={period} />
     </>
   )
 }

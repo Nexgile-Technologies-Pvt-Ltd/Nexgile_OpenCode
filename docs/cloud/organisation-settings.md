@@ -191,6 +191,9 @@ The table lists the workspaces you can see, with their repositories, owner, stat
   owners and admins for any workspace.
 - **Transfer** (organisation owners and admins): shown only when a workspace's owner has left the organisation. The list
   still names that person, with "(left the organisation)". Pick a member who is an owner, admin or editor.
+- **Docker and system packages** (where the organisation has them): whether `docker` works in the workspaces, and the most
+  memory and disk it gets in each. Every member reads it, owners and admins change it
+  ([Docker in a workspace](docker-in-a-workspace.md)).
 - **Specs agent workspaces** (organisation owners and admins): the workspaces the Specs agent works in. Nobody opens
   them, so they have Code index, Settings, Stop and Delete only.
 
@@ -281,7 +284,8 @@ four characters of a key. More in [organisation AI settings](organisation-ai.md)
 The hosts the organisation's cloud workspaces may reach besides the built-in ones, one to a line (`api.example.com`, or
 `*.example.com` for every name below it, also `a.b.example.com`, but not `example.com`), at most 200, without `https://`, a port or
 a path, and no IP address. Each wrong line is named under the list, and nothing is saved until all are right. A server that tests
-are run against, an MCP server or a package registry has to be listed here. A workspace takes the change when it next starts. The
+are run against, an MCP server or a package registry has to be listed here. Buttons add the hosts of common sources, of the
+tools of a language, and of Docker's images and Debian's packages. A workspace takes the change when it next starts. The
 agents of Specs have no Stop button: they take it by themselves once nobody has used them for a minute, and a test run with the
 agent waits for it.
 
@@ -324,6 +328,8 @@ and when the monthly limits reset. Owners and admins also see:
   US dollars marked "(estimate)", storage in MB or GB (1 GB is 1,024 MB), counts as numbers. Models that nobody entered a
   price for ([organisation-ai.md](organisation-ai.md#the-models-of-a-server-of-your-own)) are named under the AI cost, which
   does not hold what they did; when there was nothing else, it is "Not known".
+- **Docker and system packages**, where the organisation has them: for each workspace how long Docker ran, the most memory and
+  disk it had, and what was installed ([Docker in a workspace](docker-in-a-workspace.md)).
 - **Day by day**: a meter, a range of days (UTC, at most 400) and a split (workspace, member, runner size or model),
   as a bar chart of the day totals and a table, newest day first (the first 500 rows; the export has all).
 - **Export CSV** downloads `usage-<organisation>-<from>-<to>.csv` with every meter for those days; its first line is

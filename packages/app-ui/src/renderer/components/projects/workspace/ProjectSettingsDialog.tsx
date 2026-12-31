@@ -32,6 +32,7 @@ import {
 import { ProjectInstructionsSection } from '@/components/projects/ProjectInstructions'
 import { ProjectMemorySection } from '@/components/projects/ProjectMemory'
 import { ProjectEnvironmentSection } from '@/components/projects/ProjectEnvironment'
+import { WorkspaceDockerSection } from '@/components/projects/WorkspaceDocker'
 import { ProjectToolsSection } from '@/components/projects/ProjectTools'
 import { ProjectUsageSection } from '@/components/projects/ProjectUsage'
 import type { ProjectActions } from '@/components/projects/ProjectActions'
@@ -145,6 +146,7 @@ export function ProjectSettingsDialog({
               <>
                 <ProjectFoldersSection workspaceId={workspaceId} project={project} threadsEnabled={threadsEnabled} readOnly={archived} onChooseFolder={() => { void chooseFolder() }} />
                 <ProjectEnvironmentSection workspaceId={workspaceId} project={project} />
+                <WorkspaceDockerSection workspaceId={workspaceId} project={project} onLeave={() => onOpenChange(false)} />
               </>
             )}
             {current === 'tools' && <ProjectToolsSection workspaceId={workspaceId} project={project} threadsEnabled={threadsEnabled} />}

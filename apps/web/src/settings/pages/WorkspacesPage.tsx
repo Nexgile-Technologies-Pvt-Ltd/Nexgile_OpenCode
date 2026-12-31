@@ -24,7 +24,7 @@ import { Bot, FolderGit2, Layers, Monitor, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { serverNow } from '../../server-clock'
 import { SettingsLoading } from '../components/SettingsLoading'
-import { canWorkIn, type Member, type Workspace, type WorkspaceAccessEntry, type WorkspaceKind, type WorkspaceMemberRole } from '@nexgile/platform-client'
+import { canWorkInroleAllows, type Member, type Workspace, type WorkspaceAccessEntry, type WorkspaceKind, type WorkspaceMemberRole } from '@nexgile/platform-client'
 import { activityTime, canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
 import { agentsProblem } from '../../cloud/agents/agents-errors'
 import { DeleteWorkspaceDialog } from '../../cloud/agents/DeleteWorkspaceDialog'
@@ -49,6 +49,7 @@ import { ListEmpty } from '../components/SettingsList'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
+import { OrgContainersPanel } from '../OrgContainersPanel'
 import { CodeIndexDialog } from './CodeIndexDialog'
 import type { PagedListSnapshot } from '../components/paged-list'
 import { usePagedList } from '../components/use-paged-list'
@@ -186,6 +187,7 @@ export default function WorkspacesPage() {
       >
         {view === 'interactive' ? <InteractiveWorkspaces {...list} /> : <AgentWorkspaces key={view} kind={view} {...list} />}
       </SettingsCard>
+      <OrgContainersPanel canEdit={roleAllows(org.role, 'org.update')} />
 
       {dialog?.open.kind === 'access' && (
         <AccessDialog

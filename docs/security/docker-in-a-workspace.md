@@ -11,7 +11,7 @@ is in a container is treated as hostile, to the platform, to the workspace besid
 | 2 | see or change another workspace | as 1; and the network has no way to one | the same |
 | 3 | read the runner's credentials, its memory or its files | the engine is in the same kind of sandbox as a command, which hides them; its variables hold nothing secret | the same |
 | 4 | reach a host that the organisation did not allow, the cloud's metadata, the gateway, the platform's inner addresses or a port of the runner | the small machine has one network card, whose other end is a program that hands every connection to the workspace's own proxy, by name; names are asked there too; other protocols go nowhere | the same |
-| 5 | do so by asking for more: `--privileged`, capabilities, devices, namespaces of the machine, mounts of other folders | the filter in front of the engine refuses the call, and behind it 1 to 4 hold without the filter | `rules_test.go`, `docker-smoke.ts` |
+| 5 | do so by asking for more: `--privileged`, capabilities, devices, the processes of the others, mounts of other folders | the filter in front of the engine refuses the call, and behind it 1 to 4 hold without the filter | `rules_test.go`, `docker-smoke.ts`, `infra/runner/breakout` (43, which also tries every setting that the filter lets through) |
 | 6 | get past the filter through the socket in a container, `docker build`, Compose, another version of the API or a symbolic link | every call goes through the same filter; it reads unknown settings as a refusal; a folder is looked up where the link leads | `rules_test.go`, `api_test.go` |
 | 7 | write the workspace's own folders beside the checkouts, or its Git hooks and settings that the runner reads | containers see `/data/home` and the runner's folders read-only | `docker-smoke.ts` |
 | 8 | use up the machine | memory, processes and disk have limits: the machine's memory is fixed and comes out of the workspace's, its disk is one file with a size, 4000 threads; the whole runner has its own limits around it | `docker-smoke.ts` part 5 |
@@ -24,7 +24,7 @@ install. So these folders belong to the same trust as the checkouts, and nothing
 
 | Nr. | Nobody with `sudo` can | Held by | Test |
 |---|---|---|---|
-| 10 | get a right that the command did not have | user 0 of a user namespace, made by bubblewrap inside the command's own sandbox, under `no_new_privs`, the seccomp and the AppArmor profile of the runner; no socket and no program of the runner takes part | `system-smoke.ts` part 3 |
+| 10 | get a right that the command did not have | user 0 of a user namespace, made by bubblewrap inside the command's own sandbox, under `no_new_privs`, the seccomp and the AppArmor profile of the runner; no socket and no program of the runner takes part | `system-smoke.ts` part 3, `infra/runner/breakout` (44) |
 | 11 | write anything but `/data/system` and what the command could write before, or see what is hidden from it | the mounts are the command's own with four folders added | the same |
 | 12 | reach a host that the organisation did not allow | the network is the command's own; `apt-get` asks deb.debian.org through the workspace's proxy, and Debian's signatures are checked as everywhere | the same |
 | 13 | change what the runner, its Git or its helpers run | they are started without these folders (`WITHOUT_SECRETS` and `runnersOwn` in `sandbox-launcher.ts`) | `sandbox-launcher.test.ts` |
