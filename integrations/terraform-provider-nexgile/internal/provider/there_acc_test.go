@@ -86,14 +86,15 @@ func TestAccKept(t *testing.T) {
 	})
 }
 
-// TestAccReading: every data source answers, with what the resources of the same names say.
-// A kind that the platform does not know, as when it is older than the provider.
+// TestAccUnknownKind: a kind that the platform does not know, as when it is older than the provider.
 func TestAccUnknownKind(t *testing.T) {
+	theWorld(t)
 	if _, err := asked(t).List(context.Background(), "unicorns"); err == nil || !strings.Contains(err.Error(), "older than this provider") {
 		t.Error(err)
 	}
 }
 
+// TestAccReading: every data source answers, with what the resources of the same names say.
 func TestAccReading(t *testing.T) {
 	w := theWorld(t)
 	c := asked(t)
