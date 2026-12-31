@@ -214,7 +214,7 @@ describe('reading a guide', () => {
   })
 
   test("problems have the line of the file, and what is in a code block is nobody's problem", () => {
-    expect(guideProblems('# T\n\nText\n\n![a](/b)\n')).toEqual(['line 5: an image'])
+    expect(guideProblems('# T\n\nText\n\n![a](/b)\n')).toEqual(['line 5: an image (one of assets/ as .webp, alone on its line, with words that say what is to be seen)'])
     expect(guideProblems('# T\n\n```\n<b># x</b>\n> y\n```\n')).toEqual([])
     expect(guideProblems('# T\n\n```\nnever ends\n')).toEqual(['a code block that does not end'])
   })

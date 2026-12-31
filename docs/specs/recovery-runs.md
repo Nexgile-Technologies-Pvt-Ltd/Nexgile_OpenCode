@@ -7,12 +7,11 @@ somebody who says "continue". Nothing it makes becomes part of your documents by
 person accepts.
 
 You find it on the project's page **Designs**, under the code coverage, or when you ask the agent for the documents of a large
-product: when 500 files or more have none, it offers a long run before it starts on one area. With the switch `specs.full_depth` it has
-[one start](#the-start).
+product: when 500 files or more have none, it offers a long run before it starts on one area. It has [one start](#the-start).
 
 ## The start
 
-*Behind the switch `specs.full_depth`.* One page starts it: **Write down what the product does**, `/o/<org>/specs/<KEY>/recovery`. Everything that is about the
+One page starts it: **Write down what the product does**, `/o/<org>/specs/<KEY>/recovery`. Everything that is about the
 whole product leads there, in the same words:
 
 | Where | What it was before |
@@ -66,9 +65,8 @@ A project has **one run at a time** that has not ended.
 
 ## The plan
 
-With the switch `specs.full_depth` a new run begins in another way: agents read the whole product first, and the work is cut along
-[one tree of its features](#the-tree-of-the-product) and not along its folders. A run that began before goes on as it is described here, and
-so does each new one while the switch is off.
+Agents read the whole product first, and the work is cut along [one tree of its features](#the-tree-of-the-product). A run that was planned before
+there was a tree is cut along the folders and goes on as it is described here. What counts as code, what is left out and why is the same for both.
 
 The plan is made from the head of each connected repository's default branch, with the rules of the
 [code coverage](design-documents.md#code-coverage): what counts as code there is planned here, and the numbers are the same.
@@ -101,7 +99,7 @@ tries are then counted again. If somebody else changed the area meanwhile, you a
 
 ## The tree of the product
 
-*Behind the switch `specs.full_depth` ([kill-switches.md](../runbooks/kill-switches.md#specsfull_depth)).* Before anything is
+Before anything is
 written, a person looks at **one tree of the whole product**: the features by what people do with them, each with its parts, a
 sentence, a short code (`ORD`, `ORD-C`) that becomes the prefix of its numbers, the folders and files it is made of, the documents that
 speak of it, and where these say something else than the code. Beside the features stands what was read, what is in no feature and why,
@@ -429,8 +427,8 @@ edit the project decides, not only the person who takes the page over. The code 
 
 ## Which model does what
 
-With `specs.full_depth` a person says how strong the models of a run are, beside what it may cost: when it is planned, when its tree is approved,
-and as often as they like while it is planned or paused. Without the switch every step takes the default model, as before.
+A person says how strong the models of a run are, beside what it may cost: when it is planned, when its tree is approved,
+and as often as they like while it is planned or paused.
 
 - **Quick** takes the quick model for everything. It is the fastest, costs least and finds less.
 - **Strong** takes the strong model for everything. It reads more slowly and finds more.
@@ -551,7 +549,7 @@ So the three words differ, and the page shows the new range as soon as somebody 
 An area waits, is worked on, is done, failed, or is left out. When a run has ended, each area that is done says **how many of
 its files changed** since the run read them: changed, new or gone. Nothing is said when the host cannot tell.
 
-With the switch `specs.full_depth` this is counted once more after each push to the default branch of a repository that the project has, for the newest run that
+This is counted once more after each push to the default branch of a repository that the project has, for the newest run that
 ended (`recovery/pushes.ts`). So whoever comes back a day after the report reads what is true then.
 
 ## How the agent works on it
@@ -561,7 +559,7 @@ in another repository. For each area the agent has a chat of its own and follows
 copy when it has one): it writes the features of the area and a design for each, and asks at the end what the code does not say.
 It asks for no scope and writes no product document, no overview and no report.
 
-- **It draws the map of the system first**, while the switch `specs.full_depth` is on: [below](#the-map-of-the-system).
+- **It draws the map of the system first**: [below](#the-map-of-the-system).
 - **Of the code it reads the places of its area and nothing else.** The files, the search and the code graph of the workspace answer nothing
   from other folders, whatever the agent asks for; it has no terminal and no web. So a design says that what else changes its data
   was looked for in this area only. What the area calls elsewhere it names as the
@@ -588,7 +586,7 @@ up to three times.
 
 ### The map of the system
 
-With the switch `specs.full_depth` (DGN-1, off by default) a run draws the [map of the system](design-documents.md#the-map-of-the-system) before it writes. Between
+A run draws (DGN-1) the [map of the system](design-documents.md#the-map-of-the-system) before it writes. Between
 **Start** and the finished map nobody presses anything.
 
 1. **With the plan** the rules of [Update from the code](design-documents.md#in-full-depth) find what runs, in every connected repository, also when the run writes about
@@ -614,7 +612,7 @@ With the switch `specs.full_depth` (DGN-1, off by default) a run draws the [map 
 
 ### The pages of the design
 
-With `specs.full_depth` (DGN-2) the run also writes how the system is built. After the features, so that it can link to them, come
+The run also writes how the system is built (DGN-2). After the features, so that it can link to them, come
 
 - **one page for each part that runs** (a service, an application, a job; [scope](design-documents.md#scopes-and-templates) service): what it is responsible for and what not, what it offers and to
   whom, the data that only it writes, what happens here while something that it uses is away, its settings by name with the number that holds when nobody sets them (of a key, an address or a password never a value), how it is started, tested and deployed, what looks wrong and is there on
@@ -651,7 +649,7 @@ restored for 30 days.
 
 ### The designs of the features
 
-With `specs.full_depth` (DGN-3) each feature gets a design of its own, a [system design document](features.md#how-a-feature-works-inside) that says how it works inside. The answers that write the
+Each feature gets a design of its own (DGN-3), a [system design document](features.md#how-a-feature-works-inside) that says how it works inside. The answers that write the
 features write none. Once every feature is there, compared for the same thing under two names and with what people wrote, one more answer for the features of each area or branch writes their designs
 (`recovery/feature-designs.ts`, `recovery/designs-prompt.ts`). They come after the pages of the parts and the shared pieces, which they link to, and before the overview.
 
@@ -685,8 +683,7 @@ On the page of the run the pages stand below the areas, each with what it is abo
 
 Code says what happens, never what people were promised. So a run reads what people wrote beside the code: the files in
 [Knowledge](knowledge.md), of the project and of the organisation, with recordings that were written down and emails with their attachments, and the
-tickets that the project [copied](jira.md). This is there while the switch `specs.full_depth` is on, for runs that were planned since then; every
-other run reads the code alone.
+tickets that the project [copied](jira.md). A run that was planned before there was a tree reads the code alone.
 
 **Whose rights.** The agent reads what the person who started the run may read, asked again for every answer. A file that this person may not
 open, one that a [label](confidentiality-labels.md) keeps from the model, and a page of somebody's private area are not in its list, and no tool finds them.
@@ -772,7 +769,7 @@ A repository that the workspace is still copying for the first time is no failur
 own time counts from then on.
 
 Nor is it one when as many workspaces run as the [plan](../cloud/billing.md) allows. The page says that the agent waits for a free machine, the
-run looks again after a minute, then after two, at the latest every ten, and no try is counted. With `specs.full_depth` each part of the run
+run looks again after a minute, then after two, at the latest every ten, and no try is counted. Each part of a run that reads documents
 [waits in line](ask-the-agent.md#when-all-workspaces-are-busy) instead and begins as soon as a workspace is free. Questions of people go in between two parts.
 
 After a try that failed nothing new starts for a minute, after two in a row for two minutes, and so on; tries that worked at the same time
@@ -855,7 +852,7 @@ read again only when one of them changed.
 
 ### While it works
 
-`specs.full_depth` (WHL-4). Two reads say how a run that writes documents is getting on, to everybody who may read the project
+Two reads say (WHL-4) how a run that writes documents is getting on, to everybody who may read the project
 (`packages/platform-client/src/schemas/specs-recovery-work.ts`, `apps/platform-api/src/specs/recovery/run-work.ts`):
 
 - **`GET …/:runId/work`** (`specs.recovery.work.get`) is small, for a page that asks every second or two: at most six helpers, those that work first, each with its
@@ -905,8 +902,8 @@ under it. Everything is ticked but what is there already, a feature that is the 
 [rules are still checked](rule-verdicts.md) against the code. Such a document says how many of its rules that are, and is ticked by itself once they are checked;
 you can create it before, but what is corrected later then waits in it as a suggestion. One press creates
 what is ticked, one document after another, each with the text of the agent. **Read** beside one, and **Read the pages and take them over** on the
-run, show them whole before that: [Take over what the agent wrote](ask-the-agent.md#take-over-what-the-agent-wrote). (While `specs.full_depth`
-is off, the words wait in each as suggestions that somebody accepts, and there is no such page.) When a part of a text did not arrive, the document says how many sections are missing: the whole text
+run, show them whole before that: [Take over what the agent wrote](ask-the-agent.md#take-over-what-the-agent-wrote).
+When a part of a text did not arrive, the document says how many sections are missing: the whole text
 is in the chat of the area. A name that is in use by now is named, and the others are created; another refusal ends it, and
 pressing the button again goes on from there. To read a proposal first, or to answer the questions, open the chat of the area.
 
@@ -928,7 +925,7 @@ The page is then a report: the areas that are done, failed and left out, the doc
 what it cost and how long it took, how many files changed since, and **the same under two names**: the features that the agent would put
 together, with the reason. Nothing is put together by itself.
 
-With `specs.full_depth` such a run has [a report](#the-report) as well.
+Such a run has [a report](#the-report) as well.
 
 ### Notifications
 
@@ -945,7 +942,7 @@ Nobody is told of what they did themselves.
 
 ## The report
 
-`specs.full_depth` (WHL-5). A run that wrote documents and is over, or that is paused, has a report at `/recovery/report?run=…`: what is written, what does not
+A run that wrote documents and is over, or that is paused, has a report (WHL-5) at `/recovery/report?run=…`: what is written, what does not
 agree, what nobody knows, and what comes next. It is no document that somebody has to keep: **every number is counted when you open it**, from the pages, the open
 points, the rules and the areas, so a decision made anywhere stands in it at once. The code is `apps/platform-api/src/specs/recovery/report*.ts`.
 
@@ -1055,7 +1052,7 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `POST /:runId/start`, `/pause`, `/continue`, `/stop` | |
 | `PATCH /:runId/areas/:areaId`, `POST …/split`, `POST …/merge` | change an area; `version` is the one you read. Of a branch also `stopped: true` while it is written, and `maxCostUsd` (null: no limit of its own), 409 `recovery_branch_budget` when it has cost as much |
 | | a [page of the design](#the-pages-of-the-design) is an area with `page` (`kind`: `overview`, `part`, `piece`, or `features` for the designs of the features of one area, `name`, `documentId`, `suggested`); only `leftOut` can change there, else 409 `recovery_page` |
-| `GET /:runId/pages`, `GET /:runId/pages/:messageId/:proposalId` | the pages that it wrote, and the whole text of one, for everybody who reads the run (`mayRead`); behind `specs.full_depth` |
+| `GET /:runId/pages`, `GET /:runId/pages/:messageId/:proposalId` | the pages that it wrote, and the whole text of one, for everybody who reads the run (`mayRead`) |
 | `GET …/recovery-start` (beside `recovery-runs`) | what a run of yours would find, before one begins: the repositories, each with its old system; what of Knowledge it would read; whether there is something to read, an agent and a machine; and where the last run ended. `start` null: the switch is off or you may start none, and `starters` has the first names of the people who may |
 | `POST …/recovery-runs` with `leaveOut` | the files (at most 500) and sources (at most 100) of Knowledge that the run does not read |
 | `GET /:runId/tree` | [the tree of the product](#the-tree-of-the-product); 409 `tree_missing` while the run has none. `toCompare`: every feature has a page, and so many files and tickets are [new since](#what-is-new-since-the-last-run), so the approval needs a budget (409 `recovery_no_budget`) |
@@ -1081,5 +1078,5 @@ the run that goes on. An area that changed meanwhile is a 409 `version_conflict`
 `agent_not_ready`). Limits: [limits.md](../cloud/limits.md).
 
 With the kill switch `specs.recovery_runs` off, runs can be read and nothing can be changed, and a run that works pauses with
-`agent_unavailable` within a minute. With `specs.full_depth` off a tree can be read and nothing of it changed. Log lines and the audit log hold
+`agent_unavailable` within a minute. With [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth) off a tree can be read and nothing of it changed. Log lines and the audit log hold
 ids, codes and counts, never a path, a name or a reason.

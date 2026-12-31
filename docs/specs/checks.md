@@ -34,7 +34,7 @@ credential check. The same text gives the same findings in both.
 - The project's terms ([terms.md](terms.md)) are read at most every 30 s while the document is open, and a list that
   changed starts another run. **Replace** under a word that is not to be used adds a suggestion with the agreed one; it
   shows to people who may suggest. System design documents are checked for terms and placeholders only, and so is the page
-  of a feature, except for its numbered requirements: with `specs.full_depth` they are checked like those of a spec (the EARS
+  of a feature, except for its numbered requirements: they are checked like those of a spec (the EARS
   form, words without a measure, what is written twice, a requirement that says nothing about what goes wrong).
 - A vague word that the catalogue of quality targets has questions for ("fast", "secure") has **Set a target**, which
   opens [Choose quality targets](quality-targets.md) with that topic, for people who may edit the document. Which criteria
@@ -260,7 +260,7 @@ the agent works in the chat they fold to one line; a card that stops the person,
 |---|---|---|
 | **Code and requirement differ** (or design, or this page) | a [difference](drift-checks.md#differences) between the code and a passage of this page waits for a decision | **Decide** opens the question beside the text |
 | **This page and another one differ** | the same between two documents | **Decide** |
-| **N places still say "14 days"** | a rule of this feature was changed to another value since its code was read ("21 days"), and other places still say the old one: a rule of the same feature, its design, or a rule of another feature that rests on the same lines of code. It goes when they say something else, or when code is named for the new words | **Let the agent suggest the changes** opens the agent with the rule, both values and the places; nothing changes before somebody accepts it. Who may not suggest gets **Look at the first**. While `specs.full_depth` is on, [the list of the places that still have the old value](value-changes.md) opens beside the page as soon as the rule changes |
+| **N places still say "14 days"** | a rule of this feature was changed to another value since its code was read ("21 days"), and other places still say the old one: a rule of the same feature, its design, or a rule of another feature that rests on the same lines of code. It goes when they say something else, or when code is named for the new words | **Let the agent suggest the changes** opens the agent with the rule, both values and the places; nothing changes before somebody accepts it. Who may not suggest gets **Look at the first**. [The list of the places that still have the old value](value-changes.md) opens beside the page as soon as the rule changes |
 | **N open flags on this page** | open [comments that say what is wrong](comments.md#the-kind-of-a-comment) and can be gone through | **Go through them with me** begins with the first question ([one at a time](comments.md#go-through-them-one-question-at-a-time)) |
 | **N criteria have no test** | the requirements are agreed, are being built, or have an active test case already, and no active test case checks these criteria. A requirement that is "not now" is left out | **Draft the tests** opens the agent with the request filled in; nothing is sent |
 | **A source of this page has changed** | what a requirement rests on changed, and nobody looked at it ([sources](sources.md)) | **Read what changed** opens the sources to check of this page |
@@ -294,7 +294,6 @@ once the requirements are approved again, or were left alone for ten minutes, an
 ## Is it complete?
 
 When an agent has written requirements, a second agent looks whether something is missing, and the gaps are filled before a person reads the page (DPH-5).
-It is behind the switch `specs.full_depth`. While that is off nothing is looked at, and a check that is at work ends.
 
 **When.** By itself after an answer of the agent that made a new page with requirements, after each area of a long run, and after everything else that an
 agent suggested in a page of requirements: a draft, a change from the chat, what a meeting decided. What comes together is looked at together, also when somebody accepts it at once. A person can

@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import type { SpecsRoute } from '../paths'
+import { guidePath } from '../../guides/guides'
 import { useAddHelpEntry } from '../../shell/help-entry'
 import { FirstStepsDrawer } from '../first-steps/FirstStepsDrawer'
 import type { PanelOfPage } from '../editor/document-frame'
@@ -56,6 +57,8 @@ const panelOf = (page: SpecsRoute['page']): PanelOfPage => (page === 'knowledge'
 
 /** KNW-1, KNW-5: the files and drawings of a project open beside their tree, which stays. */
 const KNOWLEDGE_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['knowledgeFile', 'drawings', 'drawing'])
+
+const openWhatsNew = () => void window.open(guidePath('whats-new'), '_blank', 'noopener,noreferrer')
 
 /** SHL-1: the place of the side menu that a page belongs to. */
 export function placeOf(route: SpecsRoute, isInDepth = false): PlaceId | null {
@@ -140,6 +143,8 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
   // HLP-1: the steps to the first change that is built
   const firstSteps = useFirstSteps(project && org, project, address, panelOf(route.page))
   useAddHelpEntry('getStarted', firstSteps && 'specs.firstSteps.help', () => firstSteps?.open())
+  // WLK-5: what the switch brought, with pictures; the page needs no account, so it opens beside the work
+  useAddHelpEntry('whatsNew', isInDepth ? 'specs.whatsNew.help' : null, openWhatsNew, 'guide')
   return (
     <>
       {isWithMenu && (project ? <ProjectMenu org={org} project={project} current={tool ?? menuPlaceOf(place)} page={address} firstSteps={firstSteps} /> : failedAt !== address && <ProjectMenuLoading />)}

@@ -4,7 +4,9 @@
  * `docs/cloud/azure-devops.md` (RPO-3.1), `bitbucket.md` and `bitbucket-server.md` (RPO-4), `gitlab.md` and `git-server.md` (PLT-06), `git-relay.md` (RPO-9), `signed-commits.md` (PRQ-7), `inner-systems.md` (MCH-12), `allowed-addresses.md` (CTL-4), `message-rules.md` (CTL-13), `api-threads.md` (DOR-2), `settings-api.md` (CLI-10), `slack.md` (DOR-5), for the people who run an API gateway `export-api-logs.md` (IMP-4), for the people who know the test system `test-accounts-file.md` (#1740), and for those who build the application that gets a feedback button `feedback-button.md` (BTN-3), which the app shows at `/guides/<name>` without signing in, so that a person can send the address to their IT.
  * One text for the documentation and the app: the build reads the files (build/guides.ts).
  *
- * A guide starts with its title (`# …`) and is written in the Markdown of `../legal/markdown.ts`, with code blocks.
+ * A guide starts with its title (`# …`) and is written in the Markdown of `../legal/markdown.ts`, with code blocks and pictures.
+ *
+ * `whats-new` (WLK-5, `docs/specs/whats-new.md`) is for everybody who works with Specs: Help opens it.
  */
 import type { KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { markdownProblems, parseMarkdown, type Block } from '../legal/markdown'
@@ -48,6 +50,7 @@ export const GUIDE_FILES = {
   'test-accounts': 'docs/specs/test-accounts-file.md',
   'good-examples': 'docs/specs/good-examples.md',
   'feedback-button': 'docs/specs/feedback-button.md',
+  'whats-new': 'docs/specs/whats-new.md',
 } as const
 export type GuideId = keyof typeof GUIDE_FILES
 export const GUIDES = Object.keys(GUIDE_FILES) as GuideId[]
@@ -97,5 +100,5 @@ export function readGuide(source: string): Guide | null {
 export function guideProblems(source: string): string[] {
   const text = source.replace(/\r\n?/g, '\n')
   // the title's line stays as an empty one: the numbers in the problems are the file's
-  return TITLE.test(text) ? markdownProblems(text.replace(TITLE, '\n'), { code: true }) : ['no title: the first line must be "# …"']
+  return TITLE.test(text) ? markdownProblems(text.replace(TITLE, '\n'), { code: true, images: true }) : ['no title: the first line must be "# …"']
 }

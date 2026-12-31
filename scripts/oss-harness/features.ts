@@ -77,7 +77,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'writing',
     title: 'Writing specs together: documents, designs, contracts, templates, versions, files',
     pages: [
-      'specs/getting-started', 'specs/good-examples', 'specs/screen-pieces', 'specs/editing', 'specs/attachments', 'specs/comments', 'specs/suggestions', 'specs/versions', 'specs/templates',
+      'specs/getting-started', 'specs/whats-new', 'specs/good-examples', 'specs/screen-pieces', 'specs/editing', 'specs/attachments', 'specs/comments', 'specs/suggestions', 'specs/versions', 'specs/templates',
       'specs/terms', 'specs/value-changes', 'specs/word-and-pdf', 'specs/checks', 'specs/product-documents', 'specs/design-documents', 'specs/api-contracts', 'specs/standards',
       'specs/spec-folders',
     ],
