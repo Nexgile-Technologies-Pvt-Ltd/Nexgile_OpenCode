@@ -68,6 +68,22 @@ describe('at night', () => {
     expect(await searches()).toHaveLength(1)
     await s.settle()
   })
+  test('switched off while the Git host is asked: nothing begins', async () => {
+    await plan()
+    const { nextAt } = await settings()
+    s.skew += nextAt.getTime() - s.now() + 1_000
+    const head = s.git.getBranchHead
+    s.git.getBranchHead = async (...asked) => {
+      s.git.getBranchHead = head
+      const { body } = await s.call('GET', `/repositories/${s.repositoryId}`)
+      await plan({ atNight: false, eachMonth: false, version: body.searches[0].settings.version })
+      return head.apply(s.git, asked)
+    }
+    await s.due()
+    await s.settle()
+    expect(s.git.getBranchHead).toBe(head)
+    expect(await searches()).toEqual([])
+  })
   test('a Git host that is away is asked again the same night; after it, the next night is waited for', async () => {
     await plan()
     await s.begin()
@@ -156,10 +172,18 @@ describe('before a version', () => {
     await s.settle()
     expect((await searches()).map((row) => row.trigger)).toEqual(['person', 'version'])
   })
-  test('not asked for: a push means nothing', async () => {
+  test('not asked for, or with the switch off: a push means nothing', async () => {
     await plan()
     await followPush(s.env, pushed('release/2.0', 'a'.repeat(40)))
     expect((await settings()).versionDueAt).toBeNull()
+    await plan({ beforeVersion: true, version: 1 })
+    const enabled = s.env.enabled
+    s.env.enabled = () => false
+    await followPush(s.env, pushed('release/2.0', 'a'.repeat(40)))
+    s.env.enabled = enabled
+    expect((await settings()).versionDueAt).toBeNull()
+    await followPush(s.env, pushed('release/2.0', 'a'.repeat(40)))
+    expect((await settings()).versionDueAt).not.toBeNull()
   })
 })
 

@@ -83,7 +83,7 @@ export function searchAgents(script: SearchScript) {
       return { suspicions, notRead: [] }
     }
     const claims = [...prompt.matchAll(/<untrusted_claim id="(C\d+)"[^>]*>([\s\S]*?)<\/untrusted_claim>/g)].map(([, id, text]) => {
-      const steps = [...text!.matchAll(/^\d+\. (\S+):(\d+) `(.*)` (.*)$/gm)].map(([, file, line, code, what]) => ({ file: file!, line: Number(line), code, what }))
+      const steps = [...text!.matchAll(/^\d+\. (.+?):(\d+) `(.*)` (.*)$/gm)].map(([, file, line, code, what]) => ({ file: file!, line: Number(line), code, what }))
       const last = steps.at(-1)!
       return { id, holds: script.known.some((one) => one.holds && one.file === last.file && lineOf(one.file, one.code) === last.line), why: 'I followed it.', severity: 'high', certainty: 'sure', steps }
     })

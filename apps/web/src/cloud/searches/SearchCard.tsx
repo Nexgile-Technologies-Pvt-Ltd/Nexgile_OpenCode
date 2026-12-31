@@ -55,6 +55,7 @@ function NotReadParts({ search }: { search: CodeSearch }) {
   const { notReadParts: parts, notRead } = search
   if (notRead === 0) return null
   const line = (part: CodeSearch['notReadParts'][number], n: number) => {
+    if (part.why === 'too_many_files') return <li key={n} data-part-not-read={part.why}>{t(notReadKey(part), { count: part.files, number: formatNumber(part.files) })}</li>
     const [before, after] = t(notReadKey(part), { part: '\u0000' }).split('\u0000')
     return <li key={n} className="wrap-anywhere" data-part-not-read={part.why}>{before}<code className="font-mono">{written(part.title)}</code>{after}</li>
   }

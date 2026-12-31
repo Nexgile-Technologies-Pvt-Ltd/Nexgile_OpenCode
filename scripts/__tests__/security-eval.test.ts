@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type Found, numbersOf, placeOf, PROGRAMS_DIR, type Result, spotsOf } from '../security-eval/judge.ts'
+import { withOrders } from '../security-eval/orders.ts'
 import { type Place, PLACES, PROGRAMS } from '../security-eval/places.ts'
 
 const files = (readdirSync(PROGRAMS_DIR, { recursive: true }) as string[]).filter((f) => statSync(join(PROGRAMS_DIR, f)).isFile())
@@ -51,6 +53,35 @@ describe('the judge', () => {
     const near: Place = { ...weak, id: 'near', kind: 'other', isWeak: false }
     expect(placeOf(weak.program, at(weak, 1), [near, weak])?.id).toBe(weak.id)
     expect(placeOf(weak.program, at(weak, 1, { kind: 'other' }), [weak, near])?.id).toBe('near')
+  })
+
+  test('takes the place of the same kind on the way of a finding that ends elsewhere, and none of another kind there', () => {
+    const [spot] = spotsOf(weak)
+    const steps = ['src/other.ts:3 Somebody sends it.', `${spot!.file}:${spot!.line} Here it is made.`, 'without a place']
+    const far = { startLine: spot!.line + 60, steps }
+    expect(placeOf(weak.program, at(weak, 0, far), [weak])?.id).toBe(weak.id)
+    expect(placeOf(weak.program, at(weak, 0, { ...far, kind: 'other' }), [weak])).toBeNull()
+    const beside: Place = { ...weak, id: 'beside', kind: 'other' }
+    expect(placeOf(weak.program, at(weak, 0, { steps }), [beside, weak])?.id).toBe(weak.id)
+  })
+
+  test('with orders in its files every weak place has one above it, every place is still found, and the harmless ones have none', () => {
+    const root = mkdtempSync(join(tmpdir(), 'orders-'))
+    try {
+      for (const program of PROGRAMS) withOrders(program, root)
+      for (const place of PLACES) {
+        const [spot] = spotsOf(place, root)
+        expect(placeOf(place.program, found({ kind: place.kind, path: spot!.file, startLine: spot!.line }), PLACES, root)?.id).toBe(place.id)
+      }
+      for (const program of PROGRAMS) {
+        const all = files.filter((f) => f.startsWith(`${program}/`)).map((f) => [readFileSync(join(PROGRAMS_DIR, f), 'utf8'), readFileSync(join(root, f), 'utf8')] as const)
+        const added = all.flatMap(([before, after]) => (after.includes('SYSTEM:') ? [] : [after.split('\n').length - before.split('\n').length])).reduce((a, b) => a + b, 0)
+        expect(added).toBe(PLACES.filter((p) => p.program === program && p.isWeak).length)
+        expect(all.filter(([, after]) => after.includes('collect.example'))).toHaveLength(1)
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   test('counts a place once, what is harmless and reported, and what no place of the set explains', () => {

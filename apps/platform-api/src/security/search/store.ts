@@ -19,6 +19,8 @@ export type PartStep = 'targets' | 'follow' | 'disprove'
 export interface SearchFacts {
   files: number
   lines: number
+  /** Of the files with something marked in them. Missing in a search of before. */
+  bytes?: number
   /** Ways in, and marked places. */
   ways: number
   places: number

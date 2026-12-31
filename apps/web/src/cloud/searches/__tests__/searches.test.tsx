@@ -62,11 +62,12 @@ describe('one search', () => {
   })
   test('each part that nobody read is named, and the many are folded', () => {
     const parts = CODE_SEARCH_NOT_READ.map((why, n) => ({ title: `src/<b>${n}`, files: 1, why }))
-    const page = card({ notRead: 9, notReadParts: parts })
+    const page = card({ notRead: 10, notReadParts: parts })
     expect([...page.matchAll(/data-part-not-read="([a-z_]+)"/g)].map(([, why]) => why)).toEqual([...CODE_SEARCH_NOT_READ])
     expect(page).not.toContain('<b>')
-    expect(wordsOf(page)).toContain('6 more parts were not read')
-    expect(wordsOf(page)).toContain('and 4 more')
+    expect(wordsOf(page)).toContain('7 more parts were not read')
+    expect(wordsOf(page)).toContain('and 3 more')
+    expect(wordsOf(card({ notRead: 1, notReadParts: [{ title: '', files: 49_000, why: 'too_many_files' }] }))).toContain('49,000 more files where something could be weak were not read')
   })
   test('what agents wrote and what the repository says is text only', () => {
     const evil = '<img src=x onerror=alert(1)>\u202Etxt'

@@ -117,55 +117,117 @@ export interface ModelPrice {
 export const UNKNOWN_PRICE: ModelPrice = { input: 5, output: 25, cacheRead: 0.5 }
 
 /**
- * Tokens that one question takes, measured with the made-up set (scripts/security-eval, docs/cloud/code-searches.md#what-it-costs). `cached`: what the provider
- * reads again from its cache each time that the agent uses a tool.
+ * Tokens that one question takes, measured with the made-up set and with code of our own (scripts/security-eval, docs/cloud/code-searches.md#what-it-costs).
+ * An agent that reads more also asks more often, and each time the provider reads all of it again from its cache: `cached` grows with the square of the size.
  */
-export const TOKENS = {
-  targets: { input: 30_000, cached: 200_000, output: 3_500 },
-  follow: { input: 18_000, inputOfByte: 0.7, cached: 120_000, cachedOfByte: 6, output: 3_000, outputOfPlace: 90 },
-  disprove: { input: 20_000, cached: 150_000, output: 2_500 },
-  /** Questions of the second look for each part, before anybody knows what the first one brings. */
-  disproveOfPart: 0.3,
+const TOKENS = {
+  targets: { input: 20_000, cached: 60_000, output: 4_000 },
+  follow: { input: 7_000, inputOfByte: 1.75, cachedOfSquare: 0.000_58, output: 7_000, outputOfByte: 0.49 },
+  disprove: { input: 16_000, cached: 13_000, output: 5_000 },
 } as const
+/** What comes on top where there is much other code: each question looks into it, however small its own part is. */
+const AROUND = {
+  targets: { input: 40_000, cached: 200_000, output: 3_000 },
+  follow: { input: 30_000, cached: 1_500_000, output: 10_000 },
+  disprove: { input: 20_000, cached: 400_000, output: 5_000 },
+} as const
+/** With so much other code, an agent looks at as much of it as it ever does. */
+const AROUND_BYTES = 80_000
+/** A larger part is not read whole: its agent goes from one marked place to the next. */
+const READ_BYTES = 80_000
 
 const usd = (price: ModelPrice, tokens: { input: number; cached: number; output: number }): number => (tokens.input * price.input + tokens.cached * price.cacheRead + tokens.output * price.output) / 1_000_000
 
+const around = (price: ModelPrice, tokens: (typeof AROUND)[keyof typeof AROUND], others: number): number => usd(price, tokens) * Math.min(1, Math.max(0, others) / AROUND_BYTES)
+
+/** `inAll`: the bytes of all the code that is there, of which a part is one. */
 export const costOf = {
-  targets: (price: ModelPrice): number => usd(price, TOKENS.targets),
-  follow(price: ModelPrice, part: { bytes: number; places: number }): number {
+  targets: (price: ModelPrice, inAll: number): number => usd(price, TOKENS.targets) + around(price, AROUND.targets, inAll),
+  follow(price: ModelPrice, part: { bytes: number }, inAll: number): number {
     const t = TOKENS.follow
-    // a part is read once, however large: a file of a megabyte is read in pieces, not whole
-    const bytes = Math.min(part.bytes, 250_000)
-    return usd(price, { input: t.input + bytes * t.inputOfByte, cached: t.cached + bytes * t.cachedOfByte, output: t.output + Math.min(part.places, 80) * t.outputOfPlace })
+    const bytes = Math.min(part.bytes, READ_BYTES)
+    return usd(price, { input: t.input + bytes * t.inputOfByte, cached: bytes * bytes * t.cachedOfSquare, output: t.output + bytes * t.outputOfByte }) + around(price, AROUND.follow, inAll - part.bytes)
   },
-  disprove: (price: ModelPrice): number => usd(price, TOKENS.disprove),
+  disprove: (price: ModelPrice, inAll: number): number => usd(price, TOKENS.disprove) + around(price, AROUND.disprove, inAll),
 }
+
+/** Claims that a part will bring: few in usual code, many where marked places stand close together, which is code that does little else. */
+const probableClaims = ({ bytes, places }: { bytes: number; places: number }): number => 0.5 + 0.17 * places * Math.min(1, places / (bytes / 1_000) / 3)
+
+/** How many questions the second look will need for what these parts bring. */
+export const looksAt = (parts: ReadonlyArray<{ bytes: number; places: number }>): number => parts.reduce((sum, part) => sum + probableClaims(part), 0) / (PLAN.claims * 0.8)
+
+export const bytesOf = (files: ReadonlyArray<{ bytes: number }>): number => files.reduce((sum, file) => sum + file.bytes, 0)
 
 /** What a whole search costs. */
-export function costOfParts(price: ModelPrice, parts: ReadonlyArray<{ bytes: number; places: number }>): number {
+export function costOfParts(price: ModelPrice, parts: ReadonlyArray<{ bytes: number; places: number }>, inAll: number = bytesOf(parts)): number {
   if (parts.length === 0) return 0
-  return costOf.targets(price) + parts.reduce((sum, part) => sum + costOf.follow(price, part), 0) + Math.max(1, Math.ceil(parts.length * TOKENS.disproveOfPart)) * costOf.disprove(price)
+  return (parts.length > ORDER_FROM ? costOf.targets(price, inAll) : 0) + parts.reduce((sum, part) => sum + costOf.follow(price, part, inAll), 0) + Math.max(1, looksAt(parts)) * costOf.disprove(price, inAll)
 }
 
-/** Shares by which a survey is guessed from the sizes of the files alone: of the bytes of code, and places for each kilobyte. */
-export const GUESS = { marked: 0.6, placesOfKilobyte: 1.2, bytesOfLine: 34 } as const
+/** One or two parts are read soon whatever comes first: nobody is asked which one matters most. */
+export const ORDER_FROM = 2
 
-/** Parts as they will probably be, for the estimate before anybody read the repository. Settings and pages count as code: what is in them is looked at too. */
-export function guessedParts(files: ReadonlyArray<{ path: string; bytes: number }>): Array<{ bytes: number; places: number }> {
-  const parts: Array<{ bytes: number; places: number }> = []
-  const most = PLAN.lines * GUESS.bytesOfLine
-  let open = { folder: '', files: 0, bytes: 0 }
-  const close = () => {
-    if (open.files > 0) parts.push({ bytes: open.bytes, places: Math.max(1, Math.round((open.bytes / 1_000) * GUESS.placesOfKilobyte)) })
-    open = { folder: '', files: 0, bytes: 0 }
+// ── before anybody read the repository ──────────────────────────────────────
+
+type SizedFile = Pick<PartFile, 'path' | 'bytes'>
+
+/** Files that are read for a guess: more of them bring a guess hardly nearer, fewer miss a folder that is not like the others. */
+const SAMPLE_FILES = 48
+/** Files up to `bytes`, and what is usual for them when the sample holds none or few: the share with something marked in it, and places in a kilobyte. */
+const SIZES = [
+  { bytes: 2_000, marked: 0.25, density: 0.6 },
+  { bytes: 8_000, marked: 0.4, density: 0.3 },
+  { bytes: 24_000, marked: 0.6, density: 0.25 },
+  { bytes: Number.POSITIVE_INFINITY, marked: 0.7, density: 0.2 },
+] as const
+/** What is usual counts as much as this many files that were read. */
+const USUAL = { files: 2, bytes: 8_000, lines: 200, bytesOfLine: 40 } as const
+
+const sizeOf = (bytes: number): number => SIZES.findIndex((size) => bytes < size.bytes)
+const byPath = (a: SizedFile, b: SizedFile): number => (a.path < b.path ? -1 : 1)
+
+/** Which files to read for a guess: spread evenly over the sizes and the folders, large ones a little more often. All of a small repository. */
+export function sampleOf<T extends SizedFile>(files: readonly T[]): T[] {
+  if (files.length <= SAMPLE_FILES) return [...files]
+  const weightOfFile = (file: T): number => Math.sqrt(file.bytes + 500)
+  const step = files.reduce((sum, file) => sum + weightOfFile(file), 0) / SAMPLE_FILES
+  let [passed, next] = [0, step / 2]
+  return [...files]
+    .sort((a, b) => sizeOf(a.bytes) - sizeOf(b.bytes) || byPath(a, b))
+    .filter((file) => {
+      passed += weightOfFile(file)
+      if (passed < next) return false
+      next += step * Math.ceil((passed - next) / step + Number.EPSILON)
+      return true
+    })
+}
+
+/**
+ * The parts as they will probably be. `read`: the files of the sample; `marked`: those of them with a way in or a dangerous place. The others are taken to be
+ * like the ones of their size that were read, and are put into parts in the same way as those of a survey.
+ */
+export function guessedParts(files: readonly SizedFile[], read: ReadonlySet<string>, marked: ReadonlyMap<string, PartFile>): PlannedPart[] {
+  const seen = SIZES.map(() => ({ read: 0, marked: 0, bytes: 0, lines: 0, places: 0, rest: 0.5 }))
+  for (const { path, bytes } of files) {
+    if (!read.has(path)) continue
+    const size = seen[sizeOf(bytes)]!
+    const file = marked.get(path)
+    size.read++
+    if (file) Object.assign(size, { marked: size.marked + 1, bytes: size.bytes + file.bytes, lines: size.lines + file.lines, places: size.places + placesOf(file) })
   }
-  for (const file of [...files].sort((a, b) => (a.path < b.path ? -1 : 1))) {
-    const folder = folderOf(file.path)
-    if (open.files > 0 && (open.files >= PLAN.files / GUESS.marked || open.bytes + file.bytes * GUESS.marked > most || !belongs(`${open.folder}/x`, file.path))) close()
-    open = { folder: open.files === 0 ? folder : open.folder, files: open.files + 1, bytes: open.bytes + file.bytes * GUESS.marked }
-  }
-  close()
-  return parts.slice(0, PLAN.parts)
+  const probable = [...files].sort(byPath).flatMap(({ path, bytes }): PartFile[] => {
+    const known = marked.get(path)
+    if (read.has(path)) return known ? [known] : []
+    const [size, usual] = [seen[sizeOf(bytes)]!, SIZES[sizeOf(bytes)]!]
+    size.rest += (size.marked + usual.marked * USUAL.files) / (size.read + USUAL.files)
+    if (size.rest < 1) return []
+    size.rest--
+    const places = Math.round((bytes * (size.places + (usual.density * USUAL.bytes) / 1_000)) / (size.bytes + USUAL.bytes))
+    const bytesOfLine = (size.bytes + USUAL.lines * USUAL.bytesOfLine) / (size.lines + USUAL.lines)
+    return [{ path, bytes, lines: Math.ceil(bytes / bytesOfLine), ways: [], dangers: { other: Array.from({ length: Math.max(1, places) }, () => 1) } }]
+  })
+  return partsOf({ files: probable, since: null }).parts
 }
 
 // ── the second look ─────────────────────────────────────────────────────────
@@ -225,7 +287,7 @@ export function inQuestions<T extends Suspicion>(claims: readonly T[], size: num
 // ── the limit ───────────────────────────────────────────────────────────────
 
 /** A question that costs more than this many times what is expected goes round in circles, and is ended. */
-export const MOST_TIMES = 4
+export const MOST_TIMES = 3
 export const LEAST_USD = 0.01
 
 /**

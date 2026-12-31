@@ -33,7 +33,7 @@ import { leaveLine } from '../../modules/runners/line/store.ts'
 import { codeSearchSubject } from '../../modules/runners/line/subjects.ts'
 import { placeOrRest, type Place } from '../../modules/runners/line/work.ts'
 import { budgetEnded } from '../../modules/usage/budget-gate.ts'
-import { withoutSecrets } from '../findings/clean.ts'
+import { noSecretsIn, withoutSecrets } from '../findings/clean.ts'
 import { windowOf } from '../findings/code.ts'
 import { ask, NoAnswer, noAnswerOf, NotWanted, type Usage } from '../../review/ask.ts'
 import { askDay, lockOrgAgentJobs } from '../../specs/agent-jobs/limits.ts'
@@ -46,7 +46,7 @@ import { completeSearch, outcome, standStill } from './finish.ts'
 import { hintsFor, SEARCHED_KINDS } from './kinds.ts'
 import { isStillIn, isTouched, knownIn, maybeMoved, openFindings } from './known.ts'
 import { costOfAnswer, searchModel, type SearchModel } from './model.ts'
-import { type Claim, costOf, inQuestions, joinClaims, mostFor, partsOf, PLAN, titleOf } from './plan.ts'
+import { bytesOf, type Claim, costOf, inQuestions, joinClaims, looksAt, mostFor, ORDER_FROM, partsOf, PLAN, titleOf } from './plan.ts'
 import {
   addCost, enqueueRun, insertParts, moneyOf, partsOfStep, readPart, readSearch, repositoryRow, RUN_JOB, RUN_MAX_ATTEMPTS, type NewPart, type PartAnswer, type PartClaims, type PartRow, type PartStep, type SearchFacts, type SearchRow,
 } from './store.ts'
@@ -367,26 +367,31 @@ async function survey(p: Pass, row: SearchRow): Promise<void> {
   const folders = found.folders.slice(0, ASK_LIMITS.folders)
   const changed = found.since ? [...found.since.changed, ...found.since.gone] : null
   const facts: SearchFacts = {
-    files: found.code.files, lines: found.code.lines, ways: found.files.reduce((n, f) => n + f.ways.length, 0), places: parts.reduce((n, part) => n + part.places, 0), parts: parts.length,
+    files: found.code.files, lines: found.code.lines, bytes: bytesOf(found.files), ways: found.files.reduce((n, f) => n + f.ways.length, 0), places: parts.reduce((n, part) => n + part.places, 0), parts: parts.length,
     languages: found.languages.slice(0, 30), folders, leftOut: found.leftOut, notesFile: found.notes?.path ?? null, hasPageNotes: row.notes !== null,
     changed: changed?.slice(0, CHANGED_LISTED) ?? null, changedMore: found.since !== null && (!found.since.isAll || (changed?.length ?? 0) > CHANGED_LISTED), targets: null,
   }
-  const notRead = left.length > 0 ? [{ title: titleOf(left), files: left.length, why: 'too_much' as const }] : []
+  const notRead = [
+    ...(left.length > 0 ? [{ title: titleOf(left), files: left.length, why: 'too_much' as const }] : []),
+    // files that the survey could not name one by one
+    ...(found.more > 0 ? [{ title: '', files: found.more, why: 'too_many_files' as const }] : []),
+  ]
   await held(p, 'code_search.surveyed', async (tx, now) => {
     if (now.step !== 'survey') return
     const ratio = now.estimateUsd ? await usualRatio(tx, now) : 1
-    const rows = parts.map((part, i): NewPart => ({ step: 'follow', n: i + 1, rank: i + 1, title: part.title, places: part.places, sizeBytes: part.bytes, files: part.files, claims: null, expectedUsd: round4(costOf.follow(p.model.price, part) * ratio) }))
+    const inAll = facts.bytes!
+    const rows = parts.map((part, i): NewPart => ({ step: 'follow', n: i + 1, rank: i + 1, title: part.title, places: part.places, sizeBytes: part.bytes, files: part.files, claims: null, expectedUsd: round4(costOf.follow(p.model.price, part, inAll) * ratio) }))
     // two parts are read soon whatever comes first; and what an earlier search of the whole found out about the program still holds
-    const picture = now.scope === 'changed' || parts.length <= 2 ? await earlierPicture(tx, now) : null
-    const asksFirst = parts.length > 2 && picture === null
-    if (asksFirst) rows.unshift({ step: 'targets', n: 1, rank: 1, title: p.repository.fullName, places: parts.length, sizeBytes: 0, files: [], claims: null, expectedUsd: round4(costOf.targets(p.model.price) * ratio) })
+    const picture = now.scope === 'changed' || parts.length <= ORDER_FROM ? await earlierPicture(tx, now) : null
+    const asksFirst = parts.length > ORDER_FROM && picture === null
+    if (asksFirst) rows.unshift({ step: 'targets', n: 1, rank: 1, title: p.repository.fullName, places: parts.length, sizeBytes: 0, files: [], claims: null, expectedUsd: round4(costOf.targets(p.model.price, inAll) * ratio) })
     await insertParts(tx, now.id, rows)
     const notes = [found.notes?.text ?? null, now.notes].filter((text) => text?.trim()).join('\n\n') || null
     await tx.named('code_search.surveyed')`
       update code_searches set step = ${asksFirst ? 'targets' : 'follow'}, tries = 0, commit_sha = ${found.commit}, scope = ${found.since ? 'changed' : 'all'}, since_sha = ${found.since?.commit ?? null}, facts = ${facts}::jsonb, picture = ${picture}::jsonb,
         notes = ${notes?.slice(0, NOTES_CHARS) ?? null}, not_read = (${{ v: notRead }}::jsonb) -> 'v', updated_at = ${new Date(env.now())}
       where org_id = ${tx.orgId} and id = ${now.id}`
-    await sayExpected(p, tx, now.id)
+    await sayExpected(p, tx, { id: now.id, facts })
   })
   env.logger.info('A repository was surveyed for a search', { event: 'code_search.surveyed', org_id: p.orgId, search_id: row.id, files: facts.files, lines: facts.lines, ways: facts.ways, places: facts.places, parts: facts.parts, scope: found.since ? 'changed' : 'all' })
 }
@@ -453,11 +458,12 @@ function forgetCode(p: Pass): void {
 const codeIn = (p: Pass) => (path: string) => p.code.get(path) ?? null
 
 /** What is expected of the whole search now. */
-async function sayExpected(p: Pass, tx: OrgTx, searchId: string): Promise<void> {
+async function sayExpected(p: Pass, tx: OrgTx, { id: searchId, facts }: Pick<SearchRow, 'id' | 'facts'>): Promise<void> {
   const money = await moneyOf(tx, searchId)
   // what the second look costs is not known before the parts were read
-  const { waits, works } = money.follow
-  const disprove = Math.ceil((waits + works) * 0.3) * costOf.disprove(p.model.price)
+  const open = await tx.named('code_search.parts_open')<{ bytes: number; places: number }>`
+    select size_bytes::float8 as bytes, places from code_search_parts where org_id = ${tx.orgId} and search_id = ${searchId} and step = 'follow' and status in ('waits', 'works')`
+  const disprove = open.length === 0 ? 0 : Math.max(1, looksAt(open)) * costOf.disprove(p.model.price, facts?.bytes ?? 0)
   await tx.named('code_search.expected')`
     update code_searches set expected_usd = round((cost_usd + ${money.targets.expected + money.follow.expected + money.disprove.expected + disprove})::numeric, 4) where org_id = ${tx.orgId} and id = ${searchId}`
 }
@@ -529,7 +535,7 @@ async function claim(p: Pass, step: PartStep): Promise<PartRow | null> {
       const waits = rows.filter((part) => part.status === 'waits')
       if (waits.length === 0) return null
       const money = await moneyOf(tx, now.id)
-      const kept = step === 'follow' ? (Math.ceil((await foundSoFar(tx, now.id)) / PLAN.claims) + 1) * costOf.disprove(p.model.price) : 0
+      const kept = step === 'follow' ? (Math.ceil((await foundSoFar(tx, now.id)) / PLAN.claims) + 1) * costOf.disprove(p.model.price, now.facts?.bytes ?? 0) : 0
       const wallet = { limit: now.limitUsd, spent: now.costUsd + money.targets.reserved + money.follow.reserved + money.disprove.reserved, kept }
       let cap: number | null = null
       const next = waits.find((part) => (cap = mostFor(part.expectedUsd, wallet)) !== null)
@@ -620,8 +626,9 @@ async function promptOf(p: Pass, row: SearchRow, part: PartRow): Promise<string>
 /** What the agent said, with each line looked up in the code; null when nobody can read it. */
 async function answerOf(p: Pass, row: SearchRow, part: PartRow, reply: string): Promise<{ answer: PartAnswer; found: number } | null> {
   if (part.step === 'targets') {
-    const said = parseTargetsAnswer(reply)
-    if (!said) return null
+    const read = parseTargetsAnswer(reply)
+    if (!read) return null
+    const said = noSecretsIn(read)
     await held(p, 'code_search.ranked', async (tx, now) => {
       const matters = JSON.stringify(said.parts.map((one) => ({ n: Number(one.id.slice(1)), matters: one.matters, look: one.look || null })).filter((one) => Number.isInteger(one.n)))
       await tx.named('code_search.ranked')`
@@ -675,14 +682,14 @@ async function partDone(p: Pass, part: PartRow, { answer, found }: { answer: Par
   const at = new Date(p.env.now())
   await held(p, 'code_search.part_done', async (tx, now) => {
     const isWritten = await tx.named('code_search.part_done')`
-      update code_search_parts set status = 'done', reason = null, answer = ${answer}::jsonb, found = ${found}, max_cost_usd = 0, ended_at = ${at}
+      update code_search_parts set status = 'done', reason = null, answer = ${noSecretsIn(answer)}::jsonb, found = ${found}, max_cost_usd = 0, ended_at = ${at}
       where org_id = ${tx.orgId} and search_id = ${now.id} and step = ${part.step} and n = ${part.n} and status = 'works' and asked = ${part.asked} returning n`
     if (isWritten.length === 0) return
     await addCost(tx, now.id, part, costOfAnswer(usage, p.model), at)
     // it goes on well: troubles of before count no more
     await tx.named('code_search.goes_on')`update code_searches set tries = 0, taken_over = 0 where org_id = ${tx.orgId} and id = ${now.id}`
     if (part.step === 'targets') await tx.named('code_search.targets')`update code_searches set facts = jsonb_set(facts, '{targets}', to_jsonb(${found}::int)) where org_id = ${tx.orgId} and id = ${now.id}`
-    await sayExpected(p, tx, now.id)
+    await sayExpected(p, tx, now)
   })
 }
 
@@ -705,7 +712,7 @@ async function partFailed(p: Pass, row: SearchRow, part: PartRow, err: NoAnswer)
       update code_search_parts set status = ${isDead ? 'not_read' : 'waits'}, reason = ${isDead ? why : null}, ended_at = ${isDead ? at : null}, max_cost_usd = 0, tries = tries + 1, asked = asked + 1
       where org_id = ${tx.orgId} and search_id = ${now.id} and step = ${part.step} and n = ${part.n}`
     await tx.named('code_search.trouble')`update code_searches set tries = ${isAway ? now.tries + 1 : 0} where org_id = ${tx.orgId} and id = ${now.id}`
-    await sayExpected(p, tx, now.id)
+    await sayExpected(p, tx, now)
     return isAway ? now.tries + 1 : 0
   })
   if (troubles >= env.limits.troubles) throw new Halt('model_unavailable')
@@ -748,11 +755,11 @@ async function planDisprove(p: Pass, row: SearchRow): Promise<void> {
     const from = before.reduce((most, part) => Math.max(most, part.n), 0)
     await insertParts(tx, now.id, questions.map((one, i): NewPart => ({
       step: 'disprove', n: from + i + 1, rank: from + i + 1, title: titleOf([...one.claims.map((c) => ({ path: c.steps.at(-1)!.file })), ...one.known.map((k) => ({ path: k.file || '?' }))]), places: one.claims.length + one.known.length, sizeBytes: 0, files: [],
-      claims: one, expectedUsd: round4(costOf.disprove(p.model.price)),
+      claims: one, expectedUsd: round4(costOf.disprove(p.model.price, now.facts?.bytes ?? 0)),
     })))
     const [waits] = await tx.named('code_search.waits_for_check')<{ n: number }>`select count(*)::int as n from code_search_parts where org_id = ${tx.orgId} and search_id = ${now.id} and step = 'disprove' and status in ('waits', 'works')`
     await tx.named('code_search.planned')`update code_searches set step = ${waits!.n > 0 ? 'disprove' : 'write'}, tries = 0, updated_at = ${new Date(env.now())} where org_id = ${tx.orgId} and id = ${now.id}`
-    await sayExpected(p, tx, now.id)
+    await sayExpected(p, tx, now)
   })
 }
 
