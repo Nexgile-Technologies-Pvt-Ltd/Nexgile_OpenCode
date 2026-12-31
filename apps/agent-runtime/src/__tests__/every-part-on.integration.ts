@@ -47,7 +47,7 @@ test('with no model, no box and no other service the program is ready, and the p
   const { t, program, olga } = await open()
   expect(await isReady(program)).toBe(200)
   expect(await missing(program, olga)).toEqual({
-    computers: ['computer_box'], files: ['office?'], knowledge: ['model?', 'browser_box?'], knowledge_facts: ['model'], memory: ['model?'], quality: ['model?'], run_questions: ['model'],
+    computers: ['computer_box?'], files: ['office?'], knowledge: ['model?', 'browser_box?'], knowledge_facts: ['model'], memory: ['model?'], quality: ['model?'], run_questions: ['model'],
     sealed_box: ['box?'], web: ['browser_box?'], workbench: ['workbench_box'],
   })
   expect(t.lines.filter(({ level }) => level === 'error')).toEqual([])
@@ -142,7 +142,7 @@ models:
   expect(await isReady(program)).toBe(200)
   // The two that belong to the machine of the box are not there, and nobody has allowed that code runs
   expect(await missing(program, olga)).toEqual({
-    computers: ['computer_box'], knowledge: ['model?', 'browser_box?'], memory: ['model?'], quality: ['model?'], sealed_box: ['box?'], web: ['browser_box?'], workbench: ['workbench_box'],
+    computers: ['computer_box?'], knowledge: ['model?', 'browser_box?'], memory: ['model?'], quality: ['model?'], sealed_box: ['box?'], web: ['browser_box?'], workbench: ['workbench_box'],
   })
   expect((await call(program, olga, 'GET', '/api/v1/areas/finance/troubles')).body.troubles.map(({ code }: { code: string }) => code)).toEqual(['files.office_away'])
 
