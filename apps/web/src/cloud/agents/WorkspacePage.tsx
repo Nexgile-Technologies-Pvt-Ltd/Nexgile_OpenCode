@@ -68,6 +68,7 @@ import { answerHandoffs } from './answer-handoffs'
 import { threadMachines } from '../threads/ThreadMachine'
 import { hostAllWork } from '../all-work/waiting'
 import { hostDatabases } from '../data/host-databases'
+import { hostChatShares } from '../shared/host-chat-shares'
 import { hostRules } from '../../rule-sets/host-rules'
 import { hostComputer } from '../chat-moves/host-computer'
 import { workspacePreviews } from '../previews/ShareApp'
@@ -412,6 +413,9 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   // WIS-4: the databases that its chats ask
   const mayAsk = memberAllows(org, 'data.ask')
   const databases = useMemo(() => hostDatabases({ client: platform, orgId: org.orgId, slug: org.slug, workspaceId, mayAsk }), [org.orgId, org.slug, workspaceId, mayAsk])
+  // SHW-4: one of its chats for people who have no place in it. In a personal space there is nobody to share with
+  const mayShare = !org.personal && mayInWorkspace(knownWorkspace, 'cowork.threads.start')
+  const chatShares = useMemo(() => hostChatShares({ client: platform, orgId: org.orgId, orgSlug: org.slug, orgName: org.name, workspaceId, mayShare }), [mayShare, org.orgId, org.name, org.slug, workspaceId])
   // CTL-6: what sets of rules say to it
   const rules = useMemo(() => hostRules({ orgId: org.orgId, orgName: org.name, workspaceId }), [org.orgId, org.name, workspaceId])
   // CLI-8: the list of all chats and threads
@@ -536,6 +540,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         webEditor={creation ? undefined : webEditor.host}
         sourceSignIns={sourceSignIns}
         databases={databases}
+        chatShares={chatShares}
         rules={rules}
         allWork={allWork}
       />

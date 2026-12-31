@@ -987,4 +987,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.published.visit.stranger': 'otherSpace',
   // How far people may share a chat (SHW-4): the page is not in a personal space, where nobody else is
   'cloud.sharedChat.rule.lead': 'team',
+  'cloud.sharedChat.share.look.locked': 'team',
+  'cloud.sharedChat.share.onlyRead': 'team',
+  'cloud.sharedChat.share.problem.rule': 'team',
+  'cloud.sharedChat.share.whom.nobody': 'team',
 }

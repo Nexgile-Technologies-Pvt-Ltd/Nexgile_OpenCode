@@ -10,8 +10,11 @@ import { PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { SettingsLoading } from '../../settings/components/SettingsLoading'
 import { shortName } from '../../shell/display'
+import { keepAlso } from '../../shell/kept-typing'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
+import { currentReturnTo } from '../../shell/return-to'
+import { sessionStore } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { FOCUS } from '../looks'
@@ -31,7 +34,13 @@ export function SharedChatPage({ client, sharedChatId }: { client: VisitClient; 
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const heading = usePageHeadingFocus()
-  const [follow] = useState(() => new SharedChatFollow(client, { orgId, sharedChatId }))
+  const [follow] = useState(() => {
+    const userId = sessionStore.snapshot().session?.user.id
+    const page = currentReturnTo()
+    return new SharedChatFollow(client, { orgId, sharedChatId }, {
+      onSignedOut: (text) => { if (userId) keepAlso(userId, page, { dialog: '', label: t('cloud.sharedChat.reader.message'), text }) },
+    })
+  })
   useEffect(() => follow.start(), [follow])
   const state = useSyncExternalStore(follow.subscribe, follow.snapshot)
   const [draft, setDraft] = useState('')

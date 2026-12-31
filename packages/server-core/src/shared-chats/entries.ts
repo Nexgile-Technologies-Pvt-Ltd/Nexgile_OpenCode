@@ -118,6 +118,13 @@ interface Looked {
   withoutWritten?: MadeEntry
 }
 
+const plain = (text: string): string => text.toLowerCase().replace(/\s+/g, ' ').trim()
+/** Whether the name of a chat is made of these words. It may have been cut. */
+function holdsWords(text: string, name: string): boolean {
+  const words = plain(name.replace(/(?:…|\.\.\.)\s*$/, ''))
+  return words !== '' && plain(text).includes(words)
+}
+
 /** What a chat says to a reader: not what the app tells whoever works there, and not what another agent writes to this one. */
 function isForReaders(message: Message): boolean {
   if (!TYPES[message.role] || message.id.length > 200) return false
@@ -127,7 +134,7 @@ function isForReaders(message: Message): boolean {
 }
 
 export class SharedChatCopier {
-  private readonly chats = new Map<string, { stamp: string; looked: Map<string, Looked> }>()
+  private readonly chats = new Map<string, { stamp: string; looked: Map<string, Looked>; title: { text: string; isHeld: boolean } }>()
 
   constructor(private readonly o: CopierOptions) {}
 
@@ -157,7 +164,9 @@ export class SharedChatCopier {
       }
     }
     const asking = chat.askedBy === null ? undefined : shown.find(({ looked }) => looked.entry.id === chat.askedBy)
-    return { title, now: this.now(chat, isCutAtStart, !!asking?.why), entries }
+    // What it does now is a step too: one that is left out is not named
+    const running = shown.findLast(({ looked: { entry } }) => entry.toolStatus === 'executing' || entry.toolStatus === 'pending')
+    return { title, now: this.now(running?.why ? { ...chat, doing: null } : chat, isCutAtStart, !!asking?.why), entries }
   }
 
   /** What would leave the workspace, for whoever shares it. */
@@ -190,7 +199,7 @@ export class SharedChatCopier {
     const stamp = `${this.o.knownNow()}/${rules ? rules.stamp?.(chat.id) ?? 'on' : 'none'}`
     let before = this.chats.get(chat.id)
     if (before?.stamp !== stamp) before = undefined
-    const now = { stamp, looked: new Map<string, Looked>() }
+    const now = { stamp, looked: new Map<string, Looked>(), title: await this.titleOf(chat, rules, before?.title) }
 
     const lastOfCreation = new Map<string, string>()
     for (const { id, artifact } of all) if (artifact && artifact.action !== 'deleted') lastOfCreation.set(artifact.id, id)
@@ -222,7 +231,16 @@ export class SharedChatCopier {
       found.push({ looked, why: isChosen ? 'author' : isFound ? 'personal_data' : null })
     }
     this.chats.set(chat.id, now)
-    return { title: oneLine(new Masker(this.o.known).all(chat.title ?? ''), L.title), isCutAtStart: from > 0, shown: found }
+    // A chat is often called by the words of its first message: without that message it has no name
+    const isNamed = !now.title.isHeld && !found.some(({ looked, why }) => why && holdsWords(looked.entry.content, now.title.text))
+    return { title: isNamed ? now.title.text : '', isCutAtStart: from > 0, shown: found }
+  }
+
+  /** The name of the chat; `isHeld`: it holds personal data, or a rule of the organisation keeps it back. */
+  private async titleOf(chat: ChatToShare, rules: ReturnType<NonNullable<CopierOptions['rules']>>, before: { text: string; isHeld: boolean } | undefined): Promise<{ text: string; isHeld: boolean }> {
+    const text = oneLine(new Masker(this.o.known).all(chat.title ?? ''), L.title)
+    if (before?.text === text) return before
+    return { text, isHeld: personalDataIn([text]).length > 0 || (!!rules && await isHeldBack(rules, chat.id, { id: 'title', role: 'user' }, [text])) }
   }
 
   private async lookAt(chat: ChatToShare, message: Message, by: { isOfReader: boolean; changed: ReadonlySet<string>; drawn: DrawnCreation | null; rules: ReturnType<NonNullable<CopierOptions['rules']>> }): Promise<Omit<Looked, 'of'>> {
@@ -465,7 +483,7 @@ async function textOf(path: string): Promise<string | null> {
 
 const PLACES = { user: 'message', assistant: 'other', plan: 'other', error: 'other' } as const
 /** A rule of the organisation for what goes to a model holds as well for what goes to a person: what it would hide, ask about or refuse stays here. */
-async function isHeldBack(rules: Pick<MessageRulesInForce, 'look'>, chatId: string, { id, role, toolName }: Message, texts: readonly string[]): Promise<boolean> {
+async function isHeldBack(rules: Pick<MessageRulesInForce, 'look'>, chatId: string, { id, role, toolName }: Pick<Message, 'id' | 'role' | 'toolName'>, texts: readonly string[]): Promise<boolean> {
   const all = texts.filter(Boolean).join('\n')
   if (!all) return false
   const place = role === 'tool' ? (toolName === 'Bash' ? 'command' : toolName?.startsWith('mcp__') ? 'source' : 'file') : PLACES[role as keyof typeof PLACES] ?? 'other'

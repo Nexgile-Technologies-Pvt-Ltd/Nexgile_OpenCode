@@ -74,7 +74,7 @@ describe('the blocks', () => {
   test('a step whose text was left out names its file and shows no change', () => {
     const [block] = view().of([entry('u', 'user'), step('e', 'Edit', { wrote: ['src/tax.ts'], isWroteHidden: true, toolInput: { file_path: 'src/tax.ts' }, toolDiffStats: { additions: 3, deletions: 1 } }), step('f', 'Edit', { wrote: ['src/net.ts'], toolInput: { file_path: 'src/net.ts', old_string: 'a', new_string: 'b' } })], false)
     const turn = block!.parts.flatMap((part) => (part.kind === 'turns' ? part.turns : [])).find(({ type }) => type === 'assistant')
-    expect(turn).toMatchObject({ activities: [{ toolName: HIDDEN_WRITE, displayName: 'Changed src/tax.ts.' }, { toolName: 'Edit', toolInput: { new_string: 'b' } }] })
+    expect(turn).toMatchObject({ activities: [{ toolName: HIDDEN_WRITE, intent: 'Changed src/tax.ts.', toolInput: { file_path: 'src/tax.ts' } }, { toolName: 'Edit', toolInput: { new_string: 'b' } }] })
     expect(JSON.stringify((turn as { activities: unknown[] }).activities[0])).not.toContain('additions')
   })
 

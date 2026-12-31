@@ -126,6 +126,36 @@ describe('the copy of a chat', () => {
     await expect(copier({ rules }).copy(chat(messages), NOTHING_HIDDEN)).rejects.toBeInstanceOf(NotLookedAt)
   })
 
+  it('has no name when that says what is left out, holds personal data or is kept back by a rule', async () => {
+    const [first, second] = [message('user', 'Pay Anna  Huber\n4,000 a month, please. Or more?'), message('assistant', 'I look')]
+    const titleOf = async (title: string, what = NOTHING_HIDDEN, options: Partial<CopierOptions> = {}) => {
+      const one = copier(options)
+      const made = await one.copy(chat([first, second], { title }), what)
+      expect((await one.preview(chat([first, second], { title }), what)).title).toBe(made.title)
+      return made.title
+    }
+    expect(await titleOf('Pay Anna Huber 4,000 a month…')).toBe('Pay Anna Huber 4,000 a month…')
+    for (const what of [hides({ steps: [first.id] }), hides({ until: first.id })]) {
+      expect(await titleOf('Pay Anna Huber 4,000 a month…', what)).toBe('')
+      expect(await titleOf('pay anna huber 4,000 a month...', what)).toBe('')
+      // Somebody gave it another name
+      expect(await titleOf('Bills', what)).toBe('Bills')
+    }
+    expect(await titleOf('Write to anna.huber@gmail.com')).toBe('')
+    const asked: string[] = []
+    const rules = () => ({ look: async (_chat: string, texts: readonly string[]) => texts.map((text): LookedAt => { asked.push(text); return { then: /falcon/i.test(text) ? 'hide' : 'pass', text, rules: [], asked: [] } }), stamp: () => 'one' })
+    expect(await titleOf('Falcon', NOTHING_HIDDEN, { rules })).toBe('')
+    // The same name is looked at once
+    expect(asked.filter(text => text === 'Falcon')).toHaveLength(1)
+  })
+
+  it('does not say what it does now when that step is left out', async () => {
+    const running = step('Bash', { command: 'cat salaries.csv' }, '', { toolStatus: 'executing' })
+    const messages = [message('user', 'Look'), running]
+    expect((await copy(messages, NOTHING_HIDDEN, { isWorking: true, doing: 'cat salaries.csv' })).now.doing).toBe('cat salaries.csv')
+    expect((await copy(messages, hides({ steps: [running.id] }), { isWorking: true, doing: 'cat salaries.csv' })).now).toMatchObject({ isWorking: true, doing: null })
+  })
+
   it('leaves out single steps, what was done inside of them, and everything before a message', async () => {
     const messages = [
       message('user', 'First'), step('Task', { prompt: 'x' }, 'done', { toolUseId: 'task' }), step('Bash', { command: 'inside' }, 'in', { parentToolUseId: 'task', toolUseId: 'child' }),

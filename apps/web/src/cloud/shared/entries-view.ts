@@ -43,7 +43,7 @@ function messageOf(entry: SharedChatEntry, timestamp: number, words: ViewWords):
   Object.assign(message, {
     toolName, toolUseId, parentToolUseId, toolInput, toolResult, toolDuration, toolIntent, toolDisplayName, toolDiffStats, toolStatus: toolStatus ?? 'completed',
   })
-  if (isWroteHidden) Object.assign(message, { toolName: HIDDEN_WRITE, toolDisplayName: words.wrote(wrote), toolIntent: undefined, toolInput: undefined, toolDiffStats: undefined })
+  if (isWroteHidden) Object.assign(message, { toolName: HIDDEN_WRITE, toolIntent: words.wrote(wrote), toolInput: wrote.length === 1 ? { file_path: wrote[0] } : undefined, toolDisplayName: undefined, toolDiffStats: undefined })
   return message
 }
 

@@ -13,7 +13,7 @@
  */
 import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostComputer, HostDatabases, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPublishing, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTaskStarts, HostThreadMachines, HostWebEditor, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostCapabilities, HostChatShares, HostComputer, HostDatabases, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPublishing, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTaskStarts, HostThreadMachines, HostWebEditor, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import type { HostDictation } from '../dictation/source'
 import { callNeeds, mayUseChannel, missingRights } from '@nexgile/shared/protocol/cloud-rights'
@@ -257,6 +257,16 @@ export function databasesOfHost(): HostDatabases | undefined {
 export function useDatabasesOffered(): boolean {
   const useIsOffered = databasesOfHost()?.useIsOffered ?? neverOffered
   return useIsOffered()
+}
+
+/** SHW-4: what draws the sharing of one chat; undefined on desktop. The host is set once, before the app mounts. */
+export function chatSharesOfHost(): HostChatShares | undefined {
+  return peekAppHost()?.chatShares
+}
+/** SHW-4: whether the person may share this chat now. */
+export function useChatShareOffered(chatId: string | undefined): boolean {
+  const useIsOffered = chatSharesOfHost()?.useIsOffered ?? neverOffered
+  return useIsOffered(chatId)
 }
 
 /** SHW-6: the editor in the browser; null where it is not offered to this person. The host is set once, before the app mounts. */

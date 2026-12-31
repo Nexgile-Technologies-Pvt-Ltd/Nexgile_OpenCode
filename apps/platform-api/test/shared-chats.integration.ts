@@ -468,6 +468,13 @@ describe('who reads', () => {
       await read(P.viewer, share.id)
       expect(await reading()).toEqual([P.viewer.userId])
       expect((await audits('opened', share.id)).length).toBe(2)
+      const two = SharedChat.parse((await give(P.owner, ws, to(P.vera))).body)
+      await read(P.vera, share.id)
+      expect((await reading()).sort()).toEqual([P.viewer.userId, P.vera.userId].sort())
+      // whoever cannot open it any more does not read along either
+      const viewer = two.people.find((one) => 'userId' in one.to && one.to.userId === P.viewer.userId)!
+      expect((await app.call(P.owner, 'DELETE', path(`/${share.id}/people/${viewer.id}`))).status).toBe(200)
+      expect(await reading()).toEqual([P.vera.userId])
     } finally {
       w.clock.now = began
     }
