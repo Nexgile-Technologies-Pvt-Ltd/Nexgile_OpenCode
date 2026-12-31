@@ -158,8 +158,8 @@ async function leavePage(page: Page): Promise<void> {
 
 /**
  * Signs `email` in on `page` (see the file header); resolves with their user id. "/" opens the organisation that the
- * person's session used last, which may be the one of another worker's test, about to be deleted: a test that only
- * needs the person signed in asks for `/account`.
+ * person's session used last, which may be the one of another worker's test, about to be deleted, and `/account` reads
+ * the switches of all their organisations: a test that only needs the person signed in asks for `/unsubscribe`.
  */
 export async function signInAs(page: Page, email: string, returnTo = '/', options: SignInOptions = {}): Promise<{ id: string; email: string }> {
   // Leave the page first: its polls (WEB-15's unread count) would otherwise run with the cookies swapped below

@@ -44,7 +44,7 @@ test.beforeEach(async ({ page, org }) => {
   await setGaps(page.request, org, 'lib', true)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await page.goto('about:blank').catch(() => {})
   await setGaps(page.request, org, 'lib', false)
   await leaveStudio(page, org)

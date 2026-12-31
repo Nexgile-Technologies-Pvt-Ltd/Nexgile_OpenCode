@@ -19,7 +19,7 @@ test.beforeEach(async ({ page, org }) => {
   await setGaps(page.request, org, 'flw', true)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setGaps(page.request, org, 'flw', false)
   await leaveStudio(page, org)
 })
@@ -44,7 +44,7 @@ async function asPerson(browser: Browser, email: string, use: (page: Page) => Pr
   const context = await browser.newContext()
   try {
     const page = await context.newPage()
-    await signInAs(page, email, '/account')
+    await signInAs(page, email, '/unsubscribe')
     await use(page)
   } finally {
     await context.close()

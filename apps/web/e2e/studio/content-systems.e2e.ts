@@ -78,7 +78,7 @@ test('who only looks is not offered them, and somebody of another organisation d
   for (const [email, reads] of [['viewer@acme.test', 200], ['owner@globex.test', 404]] as const) {
     const context = await browser.newContext()
     const other = await context.newPage()
-    await signInAs(other, email, '/account')
+    await signInAs(other, email, '/unsubscribe')
     expect([email, (await other.request.get(`${stack.web}${files}`)).status()]).toEqual([email, reads])
     await other.goto(`${stack.web}${projectPath(org, project, { workflow: 'refund' })}`)
     await expect(other.locator('h1, [role="alert"]').first()).toBeVisible()
