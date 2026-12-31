@@ -389,6 +389,13 @@ export async function findAccessKey(tx: AdminTx, keyHash: string, now: Date): Pr
   return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), guard: row.guard === null ? null : (JSON.parse(row.guard) as GuardGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant), memory: row.memory === null ? null : (JSON.parse(row.memory) as KeyMemory) }
 }
 
+/** By their hashes, the keys of an area with this name that hold now. A name can stand there twice. */
+export async function keysNamed(tx: AdminTx, area: string, name: string, now: Date): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ hash: string }>`
+    select key_hash as hash from access_keys where area_id = ${area} and name = ${name} and revoked_at is null and ends_at > ${now} order by created_at limit 2`
+  return rows.map(({ hash }) => hash)
+}
+
 /** Which of these keys still hold. */
 export async function openAccessKeys(tx: AdminTx, ids: readonly string[], now: Date): Promise<string[]> {
   const rows = await sqlOf(tx)<{ id: string }>`

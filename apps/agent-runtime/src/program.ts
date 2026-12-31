@@ -73,6 +73,8 @@ import { createGateway } from './gateway-part.ts'
 import { keyCaller } from './http/caller.ts'
 import { EventStreams, type EventStreamTimes } from './http/event-streams.ts'
 import type { HelpDoors } from './help-doors.ts'
+import { type GrpcServer, openGrpc } from './grpc/server.ts'
+import { CertificateProblem, type GrpcSettings } from './grpc/settings.ts'
 import { requestHandler } from './http/handler.ts'
 import { RouteTable, type Route } from './http/routes.ts'
 import { type AlertTimes, createAlerts } from './alerts-part.ts'
@@ -712,7 +714,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
       const active = await releases.activeRelease(area, name)
       const shape = active?.pkg.workflows[workflow]?.kept?.[of]
       return shape ? { shape, release: active!.digest } : null
-    } }), code, calculations, computers, workbenches, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedChannels, alerts, savedAlerts, runQuestions, runFiles, otherAgents, savedConnections, secretDesk, indexDesk, graphDesk, documentSystems: systems, personAccess, areaAccess, readyConnections, tries, connectionChecks, connectionProofs, repairs, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, plans, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, pictureModels, modelConnections, modelTests, wantedTests, companyChecks, files, starts, schedules, repeats, series, eventDoor, addressDoor, eventAddresses, appAsker, appEventDoor, appEvents, workflows, workers, tasks, door, budgets, usage, useReports, reportSender, guard, quality, qualityRounds, caseTests, caseSets, conversations, live, streams, asked: new Asked({ store, clock, log, keys: settings.encryptionKeys }), channels, programs, search, bases: knowledge.bases, searching: knowledge.searching, questionsOfBases: knowledge.questions, measurements: knowledge.measurements, basesAsOne: knowledge.asOne, facts: knowledge.facts, factsChangedThere: knowledge.changedThere, sourcesOfBases: knowledge.sources, ...(browser && { hasBrowser: () => browser.isThere() }), studio, studioRules, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, release: options.release ?? (() => ({ version: VERSION, releases: LIBRARY_RELEASES })), parts, stopping: false }
+    } }), code, calculations, computers, workbenches, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedChannels, alerts, savedAlerts, runQuestions, runFiles, otherAgents, savedConnections, secretDesk, indexDesk, graphDesk, documentSystems: systems, personAccess, areaAccess, readyConnections, tries, connectionChecks, connectionProofs, repairs, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, plans, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, pictureModels, modelConnections, modelTests, wantedTests, companyChecks, files, starts, schedules, repeats, series, eventDoor, addressDoor, eventAddresses, appAsker, appEventDoor, appEvents, workflows, workers, tasks, door, budgets, usage, useReports, reportSender, guard, quality, qualityRounds, caseTests, caseSets, conversations, live, streams, asked: new Asked({ store, clock, log, keys: settings.encryptionKeys }), channels, programs, search, bases: knowledge.bases, searching: knowledge.searching, questionsOfBases: knowledge.questions, measurements: knowledge.measurements, basesAsOne: knowledge.asOne, facts: knowledge.facts, factsChangedThere: knowledge.changedThere, sourcesOfBases: knowledge.sources, ...(browser && { hasBrowser: () => browser.isThere() }), studio, studioRules, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, release: options.release ?? (() => ({ version: VERSION, releases: LIBRARY_RELEASES })), parts, grpc: null, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })
@@ -751,6 +753,14 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
       const code = (err as { code?: unknown }).code
       throw new SettingsError([{ field: 'listen', message: code === 'EADDRINUSE' ? `the port ${settings.listen.port} is taken by another program` : `the program cannot listen there (${String(code ?? 'unknown error')})` }])
     }
+    let byGrpc: GrpcServer | null = null
+    try {
+      if (settings.grpc) byGrpc = runtime.grpc = await openGrpc(runtime, settings.grpc, { clock, closing: closing.signal })
+    } catch (err) {
+      await server.stop(true)
+      await stopParts(runtime.parts, clock.now(), log, clock)
+      throw grpcProblem(err, settings.grpc!)
+    }
     log.info('listening', { host: settings.listen.host, port: server.port, version: VERSION, areas: settings.areas.length })
 
     let stopped: Promise<string[]> | undefined
@@ -764,10 +774,12 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
       const late = await stopParts(runtime.parts, deadline, log, clock)
       await Bun.sleep(Math.max(0, goodbye - performance.now()))
       await live.stop()
+      const grpcOver = byGrpc?.stop(5000)
       void server.stop(false)
       const end = performance.now() + 5000
       while (running > 0 && performance.now() < end) await Bun.sleep(20)
       await server.stop(true)
+      await grpcOver
       await Promise.all([connectors.close(), indexes.close(), graphs.close(), trySystems.stop(), meanings.close()])
       await store.close()
       log.info('stopped', { late: late.join(', ') || null })
@@ -782,6 +794,15 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     await logSender?.stop()
     throw err
   }
+}
+
+/** Why the port of the gRPC interface did not open, with the name of the setting. */
+function grpcProblem(err: unknown, { listen, health }: GrpcSettings): unknown {
+  if (err instanceof CertificateProblem) return new SettingsError([{ field: err.field, message: err.message }])
+  const isHealth = (err as { isHealth?: true }).isHealth === true
+  const words = String((err as Error).cause ?? err)
+  const { port } = isHealth ? health! : listen
+  return new SettingsError([{ field: isHealth ? 'grpc.health' : 'grpc.listen', message: /EADDRINUSE|in use/i.test(words) ? `the port ${port} is taken by another program` : 'the program cannot listen there' }])
 }
 
 /**

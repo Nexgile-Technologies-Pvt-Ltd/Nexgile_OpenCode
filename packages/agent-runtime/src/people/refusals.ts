@@ -49,10 +49,13 @@ export const whyNotTaken = ({ refusedBy, harms = [] }: ContentNote): string => {
   return harmful.length > 0 ? `The rules of this area do not take it, because it has ${wordsForHarms(harmful)}.` : 'The rules of this area do not take something that it holds, such as the number of a card.'
 }
 
-/** Where somebody answers who is not on the page of the inbox: the word of the chat program, and what they have before them, word for word. */
+/**
+ * Where somebody answers who is not on the page of the inbox: the word of the chat program, or `grpc:` and the name of the access key of the program that they use.
+ * `saw`: what they have before them, word for word. Without it, nobody here knows what their program shows, and the record has what the program was given to show.
+ */
 export interface AnsweredHere {
   channel: string
-  saw: string
+  saw?: string
 }
 /** A text of a page or a card, as the database takes it. */
 export const saveable = (text: string): string => text.replaceAll('\u0000', '\ufffd').toWellFormed()

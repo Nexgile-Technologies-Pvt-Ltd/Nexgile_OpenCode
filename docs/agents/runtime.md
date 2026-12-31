@@ -121,6 +121,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | --- | --- | --- |
 | `address` | yes | The address in the browser. `http://` only for this machine. The proxy may cut the path off or leave it |
 | `listen` | no | Address and port. Without it, the variable `NEXGILE_AGENTS_LISTEN`, which the image sets to `0.0.0.0:4150`, or else `127.0.0.1:4150` |
+| `grpc` | no | The [gRPC interface](grpc.md) for programs: a port of its own with its certificate, and which certificate or program is which access key. Without it, no such port is open |
 | `clientCertificateHeader` | no | The header in which your proxy hands on the certificate of a client, such as `client-cert`, for [events of systems that show one](event-addresses.md#a-client-certificate). The proxy has to set it itself for every request, or take it away: the program believes it |
 | `database.url` | yes, secret | The program's login. It is refused when it is a superuser or owns the tables, because then nothing protects the record. Take the address of the server itself, not of [a pooler that shares connections](database.md#when-something-is-wrong) |
 | `database.ownerUrl` | no, secret | The owner's login. It also gives the program's login the role `nexgile_agents`. The Runtime then also builds [missing indexes](search.md#an-index-over-many-parts) by itself. Without it, the variable `NEXGILE_AGENTS_DATABASE_OWNER_URL`: a task that runs `migrate` can then have the same file as the program, which never gets this login |

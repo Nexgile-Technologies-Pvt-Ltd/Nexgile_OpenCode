@@ -30,6 +30,7 @@ interface Service {
 const FILE = 'infra/agent-runtime/compose.yaml'
 const BOXES = 'infra/agent-runtime/compose.boxes.yaml'
 const OFFICE = 'infra/agent-runtime/compose.office.yaml'
+const GRPC = 'infra/agent-runtime/compose.grpc.yaml'
 const BOX_IMAGE = process.env.NEXGILE_IMAGE_AGENT_BOX || 'nexgile/agent-box:dev'
 const OFFICE_IMAGE = process.env.NEXGILE_IMAGE_AGENT_OFFICE || 'nexgile/agent-office:dev'
 const { services } = Bun.YAML.parse(readFileSync(join(ROOT, FILE), 'utf8')) as { services: Record<string, Service> }
@@ -96,6 +97,19 @@ describe(BOXES, () => {
     }
     // nothing of it is in the trial without it
     expect(readFileSync(join(ROOT, FILE), 'utf8')).not.toContain('docker.sock')
+  })
+})
+
+describe(GRPC, () => {
+  test('one port more, for programs of this machine alone, and no other change', () => {
+    const added = Bun.YAML.parse(readFileSync(join(ROOT, GRPC), 'utf8')) as { name: string; services: Record<string, Service> }
+    expect(added.services).toEqual({
+      prepare: { environment: { NEXGILE_TRY_GRPC: 'plain' } }, company: { ports: ['127.0.0.1:4443:4443'] },
+      migrate: { environment: { NEXGILE_AGENTS_SETTINGS: '/keys/runtime.yaml' } }, runtime: { environment: { NEXGILE_AGENTS_SETTINGS: '/keys/runtime.yaml' } },
+    } as never)
+    expect(added.name).toBe((Bun.YAML.parse(readFileSync(join(ROOT, BOXES), 'utf8')) as { name: string }).name)
+    // without this file, nothing of it is there
+    for (const file of [FILE, 'infra/agent-runtime/compose/runtime.yaml']) expect(readFileSync(join(ROOT, file), 'utf8')).not.toContain('4443')
   })
 })
 

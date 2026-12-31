@@ -13229,6 +13229,7 @@
   "runs.cards.wasBefore": "before: {{words}}",
   "runs.cards.worse": "worse",
   "runs.cards.yearAgo": "Same days a year ago",
+  "runs.channel.grpc": "the program \"{{name}}\" (gRPC)",
   "runs.channel.slack": "Slack",
   "runs.channel.teams": "Microsoft Teams",
   "runs.channel.telegram": "Telegram",

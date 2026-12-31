@@ -61,6 +61,7 @@ import type { PartsInProgram } from './area-settings-part.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
+import type { GrpcServer } from './grpc/server.ts'
 import type { HelpDoors } from './help-doors.ts'
 import type { GuardInProgram } from './guard-part.ts'
 import type { EventStreams } from './http/event-streams.ts'
@@ -320,6 +321,8 @@ export interface Runtime {
   readonly release: () => { version: string; releases: readonly LibraryRelease[] }
   /** The parts that work by themselves, in the order in which they start. */
   readonly parts: readonly Part[]
+  /** The port of the gRPC interface. Null: the settings open none. */
+  grpc: GrpcServer | null
   /** True from the moment the program was told to stop. */
   stopping: boolean
 }

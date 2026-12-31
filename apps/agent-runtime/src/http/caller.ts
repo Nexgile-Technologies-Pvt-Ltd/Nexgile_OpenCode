@@ -16,6 +16,8 @@ export interface PersonCaller {
   signedInAt: Date
   /** The roles in each area: those of the Runtime, and those that packages name. */
   areas: ReadonlyMap<string, ReadonlySet<string>>
+  /** The access key of the program that acts in their name with a token of the sign-in service (BLD-11). Left out: they do it themselves, in a browser. */
+  through?: string
 }
 
 export interface KeyCaller {

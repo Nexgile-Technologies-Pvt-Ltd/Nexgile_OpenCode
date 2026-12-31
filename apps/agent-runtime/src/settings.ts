@@ -42,6 +42,7 @@ import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
 import { type SecretPlaces, secretPlacesSchema } from './secrets/places.ts'
 import { isFeature, notAFeature, type AreaFeature } from './features.ts'
 import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
+import { checkGrpc, type GrpcSettings, grpcSettings } from './grpc/settings.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
 import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
 
@@ -290,6 +291,8 @@ export interface Settings {
   /** Servers of the company that check texts and actions. An area asks those that it names. */
   checks: CheckServer[]
   areas: AreaSettings[]
+  /** The gRPC interface. Null: there is none, and no port is open for it. */
+  grpc: GrpcSettings | null
 }
 
 /** What is wrong with a field. `line` is missing when it is no matter of a line, such as a file that is not there. */
@@ -793,6 +796,7 @@ function schemas({ folder, env }: SettingsSource) {
     models: modelSettings.nullish().transform((v): ModelSettings => v ?? modelSettings.parse({ connections: {}, areas: {} })),
     secrets: secretServicesSettings.nullish().transform((v): SecretServicesSettings => v ?? {}),
     checks,
+    grpc: grpcSettings({ folder, listenAt }),
     areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): Omit<AreaSettings, 'written'> => ({ id, ...v }))),
   }
 }
@@ -1122,6 +1126,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   checkImproving(settings, problem)
   checkSchedules(settings, problem)
   checkEventAddresses(settings, problem)
+  checkGrpc(settings, problem)
   if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }

@@ -11,6 +11,7 @@ import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { FORM_LIMITS, INBOX_REFUSALS, LONGEST_REASON, namesOf, type AnswerProblem, type InboxRefusal, type Refused } from '@nexgile/agent-runtime/people'
 import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, pageOf, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, Id, RoleName, RunNames, runNames, Search, Time } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
@@ -83,6 +84,8 @@ async function personHere({ runtime, area, caller }: Context): Promise<PersonInA
   return person
 }
 
+/** The record says when somebody has decided through a program and not on our page: only the program knows what it has shown them. */
+const programOf = (caller: Caller): { channel: string } | undefined => (caller.kind === 'person' && caller.through !== undefined ? { channel: `grpc:${caller.through}` } : undefined)
 const nothing = () => new HttpError('not_found', 'This does not exist here, or it is not for you.')
 
 async function approvalOf({ runtime, area, caller }: Context, id: string): Promise<ApprovalView> {
@@ -256,7 +259,7 @@ export const inboxRoutes = [
     answer: ApprovalAnswer,
     async handle(ctx) {
       const { runtime, area, params, body, caller } = ctx
-      const result = await runtime.approvals.decide({ areaId: area, approvalId: params.approval, person: personOf(caller).id, answer: body.answer, reason: body.reason, wanted: body.wanted as JsonObject | null, ...(body.goesAt !== undefined && { goesAt: body.goesAt }) })
+      const result = await runtime.approvals.decide({ areaId: area, approvalId: params.approval, person: personOf(caller).id, here: programOf(caller), answer: body.answer, reason: body.reason, wanted: body.wanted as JsonObject | null, ...(body.goesAt !== undefined && { goesAt: body.goesAt }) })
       return await approvalAnswer(ctx, params.approval, result)
     },
   }),
@@ -347,7 +350,7 @@ export const inboxRoutes = [
           results.push({ id, outcome: view !== null && view.state !== 'open' ? 'late' : 'not_together', problem: null })
           continue
         }
-        const result = await runtime.approvals.decide({ areaId: area, approvalId: id, person, answer: body.answer, reason: body.reason })
+        const result = await runtime.approvals.decide({ areaId: area, approvalId: id, person, here: programOf(caller), answer: body.answer, reason: body.reason })
         results.push({ id, outcome: result.kind, problem: result.kind === 'refused' ? problemOf(result) : null })
       }
       return { results }
@@ -376,7 +379,7 @@ export const inboxRoutes = [
     answer: z.object({ outcome: Outcome, problem: Problem.nullable(), question: QuestionView }),
     async handle(ctx) {
       const { runtime, area, params, body, caller } = ctx
-      const result = await runtime.questions.answer({ areaId: area, questionId: params.question, person: personOf(caller).id, answer: body.answer as JsonObject })
+      const result = await runtime.questions.answer({ areaId: area, questionId: params.question, person: personOf(caller).id, here: programOf(caller), answer: body.answer as JsonObject })
       return { outcome: result.kind, problem: result.kind === 'refused' ? problemOf(result) : null, question: await questionOf(ctx, params.question) }
     },
   }),

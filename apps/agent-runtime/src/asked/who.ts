@@ -64,7 +64,7 @@ async function askerWithToken(runtime: Runtime, token: string, area: string): Pr
 }
 
 /** A person without a session, as they are now. Null: they do not work here any more. */
-async function personFrom({ store }: Pick<Runtime, 'store'>, { id, name, email, deactivatedAt }: PersonRow): Promise<PersonCaller | null> {
+export async function personFrom({ store }: Pick<Runtime, 'store'>, { id, name, email, deactivatedAt }: PersonRow): Promise<PersonCaller | null> {
   if (deactivatedAt !== null) return null
   const roles = await store.asAdministrator((tx) => rolesInAreas(tx, id), 'a2a.roles')
   const areas = new Map([...Map.groupBy(roles, ({ area }) => area)].map(([area, those]) => [area, new Set(those.map(({ role }) => role))]))
