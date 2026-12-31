@@ -140,7 +140,7 @@ A question gets a short answer: 3 minutes and 0.50 USD. A request to write somet
 invoices", needs longer. With the rollout switch `specs.full_depth` on (TIM-1) such a request takes the time it needs:
 
 - **Which requests.** What you wrote says so, in any language of the app, or the agent begins to write or plans to. The runs that read a lot, such as
-  reverse engineering or a review, work the same way. A question stays a question, as fast and as cheap as before. It is for people who may suggest
+  reverse engineering or a review, work the same way, and so does the first draft of a new change once you agreed to its card. A question stays a question, as fast and as cheap as before. It is for people who may suggest
   changes in the project.
 - **It goes on by itself.** The answer is made in parts of at most 15 minutes, one after the other, up to an hour in all. You see one answer and one
   card for each new page.

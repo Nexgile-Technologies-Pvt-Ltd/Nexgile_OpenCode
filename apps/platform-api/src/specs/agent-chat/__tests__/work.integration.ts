@@ -695,6 +695,59 @@ describe('where it ends, and what it says then', () => {
     expect(await looksAt(a)).toBe(0)
   })
 
+  test('the first draft of a new change has the time of longer work, also after the questions before it, and its card does not', async () => {
+    const TITLE = 'Send an invoice back'
+    const LONG = DEFAULTS.chatWorkflowTimeoutMs
+    let goes: Model = async (t) => {
+      const made = await t.call('propose_document', { type: 'spec', title: TITLE, markdown: '', summary: 'An invoice goes back to its supplier', change: { why: 'No page is about it.' } })
+      expect(made.isError, made.text).toBe(false)
+      t.done('Here is the card.', 0.01)
+    }
+    const chatId = await newChat(P.editor, (t) => goes(t))
+    const send = async (body: Record<string, unknown>) => {
+      const res = await front.call(P.editor, 'POST', `${chatPath(chatId)}/messages`, body)
+      expect([res.status, res.body?.error ?? null]).toEqual([202, null])
+      const { messageId } = SentAgentChatMessage.parse(res.body)
+      return { messageId, m: await ended(P.editor, { chatId, messageId }), part: partsOf(messageId)[0]! }
+    }
+    const card = await send({ task: 'new_change', text: 'Write how a clerk sends an invoice back to its supplier.' })
+    expect(card.part.timeoutMs).toBeLessThan(LONG)
+    const agreed = await front.call(P.editor, 'POST', `${chatPath(chatId)}/messages/${card.messageId}/apply`, { proposalId: cards(card.m)[0]!.id })
+    expect([agreed.status, agreed.body?.error ?? null]).toEqual([200, null])
+    const { id } = agreed.body.proposal.applied.created as { id: string }
+
+    // it reads and thinks, and asks before it writes a line: nothing of this turn says that a page is written
+    goes = async (t) => {
+      const q = await t.call('ask_questions', { questions: [{ question: 'Who may send an invoice back?', options: ['The clerk', 'The head of finance'] }] })
+      expect(q.isError, q.text).toBe(false)
+      t.done('I need one answer from you.', 0.01)
+    }
+    const first = await send({ task: 'new_change', text: 'Yes. Please write the first draft of this page from what I said. Ask me first what you need to know.', context: { kind: 'document', documentId: id } })
+    expect(first.part.timeoutMs).toBe(LONG)
+    expect(first.m).toMatchObject({ status: 'done', work: { part: 1, endedWhy: 'done' } })
+    // the lines of a new change say when to ask; those of another request to write say to ask at the end
+    expect(first.part.prompt).toContain('## A new change')
+    expect(first.part.prompt).not.toContain('## The person asks you to write')
+
+    goes = async (t) => {
+      if (t.part === 1) return t.over(0.02)
+      const written = await t.call('suggest_spec_change', { document: id, kind: 'insert', quote: { exact: TITLE }, text: `\n\n${pieceOf(0, 1)}`, note: 'The first draft' })
+      expect(written.isError, written.text).toBe(false)
+      t.done('The first draft is there.', 0.02)
+    }
+    const draft = await send({ answers: { messageId: first.messageId, answers: [{ questionId: 'q1', optionId: 'a' }] } })
+    expect(draft.part.timeoutMs).toBe(LONG)
+    expect(draft.m).toMatchObject({ status: 'done', work: { part: 2, endedWhy: 'done' }, text: expect.stringContaining('The first draft is there.') })
+
+    await flip(false)
+    try {
+      goes = async (t) => t.done('Nothing more.', 0.01)
+      expect((await send({ task: 'new_change', text: 'Please write the first draft of this page.', context: { kind: 'document', documentId: id } })).part.timeoutMs).toBeLessThan(LONG)
+    } finally {
+      await flip(true)
+    }
+  })
+
   test('questions to the person end it: they answer, and it is no part that waits', async () => {
     const a = await asked(P.editor, async (t) => {
       await t.call('propose_document', page('Questions', pieceOf(0, 1), { outline: TITLES.slice(0, 5) }))
