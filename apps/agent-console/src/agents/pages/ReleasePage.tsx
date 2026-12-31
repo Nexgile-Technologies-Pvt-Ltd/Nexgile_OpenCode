@@ -179,6 +179,11 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
                 </Link>
               </p>
             ))}
+          {mayConnect(area) && release.missingConnections.length > 0 && (
+            <p>
+              <Link to={`${areaPath(area.id, 'connections')}?list=choices`} className="font-medium underline underline-offset-2">{t('agents.release.missing.connection.choices')}</Link>
+            </p>
+          )}
           {area.roles.some((role) => role === 'administrator' || role === 'builder') &&
             missingBases.filter(({ why }) => why === 'not_there').map(({ base, roles }) => (
               <p key={base}>

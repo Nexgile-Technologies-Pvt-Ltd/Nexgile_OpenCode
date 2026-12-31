@@ -14,7 +14,7 @@ The package keeps its say about everything else: a schedule gives no right. Whic
 
 ## The page
 
-**Starts**, and there **By the clock**, lists each schedule: when it starts, when it comes next, what became of the last time, and its state.
+**Starts**, and there **By the clock**, lists each schedule: when it starts, when it comes next, what became of the last time, and its state. A run that [is tried again](tries.md) says how all of its tries ended, and leads to the last one.
 
 | State | Means |
 | --- | --- |

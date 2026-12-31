@@ -297,6 +297,38 @@ test('on the page of a run its tries stand too, and a try begins from there', as
   await expect(times(page).first().locator('[data-try]')).toHaveCount(2)
 })
 
+test('the list says how the last night ended with all of its tries, and a run that an operator lets go on after the last one ends the night well', async ({ context, bench }) => {
+  test.slow()
+  const area = 'smallhours'
+  await bench.tell('nights', { area, tryAgain: '{ times: 1, pause: 30m, errors: [any] }' })
+  await bench.tell('night', { area, books: ['away', 'there'], at: night(2) })
+  const { page, api } = await open(bench, context, area, { path: 'starts/clock' })
+  const line = main(page).getByRole('row').filter({ hasText: 'Close of the day' })
+  await expect(line).toContainText(/02:00: done at the second try/)
+  const { schedules } = (await api('GET', 'schedules')).body
+  expect(schedules[0].last).toMatchObject({ run: { state: 'failed' }, series: { state: 'done', tries: [{ state: 'failed' }, { state: 'done' }] } })
+  // it leads to the run that did the work
+  await line.getByRole('link', { name: /02:00/ }).click()
+  await expect(page).toHaveURL(new RegExp(`/runs/${schedules[0].last.series.tries[1].runId}`))
+
+  await bench.tell('night', { area, books: ['away', 'away'], at: night(1) })
+  await page.goto(`${bench.address}/areas/${area}/starts/clock`)
+  await expect(line).toContainText(/02:00: .*last try/)
+  await expectAccessible(page)
+  const troubles = async () => (await api('GET', 'troubles')).body.troubles.filter(({ code }: any) => code === 'tries.over').length
+  expect(await troubles()).toBe(1)
+  await bench.tell('booksAre', { area, books: 'there' })
+  await line.getByRole('link', { name: /02:00/ }).click()
+  await main(page).getByRole('button', { name: 'Try the step again' }).click()
+  await dialog(page).getByLabel('Why?').fill('It answers again')
+  await settled(page)
+  await dialog(page).getByRole('button', { name: 'Try again now' }).click()
+  await expect(card(page)).toContainText('done at the second try')
+  await expect.poll(troubles).toBe(0)
+  await page.goto(`${bench.address}/areas/${area}/starts/clock`)
+  await expect(line).toContainText(/02:00: done at the second try/)
+})
+
 test('the answer of “Try now” gets lost, and the person presses again: one try has begun, and the page says so', async ({ context, bench }) => {
   const area = 'afterglow'
   await bench.tell('nights', { area, tryAgain: '{ times: 5, pause: 10h }' })

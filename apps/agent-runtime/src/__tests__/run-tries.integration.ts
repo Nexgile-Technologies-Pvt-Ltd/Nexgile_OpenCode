@@ -94,6 +94,10 @@ describe('a schedule whose system is away', () => {
     expect(open).toEqual([])
     expect(starts).toHaveLength(1)
     expect(starts[0]).toMatchObject({ outcome: 'started', run: { id: first, state: 'failed' }, series: { id: first, state: 'done', tries: [{}, {}, { runId: third }] } })
+    // the list says the same of the last time, and not that it failed
+    const { schedules } = await get('schedules')
+    expect(schedules.find(({ id }: any) => id === NIGHTLY).last).toMatchObject({ run: { id: first, state: 'failed' }, series: { state: 'done', tries: [{}, {}, { runId: third }] } })
+    expect((await get(`schedules/${NIGHTLY}`)).schedule.last.series).toMatchObject({ id: first, state: 'done' })
     // each record names the other one
     expect((await events(first)).at(-1)).toEqual({ type: 'run.tried_again', v: 1, run: first, as: over.tries[1].runId, from: ['every'], number: 2 })
     expect((await events(third)).slice(0, 2)).toMatchObject([{ type: 'run.tried_again', run: over.tries[1].runId, as: third, from: ['every'], number: 3 }, { type: 'run.started' }])
@@ -164,6 +168,44 @@ describe('an operator', () => {
     const over = await reaches(runId, 'done')
     expect(over.tries).toMatchObject([{ number: 1 }, { number: 2, how: 'by_hand', by: { name: 'Otto' }, runId: body.runId, state: 'done' }])
     expect(refundsOf((await get(`runs/${runId}`)).caseKey)).toBe(2)
+  })
+
+  const goOn = (runId: string) => call(program, otto, 'POST', at(`runs/${runId}/retry-step`), { step: 'book', reason: 'It answers again' })
+  const failsAgain = (runId: string) => until('it has failed again', async () => (await events(runId)).filter(({ type }) => type === 'run.finished').length === 2)
+  const told = async (runId: string): Promise<string[]> => (await get('troubles')).troubles.flatMap(({ code, about }: any) => (about?.run === runId ? [code] : []))
+
+  test('lets the run of the last try go on: what becomes of it is the end of the series, and the entry for the operators goes', async () => {
+    const first = await waiting({ times: 1, pause: '24h', errors: ['any'] })
+    books.refusesRefunds = true
+    await due(first)
+    const { tries } = await reaches(first, 'over')
+    expect(await told(first)).toEqual(['tries.over'])
+    // it fails once more: there is one entry again, and no try begins by itself
+    expect((await goOn(tries[1].runId)).status).toBe(204)
+    await failsAgain(tries[1].runId)
+    expect(await reaches(first, 'over')).toMatchObject({ why: 'last', tries: [{ state: 'failed' }, { state: 'failed' }] })
+    expect(await told(first)).toEqual(['tries.over'])
+
+    books.refusesRefunds = false
+    expect((await goOn(tries[1].runId)).status).toBe(204)
+    expect((await reaches(first, 'done')).tries).toMatchObject([{ state: 'failed' }, { runId: tries[1].runId, state: 'done', failed: null }])
+    expect(await told(first)).toEqual([])
+    expect(refundsOf((await get(`runs/${first}`)).caseKey)).toBe(4)
+  })
+
+  test('lets a run go on whose next try waits: it ends well, and the try does not begin', async () => {
+    const runId = await waiting()
+    expect((await goOn(runId)).status).toBe(204)
+    expect((await reaches(runId, 'done')).tries).toMatchObject([{ number: 1, state: 'done' }])
+  })
+
+  test('lets a run go on after somebody has stopped its tries: they stay stopped, whatever becomes of it', async () => {
+    const runId = await waiting()
+    expect((await press(runId, 'stop')).status).toBe(200)
+    books.refusesRefunds = true
+    expect((await goOn(runId)).status).toBe(204)
+    await failsAgain(runId)
+    expect(await seriesOf(runId)).toMatchObject({ state: 'stopped', why: 'by_person', tries: [{ number: 1 }] })
   })
 
   test('finds a run that changed something outside before it failed: nobody but a person goes on with it', async () => {

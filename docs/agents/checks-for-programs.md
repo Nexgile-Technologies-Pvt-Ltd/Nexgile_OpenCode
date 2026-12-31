@@ -140,7 +140,7 @@ A value that is missing, `null` or empty is compared with nothing: where a tool 
 
 The values are judged **with the true values in them**, not with the signs. So a rule for an IBAN works also when the model has only seen `[iban 1 kfzqt]`.
 
-After something in the talk has looked like an [order from outside](content-checks.md#marks-for-hidden-orders), the next call of a tool asks a person, as with an agent of ours. Send `"onlyReads": true` for a tool that changes nothing: then it goes on.
+After something in the talk has looked like an [order from outside](content-checks.md#marks-for-hidden-orders), the next call of a tool asks a person, as with an agent of ours. Write `"onlyReads": true` into the call of a tool that changes nothing, as in `"tool": { "name": "search", "values": { … }, "onlyReads": true }`: then it goes on.
 The Runtime cannot check that, so do not write it for a tool that sends something.
 
 ## Hidden values and their map
@@ -168,8 +168,8 @@ comes back the way that it is written without spaces.
 
 ## A reply that is still being written
 
-A reader does not want to wait for the last word. Ask with `"isBeginning": true` and **everything that the model has written so far**, as often as you like. The answer has only what may be shown already: whole sentences, in
-`text`, and `settled` says how many characters of yours they are. Show the text of the answer in the place of the one before it. When the model is done, ask once more without `isBeginning`: this one also has what stands after
+A reader does not want to wait for the last word. Ask with `"isBeginning": true` and **everything that the model has written so far**, as often as you like. The answer has only what may be shown already, in `text`:
+whole words, or whole sentences where a rule needs the sentence, such as one for names or for words that hurt. `settled` says how many characters of yours they are. Show the text of the answer in the place of the one before it. When the model is done, ask once more without `isBeginning`: this one also has what stands after
 the last sentence, and only it is judged as a whole.
 
 `blocked` in the middle ends the reply: take away what stands there, and show `says`.

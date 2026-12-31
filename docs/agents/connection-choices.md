@@ -21,7 +21,7 @@ A package names its connections by what they are for: `supplier`. Without a choi
 | `west` | MCP server mcp.west.example | Only the role "purchasing-head" |
 
 1. Add each account as a connection of its own under **Connections** ([connections.md](connections.md#the-page)), with a name such as `supplier-south`. Each has its own address, its own secret, its own test and its own limits.
-2. Open **Connections**, then **Choices** (`areas/<area>/connections?list=choices`). The page has every name of an installed package for which the area can have several connections. Press **+ Choice**, give it a name and a key, and choose the connection behind it. With more than ten of them, a field above the list finds one by a part of its name, its key or its address.
+2. Open **Connections**, then **Choices** (`areas/<area>/connections?list=choices`). The page has every name of an installed package for which the area can have several connections, also of a release that nobody has activated yet: it can be activated as soon as the area has a connection with this name, or choices for it. Press **+ Choice**, give it a name and a key, and choose the connection behind it. With more than ten of them, a field above the list finds one by a part of its name, its key or its address.
 3. Say **who may choose it**: everybody who may start the workflow, or only some roles and access keys. A role that the area does not know yet is written into the field below the list. From then on the page **People and keys** offers it, says what it may choose, and shows when nobody has it.
 4. Say which one is **the usual one**. A start that names none gets it. Without a usual one such a start is refused, which is safer where a wrong account would do harm.
 

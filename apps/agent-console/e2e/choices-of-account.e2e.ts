@@ -144,6 +144,44 @@ test('an administrator adds the accounts, a person starts with one of them, and 
   await other.close()
 })
 
+test('a release that needs one of several accounts leads to the choices, and can be activated as soon as they are there', async ({ context, bench }) => {
+  const area = 'glovery'
+  await bench.tell('sparesToActivate', { area })
+  const { page } = await open(bench, context, area, { roles: ['administrator', 'operator'], path: '/releases' })
+  await main(page).getByRole('link', { name: /^spares/ }).click()
+  await expect(main(page)).toContainText('This area does not have these connections: depot.')
+  await main(page).getByRole('link', { name: 'Or this area has several accounts for it: say which ones' }).click()
+
+  const waits = 'The release that needs it is not active yet.'
+  const depot = main(page).getByRole('region', { name: 'Choices of “depot”' })
+  await expect(main(page).getByRole('listitem').filter({ hasText: 'depot' })).toContainText(waits)
+  await expectAccessible(page)
+  for (const [title, connection] of [['North', 'shop-north'], ['South', 'shop-south']] as const) {
+    await main(page).getByRole('button', { name: '+ Choice for “depot”' }).click()
+    await dialog(page).getByLabel('Name', { exact: true }).fill(title)
+    await dialog(page).getByLabel('Leads to this connection').selectOption(connection)
+    await dialog(page).getByLabel(REASON).fill('We have two depots')
+    // a button hears nobody who presses it the moment that it comes
+    await page.waitForTimeout(700)
+    await dialog(page).getByRole('button', { name: 'Save' }).click()
+    // with the first one the line becomes a card, with a button of its own
+    await expect(depot.getByRole('row', { name: title })).toBeVisible()
+  }
+  await expect(depot).toContainText(waits)
+
+  await page.goto(`${bench.address}/areas/${area}/releases`)
+  await main(page).getByRole('link', { name: /^spares/ }).click()
+  await expect(main(page)).not.toContainText('These connections')
+  await main(page).getByRole('button', { name: /^Activate/ }).click()
+  await dialog(page).getByRole('textbox').fill('Both depots are there')
+  await page.waitForTimeout(700)
+  await dialog(page).getByRole('button', { name: 'Activate now' }).click()
+  await expect(main(page)).toContainText('Active')
+  await page.goto(`${bench.address}/areas/${area}/connections?list=choices`)
+  await expect(depot).toBeVisible()
+  await expect(depot).not.toContainText(waits)
+})
+
 test('with 1,000 accounts the form and the list are there at once, and a part of a name finds one, with the keyboard alone', async ({ context, bench }) => {
   test.slow()
   const area = 'milliner'

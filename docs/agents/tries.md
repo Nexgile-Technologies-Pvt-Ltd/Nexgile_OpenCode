@@ -71,11 +71,11 @@ Everything that is asked before a run begins is asked before a try: the rules, [
 - **The release was retired or revoked**: no try. A newer release that is active changes nothing: a try is that of the first run.
 - **The Runtime was off**: the try begins when it is back, once, when it is not too late then.
 - **The next planned time comes while tries are open**: the schedule does what [`whileRunning`](schedules.md#change-one-or-make-a-new-one) says. A series that waits for its next try counts as one that still runs.
-- **An operator lets the failed run go on**, or [repeats it by hand](repeat.md): the try that waits does not begin. The repeated run stands in the same series, and from there on people look after it.
+- **An operator lets the failed run go on**, or [repeats it by hand](repeat.md): the try that waits does not begin. The repeated run stands in the same series, and from there on people look after it. What becomes of the run is the end of the series, also when it was the last try: it counts as done when it ends well now.
 
 ## Who hears of it, and when
 
-Nobody, while a try is left. When the last one has failed, or none can begin any more, there is one entry on the page Problems (`tries.over`) with the time and the reason of every try, and one [alert](alerts.md) (`tries_over`). When a person has to go on, the entry is `tries.asks`. Both go away when somebody repeats the run.
+Nobody, while a try is left. When the last one has failed, or none can begin any more, there is one entry on the page Problems (`tries.over`) with the time and the reason of every try, and one [alert](alerts.md) (`tries_over`). When a person has to go on, the entry is `tries.asks`. Both go away when somebody repeats the run or lets it go on.
 
 An area without an alert of this kind has one of ours: an email to its operators. As soon as it has its own, that one counts alone.
 
