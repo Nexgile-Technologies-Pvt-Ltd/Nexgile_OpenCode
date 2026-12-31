@@ -429,6 +429,19 @@ export const FLAGS = [
     enforcedIn: 'notifications/push/handlers.ts (the routes of a person), notifications/push/queue.ts (whether a message is made) and notifications/push/sender.ts (again before it is sent), per organisation',
   },
   {
+    key: 'cloud.repository_wiki',
+    description:
+      'A wiki for each repository, written by the agent, that keeps itself up to date (WIS-3): pages that say what the code is, how its parts work together, how to start and test it and where to begin, with the lines behind each sentence; after a push the pages whose lines changed are written again. Off: no page can be read or written, no thread or program is given one, and nothing is asked of a model; the pages stay.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-30',
+    expires: '2027-06-27',
+    gates: { routes: ['wiki.list', 'wiki.org.get', 'wiki.org.put', 'wiki.get', 'wiki.page.get', 'wiki.search', 'wiki.write', 'wiki.stop', 'wiki.settings.put', 'wiki.delete', 'wiki.page.put', 'wiki.page.decide', 'wiki.pullRequest'] },
+    enforcedIn: 'the route gates above, wiki/jobs.ts (nothing is begun, and a run stands still), and wiki/pushes.ts (no push is noted)',
+  },
+  {
     key: 'specs.enabled',
     description: 'The Specs product: every Specs route and the Specs area of the web app.',
     owner: OWNER,

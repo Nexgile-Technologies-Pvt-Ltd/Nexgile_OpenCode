@@ -23,6 +23,9 @@ export const ROLE_ACTION_NAMES = [
   // SGN-2: every guest of the organisation, and its rules for them (owners and admins); inviting one is `specs.members.manage` of the project.
   'guest.manage',
   'repo.list',
+  // WIS-3: the wiki of a repository: what is written, how often and for how much (owners and admins), and changing its pages (editors and above).
+  'wiki.manage',
+  'wiki.edit',
   'git.installation.manage',
   // SRC-2: the organisation's connections to its document systems (owners and admins).
   'knowledge.connect',

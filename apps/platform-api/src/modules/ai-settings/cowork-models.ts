@@ -185,7 +185,7 @@ export const NOTHING_USED: AssistantMessage['usage'] = {
   input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 }
 
-export function contextOf(model: ChatModel, instructions: string, { turns, message }: ChatQuestion) {
+export function contextOf(model: ChatModel, instructions: string, { turns, message }: ChatQuestion, tools: Tool[] = [TOOL]) {
   const timestamp = Date.now()
   const messages: Message[] = turns.flatMap((turn): Message[] => [
     { role: 'user', content: turn.question, timestamp },
@@ -194,7 +194,7 @@ export function contextOf(model: ChatModel, instructions: string, { turns, messa
       usage: NOTHING_USED, stopReason: 'stop', timestamp,
     },
   ])
-  return normalizeContext({ systemPrompt: instructions, messages: [...messages, { role: 'user', content: message, timestamp }], tools: [TOOL] })
+  return normalizeContext({ systemPrompt: instructions, messages: [...messages, { role: 'user', content: message, timestamp }], ...(tools.length > 0 && { tools }) })
 }
 
 /** Sends to the model's own address and to no other, so that a key can never leave with a redirect. */
@@ -223,7 +223,18 @@ function atLeast(model: ChatModel, said: AssistantMessage['usage'], question: Ch
 export async function askModel(
   model: ChatModel,
   question: ChatQuestion,
-  opts: { instructions: string; apiKey: string; signal: AbortSignal; onText: (text: string) => void; fetch?: FetchFunction; silenceMs?: number },
+  opts: {
+    instructions: string
+    apiKey: string
+    signal: AbortSignal
+    onText: (text: string) => void
+    fetch?: FetchFunction
+    silenceMs?: number
+    /** Only words are wanted: the model has no tool, not even the offer of a workspace. */
+    isPlain?: boolean
+    /** An answer of at most so many tokens, below what the chat takes. */
+    maxTokens?: number
+  },
 ): Promise<ChatReply> {
   const [least] = getSupportedThinkingLevels(model)
   const ended = new AbortController()
@@ -239,11 +250,11 @@ export async function askModel(
   let timer = setTimeout(tooQuiet, silence)
   let last: AssistantMessage | null = null
   try {
-    const stream = APIS[model.api]!.streamSimple(model, contextOf(model, opts.instructions, question), {
+    const stream = APIS[model.api]!.streamSimple(model, contextOf(model, opts.instructions, question, opts.isPlain ? [] : undefined), {
       apiKey: opts.apiKey,
       signal: AbortSignal.any([opts.signal, ended.signal]),
       fetch: onlyTo(model, opts.fetch),
-      maxTokens: Math.min(MOST_TOKENS, model.maxTokens),
+      maxTokens: Math.min(MOST_TOKENS, model.maxTokens, opts.maxTokens ?? MOST_TOKENS),
       maxRetries: 1,
       maxRetryDelayMs: 5_000,
       identity: { userAgent: { custom: 'nexgile-cloud' } },

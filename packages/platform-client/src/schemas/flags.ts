@@ -45,6 +45,8 @@ export const FLAG_KEYS = [
   'cloud.person_budgets',
   'cloud.previews',
   'cloud.private_network',
+  // WIS-3: a wiki for each repository that keeps itself up to date
+  'cloud.repository_wiki',
   'specs.enabled',
   'specs.coediting',
   'specs.mcp',

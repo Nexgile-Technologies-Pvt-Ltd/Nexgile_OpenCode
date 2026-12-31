@@ -68,6 +68,7 @@ of the token's scopes.
 | `directory:sync` | `…/scim/v2/…`: the people and groups of the company's directory ([directory.md](directory.md)), and nothing else. Only an owner makes such a token, under Settings, **Single sign-on**; it is always a service token | admin |
 | `machines:read` | `GET …/machines` and `…/machines/:machineId`: the [machines that the organisation connects itself](own-machines.md), with their state and load (MCH-9) | admin |
 | `machines:write` | `…/machines`: a key that pairs a machine, its name, a pause, who is trusted with it, and removing it; and what `machines:read` reads. Not part of `workspaces:write`, because whoever pairs a machine decides where code runs (MCH-9) | admin |
+| `wiki:read` | `GET …/wikis`, `GET …/repositories/:repositoryId/wiki` with its pages and its search: what the [wiki of a repository](repository-wiki.md) says. Where only people who may open a repository at its Git host may read it, that holds here too, and a service token then reads none | viewer |
 
 **Studio** ([studio-for-programs.md](../agents/studio-for-programs.md)) takes only the token of a person: what is done there counts as
 somebody's, who then may not approve it. A service token cannot be made with a right for Studio (400) and is refused there (403). While

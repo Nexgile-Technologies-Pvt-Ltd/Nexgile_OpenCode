@@ -328,6 +328,7 @@
         "postal-mime": "^4.3.0",
         "sherpa-onnx-node": "2.0.4",
         "y-protocols": "1.0.7",
+        "yaml": "^2.9.1",
         "yjs": "13.6.33",
         "zod": "4.6.7",
       },

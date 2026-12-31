@@ -49,6 +49,8 @@ const MATRIX: Record<Action, string> = {
   'specs.project.create': '✓ ✓ ✓ ·',
   'specs.search': '✓ ✓ ✓ ✓',
   'automations.pause': '✓ ✓ · ·',
+  'wiki.manage': '✓ ✓ · ·',
+  'wiki.edit': '✓ ✓ ✓ ·',
   'skills.read': '✓ ✓ ✓ ✓',
   'skills.publish': '✓ ✓ ✓ ·',
   'skills.review': '✓ ✓ · ·',

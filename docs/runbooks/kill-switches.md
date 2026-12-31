@@ -3265,6 +3265,19 @@ Off by default until the owner turns it on (`set cloud.previews --enabled true`,
   address; the routes answer 403 `feature_disabled`.
 - **What keeps working**: the workspaces, their apps and the Browser panel. The addresses stay as they are and work again when it is back, if their time is
   not over.
+### cloud.repository_wiki
+
+Off by default until the owner turns it on (`set cloud.repository_wiki --enabled true`, or `--allow-org <slug>` for some organisations). It is off as well
+where `cloud.ai` is.
+
+- **When**: the [wikis of repositories](../cloud/repository-wiki.md) say something that nobody must read, cost more than they should although their limits
+  are set, ask a Git host too often, or their jobs (`wiki.run`, `wiki.due`) make the database slow.
+- **Command and back on**: `set cloud.repository_wiki --enabled false`, or `set cloud.repository_wiki --deny-org <slug>` for one organisation, then
+  `set cloud.repository_wiki --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: Wiki is not in Cowork, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`, a new thread
+  begins without the first page, and the tools that read it are not offered.
+- **What keeps working**: everything else. A question that is with a model at that moment is still answered and saved; the run then stands still and goes on
+  when the switch is on again. Pushes meanwhile are not noted: the next one brings the pages up to date, or **Write it again**. The pages stay.
 
 ### Single sign-on enforcement (`PLATFORM_SSO_ENFORCEMENT_OFF`)
 

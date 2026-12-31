@@ -48,6 +48,8 @@ describe('the registry', () => {
       // SHW-1: addresses for the apps of workspaces, off until the owner has their domain
       ['cloud.previews', false, '2027-06-20'],
       ['cloud.push', false, '2027-06-28'],
+      // WIS-3: the wiki of a repository, off until the owner turns it on
+      ['cloud.repository_wiki', false, '2027-06-27'],
       ['specs.knowledge_mail', false, '2027-06-20'],
       ['specs.knowledge_threads', false, '2027-06-20'],
       ['specs.arriving_meetings', false, '2027-06-25'],
@@ -952,6 +954,20 @@ describe('the registry', () => {
       'skills.library.workspaceInstall',
       // AUT-1: the tasks of a workspace, what starts them from outside and what came in. Not starts.receive: it has no organisation before its address is read
       'tasks.address.make', 'tasks.address.remove', 'tasks.address.update', 'tasks.list', 'tasks.messages.again', 'tasks.messages.list', 'tasks.messages.read', 'tasks.read',
+      // WIS-3: the wiki of a repository
+      'wiki.delete',
+      'wiki.get',
+      'wiki.list',
+      'wiki.org.get',
+      'wiki.org.put',
+      'wiki.page.decide',
+      'wiki.page.get',
+      'wiki.page.put',
+      'wiki.pullRequest',
+      'wiki.search',
+      'wiki.settings.put',
+      'wiki.stop',
+      'wiki.write',
       'workspaces.codeIndex.rebuild',
       'workspaces.create',
       'workspaces.line',

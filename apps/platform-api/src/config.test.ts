@@ -1837,6 +1837,14 @@ describe("Nexgile's model (ACC-5)", () => {
     expect(loadConfig({ ...prod, PLATFORM_HOSTED_MODEL_API_KEY: KEY }).hostedModel).toMatchObject({ fakeUrl: null })
   })
 
+  test('the fake model for what the service asks itself: development and tests only, an http address, and it needs no other setting', () => {
+    expect(loadConfig({}).directModelFakeUrl).toBeNull()
+    expect(loadConfig({ PLATFORM_DIRECT_MODEL_FAKE_URL: ' ' }).directModelFakeUrl).toBeNull()
+    expect(loadConfig({ PLATFORM_DIRECT_MODEL_FAKE_URL: 'http://127.0.0.1:4120/v1' }).directModelFakeUrl).toBe('http://127.0.0.1:4120/v1')
+    for (const env of ['production', 'staging']) expect(problems({ ...prod, NEXGILE_ENV: env, PLATFORM_DIRECT_MODEL_FAKE_URL: 'http://fake-llm:4120/v1' }).join('\n')).toContain(`PLATFORM_DIRECT_MODEL_FAKE_URL: refused in ${env}`)
+    for (const url of ['ftp://fake/v1', 'not a url']) expect(problems({ PLATFORM_DIRECT_MODEL_FAKE_URL: url }).join('\n')).toContain('PLATFORM_DIRECT_MODEL_FAKE_URL: must be an http address')
+  })
+
   test('a key too short, a model id with spaces or controls, more than 10 models: each stops startup naming its variable', () => {
     const p = (env: Record<string, string>) => problems(env).join('\n')
     expect(p({ PLATFORM_HOSTED_MODEL_API_KEY: 'short' })).toContain('PLATFORM_HOSTED_MODEL_API_KEY: too short to be a provider key')

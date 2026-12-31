@@ -355,6 +355,32 @@ function reviewFixture(make: (r: { repoId: string; findingId: string }, ctx: Two
   }
 }
 
+/** The wiki of a repository of A (WIS-3), with one page and a part that somebody wrote by hand. */
+async function aWiki(ctx: TwoOrgContext): Promise<{ repositoryId: string; page: string; section: string; ids: string[] }> {
+  const repo = await aInstallation(ctx)
+  const [pageId, section] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const page = `secret-page-${n}`
+  const now = new Date(ctx.world.clock.now)
+  const commit = 'a'.repeat(40)
+  await ctx.world.t.admin`insert into repository_wikis (org_id, repository_id, commit_sha, checked_at, created_by) values (${ctx.orgA.id}, ${repo.repoId}, ${commit}, ${now}, ${ctx.members.A.admin.userId})`
+  await ctx.world.t.admin`
+    insert into repository_wiki_pages (id, org_id, repository_id, slug, kind, title, position, commit_sha, checked_at, written_at, written_for)
+    values (${pageId}, ${ctx.orgA.id}, ${repo.repoId}, ${page}, 'overview', ${`Secret page ${n}`}, 0, ${commit}, ${now}, ${now}, 'x')`
+  await ctx.world.t.admin`
+    insert into repository_wiki_sections (id, org_id, page_id, position, heading, body, by_hand, written_by, written_at)
+    values (${section}, ${ctx.orgA.id}, ${pageId}, 0, ${`Secret part ${n}`}, 'What only A knows.', true, ${ctx.members.A.admin.userId}, ${now})`
+  return { repositoryId: repo.repoId, page, section, ids: [repo.repoId, repo.fullName, page, section] }
+}
+/** A route of that wiki; asked with B's own organisation the repository is not there. */
+const wikiFixture = (input: (wiki: Awaited<ReturnType<typeof aWiki>>) => { page?: true; query?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture => ({
+  setup: async (ctx) => {
+    const wiki = await aWiki(ctx)
+    const { page, ...rest } = input(wiki)
+    const params = { repositoryId: wiki.repositoryId, ...(page ? { page: wiki.page } : {}) }
+    return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: wiki.ids, mixed: { params: { orgId: B(ctx), ...params }, ...rest } }
+  },
+})
+
 /**
  * A generic token connection of A (PLT-06) with one repository: the rows the create route writes, with ciphertext that
  * is never decrypted here (B's calls are refused before the token is read).
@@ -6185,6 +6211,21 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       }
     },
   },
+
+  // WIS-3: the wiki of a repository
+  'wiki.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aWiki(ctx)).ids }) },
+  'wiki.org.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'wiki.org.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { expectedVersion: 0, isAutomatic: false, monthlyUsd: 1 } }, ids: [] }) },
+  'wiki.get': wikiFixture(),
+  'wiki.page.get': wikiFixture(() => ({ page: true })),
+  'wiki.search': wikiFixture(() => ({ query: { q: 'knows' } })),
+  'wiki.write': wikiFixture(() => ({ body: {} })),
+  'wiki.stop': wikiFixture(),
+  'wiki.settings.put': wikiFixture(() => ({ body: { expectedVersion: 1, isOn: false, pace: 'week', monthlyUsd: 1, audience: 'Intruders', language: 'en', leftOut: [], model: null } })),
+  'wiki.delete': wikiFixture(),
+  'wiki.page.put': wikiFixture(() => ({ page: true, body: { expectedVersion: 1, text: 'B was here.' } })),
+  'wiki.page.decide': wikiFixture((wiki) => ({ page: true, body: { expectedVersion: 1, section: wiki.section, decision: 'right' } })),
+  'wiki.pullRequest': wikiFixture(),
 
   'secrets.workspace.delete': {
     setup: async (ctx) => {

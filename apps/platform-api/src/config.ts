@@ -326,6 +326,12 @@ export interface PlatformConfig {
   operators: readonly string[]
   /** GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md). */
   gitHosts: GitHostsConfig
+  /**
+   * PLATFORM_DIRECT_MODEL_FAKE_URL: development and test only, refused elsewhere: an OpenAI-compatible address (the local stack's
+   * fake model) that is asked in place of the provider where this program asks a model by itself without a workspace: the wikis of
+   * repositories (WIS-3).
+   */
+  directModelFakeUrl: string | null
   /** Single sign-on (PLT-18, docs/cloud/single-sign-on.md): how verified domains are looked up in DNS. */
   sso: SsoConfig
   /** The OAuth authorization server for MCP clients and the desktop app (HND-06, docs/cloud/oauth.md). */
@@ -1350,6 +1356,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_HOSTED_MODEL_MODELS',
   'PLATFORM_HOSTED_MODEL_DAILY_COST_USD',
   'PLATFORM_HOSTED_MODEL_FAKE_URL',
+  'PLATFORM_DIRECT_MODEL_FAKE_URL',
   'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
   'AZURE_DEVOPS_FAKE_URL',
   'BITBUCKET_FAKE_URL',
@@ -1673,6 +1680,7 @@ const EnvSchema = z.object({
   PLATFORM_HOSTED_MODEL_MODELS: z.string().max(2000).optional(),
   PLATFORM_HOSTED_MODEL_DAILY_COST_USD: usd(100_000).default(5),
   PLATFORM_HOSTED_MODEL_FAKE_URL: z.string().max(2048).optional(),
+  PLATFORM_DIRECT_MODEL_FAKE_URL: z.string().max(2048).optional(),
   PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: z.string().max(4096).optional(),
   AZURE_DEVOPS_FAKE_URL: z.string().max(200).optional(),
   BITBUCKET_FAKE_URL: z.string().max(200).optional(),
@@ -2517,21 +2525,23 @@ function parseBilling(e: z.infer<typeof EnvSchema>, problems: string[], publicOr
 /** The models ACC-5's hosted model offers when PLATFORM_HOSTED_MODEL_MODELS is unset (ADR 0018). */
 export const HOSTED_MODEL_DEFAULT_MODELS: readonly string[] = ['claude-opus-5-5']
 
+/** The address of the fake model in one of its two variables; null without one, and outside development and tests. */
+function fakeModelUrl(e: z.infer<typeof EnvSchema>, name: 'PLATFORM_HOSTED_MODEL_FAKE_URL' | 'PLATFORM_DIRECT_MODEL_FAKE_URL', problems: string[]): string | null {
+  const fake = e[name]?.trim() || null
+  if (fake === null) return null
+  if (e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') {
+    problems.push(`${name}: refused in ${e.NEXGILE_ENV} (it is for development and tests: the fake model)`)
+    return null
+  }
+  if (!URL.canParse(fake) || !/^https?:$/.test(new URL(fake).protocol)) problems.push(`${name}: must be an http address, such as http://fake-llm:4120/v1`)
+  return fake
+}
+
 /** ACC-5's hosted model (docs/adr/0018-hosted-default-model.md): null without a key. */
 function parseHostedModel(e: z.infer<typeof EnvSchema>, problems: string[]): HostedModelConfig | null {
   const key = e.PLATFORM_HOSTED_MODEL_API_KEY?.trim() ?? ''
   const devOrTest = e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test'
-  const fake = e.PLATFORM_HOSTED_MODEL_FAKE_URL?.trim() || null
-  if (fake !== null && !devOrTest) problems.push(`PLATFORM_HOSTED_MODEL_FAKE_URL: refused in ${e.NEXGILE_ENV} (it is for development and tests: the fake model)`)
-  if (fake !== null) {
-    let url: URL | null = null
-    try {
-      url = new URL(fake)
-    } catch {
-      url = null
-    }
-    if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) problems.push('PLATFORM_HOSTED_MODEL_FAKE_URL: must be an http address, such as http://fake-llm:4120/v1')
-  }
+  const fake = fakeModelUrl(e, 'PLATFORM_HOSTED_MODEL_FAKE_URL', problems)
   const models = [...new Set((e.PLATFORM_HOSTED_MODEL_MODELS ?? '').split(',').map((m) => m.trim()).filter(Boolean))]
   for (const m of models) {
     if (m.length > 200 || !/^[^\s\u0000-\u001f\u007f]+$/.test(m)) problems.push(`PLATFORM_HOSTED_MODEL_MODELS: "${m.slice(0, 80)}" is not a model id`)
@@ -2544,7 +2554,7 @@ function parseHostedModel(e: z.infer<typeof EnvSchema>, problems: string[]): Hos
     models: Object.freeze(models.length > 0 ? models : [...HOSTED_MODEL_DEFAULT_MODELS]),
     // never above the agent's own day: an operator who lowers SPECS_AGENT_ORG_DAILY_COST_USD lowers this one too
     dailyCostUsd: Math.min(e.PLATFORM_HOSTED_MODEL_DAILY_COST_USD, e.SPECS_AGENT_ORG_DAILY_COST_USD),
-    fakeUrl: devOrTest ? fake : null,
+    fakeUrl: fake,
   }
 }
 
@@ -3171,6 +3181,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const previews = parsePreviews({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin }, problems)
   const gitHosts = parseGitHosts(e, problems)
   const ownMachines = parseOwnMachines(e, problems, process.cwd())
+  const directModelFakeUrl = fakeModelUrl(e, 'PLATFORM_DIRECT_MODEL_FAKE_URL', problems)
   const sso = parseSso(e, problems)
   const oauth = parseOAuth(e, problems)
   const mcp = parseMcp(e, problems)
@@ -3321,6 +3332,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     operators,
     gitHosts,
     ownMachines,
+    directModelFakeUrl,
     sso,
     oauth,
     mcp,
@@ -3513,6 +3525,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     hosted_model_models: config.hostedModel?.models ?? [],
     hosted_model_daily_cost_usd: config.hostedModel?.dailyCostUsd ?? null,
     hosted_model_fake: config.hostedModel?.fakeUrl != null,
+    direct_model_fake: config.directModelFakeUrl !== null,
     // HST-1: never the key of the models or the address of the database
     trials_provider: config.trials?.provider ?? null,
     trials_address: config.trials?.address.host ?? null,

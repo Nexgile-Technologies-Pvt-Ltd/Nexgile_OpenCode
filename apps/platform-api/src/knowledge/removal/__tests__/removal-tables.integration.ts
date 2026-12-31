@@ -133,6 +133,8 @@ const HOLDS_NONE: Record<string, string> = {
   'mistakes that come again and again in the work of an agent: a sentence of a model without personal data and the words of people, encrypted, with numbers for each day, and no knowledge file':
     `studio_findings studio_finding_runs studio_finding_events`,
   'how often the work of an agent is looked at by itself, and what that cost: no text': `studio_agent_watches`,
+  'the wiki of a repository: words made from its code, and what people wrote about the code, and no knowledge file':
+    `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
   'what is weak in the code of a repository: words of whoever read the code, lines of it, and why a person closed it, and no knowledge file':
     `security_findings security_finding_places security_finding_events security_takes security_settings`,
   'what another program sent to the address of a scheduled task, without its keys, which task it is for, and what became of it, and no knowledge file':

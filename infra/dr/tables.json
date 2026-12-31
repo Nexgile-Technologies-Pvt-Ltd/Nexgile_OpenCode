@@ -741,6 +741,9 @@
   "org_units": {
     "optional": true
   },
+  "org_wiki_settings": {
+    "optional": true
+  },
   "org_word_templates": {
     "optional": true
   },
@@ -1023,6 +1026,18 @@
     "optional": true
   },
   "repository_trees": {
+    "optional": true
+  },
+  "repository_wiki_pages": {
+    "optional": true
+  },
+  "repository_wiki_runs": {
+    "optional": true
+  },
+  "repository_wiki_sections": {
+    "optional": true
+  },
+  "repository_wikis": {
     "optional": true
   },
   "requirement_case_lists": {

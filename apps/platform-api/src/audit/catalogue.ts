@@ -7006,6 +7006,55 @@ export const AUDIT_ACTIONS = {
     description: 'A workspace used money that it never reported (it was killed in the middle of a call, or its report was changed). The amount counts as spent for the person (`user_id`) and the organisation.',
     sample: { amount_usd: 0.42, work: 'chat', workspace_id: '01890a5d-ac96-774b-bcce-b302099a8057' },
   },
+  // WIS-3: the wiki of a repository (docs/cloud/repository-wiki.md). Ids, addresses of pages, numbers and names of fields; never the text of a page.
+  'wiki.write_requested': {
+    targetType: 'repository',
+    details: z.strictObject({ run: Uuid, all: z.boolean(), automatic: z.boolean() }),
+    description: 'The wiki of a repository is written: a person asked for it (`all`: every page anew), or it begins by itself because the repository was just connected (`automatic`, actor `system`).',
+    sample: { run: '01a2273d-97a2-7000-9e62-918f72541c90', all: false, automatic: false },
+  },
+  'wiki.write_stopped': {
+    targetType: 'repository',
+    details: z.strictObject({ run: Uuid }),
+    description: 'A person stopped the writing of the wiki of a repository. The pages that are there stay.',
+    sample: { run: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'wiki.settings_updated': {
+    targetType: 'repository',
+    details: z.strictObject({ fields: z.array(z.enum(['isOn', 'pace', 'monthlyUsd', 'audience', 'language', 'leftOut', 'model'])).min(1).max(7) }),
+    description: 'A person changed the settings of the wiki of a repository: which ones.',
+    sample: { fields: ['pace', 'monthlyUsd'] },
+  },
+  'wiki.deleted': {
+    targetType: 'repository',
+    details: z.strictObject({}),
+    description: 'A person deleted the wiki of a repository with all its pages, those that people wrote too.',
+    sample: {},
+  },
+  'wiki.page_changed': {
+    targetType: 'repository',
+    details: z.strictObject({ page: z.string().max(120), parts: z.number().int().min(0) }),
+    description: 'A person changed a page of the wiki of a repository: the address of the page, and how many of its parts are theirs now or are gone. Never the text.',
+    sample: { page: 'start-and-test-it', parts: 1 },
+  },
+  'wiki.part_decided': {
+    targetType: 'repository',
+    details: z.strictObject({ page: z.string().max(120), part: Uuid, decision: z.enum(['right', 'take']) }),
+    description: 'The code beside a part that a person wrote had changed, and somebody answered: it is still right (`right`), or the text of the agent takes its place (`take`).',
+    sample: { page: 'start-and-test-it', part: '01a2273d-97a2-7000-9e62-918f72541c91', decision: 'right' },
+  },
+  'wiki.brought_into_repository': {
+    targetType: 'repository',
+    details: z.strictObject({ number: z.number().int().min(1), new: z.boolean(), files: z.number().int().min(0) }),
+    description: 'A person asked for the wiki as Markdown files in the repository: the number of the pull request, whether it is a new one, and how many files changed in it.',
+    sample: { number: 412, new: true, files: 25 },
+  },
+  'wiki.org_settings_updated': {
+    targetType: ORG,
+    details: z.strictObject({ automatic: z.boolean(), monthly_usd: z.number().min(0) }),
+    description: 'An owner or admin said whether a repository that is connected gets its wiki by itself, and what all wikis of the organisation may cost in a month, in US dollars.',
+    sample: { automatic: true, monthly_usd: 100 },
+  },
   // Whether the organisation uses AI at all (docs/cloud/organisation-ai.md, "An organisation that uses no AI")
   'ai_use.updated': {
     targetType: ORG,

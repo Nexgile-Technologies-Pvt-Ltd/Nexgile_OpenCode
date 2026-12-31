@@ -2328,6 +2328,10 @@ The base tables:
 - `0639_studio_try_days.sql` (SEE-4, [who builds](../agents/who-builds.md)) adds `studio_try_days` on the tenant convention, with the rights of the project: how many
   tries and runs of tests somebody asked for on a day, and what they cost, from the moment on when their requests are deleted. The function
   `studio_keep_tries` adds up those of a Runtime that is removed. Kept for 400 days. Expand only: a new table and a function.
+- `0640_repository_wikis.sql` (WIS-3, [the wiki of a repository](repository-wiki.md)) adds five tables on the tenant convention: `repository_wikis`, one row for each
+  repository with a wiki and what people set for it; `repository_wiki_pages` and `repository_wiki_sections`, the pages and their parts, with fingerprints of the lines
+  that each sentence names and never the code itself; `repository_wiki_runs`, each time that pages were written, with what it cost; and `org_wiki_settings`. They go
+  with the repository. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

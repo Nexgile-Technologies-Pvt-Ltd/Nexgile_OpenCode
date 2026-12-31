@@ -28,6 +28,7 @@ import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
 import { TEST_TABLE_FILES } from './export-test-tables.ts'
 import { ENVIRONMENT_ORG_COLUMNS, ENVIRONMENT_PERSONAL_COLUMNS } from '../environments/export-columns.ts'
 import { SECURITY_ORG_COLUMNS, SECURITY_PERSONAL_COLUMNS } from '../security/findings/export-columns.ts'
+import { WIKI_ORG_COLUMNS, WIKI_PERSONAL_COLUMNS } from '../wiki/export-columns.ts'
 import type { ExportKind } from './exports.ts'
 
 type Row = Record<string, unknown>
@@ -619,6 +620,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // SCN-1's part (security/findings/privacy.ts), which leaves out what whoever asked may not open
     ...SECURITY_ORG_COLUMNS,
     ...ENVIRONMENT_ORG_COLUMNS,
+    // WIS-3's part (wiki/privacy.ts), which does the same
+    ...WIKI_ORG_COLUMNS,
   },
   personal: {
     // profile.json, identities.json, sign-in-sessions.json
@@ -710,6 +713,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // security-findings.json (SCN-1, security/findings/privacy.ts): what the person said about findings
     ...SECURITY_PERSONAL_COLUMNS,
     ...ENVIRONMENT_PERSONAL_COLUMNS,
+    // wiki-pages.json (WIS-3, wiki/privacy.ts): the parts of a repository's wiki that the person wrote
+    ...WIKI_PERSONAL_COLUMNS,
     // studio-releases.json (STU-8): the releases that the person asked for, approved or refused, published or took back
     studio_releases: ['org_id', 'project_id', 'package', 'version', 'for_tests', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'published_by', 'published_at', 'signed_again_at', 'taken_back_by', 'taken_back_at', 'taken_back_words'],
     // studio-store.json (#1775): what the person put in the app store, and about which of its versions they decided

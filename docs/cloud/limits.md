@@ -2304,6 +2304,19 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `webhooks.mail` (POST /api/v1/webhooks/mail) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `webhooks.slack` (POST /api/v1/webhooks/slack) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `webhooks.teams` (POST /api/v1/webhooks/teams) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
+| `wiki.delete` (DELETE /api/v1/orgs/:orgId/repositories/:repositoryId/wiki) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
+| `wiki.get` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/wiki) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
+| `wiki.list` (GET /api/v1/orgs/:orgId/wikis) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
+| `wiki.org.get` (GET /api/v1/orgs/:orgId/wiki-settings) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
+| `wiki.org.put` (PUT /api/v1/orgs/:orgId/wiki-settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
+| `wiki.page.decide` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/wiki/pages/:page/decisions) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
+| `wiki.page.get` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/wiki/pages/:page) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
+| `wiki.page.put` (PUT /api/v1/orgs/:orgId/repositories/:repositoryId/wiki/pages/:page) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
+| `wiki.pullRequest` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/wiki/pull-request) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
+| `wiki.search` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/wiki/search) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
+| `wiki.settings.put` (PUT /api/v1/orgs/:orgId/repositories/:repositoryId/wiki/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
+| `wiki.stop` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/wiki/runs/stop) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
+| `wiki.write` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/wiki/runs) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
 | `workspaces.access.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/access) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.remove` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.set` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -3563,6 +3576,25 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Edits held while the database cannot be written | platform-api instance | 16 MiB (`SPECS_COLLAB_MAX_BUFFERED_BYTES`) | at once | the rooms close with 4503; browsers keep the edits and send them again | SPC-02 |
 | A co-editing socket without messages | connection | 30 min (`SPECS_COLLAB_IDLE_CLOSE_SECONDS`) | — | the socket closes with 4408 | SPC-02 |
 | Offline edits sent without asking | person | 14 days (`SPECS_COLLAB_OFFLINE_MAX_DAYS`) | — | older offline edits wait for the person to send or discard them | SPC-02 |
+
+## Wikis of repositories
+
+WIS-3 ([repository-wiki.md](repository-wiki.md)): the pages that the agent writes about a connected repository.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| What the wikis of an organisation may cost, as long as nobody set another limit | organisation | 100 USD | 1 month (UTC) | the run ends and says so; it goes on in the next month | WIS-3 |
+| What one wiki may cost, as long as nobody set another limit | repository | 20 USD | 1 month (UTC) | the same | WIS-3 |
+| What can be set for them | limit | 0.5 to 10,000 USD | — | 400 `validation_failed` | WIS-3 |
+| Wikis that begin by themselves for repositories that were connected | organisation | 10 | 1 day | the others begin on the days after | WIS-3 |
+| Files that a run looks at closely | repository | 400 | — | it chooses them, and the page says how many files are left out, and where | WIS-3 |
+| A file that a run reads | file | 400,000 bytes | — | it is not read | WIS-3 |
+| Pages that are written at the same time | run | 3 | — | the others wait | WIS-3 |
+| Tries in a row that a model or a Git host does not answer | run | 6 | — | the run ends with what is written; it is tried again the next day | WIS-3 |
+| Pages of one’s own that `.nexgile/wiki.yaml` can name | repository | 200 | — | the others are not made, and the page says so | WIS-3 |
+| The size of `.nexgile/wiki.yaml` | file | 64 KiB | — | it is not read, and the page says so | WIS-3 |
+| The text of a page that a person changes | page | 60,000 characters and 60 headings | — | 400 `validation_failed` | WIS-3 |
+| Folders and patterns to leave out | repository | 50 | — | 400 `validation_failed` | WIS-3 |
 
 ## Studio
 

@@ -53,6 +53,8 @@ const ADMINS = [
   'environment.manage',
   'org.export',
   'automations.pause',
+  // WIS-3: what the wiki of a repository says, how often and for how much it is written
+  'wiki.manage',
   // SAG-03: approve, reject and deprecate library skills, For everyone (the settings that weaken review also need an owner)
   'skills.review',
   // STU-1: approve an entry of the business map and a release (never of a version they edited), connect Runtimes
@@ -69,8 +71,8 @@ const ADMINS = [
   'security.manage',
 ] as const
 
-/** Creating a workspace (PLT-07) and a spec project (SPC-01), publishing a skill (SAG-03), building in Studio (STU-1), saying who sees a project there that they manage (ORG-1), locking it (ORG-4), looking after a unit that they manage (ORG-3) and saying what becomes of a security finding (SCN-1): every role but the view-only one. */
-const WRITERS = ['workspace.create', 'specs.project.create', 'skills.publish', 'studio.project.create', 'studio.package.edit', 'studio.project.lock', 'studio.project.share', 'studio.unit.manage', 'security.write'] as const
+/** Creating a workspace (PLT-07), changing a page of a repository's wiki (WIS-3) and a spec project (SPC-01), publishing a skill (SAG-03), building in Studio (STU-1), saying who sees a project there that they manage (ORG-1), locking it (ORG-4), looking after a unit that they manage (ORG-3) and saying what becomes of a security finding (SCN-1): every role but the view-only one. */
+const WRITERS = ['workspace.create', 'wiki.edit', 'specs.project.create', 'skills.publish', 'studio.project.create', 'studio.package.edit', 'studio.project.lock', 'studio.project.share', 'studio.unit.manage', 'security.write'] as const
 
 /** The actions each role has on its organisation without a resource grant, sorted. */
 export const ROLE_ACTIONS: Readonly<Record<OrgRole, readonly string[]>> = {

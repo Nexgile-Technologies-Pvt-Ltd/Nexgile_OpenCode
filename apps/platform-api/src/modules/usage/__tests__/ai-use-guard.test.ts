@@ -24,7 +24,7 @@ const ASKS_A_MODEL: Record<string, string> = {
 }
 
 /** Who calls `askModel`: each of them asks the budgets first and counts what was used. */
-const CALLS_ASK_MODEL = ['modules/ai-settings/cowork.ts', 'modules/ai-settings/key-check.ts']
+const CALLS_ASK_MODEL = ['modules/ai-settings/cowork.ts', 'modules/ai-settings/key-check.ts', 'wiki/model.ts']
 
 describe('every use of a model is counted, and asks the budgets', () => {
   test('the scan reads the whole program', () => {

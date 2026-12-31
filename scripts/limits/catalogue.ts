@@ -244,6 +244,9 @@ import {
   CODE_UPLOAD_LIMITS,
   WORKSPACE_UPLOADS_MAX,
   isAgentLimitInUsd,
+  ORG_WIKI_USD,
+  WIKI_DEFAULTS,
+  WIKI_LIMITS,
   WORKSPACE_LINE_LIMITS,
   PREVIEW_MAX_DAYS,
   PREVIEWS_PER_WORKSPACE,
@@ -264,6 +267,10 @@ import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, 
 import { CHANGE_COMMENTS_MAX } from '../../apps/platform-api/src/specs/repo-sync/git-host.ts'
 import { RULE_WHY_LIMITS } from '../../apps/platform-api/src/specs/rule-why/collect.ts'
 import { WHY_FRESH_MS } from '../../apps/platform-api/src/specs/rule-why/service.ts'
+import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
+import { AUTOMATIC_A_DAY } from '../../apps/platform-api/src/wiki/jobs.ts'
+import { RUN_LIMITS as WIKI_RUN_LIMITS } from '../../apps/platform-api/src/wiki/run.ts'
+import { OWN_PAGES_MAX, WIKI_FILE_MAX_BYTES } from '../../apps/platform-api/src/wiki/settings-file.ts'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { WORKFLOW_STATE_LIMITS } from '@nexgile/platform-client/schemas/specs-workflows'
@@ -447,6 +454,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.specsWebSearch.*', 'AGT-8'],
   ['orgs.agentHelpers.*', 'LIV-3'],
   ['orgs.coworkSpecs.*', 'CWK-1'],
+  ['wiki.*', 'WIS-3'],
   ['orgs.personalData.*', 'DSI-6'],
   ['orgs.describePictures.*', 'DRD-8'],
   ['orgs.refuseSecretFiles.*', 'DRD-9'],
@@ -2231,6 +2239,31 @@ function tryRows(): Limit[] {
   ]
 }
 
+/** WIS-3's wikis of repositories (docs/cloud/repository-wiki.md). */
+function wikiArea(): LimitArea {
+  const w = WIKI_LIMITS
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'WIS-3' })
+  const invalid = '400 `validation_failed`'
+  return {
+    title: 'Wikis of repositories',
+    intro: 'WIS-3 ([repository-wiki.md](repository-wiki.md)): the pages that the agent writes about a connected repository.',
+    limits: [
+      row('What the wikis of an organisation may cost, as long as nobody set another limit', 'organisation', `${num(ORG_WIKI_USD)} USD`, 'the run ends and says so; it goes on in the next month', '1 month (UTC)'),
+      row('What one wiki may cost, as long as nobody set another limit', 'repository', `${num(WIKI_DEFAULTS.monthlyUsd)} USD`, 'the same', '1 month (UTC)'),
+      row('What can be set for them', 'limit', `${num(w.usdMin)} to ${num(w.usdMax)} USD`, invalid),
+      row('Wikis that begin by themselves for repositories that were connected', 'organisation', num(AUTOMATIC_A_DAY), 'the others begin on the days after', '1 day'),
+      row('Files that a run looks at closely', 'repository', num(WIKI_READ_LIMITS.files), 'it chooses them, and the page says how many files are left out, and where'),
+      row('A file that a run reads', 'file', bytes(WIKI_READ_LIMITS.fileBytes), 'it is not read'),
+      row('Pages that are written at the same time', 'run', num(WIKI_RUN_LIMITS.pagesAtOnce), 'the others wait'),
+      row('Tries in a row that a model or a Git host does not answer', 'run', num(WIKI_RUN_LIMITS.failures), 'the run ends with what is written; it is tried again the next day'),
+      row('Pages of one’s own that `.nexgile/wiki.yaml` can name', 'repository', num(OWN_PAGES_MAX), 'the others are not made, and the page says so'),
+      row('The size of `.nexgile/wiki.yaml`', 'file', bytes(WIKI_FILE_MAX_BYTES), 'it is not read, and the page says so'),
+      row('The text of a page that a person changes', 'page', `${num(w.pageChars)} characters and ${num(w.sections)} headings`, invalid),
+      row('Folders and patterns to leave out', 'repository', num(w.leftOut), invalid),
+    ],
+  }
+}
+
 function studioArea(): LimitArea {
   const s = STUDIO_PROJECT_LIMITS
   const m = STUDIO_MAP_LIMITS
@@ -3021,6 +3054,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     storageArea(config),
     notificationArea(config),
     specsArea(config),
+    wikiArea(),
     studioArea(),
   ]
 }

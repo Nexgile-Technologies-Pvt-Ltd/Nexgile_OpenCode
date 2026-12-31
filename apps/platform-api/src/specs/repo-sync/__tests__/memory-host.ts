@@ -214,11 +214,11 @@ export class InMemoryGitHostClient implements GitHostClient {
     return { commits: all.slice(from, from + HISTORY_PAGE).map((i) => ({ sha: order[i]!, at: new Date(i * 60_000) })), next: from + HISTORY_PAGE < all.length ? String(from + HISTORY_PAGE) : null }
   }
 
-  async createCommit(_repo: RepoRef, c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string }) {
+  async createCommit(_repo: RepoRef, c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; deleted?: readonly string[]; message: string }) {
     this.enter('createCommit')
     const base = this.trees.get(c.baseTreeSha)
     if (!base) throw new Error(`no tree ${c.baseTreeSha}`)
-    const tree = this.putTree(base, Object.fromEntries(c.files.map((f) => [f.path, f.content])))
+    const tree = this.putTree(base, { ...Object.fromEntries((c.deleted ?? []).map((path) => [path, null])), ...Object.fromEntries(c.files.map((f) => [f.path, f.content])) })
     return { commitSha: this.putCommit(tree, [c.parentSha], c.message) }
   }
 

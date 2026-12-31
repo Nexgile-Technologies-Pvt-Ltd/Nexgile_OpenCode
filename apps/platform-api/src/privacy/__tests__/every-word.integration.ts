@@ -44,6 +44,7 @@ import { registerSkillProposalsExportPart } from '../../specs/skill-learning/pri
 import { registerSavedViewsExportPart } from '../../specs/work-items/views-export.ts'
 import { registerStudioExportPart } from '../../studio/privacy.ts'
 import { registerTestsExportPart } from '../../testing/privacy.ts'
+import { registerWikiExportParts } from '../../wiki/privacy.ts'
 import { runExport, type ExportDeps } from '../export-job.ts'
 import { INVENTORY, inExport } from '../../../../../scripts/data-inventory.ts'
 import { TABLE_FILES, type TableFile } from '../export-tables.ts'
@@ -85,6 +86,7 @@ beforeAll(async () => {
   registerProjectWordsExportPart()
   registerSecurityExportParts(null)
   registerEnvironmentsPrivacy(null, () => ({ machines: null }))
+  registerWikiExportParts(null)
   registerRunChangesExportPart()
   registerCoworkThreadsExportPart()
   registerWorkspaceLineExportPart()
@@ -293,6 +295,8 @@ const OPEN: Partial<FillOptions> = {
     if (table === 'knowledge_meetings' || table === 'knowledge_threads') return there
     // what the whole organisation shares, not one unit of it
     if (table === 'studio_store_entries' || table === 'studio_texts') return { unit_id: null }
+    // repositories are not only for those who may open them at their Git host
+    if (table === 'org_git_settings') return { agent_reads_person_access: false }
     return table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? { ...FILE, ...there } : table === 'demand_lists' ? { is_limited: false } : null
   },
 }

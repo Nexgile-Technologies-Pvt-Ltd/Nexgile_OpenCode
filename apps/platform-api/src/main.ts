@@ -325,6 +325,10 @@ import { registerLookAround } from './studio/improve/looking.ts'
 import { improveEnv } from './studio/improve/routes.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
+import { WIKI_FLAG, wikiEnv } from './wiki/env.ts'
+import { registerWikiJobs } from './wiki/jobs.ts'
+import { registerWikiExportParts } from './wiki/privacy.ts'
+import { registerWikiGit } from './wiki/pushes.ts'
 import { skillsEnv } from './studio/skills/env.ts'
 import { registerStudioRegistryLeavers } from './studio/registry/leavers.ts'
 import { registerStudioUnitLeavers } from './studio/units/alone.ts'
@@ -1292,6 +1296,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // LIB-1: the agents of other platforms are asked for their cards
     registerStudioRegistryJobs(registry, studioRegistryOn)
     // BLD-7: is there a newer version of a skill where it came from
+    // WIS-3: the wikis of repositories: a run, a few minutes at a time, and every half a minute what is due
+    registerWikiJobs(registry, () => ({ ...wikiEnv(deps), audit: deps.auditSink }))
+    const removeWikiGit = registerWikiGit({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(WIKI_FLAG, { orgId }) })
+    deps.lifecycle.onShutdown('wiki.git', async () => removeWikiGit())
     registerStudioSkillSourceJobs(registry, { env: () => skillsEnv(deps), enabled: studioRegistryOn })
     // SCN-1: who hears of new security findings, and accepted ones whose last day is over
     registerSecurityFindingJobs(registry, deps, findingsEnv(deps))
@@ -1376,6 +1384,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSecurityExportParts(deps.git)
     // MCH-3: the environments with their builds, what a person started of them, and the copies of disks when an organisation goes
     registerEnvironmentsPrivacy(deps.git, () => environments)
+    // WIS-3: the wikis of repositories, and the parts of pages that a person wrote
+    registerWikiExportParts(deps.git)
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
     registerPlanWordsExportPart()

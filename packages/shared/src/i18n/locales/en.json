@@ -60491,6 +60491,7 @@
   "web.apiTokens.scopes.studioRelease": "Ask for a release of a project that you may change, and follow it to a Runtime. Approving it stays with a person.",
   "web.apiTokens.scopes.studioWrite": "Make projects in Studio, save versions, and start tests and tries, where you may do it yourself.",
   "web.apiTokens.scopes.usageRead": "Read usage and the plan's limits.",
+  "web.apiTokens.scopes.wikiRead": "Read the wikis of the repositories, which say what is in their code.",
   "web.apiTokens.scopes.workspacesRead": "List workspaces and environments.",
   "web.apiTokens.scopes.workspacesWrite": "Create, start and stop workspaces, and build environments.",
   "web.beta.badge": "Beta",
