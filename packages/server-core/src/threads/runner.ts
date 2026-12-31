@@ -3301,10 +3301,13 @@ export class ThreadRunner {
     const thread = own?.repos?.length ? await this.lookUpRepoPrs(workspaceId, project, own, failed) : own
     // not for a report that came while this one looked: that one looks again
     if (thread?.prLookup === undefined || thread.lastReport?.at !== report) return thread
-    return this.patch(project, threadId, (th) => {
+    const saved = this.patch(project, threadId, (th) => {
       const tries = (th.prLookup ?? 0) + 1
       th.prLookup = failed.length > 0 && tries < PR_LOOKUPS ? tries : undefined
     })
+    // DOR-2: that it finished waits for this at the platform (outside-events.ts)
+    if (saved?.outside && saved.prLookup === undefined) this.host.changed(workspaceId, project.config.id)
+    return saved
   }
 
   /** PRQ-11: looks again for the PR of a thread whose lookup a restart cut short, or its host did not answer. Nothing while one looks. */
