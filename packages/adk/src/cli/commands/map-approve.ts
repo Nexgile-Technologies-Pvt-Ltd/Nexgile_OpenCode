@@ -1,8 +1,9 @@
-import { approve, contentText, entryDigest, keyOf, withKnown, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
-import { bytesOfDraft, readPackage } from '@nexgile/agent-spec/files'
+import { approve, contentText, entryDigest, keyOf, variantOfEntry, withKnown, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
+import { bytesOfDraft, readPackage, valueOfFile } from '@nexgile/agent-spec/files'
+import { bodiesOf, partOfId } from '@nexgile/agent-spec/tables'
 import { keySigner, type Signer } from '@nexgile/agent-spec/release'
-import { PACKAGE_LIMITS, PersonSchema, sourcesOf } from '@nexgile/agent-spec/schema'
-import { digestOf, pathOf, pathOfKey, signApproval, withoutComments } from '../../map/index.ts'
+import { PACKAGE_LIMITS, pathText, PersonSchema, sourcesOf } from '@nexgile/agent-spec/schema'
+import { digestOf, pathOf, pathOfKey, signApproval, valueWith, withoutComments, writtenKeyOf } from '../../map/index.ts'
 import type { Command, Result, Surroundings } from '../command.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { checkFiles, findingsOf, type Finding } from '../findings.ts'
@@ -38,12 +39,31 @@ const ownText = ({ files }: MapFolder, path: string): Uint8Array => new TextEnco
 
 /** Findings that say only that nobody has approved it. */
 const NOT_APPROVED = new Set(['WRITE_NOT_APPROVED', 'READ_NOT_APPROVED'])
+/** What only one variant says. Its name, for whom it holds and who approves it belong to the rule. */
+const IN_A_VARIANT = /^table\.variants\.of\[\d+\]\.(?!(?:id|title|values|owner)\b)/
+const isWithin = (of: string) => (place: string): boolean => place === of || place.startsWith(`${of}.`) || place.startsWith(`${of}[`)
 
-/** What the check of the package says against this file. An entry with an error cannot be approved. */
-function errorsOf(path: string, { files, show }: MapFolder, all: readonly Finding[]): Finding[] {
+/** The place of this variant in the file of its rule: `table.variants.of[0]`. */
+const placeOfVariant = ({ files }: MapFolder, path: string, id: string): string => `table.variants.of[${[...bodiesOf((valueOfFile(path, files.get(path)!) ?? {}) as Record<string, unknown>).keys()].indexOf(partOfId(id)!.variant)}]`
+
+/**
+ * What the check of the package says against this entry. One with an error cannot be approved. What is wrong in a variant is no reason against its rule,
+ * and what is wrong in the rule or in another variant is none against this one.
+ */
+function errorsOf({ kind, content: { id } }: MapEntry, folder: MapFolder, findings: readonly Finding[]): Finding[] {
+  const { files, show } = folder
+  const path = pathOf(kind, id)
+  const isAbout = kind === 'variant' ? isWithin(placeOfVariant(folder, path, id)) : kind === 'rule' ? (place: string) => !IN_A_VARIANT.test(place) : () => true
+  const all = findings.filter(({ file, place }) => file !== show(path) || isAbout(place))
   // alone, because a long list of findings about other files has an end
-  const own = findingsOf(readPackage(new Map([[path, files.get(path)!]])).problems.filter(({ file }) => file === path), show)
+  const own = findingsOf(readPackage(new Map([[path, files.get(path)!]])).problems.filter((one) => one.file === path && isAbout(pathText(one.path))), show)
   return own.length > 0 ? own : all.filter(({ file, severity, code }) => severity === 'error' && file === show(path) && !NOT_APPROVED.has(code))
+}
+
+/** A variant as its file has it, with the field that chooses it and nothing of the others. */
+function aloneInRule(content: EntryContent): Record<string, unknown> {
+  const { state: _state, ...body } = variantOfEntry({ content, state: 'draft' })
+  return { id: content.rule, table: { variants: { by: content.by, of: [body] } } }
 }
 
 async function signerFrom(word: string, around: Surroundings): Promise<{ signer: Signer; notes: string[] }> {
@@ -85,10 +105,10 @@ export const mapApprove: Command = {
     const all = new Map(first.disk.map.entries.map((entry) => [keyOf(entry), entry]))
     for (const key of wanted ?? []) if (!all.has(key)) throw wrongUse(`There is no ${key} in the package.`)
     const isWaiting = ({ state }: MapEntry): boolean => state !== 'approved'
-    const order = ['object', 'link', 'number', 'example', 'read', 'rule', 'action']
+    const order = ['object', 'link', 'number', 'example', 'read', 'rule', 'variant', 'action']
     const waiting = wanted ? wanted.map((key) => all.get(key)!) : [...all.values()].filter(isWaiting).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || (a.content.id < b.content.id ? -1 : 1))
     const { findings } = checkFiles(first.files, first.show)
-    const errors = new Map(waiting.map((entry) => [keyOf(entry), errorsOf(pathOf(entry.kind, entry.content.id), first, findings)]))
+    const errors = new Map(waiting.map((entry) => [keyOf(entry), errorsOf(entry, first, findings)]))
     const complete = waiting.filter((entry) => errors.get(keyOf(entry))!.length === 0)
     if (wanted && complete.length < waiting.length) return { exit: EXIT.problem, json: {}, findings: [...errors.values()].flat(), notes: ['An entry with an error cannot be approved.'] }
     const unfinished = waiting.length - complete.length
@@ -112,7 +132,7 @@ export const mapApprove: Command = {
         continue
       }
       // as its author wrote it, but without the approval that the file may still have from before
-      const text = new TextDecoder().decode(bytesOfDraft(path, entry.content, ownText(first, path)))
+      const text = new TextDecoder().decode(entry.kind === 'variant' ? bytesOfDraft(path, aloneInRule(entry.content)) : bytesOfDraft(path, entry.content, ownText(first, path)))
       const before = [...shownEntry(entry, text, `${at + 1} of ${complete.length}`), `You approve it as ${by}${role ? `, and say that you have the role ${role.slice(5)}, to which it belongs` : ''}.`]
       let answer = (await ask(`Type "${entry.content.id}" to approve exactly this. Enter leaves it as it is: `, before)).trim()
       while (answer !== '' && answer !== entry.content.id) answer = (await ask(`That is not "${entry.content.id}". Type it, or press Enter: `)).trim()
@@ -124,11 +144,11 @@ export const mapApprove: Command = {
       const latest = now.disk.map.entries.find((one) => keyOf(one) === key)
       const changed = latest && (await approve(latest, { by: { kind: 'person', id: by as `person:${string}`, roles: role ? [role] : [] }, at: new Date().toISOString(), today: today(), seen: await entryDigest(entry), ...(note === undefined ? {} : { note }) }))
       if (!changed?.ok) throw new CommandError(EXIT.problem, changed?.code ?? 'content_changed', `${key} was not approved. ${changed?.message ?? 'Its file is gone.'}`)
-      const { state, approved: approval, content } = changed.entry
-      const bytes = bytesOfDraft(path, { ...content, state, approved: approval }, ownText(now, path))
+      const { approved: approval } = changed.entry
+      const bytes = bytesOfDraft(path, valueWith(now.files, now.disk.map, changed.entry)!, ownText(now, path))
       const signature = await signApproval({ package: nameOf(now), entry: { kind: entry.kind, id: entry.content.id }, as: role, approved: approval! }, signer)
       const entries = now.disk.map.entries.map((one) => (keyOf(one) === key ? changed.entry : one))
-      await now.write(new Map([[path, bytes]]), { ...now.disk, map: { ...now.disk.map, entries }, written: { ...now.disk.written, [key]: await digestOf(bytes) }, approvals: { ...now.disk.approvals, [key]: signature } })
+      await now.write(new Map([[path, bytes]]), { ...now.disk, map: { ...now.disk.map, entries }, written: { ...now.disk.written, [writtenKeyOf(entry.kind, entry.content.id)]: await digestOf(bytes) }, approvals: { ...now.disk.approvals, [key]: signature } })
       approved.push(now.show(path))
     }
     const left = complete.length - approved.length - others.length

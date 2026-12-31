@@ -46,6 +46,19 @@ there.
 The file names the owner, or whoever approved last, and says the others in the note of the approval (`Also approved by person:…`), with their
 addresses, because programs read it. The page says all of them by their names, and of somebody who has left only that they are not here any more.
 
+### A variant of a decision table
+
+A decision table can have [variants](decision-tables.md#variants-for-a-region-a-customer-or-a-plan) for a region, a customer or a plan. Each of
+them is an entry of its own in the map, with the name of the rule and its own (`refund-limit.austria`), and **each is approved alone**:
+
+- The rule is approved with the basis, and with what each variant is called, by which field it is chosen, for which values it holds and who owns it.
+- A variant is approved with what is different in it, and with the field and the values that choose it. A changed cell of the basis leaves its
+  approval alone, and the page shows where it says something else than the basis now.
+- **The owner of a variant can approve this one without the right `studio.entry.approve`**, when it is a person and the approved basis names them. They
+  can approve neither the basis nor another variant. What the file says since then does not count, so nobody writes themselves into it.
+- A changed variant goes back to a draft, and the basis and the other variants keep their approval, whoever changed the file and with what: the page
+  of the table, the text, Git, a program or the assistant.
+
 ## What a decision is bound to
 
 A page sends the digest of the content that the person saw (`seen`), and the number of the entry's last change (`revision`). When one of
