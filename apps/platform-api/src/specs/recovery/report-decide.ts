@@ -21,7 +21,7 @@ import { peopleOf, restrictedAmong } from '../restricted/files.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { cut, isWaiting } from './report-lines.ts'
 import { lockReport, writeReportLine, writeScores } from './report-store.ts'
-import { groupOf, hasReport, oneLineJson, reportLines, reportRefused, seenOf, sideText, stateOf, type ReportLine } from './report.ts'
+import { groupOf, hasLines, oneLineJson, reportLines, reportRefused, seenOf, sideText, stateOf, type ReportLine } from './report.ts'
 import { RECOVERY_REPORT_ATTEMPTS, RECOVERY_REPORT_JOB, said } from './service.ts'
 import { readRun, type RunRow } from './store.ts'
 import { enqueueWith } from './work-store.ts'
@@ -48,7 +48,7 @@ async function open(tx: OrgTx, env: OpenPointsEnv, ctx: SpecsContext, actor: Spe
   const run = await readRun(tx, runId, { projectId })
   const project = await findLiveProject(tx, projectId)
   if (!run || !project) throw new ApiError('not_found')
-  if (!hasReport(run)) throw reportRefused('report_not_ready', 'There is a report once the run has ended or is paused.', { state: run.state })
+  if (!hasLines(run)) throw reportRefused('report_not_ready', 'There is a report once the run has written something.', { state: run.state })
   return { who: { tx, env, ctx, actor, run, project }, lines: (await reportLines(tx, run, actor.userId)).lines }
 }
 

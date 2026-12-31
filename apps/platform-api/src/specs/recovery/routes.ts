@@ -3,10 +3,11 @@
  * project's documents reads its recovery runs; who edits them plans, starts, pauses and stops one; what it may cost is
  * said by who manages the project. While the kill switch `specs.recovery_runs` is off, everything can be read and nothing
  * changes (the route gates of the registry); the answers then say that the person may change nothing. The tree of a run
- * (`specs.recovery.tree.*`, WHL-2) has the same rights, behind `specs.full_depth`, and so has the report at its end (`specs.recovery.report.*`, WHL-5).
+ * (`specs.recovery.tree.*`, WHL-2) has the same rights, behind `specs.full_depth`, and so have the run while it works (`specs.recovery.work.*`,
+ * WHL-4) and the report at its end (`specs.recovery.report.*`, WHL-5).
  */
 import type { OrgTx } from '@nexgile/db'
-import { RECOVERY_LIMITS, type RecoveryArea, type RecoveryRun, type RecoveryReport, type RecoveryTree, type SPECS_RECOVERY_REPORT_ROUTES, type SPECS_RECOVERY_ROUTES, type SPECS_RECOVERY_TREE_ROUTES } from '@nexgile/platform-client'
+import { RECOVERY_LIMITS, type RecoveryArea, type RecoveryRun, type RecoveryReport, type RecoveryTree, type SPECS_RECOVERY_REPORT_ROUTES, type SPECS_RECOVERY_ROUTES, type SPECS_RECOVERY_TREE_ROUTES, type SPECS_RECOVERY_WORK_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -44,6 +45,7 @@ import { changePage } from './report-change.ts'
 import { weighEnv, weighNow } from './report-weigh.ts'
 import { reportJson } from './report.ts'
 import { partOfReport, runsWithReport } from './report-part.ts'
+import { workJson, workPages } from './run-work.ts'
 import { sourcesOfRun } from './source-view.ts'
 import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.ts'
 import { cutTree } from './cut.ts'
@@ -51,10 +53,13 @@ import { answerTree, askTree, treeAskEnv } from './tree-ask.ts'
 import { approveTree, changeRunTree, treeJson, treePlace, undoTree, type TreeViewer } from './tree-service.ts'
 import { newProductOf } from './whole-product.ts'
 
-type R = typeof SPECS_RECOVERY_ROUTES & typeof SPECS_RECOVERY_TREE_ROUTES & typeof SPECS_RECOVERY_REPORT_ROUTES
+type R = typeof SPECS_RECOVERY_ROUTES & typeof SPECS_RECOVERY_TREE_ROUTES & typeof SPECS_RECOVERY_REPORT_ROUTES & typeof SPECS_RECOVERY_WORK_ROUTES
 
 /** A look at the files of a place asks the Git host. */
 const PLACE_READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+
+/** WHL-4: a page that shows a run while it works asks every second and a half, and somebody may have it open more than once. */
+const WORK_READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 
 /** DGN-1: what draws the map of a run, which no request asks for. */
 export const runMapEnv = (deps: AppDeps): RunMapEnv => ({
@@ -222,6 +227,25 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
       handle: async (ctx, { params, body }) => {
         const may = await viewer(ctx, params.projectId)
         return change(ctx, params.projectId, (tx, sctx, actor) => approveTree(tx, sctx, actor, may, { ready: ready(ctx, params.projectId), cut: cutTree }, params.projectId, params.runId, body))
+      },
+    },
+    'specs.recovery.work.get': {
+      ...read,
+      rateLimit: WORK_READS,
+      handle: async (ctx, { params }) => {
+        const { tx } = orgScope(ctx)
+        const row = await readRun(tx, params.runId, { projectId: params.projectId })
+        if (!row) throw new ApiError('not_found')
+        return workJson(tx, row, actorOf(ctx).userId, new Date(deps.now()))
+      },
+    },
+    'specs.recovery.work.pages': {
+      ...read,
+      handle: async (ctx, { params }) => {
+        const { tx } = orgScope(ctx)
+        const row = await readRun(tx, params.runId, { projectId: params.projectId })
+        if (!row) throw new ApiError('not_found')
+        return workPages(tx, row, actorOf(ctx).userId)
       },
     },
     'specs.recovery.report.runs': { ...read, handle: async (ctx, { params }) => ({ items: await runsWithReport(orgScope(ctx).tx, params.projectId, await hasPart(ctx, params.projectId)) }) },

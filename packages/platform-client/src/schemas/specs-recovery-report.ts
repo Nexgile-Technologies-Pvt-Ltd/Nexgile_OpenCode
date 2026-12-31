@@ -166,13 +166,18 @@ export const RecoveryReportLine = z.strictObject({
   threadId: Id.nullable(),
   /** Who may know it: whoever owns the code, or brought the file. */
   mayKnow: Person.nullable(),
-  /** The pages on which the agent can write what is decided: those that the line may be about, and that somebody took over. */
-  pages: z.array(z.strictObject({ title: z.string(), documentId: Id })).max(L.pages),
+  /**
+   * The pages on which the agent can write what is decided: those that the line may be about. `documentId`: somebody took it over, and the agent
+   * suggests the change there. Null: it waits (`pageId`, the page of the run), and the agent writes into its draft.
+   */
+  pages: z.array(z.strictObject({ title: z.string(), documentId: Id.nullable(), pageId: Id.nullable() })).max(L.pages),
   /** What the agent did with the decision: null when nobody asked for it. */
   change: z
     .strictObject({
       state: z.enum(['working', 'done', 'failed']),
-      /** Suggestions that it made on the page, and those that nobody accepted or rejected yet. None at all: the page says it already. */
+      /** It is in the text of a page that waits: nobody has to accept it. */
+      isWritten: z.boolean(),
+      /** Changes that it made or suggested on the page, and suggestions that nobody accepted or rejected yet. None at all: the page says it already. */
       suggested: Count,
       waiting: Count,
       /** Why it failed: one of `AGENT_JOB_ERRORS`. */
@@ -221,7 +226,8 @@ export const RecoveryReport = z.strictObject({
   product: z.string(),
   /** The reader may not read the whole project: it is the report of the pages that they may open, without the numbers of the rest and without the code. */
   isPart: z.boolean(),
-  state: z.enum(['done', 'stopped', 'paused', 'failed']),
+  /** While it works there is a report as well, of what is written until now: the page of the run shows its lines (WHL-4). */
+  state: z.enum(['running', 'done', 'stopped', 'paused', 'failed']),
   early: z.enum(RECOVERY_REPORT_EARLY).nullable(),
   /** Null while the run is only paused. */
   endedAt: Timestamp.nullable(),
@@ -297,7 +303,9 @@ export const AskReportLinesBody = z.strictObject({
 })
 export type AskReportLinesBody = z.infer<typeof AskReportLinesBody>
 
-export const ChangeReportPageBody = z.strictObject({ line: LineId, seen: z.string().max(100), documentId: Id })
+export const ChangeReportPageBody = z
+  .strictObject({ line: LineId, seen: z.string().max(100), documentId: Id.optional(), pageId: Id.optional() })
+  .refine((b) => (b.documentId === undefined) !== (b.pageId === undefined), { message: 'names one page, by `documentId` or by `pageId`' })
 export type ChangeReportPageBody = z.infer<typeof ChangeReportPageBody>
 
 export const OrderReportLineBody = z

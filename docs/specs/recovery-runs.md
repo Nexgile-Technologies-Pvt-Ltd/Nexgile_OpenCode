@@ -523,6 +523,27 @@ read again only when one of them changed.
   leads to Knowledge: what you add there is read by the areas that have not started yet.
 - **Only on paper:** what a file or a finished ticket promises and no code does, with its words. A press opens the file at these words.
 
+### While it works
+
+`specs.full_depth` (WHL-4). Two reads say how a run that writes documents is getting on, to everybody who may read the project
+(`packages/platform-client/src/schemas/specs-recovery-work.ts`, `apps/platform-api/src/specs/recovery/run-work.ts`):
+
+- **`GET …/:runId/work`** (`specs.recovery.work.get`) is small, for a page that asks every second or two: at most six helpers, those that work first, each with its
+  family of features, what it does now, how far it is and since when; how many others there are, by state; what it cost; how many features have a page and how many
+  rules were compared with the code. What a helper does is one of `RECOVERY_DOING`, made from the last step of its answer (`run-doing.ts`), and the name of the
+  thing for whoever may open it. After twelve seconds without a step it thinks, or writes when pages are missing.
+- **`GET …/:runId/work/pages`** (`specs.recovery.work.pages`) has the finished pages with their requirements, criteria, errors and limits, flags and questions, those
+  that need a person first, at most 300. `mark` of the first read is another value whenever something of it changed, or of the lines of [the report](#the-report).
+
+[The report](#the-report) can be read while the run works, with the state `running` and without what only the end says. So a question can be answered at once, and
+nobody has to: the run goes on without an answer. An answer goes where it is needed:
+
+- **Its helper is still at work:** with each page that it hands in it is told what was decided since the page before (`decided.ts`), and what it writes from then on
+  follows the decision and names it as its source. A helper that begins later is told all decisions of the run.
+- **The page waits and nobody took it over:** the agent writes the decision into its text (`report_change` with `pageId`, `waiting-page.ts`). Taking the decision back
+  puts the words of before there, as long as nobody changed them since.
+- **Somebody took the page over:** the agent suggests the change there, as after the end.
+
 ### Look through what an area proposed
 
 **Create all of this area** shows once what the area proposed, in the order in which it is created: a feature before the ones that go
@@ -621,9 +642,9 @@ that stays, whatever the agent says later.
 - **Decide**: what is on paper holds, what the code does holds, something else holds (in words, or one of the answers that the agent offered), or it is not worth a
   decision. The line becomes an [open point](open-points.md) with that decision, linked to the pages that it is about, or goes on with the one it has. The
   decision is one thing in the report, in the list of open points and beside the page.
-- **Have the page changed**: the agent writes what was decided on the page that the line is about, or on one of those that were written where it was found, once
-  somebody took it over (agent job `report_change`). It gets the page and the decision, no file and no tool, and names whole sections; the edits are made by the
-  program and stand on the page as [suggestions](suggestions.md) that a person accepts or rejects. A requirement that says something else afterwards has the
+- **Have the page changed**: the agent writes what was decided on the page that the line is about, or on one of those that were written where it was found (agent
+  job `report_change`). It gets the page and the decision, no file and no tool, and names whole sections; the edits are made by the program. On a page that somebody
+  took over they stand as [suggestions](suggestions.md) that a person accepts or rejects; a page that nobody took over yet is a draft, and they go into its text. A requirement that says something else afterwards has the
   decision as its source. The agent works on one page at a time (409 `report_changing`), and a second decision about it goes into one suggestion with those that
   still wait. When a decision is taken back or made anew, what the agent suggested because of it and nobody accepted goes.
 - **Ask**: one line or several, each an open point of the person who is asked, with a day. The report suggests who may know: whoever keeps or brought the file, or
@@ -667,10 +688,11 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `POST /:runId/tree/approval` | approve all of it, or `only` some features; `version` is that of the tree |
 | `GET /:runId/tree/place?repositoryId=&path=&file=` | the files of a place that the tree names, or the text of one |
 | `GET …/recovery-reports` (beside `recovery-runs`) | the newest 50 runs that left a report, of which you may open a page |
-| `GET /:runId/report` | [the report](#the-report); `isPart`: only of the pages that you may open; 409 `report_not_ready` while the run works, or when it never began |
+| `GET /:runId/report` | [the report](#the-report); `isPart`: only of the pages that you may open; 409 `report_not_ready` when it never began. While it works `state` is `running` |
+| `GET /:runId/work`, `GET /:runId/work/pages` | [a run while it works](#while-it-works): who does what now, and the finished pages; 404 for a run that never began or only checked |
 | `POST /:runId/report/decisions` (`Idempotency-Key`) | decide `line` (`choice` `paper`, `code`, `other`, `nothing`), or take that back (`open`); `seen` is that of the line, and another one is a 409 `version_conflict` with the line as it is |
 | `POST /:runId/report/questions` (`Idempotency-Key`) | ask people, up to 100 lines at once, all or none |
-| `POST /:runId/report/changes` (202, `Idempotency-Key`) | have the agent write the decision of `line` on the page `documentId`, one of the line's `pages`; `change` of the line says how far it is |
+| `POST /:runId/report/changes` (202, `Idempotency-Key`) | have the agent write the decision of `line` on a page, one of the line's `pages`: `documentId`, or `pageId` for one that nobody took over yet; `change` of the line says how far it is |
 | `PATCH /:runId/report/order`, `POST …/order` (202) | move a line or say what it costs; have the agent weigh those that nobody weighed yet |
 
 An area says how many documents it proposed and questions it asked, what it cost, its tries, why the last one failed, and the chat

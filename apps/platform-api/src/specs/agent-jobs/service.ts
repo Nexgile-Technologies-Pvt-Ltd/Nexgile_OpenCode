@@ -197,7 +197,7 @@ export interface CreateAgentJobInput {
   /** WHL-5's `weigh_report`: the recovery run whose report the agent puts in order, and how many lines (never taken from a request body). */
   reportOrder?: { runId: string; lines: number }
   /** WHL-5's `report_change`: the page on which the agent writes what was decided of these lines of a report (never taken from a request body). */
-  reportChange?: { runId: string; documentId: string; same: readonly string[] }
+  reportChange?: { runId: string; documentId: string | null; pageId: string | null; same: readonly string[] }
   /** OLD-6's `check_sentences`, `reword_rules` and `check_new_words`: how many rules of a change of words (never taken from a request body). */
   wordChange?: { changeId: string; texts: number }
   /** SOU-3: the changed value whose places a `same_value` job looks at, and how many they are. */

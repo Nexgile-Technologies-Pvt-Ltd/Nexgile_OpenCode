@@ -688,6 +688,8 @@ describe('the registry', () => {
       'specs.recovery.tree.ask': ['specs.recovery_runs', 'specs.full_depth'],
       'specs.recovery.tree.answer': ['specs.recovery_runs', 'specs.full_depth'],
       'specs.recovery.tree.approve': ['specs.recovery_runs', 'specs.full_depth'],
+      'specs.recovery.work.get': 'specs.full_depth',
+      'specs.recovery.work.pages': 'specs.full_depth',
       'specs.recovery.report.get': 'specs.full_depth',
       'specs.recovery.report.decide': 'specs.full_depth',
       'specs.recovery.report.ask': 'specs.full_depth',

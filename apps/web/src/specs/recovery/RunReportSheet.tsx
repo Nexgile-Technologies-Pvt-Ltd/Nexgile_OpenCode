@@ -21,7 +21,7 @@ import { openPointPath } from '../paths'
 import { useProjectMembers } from '../project-people'
 import type { RecoveryProblem } from './model'
 import { usePersonName } from './parts'
-import { answersOf, elsewhereHref, linesOf, moved, nextOpen, pageHref, reportProblem, sideHref, type Answer, type RunReportStore } from './run-report'
+import { answersOf, elsewhereHref, linesOf, moved, nextOpen, pageHref, pageId, pageOfLine, reportProblem, sideHref, type Answer, type RunReportStore } from './run-report'
 import { ChangeState, ELSEWHERE, LineChip, lineSheet, useCostWords, type LinePlace } from './RunReportLines'
 
 const L = RECOVERY_REPORT_LIMITS
@@ -166,28 +166,28 @@ function Said({ line, report, place, store, isQueued, notChanged, onSaid }: Pick
   )
 }
 
-/** The pages on which the agent can write what is decided; none: nobody took one over yet. */
-function PageChoice({ id, pages, value, onChange }: { id: string; pages: RecoveryReportLine['pages']; value: string; onChange(documentId: string): void }) {
+/** The pages on which the agent can write what is decided. */
+function PageChoice({ id, pages, value, onChange }: { id: string; pages: RecoveryReportLine['pages']; value: string; onChange(page: string): void }) {
   const { t } = useTranslation()
   if (pages.length < 2) return null
   return (
     <select id={id} aria-label={t(`${K}.change.which`)} className={`${SPECS_FIELD} max-w-full truncate`} value={value} onChange={(e) => onChange(e.target.value)} data-report-change-page="">
-      {pages.map((p) => <option key={p.documentId} value={p.documentId}>{p.title}</option>)}
+      {pages.map((p) => <option key={pageId(p)} value={pageId(p)}>{p.title}</option>)}
     </select>
   )
 }
 
-/** A decision that is on no page yet: the agent can still suggest it there. */
+/** A decision that is on no page yet: the agent can still write or suggest it there. */
 function Suggest({ line, store, again }: { line: RecoveryReportLine; store: RunReportStore; again: boolean }) {
   const { t } = useTranslation()
   const id = useId()
-  const [page, setPage] = useState(line.pages[0]?.documentId ?? '')
-  const one = line.pages.find((p) => p.documentId === page) ?? line.pages[0]
+  const [page, setPage] = useState('')
+  const one = line.pages.find((p) => pageId(p) === page) ?? line.pages[0]
   if (!one) return null
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">
-      <PageChoice id={id} pages={line.pages} value={one.documentId} onChange={setPage} />
-      <button type="button" className={`text-start wrap-anywhere ${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} onClick={() => store.change(line.id, one.documentId)} data-report-suggest="">{t(again ? `${K}.change.again` : `${K}.change.now`, { page: one.title })}</button>
+      <PageChoice id={id} pages={line.pages} value={pageId(one)} onChange={setPage} />
+      <button type="button" className={`text-start wrap-anywhere ${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} onClick={() => store.change(line.id, one)} data-report-suggest="">{t(again ? `${K}.change.again` : one.documentId === null ? `${K}.change.write` : `${K}.change.now`, { page: one.title })}</button>
     </div>
   )
 }
@@ -202,14 +202,14 @@ function Decide({ line, report, store, onSaid }: { line: RecoveryReportLine; rep
   const [why, setWhy] = useState('')
   const [isTouched, setTouched] = useState(false)
   // without a page of its own the line could be about any of them: nobody finds a suggestion on a page that was only the first one
-  const [withPage, setWithPage] = useState(line.pages.some((p) => p.documentId === line.page?.documentId))
-  const [page, setPage] = useState(line.pages[0]?.documentId ?? '')
+  const [withPage, setWithPage] = useState(pageOfLine(line) !== null)
+  const [page, setPage] = useState('')
   // the same press sent again, after an answer that was lost, decides once
   const key = useRef<{ of: string; key: string } | null>(null)
   const answer = answers.find((a) => a.id === chosen) ?? null
   const own = text.trim()
   const fault = !answer ? t(`${K}.decide.choose`) : answer.id === 'other' && own === '' ? t(`${K}.decide.missing`) : null
-  const documentId = (line.pages.find((p) => p.documentId === page) ?? line.pages[0])?.documentId ?? null
+  const target = line.pages.find((p) => pageId(p) === page) ?? pageOfLine(line) ?? line.pages[0]
   const decide = (a: Answer, goesOn: boolean) =>
     send.send(async () => {
       const body = { line: line.id, seen: line.seen, choice: a.choice, ...(a.optionId ? { optionId: a.optionId } : a.id === 'other' ? { text: own } : {}), ...(why.trim() ? { why: why.trim() } : {}) }
@@ -217,7 +217,7 @@ function Decide({ line, report, store, onSaid }: { line: RecoveryReportLine; rep
       if (key.current?.of !== of) key.current = { of, key: createIdempotencyKey() }
       const next = nextOpen(report, line.id)
       await store.decide(body, key.current.key)
-      if (withPage && documentId && a.choice !== 'nothing') store.change(line.id, documentId)
+      if (withPage && target && a.choice !== 'nothing') store.change(line.id, target)
       onSaid(t(`${K}.said.decided`, { title: line.title }))
       if (goesOn && next) passTo(lineSheet(next.id))
     })
@@ -252,13 +252,13 @@ function Decide({ line, report, store, onSaid }: { line: RecoveryReportLine; rep
         <label htmlFor={`${id}-why`} className="font-medium">{t(`${K}.decide.why`)}</label>
         <textarea id={`${id}-why`} dir="auto" rows={2} className={SPECS_AREA} value={why} maxLength={L.whyChars} disabled={send.busy} onChange={(e) => setWhy(e.target.value)} data-report-why-field="" />
       </div>
-      {line.pages.length > 0 && chosen !== 'nothing' && (
+      {target && chosen !== 'nothing' && (
         <div className="flex min-w-0 flex-col gap-2">
           <label className="flex min-w-0 items-start gap-2.5 pointer-coarse:min-h-11">
             <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-accent-solid" checked={withPage} disabled={send.busy} onChange={(e) => setWithPage(e.target.checked)} data-report-with-page="" />
-            <span className="min-w-0 wrap-anywhere">{line.pages.length === 1 ? t(`${K}.change.tick`, { page: line.pages[0]!.title }) : t(`${K}.change.tickSome`)}</span>
+            <span className="min-w-0 wrap-anywhere">{line.pages.length === 1 ? t(target.documentId === null ? `${K}.change.tickWrite` : `${K}.change.tick`, { page: target.title }) : t(`${K}.change.tickSome`)}</span>
           </label>
-          {withPage && <PageChoice id={`${id}-page`} pages={line.pages} value={page} onChange={setPage} />}
+          {withPage && <PageChoice id={`${id}-page`} pages={line.pages} value={pageId(target)} onChange={setPage} />}
         </div>
       )}
       <SpecsProblemNotice problem={send.problem} />

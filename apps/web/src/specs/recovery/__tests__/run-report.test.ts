@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { setupI18n, i18n } from '@nexgile/shared/i18n'
 import { decidedWords } from '@nexgile/spec-model/run-report-words'
 import { RECOVERY_REPORT_KINDS, type RecoveryReport, type RecoveryReportLine } from '@nexgile/platform-client'
-import { aboutOf, answersOf, askable, elsewhereHref, headline, isMoving, linesOf, moved, nextOpen, pageHref, reportProblem, RunReportStore, sideHref, withReport } from '../run-report'
-import { BASKET, KIM, line, LINES, ORDERS, pageAt, report, ReportService, runSummary, RUN } from './report-fixtures'
+import { aboutOf, answersOf, askable, elsewhereHref, headline, isMoving, linesOf, moved, nextOpen, pageHref, pageOfLine, reportProblem, RunReportStore, sideHref, withReport } from '../run-report'
+import { BASKET, KIM, line, LINES, ORDERS, pageAt, report, ReportService, RETURNS, runSummary, RUN } from './report-fixtures'
 import { refusedWith, treeId } from './tree-fixtures'
 
 setupI18n([])
@@ -182,8 +182,8 @@ describe('the store', () => {
     const { service, store, names, now } = open()
     await store.read()
     for (const title of [/paid order/, /card charged/]) await store.decide({ line: by(title).id, seen: by(title).seen, choice: 'paper' }, `d${title}`)
-    store.change(by(/paid order/).id, ORDERS.documentId)
-    store.change(by(/card charged/).id, ORDERS.documentId)
+    store.change(by(/paid order/).id, ORDERS)
+    store.change(by(/card charged/).id, ORDERS)
     await tick()
     expect([now(/paid order/).change?.state, now(/card charged/).change, [...store.get().queued], isMoving(store.get())]).toEqual(['working', null, [by(/card charged/).id], true])
     service.written()
@@ -200,7 +200,7 @@ describe('the store', () => {
     await store.read()
     await store.decide({ line: by(/card charged/).id, seen: by(/card charged/).seen, choice: 'code' }, 'd')
     service.before = (name) => { if (name.endsWith('.change')) throw refusedWith('conflict', 'report_changing') }
-    store.change(by(/card charged/).id, BASKET.documentId)
+    store.change(by(/card charged/).id, BASKET)
     await tick()
     expect([store.get().queued.size, store.get().notChanged.size]).toEqual([1, 0])
     service.before = () => {}
@@ -209,16 +209,37 @@ describe('the store', () => {
     await tick()
     expect([now(/card charged/).change, store.get().queued.size]).toEqual([null, 0])
   })
+  test('has it write into a page that nobody took over yet, which is named by its place in the run (WHL-4)', async () => {
+    const { service, store, now } = open()
+    service.set(by(/card charged/).id, { pages: [RETURNS] })
+    await store.read()
+    const one = now(/card charged/)
+    await store.decide({ line: one.id, seen: one.seen, choice: 'code' }, 'd')
+    store.change(one.id, RETURNS)
+    await tick()
+    expect(service.calls.findLast((c) => c.name.endsWith('.change'))!.body).toEqual({ line: one.id, seen: expect.any(String), pageId: RETURNS.pageId })
+    expect(now(/card charged/).change?.state).toBe('working')
+  })
+  test('the page that a line is meant for: its own, or the only one of its part; never one of several', () => {
+    const one = by(/card charged/)
+    const waits = pageAt(RETURNS.title, 'send-something-back')
+    expect(pageOfLine({ ...one, page: null, pages: [ORDERS, BASKET] })).toBe(null)
+    expect(pageOfLine({ ...one, page: null, pages: [RETURNS] })).toEqual(RETURNS)
+    expect(pageOfLine({ ...one, page: null, pages: [] })).toBe(null)
+    expect(pageOfLine({ ...one, page: waits, pages: [ORDERS, RETURNS] })).toEqual(RETURNS)
+    expect(pageOfLine({ ...one, page: waits, pages: [ORDERS] })).toBe(null)
+    expect(pageOfLine({ ...one, page: pageAt(BASKET.title, 'fill-the-basket', BASKET.documentId), pages: [ORDERS, BASKET] })).toEqual(BASKET)
+  })
   test('says at the line why the agent does not write on the page', async () => {
     const { service, store } = open()
     await store.read()
     await store.decide({ line: by(/paid order/).id, seen: by(/paid order/).seen, choice: 'code' }, 'd')
     service.before = (name) => { if (name.endsWith('.change')) throw refusedWith('conflict', 'report_nothing_to_change') }
-    store.change(by(/paid order/).id, ORDERS.documentId)
+    store.change(by(/paid order/).id, ORDERS)
     await tick()
     expect([store.get().queued.size, store.get().notChanged.get(by(/paid order/).id)?.key]).toEqual([0, 'specs.recovery.report.refused.nothingToChange'])
     service.before = () => {}
-    store.change(by(/paid order/).id, ORDERS.documentId)
+    store.change(by(/paid order/).id, ORDERS)
     await tick()
     expect(store.get().notChanged.size).toBe(0)
   })

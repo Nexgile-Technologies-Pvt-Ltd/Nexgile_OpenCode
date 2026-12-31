@@ -9,8 +9,10 @@ export const ADAM = { id: treeId(0xb2), name: 'Adam Orders' }
 export const ME = { id: treeId(0xe1), name: 'Eddie Editor' }
 export const RUN = treeId(0xc1)
 export const EARLIER = treeId(0xc2)
-export const ORDERS = { title: 'Cancel an order', documentId: treeId(0xd1) }
-export const BASKET = { title: 'Fill the basket', documentId: treeId(0xd2) }
+export const ORDERS = { title: 'Cancel an order', documentId: treeId(0xd1), pageId: null }
+export const BASKET = { title: 'Fill the basket', documentId: treeId(0xd2), pageId: null }
+/** A page of the run that nobody took over yet. */
+export const RETURNS = { title: 'Send something back', documentId: null, pageId: treeId(0xd3) }
 
 /** A page that somebody took over, or one that waits. */
 export const pageAt = (title: string, name: string, documentId: string | null = null): NonNullable<RecoveryReportLine['page']> => ({ title, kind: 'feature', documentId, name, isGone: false, proposal: documentId ? null : { messageId: treeId(0x710), proposalId: 'p2' } })
@@ -145,8 +147,9 @@ export class ReportService {
     this.put({ lines: this.now.lines.map((l) => (l.id === id ? { ...l, ...over, seen: `${l.id.slice(-4)}.${++next}` } : l)) })
   }
   /** The agent ends what it writes on the pages. */
-  written(suggested = 1): void {
-    this.put({ lines: this.now.lines.map((l) => (l.change?.state === 'working' ? { ...l, change: { state: 'done', suggested, waiting: suggested, error: null } } : l)) })
+  /** The agent is ready; `isWritten`: into the text of a page that nobody took over. */
+  written(suggested = 1, isWritten = false): void {
+    this.put({ lines: this.now.lines.map((l) => (l.change?.state === 'working' ? { ...l, change: { state: 'done', isWritten, suggested, waiting: isWritten ? 0 : suggested, error: null } } : l)) })
   }
 
   private seen(id: string, seen: string): RecoveryReportLine {
@@ -202,10 +205,10 @@ export class ReportService {
         return this.now
       }
       case 'specs.recovery.report.change': {
-        const { line: id, seen, documentId } = body as { line: string; seen: string; documentId: string }
+        const { line: id, seen, documentId, pageId } = body as { line: string; seen: string; documentId?: string; pageId?: string }
         this.seen(id, seen)
-        if (this.now.lines.some((l) => l.change?.state === 'working' && l.pages.some((p) => p.documentId === documentId))) throw refusedWith('conflict', 'report_changing')
-        this.put({ lines: this.now.lines.map((l) => (l.id === id ? { ...l, change: { state: 'working', suggested: 0, waiting: 0, error: null } } : l)) })
+        if (this.now.lines.some((l) => l.change?.state === 'working' && l.pages.some((p) => (documentId ? p.documentId === documentId : p.pageId === pageId)))) throw refusedWith('conflict', 'report_changing')
+        this.put({ lines: this.now.lines.map((l) => (l.id === id ? { ...l, change: { state: 'working', isWritten: false, suggested: 0, waiting: 0, error: null } } : l)) })
         return this.now
       }
       case 'specs.recovery.report.weigh':

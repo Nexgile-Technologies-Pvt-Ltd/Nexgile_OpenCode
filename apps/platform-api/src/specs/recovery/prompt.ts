@@ -70,6 +70,8 @@ export interface AreaPrompt {
   system?: readonly string[]
   /** WHL-1: the area is a branch of the tree that a person approved: what it writes is settled, and it may read the whole repository. */
   branch?: readonly string[]
+  /** WHL-4: what people decided about the run until now, as decided.ts says it. */
+  decided?: readonly string[]
 }
 
 /** One file of the technical code: all of it, or its pieces with their lines. */
@@ -153,6 +155,7 @@ function areaLines(p: AreaPrompt): string[] {
     ...(p.severalRepositories ? [`The project has other repositories too: every code link names this one, as \`#[[file:${oneLine(p.area.repositoryName)}//<path>]]\`.`, ''] : []),
     ...(p.system ?? []),
     ...written,
+    ...(p.decided?.length ? ['## What people decided', '', ...p.decided] : []),
     '## The common list of features',
     '',
     ...(branch

@@ -139,8 +139,9 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
   const sheet = useSheet()
   const filesOn = useFlag(DOCUMENT_FILES_FLAG, orgId)
 
+  // while the run works its own page has the lines that wait for people (WritingBoard)
+  if (report?.state === 'running' || (!report && problem?.key === `${K}.refused.notReady`)) return <NoReport place={place} runId={runId} isPart={isPart} />
   if (!report) {
-    if (problem?.key === `${K}.refused.notReady`) return <NoReport place={place} runId={runId} isPart={isPart} />
     return problem ? <SpecsProblemNotice problem={problem} onRetry={readAgain} /> : <SkeletonRows rows={8} label={t(`${K}.loading`)} />
   }
   const say = sayOf((key, values) => t(key, values))

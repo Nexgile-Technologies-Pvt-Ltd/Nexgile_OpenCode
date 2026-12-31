@@ -137,16 +137,18 @@ export function ChangeState({ line, isQueued = false }: { line: RecoveryReportLi
   const { t } = useTranslation()
   const { change } = line
   const words = change?.state === 'working' || isQueued
-    ? t('specs.recovery.report.change.working')
+    ? t(line.pages.length > 0 && line.pages.every((p) => p.documentId === null) ? 'specs.recovery.report.change.writes' : 'specs.recovery.report.change.working')
     : !change
       ? null
       : change.state === 'failed'
         ? t('specs.recovery.report.change.failed')
         : change.suggested === 0
           ? t('specs.recovery.report.change.there')
-          : change.waiting > 0
-            ? t('specs.recovery.report.change.waits', { count: change.waiting, formatted: formatNumber(change.waiting) })
-            : t('specs.recovery.report.change.answered')
+          : change.isWritten
+            ? t('specs.recovery.report.change.written')
+            : change.waiting > 0
+              ? t('specs.recovery.report.change.waits', { count: change.waiting, formatted: formatNumber(change.waiting) })
+              : t('specs.recovery.report.change.answered')
   return words && <p className="flex items-center gap-1.5 text-foreground/70" data-report-change={isQueued ? 'working' : change?.state}>{(change?.state === 'working' || isQueued) && <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 motion-safe:animate-spin" />}{words}</p>
 }
 

@@ -1350,6 +1350,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.recovery.tree.place` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/tree/place) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.tree.undo` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/tree/undo) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.updateArea` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas/:areaId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.work.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/work) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.work.pages` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/work/pages) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.rehearsals.create` (POST /api/v1/orgs/:orgId/specs/:specId/rehearsals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.rehearsals.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId/rehearsals/:rehearsalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.rehearsals.list` (GET /api/v1/orgs/:orgId/specs/:specId/rehearsals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |

@@ -160,6 +160,7 @@ import { getSpecRow, hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs
 import { findItem, keyOf, readItem } from '../../specs/work-items/records.ts'
 import { wordingKey } from '../../specs/rule-certainty.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
+import { decidedMeanwhile } from '../../specs/recovery/decided.ts'
 import { claimDocument, proposedAgain } from '../../specs/recovery/work-store.ts'
 import { asPage, checkPage, linesNote, pageAddresses, pageWorkOf, refuseWhenThere, type PageWork } from './design-page.ts'
 import { scopeOn } from '../../specs/scope/flag.ts'
@@ -794,7 +795,8 @@ export const proposeDocumentTool = defineSpecsTool(
     }
     const proposed = await propose(deps, ctx, 'propose_document', place, check, async (tx, made) => {
       await keepInCommonList(deps, tx, place.turn, made)
-      return asked.said() + pageSaid + markers + (await notedPage(deps, tx, ctx, place, made, asked.written(), given.outline))
+      const decided = place.turn.recovery?.kind === 'area' ? await decidedMeanwhile(tx, place.turn.recovery, { messageId: place.turn.messageId, proposalId: made.id, userId: ctx.principal.userId }) : ''
+      return asked.said() + pageSaid + markers + (await notedPage(deps, tx, ctx, place, made, asked.written(), given.outline)) + decided
     }, undefined, () => {
       const { page } = asked.written()
       return page?.messageId === place.turn.messageId ? page.proposal.id : undefined

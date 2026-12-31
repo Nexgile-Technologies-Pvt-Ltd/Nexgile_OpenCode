@@ -25,6 +25,7 @@ import { readMap } from '../design-map/read.ts'
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { branchLines, branchPrompt } from '../recovery/branch-prompt.ts'
 import { keptFeatures } from '../recovery/cut.ts'
+import { decidedLines, decidedSince } from '../recovery/decided.ts'
 import { decidedIn, featureAddress, isUnwritten, liveDesign, pagesOfDesign, proposedPage } from '../recovery/page-docs.ts'
 import { pagePromptLines, type PagePrompt } from '../recovery/page-prompt.ts'
 import { AREA_WITHOUT_TOOLS, areaPromptLines, mergePromptLines, type AreaPrompt, type ListedDocument, type MergeCandidate } from '../recovery/prompt.ts'
@@ -336,7 +337,8 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   const map = env.flagEnabled(FULL_DEPTH_FLAG, { orgId: tx.orgId, userId: input.userId }) ? await readRunMap(tx, work.runId) : null
   const system = map ? systemLines(mapFor(map, [...input.repositoryNames, ...input.readingNames]), { repository: area.repositoryName, places: area.paths.map((x) => x.path) }) : []
   const branch = await linesOfBranch(tx, work)
-  const p: AreaPrompt = { system, area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused, technical, list: await commonList(tx, work), ...(sources ? { sources } : {}), ...(branch ? { branch } : {}) }
+  const decided = branch ? decidedLines(await decidedSince(tx, work, input.userId, null), false) : []
+  const p: AreaPrompt = { system, area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused, technical, list: await commonList(tx, work), ...(sources ? { sources } : {}), ...(branch ? { branch, decided } : {}) }
   const skill = await recoverySkill(tx, work.projectId)
   return {
     skillId: skill.ownId,

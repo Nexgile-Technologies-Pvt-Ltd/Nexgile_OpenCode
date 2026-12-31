@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import type { BrowserContextOptions, Page } from '@playwright/test'
 import type { RecoveryReportLine } from '@nexgile/platform-client'
 import { browserPage } from '../../../shell/__tests__/fixtures/browser-page'
-import { KIM, LINES, ORDERS, type ReportService } from './report-fixtures'
+import { KIM, LINES, ORDERS, RETURNS, type ReportService } from './report-fixtures'
 
 const fixture = await browserPage(join(import.meta.dir, 'browser/report-entry.tsx'))
 type InPage = Window & { service: ReportService; letGo?(): void }
@@ -79,6 +79,23 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     await title(page, /9 things need you/)
     expect(await bodies(page, 'decide')).toEqual([{ line: PAID, seen: '1.0', choice: 'paper', why: 'The handbook is what we promise.' }])
     expect(await bodies(page, 'change')).toEqual([{ line: PAID, seen: expect.any(String), documentId: ORDERS.documentId }])
+  }), 60_000)
+
+  test('an answer goes into the text of a page that nobody took over yet, without a suggestion to accept (WHL-4)', () => open('', async (page) => {
+    await set(page, CHARGED, { pages: [RETURNS] })
+    await look(page)
+    await row(page, CHARGED).locator('[data-report-does]').click()
+    const one = sheet(page, CHARGED)
+    // the only page of its part is meant
+    await one.getByText('Have the agent write this into the page Send something back').waitFor()
+    expect(await one.locator('[data-report-with-page]').isChecked()).toBe(true)
+    await one.locator('[data-report-answer="code"]').check()
+    await one.locator('[data-report-save]').click()
+    await one.getByText('The agent writes this into the page.').waitFor()
+    expect(await bodies(page, 'change')).toEqual([{ line: CHARGED, seen: expect.any(String), pageId: RETURNS.pageId }])
+    await page.evaluate(() => (window as unknown as InPage).service.written(1, true))
+    await one.getByText('This is in the text of the page.').waitFor({ timeout: 10_000 })
+    expect(await one.locator('[data-report-change-open]').count()).toBe(0)
   }), 60_000)
 
   test('two decisions of one page wait for each other', () => open(`?sheet=line:${CHARGED}`, async (page) => {

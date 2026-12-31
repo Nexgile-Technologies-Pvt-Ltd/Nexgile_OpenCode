@@ -108,7 +108,7 @@ async function intoProposal(env: RuleVerdictsEnv, tx: OrgTx, row: VerdictRow): P
 }
 
 /** SOU-2: a flag at its line with other words. An answer that would change words which are gone is none any more. */
-function withLine(flag: ProposalFlag, line: string): ProposalFlag {
+export function withLine(flag: ProposalFlag, line: string): ProposalFlag {
   if (flag.quote === null || holdsQuote(line, flag.quote)) return { ...flag, anchorText: line }
   const answers = flag.answers.filter((a) => a.side === 'there' || a.change === 'keep')
   return { ...flag, anchorText: line, quote: null, answers: answers.length > 1 ? answers : [], recommended: null }
