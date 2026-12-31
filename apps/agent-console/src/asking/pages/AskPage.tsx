@@ -60,7 +60,9 @@ function Parts({ me, ...of }: OfDatabase & Pick<ConsolePageProps, 'me'>) {
   const asking = useRef<HTMLDivElement>(null)
   const toAsking = () => {
     asking.current?.scrollIntoView({ block: 'start' })
-    asking.current?.querySelector('textarea')?.focus({ preventScroll: true })
+    // while its code is on the way there is no field yet
+    const field = asking.current?.querySelector('textarea') ?? asking.current
+    field?.focus({ preventScroll: true })
   }
   return (
     <>
@@ -75,7 +77,7 @@ function Parts({ me, ...of }: OfDatabase & Pick<ConsolePageProps, 'me'>) {
             <DescribedTables {...of} />
             {maySee({ needs: 'connections.questions.look' }, area.roles) && <OpenPage page={LOOK} {...of} />}
           </div>
-          <div ref={asking} className="min-w-0 scroll-mt-4 space-y-4">
+          <div ref={asking} tabIndex={-1} className="min-w-0 scroll-mt-4 space-y-4 focus:outline-none">
             <OpenPage page={ASK} {...of} me={me} given={given} onUsed={() => setGiven(null)} />
             {isHere({ feature: 'files' }, area) && <OpenPage page={JSON_FILE} {...of} onGive={setGiven} />}
           </div>

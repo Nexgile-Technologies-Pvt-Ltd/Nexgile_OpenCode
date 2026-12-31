@@ -74,6 +74,9 @@ export function askedLimitsTests(server: () => TestMongo): void {
       const narrow = await ask("select count(*) from event where kind = 'k7'", { connection: 'small' })
       expect(narrow).toMatchObject({ kind: 'done', output: { rows: [[String(EVENTS / 100)]] }, used: { documents: EVENTS / 100 } })
       expect(await pipelinesSince(begin)).toBe(1)
+      // nothing stands before the limit, so the database stops there. An order needs all of them
+      expect(await ask('select id, size from event limit 5', { connection: 'small' })).toMatchObject({ kind: 'done', used: { documents: 6 } })
+      expect(await ask('select id, size from event order by size limit 5', { connection: 'small' })).toMatchObject({ code: 'too_expensive' })
       // the number of documents of a whole collection stands in its statistics
       expect(await ask('select count(*) from event')).toMatchObject({ kind: 'done', output: { rows: [[String(EVENTS)]] }, used: { documents: EVENTS } })
     }, 60_000)

@@ -30,15 +30,15 @@ export function AskHere({ area, me, connection, database, given, onUsed }: OfDat
   const [chosen, setChosen] = useState<string | null>(null)
   const talk = address.query().get('talk')
   const go = (id: string | null): void => address.go(openedAt(questionsPath(area.id, connection), address.query(), { talk: id }), { replace: true })
-  // a file needs an agent that takes files
+  // a file begins a conversation of its own
   useEffect(() => {
-    if (!given) return
-    const taker = mine.find(({ key, takesFiles }) => key === chosen && takesFiles) ?? mine.find(({ takesFiles }) => takesFiles)
-    if (taker) setChosen(taker.key)
-    if (talk !== null) go(null)
+    if (given && talk !== null) go(null)
   }, [given])
-  const agent = mine.find(({ key }) => key === chosen) ?? mine.find(({ tables }) => tables.length > 0) ?? mine[0] ?? null
-  const { agents } = database
+  // a file needs an agent that takes files, and who only answers out of files is no one to ask about this database
+  const fits = ({ tables, takesFiles }: { tables: readonly string[]; takesFiles: boolean }): boolean => (given ? takesFiles : tables.length > 0)
+  const mineHere = mine.filter(fits)
+  const agent = mineHere.find(({ key }) => key === chosen) ?? mineHere[0] ?? null
+  const agents = database.agents.filter(fits)
   const names = new Intl.ListFormat(language).format(agents.map(({ title }) => visible(title)))
   return (
     <section aria-label={t('asking.ask')} data-ask className={`${CARD} space-y-3`}>
@@ -53,15 +53,15 @@ export function AskHere({ area, me, connection, database, given, onUsed }: OfDat
               ) : (
                 <>
                   <h2 className="text-title">{t('asking.ask')}</h2>
-                  {mine.length > 1 && (
+                  {mineHere.length > 1 && (
                     <label className="block text-label">
                       <span className="mb-1 block text-secondary">{t('asking.ask.whom')}</span>
                       <select value={agent.key} onChange={(event) => setChosen(event.target.value)} className={FIELD}>
-                        {mine.map(({ key, title }) => <option key={key} value={key}>{visible(title)}</option>)}
+                        {mineHere.map(({ key, title }) => <option key={key} value={key}>{visible(title)}</option>)}
                       </select>
                     </label>
                   )}
-                  {agent.own.examples.length > 0 && (
+                  {agent.tables.length > 0 && agent.own.examples.length > 0 && (
                     <ul aria-label={t('asking.ask.examples')} className="flex flex-col items-start gap-2">
                       {agent.own.examples.map((text) => (
                         <li key={text} className="max-w-full">
@@ -76,7 +76,7 @@ export function AskHere({ area, me, connection, database, given, onUsed }: OfDat
                     agent={visible(agent.title)}
                     files={known.files}
                     wanted={wanted}
-                    given={agent.takesFiles ? given : null}
+                    given={given}
                     newest={null}
                     at={null}
                     draft={draftOfNew(agent.own)}
