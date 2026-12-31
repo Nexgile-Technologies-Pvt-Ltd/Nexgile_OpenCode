@@ -100,6 +100,7 @@ const WITHOUT: Record<string, string> = {
   studio_registry_value_history: 'the same',
   chat_moves: 'a chat that one person brings into a workspace or takes to their own computer (CLI-5): only this person reads and moves it (modules/chat-moves/service.ts)',
   publication_versions: 'a version of a page that somebody made in a Cowork workspace and published (SHW-3), for whom they chose; it belongs to no project of Specs (modules/publications/service.ts)',
+  shared_chat_files: 'a file of a chat of a Cowork workspace that somebody has shared (SHW-4): whoever the chat is shared with reads it, and it belongs to no project of Specs (cowork/shares)',
   cowork_tasks: 'a scheduled task of a Cowork workspace (AUT-1); its project is a folder of the workspace and no project of Specs, and only the people of the workspace see it',
   cowork_task_messages: 'the same: what came in for such a task',
   ticket_agent_projects: 'which tickets of a tracker start work (DOR-7), without a word of a ticket; its page is no route in AREA_ROUTES',
