@@ -2188,6 +2188,9 @@
   "studio_judge_measurements": {
     "optional": true
   },
+  "studio_model_tries": {
+    "optional": true
+  },
   "studio_judge_severities": {
     "optional": true
   },

@@ -14,8 +14,8 @@ const textsIn = (value: unknown, path = ''): Array<[path: string, text: string]>
 /** When the first of the parts was there: nothing was tried before, and nothing on a day to come. */
 const FIRST_DAY = '2026-12-28'
 
-test('there are 32 parts of an area and 17 groups of Studio, and each one says what it is, what it needs and how it was tried', () => {
-  expect([PARTS.length, GROUPS.length]).toEqual([32, 17])
+test('there are 33 parts of an area and 17 groups of Studio, and each one says what it is, what it needs and how it was tried', () => {
+  expect([PARTS.length, GROUPS.length]).toEqual([33, 17])
   const today = new Date().toISOString().slice(0, 10)
   for (const [name, { title, does, tried, guide }] of [...PARTS, ...GROUPS]) {
     for (const [path, text] of [...textsIn(title, 'title'), ...textsIn(does, 'does'), ...textsIn(tried.how, 'how')]) {

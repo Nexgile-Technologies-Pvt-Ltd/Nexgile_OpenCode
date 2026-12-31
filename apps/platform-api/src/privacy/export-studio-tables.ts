@@ -786,6 +786,14 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, id, revision, chars, beginning, beginning_number, added_by, added_at, changed_by, changed_at from studio_rule_examples
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // BLD-2: what a model said in its words is the answer of the order, and stands in no table
+  studio_model_tries: {
+    columns: ['id', 'org_id', 'set_id', 'kind', 'project_id', 'project_version', 'agent', 'work', 'runtime', 'area', 'role', 'model', 'state', 'tests', 'passed', 'runs', 'cost_usd', 'ms', 'level', 'message', 'created_by', 'created_at', 'ended_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_model_tries')<Row>`
+      select id, org_id, set_id, kind, project_id, project_version, agent, work, runtime, area, role, model, state, tests, passed, runs, trim_scale(cost_usd)::text as cost_usd, ms, level, message, created_by, created_at, ended_at
+      from studio_model_tries where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
   // the texts of the answers and the reasons of the judge are encrypted: studio-judge-answers.jsonl has them (studio/judges/privacy.ts)
   studio_judge_answers: {
     columns: ['org_id', 'id', 'judge_id', 'ready', 'bytes', 'mark', 'marked_on', 'marked_by', 'marked_at', 'added_by', 'created_at'],

@@ -10,10 +10,10 @@
  *
  * Pure: it runs in a browser, in Node.js and in Bun, so the page, the server of Studio and the Runtime decide in the same way.
  */
-export { type ModelInTests, modelsInTests, type NumbersOfModel, type WorkedAs } from './by-model.ts'
+export { type ModelInTests, modelsInTests, type NumbersOfModel, testsOfAgent, type WorkedAs } from './by-model.ts'
 export { checkReport, endedOf, type ModelHere, type OtherModel, otherModels, passedWithReserve, REPORT_REFUSALS, withDecisions, type Reason, type ReportAnswer, type ReportQuestion, type ReportRefusal } from './check.ts'
 export { comparedWithOneAgent, decide, dollars, type PartResults, percent, seconds } from './decide.ts'
-export { casesOf, numbersOutside, rolesAtWork, testSetDigest, toolDigests, type SetCase } from './digests.ts'
+export { casesOf, numbersOutside, rolesAtWork, steady, testSetDigest, toolDigests, type SetCase } from './digests.ts'
 export { checkLevels, comparedLevels, levelsPartOf, type LevelsAnswer, type LevelsCompared, type LevelsHere, type LevelsRefusal } from './levels.ts'
 export { explainReport } from './explain.ts'
 export { comparedGroupsOf, type ComparedInTest, fairnessOf } from './groups.ts'

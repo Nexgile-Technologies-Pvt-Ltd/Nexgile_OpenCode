@@ -8699,6 +8699,25 @@ export const AUDIT_ACTIONS = {
     description: 'A person said how bad the findings of judges are in a project. `version`: that of the project. `lowered`: judges of which a finding is less bad than before, which takes the right to write the rules where an agent sees people (`seesPeople`). The target is the first judge.',
     sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', version: 9, judges: 2, lowered: 1, seesPeople: true },
   },
+  // BLD-2: the model of an agent of a draft (names of roles and numbers; no name of a model, and no word of the agent)
+  'studio.model.asked': {
+    targetType: 'studio_project',
+    details: z.strictObject({ orderId: Uuid, agent: z.string().max(100), role: z.string().max(100), version: Count }),
+    description: 'A person let a model of an area for tests say how hard the work of an agent is. `role`: of the model that was asked. `orderId`: the order for the connected Runtime.',
+    sample: { orderId: '0192f0c1-1111-7000-8000-000000000004', agent: 'help-desk', role: 'main', version: 12 },
+  },
+  'studio.model.tried': {
+    targetType: 'studio_project',
+    details: z.strictObject({ setId: Uuid, agent: z.string().max(100), roles: z.array(z.string().max(100)).max(10), tests: Count, times: Count, version: Count }),
+    description: 'A person let the tests in which an agent works run with several models, to compare them. `roles`: of these models. `tests`: how many tests, and `times`: how often each of them runs.',
+    sample: { setId: '0192f0c1-1111-7000-8000-000000000004', agent: 'help-desk', roles: ['main', 'small', 'large'], tests: 20, times: 3, version: 12 },
+  },
+  'studio.model.taken': {
+    targetType: 'studio_project',
+    details: z.strictObject({ agent: z.string().max(100), before: z.string().max(100), role: z.string().max(100), reserve: z.string().max(100).nullable(), version: Count }),
+    description: 'A person took the model for an agent that Studio had proposed, or one of the others beside it. `before`, `role`: the role of its model before and now. `reserve`: the role that steps in. `version`: the one of the project that has it.',
+    sample: { agent: 'help-desk', before: 'main', role: 'small', reserve: 'main', version: 13 },
+  },
   // FLW-4: the library of decision tables (ids and numbers; never a word of a table)
   'studio.decision_table.written': {
     targetType: 'studio_decision_table',

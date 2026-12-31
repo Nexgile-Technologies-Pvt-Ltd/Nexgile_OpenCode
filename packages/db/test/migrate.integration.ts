@@ -666,6 +666,7 @@ describe('bun run db:migrate', () => {
       'studio_map_decisions',
       'studio_map_entries',
       'studio_maps',
+      'studio_model_tries',
       'studio_project_locks',
       'studio_project_origins',
       'studio_project_people',

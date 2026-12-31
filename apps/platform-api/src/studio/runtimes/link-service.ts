@@ -45,6 +45,8 @@ import { packageReading } from '../reading/index.ts'
 import type { PackagePlaces } from '../reading/places.ts'
 import { isKept } from '../tries/files.ts'
 import { isFileOfTry } from '../tries/service.ts'
+import { packageOfTry } from '../pick-model/keeper.ts'
+import { tryOfOrder } from '../pick-model/store.ts'
 import { improvingGoesOn, storeGroupsProgress, storeImproveProgress } from '../improve/told.ts'
 import { goingOn, storeRoundProgress } from '../rounds/told.ts'
 import { endTry, saidTo, storeProgress } from '../tries/told.ts'
@@ -575,13 +577,18 @@ export class StudioLinkService {
 
   /** The draft that an order is about, as an archive without a signature. 404 when nobody waits for the order any more, and when it is about none. */
   async package(me: SignedIn, orderId: string): Promise<Uint8Array> {
-    const files = await this.withOrderOf(me, orderId, 'studio.link.package', async (tx, runtimeId) => {
+    const draft = await this.withOrderOf(me, orderId, 'studio.link.package', async (tx, runtimeId) => {
       const [order] = await tx.named('studio.link.package')<{ projectId: string; version: number }>`
         select project_id as "projectId", project_version as version from studio_runtime_orders where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and id = ${orderId} and state = 'taken' and kind <> 'judge'`
-      return order ? readFiles(tx, order.projectId, order.version) : null
+      return order ? { files: await readFiles(tx, order.projectId, order.version), tried: await tryOfOrder(tx, orderId) } : null
     })
-    if (!files) throw new ApiError('not_found', 'Nobody waits for this order any more.')
-    return packageReading().pack(files)
+    if (!draft) throw new ApiError('not_found', 'Nobody waits for this order any more.')
+    const { files, tried } = draft
+    if (!tried) return packageReading().pack(files)
+    // the tests of one agent with another model (BLD-2): nothing of it is saved, and the person has seen that the package can be read
+    const changed = await this.deps.places.hold({ orgId: me.orgId, userId: null }, () => packageOfTry(files, tried))
+    if (!changed) throw new ApiError('unavailable', 'This package could not be read. Try again in a moment.', { details: { reason: 'reading_unavailable' } })
+    return packageReading().pack(changed)
   }
 
   /** A file with which somebody tries a draft in this Runtime. 404 when nobody waits for the try any more, when it does not name the file, and when that is deleted. */
