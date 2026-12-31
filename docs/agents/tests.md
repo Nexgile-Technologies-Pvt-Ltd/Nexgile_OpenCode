@@ -206,6 +206,8 @@ In the first form, `leaveOut: [tokens, invoices.lastSeen]` names what changes th
 
 A ready connection [with one account for the area](ready-connections.md#one-account-for-the-area) needs `account` in the first form, such as `account: mia`: whose account over there is the one of the area. In production an administrator agrees on a page, and there is no page in a test.
 
+**On a page** an administrator marks a connection with **Tests of packages and drafts may use it too**, which is `test: true` ([Connections](connections.md)). It counts for tests that somebody [starts in Studio](connect-studio.md#the-tests-of-a-draft), for [simulated users](simulated-users.md) and for [tries](try-a-draft.md): these get its key, and the account of the area behind it, from the Runtime. The command `nexgile-agents test` reads the settings file alone and knows none of these connections.
+
 ### What makes a system for each test
 
 The made-up systems of [the local stack](local-stack.md#a-world-for-each-test) do it. For your own system, write a small service in front of a copy of it that answers these six requests. `<worlds>` is the address in the settings, and `<url>` is what it gave for this test.

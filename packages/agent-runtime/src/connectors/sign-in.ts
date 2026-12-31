@@ -29,6 +29,13 @@ export function areaSignInOf(settings: { sign_in?: unknown; app?: unknown }): Co
   return typeof signIn === 'object' && 'area' in signIn ? signIn.area : null
 }
 
+/** For which other interfaces of its vendor the account of an area needs a token of its own, each with what that is asked for with. Only what the settings allow counts. */
+export function otherScopesOf(settings: { sign_in?: unknown; app?: unknown }): string[] {
+  const open = isReady(settings) ? openApp(settings) : null
+  if (!open || Object.keys(areaSignInOf(settings)?.elsewhere?.asked ?? {}).length === 0) return []
+  return Object.values(open.own_tokens ?? {}).flatMap((one) => (typeof one === 'object' && one !== null && 'area' in one && one.area.forScope !== undefined ? [one.area.forScope] : []))
+}
+
 /**
  * The system of a ready connection whose company can have fields of its own, or things that an input names, when the connection signs in by itself:
  * then its account can say which. Else null. `choices`: what it can be asked for, by the names in the catalogue.

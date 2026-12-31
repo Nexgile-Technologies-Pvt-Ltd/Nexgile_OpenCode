@@ -21,6 +21,7 @@ import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
 import { madeUpRows } from '@nexgile/agent-spec/own-tables'
 import type { LevelsPart } from '@nexgile/agent-spec/test-report'
 import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, startSchemaOf, type TestDocument, TestPagesSchema, type TestRepository, TestRepositoriesSchema, type TestStoredFile } from '@nexgile/agent-spec/schema'
+import type { Lent } from '../connections-for-tests.ts'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { enginePart } from '../engine-part.ts'
 import { hasFeature } from '../features.ts'
@@ -38,6 +39,7 @@ import { searchFor, TestPages } from './pages.ts'
 import { TestRepositories } from './repositories.ts'
 import { type Tested, TestReleases, throwawayKey, type TestKey } from './release.ts'
 import { openRunsOf, ProgramRoom } from './room.ts'
+import { IN_TEST } from './in-test.ts'
 import { isShared, openSystems } from './systems.ts'
 import { RoomWorkers, type TestWorkers, TIMES_IN_TESTS } from './workers.ts'
 import { Writes } from './writes.ts'
@@ -49,6 +51,8 @@ export interface ProgramBenchOptions extends Pick<ProgramOptions, 'log' | 'env' 
   workers?: TestWorkers | null
   /** Other packages whose flows and agents the tested ones may use, by their names. Without one, a test answers itself in its place. */
   others?: ReadonlyMap<string, AgentPackage>
+  /** What the Runtime lends to the tests of a draft: the secrets and the accounts of connections that stand on its pages. */
+  lent?: Lent
   /** How long the end of a test may take, once it is over. */
   endRunsMs?: number
   /** Around every model that this program asks, such as the limit of money of a round (QUA-4). */
@@ -176,9 +180,6 @@ const partsOf = (base: PartsBase): Part[] => [releasesPart(base), base.actions, 
 /** The time of a test jumps from look to look, so a task that is never finished is given up after few of them. */
 const TASKS_IN_TESTS: Partial<FollowTimes> = { roundMs: 200, pausesMs: [5_000, 60_000, 3_600_000, 43_200_000] }
 
-/** What stands in the test itself: nothing is asked of the system behind such a connection. */
-const IN_TEST: ReadonlySet<string> = new Set(['git', 'sftp', 'sharepoint', 'web'])
-
 /** Tests need an own database and a mode in which nobody works. The answer is the area whose connections and models they get. */
 export function areaIn({ development, areas }: Settings): AreaSettings {
   if (!development) throw new SettingsError([{ field: 'development', message: 'is missing: tests of a package run in a Runtime of their own, in which every run is a test' }])
@@ -258,6 +259,10 @@ export class ProgramBench implements Bench {
     this.area = areaIn(settings)
     this.wait = new OneWait(options.waitForDatabaseMs)
     this.connections = this.area.connections.filter(({ kind, test }) => test !== undefined && !IN_TEST.has(kind))
+  }
+
+  whyNoWay(connection: string): string | null {
+    return this.options.lent?.noWay.get(connection) ?? null
   }
 
   hasOwnSystems(pkg: AgentPackage): boolean {
@@ -361,7 +366,7 @@ export class ProgramBench implements Bench {
       const bases = basesOf(pkg, test)
       const nobodys = Object.keys(test.start ?? {}).find((name) => !isNamed(all, name))
       if (nobodys !== undefined) throw new CannotTest('no_such_connection', `The test says with what "${nobodys}" begins, and this package has no such connection.${others.releases.length > 0 ? ` If it is one of ${others.releases.map(({ package: name }) => `"${name}"`).join(' or ')}, give the test that package.` : ''}`)
-      const systems = await openSystems(named, withoutRows(pkg, test) as Parameters<typeof openSystems>[1], runtime.network.fetch, actsIn(all), shelves, bases.flatMap(({ connections }) => connections))
+      const systems = await openSystems(named, withoutRows(pkg, test) as Parameters<typeof openSystems>[1], runtime.network.fetch, actsIn(all), shelves, bases.flatMap(({ connections }) => connections), this.options.lent?.accounts)
       try {
         const writes = new Writes(systems.systems, systems.nameOf)
         this.writes.set(areaId, writes)
@@ -511,7 +516,7 @@ export class ProgramBench implements Bench {
   }
 
   private async programAt(at: Date | null, waitForDatabaseMs: number): Promise<Running> {
-    const { rooms = ROOMS, workers, endRunsMs: _ms, around: _, ...options } = this.options
+    const { rooms = ROOMS, workers, endRunsMs: _ms, around: _, lent, ...options } = this.options
     const { settings, area } = this
     const areas = Array.from({ length: rooms + 1 }, () => `${this.prefix}${++this.areas}`)
     const [judgeArea, ...free] = areas as [string, ...string[]]
@@ -533,7 +538,7 @@ export class ProgramBench implements Bench {
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
       areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, files: { ...area.files, linkMinutes: area.files.linkMinutes ?? LINK_MINUTES }, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, waitForDatabaseMs, pictureModels: new MadeUpPictures(), protectKeys: KEYS_OF_TESTS, computers: this.pages.computers, aroundBenches: reachingNothing, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, git: this.repositories, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
+    const program = await startProgram(own, { ...options, waitForDatabaseMs, pictureModels: new MadeUpPictures(), protectKeys: KEYS_OF_TESTS, ...(lent && { lentSecrets: lent.secrets }), computers: this.pages.computers, aroundBenches: reachingNothing, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, git: this.repositories, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
     for (const id of left) inTime(endRuns(program.runtime, id), this.options.endRunsMs ?? END_RUNS_MS).catch(() => {})
     return { program, judgeArea, free, startMs: clock.now().getTime() - began, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }

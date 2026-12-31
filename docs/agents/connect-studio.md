@@ -216,9 +216,15 @@ has nothing of the real work:
   databases there (`alter role <login> createdb`), `url` the login of the program, which has fewer rights. Take a server that is not
   busy with real work, and that has room for as many connections as a second Runtime opens: 21, unless `database.connections` says otherwise. One that a killed program left behind is deleted by the next run, after an hour, and its files after a day.
 - **Only systems for tests:** of the connections of the area, those with [`test`](tests.md#business-systems-for-tests). With
-  `{ worlds, system }`, each test gets a system of its own; with `true`, all of them share one, and run one after the other. Their secrets come from
-  a file, a variable or a key service, and not from an administrator in the Console, because the tests do not have that database.
+  `{ worlds, system }`, each test gets a system of its own; with `true`, all of them share one, and run one after the other.
   A SharePoint needs nothing: [its documents stand in the test](tests.md#documents), and yours is not asked.
+- **The connections as they are when the tests begin,** also those that an administrator [made on a page](connections.md) with **Tests of packages and
+  drafts may use it too**, and the parts of the area that somebody turned on there. The secrets that only the Runtime has go to the process over its
+  standard input, like the keys of the models, and stand in no file. Of a [ready connection with one account for the area](ready-connections.md#one-account-for-the-area)
+  it gets the access of now and nothing to renew it with: two programs that renew one access would end it for each other. The Runtime renews it before,
+  when it is about to end. One of an hour can end during a long run of tests, and then these cases say so: run them again. A connection whose secret
+  nobody has given yet, or to which no account is connected, is named in the report, with who can change that. Of a connection for real work
+  nothing goes there but its name and its settings.
 - **No [functions of your own](tests.md#your-own-functions).** Their worker would have to find a program that is there for a few minutes. When the
   area has a connection to one for tests, the page says so: run these tests with `nexgile-agents test`, and add the report by hand.
 - **The models of the area,** with the roles `reserve` and `judge` when it has them, as they are when the tests begin: also those that an
