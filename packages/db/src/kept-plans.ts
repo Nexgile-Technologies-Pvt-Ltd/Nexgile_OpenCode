@@ -9,6 +9,10 @@
  * thousands were written, until autovacuum has counted them (a minute, when nothing holds it up). One such answer took 12 s in place of 0.04 s. So
  * when a statement takes that long, each one is planned for what is there now, for as long as autovacuum may need: PostgreSQL throws away
  * a kept plan when a table of it was counted again.
+ *
+ * And some are bad ones for good: a plan that is made for nobody's values counts on one row where a project has thousands, and then
+ * reads all of its documents for each of its designs (1.7 s in place of 0.02 s, for a question that every page of a project asks). So when a
+ * statement answers late, its next run is planned for its values. If that is much faster, this statement alone is planned anew from there on.
  */
 const KEEPS_PLANS = /^(?:(?:authz|route)\.)?specs\./
 
@@ -19,10 +23,22 @@ const ANEW_MS = 3 * 60_000
 /** Not again sooner: where a database is slow for another reason, planning would make it slower. */
 const REST_MS = 15 * 60_000
 
+/** Planning takes a tenth of it: a statement that answers sooner has nothing to win. */
+const LATE_MS = 100
+/** So many times as fast, planning and all: then the plan was the reason, and not a database that is busy. */
+const FASTER = 3
+/** Then the kept plan is tried again: the project that was large may be gone. */
+const ANEW_ONE_MS = 60 * 60_000
+
+/** A statement whose kept plan answered late. `tried`: its next run says whether planning helps; `anew`: it does; `left`: it does not. */
+type Late = { is: 'tried'; keptMs: number } | { is: 'anew' | 'left'; until: number }
+
 export type PlanMode = 'auto' | 'force_generic_plan' | 'force_custom_plan'
 
 export class KeptPlans {
   #anewUntil = Number.NEGATIVE_INFINITY
+  /** By the text of the statement in the code, which is one object for all of its runs. */
+  readonly #late = new WeakMap<object, Late>()
 
   constructor(private readonly now: () => number = () => performance.now()) {}
 
@@ -40,5 +56,25 @@ export class KeptPlans {
     if (ms < FAR_TOO_LONG_MS || this.now() < this.#anewUntil + REST_MS) return false
     this.#anewUntil = this.now() + ANEW_MS
     return true
+  }
+
+  /** Whether this statement is planned for its values, where the others keep their plans. */
+  isAnew(statement: object): boolean {
+    const late = this.#late.get(statement)
+    return late !== undefined && (late.is === 'tried' || (late.is === 'anew' && this.now() < late.until))
+  }
+
+  /** Told how long a statement took by itself, and how it was planned. A time: how long it had taken with its kept plan, and it is planned anew from here on. */
+  answered(statement: object, ms: number, wasAnew: boolean): number | null {
+    const late = this.#late.get(statement)
+    if (wasAnew) {
+      if (late?.is !== 'tried') return null
+      const helps = ms * FASTER <= late.keptMs
+      this.#late.set(statement, helps ? { is: 'anew', until: this.now() + ANEW_ONE_MS } : { is: 'left', until: this.now() + REST_MS })
+      return helps ? late.keptMs : null
+    }
+    // others that began with the kept plan end after it was said
+    if (ms >= LATE_MS && (late === undefined || (late.is !== 'tried' && this.now() >= late.until))) this.#late.set(statement, { is: 'tried', keptMs: ms })
+    return null
   }
 }

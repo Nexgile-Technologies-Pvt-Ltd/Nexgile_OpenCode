@@ -29,7 +29,7 @@ import { ownRolesSetting } from './own-roles.ts'
 import { PoolGate } from './pool-gate.ts'
 import { ANSWER_GRACE_MS, askWhetherThere, orSilent, ReplaceablePool, type SilenceWatch } from './pool.ts'
 import { currentlyLeftOut, currentModel, currentPrivateArea, currentReader } from './reader.ts'
-import { createFragmentTag, createSqlTag, QUERY_NAME, type QueryObserver, type QueryWatch } from './sql-tag.ts'
+import { createFragmentTag, createSqlTag, QUERY_NAME, type QueryObserver, type QueryPlans, type QueryWatch } from './sql-tag.ts'
 import { withCredentials } from './url.ts'
 
 export type DbEnv = 'development' | 'test' | 'staging' | 'production'
@@ -159,11 +159,44 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     },
   })
 
-  const makeTx = (raw: SQL, name: string, watch: QueryWatch, isAlone = false): Tx => {
-    const told = !isAlone && plans.keeps(name) ? watchPlans(raw, watch) : observer
+  /** Plans a statement for its values that answers late with its kept plan, and nothing else of the transaction. */
+  const planOne = (raw: SQL, watch: QueryWatch): QueryPlans => {
+    const set = (query: PromiseLike<unknown>) => {
+      watch.asked()
+      const isSet = () => watch.answered()
+      // as a statement of the tag, so that they go out one after the other
+      Promise.resolve(query).then(isSet, isSet)
+    }
+    // the connection answers one after the other: what waits for another one has begun when that one was answered
+    let lastAnswer = 0
     return {
-      sql: createSqlTag(raw, name, told, watch),
-      named: (n: string) => createSqlTag(raw, n, told, watch),
+      asks(statement) {
+        const isAnew = plans.isAnew(statement)
+        if (isAnew) set(raw`select set_config('app.plans', current_setting('plan_cache_mode'), true), set_config('plan_cache_mode', 'force_custom_plan', true)`)
+        const asked = performance.now()
+        return {
+          sent() {
+            if (isAnew) set(raw`select set_config('plan_cache_mode', current_setting('app.plans'), true)`)
+          },
+          answered(statementName, failed) {
+            const now = performance.now()
+            const ms = now - Math.max(asked, lastAnswer)
+            lastAnswer = now
+            const keptMs = failed ? null : plans.answered(statement, ms, isAnew)
+            if (keptMs !== null) observer?.onPlanAnew?.(statementName, keptMs, ms)
+          },
+        }
+      },
+    }
+  }
+
+  const makeTx = (raw: SQL, name: string, watch: QueryWatch, isAlone = false): Tx => {
+    const keeps = !isAlone && plans.keeps(name)
+    const told = keeps ? watchPlans(raw, watch) : observer
+    const one = keeps ? planOne(raw, watch) : undefined
+    return {
+      sql: createSqlTag(raw, name, told, watch, one),
+      named: (n: string) => createSqlTag(raw, n, told, watch, one),
       fragment: createFragmentTag(raw),
     }
   }

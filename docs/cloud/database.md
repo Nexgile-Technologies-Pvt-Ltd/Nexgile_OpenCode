@@ -3035,7 +3035,14 @@ Channels in use:
   plan: none took longer with the kept one than with a new one and the planning of it. All other transactions leave the choice to
   PostgreSQL (`auto`). A plan that was made while a table had a few rows stays when thousands were written, until autovacuum has counted them.
   So after a statement that took 5 s or more with its kept plan, all of them are planned anew for three minutes (`db_plans_anew`,
-  `packages/db/src/kept-plans.ts`). **When you write a statement for Specs, think of the plan for any values:**
+  `packages/db/src/kept-plans.ts`). And some kept plans are bad ones for good: with the row policies PostgreSQL counts on one row for a project,
+  so it may read all documents of the project again for each of its specs or designs. One such question, which every page of a project asks,
+  took 1.7 s with 1,000 features and 1,000 designs, and 0.02 s with a plan for its values. So the next run of a statement that took 100 ms or
+  more is planned for its values, and when that is at least three times as fast, this statement alone gets such plans for an hour
+  (`db_plan_anew`); otherwise it is left in peace for a quarter of an hour. **When you write a statement for Specs, think of the plan for any
+  values:**
+  - Two long lists of a project that are joined (its features and their designs) are read one by one through an index that is unique, or
+    asked in two questions and put together in the code.
   - `= any(${list})` is looked through one by one, for each row. For a long list write `in (select unnest(${list}))`.
   - A filter that may be left out (`${x}::text is null or col = ${x}`) uses no index. Where that filter has to use one, the
     transaction sets `force_custom_plan` for itself, as `apps/platform-api/src/audit/search.ts` does.
