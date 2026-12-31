@@ -285,7 +285,8 @@ const heardBy = (tx: OrgTx, runtimeId: string) => tx.fragment`
  * `areas`: those of this Runtime that get it, when the step of its branch says so (../ways/). The same files can come from two steps, and go to the areas of both.
  */
 export async function listForRuntimes(tx: OrgTx, runtimeId: string): Promise<StudioLinkRelease[]> {
-  // the time in the statement of a release is that of its approval
+  // the time in the statement of a release is that of its approval. Who gets it is read once and put into one object,
+  // not looked up for each of the 2,000: that took seconds, also as a join when PostgreSQL counts on one row
   const rows = await tx.named('studio.releases.for_runtimes')<Omit<StudioLinkRelease, 'forTests' | 'signedAt' | 'areas'> & { forTests: boolean; signedAt: string | null; areas: string[] | null }>`
     with one as (
       select distinct on (digest) id, package, version, digest, for_tests, state, published_at, taken_back_at, file_digest, file_bytes, signed_again_at is not null as is_again, reviewed_at from studio_releases r
@@ -298,10 +299,10 @@ export async function listForRuntimes(tx: OrgTx, runtimeId: string): Promise<Stu
       order by state = 'taken_back' desc, has_newer, for_tests, published_at desc, id desc limit ${STUDIO_LINK_LIMITS.releases}),
     somewhere as (
       select r.digest, coalesce(jsonb_agg(distinct e.value->>'area') filter (where e.value->>'runtimeId' = ${runtimeId}::text), '[]') as areas from studio_releases r cross join lateral jsonb_array_elements(r.places) e
-      where r.places is not null and ${heardBy(tx, runtimeId)} group by r.digest
-        having not exists (select 1 from studio_releases o where o.org_id = ${tx.orgId} and o.digest = r.digest and o.places is null and o.state in ('published', 'taken_back')))
+      where r.places is not null and ${heardBy(tx, runtimeId)}
+        and r.digest not in (select o.digest from studio_releases o where o.org_id = ${tx.orgId} and o.places is null and o.state in ('published', 'taken_back')) group by r.digest)
     select package, version, digest, json_build_object('digest', file_digest, 'bytes', file_bytes) as file, state, case when is_again then to_char(reviewed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end as "signedAt", for_tests as "forTests",
-      (select s.areas from somewhere s where s.digest = listed.digest) as areas from listed order by id`
+      (select jsonb_object_agg(s.digest, s.areas) from somewhere s) -> listed.digest as areas from listed order by id`
   return rows.map(({ forTests, signedAt, areas, ...row }) => ({ ...row, ...(signedAt !== null && { signedAt }), ...(forTests && { forTests }), ...(areas !== null && { areas }) }))
 }
 
