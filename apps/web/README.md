@@ -380,7 +380,7 @@ WEB-07 builds the settings frame and its first pages; other issues add theirs (k
   test builds also keep the reports in `window.__nexgileSettingsReports` for end-to-end tests.
 - **Tests**: `src/settings/__tests__/` (unit, and `platform-calls.test.ts` on the real platform client against a
   recorded `fetch`), and `e2e/org-settings.e2e.ts`, `members.e2e.ts`, `workspace-access.e2e.ts`, `git-settings.e2e.ts`,
-  `secrets.e2e.ts`.
+  `secrets.e2e.ts`, `machines.e2e.ts` (machines that the organisation connects: the real program on this computer).
 
 ## Specs area
 
