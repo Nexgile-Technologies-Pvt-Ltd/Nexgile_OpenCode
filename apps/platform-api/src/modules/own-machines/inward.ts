@@ -18,7 +18,7 @@ const WAYS: ReadonlyArray<{ path: RegExp; to: Listener }> = [
   { path: /^\/internal\/v1\/runner\/[^?#]*$/, to: 'internal' },
   { path: /^\/internal\/v1\/jwks\.json$/, to: 'internal' },
   { path: /^\/api\/v1\/git\/[^?#]*$/, to: 'public' },
-  { path: /^\/api\/v1\/git-relay\/[^?#]*$/, to: 'public' },
+  { path: /^\/api\/v1\/git-(?:relay|person)\/[^?#]*$/, to: 'public' },
   { path: /^\/mcp(?:\/[^?#]*)?$/, to: 'public' },
 ]
 /** Requests of one machine that are answered at the same time. */

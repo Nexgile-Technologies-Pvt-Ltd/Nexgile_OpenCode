@@ -105,6 +105,10 @@ function fail(line: string, code = EXIT_CONFIG): never {
 
 // 1. Configuration.
 const cfg: RunnerConfig = loadRunnerConfigOrExit(process.env)
+// Before the runner says hello: whoever started it on a machine of a customer takes the files away once it did (MCH-9)
+const tls = cfg.tls
+  ? { cert: readFileSync(cfg.tls.cert), key: readFileSync(cfg.tls.key), ...(cfg.tls.ca ? { ca: readFileSync(cfg.tls.ca) } : {}) }
+  : undefined
 // RUN-11: the sign-ins a test build turns on (config.ts accepts them only with NEXGILE_ENV=test)
 setTestEnabledSignIns(cfg.testEnabledSignIns)
 // RUN-23 tests: the runner's own requests to a stood-in provider host (a sign-in's code exchange and refresh) go to its
@@ -1284,10 +1288,6 @@ function refuseUpgrade(reason: 'not_ready' | 'origin' | 'draining'): false {
   }
   return false
 }
-
-const tls = cfg.tls
-  ? { cert: readFileSync(cfg.tls.cert), key: readFileSync(cfg.tls.key), ...(cfg.tls.ca ? { ca: readFileSync(cfg.tls.ca) } : {}) }
-  : undefined
 
 // WEB-17: the organisation's shared AI connections and policies, applied before the engine starts and so before
 // /ready (none without a platform). What the last run applied is written again first; a fetch that fails keeps it and

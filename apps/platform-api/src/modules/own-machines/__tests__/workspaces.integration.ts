@@ -23,6 +23,8 @@ let cloud: FakeRunnerProvider
 let there: FakeRunnerProvider
 let runner: TestRunner
 let program: TestProgram
+/** Its container runs, and nobody listens in it yet. */
+let isDeaf = false
 let n = 0
 
 const A = () => m.ctx.orgA.id
@@ -33,7 +35,7 @@ const call = (who: Person, method: string, to: string, body?: unknown, headers?:
 beforeAll(async () => {
   cloud = new FakeRunnerProvider()
   runner = await startTestRunner()
-  there = new FakeRunnerProvider({ endpoint: () => runner.endpoint() })
+  there = new FakeRunnerProvider({ endpoint: () => (isDeaf ? { rpcUrl: 'ws://127.0.0.1:9/rpc', healthUrl: 'http://127.0.0.1:9/health' } : runner.endpoint()) })
   m = await machinesWorld('mws', { cloud, runners: { startTimeoutSeconds: 20, stopGraceSeconds: 1, orphanGraceSeconds: 300, maxRunning: 1000, maxRunningRunners: 1000, maxWorkspaces: 1000 } })
   first = m.copies[0]!
   program = await m.program({ name: 'press-shop', runners: there })
@@ -163,6 +165,9 @@ describe('a workspace on a machine', () => {
     expect([hello.status, hello.body.platform.jwksUrl]).toEqual([200, `${MACHINE_PLATFORM_URL}/internal/v1/jwks.json`])
     await settle(id, { registers: false })
     expect(await row(id)).toMatchObject({ state: 'running', provider: OWN_MACHINES_PROVIDER, own_machine_id: program.identity.machineId })
+    // where it pushes in a person's name: its own way to this service
+    const pushes = await program.ask(id, 'POST', '/internal/v1/runner/person-git', { headers: { authorization: `Bearer ${hello.body.sessionToken}` }, body: { userId: null } })
+    expect([pushes.status, pushes.body.pushBase]).toEqual([200, `${MACHINE_PLATFORM_URL}/api/v1/git-person`])
     const { spec } = there.activeRunnerOf(id)!
     expect(spec).toMatchObject({ orgId: A(), workspaceId: id, image: IMAGE, resourceClass: 'medium', env: { NEXGILE_PLATFORM_URL: MACHINE_PLATFORM_URL } })
     expect(Object.keys(spec.env).filter((k) => k.startsWith('OTEL_') || k === 'NEXGILE_EGRESS_PRIVATE_ALLOW')).toEqual([])
@@ -188,6 +193,27 @@ describe('a workspace on a machine', () => {
     expect(await deleteWorkspaceVolume({ runners: first.runners, keys: m.w.deps.keys, auditSink: m.w.deps.auditSink }, A(), id, { db: m.w.t.db, log: first.log.logger })).toBe('deleted')
     expect(there.volumes.has(there.volumeRefOf(id))).toBe(false)
     expect(cloud.calls.create).toBe(before)
+  })
+
+  test('a runner that does not listen yet is tried again until it does, and what it says first arrives', async () => {
+    const { editor } = members()
+    const { id } = (await create(editor)).body.workspace
+    await settle(id)
+    isDeaf = true
+    try {
+      const inst = first.runners.providerOf({ orgId: A(), ownMachineId: program.identity.machineId })!
+      const { endpoint } = await inst.status(there.activeRunnerOf(id)!.providerRef)
+      const refused = await fetch(endpoint!.rpcUrl.replace('ws:', 'http:'), { headers: { connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': Buffer.from('0123456789abcdef').toString('base64') } })
+      expect(refused.status).toBe(502)
+      const answer = echo(id, 'at last')
+      await Bun.sleep(400)
+      isDeaf = false
+      expect(await answer).toEqual(['at last'])
+    } finally {
+      isDeaf = false
+      await drop(editor, id)
+      await settle(id)
+    }
   })
 })
 
@@ -280,7 +306,7 @@ describe('the machine is away', () => {
       expect((await call(editor, 'GET', path(id))).body.workspace.runsOn.machine).toBeUndefined()
       expect(await first.runners.reconciler!.reconcileOne(A(), id)).not.toBe('gone')
       const refused = await echo(id).then(() => null, (err: { reason?: string; detail?: string }) => [err.reason, err.detail])
-      expect(refused).toEqual(['workspace_unavailable', 'machine'])
+      expect(refused).toEqual(['workspace_unavailable', 'machine_away'])
       const start = await call(editor, 'POST', path(id, '/start'))
       expect([start.status, start.body.error.details]).toEqual([409, { reason: 'machine_away' }])
       // an hour: nothing of it is given up

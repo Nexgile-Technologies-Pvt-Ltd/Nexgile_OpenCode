@@ -397,7 +397,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     if (err.code === 'capacity_full') return new WorkspaceUnavailableError('capacity', err.message, { cause: err })
     if (err.code === 'feature_disabled') return new WorkspaceUnavailableError('feature_disabled', err.message, { cause: err })
     if (err.code === 'workspace_suspended' || err.code === 'org_suspended') return new WorkspaceUnavailableError('suspended', err.message, { cause: err })
-    if (err.code === 'conflict') return new WorkspaceUnavailableError('machine', err.message, { cause: err })
+    if (err.code === 'conflict') return new WorkspaceUnavailableError((err.details as { reason?: unknown } | undefined)?.reason === 'machine_away' ? 'machine_away' : 'machine', err.message, { cause: err })
     return err
   }
 

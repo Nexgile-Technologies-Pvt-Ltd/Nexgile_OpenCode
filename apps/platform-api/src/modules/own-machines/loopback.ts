@@ -9,7 +9,7 @@ import type { Server, ServerWebSocket } from 'bun'
 import type { RunnerEndpoint } from '../runners/provider.ts'
 import { oneAnswer } from './calls.ts'
 import type { MachineHub } from './hub.ts'
-import { HealthAnswer, readAs, WS_HEADERS } from './wire/messages.ts'
+import { HealthAnswer, readAs, WS_HEADERS, WS_OPENED } from './wire/messages.ts'
 import { CLOSED, type MuxStream } from './wire/mux.ts'
 
 const HEALTH_MS = 10_000
@@ -18,6 +18,8 @@ const WAITING_BYTES = 32 * 1024 * 1024
 
 interface Data {
   stream: MuxStream
+  /** Whoever reads the stream is there. */
+  taken(): void
 }
 
 export class LoopbackBridge {
@@ -42,7 +44,7 @@ export class LoopbackBridge {
         maxPayloadLength: 64 * 1024 * 1024,
         idleTimeout: 0,
         backpressureLimit: WAITING_BYTES,
-        open: (ws) => void ws.data.stream.handle(this.outOf(ws)),
+        open: (ws) => (ws.data.stream.handle(this.outOf(ws)), ws.data.taken()),
         message(ws, message) {
           const { stream } = ws.data
           stream.send(typeof message === 'string' ? message : new Uint8Array(message))
@@ -84,7 +86,10 @@ export class LoopbackBridge {
         if (value !== null) headers[name] = value
       }
       const stream = await this.hub.open(orgId, machineId, { k: 'ws', ref: name, headers })
-      if (server.upgrade(request, { data: { stream } })) return undefined
+      const taken = await runnerOpened(stream, request.signal)
+      // as a port on which nobody listens yet: the gateway tries again while a runner starts
+      if (!taken) return new Response('The runner does not answer.', { status: 502 })
+      if (server.upgrade(request, { data: { stream, taken } })) return undefined
       stream.close(CLOSED.protocol, 'no WebSocket')
       return new Response('Expected a WebSocket.', { status: 426 })
     } catch {
@@ -96,6 +101,22 @@ export class LoopbackBridge {
     void this.server?.stop(true)
     this.server = null
   }
+}
+
+/** Waits until the runner opened its side. What the runner says then stays on its way until the function that comes back was called; null: it did not open. */
+function runnerOpened(stream: MuxStream, signal: AbortSignal): Promise<(() => void) | null> {
+  return new Promise((resolve) => {
+    const gone = () => stream.close(CLOSED.gone, 'nobody waits')
+    const over = (taken: (() => void) | null) => {
+      signal.removeEventListener('abort', gone)
+      resolve(taken)
+    }
+    signal.addEventListener('abort', gone)
+    stream.handle({
+      onMessage: (message) => (message === WS_OPENED ? new Promise<void>((taken) => over(taken)) : stream.close(CLOSED.protocol, 'something else came first')),
+      onClose: () => over(null),
+    })
+  })
 }
 
 const waiting = new WeakMap<ServerWebSocket<Data>, () => void>()

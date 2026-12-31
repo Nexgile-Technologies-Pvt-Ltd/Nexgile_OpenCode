@@ -30642,6 +30642,9 @@
                               "outdated"
                             ]
                           },
+                          "isReady": {
+                            "type": "boolean"
+                          },
                           "awaySince": {
                             "anyOf": [
                               {
@@ -30953,6 +30956,7 @@
                           "system",
                           "systemVersion",
                           "state",
+                          "isReady",
                           "awaySince",
                           "lastSeenAt",
                           "facts",
@@ -31048,6 +31052,30 @@
                         "additionalProperties": false
                       }
                     },
+                    "pairings": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "keyId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "machineId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "required": [
+                          "keyId",
+                          "machineId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "newestVersion": {
                       "anyOf": [
                         {
@@ -31063,6 +31091,7 @@
                   "required": [
                     "items",
                     "keys",
+                    "pairings",
                     "newestVersion"
                   ],
                   "additionalProperties": false
@@ -31251,6 +31280,9 @@
                             "paused",
                             "outdated"
                           ]
+                        },
+                        "isReady": {
+                          "type": "boolean"
                         },
                         "awaySince": {
                           "anyOf": [
@@ -31563,6 +31595,7 @@
                         "system",
                         "systemVersion",
                         "state",
+                        "isReady",
                         "awaySince",
                         "lastSeenAt",
                         "facts",
@@ -31774,6 +31807,9 @@
                             "outdated"
                           ]
                         },
+                        "isReady": {
+                          "type": "boolean"
+                        },
                         "awaySince": {
                           "anyOf": [
                             {
@@ -32085,6 +32121,7 @@
                         "system",
                         "systemVersion",
                         "state",
+                        "isReady",
                         "awaySince",
                         "lastSeenAt",
                         "facts",

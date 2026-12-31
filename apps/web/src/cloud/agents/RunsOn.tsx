@@ -22,8 +22,8 @@ const KEYS: Readonly<Record<Place['state'] | 'awayNow' | 'removedNow', { named: 
 }
 
 export function runsOnWords(place: Place, now: number, locale: string): { key: string; values: Record<string, string> } {
-  const isJustNow = place.state !== 'works' && place.since !== null && now - Date.parse(place.since) < JUST_NOW_MS
-  const keys = KEYS[isJustNow ? `${place.state}Now` as const : place.state]
+  const isJustNow = place.since !== null && now - Date.parse(place.since) < JUST_NOW_MS
+  const keys = KEYS[place.state !== 'works' && isJustNow ? `${place.state}Now` as const : place.state]
   const when = place.since ? formatRelative(place.since, now, { locale }) : ''
   return place.machine ? { key: keys.named, values: { name: apart(place.machine.name), when } } : { key: keys.some, values: { when } }
 }

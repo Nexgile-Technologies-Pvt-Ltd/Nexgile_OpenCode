@@ -99,6 +99,8 @@ export const signedText = (of: { platform: string; nonce: string; certificate: s
 
 /** Of a WebSocket, passed on to the runner. Everything else stays where it is. */
 export const WS_HEADERS = ['authorization', 'sec-websocket-protocol', 'x-request-id', 'traceparent'] as const
+/** The first message of the machine on a stream with a WebSocket: the runner opened it. When it does not, the stream is closed. */
+export const WS_OPENED = 'open'
 /** Of a request of a runner, passed on to the platform, and of its answer. */
 export const HTTP_HEADERS = ['authorization', 'accept', 'content-type', 'content-length', 'idempotency-key', 'x-request-id', 'traceparent', 'user-agent', 'content-encoding', 'git-protocol', 'mcp-session-id', 'mcp-protocol-version', 'last-event-id'] as const
 export const HTTP_ANSWER_HEADERS = ['content-type', 'content-length', 'cache-control', 'retry-after', 'content-encoding', 'www-authenticate', 'mcp-session-id', 'x-request-id', 'allow'] as const

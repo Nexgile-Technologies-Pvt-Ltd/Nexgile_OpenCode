@@ -4,7 +4,7 @@
  */
 import type { Machine, MachineFacts, MachineKeyInfo, MachineList, MachineLoad } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
-import { formatRelative, numberFormat } from '../../format'
+import { formatRelative, lowerCase, numberFormat } from '../../format'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { formatShortDateTime } from '../format'
@@ -188,8 +188,8 @@ export function seenText(m: Pick<Machine, 'awaySince' | 'lastSeenAt'>, now: numb
 
 /** What the search looks at: the name, the labels, the system and the graphics cards. */
 export function matchesMachine(m: Machine, text: string): boolean {
-  const words = text.toLocaleLowerCase().split(/\s+/).filter(Boolean)
-  const all = [m.name, ...m.labels, m.system, m.systemVersion, ...(m.facts?.graphicsCards.map((c) => c.name) ?? [])].join('\n').toLocaleLowerCase()
+  const words = lowerCase(text).split(/\s+/).filter(Boolean)
+  const all = lowerCase([m.name, ...m.labels, m.system, m.systemVersion, ...(m.facts?.graphicsCards.map((c) => c.name) ?? [])].join('\n'))
   return words.every((word) => all.includes(word))
 }
 
