@@ -335,6 +335,11 @@ export function isComputerUseToolName(toolName: string): boolean {
   return /(?:^|__)computer_use$/.test(toolName.trim());
 }
 
+/** True for `phone_tool` (MCH-8): its answers hold screenshots and films in the same way. */
+export function isPhoneToolName(toolName: string): boolean {
+  return /(?:^|__)phone_tool$/.test(toolName.trim());
+}
+
 /** Saved screenshot path from a `computer_use` result (for the transcript thumbnail). */
 export function extractComputerUseScreenshotPath(resultText: string | undefined): string | null {
   if (!resultText) return null;

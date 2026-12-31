@@ -1,15 +1,18 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Images, Pause, Play } from 'lucide-react'
-import { extractScreenFilm, isComputerUseToolName, type ScreenFilmBlock } from '@nexgile/shared/computer-use/types'
+import { extractScreenFilm, isComputerUseToolName, isPhoneToolName, type ScreenFilmBlock } from '@nexgile/shared/computer-use/types'
 import { usePlatform } from '../../context/PlatformContext'
 import { cn } from '../../lib/utils'
 import type { ActivityItem } from './TurnCard'
 
-/** The films a turn made of programs on the workspace's screen (MCH-7), for the cards under its answer. */
+const endsFilm = ({ toolName, toolInput }: ActivityItem): boolean =>
+  !!toolName && (isComputerUseToolName(toolName) ? toolInput?.action === 'stop_film' : isPhoneToolName(toolName) && String(toolInput?.command ?? '').includes('stop-film'))
+
+/** The films a turn made of programs on the workspace's screen (MCH-7) and of its phones (MCH-8), for the cards under its answer. */
 export function turnScreenFilms(activities: readonly ActivityItem[]): ScreenFilmBlock[] {
   return activities.flatMap((activity) => {
-    if (activity.status !== 'completed' || !activity.toolName || !isComputerUseToolName(activity.toolName) || activity.toolInput?.action !== 'stop_film') return []
+    if (activity.status !== 'completed' || !endsFilm(activity)) return []
     return extractScreenFilm(activity.content) ?? []
   })
 }

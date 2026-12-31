@@ -148,7 +148,7 @@ export interface FakePlatform {
   /** SAG-03: the list `library-skills` answers now. */
   librarySkillList(): RunnerLibrarySkillList
   /** RUN-08: fields added to every heartbeat answer from now on (null: none). */
-  setHeartbeatAnswer(extra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures' | 'containers'>> | null): void
+  setHeartbeatAnswer(extra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures' | 'containers' | 'phones'>> | null): void
   /** MCH-12: the systems of the company's network, from the next heartbeat on; `open` connects to one of them or throws `TunnelFailed`. */
   setSystems(list: RunnerSystems, open: (open: SystemOpen) => Promise<Duplex>): void
   /** RUN-03: the connected repositories (`owner/name`, or full entries); raises `repositoriesVersion`. */
@@ -388,7 +388,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   const issuedSessions: string[] = []
   const heartbeats: RunnerHeartbeat[] = []
   let systems: { list: RunnerSystems; open: (open: SystemOpen) => Promise<Duplex> } | null = null
-  let heartbeatExtra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures' | 'containers'>> = {}
+  let heartbeatExtra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures' | 'containers' | 'phones'>> = {}
   const runnerEvents: ReturnType<FakePlatform['runnerEvents']> = []
   const sourceSignIns: SourceSignInRecordRequest[] = []
   const github = opts.github

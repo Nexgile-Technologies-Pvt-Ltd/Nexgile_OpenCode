@@ -200,6 +200,12 @@ export type RunnerLogEvent =
   | 'screen.picture'
   | 'screen.takeover'
   | 'screen.film'
+  // The phones for the apps that the workspace builds (phone/, MCH-8): their start with the time it took, their end and why, who took one (a member's sub);
+  // never an app's name, what is on the screen, typed text or a place on the map
+  | 'phone.started'
+  | 'phone.ended'
+  | 'phone.takeover'
+  | 'phone.picture'
   // Docker in the workspace (containers/, MCH-5): its start with the time it took and its limits, its end and why, a host
   // that the gateway refused; never an image's name, a container's name or a command
   | 'containers.started'

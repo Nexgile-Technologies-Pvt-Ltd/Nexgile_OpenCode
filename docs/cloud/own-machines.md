@@ -145,6 +145,7 @@ change: `systemctl restart nexgile-machine`; workspaces go on meanwhile. Everyth
 | `network.reach` | The parts of your own network in which an allowed host may stand. Without it none is reached. |
 | `updates` | Whether new versions come by themselves, and in which hours by this machine's clock. `releaseKeys`: more keys whose releases count. |
 | `graphics` | Which [graphics cards](#graphics-cards) workspaces get, and an image with more libraries for them. |
+| `phones` | `true`: workspaces from the size `large` on may use the processor's virtualisation, without which no [phone](phone-apps.md#a-machine-for-it) starts in them. Off by default. |
 | `image` | An image of your own for the workspaces, made from ours, that Docker on this machine has. |
 
 `nexgile-machine check` looks at the file, at Docker, at the disk, at the sandbox of a workspace and at the way to Nexgile, and says what is wrong in words.

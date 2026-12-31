@@ -191,6 +191,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'usePhone', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.phoneToolFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   // LIV-3: kept apart from the callbacks above: they are made with the session's agent, this comes with each answer
   Object.defineProperty(context, 'askHelpers', {
     get() {

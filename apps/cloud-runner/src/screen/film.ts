@@ -18,6 +18,8 @@ export interface ScreenFilmsOptions {
   /** A folder of the runner's own for what is kept until the film is made. */
   dir: string
   now: () => number
+  /** Its word in a sentence. */
+  what: 'screen' | 'phone'
   /** The screen's id in the live view. */
   screen: string
   tap: FilmHost<Screen>['tap']
@@ -69,7 +71,7 @@ export class ScreenFilms {
     // The live view says so in the log alone, and the agent would film nothing
     if (!this.films.isFilmed(this.screen.id)) {
       this.discard(sessionId)
-      throw new Error('The screen could not be filmed. Try again, or go on without a film.')
+      throw new Error(`The ${this.options.what} could not be filmed. Try again, or go on without a film.`)
     }
   }
 

@@ -27,7 +27,7 @@ const server = 'https://app.example.test'
 
 test('only the address is needed; everything else has a value that is safe', () => {
   const s = read({ server: `${server}/` })
-  expect(s).toMatchObject({ server, labels: [], isolation: 'container', limits: {}, graphics: {}, network: { reach: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] } })
+  expect(s).toMatchObject({ server, labels: [], isolation: 'container', limits: {}, graphics: {}, phones: false, network: { reach: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] } })
   expect(s.image).toBeUndefined()
   expect(isLocal(s)).toBe(false)
   expect(gatewayVariables(s, null)).toEqual([['NEXGILE_EGRESS_MACHINE_NETWORKS', '']])
@@ -56,6 +56,8 @@ test('what is wrong is named with its place, and never with its value', () => {
     [{ server, limits: { memory: 4 } }, '"limits.memory" is not a setting'],
     [{ server, runtime: 'a;b' }, '"runtime" is not'],
     [{ server, image: '--privileged' }, '"image" is not'],
+    [{ server, phones: 'yes' }, '"phones" has to be a boolean'],
+    [{ server, phones: true, isolation: 'microvm' }, '"phones" is only for "isolation": "container"'],
     [{ server, graphics: { devices: ['0'] } }, '"graphics.devices.0" is not the name of a device'],
     [{ server, graphics: { devices: ['/dev/nvidia0'] } }, '"graphics.devices.0" is not the name of a device'],
     [{ server, graphics: { devices: [{ device: 'nvidia.com/gpu=0,rw' }] } }, '"graphics.devices.0.device" is not the name of a device'],

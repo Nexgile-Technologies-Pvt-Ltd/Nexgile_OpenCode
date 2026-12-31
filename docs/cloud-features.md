@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1083 channels.
+1094 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 848 | 0 |
+| Served by runner | 859 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 170 | |
@@ -1630,6 +1630,26 @@ Works in the cloud:
 | `screen:input` | Served by runner | editor and up, with `cowork.browser.use` | Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50. |
 | `screen:state-changed` | Served by runner | sent to clients | To every client of the runner: the screen started, ended, changed its size, or changed hands. |
 | `screen:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of the screen. |
+
+### phone
+
+11 channels: 11 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `phone:state` | Served by runner | viewer and up | Whether the workspace can have phones and why not, which run, and what each shows, has and is held by. |
+| `phone:start` | Served by runner | editor and up, with `cowork.browser.use` | Starts a phone with one of two Android versions; the first time, the Android tools are fetched. At most two at once, and only while enough memory is free. |
+| `phone:stop` | Served by runner | editor and up, with `cowork.browser.use` | Ends a phone; what is installed on it is there again at its next start. Not while another member has it. |
+| `phone:takeover` | Served by runner | editor and up, with `cowork.browser.use` | Take over and Give back: the member who has the phone is named, and the agent waits; the owner may take it from them. |
+| `phone:do` | Served by runner | editor and up, with `cowork.browser.use` | Turn, back, home, the open apps, the network, dark theme, the language or a place on the map; not while another member has the phone. |
+| `phone:watch` | Served by runner | viewer and up | JPEG frames of a phone to the caller's client, one after each frame-ack, as with a browser. |
+| `phone:unwatch` | Served by runner | viewer and up | Stops the caller's frames of a phone. |
+| `phone:frame-ack` | Served by runner | viewer and up | Asks for the next frame of a phone. |
+| `phone:input` | Served by runner | editor and up, with `cowork.browser.use` | Touches, the wheel, keys and text from the member who has the phone, in batches of up to 50. |
+| `phone:state-changed` | Served by runner | sent to clients | To every client of the runner: a phone started, ended, was set otherwise, or changed hands. |
+| `phone:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of a phone. |
 
 ### containers
 

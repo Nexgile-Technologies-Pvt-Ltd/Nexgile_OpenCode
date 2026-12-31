@@ -19,6 +19,7 @@ import { createInterface } from 'node:readline/promises'
 import { MACHINE_KEY, type MachineGraphicsCard } from '@nexgile/platform-client/schemas/own-machines'
 import service from '../linux/nexgile-machine.service' with { type: 'text' }
 import { dockerCall } from '../../platform-api/src/modules/runners/providers/docker.ts'
+import { groupOfKvm, NoKvm } from '../../platform-api/src/modules/runners/providers/docker-kvm.ts'
 import { confinementOf, loadAppArmor, tryOut } from './confinement.ts'
 import { ask, askOrWaits, type Status } from './control.ts'
 import { machineDocker } from './docker.ts'
@@ -213,6 +214,15 @@ async function check(settings: Settings, proxy: CompanyProxy | null): Promise<nu
       await look(() => {
         if (card.problem !== null) throw new Problem(`${cardWords(card)}: ${card.problem}`)
       }, () => `${cardWords(card)} works in a container`)
+    }
+    if (settings.phones) {
+      await look(() => {
+        try {
+          return groupOfKvm()
+        } catch (err) {
+          throw new Problem(`Phones ("phones" in the settings): ${err instanceof NoKvm ? err.message : 'the virtualisation of the processor cannot be read.'}`)
+        }
+      }, () => 'Workspaces from the size "large" on may use the virtualisation of the processor, for phones')
     }
   }
   const way = await look(() => wayOf(settings, proxy), (w) => `The way to ${settings.server} is ${w.proxy ? `through ${namedProxy(w.proxy)}` : 'direct'}${w.ca ? ', with your own certificates' : ''}`)

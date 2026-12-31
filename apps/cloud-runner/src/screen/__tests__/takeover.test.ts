@@ -8,7 +8,7 @@ const [eddie, mia, victor, olivia] = [caller('Eddie'), caller('Mia'), caller('Vi
 function takeover() {
   let at = 0
   const changes: Array<HandBack | null> = []
-  const screen = new ScreenTakeover({ now: () => at, changed: how => changes.push(how), idleMs: 1000 })
+  const screen = new ScreenTakeover({ what: 'screen', now: () => at, changed: how => changes.push(how), idleMs: 1000 })
   return { screen, changes, pass: (ms: number) => { at += ms; screen.sweep() } }
 }
 

@@ -34,6 +34,7 @@ import {
   type ProtectorKeyResponse,
   type RunnerEventsResponse,
   type RunnerContainers,
+  type RunnerPhones,
   type RunnerHeartbeatResponse,
   type RunnerRegisterRequest,
   type RunnerRegisterResponse,
@@ -168,6 +169,8 @@ export interface RunnerControlOptions {
   systems?: () => { forRunner(tx: OrgTx, workspaceId: string): Promise<{ version: string; open: readonly unknown[]; closed: readonly unknown[] } | null> }
   /** MCH-5: Docker and system packages (containers/index.ts); undefined while the organisation has none. */
   containers?: (tx: OrgTx) => Promise<RunnerContainers | undefined>
+  /** MCH-8: whether the organisation accepted the licence of the Android tools. Absent: no phones. */
+  phones?: (tx: OrgTx) => Promise<RunnerPhones | undefined>
   /** CTL-7: what holds for the sources that people sign in to themselves; nothing does when left out. */
   personSources?: () => { forRunner(tx: OrgTx, workspaceId: string): Promise<{ version: string } | null> }
   /** What runs the runner's workspace (`RunnerServices.providerOf`): the runner's view of the platform's URLs. */
@@ -398,6 +401,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
           tx,
         )
         const containers = await o.containers?.(tx)
+        const phones = await o.phones?.(tx)
         const rules = await rulesVersion(tx, row.homeWorkspaceId)
         const cloudSignIns = await cloudSignInsVersion(tx, row.homeWorkspaceId)
         const platformUrl = (provider?.runnerPlatformUrl ?? `${o.config.internalTls ? 'https' : 'http'}://${o.config.internalHost}:${o.config.internalPort}`).replace(/\/+$/, '')
@@ -410,6 +414,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
             platform: { issuer: o.config.publicUrl, jwksUrl: `${platformUrl}/internal/v1/jwks.json`, audience: `nexgile-runner:${row.workspaceId}` },
             settings: { heartbeatSeconds, idleStopMinutes: ws.idleStopMinutes },
             ...(containers ? { containers } : {}),
+            ...(phones ? { phones } : {}),
             ...(rules !== undefined ? { rulesVersion: rules } : {}),
             ...(cloudSignIns !== undefined ? { cloudSignInsVersion: cloudSignIns } : {}),
           },
@@ -497,12 +502,13 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const systemsVersion = systems && systems.open.length + systems.closed.length > 0 ? systems.version : undefined
         const personSourcesVersion = (await o.personSources?.().forRunner(tx, p.homeWorkspaceId))?.version
         const containers = await o.containers?.(tx)
+        const phones = await o.phones?.(tx)
         const people = ws.agent ? undefined : await peopleForRunner(tx, p.homeWorkspaceId)
         // CTL-6: the runner fetches the sets of rules again when it differs
         const rules = await rulesVersion(tx, p.homeWorkspaceId)
         // MCH-13: the runner takes its tokens for clouds away, or asks for them again, when it differs
         const cloudSignIns = await cloudSignInsVersion(tx, p.homeWorkspaceId)
-        return { ws, diskWarning, systemsVersion, personSourcesVersion, rules, cloudSignIns, containers, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
+        return { ws, diskWarning, systemsVersion, personSourcesVersion, rules, cloudSignIns, containers, phones, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
@@ -528,6 +534,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       ...(out.rules !== undefined ? { rulesVersion: out.rules } : {}),
       ...(out.cloudSignIns !== undefined ? { cloudSignInsVersion: out.cloudSignIns } : {}),
       ...(out.containers ? { containers: out.containers } : {}),
+      ...(out.phones ? { phones: out.phones } : {}),
       ...(out.people ? { people: out.people } : {}),
     }
   }

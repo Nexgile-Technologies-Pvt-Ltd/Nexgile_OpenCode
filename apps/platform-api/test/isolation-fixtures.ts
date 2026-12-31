@@ -891,6 +891,11 @@ async function aUsedContainers(ctx: TwoOrgContext): Promise<string> {
   return id
 }
 
+/** That organisation A's owner accepted the licence of the Android tools, at a moment that no other row has. */
+async function anAndroidLicence(ctx: TwoOrgContext): Promise<void> {
+  await ctx.world.t.admin`insert into org_phone_licences (org_id, licence, accepted_by, accepted_at) values (${ctx.orgA.id}, '2019-01-16', ${ctx.members.A.owner.userId}, ${new Date('2026-01-02T03:04:05.678Z')})`
+}
+
 /** The fixture of a route of one such machine. */
 const threadMachine = (body?: object): IsolationFixture => ({
   setup: async (ctx) => {
@@ -8508,6 +8513,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'orgs.push.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.containers.get': { setup: async (ctx) => { await aUsedContainers(ctx); return { input: { params: { orgId: A(ctx) } }, ids: ['Only this organisation has this reason.'] } } },
   'orgs.containers.set': { setup: async (ctx) => { await aUsedContainers(ctx); return { input: { params: { orgId: A(ctx) }, body: { isOn: true, memoryMb: 4096, diskGb: 20, version: 0 } }, ids: ['Only this organisation has this reason.'] } } },
+  'orgs.phones.get': { setup: async (ctx) => { await anAndroidLicence(ctx); return { input: { params: { orgId: A(ctx) } }, ids: ['2026-01-02T03:04:05.678Z'] } } },
+  'orgs.phones.setLicence': { setup: async (ctx) => { await anAndroidLicence(ctx); return { input: { params: { orgId: A(ctx) }, body: { isAccepted: true, licence: '2019-01-16' } }, ids: ['2026-01-02T03:04:05.678Z'] } } },
   'orgs.push.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { shows: 'waits' } }, ids: [] }) },
   // A message of A's owner by B's members: 404, also under B's organisation with A's message.
   'orgs.pushMessages.answer': {

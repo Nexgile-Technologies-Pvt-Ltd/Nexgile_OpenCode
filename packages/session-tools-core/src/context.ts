@@ -449,6 +449,9 @@ export interface SessionToolContext {
   /** Pictures of a 3D model from the sides asked for (`look_at_3d_model`), or why there are none. Injected by backend (SessionManager). */
   lookAt3dModel?(args: import('./handlers/look-at-3d-model.ts').LookAt3dModelToolArgs): Promise<ToolPictures>;
 
+  /** Uses the phones of a cloud workspace (`phone_tool`, MCH-8). Injected by backend (SessionManager). */
+  usePhone?(args: import('./handlers/phone.ts').PhoneToolArgs): Promise<ToolPictures>;
+
   /**
    * LIV-3: run helpers for parts of an Ask the agent answer (`ask_helpers`), and give what they found as the text for the
    * model. `ok: false`: none was started, and the text says why. Injected for a session that writes such an answer.

@@ -468,6 +468,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.people.setShown` (PUT /api/v1/orgs/:orgId/people/shown) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-5 |
 | `orgs.personalData.get` (GET /api/v1/orgs/:orgId/settings/personal-data) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
 | `orgs.personalData.set` (PUT /api/v1/orgs/:orgId/settings/personal-data) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
+| `orgs.phones.get` (GET /api/v1/orgs/:orgId/settings/phones) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-8 |
+| `orgs.phones.setLicence` (PUT /api/v1/orgs/:orgId/settings/phones) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-8 |
 | `orgs.push.get` (GET /api/v1/orgs/:orgId/settings/push) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
 | `orgs.push.set` (PUT /api/v1/orgs/:orgId/settings/push) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
 | `orgs.pushMessages.answer` (POST /api/v1/orgs/:orgId/push-messages/:messageId/answer) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |

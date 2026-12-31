@@ -13,7 +13,7 @@ const ACME = '01a2273d-97a2-7000-9e62-918f72541c91'
 const ALL = FLAGS as readonly FlagDefinition[]
 
 /** People use these with their own hands, or our own servers do the work. What an agent does there needs a flag with `needsAi` besides. */
-const PEOPLE_USE = `cloud.browser_tool cloud.containers cloud.desktop_screen cloud.environments cloud.findings cloud.code_graph cloud.pull_request_page cloud.public_code_check specs.code_index specs.knowledge specs.personal_data specs.knowledge_images specs.knowledge_old_files
+const PEOPLE_USE = `cloud.browser_tool cloud.containers cloud.desktop_screen cloud.phone_emulator cloud.environments cloud.findings cloud.code_graph cloud.pull_request_page cloud.public_code_check specs.code_index specs.knowledge specs.personal_data specs.knowledge_images specs.knowledge_old_files
   specs.knowledge_copies specs.knowledge_threads specs.restricted_sources specs.knowledge_left_out specs.knowledge_passages specs.knowledge_validity
   specs.knowledge_withdrawals specs.source_coverage specs.knowledge_previews specs.knowledge_documents specs.knowledge_folders specs.knowledge_sources
   specs.knowledge_sync specs.knowledge_meaning specs.config_tables specs.unused_code specs.lost_programs specs.test_case_rules

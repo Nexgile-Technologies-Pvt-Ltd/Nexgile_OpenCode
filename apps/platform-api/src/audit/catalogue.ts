@@ -1060,6 +1060,19 @@ export const AUDIT_ACTIONS = {
     description: 'Docker in the workspaces of the organisation was turned on or off, or what it may use at most of the memory and the disk of a workspace was changed (MCH-5).',
     sample: { is_on: true, memory_mb: 4096, disk_gb: 20, was_on: true, was_memory_mb: 2048, was_disk_gb: 8 },
   },
+  // MCH-8: phones for the apps that workspaces build (src/phones)
+  'org.phone_licence_accepted': {
+    targetType: ORG,
+    details: z.strictObject({ licence: z.iso.date() }),
+    description: 'Somebody accepted the licence of the Android tools for the organisation, by the date of its text. Its workspaces may fetch them from then on (MCH-8).',
+    sample: { licence: '2019-01-16' },
+  },
+  'org.phone_licence_withdrawn': {
+    targetType: ORG,
+    details: z.strictObject({}),
+    description: 'The licence of the Android tools was taken back for the organisation: the phones in its workspaces end, and no workspace fetches the tools again (MCH-8).',
+    sample: {},
+  },
   'org.push_shows_changed': {
     targetType: ORG,
     details: z.strictObject({ shows: z.enum(PUSH_SHOWS) }),

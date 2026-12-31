@@ -133,6 +133,7 @@ import * as messageRules from './session-manager/message-rules'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
 import * as userQuestions from './session-manager/user-questions'
 import { onComputerUseAllowedAppsRemoved, setComputerUsePlace, setComputerUseUnavailableReason, type ComputerUseController, type ComputerUseHost, type ComputerUsePermissionAnswer, type ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
+import type { PhoneToolHost } from '@nexgile/shared/agent/phone-tool'
 import { bindDevServerHost, type DevServerHost } from '@nexgile/shared/dev-servers'
 import { mergeSessionScopedToolCallbacks } from '@nexgile/shared/agent'
 import * as specRequest from './session-manager/spec-request'
@@ -295,6 +296,8 @@ export class SessionManager implements ISessionManager {
   browserPaneFnsOverride: ((sessionId: string) => BrowserPaneFns | null) | null = null
   /** Desktop screen capture + input (Electron main only); null where computer use is unavailable. */
   computerUseHost: ComputerUseHost | null = null
+  /** The phones of a cloud workspace (MCH-8), which its runner has. */
+  phoneToolHost: PhoneToolHost | null = null
   devServerHost: DevServerHost | null = null
   /** Where the specs of a Cowork workspace's repositories come from (CWK-1): the cloud runner sets it. */
   coworkSpecsHost: CoworkSpecsHost | null = null
@@ -476,6 +479,11 @@ export class SessionManager implements ISessionManager {
 
   setBrowserPaneFnsOverride(fn: ((sessionId: string) => BrowserPaneFns | null) | null): void {
     this.browserPaneFnsOverride = fn
+  }
+
+  /** Provide the workspace's phones (the cloud runner). Sessions get `phone_tool` while `setPhoneToolOffered` says so. */
+  setPhoneToolHost(host: PhoneToolHost): void {
+    this.phoneToolHost = host
   }
 
   /** Provide the desktop computer use host (Electron main). Sessions get `computer_use` while it is on in Settings. */

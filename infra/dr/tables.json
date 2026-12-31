@@ -1482,6 +1482,9 @@
   "org_containers": {
     "optional": true
   },
+  "org_phone_licences": {
+    "optional": true
+  },
   "org_directory_groups": {
     "optional": true
   },

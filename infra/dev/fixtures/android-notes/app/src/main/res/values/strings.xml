@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Notes</string>
+    <string name="email">Email</string>
+    <string name="password">Password</string>
+    <string name="sign_in">Sign inn</string>
+    <string name="wrong">This email or password is not right.</string>
+    <string name="your_notes">Your notes</string>
+    <string name="search">Search</string>
+    <string name="new_note">New note</string>
+    <string name="title">Title</string>
+    <string name="body">Text</string>
+    <string name="save">Save</string>
+    <string name="saved">Saved</string>
+    <string name="offline">No network. The note is kept on this phone.</string>
+    <string name="back">Back</string>
+    <string-array name="first_notes">
+        <item>Shopping list</item>
+        <item>Call the plumber</item>
+        <item>Ideas for spring</item>
+    </string-array>
+</resources>

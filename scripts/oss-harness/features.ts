@@ -57,7 +57,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     channels: [
       'server', 'sessions', 'session', 'tasks', 'workspaces', 'window', 'file', 'fs', 'system', 'output', 'shell', 'LLM_Connection', 'chatgpt', 'copilot',
       'pi', 'drafts', 'input', 'sources', 'oauth', 'workspace', 'workspaceSettings', 'permissions', 'trust', 'sandbox', 'terminal', 'browser-pane',
-      'browser-empty-state', 'browser-settings', 'browser-workflow', 'screen', 'webEditor', 'chatMoves', 'publications', 'allWork', 'sharedChats', 'containers', 'debug', 'lsp', 'chatContext', 'resources', 'projects', 'threads', 'side-services',
+      'browser-empty-state', 'browser-settings', 'browser-workflow', 'screen', 'phone', 'webEditor', 'chatMoves', 'publications', 'allWork', 'sharedChats', 'containers', 'debug', 'lsp', 'chatContext', 'resources', 'projects', 'threads', 'side-services',
     ],
   },
   {

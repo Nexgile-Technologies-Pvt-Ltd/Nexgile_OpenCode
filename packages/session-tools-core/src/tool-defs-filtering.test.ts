@@ -48,7 +48,7 @@ describe('session tool filtering helpers', () => {
   });
 
   it('offers an answer of the Specs agent only what reads the code or works something out, each tool behind its own switch', () => {
-    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includeHelpers: true, platform: 'linux' as const };
+    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includePhones: true, includeHelpers: true, platform: 'linux' as const };
     expect(getSessionToolNames({ ...everything, forSpecsAgent: true })).toEqual(new Set(SPECS_AGENT_APP_TOOLS));
     expect([...getSessionToolNames({ forSpecsAgent: true, platform: 'linux' })].sort()).toEqual(['call_llm', 'mermaid_validate', 'script_sandbox']);
     const blocked = getSessionSafeBlockedToolNames();
@@ -56,7 +56,7 @@ describe('session tool filtering helpers', () => {
   });
 
   it('offers a helper of such an answer only what reads the code, and never helpers of its own (LIV-3)', () => {
-    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includeHelpers: true, platform: 'linux' as const };
+    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includePhones: true, includeHelpers: true, platform: 'linux' as const };
     expect(getSessionToolNames({ ...everything, forSpecsAgent: true, forSpecsHelper: true })).toEqual(new Set(SPECS_HELPER_APP_TOOLS));
     expect(getSessionToolNames({ forSpecsAgent: true, forSpecsHelper: true, platform: 'linux' })).toEqual(new Set());
     for (const name of SPECS_HELPER_APP_TOOLS) expect(SPECS_AGENT_APP_TOOLS.has(name)).toBe(true);
@@ -170,6 +170,14 @@ describe('session tool filtering helpers', () => {
     expect(tool('workspace')!.description).toContain('Screen panel');
   });
 
+  it('phone_tool only where phones can start (MCH-8), and never in Explore', () => {
+    const tool = (includePhones?: boolean) => getSessionToolDefs({ includePhones }).find(def => def.name === 'phone_tool');
+    expect(tool()).toBeUndefined();
+    expect(tool(false)).toBeUndefined();
+    expect(tool(true)!.safeMode).toBe('block');
+    expect(getSessionSafeAllowedToolNames({ includePhones: true }).has('phone_tool')).toBe(false);
+  });
+
   describe('agent profile', () => {
     const names = (options?: Parameters<typeof getSessionToolDefs>[0]) => getSessionToolDefs(options).map(d => d.name);
 
@@ -183,11 +191,11 @@ describe('session tool filtering helpers', () => {
       // THR-10). attempt_completion is in every chat, as in the Coding Agent. team_message and
       // team_tasks only to a team's members and to chats that can start a team (includeTeamTools).
       // ask_helpers only to an answer of the Specs agent that may have helpers (includeHelpers, LIV-3).
-      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeThreadReport: true, includeRunSteps: true, includeIncident: true, includeMeasure: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true };
+      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includePhones: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeThreadReport: true, includeRunSteps: true, includeIncident: true, includeMeasure: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true };
       expect(names(everything)).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name)));
       // The agent that tries out what has no window does not get the screen (MCH-7)
       expect(names({ ...everything, includeTryOut: 'commands' })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && name !== 'computer_use'));
-      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && !CODE_GRAPH_TOOL_NAMES.has(name) && name !== 'code_history' && name !== 'read_repository_wiki' && !DATABASE_TOOL_NAMES.has(name) && name !== 'fetch_large_file' && !THREAD_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name) && !TEAM_TOOLS.has(name) && name !== 'ask_helpers' && name !== 'failed_checks'));
+      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && name !== 'phone_tool' && !CODE_GRAPH_TOOL_NAMES.has(name) && name !== 'code_history' && name !== 'read_repository_wiki' && !DATABASE_TOOL_NAMES.has(name) && name !== 'fetch_large_file' && !THREAD_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name) && !TEAM_TOOLS.has(name) && name !== 'ask_helpers' && name !== 'failed_checks'));
       expect([...TEAM_TOOLS]).toEqual(['team_message', 'team_tasks']);
       expect(names({ profile: 'coding', includeTeamTools: true })).toEqual(expect.arrayContaining(['team_message', 'team_tasks']));
       expect(names({ profile: 'coding' })).not.toContain('team_message');

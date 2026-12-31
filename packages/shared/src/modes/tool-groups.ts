@@ -47,8 +47,9 @@ const APP_READ_TOOLS = new Set([
 ]);
 // `computer_use` controls the person's desktop apps: only modes that may run commands get it (not Explore,
 // Chat, Plan or a project's coordinator).
+// `phone_tool` runs the project's own app on a phone of the cloud workspace (MCH-8): the same.
 // `batch_start_workers` starts sessions that edit and run commands in worktrees: only modes that may run commands.
-const APP_COMMAND_TOOLS = new Set(['dev_server', 'run_journeys', 'computer_use', 'batch_start_workers']);
+const APP_COMMAND_TOOLS = new Set(['dev_server', 'run_journeys', 'computer_use', 'phone_tool', 'batch_start_workers']);
 const APP_MCP_TOOLS = new Set(['source_list_prompts', 'source_get_prompt', 'browser_tool', 'browser_request_takeover', 'browser_handle_dialog', 'run_tool_script']);
 
 /** MCP servers built into the app (their tools are the app's own). */

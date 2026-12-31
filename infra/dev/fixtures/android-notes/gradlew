@@ -1,0 +1,18 @@
+#!/bin/sh
+# Gradle in the version of gradle/wrapper/gradle-wrapper.properties, fetched once. Gradle's own wrapper is a program that is not readable here (a .jar).
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+value() { sed -n "s/^$1=//p" "$here/gradle/wrapper/gradle-wrapper.properties" | sed 's/\\//g'; }
+address=$(value distributionUrl)
+name=$(basename "$address" -bin.zip)
+place="${GRADLE_USER_HOME:-$HOME/.gradle}/fetched"
+if [ ! -x "$place/$name/bin/gradle" ]; then
+  mkdir -p "$place"
+  file=$(mktemp "$place/fetching.XXXXXX")
+  curl -fsSL --retry 3 -o "$file" "$address"
+  echo "$(value distributionSha256Sum)  $file" | sha256sum -c - >/dev/null
+  unzip -q -o "$file" -d "$place"
+  rm -f "$file"
+fi
+cd "$here"
+exec "$place/$name/bin/gradle" "$@"

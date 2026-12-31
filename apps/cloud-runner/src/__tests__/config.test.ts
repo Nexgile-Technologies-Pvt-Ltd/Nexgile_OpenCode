@@ -112,6 +112,24 @@ describe('SHW-6: other places for what a workspace fetches when somebody asks fo
   })
 })
 
+describe('MCH-8: phones on trial', () => {
+  const madeUp = { NEXGILE_RUNNER_PHONES_ON_TRIAL: 'made-up', NEXGILE_RUNNER_LAYERS_URL: 'http://host.docker.internal:4120/_dev/layers' }
+
+  it('two kinds, and none by itself', () => {
+    expect(readRunnerConfig(dev(madeUp)).phonesOnTrial).toBe('made-up')
+    expect(readRunnerConfig(dev({ NEXGILE_RUNNER_PHONES_ON_TRIAL: 'without-kvm' })).phonesOnTrial).toBe('without-kvm')
+    expect(readRunnerConfig(dev())).not.toHaveProperty('phonesOnTrial')
+  })
+
+  it('refuses another value, made-up phones from nowhere, and both where the runner is deployed', () => {
+    expect(problems(dev({ NEXGILE_RUNNER_PHONES_ON_TRIAL: 'yes' }))).toContain('NEXGILE_RUNNER_PHONES_ON_TRIAL must be made-up or without-kvm')
+    expect(problems(dev({ NEXGILE_RUNNER_PHONES_ON_TRIAL: 'made-up' }))).toContain('NEXGILE_RUNNER_PHONES_ON_TRIAL=made-up needs NEXGILE_RUNNER_LAYERS_URL')
+    for (const environment of ['staging', 'production']) {
+      expect(problems(platform({ HOME: '/data/home', NEXGILE_RUNNER_PHONES_ON_TRIAL: 'without-kvm', NEXGILE_ENV: environment }))).toContain(`NEXGILE_RUNNER_PHONES_ON_TRIAL is refused when NEXGILE_ENV is ${environment}`)
+    }
+  })
+})
+
 describe('platform mode', () => {
   it('reads the platform configuration and derives the JWKS URL', () => {
     const cfg = readRunnerConfig(platform({ NEXGILE_RUNNER_DATA_DIR: '/srv/data', HOME: '/srv/data/home' }))

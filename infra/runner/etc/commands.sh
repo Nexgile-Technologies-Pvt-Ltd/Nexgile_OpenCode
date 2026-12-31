@@ -46,6 +46,12 @@ if [ -d /tmp/.nexgile-docker/shared ]; then
   export DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.local/config/docker}"
   export TESTCONTAINERS_HOST_OVERRIDE=localhost TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock TESTCONTAINERS_RYUK_CONTAINER_PRIVILEGED=false TESTCONTAINERS_RYUK_PRIVILEGED=false
 fi
+# Phones for the apps that the workspace builds (docs/cloud/phone-apps.md), once the licence of the Android tools is accepted: a
+# build adds here what it needs. The same as phoneCommandEnv in sandbox/settings.ts, which commands without a bash get.
+if [ -d "$HOME/.android/sdk" ]; then
+  export ANDROID_HOME="${ANDROID_HOME:-$HOME/.android/sdk}"
+  case ":$PATH:" in *":$ANDROID_HOME/platform-tools:"*) ;; *) export PATH="$PATH:$ANDROID_HOME/platform-tools" ;; esac
+fi
 # The graphics card of a workspace that has one (docs/cloud/own-machines.md): the programs and libraries of its driver, which
 # the runner links there (graphics.ts), and what else the machine has for it. The same as cardCommandEnv in
 # sandbox/graphics.ts, which commands without a bash get.

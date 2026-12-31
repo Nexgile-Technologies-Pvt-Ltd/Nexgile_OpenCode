@@ -229,6 +229,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'benefit_orgs.updated_by',
     'benefit_requests.user_id',
     'benefit_threads.user_id',
+    'org_phone_licences.accepted_by',
     'spend_budgets.created_by',
     'spend_budgets.updated_by',
     'spend_entries.user_id',

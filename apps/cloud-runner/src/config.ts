@@ -9,6 +9,7 @@
 import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
+import type { PhoneTrial } from './phone/place.ts'
 import { readEgressRules } from './egress-allow-list.ts'
 import { readGitHubHost, type DevGhSettings, type GitHubHost } from './github/host.ts'
 import { readDevGitLabCa, type DevGitLabCa } from './gitlab/dev-ca.ts'
@@ -63,6 +64,8 @@ export interface RunnerConfig {
   timeScale: number
   /** SHW-6: another place for the programs that a workspace fetches when somebody asks for them (`layers/layer.ts`). */
   layersUrl?: string
+  /** `NEXGILE_RUNNER_PHONES_ON_TRIAL` (MCH-8): phones where the machine has no virtualisation. Never where the runner is deployed. */
+  phonesOnTrial?: PhoneTrial
   /** SHW-6: another store for the extensions of the editor in the browser than Open VSX, in the same form. */
   extensionStoreUrl?: string
   configDir: string
@@ -361,6 +364,11 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   }
   const layersUrl = httpsAddress('NEXGILE_RUNNER_LAYERS_URL')
   const extensionStoreUrl = httpsAddress('NEXGILE_RUNNER_EXTENSION_STORE_URL')
+  const trialRaw = get('NEXGILE_RUNNER_PHONES_ON_TRIAL')
+  const phonesOnTrial = trialRaw === 'made-up' || trialRaw === 'without-kvm' ? trialRaw : undefined
+  if (trialRaw && !phonesOnTrial) problems.push('NEXGILE_RUNNER_PHONES_ON_TRIAL must be made-up or without-kvm')
+  if (trialRaw && deployed) problems.push(`NEXGILE_RUNNER_PHONES_ON_TRIAL is refused when NEXGILE_ENV is ${environment}`)
+  if (phonesOnTrial === 'made-up' && !layersUrl) problems.push('NEXGILE_RUNNER_PHONES_ON_TRIAL=made-up needs NEXGILE_RUNNER_LAYERS_URL')
   // RUN-09: the runner's own allow-list follows the gateway's rules (RUN-16's per-command proxy reads it);
   // an entry naming host.docker.internal outside development stops the runner as it stops the gateway.
   if (environment) problems.push(...readEgressRules({ NEXGILE_ENV: environment, NEXGILE_EGRESS_ALLOWED_DOMAINS: env.NEXGILE_EGRESS_ALLOWED_DOMAINS }, 'runner').problems)
@@ -445,6 +453,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     ...(devDataKeyFile ? { devDataKeyFile } : {}),
     timeScale,
     ...(layersUrl ? { layersUrl } : {}),
+    ...(phonesOnTrial ? { phonesOnTrial } : {}),
     ...(extensionStoreUrl ? { extensionStoreUrl } : {}),
     configDir: configDir!,
     homeDir: homeDir!,

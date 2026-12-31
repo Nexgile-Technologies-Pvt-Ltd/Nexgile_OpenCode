@@ -80,7 +80,7 @@ import { checkToolAgainstAgentIgnore } from './ignore-guard.ts';
 import { shellPathArguments } from './shell-path-arguments.ts';
 import { readScopeRefusal } from './read-scope.ts';
 import { helperToolRefusal } from './helper-tools.ts';
-import { isComputerUseToolName } from '../../computer-use/types.ts';
+import { isComputerUseToolName, isPhoneToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
 import { devServerStartCommand } from '../../dev-servers/tool.ts';
 import { isFolderTrusted, mayFolderBeTrusted } from '../../config/trusted-folders.ts';
@@ -2078,6 +2078,18 @@ export function shouldPromptInAskMode(
     return {
       promptType: 'mcp_mutation',
       description: `Export artifact ${String(input.id ?? '')} as ${format} to the project's Library`,
+      command: toolName,
+      remember: { kind: 'command', key: toolName },
+    };
+  }
+
+  // --- phone_tool (MCH-8): it runs the project's own app, on a phone of the workspace that holds nothing of a person ---
+  if (isPhoneToolName(toolName)) {
+    if (permissionManager.isCommandWhitelisted(toolName)) return null;
+    const command = Array.isArray(input.command) ? input.command.join(' ') : String(input.command ?? '');
+    return {
+      promptType: 'mcp_mutation',
+      description: `Use the phone of this workspace: ${command}`,
       command: toolName,
       remember: { kind: 'command', key: toolName },
     };

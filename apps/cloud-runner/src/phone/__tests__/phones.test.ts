@@ -1,0 +1,275 @@
+import { afterEach, describe, expect, test } from 'bun:test'
+import { existsSync, readdirSync, readFileSync, readlinkSync } from 'node:fs'
+import { join } from 'node:path'
+import { PHONE_LIMITS, PHONE_MESSAGES, type PhonesState } from '@nexgile/shared/protocol'
+import { LayerError } from '../../layers/layer.ts'
+import { phonePlace } from '../place.ts'
+import { FIRST_START_BYTES } from '../program.ts'
+import { MB, person, until, world, type World, type WorldOptions } from './support.ts'
+
+const mia = person('mia')
+const tom = person('tom')
+let w: World
+afterEach(async () => { await w?.end() })
+
+const begin = async (options?: WorldOptions): Promise<PhonesState[]> => {
+  w = await world(options)
+  const states: PhonesState[] = []
+  w.phones.onState(state => states.push(state))
+  return states
+}
+const isUp = (id = 'phone-1') => w.phones.state().phones.find(one => one.id === id)?.status === 'running'
+
+describe('whether there can be one', () => {
+  test('without virtualisation, and on ARM, it says why', async () => {
+    const place = phonePlace({ arch: 'x64', kvm: '/nowhere/kvm' })
+    expect(place.reason).toContain('does not pass on the virtualisation')
+    expect(phonePlace({ arch: 'arm64' }).reason).toContain('ARM')
+    expect(phonePlace({ arch: 'x64', kvm: '/dev/null' })).toEqual({ reason: null, devices: ['/dev/null'], isSlow: false })
+    expect(phonePlace({ arch: 'x64', kvm: '/nowhere/kvm', trial: 'without-kvm' })).toEqual({ reason: null, devices: [], isSlow: true })
+    await begin({ place })
+    expect(w.phones.state()).toEqual({ status: 'not-here', reason: place.reason!, phones: [] })
+    expect(w.phones.start('android-15', mia)).rejects.toThrow(place.reason!)
+    expect(w.phones.facts()).toEqual({ reason: place.reason! })
+  })
+
+  test('a workspace with little memory, one whose licence nobody accepted, and one with the switch off offer none', async () => {
+    await begin({ memoryMb: PHONE_LIMITS.memoryMb - 1 })
+    expect(w.phones.state().status).toBe('too-small')
+    expect(w.phones.start('android-15', mia)).rejects.toThrow(PHONE_MESSAGES.tooSmall)
+    await w.end()
+
+    const states = await begin()
+    w.phones.setOffer(true, false)
+    expect(states.at(-1)!.status).toBe('licence')
+    expect(w.phones.start('android-15', mia)).rejects.toThrow(PHONE_MESSAGES.licence)
+    expect(existsSync(join(w.folder, 'home/.android/sdk/licenses/android-sdk-license'))).toBe(false)
+    w.phones.setOffer(true, true)
+    expect(readFileSync(join(w.folder, 'home/.android/sdk/licenses/android-sdk-license'), 'utf8')).toBe('\n24333f8a63b6825ea9c5514f83c2829b004d1fee')
+
+    w.phones.setOffer(false, true)
+    expect(w.phones.state().status).toBe('off')
+    expect(w.phones.facts()).toBeNull()
+    expect(w.phones.start('android-15', mia)).rejects.toThrow(PHONE_MESSAGES.off)
+    expect(w.did).toEqual([])
+  })
+
+  test('phones that run end when the switch goes off, or the licence is taken back', async () => {
+    await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    w.phones.setOffer(true, false)
+    await until(() => w.running.size === 0)
+    expect(w.phones.state().phones).toEqual([])
+  })
+})
+
+describe('a start', () => {
+  test('the tools come once, and the state says how far', async () => {
+    const states = await begin({ isFetched: false, fetch: async (_layer, tell) => { tell(50); await Bun.sleep(1); tell(100) } })
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    expect(w.did).toEqual(['fetch android-emulator', 'fetch android-platform-tools', 'fetch android-15', 'start phone-1 android-15'])
+    const percents = states.flatMap(({ phones: [one] }) => (one?.status === 'fetching' ? [one.percent!] : []))
+    expect(percents).toEqual([...percents].sort((a, b) => a - b))
+    expect(percents.at(-1)!).toBeGreaterThan(90)
+    expect(states.some(({ phones: [one] }) => one?.status === 'starting')).toBe(true)
+    expect(readlinkSync(join(w.folder, 'data/tools/system-images/android-15'))).toBe(join(w.folder, 'layers/android-15'))
+
+    // Another system needs only its own picture
+    await w.phones.start('android-11', mia)
+    await until(() => isUp('phone-2'))
+    expect(w.did.slice(4)).toEqual(['fetch android-11', 'start phone-2 android-11'])
+    expect(readdirSync(join(w.folder, 'data/tools/system-images')).sort()).toEqual(['android-11', 'android-15'])
+    expect(w.phones.state().phones.map(({ id, system }) => [id, system])).toEqual([['phone-1', 'android-15'], ['phone-2', 'android-11']])
+    expect(w.phones.start('android-15', mia)).rejects.toThrow(PHONE_MESSAGES.tooMany)
+  })
+
+  test.each([
+    ['disk_full', 'no space left', 'has no room for the Android tools: no space left.'],
+    ['not_reached', 'the proxy refused it', 'needs dl.google.com'],
+    ['wrong_sum', 'got abc', 'not what Google gives out, so it was thrown away'],
+  ] as const)('tools that do not come (%s): it says what to do', async (problem, message, said) => {
+    await begin({ isFetched: false, fetch: () => Promise.reject(new LayerError(problem, message)) })
+    await w.phones.start('android-15', mia)
+    await until(() => w.phones.state().ended !== undefined)
+    expect(w.phones.state()).toMatchObject({ status: 'ready', phones: [], ended: { how: 'failed', reason: expect.stringContaining(said) } })
+  })
+
+  test('without the memory or the disk for it, nothing is fetched', async () => {
+    let free = PHONE_LIMITS.freeMb - 1
+    let disk = 100 * 2 ** 30
+    await begin({ isFetched: false, freeMemoryMb: () => free, freeDiskBytes: () => disk })
+    expect(w.phones.start('android-15', mia)).rejects.toThrow(`A phone needs 3200 MB of free memory, and this workspace has ${free} MB free. End what you do not need`)
+    free = 8_000
+    disk = FIRST_START_BYTES
+    expect(w.phones.start('android-15', mia)).rejects.toThrow(/needs 10\.\d GB of free disk for its start, and this workspace has 7\.2 GB free/)
+    expect(w.did).toEqual([])
+    expect(w.phones.state().phones).toEqual([])
+  })
+
+  test('the memory of one that still starts is counted for the next', async () => {
+    await begin({ freeMemoryMb: () => PHONE_LIMITS.freeMb * 2 - 1, bootMs: 60_000 })
+    await w.phones.start('android-15', mia)
+    expect(w.phones.start('android-15', mia)).rejects.toThrow('beside the phone that runs')
+  })
+
+  test('two people press Start at the same time: one phone each at most, and never a third', async () => {
+    await begin()
+    const all = await Promise.allSettled([w.phones.start('android-15', mia), w.phones.start('android-15', tom), w.phones.start('android-15', tom)])
+    expect(all.map(({ status }) => status)).toEqual(['fulfilled', 'fulfilled', 'rejected'])
+    await until(() => isUp('phone-1') && isUp('phone-2'))
+  })
+
+  test('one that never comes up is ended and says so', async () => {
+    await begin({ bootMs: 60_000, timeScale: 0.001 })
+    await w.phones.start('android-15', mia)
+    await until(() => w.phones.state().ended !== undefined)
+    expect(w.phones.state().ended).toMatchObject({ how: 'hung', reason: expect.stringContaining('did not start in') })
+    expect(w.did).toContain('stop phone-1')
+  })
+
+  test('a person who may only watch starts none', async () => {
+    await begin()
+    expect(w.phones.start('android-15', person('vic', { role: 'viewer' }))).rejects.toThrow()
+    expect(w.did).toEqual([])
+  })
+})
+
+describe('what is on it', () => {
+  test('an app that a person installs from the terminal is named, also after the next start, and no longer once it is removed', async () => {
+    await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    const line = () => w.phones.state().phones[0]?.installed
+    expect(line()).toBeUndefined()
+    await w.phones.watch('phone-1', {}, mia)
+    w.running.get(0)!.shell('cmd package install -r -t -S 1', Buffer.from(readFileSync(w.apk('a.apk'))))
+    await until(() => line() !== undefined)
+    expect(line()).toEqual({ app: 'com.example.notes' })
+    w.running.get(0)!.shell('am start -n com.example.notes/.MainActivity')
+    await until(() => w.phones.state().phones[0]!.app === 'com.example.notes')
+
+    await w.phones.stop('phone-1', mia)
+    await w.phones.start('android-15', mia)
+    await until(() => isUp() && line() !== undefined)
+    await w.phones.watch('phone-1', {}, mia)
+    w.running.get(0)!.shell('pm uninstall com.example.notes')
+    await until(() => line() === undefined)
+  })
+})
+
+describe('its end', () => {
+  test('nobody used it for 10 minutes: it ends, and its apps are there again at the next start', async () => {
+    await begin({ hasClock: true })
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    const phone = w.running.get(0)!
+    expect(phone.shell('cmd package install -r -t -S 1', Buffer.from(readFileSync(w.apk('a.apk')))).out).toBe('Success\n')
+    w.clock!.pass(PHONE_LIMITS.unusedMs * 0.02 - 1)
+    await Bun.sleep(250)
+    expect(isUp()).toBe(true)
+    w.clock!.pass(2)
+    await until(() => w.phones.state().phones.length === 0)
+    expect(w.phones.state().ended).toEqual({ how: 'unused' })
+    await until(() => w.running.size === 0)
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    expect(w.running.get(0)!.shell('dumpsys package packages').out).toContain('Package [com.example.notes]')
+  })
+
+  test('the emulator ends by itself: its last words, and another can start', async () => {
+    await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    w.die(0, 'INFO    | storing\nFATAL   | Not enough space to create userdata partition.\n')
+    expect(w.phones.state()).toMatchObject({ phones: [], ended: { how: 'failed', reason: 'The emulator ended: Not enough space to create userdata partition.' } })
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    expect(w.phones.state().ended).toBeUndefined()
+  })
+
+  test('one that does not answer any more is ended after a minute', async () => {
+    await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    w.running.get(0)!.isHanging = true
+    await until(() => w.phones.state().phones.length === 0)
+    expect(w.phones.state().ended).toEqual({ how: 'hung', reason: 'The phone did not answer for a minute, so it was ended.' })
+  })
+
+  test('the ports of the phones are open to commands while one runs, and those of the workspace to the phones', async () => {
+    await begin({ workspacePorts: async () => [3000, 8080] })
+    const [ports, own] = [join(w.folder, 'files/shared'), join(w.folder, 'files/own')]
+    const portsIn = (folder: string) => (readdirSync(folder, { recursive: true }) as string[]).map(name => name.split('/').at(-1)!).filter(name => /^\d+$/.test(name)).map(Number).sort((a, b) => a - b)
+    expect(portsIn(ports)).toEqual([])
+    await w.phones.start('android-15', mia)
+    await until(() => isUp() && portsIn(own).length > 0)
+    expect(portsIn(ports)).toEqual([5037, 5554, 5555])
+    expect(portsIn(own)).toEqual([3000, 8080])
+    await w.phones.stop('phone-1', mia)
+    expect(portsIn(ports)).toEqual([])
+    expect(portsIn(own)).toEqual([])
+  })
+})
+
+describe('a person', () => {
+  test('presses its buttons, and the state says how it is set', async () => {
+    const states = await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    const now = () => w.phones.state().phones[0]!
+    expect(now()).toMatchObject({ size: { width: 720, height: 1280 }, isTurned: false, isDark: false, hasNetwork: true, language: 'en-US' })
+    await w.phones.act('phone-1', { do: 'dark', on: true }, mia)
+    expect(now().isDark).toBe(true)
+    await w.phones.act('phone-1', { do: 'network', on: false }, mia)
+    expect(now().hasNetwork).toBe(false)
+    await w.phones.act('phone-1', { do: 'network', on: true }, mia)
+    expect(now().hasNetwork).toBe(true)
+    await w.phones.act('phone-1', { do: 'language', language: 'de-DE' }, mia)
+    expect(now().language).toBe('de-DE')
+    await w.phones.act('phone-1', { do: 'place', latitude: -33.86, longitude: 151.2 }, mia)
+    expect(w.running.get(0)!.placeNow).toEqual({ latitude: -33.86, longitude: 151.2 })
+    const frames: { width: number; height: number }[] = []
+    w.phones.onFrame((_client, _id, frame) => { frames.push(frame); w.phones.frameAck('phone-1', frame.seq, mia) })
+    await w.phones.watch('phone-1', {}, mia)
+    await until(() => frames.length > 0)
+    expect([frames[0]!.width, frames[0]!.height]).toEqual([720, 1280])
+    await w.phones.act('phone-1', { do: 'turn' }, mia)
+    await until(() => now().isTurned && frames.at(-1)!.width === 1280)
+    expect(now().size).toEqual({ width: 1280, height: 720 })
+    expect(states.length).toBeGreaterThan(6)
+  })
+
+  test('takes it over: only their input counts then, and an agent waits', async () => {
+    await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    w.phones.takeover('phone-1', 'take-over', mia)
+    expect(w.phones.state().phones[0]!.holder).toMatchObject({ name: 'mia' })
+    expect(w.phones.act('phone-1', { do: 'dark', on: true }, tom)).rejects.toThrow('mia')
+    expect(w.phones.stop('phone-1', tom)).rejects.toThrow('mia')
+    await w.phones.act('phone-1', { do: 'dark', on: true }, mia)
+    w.phones.takeover('phone-1', 'give-back', mia)
+    expect(w.phones.state().phones[0]!.holder).toBeUndefined()
+    await w.phones.act('phone-1', { do: 'dark', on: false }, tom)
+  })
+
+  test('one that is not there any more, and one that starts, say so', async () => {
+    await begin({ bootMs: 60_000 })
+    expect(w.phones.act('phone-1', { do: 'home' }, mia)).rejects.toThrow(PHONE_MESSAGES.gone)
+    await w.phones.start('android-15', mia)
+    expect(w.phones.act('phone-1', { do: 'home' }, mia)).rejects.toThrow(PHONE_MESSAGES.gone)
+    expect(() => w.phones.takeover('phone-1', 'take-over', mia)).toThrow(PHONE_MESSAGES.gone)
+    expect(await w.phones.input('phone-2', [], mia)).toMatchObject({ accepted: false })
+    // It can be ended while it starts
+    await w.phones.stop('phone-1', mia)
+    expect(w.phones.state()).toMatchObject({ phones: [], ended: { how: 'stopped' } })
+  })
+
+  test('its memory is said', async () => {
+    await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => w.phones.state().phones[0]?.memoryBytes === 1_500 * MB)
+  })
+})

@@ -726,6 +726,30 @@ describe('heartbeats', () => {
     }
   })
 
+  test('phones (MCH-8): with the switch on, the register answer and every heartbeat say whether the licence is accepted, and nothing without it', async () => {
+    const phones = async (r: { session: string }) => (await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.phones
+    const flag = async (rules: { enabled: boolean; allowOrgs?: string[] }) => {
+      await changeFlag(w.t.db, 'cloud.phone_emulator', () => rules, { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'MCH-8 test' })
+      await app.deps.flags.refresh()
+    }
+    const accept = (isAccepted: boolean) => app.call(ctx.members.A.admin, 'PUT', `/api/v1/orgs/${A()}/settings/phones`, { isAccepted, licence: '2019-01-16' })
+    const before = await running()
+    expect([before.answer.phones, await phones(before)]).toEqual([undefined, undefined])
+    try {
+      await flag({ enabled: true, allowOrgs: [A()] })
+      expect(await phones(before)).toEqual({ licenceAccepted: false })
+      expect((await accept(true)).status).toBe(200)
+      const [ours, theirs] = [await running(), await running(B())]
+      expect([ours.answer.phones, await phones(ours)]).toEqual([{ licenceAccepted: true }, { licenceAccepted: true }])
+      expect([theirs.answer.phones, await phones(theirs)]).toEqual([undefined, undefined])
+      await accept(false)
+      expect(await phones(ours)).toEqual({ licenceAccepted: false })
+    } finally {
+      await flag({ enabled: false })
+    }
+    expect(await phones(before)).toBeUndefined()
+  })
+
   test('secretsVersion changes when a secret of the workspace changes', async () => {
     const r = await running()
     const v1 = (await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.secretsVersion

@@ -1030,6 +1030,18 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'screen:input': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.browser.use'], kind: 'invoke', note: 'Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50.' },
   'screen:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: the screen started, ended, changed its size, or changed hands.' },
   'screen:frame': { host: 'runner', status: 'available', kind: 'push', note: 'To the one client that watches: a JPEG frame of the screen.' },
+  // phone (11): The phones of the workspace for the apps that it builds (MCH-8), behind the switch cloud.phone_emulator.
+  'phone:state': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the workspace can have phones and why not, which run, and what each shows, has and is held by.' },
+  'phone:start': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.browser.use'], kind: 'invoke', note: 'Starts a phone with one of two Android versions; the first time, the Android tools are fetched. At most two at once, and only while enough memory is free.' },
+  'phone:stop': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.browser.use'], kind: 'invoke', note: 'Ends a phone; what is installed on it is there again at its next start. Not while another member has it.' },
+  'phone:takeover': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.browser.use'], kind: 'invoke', note: 'Take over and Give back: the member who has the phone is named, and the agent waits; the owner may take it from them.' },
+  'phone:do': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.browser.use'], kind: 'invoke', note: 'Turn, back, home, the open apps, the network, dark theme, the language or a place on the map; not while another member has the phone.' },
+  'phone:watch': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'JPEG frames of a phone to the caller\'s client, one after each frame-ack, as with a browser.' },
+  'phone:unwatch': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Stops the caller\'s frames of a phone.' },
+  'phone:frame-ack': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Asks for the next frame of a phone.' },
+  'phone:input': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.browser.use'], kind: 'invoke', note: 'Touches, the wheel, keys and text from the member who has the phone, in batches of up to 50.' },
+  'phone:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: a phone started, ended, was set otherwise, or changed hands.' },
+  'phone:frame': { host: 'runner', status: 'available', kind: 'push', note: 'To the one client that watches: a JPEG frame of a phone.' },
   // containers (7): Docker and the system packages of the workspace (MCH-5), behind the switch cloud.containers.
   'containers:state': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the workspace has Docker, whether it runs, what it uses of its limits, and which system packages were added.' },
   'containers:set-on': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'The switch of this workspace; off ends Docker and its containers. The organisation\'s own switch stands above it.' },

@@ -312,6 +312,7 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | API tokens | A token that makes tokens would give itself more time and more rights: a person who has just signed in makes them. |
 | Hosts that are called when a thread from outside ends | Its key is shown once, to the person who gives it to the other side. |
 | Opening and closing the lock of the approvals by agents | It is the emergency stop: whoever opens it again has looked at what happened. |
+| The licence of the Android tools, for phones in workspaces | A licence is accepted by a person who has read it. |
 | The webhook of a Git server | Its key is shown once, to the person who enters it at the Git server. |
 | A new secret for a service of your own that checks messages | It is shown once, to the person who enters it at the service. |
 | An outside service that is asked whether new code is like public code | Fingerprints of the code go there: a person who has just signed in reads what goes there and agrees to it. |

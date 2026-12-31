@@ -3610,6 +3610,22 @@ Not a kill switch but one that is off until the owner opens it (MCH-5, [docker-i
 - **Back on**: `bun run admin flags set cloud.containers --enabled true …`. The next `docker` command starts Docker with what was there, and the
   system packages are seen again.
 
+### cloud.phone_emulator
+
+Not a kill switch but one that is off until the owner opens it (MCH-8, [phone-apps.md](../cloud/phone-apps.md)): for everybody with
+`set cloud.phone_emulator --enabled true --percent 100`, for one organisation with `--enabled true --allow-org <slug>`. It is turned off as a kill switch is. A
+phone starts only after an owner or admin of the organisation has accepted the licence of the Android tools under Settings, Workspaces.
+
+- **When**: an app got out of its phone or past the workspace's network list (then at once, for everybody), or phones take the memory or the disk that
+  the rest of the workspaces need.
+- **Command**: `bun run admin flags set cloud.phone_emulator --enabled false …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: with the next heartbeat (30 seconds) every phone ends, the panel Phone goes from the threads, and an agent that uses `phone_tool`
+  hears that phones are off. The setting and its addresses go (403 `feature_disabled`).
+- **What keeps working**: everything else of a workspace, also building and testing an app without a phone.
+- **What stays**: the Android tools, the phones as they were left and their films, on the disks of the workspaces, and who accepted the licence.
+- **Back on**: `bun run admin flags set cloud.phone_emulator --enabled true …`. The next start of a phone goes on with what it had. Nobody accepts the
+  licence again.
+
 ### cloud.environments
 
 Not a kill switch but one that is off until the owner opens it (MCH-3, [environments.md](../cloud/environments.md)): for everybody with

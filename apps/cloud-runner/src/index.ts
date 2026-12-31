@@ -33,7 +33,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { totalmem } from 'node:os'
+import { availableParallelism, freemem, totalmem } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
@@ -84,7 +84,7 @@ import { BUN_BRIDGE_EFFECT, findBridgeRuntime, isNodeRuntime, SANDBOX_BRIDGE_RUN
 import { createPlatformApi } from './platform-api.ts'
 import { createRunFilms } from './run-films.ts'
 import { defaultDirectCallback, DIRECT_CALLBACK_ENV, SOURCE_OAUTH_CALLBACK_ENV } from './sources/hosted-callback.ts'
-import { HOSTED_RUNNER_CONNECTION_SLUG, RUNNER_PREVIEWS_ROUTE, RUNNER_WEB_EDITOR_ROUTE, RunnerPreviewResponse, RunnerWebEditorKept, SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
+import { HOSTED_RUNNER_CONNECTION_SLUG, RUNNER_PREVIEWS_ROUTE, RUNNER_WEB_EDITOR_ROUTE, type RunnerPhones, RunnerPreviewResponse, RunnerWebEditorKept, SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { WORKSPACE_OWN_FOLDERS } from './own-folders.ts'
@@ -1075,6 +1075,11 @@ let offerComputerUse: typeof import('./screen/computer-use-host.ts').offerComput
 let machine: import('./containers/index.ts').WorkspaceMachine | null = null
 // MCH-6: PostgreSQL, MySQL and Redis beside the workspace
 let sideServices: import('./side-services/service.ts').SideServices | null = null
+// MCH-8: phones for the apps that the workspace builds
+let phones: import('./phone/phones.ts').WorkspacePhones | null = null
+/** Undefined: the organisation has no phones, or its platform knows none. */
+let offerPhones: ((phones: RunnerPhones | undefined) => void) | null = null
+let offerPhoneTool: typeof import('./phone/tool.ts').offerPhoneTool
 // SHW-6: the editors in the browser, one for each person who opens it
 let webEditors: import('./web-editor/editors.ts').WebEditors | null = null
 const refusedDevServers = refusalLog()
@@ -1090,7 +1095,7 @@ if (sandboxForced) {
     { WorkspaceScreen },
     { SCREEN_SOCKET_DIR, ScreenServer },
     { SCREEN_FEATURE },
-    { cgroupLimitMb },
+    { cgroupFreeMb, cgroupLimitMb },
     { WITHOUT_PLATFORM, WorkspaceMachine },
     { RUNNER_DOCKER_FOLDER, dockerDiskFolder, dockerFiles },
     { systemFolder },
@@ -1101,6 +1106,7 @@ if (sandboxForced) {
     { scriptRunner },
     { hasContainers, SIDE_SERVICES_FEATURE },
     { setWorkspaceMachine },
+    { phoneFiles, phonesDataFolder, RUNNER_PHONES_FOLDER },
   ] = await Promise.all([
     import('./sandbox-launcher.ts'),
     import('@nexgile/shared/sandbox/command-launcher'),
@@ -1123,6 +1129,7 @@ if (sandboxForced) {
     import('./side-services/run-script.ts'),
     import('@nexgile/shared/protocol'),
     import('@nexgile/shared/agent/workspace-machine'),
+    import('./phone/folder.ts'),
   ])
   const folderFailed = (folder: string, error: unknown) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn')
   makeToolFolders(cfg.homeDir, folderFailed)
@@ -1148,6 +1155,7 @@ if (sandboxForced) {
     dockerFolder: dockerFiles(RUNNER_DOCKER_FOLDER).shared,
     systemFolder: systemFolder(cfg.dataDir),
     servicesFolder: servicesFiles(RUNNER_SERVICES_FOLDER).shared,
+    ...(building ? {} : { phonesFolder: phoneFiles(RUNNER_PHONES_FOLDER).shared }),
   }
   if (platformApi && session && !building) {
     const { InnerSystems, innerSystemsFolder } = await import('./inner-systems/index.ts')
@@ -1157,6 +1165,7 @@ if (sandboxForced) {
       dockerPorts: dockerFiles(RUNNER_DOCKER_FOLDER).ports,
       services: paths.servicesFolder,
       system: paths.systemFolder,
+      phonePorts: paths.phonesFolder && phoneFiles(RUNNER_PHONES_FOLDER).ports,
       card: card?.devices,
       api: platformApi,
       token: session.token,
@@ -1189,7 +1198,7 @@ if (sandboxForced) {
   setCloudDenyList([
     ...cloudDenyList({ dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir }),
     { path: '/run/nexgile-dev', pathClass: 'run', kind: 'tree' },
-    ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!, editorFolder(cfg.dataDir), RUNNER_SERVICES_FOLDER, servicesDataFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
+    ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!, editorFolder(cfg.dataDir), RUNNER_SERVICES_FOLDER, servicesDataFolder(cfg.dataDir), RUNNER_PHONES_FOLDER, phonesDataFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
     ...tokenFiles.map(path => ({ path, pathClass: 'run' as const, kind: 'file' as const })),
   ])
   // The home folder is the workspace's, not a person's: reading it, or writing where a build keeps its files, asks nothing
@@ -1245,10 +1254,31 @@ if (sandboxForced) {
   })
   await sideServices.prepare()
   onEnabledFeaturesChanged(() => sideServices?.look())
+  if (backend.kind === 'bwrap' && !building) {
+    const [{ WorkspacePhones }, { phonePlace }, { Layers }] = await Promise.all([
+      import('./phone/phones.ts'), import('./phone/place.ts'), import('./layers/layer.ts'),
+    ])
+    const folder = phonesDataFolder(cfg.dataDir)
+    const layersFolder = join(folder, 'layers')
+    const madeUp = cfg.phonesOnTrial === 'made-up' ? await (await import('./phone/trial.ts')).madeUpAndroid(cfg.layersUrl!).catch(() => null) : undefined
+    const workspacePhones = new WorkspacePhones({
+      launch: launcher.launch, files: phoneFiles(RUNNER_PHONES_FOLDER), dataFolder: folder, layersFolder,
+      layers: new Layers({ folder: layersFolder, ...(cfg.layersUrl && { mirror: cfg.layersUrl }) }),
+      homeDir: cfg.homeDir, place: phonePlace({ trial: madeUp === null ? null : cfg.phonesOnTrial ?? null }), ...(madeUp && { android: madeUp, freeDiskBytes: () => Infinity }), memoryMb: cgroupLimitMb(), freeMemoryMb: () => cgroupFreeMb() ?? freemem() / 1024 / 1024, cores: availableParallelism(),
+      runtime: bridgeRuntime.path ?? process.execPath, timeScale: cfg.timeScale,
+      toWorkspace: port => portRouter.connect(port), workspacePorts: async () => (await portRouter.ports()).map(({ port }) => port),
+      film: { dir: join(cfg.configDir, 'phones', 'film'), openPage: () => browserHost.manager.openFilmPage() },
+    })
+    offerPhones = (offered) => { workspacePhones.setOffer(offered !== undefined, offered?.licenceAccepted === true) }
+    offerPhones(session ? session.registration.phones : { licenceAccepted: true })
+    phones = workspacePhones
+    ;({ offerPhoneTool } = await import('./phone/tool.ts'))
+  }
   setWorkspaceMachine(() => {
     const { docker, packages } = machine!.state()
     return {
       docker: hasContainers(docker.status), packages: packages.status === 'ready' || packages.status === 'working',
+      phones: phones?.facts() ?? null,
       databases: sideServices!.running()?.map(one => ({ ...one, name: `${one.name} ${one.version}` })) ?? null,
     }
   })
@@ -1719,7 +1749,7 @@ if (platformApi && session && orgPolicyFile) {
 
 /** The engine's RPC server, once the bootstrap binds it (before the runner is ready, so before any client connects). */
 let rpcServer: Pick<import('@nexgile/server-core/transport').RpcServer, 'push' | 'updateClientWorkspace'> | null = null
-const releaseClient = runnerClientCleanup(browserHost.manager, ...(screen ? [screen] : []))
+const releaseClient = runnerClientCleanup(browserHost.manager, ...(screen ? [screen] : []), ...(phones ? [phones] : []))
 const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   bundledAssetsRoot: cfg.bundledAssetsRoot,
   serverVersion: version,
@@ -1846,6 +1876,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // RUN-15: the render check, the drawn exports and the posters of artifacts and pages, on the sealed pages
     const artifactHosts = installRunnerArtifactHosts(sm, sealedPages)
     if (screen) offerComputerUse(screen, sm)
+    if (phones) offerPhoneTool(phones, sm, cfg.timeScale)
     metrics?.gauge('runner_artifact_queue_length', () => artifactHosts.queueLengths())
     browserSessions = sm
     return sm
@@ -1934,6 +1965,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       : null,
     browser: browserHost.manager,
     screen,
+    phones,
     machine,
     sideServices,
     terminals,
@@ -2119,6 +2151,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       await browserHost.shutdown()
       // MCH-7: the screen, and with it the programs on it
       await screen?.shutdown()
+      // MCH-8: the phones write what they have
+      await phones?.shutdown()
       // AGT-8: the web reader's Chromium and proxy
       await webReader?.close()
       // RUN-15: a check, export or print still running fails, and the sealed Chromium closes
@@ -2366,6 +2400,7 @@ if (platformApi && session) {
       github?.onHeartbeat(answer)
       if (workspaceSecrets && answer.secretsVersion !== workspaceSecrets.version) await workspaceSecrets.refresh().catch(() => {})
       machine?.onHeartbeat(answer.containers)
+      offerPhones?.(answer.phones)
       // MCH-12: something was opened or closed for the workspace, or a relay offers something else
       await innerSystems?.onHeartbeat(answer.systemsVersion)
       await personSources?.onHeartbeat(answer.personSourcesVersion)

@@ -57,6 +57,7 @@ const none = () => []
 /** The smoke calls of each namespace (keys are `RPC_CHANNELS` namespace keys), run in order. */
 export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
   screen: [{ channel: 'screen:state', args: none }],
+  phone: [{ channel: 'phone:state', args: none }],
   containers: [{ channel: 'containers:state', args: none }],
   sideServices: [{ channel: 'side-services:state', args: none }],
   server: [{ channel: 'server:getStatus', args: none }],
@@ -360,6 +361,7 @@ export const NO_WRITE_SMOKE: Readonly<Record<string, string>> = {
   marketplaces: 'Its writes add or refresh a plugin marketplace from a git host; none is set up on a new runner.',
   trust: 'Its writes take only a connected repository\'s checkout, cloned from a git host; trust-threads.test.ts trusts and untrusts one.',
   screen: 'Its writes start or use the screen, whose programs only the image has, behind cloud.desktop_screen, which is off here; the tests in src/screen drive it.',
+  phone: 'Its writes start or use a phone, which takes a machine with virtualisation, behind cloud.phone_emulator, which is off here; the tests in src/phone drive it.',
   containers: 'Its writes start, end or change Docker, whose programs only the image has and which this runner does not have here; the tests in src/containers drive it.',
   sideServices: 'Its writes start, end or empty the databases beside a workspace, whose programs only their images have; the tests in src/side-services drive it.',
   chatgpt: 'Its writes sign in with OpenAI, and the sign-in is not offered in the cloud until the terms review allows it; provider-channels.test.ts and providers-run.test.ts check the refusal.',

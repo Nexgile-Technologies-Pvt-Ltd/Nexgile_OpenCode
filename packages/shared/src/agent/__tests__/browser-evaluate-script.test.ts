@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from 'bun:test'
 import type { BrowserPaneFns } from '../browser-tools'
-import { browserCommandNames, executeBrowserToolCommand, splitBatchCommands, tokenizeCommand } from '../browser-tool-runtime'
+import { splitBatchCommands, tokenizeCommand } from '../browser-command-line'
+import { browserCommandNames, executeBrowserToolCommand } from '../browser-tool-runtime'
 
 /** A browser whose `evaluate` records each script it was given. */
 function browser() {

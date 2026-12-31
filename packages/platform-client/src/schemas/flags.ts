@@ -30,6 +30,8 @@ export const FLAG_KEYS = [
   'cloud.environments',
   // MCH-5: Docker and system packages in a workspace
   'cloud.containers',
+  // MCH-8: phones for the apps that a workspace builds
+  'cloud.phone_emulator',
   'cloud.runner.wake',
   'cloud.tasks.start',
   // AUT-1: something from outside starts a task of a Cowork workspace

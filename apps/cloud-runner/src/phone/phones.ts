@@ -1,0 +1,511 @@
+/**
+ * The workspace's phones (MCH-8), for the apps that it builds: up to two emulators, shared by everybody in the workspace and by the agents. This module says
+ * whether there can be one and fetches what it needs; `program.ts` runs them, `android.ts` acts on one, `phone.ts` is one from its start to its end, and
+ * `tool.ts` is what the agents have. docs/cloud/phone-apps.md describes the whole.
+ *
+ * - They are offered while the switch `cloud.phone_emulator` is on, the machine passes on its processor's virtualisation, the workspace has the memory, and a
+ *   person of the organisation accepted the licence of the Android tools.
+ * - The tools and the system of a phone come into the workspace when the first phone is started, once (`../layers/layer.ts`).
+ * - A phone starts only when there is memory and disk for it.
+ */
+import { statfsSync } from 'node:fs'
+import { join } from 'node:path'
+import { setTimeout as pause } from 'node:timers/promises'
+import type { Duplex } from 'node:stream'
+import type { BrowserHostLog } from '@nexgile/browser-host'
+import type { BrowserPanelCaller, IPhonesHost } from '@nexgile/server-core/handlers'
+import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
+import {
+  PHONE_LIMITS, PHONE_MESSAGES, PHONE_SYSTEMS, USUAL_PHONE,
+  type BrowserPanelFrame, type BrowserPanelInputResult, type BrowserPanelWatchOptions, type BrowserPanelWatchResult, type PhoneAction, type PhonesState, type PhonesStatus, type PhoneSystem,
+  type PhoneTakeoverAction,
+} from '@nexgile/shared/protocol'
+import type { LayerDescription, Layers } from '../layers/layer.ts'
+import { LayerError } from '../layers/layer.ts'
+import { logEvent } from '../log.ts'
+import type { ScreenFilmsOptions } from '../screen/film.ts'
+import { assertMayDrive } from '../screen/takeover.ts'
+import { Adb, ADB_PORT } from './adb.ts'
+import { AndroidPhone } from './android.ts'
+import type { PhoneDevice } from './device.ts'
+import { linkTools, offerTools, preparePhoneFolder, withdrawTools, type PhoneFiles } from './folder.ts'
+import { EmulatorService } from './grpc.ts'
+import { Phone } from './phone.ts'
+import type { PhonePlace } from './place.ts'
+import { forwardedPorts, PhonePorts } from './ports.ts'
+import { FIRST_START_BYTES, PHONE_SCREEN, PhonePrograms, phonePorts, serialOf, type PhoneProgramsOptions } from './program.ts'
+import { ANDROID_TOOLS, type AndroidTools } from './version.ts'
+
+const SWEEP_MS = 5_000
+/** How often the ports of the workspace's dev servers are looked at while a phone runs: an app finds its server at them. */
+const PORTS_MS = 2_000
+/** What a phone needs of the disk when it was there before. */
+const NEXT_START_BYTES = 1 << 30
+const GB = 2 ** 30
+const shownGb = (bytes: number): string => (bytes / GB).toFixed(1)
+
+/** The programs of the phones, as this module uses them. */
+export type PhoneMaker = Pick<PhonePrograms, 'start' | 'stop' | 'kill' | 'open' | 'memoryBytes' | 'isKnown' | 'forget'>
+
+export interface PhonesOptions {
+  launch: CommandLauncher
+  files: PhoneFiles
+  /** The folder of the phones on the volume (`phonesDataFolder`), and that of its layers. */
+  dataFolder: string
+  layers: Pick<Layers, 'placeOf' | 'get' | 'tidy' | 'bytesOf'>
+  layersFolder: string
+  homeDir: string
+  place: PhonePlace
+  /** Other tools than Google's (`trial.ts`). */
+  android?: AndroidTools
+  /** The workspace's memory in MB; null when it has no limit. */
+  memoryMb: number | null
+  /** What is free of it now, in MB. */
+  freeMemoryMb: () => number
+  freeDiskBytes?: () => number
+  cores: number
+  runtime: string
+  /** A connection to a port of the workspace, and the ports that are open. */
+  toWorkspace: (port: number) => Promise<Duplex | null>
+  workspacePorts: () => Promise<readonly number[]>
+  /** The test time scale shortens the waits (1 in production). */
+  timeScale?: number
+  now?: () => number
+  log?: BrowserHostLog
+  film?: Pick<ScreenFilmsOptions, 'dir' | 'openPage'>
+  /** For the tests: other programs, and another phone. */
+  programs?: (options: PhoneProgramsOptions) => PhoneMaker
+  device?: (index: number, onTurned: () => void) => Promise<PhoneDevice | null>
+}
+
+interface Slot {
+  phone: Phone
+  index: number
+  /** Percent of what is fetched for it; null: nothing is. */
+  fetching: number | null
+}
+
+export class WorkspacePhones implements IPhonesHost {
+  private readonly now: () => number
+  private readonly scale: number
+  private readonly programs: PhoneMaker
+  private readonly ports: PhonePorts
+  private readonly slots = new Map<string, Slot>()
+  /** The phone of each chat: two threads that try out their apps do not take each other's. */
+  private readonly phoneOf = new Map<string, string>()
+  private readonly stateListeners = new Set<(state: PhonesState) => void>()
+  private readonly frameListeners = new Set<(clientId: string, id: string, frame: BrowserPanelFrame) => void>()
+  private readonly sweeper: ReturnType<typeof setInterval>
+  private on = false
+  private isAccepted = false
+  private ended: PhonesState['ended']
+  private told = ''
+  private lookedAtPorts = 0
+
+  constructor(private readonly o: PhonesOptions) {
+    this.now = o.now ?? Date.now
+    this.scale = o.timeScale ?? 1
+    preparePhoneFolder(o.files)
+    this.programs = (o.programs ?? (options => new PhonePrograms(options)))({
+      launch: o.launch, dataFolder: o.dataFolder, tools: this.tools, layers: o.layersFolder, ownPorts: o.files.ownPorts, devices: o.place.devices, isSlow: o.place.isSlow, runtime: o.runtime, cores: o.cores,
+      onEnded: (id, how, said) => this.programEnded(id, how, said),
+    })
+    this.ports = new PhonePorts({
+      files: o.files,
+      toPhones: port => this.programs.open(port),
+      toWorkspace: o.toWorkspace,
+      forwarded: async () => forwardedPorts(await this.bridge(0).forwards()),
+    })
+    this.sweeper = setInterval(() => this.sweep(), Math.max(200, SWEEP_MS * this.scale))
+    this.sweeper.unref()
+  }
+
+  private get android(): AndroidTools {
+    return this.o.android ?? ANDROID_TOOLS
+  }
+
+  private get tools(): string {
+    return join(this.o.dataFolder, 'tools')
+  }
+
+  // -- Whether there can be one ----------------------------------------------------------
+
+  private get status(): PhonesStatus {
+    if (!this.on) return 'off'
+    if (this.o.place.reason) return 'not-here'
+    if (this.o.memoryMb !== null && this.o.memoryMb < PHONE_LIMITS.memoryMb) return 'too-small'
+    return this.isAccepted ? 'ready' : 'licence'
+  }
+
+  /** The switch, and whether somebody of the organisation accepted the licence. Without either, phones that run end. */
+  setOffer(on: boolean, isAccepted: boolean): void {
+    if (this.on === on && this.isAccepted === isAccepted) return
+    this.on = on
+    this.isAccepted = isAccepted
+    if (this.status === 'ready') offerTools(this.o.homeDir, this.o.layers.placeOf(this.android.platformTools))
+    else {
+      if (!isAccepted) withdrawTools(this.o.homeDir)
+      for (const slot of [...this.slots.values()]) this.end(slot)
+    }
+    this.changed()
+  }
+
+  /** Why none can start now, in words; null: one can. */
+  unavailable(): string | null {
+    const { status } = this
+    return status === 'off' ? PHONE_MESSAGES.off : status === 'not-here' ? this.o.place.reason : status === 'too-small' ? PHONE_MESSAGES.tooSmall : status === 'licence' ? PHONE_MESSAGES.licence : null
+  }
+
+  /** For the agents' instructions; null: this workspace has none, and nobody needs to hear of it. */
+  facts(): { reason: string | null } | null {
+    return this.status === 'off' ? null : { reason: this.unavailable() }
+  }
+
+  private refuseUnlessUsable(): void {
+    const reason = this.unavailable()
+    if (reason) throw new Error(reason)
+  }
+
+  // -- Their state -------------------------------------------------------------------------
+
+  state(): PhonesState {
+    const { status } = this
+    const phones = [...this.slots.values()].sort((a, b) => a.index - b.index).map(({ phone, fetching }) => phone.state(fetching))
+    return {
+      status,
+      ...(status === 'not-here' ? { reason: this.o.place.reason! } : {}),
+      phones,
+      ...(this.ended && phones.length === 0 && status === 'ready' ? { ended: { ...this.ended } } : {}),
+    }
+  }
+
+  onState(listener: (state: PhonesState) => void): void {
+    this.stateListeners.add(listener)
+  }
+
+  private readonly changed = (): void => {
+    const state = this.state()
+    const said = JSON.stringify(state)
+    if (said === this.told) return
+    this.told = said
+    for (const listener of this.stateListeners) listener(state)
+  }
+
+  // -- Start and end -------------------------------------------------------------------------
+
+  private bridge(index: number): Adb {
+    return new Adb(() => this.programs.open(ADB_PORT), serialOf(index))
+  }
+
+  private freeDisk(): number {
+    if (this.o.freeDiskBytes) return this.o.freeDiskBytes()
+    const { bavail, bsize } = statfsSync(this.o.dataFolder)
+    return bavail * bsize
+  }
+
+  private layersOf(system: PhoneSystem): LayerDescription[] {
+    return [this.android.emulator, this.android.platformTools, this.android.systems[system]]
+  }
+
+  /** Whether there is room for one more, said before anything of it is fetched. */
+  private refuseWithoutRoom(id: string, system: PhoneSystem): void {
+    // One that starts has not taken its memory yet
+    const promised = [...this.slots.values()].filter(({ phone }) => !phone.running).length * PHONE_LIMITS.freeMb
+    const free = Math.floor(this.o.freeMemoryMb() - promised)
+    if (free < PHONE_LIMITS.freeMb) {
+      throw new Error(`A phone needs ${PHONE_LIMITS.freeMb} MB of free memory, and this workspace has ${Math.max(0, free)} MB free${this.slots.size > 0 ? ` beside the phone that runs` : ''}. End what you do not need, or give the workspace a larger size.`)
+    }
+    const missing = this.layersOf(system).filter(layer => this.o.layers.placeOf(layer) === null)
+    const needed = missing.reduce((sum, layer) => sum + (this.o.layers.bytesOf(layer) ?? 0) + layer.unpackedBytes, 0) + (this.programs.isKnown(id, system) ? NEXT_START_BYTES : FIRST_START_BYTES)
+    const disk = this.freeDisk()
+    if (disk < needed) throw new Error(`A phone with ${PHONE_SYSTEMS[system].name} needs ${shownGb(needed)} GB of free disk for its start, and this workspace has ${shownGb(disk)} GB free. Remove what you do not need, or give the workspace a larger disk.`)
+  }
+
+  /** Puts a phone into the next free place and starts it; resolves with it at once, `phone.start()` with the phone that can be used. */
+  private begin(system: PhoneSystem): Slot {
+    this.refuseUnlessUsable()
+    const index = Array.from({ length: PHONE_LIMITS.phones }, (_, i) => i).find(i => !this.slots.has(`phone-${i + 1}`))
+    if (index === undefined) throw new Error(PHONE_MESSAGES.tooMany)
+    const id = `phone-${index + 1}`
+    this.refuseWithoutRoom(id, system)
+    const slot: Slot = {
+      index, fetching: null,
+      phone: new Phone({
+        id, system, now: this.now, scale: this.scale, isSlow: this.o.place.isSlow, unusedMs: PHONE_LIMITS.unusedMs,
+        ...(this.o.log ? { log: this.o.log } : {}),
+        ...(this.o.film ? { film: { ...this.o.film, dir: join(this.o.film.dir, id) } } : {}),
+        begin: () => this.launch(slot, system),
+        device: onTurned => (this.o.device ? this.o.device(index, onTurned) : this.connect(index, onTurned)),
+        end: () => this.programs.stop(id),
+        changed: this.changed,
+      }),
+    }
+    this.slots.set(id, slot)
+    this.ended = undefined
+    slot.phone.surface.onFrame((clientId, frame) => { for (const listener of this.frameListeners) listener(clientId, id, frame) })
+    // Who asked hears of a failure through the state, and an agent through its own call
+    slot.phone.start().catch((error: unknown) => this.over(slot, error instanceof Error ? error.message : String(error)))
+    this.changed()
+    return slot
+  }
+
+  /** Fetches what is missing, and starts the emulator. */
+  private async launch(slot: Slot, system: PhoneSystem): Promise<void> {
+    const layers = this.layersOf(system)
+    const missing = layers.filter(layer => this.o.layers.placeOf(layer) === null)
+    const all = missing.reduce((sum, layer) => sum + (this.o.layers.bytesOf(layer) ?? 0), 0)
+    let before = 0
+    for (const layer of missing) {
+      const bytes = this.o.layers.bytesOf(layer) ?? 0
+      const tell = (part: number) => {
+        slot.fetching = Math.min(99, Math.floor(((before + bytes * part) / Math.max(1, all)) * 100))
+        this.changed()
+      }
+      tell(0)
+      await this.o.layers.get(layer, ({ step, percent }) => tell(step === 'fetching' ? percent / 100 : 1)).catch((error: unknown) => { throw new Error(whyNotFetched(error)) })
+      before += bytes
+    }
+    slot.fetching = null
+    // It was ended while its tools were on their way
+    if (!this.slots.has(slot.phone.id)) throw new Error('The phone was ended before it started.')
+    const [emulator, platformTools, image] = layers.map(layer => this.o.layers.placeOf(layer)!)
+    const images = Object.fromEntries((Object.keys(PHONE_SYSTEMS) as PhoneSystem[]).flatMap((one) => {
+      const place = one === system ? image! : this.o.layers.placeOf(this.android.systems[one])
+      return place ? [[join('system-images', one), place]] : []
+    }))
+    linkTools(this.tools, { emulator: emulator!, platformTools: platformTools!, images })
+    offerTools(this.o.homeDir, platformTools!)
+    this.changed()
+    await this.programs.start(slot.phone.id, slot.index, system).catch((error: unknown) => {
+      logEvent('phone.ended', { result: 'not_started', reason: error instanceof Error ? error.message.slice(0, 300) : String(error) }, 'error')
+      throw new Error(PHONE_MESSAGES.failed)
+    })
+    this.openPorts()
+  }
+
+  /** The ports of the phones that run are open to the commands. */
+  private openPorts(): void {
+    const running = [...this.slots.values()].filter(({ fetching }) => fetching === null)
+    if (running.length === 0) {
+      this.ports.close()
+      return
+    }
+    this.ports.open()
+    this.ports.keep([ADB_PORT, ...running.flatMap(({ index }) => [phonePorts(index).console, phonePorts(index).bridge])])
+    void this.lookAtPorts()
+  }
+
+  private async lookAtPorts(): Promise<void> {
+    this.lookedAtPorts = this.now()
+    const open = await this.o.workspacePorts().catch(() => [])
+    if (this.slots.size > 0) this.ports.setOwn(open)
+  }
+
+  /** The phone once Android has started; null while it has not. */
+  private async connect(index: number, onTurned: () => void): Promise<PhoneDevice | null> {
+    const adb = this.bridge(index)
+    if (await adb.state() !== 'device' || (await adb.shell('getprop sys.boot_completed', { limitMs: 10_000 })).out.trim() !== '1') return null
+    const service = new EmulatorService(() => this.programs.open(phonePorts(index).service))
+    const phone = new AndroidPhone(adb, service, { ...PHONE_SCREEN }, onTurned)
+    await phone.prepare()
+    return phone
+  }
+
+  private programEnded(id: string, how: string, said: string): void {
+    const slot = this.slots.get(id)
+    if (slot) this.over(slot, wordsOfEmulator(said) ?? `The emulator ended by itself (${how}).`)
+  }
+
+  private over(slot: Slot, reason: string): void {
+    const { id } = slot.phone
+    const why = slot.phone.over(reason)
+    if (this.slots.get(id) !== slot) return
+    this.programs.stop(id)
+    this.slots.delete(id)
+    for (const [sessionId, of] of this.phoneOf) if (of === id) this.phoneOf.delete(sessionId)
+    this.ended = why
+    this.openPorts()
+    this.changed()
+  }
+
+  private sweep(): void {
+    for (const slot of [...this.slots.values()]) {
+      slot.phone.sweep(this.programs.memoryBytes(slot.phone.id))
+      if (slot.phone.isOver) this.over(slot, '')
+    }
+    if (this.slots.size > 0 && this.now() - this.lookedAtPorts >= PORTS_MS * this.scale) void this.lookAtPorts()
+  }
+
+  // -- A person --------------------------------------------------------------------------------
+
+  private slot(id: string): Slot {
+    const slot = this.slots.get(id)
+    if (!slot) throw new Error(PHONE_MESSAGES.gone)
+    return slot
+  }
+
+  async start(system: PhoneSystem, caller: BrowserPanelCaller): Promise<PhonesState> {
+    assertMayDrive(caller, 'start it', 'phone')
+    this.begin(system)
+    return this.state()
+  }
+
+  async stop(id: string, caller: BrowserPanelCaller): Promise<PhonesState> {
+    const slot = this.slot(id)
+    slot.phone.surface.takeovers.assertMayChange(caller, 'end it')
+    this.end(slot)
+    return this.state()
+  }
+
+  private end(slot: Slot): void {
+    slot.phone.stop('stopped')
+    this.over(slot, '')
+  }
+
+  takeover(id: string, action: PhoneTakeoverAction, caller: BrowserPanelCaller): void {
+    const slot = this.slots.get(id)
+    if (action === 'take-over' && !slot?.phone.running) throw new Error(PHONE_MESSAGES.gone)
+    slot?.phone.surface.takeovers.act(action, caller)
+  }
+
+  async act(id: string, action: PhoneAction, caller: BrowserPanelCaller): Promise<PhonesState> {
+    const { phone } = this.slot(id)
+    phone.surface.takeovers.assertMayChange(caller, 'press its buttons')
+    if (!phone.running) throw new Error(PHONE_MESSAGES.gone)
+    await phone.act(action)
+    return this.state()
+  }
+
+  watch(id: string, options: BrowserPanelWatchOptions | undefined, caller: BrowserPanelCaller): Promise<BrowserPanelWatchResult> {
+    const { phone } = this.slot(id)
+    if (!phone.running) throw new Error(PHONE_MESSAGES.gone)
+    return phone.surface.watch(options, caller)
+  }
+
+  unwatch(id: string, caller: BrowserPanelCaller): void {
+    this.slots.get(id)?.phone.surface.unwatch(caller)
+  }
+
+  frameAck(id: string, seq: unknown, caller: BrowserPanelCaller): void {
+    this.slots.get(id)?.phone.surface.frameAck(seq, caller)
+  }
+
+  onFrame(listener: (clientId: string, id: string, frame: BrowserPanelFrame) => void): void {
+    this.frameListeners.add(listener)
+  }
+
+  releaseClient(clientId: string): void {
+    for (const { phone } of this.slots.values()) phone.surface.live.releaseClient(clientId)
+  }
+
+  async input(id: string, input: unknown, caller: BrowserPanelCaller): Promise<BrowserPanelInputResult> {
+    const slot = this.slots.get(id)
+    return slot ? slot.phone.surface.input(input, caller) : { accepted: false, applied: 0, reason: 'unknown-instance' }
+  }
+
+  // -- The agents ---------------------------------------------------------------------------------
+
+  /** The member wrote to a chat: its phone is the agent's again, when they had taken it from that agent. */
+  messageFrom(sessionId: string, from: string | undefined): void {
+    for (const { phone } of this.slots.values()) phone.surface.messageFrom(sessionId, from)
+  }
+
+  /** The chat's turn is over: its agent drives none any more. The phone stays its own until another chat needs it. */
+  agentLeft(sessionId: string): void {
+    for (const { phone } of this.slots.values()) phone.surface.agentLeft(sessionId)
+  }
+
+  /**
+   * A phone for the agent of a chat: its own one, one that no other chat uses, or a new one. With `system`, only one that has it. Resolves with it at once;
+   * it may still start.
+   */
+  startFor(sessionId: string, system?: PhoneSystem): { id: string; isNew: boolean } {
+    this.refuseUnlessUsable()
+    const suits = (slot: Slot) => !system || slot.phone.system === system
+    const taken = new Set([...this.phoneOf].filter(([other]) => other !== sessionId).map(([, id]) => id))
+    const mine = this.slots.get(this.phoneOf.get(sessionId) ?? '')
+    const found = mine && suits(mine) ? mine : [...this.slots.values()].find(slot => suits(slot) && !taken.has(slot.phone.id))
+    const slot = found ?? this.begin(system ?? USUAL_PHONE)
+    this.phoneOf.set(sessionId, slot.phone.id)
+    return { id: slot.phone.id, isNew: !found }
+  }
+
+  /** The phone that the agent of a chat means. */
+  phoneFor(sessionId: string, id?: string): Phone {
+    this.refuseUnlessUsable()
+    const known = id ?? this.phoneOf.get(sessionId) ?? (this.slots.size === 1 ? [...this.slots.keys()][0] : undefined)
+    const slot = known === undefined ? undefined : this.slots.get(known)
+    if (!slot) {
+      const why = this.ended?.reason ? ` The last one ended: ${this.ended.reason}` : this.ended?.how === 'unused' ? ' The last one ended because nobody used it for 10 minutes.' : ''
+      throw new Error(id ? `There is no phone "${id}".${why}` : `No phone runs for this chat. Start one with \`start\`.${why}`)
+    }
+    this.phoneOf.set(sessionId, slot.phone.id)
+    return slot.phone
+  }
+
+  /** Percent of what is fetched for a phone; null: nothing is. */
+  fetchingOf(id: string): number | null {
+    return this.slots.get(id)?.fetching ?? null
+  }
+
+  /** Waits until the phone can be used, at most `limitMs`; null: it still starts. */
+  async ready(id: string, limitMs: number, goOn: () => boolean): Promise<Phone | null> {
+    const slot = this.slot(id)
+    let failed: Error | null = null
+    slot.phone.start().catch((error: unknown) => { failed = error instanceof Error ? error : new Error(String(error)) })
+    const until = this.now() + limitMs
+    while (!slot.phone.running) {
+      if (failed) throw failed
+      if (!goOn() || this.now() >= until) return null
+      await pause(200)
+    }
+    return slot.phone
+  }
+
+  /** An agent ends the phone of its chat. */
+  stopFor(sessionId: string, id?: string): void {
+    const { id: known } = this.phoneFor(sessionId, id)
+    this.end(this.slot(known))
+  }
+
+  /** Empties the phone of a chat: the next start is that of a new one. */
+  forgetFor(sessionId: string, id?: string): PhoneSystem {
+    const phone = this.phoneFor(sessionId, id)
+    const { system } = phone
+    this.end(this.slot(phone.id))
+    this.programs.forget(phone.id, system)
+    return system
+  }
+
+  // -- Its end ---------------------------------------------------------------------------------------
+
+  get idle(): boolean {
+    return this.slots.size === 0
+  }
+
+  /** The runner stops: the phones write what they have, for a moment. */
+  async shutdown(): Promise<void> {
+    clearInterval(this.sweeper)
+    for (const slot of [...this.slots.values()]) this.end(slot)
+    this.ports.close()
+    const until = Date.now() + 5_000
+    while (this.programs.memoryBytes() > 0 && Date.now() < until) await pause(100)
+    this.programs.kill()
+  }
+}
+
+function whyNotFetched(error: unknown): string {
+  if (!(error instanceof LayerError)) return PHONE_MESSAGES.failed
+  switch (error.problem) {
+    case 'disk_full': return `The disk of this workspace has no room for the Android tools: ${error.message}.`
+    case 'not_reached': return `The Android tools could not be fetched: ${error.message}. The workspace needs dl.google.com, or the place that your installation names for such files.`
+    case 'wrong_sum': return `What came as the Android tools is not what Google gives out, so it was thrown away: ${error.message}.`
+    default: return `The Android tools could not be put into this workspace: ${error.message}.`
+  }
+}
+
+/** What the emulator said last, when it is worth a person's time. */
+function wordsOfEmulator(said: string): string | null {
+  const line = said.split('\n').map(one => /^(?:FATAL|ERROR|PANIC)\s*[|:]\s*(.+)$/.exec(one.trim())?.[1]).filter(Boolean).at(-1)
+  return line ? `The emulator ended: ${line.slice(0, 300)}` : null
+}
