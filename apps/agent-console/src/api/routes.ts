@@ -7194,6 +7194,7 @@ export interface ApiRoutes {
         mayTake: boolean
         mayDecide: boolean
         approval: string | null
+        asksFor: "package" | "action" | null
         running: Array<{
           number: number | null
           command: string
@@ -7206,6 +7207,21 @@ export interface ApiRoutes {
           since: string
           output: string
           outputBytes: number
+        }>
+        repositories: Array<{
+          connection: string
+          repository: string
+          folder: string
+          state: "waiting" | "unchanged" | "changed" | "pushed" | "open" | "failed"
+          checks: "not_asked" | "none" | "running" | "green" | "red" | "not_answered"
+          branch: string | null
+          into: string | null
+          pullRequest: string | null
+          address: string | null
+          tries: number
+          mostTries: number
+          waitsSince: string | null
+          why: string | null
         }>
         files: Array<{
           id: string
@@ -7236,7 +7252,7 @@ export interface ApiRoutes {
           id: string
           name: string | null
         } | null
-        does: "run" | "start" | "look_at" | "stop" | "read" | "write" | "change" | "list" | "find" | "bring_in" | "hand_out" | "ask_for_package"
+        does: "run" | "start" | "look_at" | "stop" | "read" | "write" | "change" | "list" | "find" | "bring_in" | "hand_out" | "ask_for_package" | "fetch_repository" | "prepare_push" | "read_checks"
         on: string | null
         folder: string | null
         end: "done" | "failed" | "runs" | "stopped" | "refused" | "gone" | "asks"
@@ -23065,6 +23081,7 @@ export interface ApiRoutes {
         hasPictures: boolean
       }>
       seenLeftOut: number
+      seenOnBench: number
       askedBy: string
       checks: Array<{
         name: string
@@ -23106,6 +23123,13 @@ export interface ApiRoutes {
         from: string
         name: string
         why: string
+      } | null
+      push: {
+        step: string
+        repository: string
+        branch: string
+        into: string | null
+        commit: string
       } | null
       takenBack: {
         person: string | null
@@ -23316,6 +23340,72 @@ export interface ApiRoutes {
       }>
       isCut: boolean
     }
+  }
+  /** What the commits of an approval with `push` change, line by line, as they were when the question was made: exactly they go out with a yes. For whoever sees the values of the approval, until the folder of the workbench is deleted. */
+  'approvals.change': {
+    params: {
+      area: string
+      approval: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      files: Array<{
+        path: string
+        from?: string
+        is: "new" | "changed" | "gone" | "moved"
+        kind: "file" | "program" | "link" | "folder" | "other"
+        added: number
+        removed: number
+        hunks: Array<{
+          before: number
+          after: number
+          lines: Array<{
+            is: "same" | "new" | "gone"
+            text: string
+          }>
+        }>
+        isEndOther?: true
+        isBinary?: true
+        isLong?: true
+        isHidden?: true
+        pictures?: {
+          type: string
+          before: string | null
+          after: string | null
+        }
+        size: {
+          before: number | null
+          after: number | null
+        }
+      }>
+      added: number
+      removed: number
+      commits: Array<{
+        id: string
+        title: string
+        at: string
+      }>
+      tests: {
+        command: string
+        passed: number
+        failed: number
+        at: string
+        isBeforeChanges: boolean
+      } | null
+    }
+  }
+  /** A picture that stands in this difference, as it was before or as it is now. For whoever sees the values of the approval. */
+  'approvals.change_picture': {
+    params: {
+      area: string
+      approval: string
+    }
+    query: {
+      name: string
+    }
+    body: undefined
+    answer: unknown
   }
   /** Says yes to exactly what is shown, or no with a reason. It cannot be taken back. The same answer a second time changes nothing. */
   'approvals.decide': {
@@ -23530,6 +23620,7 @@ export interface ApiRoutes {
           hasPictures: boolean
         }>
         seenLeftOut: number
+        seenOnBench: number
         askedBy: string
         checks: Array<{
           name: string
@@ -23571,6 +23662,13 @@ export interface ApiRoutes {
           from: string
           name: string
           why: string
+        } | null
+        push: {
+          step: string
+          repository: string
+          branch: string
+          into: string | null
+          commit: string
         } | null
         takenBack: {
           person: string | null
@@ -23970,6 +24068,7 @@ export interface ApiRoutes {
           hasPictures: boolean
         }>
         seenLeftOut: number
+        seenOnBench: number
         askedBy: string
         checks: Array<{
           name: string
@@ -24011,6 +24110,13 @@ export interface ApiRoutes {
           from: string
           name: string
           why: string
+        } | null
+        push: {
+          step: string
+          repository: string
+          branch: string
+          into: string | null
+          commit: string
         } | null
         takenBack: {
           person: string | null
@@ -24408,6 +24514,7 @@ export interface ApiRoutes {
           hasPictures: boolean
         }>
         seenLeftOut: number
+        seenOnBench: number
         askedBy: string
         checks: Array<{
           name: string
@@ -24449,6 +24556,13 @@ export interface ApiRoutes {
           from: string
           name: string
           why: string
+        } | null
+        push: {
+          step: string
+          repository: string
+          branch: string
+          into: string | null
+          commit: string
         } | null
         takenBack: {
           person: string | null
@@ -27291,6 +27405,8 @@ inbox.list GET ~/inbox *
 inbox.count GET ~/inbox/count *
 approvals.get GET ~/approvals/{approval} *
 approvals.now GET ~/approvals/{approval}/now *
+approvals.change GET ~/approvals/{approval}/change *
+approvals.change_picture GET ~/approvals/{approval}/change/picture *
 approvals.decide POST ~/approvals/{approval}/decide *
 approvals.ask_back POST ~/approvals/{approval}/ask-back *
 approvals.hand_over POST ~/approvals/{approval}/hand-over *

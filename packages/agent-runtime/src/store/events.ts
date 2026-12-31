@@ -153,6 +153,8 @@ export interface ReceiptPlace {
   requestKey: string
   done: number
   asked: number | null
+  /** What an agent did on its workbench. */
+  isOnBench: boolean
 }
 
 /** An object with these names, in which PostgreSQL finds one at once. A list it goes through from its beginning for each. */
@@ -168,7 +170,7 @@ export async function placesOfReceipts(tx: AreaTx, runId: string, receipts: read
   const runs = await runsThatRead(tx, runId, receipts)
   return all(
     await sqlOf(tx)<ReceiptPlace>`
-      select receipt, run_id as "runId", request_key as "requestKey", case type when 'code.kept' then ended else number end as done, asked
+      select receipt, run_id as "runId", request_key as "requestKey", case type when 'code.kept' then ended else number end as done, asked, type = 'workbench.did' as "isOnBench"
       from (
         select run_id, number, at, type, details->>'receipt' as receipt, details->>'requestKey' as request_key,
           max(number) filter (where type in ('action.asked', 'code.asked')) over w as asked, max(number) filter (where type = 'code.ended') over w as ended

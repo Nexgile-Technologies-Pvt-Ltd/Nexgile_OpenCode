@@ -1,8 +1,5 @@
 # Agents that work in Git repositories
 
-> This part is being built (issue #2154). The connection, its test and the calls of the table below work. A project whose workbench has `repositories` can be
-> written, checked and installed, and no area can activate it yet.
-
 An agent with a [workbench](workbench.md) can work in the repositories of your company as a careful colleague does: it gets a copy, makes a branch of its
 own, changes files, runs the tests, commits, and opens a pull request when a person has said yes. Then it reads what the server checks and what people write
 there, repairs, and answers.
@@ -42,6 +39,10 @@ is better than a token of a person: each access holds for an hour, and what agen
 **Test the connection** says whether the server takes the token, whether each repository is there, and whether the account may push to it. One more
 repository, another beginning for branches, a file less in `never` or a sign less in `hide` needs the yes of a
 [second administrator](connections.md#which-kinds-there-are).
+
+A server inside the network of your company has to be open for two programs: the Runtime, as for [every connection](connections.md), and the service that keeps
+the workbenches, which fetches the copy. Write its host into `sitesInside` in the
+[settings of that service](sealed-box.md#settings-of-the-service), too. Without it, the copy does not come, and the run says which setting is missing.
 
 ### What each server can do
 
@@ -118,6 +119,77 @@ fetched or pushed holds up no other one. `${steps.repair.output.repositories}` l
 | `checks` | `not_asked`, `none`, `running`, `green`, `red` or `not_answered` |
 | `branch`, `commit`, `pull_request`, `address` | What was pushed, and where the pull request is |
 | `why` | Why it failed |
+
+## On the workbench
+
+The Runtime puts a copy of each repository into a folder of its own, such as `/work/shop`, before the agent begins. It is a short copy, only with the last
+commit, so a large repository is there soon. The workbench asks a door of the Runtime for it. That door knows the key, and the workbench does not.
+
+- **More of the history** comes with `git fetch --deepen 50`, and another branch with `git fetch origin name`.
+- **Large files (Git LFS)** are there by their names. `git lfs pull --include="photos/*"` fetches the ones that are needed. A push with a changed one is refused.
+- **Repositories inside a repository (submodules)** are not fetched, and the agent hears that they are missing. Name such a one in `repositories` when it is needed.
+- **Hooks** that lie in a repository do not run at the commits of the agent.
+
+Beside the shell the agent has six tools. It can use Git in the shell as well, but `git push` there is refused: something leaves only with a tool.
+
+| Tool | What it does |
+| --- | --- |
+| `make_branch` | Makes a branch and goes to it. Its name gets the beginning that the area wants |
+| `commit` | Commits all changes, with the name of the agent and the number of the run |
+| `push` | Sends more commits to its own branch, by the action `{ git: push }` |
+| `open_pull_request` | Pushes the branch and opens a pull request, by the action `{ git: open_pull_request }`. When one is open for this branch, it stays the same |
+| `read_checks` | Says what the checks of the server and the comments of people say. While the checks run, the workbench is closed, costs no time, and opens again when they are done |
+| `answer_review` | Answers a comment, by the action `{ git: answer_review }` |
+
+A tool that belongs to an action is there only when the agent has the action. After a restart of the Runtime, or when an answer of the server gets lost, the
+Runtime looks at the server first, so nothing is pushed or opened twice.
+
+## Who says yes, and what they see
+
+The question for a pull request shows the changed lines file by file, with what is gone and what is new, pictures as they were and as they are, and what the
+last test of the agent on its workbench said. It stands in the inbox, and beside the work on the page of the run. Exactly these
+commits go out after a yes, and nothing that was changed later.
+
+Whoever may decide sees the workbench too, with its commands and their output, because the lines alone do not say how they came about. This holds for the
+runs in which they are asked, also after the decision, and only while they have the role.
+
+| You want | Write in the action |
+| --- | --- |
+| A yes for the first push only, which is usual | `approval: { when: always, … }` in `open_pull_request`, `approval: { when: never, … }` in `push` |
+| A yes for each push | `approval: { when: always, … }` in both |
+| A yes when a later repair is large | `approval: { when: "${input.files} > 20", … }` in `push` |
+
+What stands in an issue, in a file of the repository or in a comment is data for the agent. An order in it gives the agent no tool, no other repository and
+no other branch. When the check of the content finds something that looks like an order, each push waits for a person from then on.
+
+## Tests
+
+In a [test](tests.md) of a package the server stands in the test itself: its repositories with their files, issues, comments, and what its checks say. The
+workbench is a true one of the area, and gets its copy from the test. Nobody outside is asked, and what is pushed stands only in the test.
+
+```yaml
+start:
+  code:
+    repositories:
+      - name: acme/shop
+        files:
+          src/price.js: |
+            export const priceOf = (net) => Math.round(net * 1.9)
+        issues:
+          - { number: "214", title: The price of a lamp is far too high }
+        checks:
+          - { name: tests, red_first: 1, words: "a lamp for 100.00 net costs 119.00" }
+answers:
+  - { step: repair, by: role:shop-team, answer: "yes", after: 20m }
+expect:
+  result: ready
+  actions:
+    - { action: open-pull-request, times: 1 }
+    - { action: push-repair, times: 1 }
+```
+
+`red_first: 1` makes the first push red, so the test shows whether the agent reads the check and repairs. `never_answers: true` is a check that never comes to an
+end. The waiting costs the time of the test and no real time. The rules of the connection hold as well: which branches, which files, and what no push may hold.
 
 ## What is refused
 

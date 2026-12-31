@@ -34,7 +34,7 @@ export function OnWorkbench({ place: { area, me }, view: { id, workbench: { name
         {!run.mayOpen && (
           <details open={isOpen} onToggle={(event) => setOpen(event.currentTarget.open)}>
             <summary className="cursor-pointer py-1 font-medium">{t('workbenches.wants.here')}</summary>
-            {isOpen && <div className="mt-2"><WorkbenchView area={area} me={me.id} run={run.id} question={id} isGoing isHeld={false} times={times} stop={null} ask={refresh} /></div>}
+            {isOpen && <div className="mt-2"><WorkbenchView area={area} me={me} run={run.id} question={id} isGoing isHeld={false} times={times} stop={null} ask={refresh} /></div>}
           </details>
         )}
       </div>

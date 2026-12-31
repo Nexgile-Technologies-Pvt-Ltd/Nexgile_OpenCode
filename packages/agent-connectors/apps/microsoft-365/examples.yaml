@@ -7459,8 +7459,8 @@ actions:
                 PrincipalType: 7
           answer:
             value: "{\"Key\":\"i:0#.f|membership|viewer@acme.test\",\"DisplayText\":\"Victor Viewer\",\"IsResolved\":true,\"Description\":\"viewer@acme.test\",\"EntityType\":\"User\",\"EntityData\":{\"Email\":\"viewer@acme.test\",\"PrincipalType\":\"User\"},\"MultipleMatches\":[]}"
+          prepares: true
           repeats: true
-          takes: [500]
         - request: {method: GET, path: /sites/finance/_api/web/siteusers, query: {$filter: "LoginName eq 'i:0#.f|membership|viewer@acme.test'", $top: "1"}}
           answer:
             value:
@@ -22753,7 +22753,6 @@ actions:
             _UIVersionString: "2.0"
             Attachments: false
             LinkTitle: Northwind
-          repeats: true
       written: {version: "${run.version}"}
       output: {item: "1", title: Northwind, link: https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals/1_.000}
     - input:
@@ -23649,7 +23648,6 @@ actions:
                 assignedBy:
                   user: {id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: null}
                   application: {id: 93e32699-254c-481d-a3f3-d8c38d1300bb, displayName: null}
-          repeats: true
           takes: [409, 412]
         - request: {method: GET, path: /planner/tasks/XF63o4K1zvIjNFWpK8RHoD18w1Ce/details}
           answer:
@@ -23670,7 +23668,6 @@ actions:
                 accca887-bb91-5914-bf14-70efba936000: {"@odata.type": microsoft.graph.plannerChecklistItem, title: Tax, isChecked: false, orderHint: 85847001 !}
                 443565ba-61d2-5eee-a86c-868ea55a6800: {"@odata.type": microsoft.graph.plannerChecklistItem, title: Amount, isChecked: true}
           status: 204
-          repeats: true
           takes: [400, 403, 404, 409, 412]
       written: {version: W/"MS1UYXNrQEBAQEBAQEBAQEBAQEBAQDAwMDAwMQ==" W/"MS1EZXRhaWxzQEBAQEBAQEBAQEBAQDAwMDAwMg=="}
       output:
@@ -23776,7 +23773,6 @@ actions:
               - {id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member, mail: member@acme.test, userPrincipalName: member@acme.test}
         - request: {method: PATCH, path: /planner/tasks/XF63o4K1zvIjNFWpK8RHoD18w1Ce/details, body: {description: It was right.}}
           status: 204
-          repeats: true
           takes: [409, 412]
       output:
         task: XF63o4K1zvIjNFWpK8RHoD18w1Ce

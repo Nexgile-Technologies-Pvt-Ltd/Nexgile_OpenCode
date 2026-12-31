@@ -4,7 +4,7 @@ import { useTexts } from '../../state/console.tsx'
 import type { Act } from '../../ui/act.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
-import { isWeb } from './Running.tsx'
+import { isWeb } from '../../ui/web.ts'
 import { isAtWork, type LastCheck, type Look, nameOf } from './words.ts'
 
 export function LeftOver({ app, last, act, onAgain }: { app: AppDescription; last: LastCheck; act: Act<Look>; onAgain(): void }) {

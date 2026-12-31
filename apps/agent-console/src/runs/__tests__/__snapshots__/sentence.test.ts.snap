@@ -786,6 +786,24 @@ exports[`every event has a sentence in every language en 1`] = `
     What came out: Ada Example;Exampletown"
 ,
   
+"workbench.did: “Letter reader” did this on the workbench: fetch a repository.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: prepare a push.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: read the checks of a server.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
 "workbench.did: “Letter reader” may load another package on the workbench.
     (plain)
     What it was: letters/ada-example.txt
@@ -3881,6 +3899,24 @@ exports[`every event has a sentence in every language de 1`] = `
 ,
   
 "workbench.did: „Letter reader“ hat das an der Werkbank getan: Dateien herausgeben.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: ein Repository holen.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: einen Push vorbereiten.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: die Prüfungen eines Servers lesen.
     (plain)
     Was es war: letters/ada-example.txt
     Was herauskam: Ada Example;Exampletown"

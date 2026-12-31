@@ -6,10 +6,9 @@
  * https://git-scm.com/docs/gitformat-pack and https://git-scm.com/book/en/v2/Git-Internals-Git-Objects
  */
 import { createHash } from 'node:crypto'
+import { GIT_KINDS, type GitKind, type GitObject } from '../contracts/index.ts'
 
-export const GIT_KINDS = ['commit', 'tree', 'blob', 'tag'] as const
-export type GitKind = (typeof GIT_KINDS)[number]
-export interface GitObject { id: string; kind: GitKind; content: Uint8Array }
+export type { GitObject }
 
 /** Forty digits. A repository that names its objects by SHA-256 has 64, and is told so. */
 export const GIT_ID = /^[0-9a-f]{40}$/
