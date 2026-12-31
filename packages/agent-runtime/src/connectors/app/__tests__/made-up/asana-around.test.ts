@@ -12,12 +12,7 @@ function asanaWorld() {
   const { state } = world
   const does = (command: string, input: JsonObject = {}): any => world.apps.do('asana', command, input)
   const task = (name: string): any => state().tasks.find((one: any) => one.name === name)
-  const shown = async (action: string, input: JsonObject): Promise<any> => {
-    const outcome: any = await world.connector.shows!(world.call(action, input))
-    if (outcome.kind !== 'done') throw new Error(JSON.stringify(outcome))
-    return outcome.output
-  }
-  return { ...world, get connector() { return world.connector }, does, task, shown }
+  return { ...world, get connector() { return world.connector }, does, task }
 }
 
 describe('portfolios', () => {

@@ -17,32 +17,7 @@ function asanaWorld(projects?: string) {
   const tasksOf = (name: string): any[] => state().tasks.filter((one: any) => one.places.some((place: any) => place.project === name))
   const sectionsOf = async (name: string): Promise<string[]> => (await world.read('read-project', { project: name })).sections.map((one: any) => one.name)
   const inSection = (name: string, section: string): string[] => tasksOf(name).filter((one) => one.places.some((place: any) => place.section === section)).map((one) => one.name)
-  const shown = async (action: string, input: JsonObject): Promise<any> => {
-    const outcome: any = await world.connector.shows!(world.call(action, input))
-    if (outcome.kind !== 'done') throw new Error(JSON.stringify(outcome))
-    return outcome.output
-  }
-  /** As a run does it: after an end that nobody knows, it looks, and sends again only when it was not done. */
-  const untilDone = async (wants: ReturnType<typeof world.call>, step = 20 * SECOND): Promise<{ outcome: any; sent: number; looks: string[] }> => {
-    const looks: string[] = []
-    let sent = 0
-    for (let count = 0; count < 30; count++) {
-      const outcome: any = await world.connector.write(wants)
-      sent++
-      if (outcome.kind === 'done') return { outcome, sent, looks }
-      if (outcome.kind !== 'not_known') throw new Error(JSON.stringify(outcome))
-      for (;;) {
-        const found: any = await world.connector.findWrite!(wants).catch((error: Error) => ({ kind: error.constructor.name }))
-        looks.push(found.kind)
-        if (found.kind === 'found' || found.kind === 'done') return { outcome: { ...found, kind: 'done' }, sent, looks }
-        if (found.kind === 'not_found' || looks.length > 60) break
-        later(step)
-      }
-    }
-    throw new Error('It never ended')
-  }
-  const { later } = world
-  return { ...world, get apps() { return world.apps }, get connector() { return world.connector }, get time() { return world.time }, does, fault, project, task, tasksOf, sectionsOf, inSection, shown, untilDone }
+  return { ...world, get apps() { return world.apps }, get connector() { return world.connector }, get time() { return world.time }, does, fault, project, task, tasksOf, sectionsOf, inSection }
 }
 
 describe('a project from a template', () => {

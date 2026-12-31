@@ -22,7 +22,7 @@ import { filePlaces } from '../../files/in-input.ts'
 import { lengthOf } from '../../interpreter/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
 import { CallFailure } from '../failure.ts'
-import { failureIn, ofItsKind, type Meant, type Means, valueIn, xmlValueIn } from '../http/answer.ts'
+import { failureIn, noIn, ofItsKind, type Meant, type Means, valueIn, xmlValueIn } from '../http/answer.ts'
 import { nameIn } from '../http/file.ts'
 import { checked, type HttpRequest } from '../http/request.ts'
 import { envelopeOf, soapHeaders, type SoapMessage } from '../http/soap.ts'
@@ -303,7 +303,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         heard(status, undefined)
         return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
       }
-      const { value, notes } = request.soap ? await xmlValueIn(response, { schema: null, system: system.name, secrets, namespaces: undefined, isSoap: true }) : await valueIn(response, system.name)
+      const { value, notes } = request.soap ? await xmlValueIn(response, { schema: null, system: system.name, secrets, namespaces: undefined, isSoap: true }) : !isAnswer && how.takes?.includes(status) ? await noIn(response, system.name, secrets) : await valueIn(response, system.name)
       heard(status, value)
       const refused = isAnswer ? refusedBehind(value, answer?.says_no ?? refusals?.says_no, run, { system: system.name, headers, at, secrets, refusals, isChange }) : null
       if (refused) throw refused
