@@ -247,6 +247,7 @@ test('a run that waits says why and until when on its page, without an amount, a
   await olga.getByLabel('amount').fill('10.00')
   await settled(olga)
   await olga.getByRole('button', { name: 'Start the run' }).click()
+  const since = Date.now()
   const says = 'The budget of this area for this month is used up. The run begins by itself on '
   await hears(olga, says)
   await expect(main(olga)).toContainText('It has not begun yet')
@@ -268,12 +269,15 @@ test('a run that waits says why and until when on its page, without an amount, a
   await expect(dialog(page)).toContainText('It holds no run back any more. Runs that wait only for it begin.')
   await expectAccessible(page)
   await dialog(page).getByLabel(REASON).fill('We watch it ourselves')
+  // its page tells the two times apart when they lie more than five seconds apart
+  await page.waitForTimeout(Math.max(0, 6000 - (Date.now() - since)))
   await dialog(page).getByRole('button', { name: 'Take the limit away' }).click()
   await hears(page, 'The limit is gone.')
   await expect(budgets(page)).toContainText('There is no limit yet')
   await expect(main(page).getByRole('region', { name: /is at its limit$/ })).toHaveCount(0)
   await expect(main(olga)).not.toContainText('It has not begun yet', { timeout: 40_000 })
   await expect(main(olga).getByText('Began', { exact: true })).toBeVisible()
+  await expect(main(olga).getByText('Started at', { exact: true })).toBeVisible()
   // the next one of the same kind has a history of its own
   await make(page, { amount: '4', per: 'month' })
   const names = (await (await page.request.get(`${bench.address}/api/v1/areas/bursary/budgets`)).json()).budgets.map(({ id }: { id: string }) => id)
