@@ -134,7 +134,7 @@ export class AtRuntime {
       ...(body !== undefined && { body: isFile ? body : JSON.stringify(body) }),
     })
     if (status >= 300) throw new Error(`${method} ${rest} answered ${status} ${text}`)
-    return JSON.parse(text)
+    return text === '' ? (null as T) : JSON.parse(text)
   }
   here = <T = any>(method: string, rest: string, body?: unknown): Promise<T> => this.call(method, `/areas/service${rest}`, body)
 }

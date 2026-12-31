@@ -77,19 +77,22 @@ test('everything of it is as it was at the moment, row by row', async () => {
     return { id: (JSON.parse(said) as { id: string }).id, text }
   })
   const url = await databaseOf(all.id)
-  // nobody does anything any more: the database says the same twice
-  const quiet = async () => {
-    for (;;) {
-      const [one, , two] = [await countRows(url), await Bun.sleep(3_000), await countRows(url)]
-      const moving = differences(one, two).filter((table) => /runs|record|action|approval|step/.test(table))
-      if (moving.length === 0) return two
-    }
+  await until('a whole copy', async () => (await copies()).whole !== null, LIMIT)
+  // the engine closes its rows some time after the runs are over: before and after the moment the database says the same
+  const began = performance.now()
+  let [then, moment] = [await countRows(url), '']
+  for (let isQuiet = false; !isQuiet; ) {
+    await Bun.sleep(3_000)
+    moment = new Date().toISOString()
+    await Bun.sleep(1_500)
+    const now = await countRows(url)
+    const moving = differences(then, now).filter((table) => !NOTES.has(table))
+    isQuiet = moving.length === 0
+    if (!isQuiet && performance.now() - began > 15 * 60_000) throw new Error(`these never come to rest: ${moving.join(', ')}`)
+    then = now
   }
-  const then = await quiet()
   const records = await recordsIn(url)
   expect(then['public.runs']!.rows).toBeGreaterThanOrEqual(RUNS)
-  await until('a whole copy', async () => (await copies()).whole !== null, LIMIT)
-  const moment = new Date().toISOString()
   await Bun.sleep(1_500)
 
   const later = await inTurn(50, 10, (n) => start(`later-${n}`, SMALL))
@@ -100,11 +103,11 @@ test('everything of it is as it was at the moment, row by row', async () => {
   await until('everything is copied', async () => (await copies()).copiedUntil! > doneAt)
 
   await signedInNow()
-  const began = performance.now()
+  const askedAt = performance.now()
   const asked = await change('POST', '/restores', { hostedId: all.id, to: { at: moment }, reason: 'A large one.' })
   const { restore } = await change('POST', `/restores/${asked.restore!.id}/answer`, { yes: true }, c.members.A.admin)
   const ready = await restoreIs(['ready'], LIMIT)
-  const took = Math.round(performance.now() - began)
+  const took = Math.round(performance.now() - askedAt)
   const there = await databaseOf(restore!.id)
   const now = await countRows(there)
   const differs = differences(then, now)
