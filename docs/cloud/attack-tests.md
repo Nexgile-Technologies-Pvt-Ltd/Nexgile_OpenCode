@@ -1,0 +1,87 @@
+# Attack tests on a running app
+
+A weakness that a search or a review finds in the code is only a *possible* way in. An **attack test** tries it against a
+running system, as an attacker would, to show whether it can really be used. Because that is dangerous, an attack test
+never touches a system that is not yours: the target is an address in a test environment, you prove that you own it, and
+an owner accepts an agreement before anything runs.
+
+Attack tests are part of Cowork's security work, beside the [list of findings](security-findings.md) and the
+[searches of repositories](code-searches.md). They are behind the switch `cloud.attack_tests`, off until the owner turns
+it on (together with `cloud.findings`); see [the list of switches](../runbooks/kill-switches.md#cloudattack_tests) and
+the [feature-flags guide](feature-flags.md).
+
+## In short
+
+1. **Add a target** — an address in a test environment (it must end in `.test`). Cowork gives you a token.
+2. **Prove you own it** — put the token where Cowork says (a file, or a DNS entry) and press **Check**. Cowork looks
+   again before every run, so a target that stops proving it is owned cannot be run against.
+3. **Accept the agreement** — which addresses may be reached, on which days and hours, how many requests a second, which
+   test accounts to sign in with, and whom to call. An owner accepts it with a **fresh sign-in**.
+4. **Run** — pick which kinds of check to try and the money limit, and start. The run goes through a gateway of its own
+   that lets only the agreed addresses through and holds the pace. **Stop now** closes it within a second.
+5. **Read the result** — the findings go into the list with the request that shows each one, there is a report for the
+   people who decide, and a test in the repository that fails until the hole is repaired.
+
+## The target and the proof
+
+A target is an **address in a test environment**. It must be a name under the reserved `.test` top-level domain
+(for example `shop.acme.test`). Cowork refuses, and says why:
+
+- an address that is not under `.test` (`not_test_tld`);
+- a cloud's own metadata service (`cloud_metadata`), or any inner address — loopback, a private range, link-local
+  (`internal_address`) — so a test can never reach into the platform or the cloud it runs on;
+- an address whose proof is gone (`not_owned`) or now carries a different owner's token (`another_owner`).
+
+You prove ownership one of two ways, chosen when you add the target:
+
+- **A file.** Put the token in a file at `https://<address>/.well-known/nexgile-attack-test.txt`.
+- **A DNS entry.** Put the token in a TXT record at `_nexgile-attack-test.<address>`.
+
+Cowork looks at the proof again **before every run**. If the proof is gone when a run is asked for, nothing starts.
+
+## The agreement
+
+Nothing runs until an owner accepts an agreement for the target, and **signing in again** is asked for right then, so
+that a stolen session cannot start an attack. The agreement says:
+
+- **which addresses** the run may reach (the target's own address is always one of them);
+- **the window** — the days of the week and the hours of the day, in a time zone you choose;
+- **the pace** — how many requests a second the run may make;
+- **which accounts** to sign in with (test addresses that end in `.test`);
+- **whom to call** if something goes wrong.
+
+A run takes a **copy** of the agreement when it begins, so changing the agreement later never widens a run that is
+already going.
+
+## What a run does, and does not
+
+A run tries small, harmless steps against the agreed addresses only: rights between two accounts and two customers,
+sign-in, injection, addresses, files, and limits. It proves a hole with the **smallest harmless step** — its own row,
+its own file. It **never** deletes or changes other people's data, tests for overload, or sends messages.
+
+Every request the run makes is written down with its time and its purpose, allowed or refused and why, and you can
+download the whole list. A request to an address that is not in the agreement — including one reached through a redirect
+or a changed DNS entry — is refused by the gateway and shown in the report.
+
+**Stop now** closes the gateway so the next request is refused at once (within a second). What was found so far stays.
+
+## The result
+
+- **Findings** go into the [list of findings](security-findings.md), each with the request that shows it, so a person
+  can see exactly how the hole was used.
+- **A report** for the people who decide: what was tried, what held, and what could not be looked at.
+- **A failing test** in the repository, so the hole stays visible until it is repaired. A repair is prepared as a pull
+  request, which never merges or deploys by itself — a person decides.
+
+## What never happens
+
+- No request leaves without proof of ownership, an accepted agreement, and an open window.
+- No address outside the agreement is reached, whatever a redirect or a changed DNS entry says.
+- Everything goes through the same sign-in, rights, permission modes, approvals, limits and audit log as the rest of
+  Cowork. A run has the rights of the person who started it, and no more.
+- No secret, key, or chat text stands in a finding, the report, the request log, or the audit log.
+
+## For the person who runs the platform
+
+See [docs/security/attack-tests.md](../security/attack-tests.md) for how to turn the switch on for an organisation, what
+to watch, and how to stop everything at once.
