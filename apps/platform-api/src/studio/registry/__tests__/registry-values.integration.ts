@@ -262,6 +262,14 @@ describe('the fields of the organisation', () => {
     expect((await notes()).notes.map(({ field, name, kind, value }) => [field, name, kind, value!.values])).toEqual([[null, 'Module', 'text', ['fi']], [null, 'Room', 'text', ['1']]])
     // a filter by its id finds nothing any more, and one by its name goes on
     expect([names(await list({ note: `${made.id}:*` })), names(await list({ note: 'Module:*' }))]).toEqual([[], ['Books', 'Reads']])
+    // several values of one note: one is enough. Several notes: each of them
+    expect([names(await list({ note: ['Module:fi', 'Module:Finance and more'] })), names(await list({ note: ['Module:*', 'Room:*'] }))]).toEqual([['Books', 'Reads'], ['Books']])
+
+    // a note that became one of every agent is written as that one was, also when it is its own again
+    await write('cost CENTRE', ['4100'], book('reader'))
+    const cost = await field({ name: 'Cost centre' })
+    expect((await r.call(r.admin, 'DELETE', `/fields/${cost.id}`)).status).toBe(204)
+    expect((await notes(book('reader'))).notes.map(({ name }) => name)).toEqual(['Cost centre', 'Module'])
   })
 })
 
@@ -308,7 +316,8 @@ describe('who may do what', () => {
     await write('Cost centre', ['9999 salaries'], book('paymaster', payroll))
     await write('Salary note', ['hidden'], book('paymaster', payroll))
     await write('Cost centre', ['4100'])
-    await shut(payroll, [[r.viewer, 'look']])
+    const looks = await joined() // an Editor of the organisation, who may only look at this project
+    await shut(payroll, [[r.viewer, 'look'], [looks, 'look']])
     // an Owner who is nobody in this project
     for (const text of [(await r.call(r.owner, 'GET')).text, (await r.call(r.owner, 'GET', '/fields')).text, (await r.call(r.owner, 'GET', '/values?note=Cost%20centre')).text, (await r.call(r.owner, 'GET', '/csv?columns=note:Cost%20centre')).text]) expect(text).not.toMatch(/9999|Salary note|Paymaster/)
     expect(await fields(r.owner)).toMatchObject([{ filled: 1, empty: 1 }])
@@ -317,6 +326,11 @@ describe('who may do what', () => {
     expect((await set(r.owner, change(book('paymaster', payroll), 'Cost centre', ['x'], 1))).status).toBe(404)
     // who may only look sees them and changes none
     expect((await notes(book('paymaster', payroll), r.viewer)).notes.map(({ mayChange }) => mayChange)).toEqual([false, false])
+    expect((await notes(book('paymaster', payroll), looks)).notes.map(({ mayChange }) => mayChange)).toEqual([false, false])
+    for (const name of ['Cost centre', 'Salary note', 'A new one']) expect((await set(looks, change(book('paymaster', payroll), name, ['x'], name === 'A new one' ? 0 : 1))).status).toBe(403)
+    // and with one that they may change beside it, neither is written
+    expect((await set(looks, change(book(), 'Cost centre', ['4200'], 1), change(book('paymaster', payroll), 'Cost centre', ['x'], 1))).status).toBe(403)
+    expect(await noted('Cost centre')).toMatchObject({ value: { values: ['4100'] } })
     ok(await r.call(r.owner, 'PATCH', `/fields/${made.id}`, { name: 'Cost unit', kind: 'text', isRequired: true, revision: 1 }))
     expect((await notes(book('paymaster', payroll), r.editor)).notes.map(({ name, value }) => [name, value!.values])).toEqual([['Cost unit', ['9999 salaries']], ['Salary note', ['hidden']]])
     // a name that only agents have there is refused without a word of them
