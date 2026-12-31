@@ -7,7 +7,7 @@ import { NETWORK_LIMITS, type RelaySystem } from '@nexgile/platform-client'
 import { Authority } from '../../../../../relay/src/systems/authority.ts'
 import { watchRelays } from '../../jobs.ts'
 import { addUse } from '../store.ts'
-import { A, app, B, call, clearSystems, closeSystemsWorld, DATABASE, first, flip, FLAG, list, log, machineOfThread, offering, ok, open, openSystemsWorld, P, PACKAGES, paired, tell, w, workspace } from './systems-world.ts'
+import { A, app, B, call, clearSystems, closeSystemsWorld, DATABASE, first, flip, FLAG, list, log, machineOfThread, offering, ok, open, openSystemsWorld, P, PACKAGES, paired, tell, w, workspace, workspaceWith } from './systems-world.ts'
 
 beforeAll(() => openSystemsWorld('systems'))
 afterAll(closeSystemsWorld)
@@ -237,6 +237,12 @@ describe("a workspace's runner", () => {
     await open('orders-db', { openFor: 'some', workspaceIds: [other.id] })
     const names = async (session: string) => (await systemsOf(session)).open.map((s: any) => s.hosts[0])
     expect([await names(mine.session), await names(other.session)]).toEqual([['packages.acme.internal'], ['db.acme.internal']])
+    // another connection lists the same repository: a workspace that has it from there is meant too, and one of another repository is not
+    const [twin, installation] = [crypto.randomUUID(), crypto.randomUUID()]
+    await w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection) values (${installation}, ${A}, 'gitlab', '710001', 'plant', 'Organization', 'all')`
+    await w.t.admin`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, clone_url, html_url, private, synced_at)
+      select ${twin}, org_id, ${installation}, 'gitlab', '810001', full_name, default_branch, clone_url, html_url, private, now() from repositories where id = ${mine.repositoryIds[1]!}`
+    expect([await names((await workspaceWith([twin])).session), await names((await workspace()).session)]).toEqual([['packages.acme.internal'], []])
     // the repository is only one to read in, or is not connected any more
     await w.t.admin`update workspace_repositories set reading = true where workspace_id = ${mine.id} and repository_id = ${mine.repositoryIds[1]!}`
     expect(await names(mine.session)).toEqual([])

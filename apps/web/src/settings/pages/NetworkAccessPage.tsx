@@ -5,6 +5,8 @@
  * starts. A remote MCP server, an API source or a marketplace on a host that is not listed cannot connect from the
  * cloud, and the Sources screens send people here (`cloud.sources.hostRefused`).
  *
+ * Above it stand the systems of the organisation's own network that a relay offers (`PrivateNetworkCard.tsx`, MCH-12), for those who may open them.
+ *
  * The rules and the words for each wrong entry are in `network-model.ts`; each shows under the list before anything
  * is sent, and a refusal of the server is shown for the entry its `details[].path` names.
  */
@@ -17,6 +19,7 @@ import { EGRESS_MAX_HOSTS } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
@@ -38,11 +41,14 @@ import {
   refusedEntries,
   sameHosts,
 } from './network-model'
+import { PRIVATE_NETWORK_FLAG } from './private-network-model'
+import { PrivateNetworkCard } from './PrivateNetworkCard'
 
 export default function NetworkAccessPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const controls = networkControls(org.role)
+  const hasSystems = useFlag(PRIVATE_NETWORK_FLAG, org.orgId) && controls.canEdit
   const [saved, setSaved] = useState<string[] | null>(null)
   const [loadProblem, setLoadProblem] = useState<SettingsProblem | null>(null)
 
@@ -59,7 +65,8 @@ export default function NetworkAccessPage() {
 
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.network.title')}>{t('web.settings.network.description')}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.settings.network.title')}>{t(hasSystems ? 'web.settings.network.descriptionSystems' : 'web.settings.network.description')}</SettingsPageHeading>
+      {hasSystems && <PrivateNetworkCard key={org.orgId} />}
       <SettingsCard icon={Globe} id="settings-network-allowed" title={t('web.settings.network.allowedTitle')}>
         {loadProblem && <ProblemNotice problem={loadProblem} inline />}
         {!loadProblem && saved === null && <SettingsLoading />}

@@ -82,6 +82,7 @@ beforeAll(async () => {
   await listening(net.createServer({ allowHalfOpen: true }, (socket) => (socket.on('error', () => undefined), socket.pipe(socket))), 'queue.acme.internal:5672')
   systems = new InnerSystems({
     folder,
+    extraCertificates: '/run/platform-ca.crt',
     runtime: Bun.which('node') ?? process.execPath,
     token: () => 'nrs_test',
     api: { baseUrl: 'http://platform.test', call: (async () => {
@@ -247,6 +248,9 @@ for name in ('queue.acme.internal', 'queue2.acme.internal'):
         const got = await command(show, undefined, { REQUESTS_CA_BUNDLE: '/own.pem' })
         const shared = join(folder, 'shared')
         expect(got.out).toBe(`${shared}/relays.pem|${shared}/ca-bundle.crt|/own.pem\ntrustStore=${shared}/authorities.jks\n3\n`)
+        const node = async (value: string) => (await command('echo "$NODE_EXTRA_CA_CERTS"', undefined, { NODE_EXTRA_CA_CERTS: value })).out.trim()
+        // each provider gives the runner a file of its own there, and a command has it from the runner: npm would not know the relay
+        expect([await node('/run/platform-ca.crt'), await node('/own.pem')]).toEqual([`${shared}/relays.pem`, '/own.pem'])
       })
 
       test.if(has('node'))('Node.js and Python find the certificate too', async () => {

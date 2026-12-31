@@ -14,6 +14,15 @@ export interface SystemTunnelOptions {
   openMs?: number
 }
 
+/**
+ * The runner's own way out (RUN-09's gateway): `fetch` takes it by itself, a WebSocket of Bun only when it is told. It leaves it aside for the hosts of
+ * `NO_PROXY`, as `fetch` does.
+ */
+const wayOut = (url: string, env: NodeJS.ProcessEnv = process.env): { proxy?: string } => {
+  const proxy = url.startsWith('wss:') ? (env.HTTPS_PROXY ?? env.https_proxy) : (env.HTTP_PROXY ?? env.http_proxy)
+  return proxy ? { proxy } : {}
+}
+
 export async function openSystemTunnel(o: SystemTunnelOptions, open: Omit<SystemOpen, 't'>): Promise<TunnelStream> {
   const pauses = o.retryMs ?? [250, 1000, 2000]
   for (let i = 0; ; i++) {
@@ -32,7 +41,7 @@ export async function openSystemTunnel(o: SystemTunnelOptions, open: Omit<System
 
 function begin(o: SystemTunnelOptions, open: Omit<SystemOpen, 't'>): { stream: TunnelStream; isReached(): boolean } {
   const url = `${o.baseUrl.replace(/\/+$/, '').replace(/^http/, 'ws')}${SYSTEMS_TUNNEL_PATH}`
-  const socket = new WebSocket(url, { headers: { authorization: `Bearer ${o.token()}` }, perMessageDeflate: false } as unknown as string[])
+  const socket = new WebSocket(url, { headers: { authorization: `Bearer ${o.token()}` }, perMessageDeflate: false, ...wayOut(url) } as unknown as string[])
   socket.binaryType = 'arraybuffer'
   let isReached = false
   const stream = new TunnelStream({

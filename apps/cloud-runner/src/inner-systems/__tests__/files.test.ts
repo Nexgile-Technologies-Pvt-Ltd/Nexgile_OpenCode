@@ -1,7 +1,9 @@
 /** MCH-12 (#2337): what the runner writes for the sandboxes, the store for Java, and its connection to the platform. */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { type AddressInfo, connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RunnerSystems } from '@nexgile/platform-client/internal'
@@ -85,6 +87,7 @@ describe('the files for the sandboxes', () => {
     expect([of(files.bundle), of(files.authorities)]).toEqual([4, 3])
     expect(readFileSync(files.bundle, 'utf8')).toStartWith(readFileSync(image.bundle, 'utf8').trimEnd())
     expect(bridge().env).toMatchObject({ NODE_EXTRA_CA_CERTS: files.authorities, SSL_CERT_FILE: files.bundle, PIP_CERT: files.bundle })
+    expect(bridge().inherited).toEqual({ NODE_EXTRA_CA_CERTS: extra })
     systems.write({ ...LIST, authorities: [two] })
     expect([of(files.bundle), statSync(files.bundle).ino]).toEqual([3, inode])
     systems.write(null)
@@ -185,4 +188,33 @@ describe('the connection to the platform', () => {
     const got = await openSystemTunnel({ baseUrl: `http://127.0.0.1:${silent.port}`, token: () => 'x', openMs: 100 }, open).catch((e) => e)
     expect(got.code).toBe('silent')
   })
+
+  test('a runner in its container takes the gateway, its only way out, except to a host that it reaches without', async () => {
+    const server = serve((ws) => ws.send(JSON.stringify({ t: 'failed', code: 'not_open' })))
+    const asked: string[] = []
+    const gateway = createServer((client) =>
+      client.once('data', (head) => {
+        const line = head.toString().split('\r\n')[0]!
+        asked.push(line)
+        const way = connect(server.port!, '127.0.0.1', () => {
+          client.write('HTTP/1.1 200 OK\r\n\r\n')
+          way.pipe(client).pipe(way)
+        })
+      }),
+    ).listen(0, '127.0.0.1')
+    cleanups.push(() => gateway.close())
+    await once(gateway, 'listening')
+    const proxy = `http://127.0.0.1:${(gateway.address() as AddressInfo).port}`
+    // its environment is what Bun reads when it starts
+    const code = async (baseUrl: string, NO_PROXY: string) => {
+      const script = `const { openSystemTunnel } = await import(${JSON.stringify(join(import.meta.dirname, '../tunnel.ts'))}); console.log(await openSystemTunnel({ baseUrl: '${baseUrl}', token: () => 'x', retryMs: [] }, { host: 'a', port: 1, person: null }).catch((e) => e.code)); process.exit(0)`
+      const runner = Bun.spawn([process.execPath, '-e', script], { env: { PATH: process.env.PATH!, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, NO_PROXY, no_proxy: NO_PROXY }, stderr: 'inherit' })
+      return (await new Response(runner.stdout).text()).trim()
+    }
+    // a name that only the gateway knows
+    expect(await code('http://platform.acme.internal:4101', '')).toBe('not_open')
+    expect(asked).toEqual(['CONNECT platform.acme.internal:4101 HTTP/1.1'])
+    expect(await code(`http://localhost:${server.port}`, 'other.test,localhost')).toBe('not_open')
+    expect(asked).toHaveLength(1)
+  }, 30_000)
 })
