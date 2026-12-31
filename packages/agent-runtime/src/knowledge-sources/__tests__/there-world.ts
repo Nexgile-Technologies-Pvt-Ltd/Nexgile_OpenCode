@@ -202,7 +202,6 @@ export async function thereWorld({ news = false, ...options }: Parameters<typeof
     source: (id) => sources.get(AREA, OLGA, BASE, id),
     async drop() {
       await docs.server.stop()
-      for (const one of Object.values(docs.issues)) await (one as { stop?: () => Promise<void> }).stop?.()
       await w.drop()
     },
   }
