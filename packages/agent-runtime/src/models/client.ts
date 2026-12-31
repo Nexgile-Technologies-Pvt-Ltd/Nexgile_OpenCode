@@ -10,8 +10,9 @@ import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import type { ReportValues } from '@nexgile/agent-spec/test-report'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
+import type { ClassDesk } from '../classes/index.ts'
 import { pause } from '../clock/index.ts'
-import type { Clock, Decimal, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, PassedOverReason, Stops } from '../contracts/index.ts'
+import type { Clock, Decimal, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, OfTexts, PassedOverReason, Stops } from '../contracts/index.ts'
 import type { Network } from '../http/index.ts'
 import { azureTokens, type AzureTokens } from './azure.ts'
 import { alwaysThinks } from './by-maker.ts'
@@ -82,6 +83,8 @@ export interface ModelClientParts {
   levelsTested?(question: LevelsQuestion): Promise<boolean>
   /** Why nothing may be sent to this model at all, whatever the area says: the rules of the organisation (SAF-1). Null: they allow it. */
   whyNot?(names: { model: string; knownAs?: string | undefined }, connection: ConnectionSettings, at: { areaId: string; name: string }): string | null
+  /** What a class of information, such as PROTECTED, says about the model that may read a text of it (GRD-3). Without it, no text has a class. */
+  classes?: Pick<ClassDesk, 'isOn' | 'whyNoModel'>
   /** What all copies of the program know of the models that do not answer. Without it, no model of a list has a test, and so none steps in. */
   states?: ModelStates
   stops: Stops
@@ -218,12 +221,13 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     return seesPictures(chosen.choice, chosen.listed) && (since === undefined || parts.clock.now().getTime() - since.getTime() >= BLIND_MS)
   }
 
-  async function takesPictures(about: Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'>): Promise<number | null> {
+  async function takesPictures(about: Pick<ModelRequest, 'areaId' | 'runId' | 'textsOf' | 'ofClass' | 'role' | 'labels'>): Promise<number | null> {
     const request: ModelRequest = { ...about, releaseDigest: '', instructions: '', messages: [], tools: [], maxOutputTokens: 1 }
     const main = await chosenFor(request, request.role)
     if (!main) return null
     const others = main.choice.next ? await nextOf(request, main) : request.role === 'main' ? [await chosenFor(request, 'reserve')] : []
-    const seeing = [main, ...others].filter((one): one is Chosen => one !== null && sees(one) && whyNever(one, request) === null)
+    const seeing: Chosen[] = []
+    for (const one of [main, ...others]) if (one !== null && sees(one) && whyNever(one, request) === null && (await whyNoClass(request, one)) === null) seeing.push(one)
     return seeing.length === 0 ? null : Math.max(...seeing.map(({ choice }) => pictureTokensOf(choice)))
   }
 
@@ -721,7 +725,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     }
   }
 
-  async function chosenFor(request: ModelRequest, role: string): Promise<Chosen | null> {
+  /** What the settings name for a role. */
+  async function chosenOf(request: ModelRequest, role: string): Promise<Chosen | null> {
     const { areaId } = request
     const settings = await parts.settings(request)
     const area = Object.hasOwn(settings.areas, areaId) ? settings.areas[areaId]! : null
@@ -750,17 +755,41 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   async function whyNotFor(request: ModelRequest, chosen: Chosen): Promise<string | null> {
     const never = whyNever(chosen, request)
     if (never !== null) return never
+    const ofClass = await whyNoClass(request, chosen)
+    if (ofClass !== null) return ofClass
     const { areaId, releaseDigest } = request
     const { model, knownAs } = chosen.choice
     const refused = (await parts.refuses?.({ areaId, releaseDigest }, knownAs === undefined ? [model] : [model, knownAs])) ?? null
     return refused && `${refused} Give this agent another model, or ask in Studio.`
   }
 
+  /** Why this model may not read these texts because of their class, or null. Asked anew before each request: a class can go up while a run works. */
+  async function whyNoClass({ areaId, runId, textsOf, ofClass }: Pick<ModelRequest, 'areaId'> & OfTexts, { connectionId, connection }: Chosen): Promise<string | null> {
+    return (await parts.classes?.whyNoModel(areaId, { ...(runId !== undefined && { runId }), ...(textsOf && { textsOf }), ...(ofClass && { ofClass }) }, { name: connectionId, labels: connection.labels })) ?? null
+  }
+
+  /**
+   * The model of a role. When it may not read texts of this class, the first one that may: of the list of the role, and then the reserve. They need the same tests
+   * as when the model of the role is away. When none may, it is the model of the role, and `whyNotFor` says why it gets nothing.
+   */
+  async function chosenFor(request: ModelRequest, role: string): Promise<Chosen | null> {
+    const main = await chosenOf(request, role)
+    // nothing steps in for the model of a level, and whoever asked it goes back to the role
+    if (!main || role === 'reserve' || request.level !== undefined || !parts.classes?.isOn(request.areaId) || (await whyNoClass(request, main)) === null) return main
+    const next = await nextOf(request, main)
+    const known = next.length > 0 ? await states.of(request.areaId) : null
+    for (const [at, { when: _, ...one }] of next.entries()) {
+      if ((await whyNot(request, main, next[at]!, known!.tested)) === null) return { ...one, choice: { ...one.choice, next: main.choice.next!.slice(main.choice.next!.findIndex((other) => other.connection === one.connectionId && other.model === one.choice.model) + 1) } }
+    }
+    return (next.length === 0 && (await reserveFor(request, main))) || main
+  }
+
   /** The reserve model of the area, when this release may use it in place of `main`. The reserve has no levels, so nothing steps in for a model of a level. */
   async function reserveFor(request: ModelRequest, main: Chosen): Promise<Chosen | null> {
     if (request.role !== 'main') return null
     const reserve = await chosenFor(request, 'reserve')
-    if (!reserve) return null
+    // it is asked already where the model of the role may not read a text of this class
+    if (!reserve || keyOf(reserve) === keyOf(main)) return null
     // An agent with a limit of money has checked a price: a model without one must not answer in its place
     if (main.prices && !reserve.prices) return null
     if ((await whyNotFor(request, reserve)) !== null) return null

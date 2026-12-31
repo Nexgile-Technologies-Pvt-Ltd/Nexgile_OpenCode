@@ -4,7 +4,9 @@ import { caseInWords } from '../../runs/name.ts'
 import { PartOf } from '../../runs/pages/PartOf.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import type { Answer } from '../../api/client.ts'
+import { withLateTexts } from '../../i18n/index.ts'
 import { beginsAtWork } from '../../pages/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { nameOfEntry } from '../own-question.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts, type Shown } from '../../state/console.tsx'
@@ -29,6 +31,9 @@ import { Until, type InboxPlace } from './parts.tsx'
 
 /** A deadline so near stands out. */
 const SOON_MS = 4 * 3_600_000
+
+/** In an area with rules for classes of information. */
+const CLASSES = { path: 'inbox/classes-wait', load: async () => (await withLateTexts(import('../../classes/ClassesWait.tsx'), 'classes')).ClassesWait }
 
 export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
   const texts = useTexts()
@@ -55,6 +60,7 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
       <div className="max-w-4xl">
         {/* results that nobody knows are for those who look after the area. A tool, a source or a document has an owner, who may be an employee */}
         {(!isAtWork || beginsAtWork(place.area)) && <Others area={place.area.id} unknown={isAtWork ? 0 : (counted?.unknown ?? 0)} />}
+        {!isAtWork && place.area.classes && <OpenPage page={CLASSES} area={place.area} />}
         {(later > 0 || filter.isLater) && (
           <Tabs
             label={t('inbox.list.which')}

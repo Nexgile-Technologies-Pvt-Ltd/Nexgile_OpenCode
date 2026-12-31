@@ -42,6 +42,9 @@ const goName = text => text.replace(/(?:^|_)([a-z])/g, (_, letter) => letter.toU
 const lowerFirst = text => text.charAt(0).toLowerCase() + text.slice(1)
 
 function messages({ graph, db, seen }, readLines) {
+  /** The engine's id of a file says its path; the portable form has numbers (portable.cjs). */
+  const idOfFile = graph.idOfFile ?? (file => `file:${file}`)
+  const fileOfId = graph.fileOfId ?? (id => (id.startsWith('file:') ? id.slice('file:'.length) : null))
   const until = { at: 0 }
   let cut = false
   let known = null
@@ -120,7 +123,7 @@ function messages({ graph, db, seen }, readLines) {
       const isHeader = path => /\.(?:h|hh|hpp|hxx|h\+\+|inc|ipp|tpp)$/i.test(path)
       let headers = [...all.keys()].filter(isHeader)
       for (let step = 0; step < MAX_HEADERS && headers.length > 0 && all.size < MAX_FILES; step++) {
-        const including = [...new Set(graph.getIncomingEdgesTo(headers.map(path => `file:${path}`), ['imports']).map(link => link.source))].filter(id => id.startsWith('file:')).map(id => id.slice('file:'.length)).filter(path => !all.has(path))
+        const including = [...new Set(graph.getIncomingEdgesTo(headers.map(idOfFile), ['imports']).map(link => link.source))].map(fileOfId).filter(path => path !== null && !all.has(path))
         for (const path of including) all.set(path, [])
         headers = including.filter(isHeader)
       }
@@ -217,7 +220,7 @@ function messages({ graph, db, seen }, readLines) {
   /** Who names `nodes`, things of Protobuf files, in the languages whose made code is not in the project: links as the engine has them. */
   const linksTo = nodes => nodes.flatMap(node => {
     if (isFile(node)) {
-      return [...bringing(node.filePath)].map(([file, at]) => ({ source: `file:${file}`, target: node.id, kind: 'imports', line: at[0].start }))
+      return [...bringing(node.filePath)].map(([file, at]) => ({ source: idOfFile(file), target: node.id, kind: 'imports', line: at[0].start }))
     }
     const how = isOne(node) ? written(node) : null
     if (!how) return []
@@ -233,7 +236,7 @@ function messages({ graph, db, seen }, readLines) {
         const line = index + 1
         const isImport = imports.some(at => line >= at.start && line <= at.end)
         if (!isImport && COMMENT.test(text)) return
-        const source = isImport ? `file:${file}` : piecesOf(file).find(piece => piece.start <= line && line <= piece.end)?.id
+        const source = isImport ? idOfFile(file) : piecesOf(file).find(piece => piece.start <= line && line <= piece.end)?.id
         const isCall = own ? own.test(text.slice(0, found.index)) : /^\s*\(/.test(text.slice(found.index + found[0].length))
         if (source) links.push({ source, target: node.id, kind: isImport ? 'imports' : isCall ? (own ? 'calls' : 'instantiates') : 'references', line })
       })

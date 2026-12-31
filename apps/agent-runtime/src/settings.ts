@@ -858,6 +858,9 @@ const missing = (issue: { code?: string; input?: unknown }): string | undefined 
 const problemsIn = (issues: readonly z.core.$ZodIssue[]): Array<{ path: Array<string | number>; message: string }> =>
   issues.flatMap((issue) => {
     const path = issue.path.map((part) => (typeof part === 'symbol' ? String(part) : part))
+    // one thing or a list of them: what is wrong in the way that was meant says more than that neither fits
+    const meant = issue.code === 'invalid_union' && issue.message === 'Invalid input' ? issue.errors.filter((errors) => !errors.some((one) => one.path.length === 0 && one.code === 'invalid_type')) : []
+    if (meant.length === 1) return problemsIn(meant[0]!).map((one) => ({ path: [...path, ...one.path], message: one.message }))
     return issue.code === 'unrecognized_keys' ? issue.keys.map((key) => ({ path: [...path, key], message: 'is not a setting' })) : [{ path, message: wordsOf(issue) }]
   })
 
@@ -988,8 +991,12 @@ function checkStudio({ studio, database }: Partial<Settings>, problem: (path: st
 /** What the roles of an area say about their models, and the area does not allow. */
 function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   if (!models) return
-  for (const { id, features, modelLabels, modelFacts: facts } of areas) {
+  for (const { id, features, modelLabels, modelFacts: facts, content } of areas) {
     const connections = connectionsIn(models, id)
+    // a name that is written wrong keeps such a text from every model, and nobody would know why
+    content.classes.forEach(({ rules }, at) => rules.forEach(({ models: may }, i) => may?.connections?.forEach((name, n) => {
+      if (!Object.hasOwn(connections, name)) problem(['areas', id, 'content', 'classes', ...(content.classes.length > 1 ? [String(at)] : []), 'rules', String(i), 'models', 'connections', String(n)], `there is no connection "${name}" of a model in the settings file`)
+    })))
     if (Object.keys(facts).length > 0 && !features.includes('models')) problem(['areas', id, 'modelFacts'], `is a new part of the models, which is off in this area. Write "features: [models]" in "areas.${id}" to switch it on`)
     for (const [name, { connection }] of Object.entries(facts)) if (!Object.hasOwn(connections, connection)) problem(['areas', id, 'modelFacts', name, 'connection'], `there is no connection "${connection}" in the settings file`)
     const [own] = Object.keys(models.areaConnections?.[id] ?? {})
@@ -1005,6 +1012,7 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
 
 export const NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds the sentences of an answer against what was read'
 export const NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part looks at what a text says before an agent is asked'
+export const CLASSES_NEED_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part keeps a text with a class from models, systems and people'
 export const CHOSEN_NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part finds links, dates, times, ages and the numbers of devices'
 const JUDGE = 'judge'
 export const NEEDS_A_JUDGE = 'needs a model that judges'
@@ -1019,7 +1027,7 @@ export const fitRulesOf = ({ onlyTopics, sense, judged }: Pick<ContentPolicy, 'o
 /** The same, with the kinds of values that this part finds, and why each is refused without it. The paths are those of `content`. */
 export const waitingRules = (content: ContentPolicy): Array<{ path: string[]; message: string }> => [
   ...fitRulesOf(content).map((rule) => ({ path: [rule], message: NEEDS_ORGANIZATION_RULES })),
-  ...chosenIn(content).map((path) => ({ path, message: CHOSEN_NEEDS_ORGANIZATION_RULES })),
+  ...chosenIn(content).map((path) => ({ path, message: path[0] === 'classes' ? CLASSES_NEED_ORGANIZATION_RULES : CHOSEN_NEEDS_ORGANIZATION_RULES })),
 ]
 /** A rule that nobody holds would be a promise. */
 function checkParts({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {

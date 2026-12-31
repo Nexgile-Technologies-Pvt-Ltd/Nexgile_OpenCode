@@ -5,6 +5,7 @@
  * remember in areas that have the part `memory` (#2081).
  */
 import { MemoryReader, MemorySearch, type MemoryServices } from '@nexgile/agent-runtime/agent-memory'
+import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import { CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, mayLeave, type MeaningFinder, MeaningsAway, type OutsideCheck, TopicsInSearch } from '@nexgile/agent-runtime/content-checks'
 import { shelvedDocuments } from '@nexgile/agent-runtime/connectors'
 import type { Clock, Json, Stops } from '@nexgile/agent-runtime/contracts'
@@ -38,6 +39,8 @@ interface Base {
   /** Finds the names and addresses that an area hides. */
   meanings: MeaningFinder
   labelsOf: LabelsOfAgents
+  /** What the rules say about classes such as PROTECTED (GRD-3). Without it, no text has a class. */
+  classes?: Pick<ClassDesk, 'whyNoModel' | 'closedRuns'>
   /** Where areas keep their memory with another company (MEM-3): it finds what the question is about. */
   memoryServices: Pick<MemoryServices, 'near' | 'nearHere'>
   /** What the units in Studio say about models (ORG-3). */
@@ -96,7 +99,7 @@ export interface SearchInProgram {
   part: Part
 }
 
-export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf, memoryServices, rules, outside, ownIndexes, isElsewhere, onVectors, clock, machineClock, log }: Base, { models: given, here, sortsHere, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
+export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf, classes, memoryServices, rules, outside, ownIndexes, isElsewhere, onVectors, clock, machineClock, log }: Base, { models: given, here, sortsHere, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const remembers = (area: string): boolean => hasFeature(settings, area, 'memory')
   const memories = (): string[] => settings.areas.map(({ id }) => id).filter(remembers)
@@ -108,11 +111,13 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
   const checks = createContentChecks({ values: forgottenValues, policyOf, meanings, outside })
 
   /** A text of the index belongs to no case, and a question to the release whose run asks. What the rules of the area hide from a model is hidden from this one too, and nothing of it is kept. */
-  const forVendor = async <T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'labels' | 'called'>, release?: string): Promise<T | null> => {
+  const forVendor = async <T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'labels' | 'called' | 'connection'>, release?: string): Promise<T | null> => {
     const no = rules?.whyNotModelIn(areaId, model.called) ?? null
     if (no !== null) throw new VectorProblem('not_allowed', `The model for the search is "${model.called[0]}". ${no} So nothing is sent to it, and only words are compared.`)
     const lacks = (await labelsOf(areaId)).filter((label) => !model.labels.includes(label))
     if (lacks.length > 0) throw new VectorProblem('not_allowed', `The connection of the model for the search lacks ${labelsInWords(lacks)}, which an agent of this area asks for. So nothing is sent to it, and only words are compared.`)
+    // a question of a case, or a part of a document, whose class this model may not read: only words are compared
+    if (classes && (await classes.whyNoModel(areaId, {}, { name: model.connection ?? '', labels: model.labels })) !== null) return null
     return forModel(areaId, what, release)
   }
   const forModel = <T extends Json>(areaId: string, what: T, release?: string): Promise<T | null> => forOther('to_model', areaId, what, release)
@@ -162,7 +167,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
   })
   const modelOf = (areaId: string): VectorModel | null => models.of(areaId)?.model ?? null
   const reader = new MemoryReader({
-    store, clock, forVendor, modelOf, isStopped,
+    store, clock, forVendor, modelOf, isStopped, ...(classes && { classes }),
     areas: memories,
     isPaused: (areaId) => indexer.isPaused(areaId),
     onAway: (areaId, problem) => indexer.notAnswering(areaId, problem.message),

@@ -62,6 +62,7 @@ export const OUTSIDE: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
     return { create: { roleId: role.id, holder: 'person', holderId: (await member('holder')).userId } }
   },
   'company-domain': async () => ({ id: 'org', change: { role: 'editor' } }),
+  'single-sign-on': async () => ({ id: 'org' }),
   'git-connections': async () => ({ create: { provider: 'gitlab', baseUrl: 'https://gitlab.test', label: 'GitLab in code', access: { token: KEYS.gitlab } }, change: { access: { token: KEYS.next } } }),
   'git-sign-ins': async () => {
     // only of a server that is connected

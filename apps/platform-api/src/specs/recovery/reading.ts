@@ -33,6 +33,7 @@ import { keepOrders, ordersOfReader } from './orders.ts'
 import { READING_KINDS, readingKind, stepOf } from './reading-kind.ts'
 import { endedJobs, insertReadings, readingOfJob, readReadings, writeReading, type EndedJob, type NewReading, type ReadingPart, type ReadingRow } from './reading-store.ts'
 import { openSources } from './reading-documents.ts'
+import { countPagesToWrite } from './page-rows.ts'
 import { pagesOfProject, requiredByPages } from './planned-pages.ts'
 import { isBeforeCompare, keyedPages, knowledgeIn, nextStep, pagesOfTree, pagesWithCode, readProduct, writtenTree } from './reading-tree.ts'
 import { said, RECOVERY_FLAG } from './service.ts'
@@ -251,6 +252,7 @@ async function finish(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonl
   const already = compared ? writtenBefore(written.features, compared.now, compared.told, dropped) : new Map<string, string[]>()
   const stored = storedTree(written, { already, dropped, names, sources: await openSources(tx, knowledgeIn(product)), newId: () => Bun.randomUUIDv7(), language })
   await writeTree(tx, run, stored, at)
+  if (compared) await countPagesToWrite(tx, run, at)
   await writeRun(tx, { ...run, state: 'planned', readAt: at, failures: 0 }, at)
   // WLK-2: what a reader found that speaks to agents, and files about another product, which nobody of the run gets from now on
   const orders = readings.flatMap((r) => ordersOfReader(r.answer?.orders ?? [], r.repositoryId))

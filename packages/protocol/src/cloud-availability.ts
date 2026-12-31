@@ -827,11 +827,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'chatContext:checkFiles': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
   'chatContext:names': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
 
-  // codebaseIndex (4): The hosted code index of each connected repository (SAG-07) and who calls an API in its files (IMP-4), for platform-api only.
+  // codebaseIndex (6): The hosted code index of each connected repository (SAG-07), who calls an API in its files (IMP-4), and the index as a file that platform-api keeps (WIS-1), for platform-api only.
   'codebaseIndex:status': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-07: each connected repository\'s code index (state, files, commit), from platform-api\'s code-index service (runner only).' },
   'codebaseIndex:refresh': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-07: moves a repository\'s code index to a pushed commit of its default branch, or rebuilds it, from platform-api\'s code-index service (runner only).' },
   'codebaseIndex:search': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-07: searches a repository\'s code index for agent jobs, from platform-api\'s code-index service (runner only).' },
   'codebaseIndex:apiCalls': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'IMP-4: who calls the routes of an API in a repository\'s files, as names, files and lines, from platform-api\'s code-index service (runner only).' },
+  'codebaseIndex:pack': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'WIS-1: makes a repository\'s code index, or its code graph, into one file for platform-api\'s code-index service, and says how far that is (runner only).' },
+  'codebaseIndex:packRead': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'WIS-1: a piece of that file, for platform-api\'s code-index service (runner only).' },
 
   // codeGraph (6): What uses a piece of code or data (DBR-4), what a change reaches (IMP-1), tables that look like settings (DBR-2), where feature flags are read (DBR-5), code that is probably never used (DBR-8) and the batch jobs with their files (DBR-6), for platform-api only.
   'codeGraph:uses': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-4: what uses a table, a routine or a program, from the repository\'s code graph as names, files and lines, from platform-api\'s code-index service (runner only).' },

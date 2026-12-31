@@ -9,7 +9,7 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText, NOTHING_BEGUN, squeezed } from '../common.ts'
+import { inAnswer, isText, NOTHING_BEGUN, squeezed, textOrNull } from '../common.ts'
 import type { AppFunction } from '../index.ts'
 import type { Show } from '../shown.ts'
 import { type Asks, type Content, contentOf, get, type PageV2, pageIn, PERSONAL, some, spaceIdOf, spaceIn, type Way } from './shared.ts'
@@ -24,12 +24,12 @@ const PLAIN = 'description-format'
 async function wholeSpace(way: Way, parts: Asks, key: string): Promise<Whole | null> {
   if (way.isCloud) {
     const [one] = await some<SpaceV2>(parts, { path: '/api/v2/spaces', query: { keys: key, [PLAIN]: 'plain' } }, 1)
-    return one === undefined ? null : { key: one.key, name: one.name, about: squeezed(one.description?.plain?.value ?? '') || null, isPersonal: one.type === PERSONAL, isArchived: one.status === 'archived', home: one.homepageId ?? null }
+    return one === undefined ? null : { key: one.key ?? key, name: one.name, about: squeezed(one.description?.plain?.value ?? '') || null, isPersonal: one.type === PERSONAL, isArchived: one.status === 'archived', home: one.homepageId ?? null }
   }
   const { value, status } = await get(parts, '/rest/api/space/{space}', { space: key }, { expand: 'description.plain,homepage' }, { takes: [404] })
   if (status === 404) return null
   const one = value as unknown as SpaceOwn
-  return { key: one.key, name: one.name, about: squeezed(one.description?.plain?.value ?? '') || null, isPersonal: one.type === PERSONAL, isArchived: one.status === 'archived', home: one.homepage ? String(one.homepage.id) : null }
+  return { key: one.key ?? key, name: one.name, about: squeezed(one.description?.plain?.value ?? '') || null, isPersonal: one.type === PERSONAL, isArchived: one.status === 'archived', home: textOrNull(one.homepage?.id) }
 }
 async function thereSpace(way: Way, parts: Asks, key: string): Promise<Whole> {
   const found = await wholeSpace(way, parts, key)
@@ -111,10 +111,10 @@ const MOST_PAGES = 20_000
 async function leavesOf(way: Way, parts: Asks, key: string, note: (words: string) => void): Promise<Leaf[]> {
   if (!way.isCloud) {
     const found = await some<Content & { extensions?: { position?: number | string } }>(parts, { path: '/rest/api/space/{space}/content/page', values: { space: key }, query: { expand: 'ancestors' }, each: 200 }, MOST_PAGES)
-    return found.map(({ id, title, ancestors, extensions }) => ({ id: String(id), title, kind: 'page', parent: ancestors?.at(-1) === undefined ? null : String(ancestors.at(-1)!.id), place: Number(extensions?.position ?? Number.NaN) }))
+    return found.map(({ id, title, ancestors, extensions }) => ({ id: String(inAnswer(id, 'the number of a page')), title, kind: 'page', parent: textOrNull(ancestors?.at(-1)?.id), place: Number(extensions?.position ?? Number.NaN) }))
   }
   const pages = await some<PageV2 & { position?: number | null }>(parts, { path: '/api/v2/spaces/{id}/pages', values: { id: await spaceIdOf(parts, key) }, query: { status: 'current' }, each: 250 }, MOST_PAGES)
-  const all = pages.map(({ id, title, parentId, position }): Leaf => ({ id, title, kind: 'page', parent: parentId ?? null, place: position ?? Number.NaN }))
+  const all = pages.map(({ id, title, parentId, position }): Leaf => ({ id: inAnswer(id, 'the number of a page'), title, kind: 'page', parent: parentId ?? null, place: position ?? Number.NaN }))
   const known = new Set(all.map(({ id }) => id))
   // folders are in no list of pages, so each is asked for by the pages in it, and then for the folder above it
   const open = new Map(pages.flatMap(({ parentId, parentType }) => (isText(parentId) && parentType === 'folder' ? [[parentId, parentType] as const] : [])))

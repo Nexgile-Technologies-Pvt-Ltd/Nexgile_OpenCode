@@ -35,6 +35,10 @@ export interface ApiRoutes {
           help?: boolean
         }
         features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+        classes?: Array<{
+          id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+          name: string
+        }>
         isCheck?: true
       }>
       version: string
@@ -269,6 +273,22 @@ export interface ApiRoutes {
             usd: string
             seconds: number
           }
+        } | null
+        classes: {
+          unmarked: {
+            id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+            name: string
+          } | null
+          rules: Array<{
+            of: {
+              id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+              name: string
+            }
+            connections: Array<string> | null
+            labels: Array<string>
+            systems: Array<string> | null
+            roles: Array<string> | null
+          }>
         } | null
         topicsBy: "model" | "meaning" | null
         namesNotPossible: "too_little_memory" | "does_not_start" | "closed" | null
@@ -7131,6 +7151,182 @@ export interface ApiRoutes {
       revision: number
     }
   }
+  /** The class of information that the case of a run has, such as PROTECTED: what has said it, what holds for it, its files with a class, and who wanted a lower one. */
+  'runs.class': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      class: {
+        id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+        name: string
+      } | null
+      choices: Array<{
+        id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+        name: string
+      }>
+      needs: {
+        connections: Array<string> | null
+        labels: Array<string>
+        systems: Array<string> | null
+        roles: Array<string> | null
+      } | null
+      why: Array<{
+        class: {
+          id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+          name: string
+        }
+        because: "text" | "file" | "not_read" | "document" | "workflow" | "person" | "people" | "run" | "kept"
+        name: string | null
+        at: string
+        isSetAside: boolean
+      }>
+      files: Array<{
+        id: string
+        name: string
+        class: {
+          id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+          name: string
+        }
+        from: "text" | "copy" | "person" | "not_read"
+      }>
+      changes: Array<{
+        id: string
+        run: string
+        file: {
+          id: string
+          name: string | null
+        } | null
+        from: {
+          id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+          name: string
+        }
+        to: {
+          id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+          name: string
+        } | null
+        reason: string
+        asked: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        }
+        decided: {
+          decision: "approved" | "rejected" | "withdrawn" | "outdated"
+          by: {
+            id: string
+            name: string | null
+          } | null
+          at: string
+          note: string | null
+        } | null
+        may: Array<"decide" | "withdraw">
+      }>
+      mayChange: boolean
+    }
+  }
+  /** Gives the case, or a file in it, a higher class. It counts at once: whoever may not see this class does not see the case any more, also not the person who has said it. */
+  'runs.raise_class': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      class: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+      file?: string
+    }
+    answer: {
+      class: {
+        id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+        name: string
+      }
+      isSeen: boolean
+    }
+  }
+  /** Asks for a lower class of the case, or of a file in it, with a reason. Until another person agrees, the one that it has holds. */
+  'runs.ask_lower_class': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      from: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+      to: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret" | null
+      reason: string
+      file?: string
+    }
+    answer: {
+      change: string
+    }
+  }
+  /** The questions for a lower class that wait for a second person, the newest first, 200 at most. */
+  'class_changes.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      changes: Array<{
+        id: string
+        run: string
+        file: {
+          id: string
+          name: string | null
+        } | null
+        from: {
+          id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+          name: string
+        }
+        to: {
+          id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+          name: string
+        } | null
+        reason: string
+        asked: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        }
+        decided: {
+          decision: "approved" | "rejected" | "withdrawn" | "outdated"
+          by: {
+            id: string
+            name: string | null
+          } | null
+          at: string
+          note: string | null
+        } | null
+        may: Array<"decide" | "withdraw">
+        caseKey: string
+        subject: string | null
+      }>
+    }
+  }
+  /** Agrees to a lower class, or does not. Nobody decides about what they have asked for themselves, but they can take it back. */
+  'class_changes.decide': {
+    params: {
+      area: string
+      change: string
+    }
+    query: undefined
+    body: {
+      decision: "approved" | "rejected" | "withdrawn"
+      note?: string
+    }
+    answer: {
+      decision: "approved" | "rejected" | "withdrawn"
+    }
+  }
   /** Of how many of these runs a test can be made, why not of the others, and how many each way of drawing them would take. Nothing is made. */
   'case_sets.look': {
     params: {
@@ -7162,6 +7358,7 @@ export interface ApiRoutes {
         held?: number
         has_test?: number
         other_package?: number
+        classed?: number
         others_data?: number
         no_release?: number
       }
@@ -7250,6 +7447,7 @@ export interface ApiRoutes {
         held?: number
         has_test?: number
         other_package?: number
+        classed?: number
         others_data?: number
         no_release?: number
       }
@@ -7359,6 +7557,7 @@ export interface ApiRoutes {
           held?: number
           has_test?: number
           other_package?: number
+          classed?: number
           others_data?: number
           no_release?: number
         }
@@ -7464,6 +7663,7 @@ export interface ApiRoutes {
           held?: number
           has_test?: number
           other_package?: number
+          classed?: number
           others_data?: number
           no_release?: number
         }
@@ -7608,6 +7808,7 @@ export interface ApiRoutes {
         held?: number
         has_test?: number
         other_package?: number
+        classed?: number
         others_data?: number
         no_release?: number
       }
@@ -8994,6 +9195,7 @@ export interface ApiRoutes {
           output: string
           outputBytes: number
         }>
+        place: string
         repositories: Array<{
           connection: string
           repository: string
@@ -9008,6 +9210,7 @@ export interface ApiRoutes {
           mostTries: number
           waitsSince: string | null
           why: string | null
+          unsent: string | null
         }>
         files: Array<{
           id: string
@@ -11864,6 +12067,7 @@ export interface ApiRoutes {
       size?: number
       digest?: string
       type?: string
+      class?: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
     }
     body: Blob
     answer: {
@@ -21832,6 +22036,10 @@ export interface ApiRoutes {
           } | null
         }>
       }>
+      classes: Array<{
+        id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+        name: string
+      }>
     }
   }
   /** Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. For an operator, a builder, and who has a role that the start is open to. With the header Idempotency-Key, the same request can be sent again. */
@@ -21844,6 +22052,7 @@ export interface ApiRoutes {
     body: {
       input: Record<string, unknown>
       connections?: Record<string, string>
+      class?: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
       package?: string
       trigger?: string
       inMyName?: boolean
@@ -21887,6 +22096,7 @@ export interface ApiRoutes {
         message: string
       }
       callsWebhook?: boolean
+      isSeen?: false
     }
   }
   /** What happens in the runs that the caller has started, or in all runs of the area, as one stream: each event of their records once, in one order. With "Accept: text/event-stream" the answer stays open. */
@@ -22806,6 +23016,7 @@ export interface ApiRoutes {
       size?: number
       digest?: string
       type?: string
+      class?: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
     }
     body: Blob
     answer: {
@@ -23509,6 +23720,7 @@ export interface ApiRoutes {
     body: {
       place: string
       path: string
+      class?: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
     }
     answer: {
       id: string
@@ -33756,6 +33968,7 @@ export interface OtherRoutes {
         message: string
       }
       callsWebhook?: boolean
+      isSeen?: false
     }
   }
   /** Takes an event of another system and starts the workflow that waits for it. When the answer comes, the run is written down. Signed as Standard Webhooks has it (webhook-id, webhook-timestamp, webhook-signature), or with an access key. Where the area has the part "event_addresses", the event comes as the page of the address says: signed by one of 13 ways, as JSON, as a form or as XML. */
@@ -34776,6 +34989,11 @@ case_tests.make +~/runs/{run}/case-test o
 .ask +~/case-tests/{test}/ask o
 .return +~/case-tests/{test}/return o
 .agree +~/case-tests/{test}/agree o
+runs.class ~/runs/{run}/class
+.raise_class +~/runs/{run}/class o
+.ask_lower_class +~/runs/{run}/class-changes o
+class_changes.list ~/class-changes ou
+.decide +~/class-changes/{change}/decision o
 case_sets.look +~/case-sets/look o
 .make +~/case-sets o
 .list ~/case-sets ou

@@ -79,7 +79,7 @@ interface PageRow {
 /** How complete each page with cases is that `tx` may read, by its id: the live features, and the requirements of the changes. */
 export async function pageDepths(tx: OrgTx, projectId: string, kinds: ReadonlyArray<'requirements' | 'feature'> = ['requirements', 'feature']): Promise<Map<string, PageDepth>> {
   const { cases } = await casesFor(tx, projectId)
-  const caseIds = cases.map((c) => c.id)
+  const caseIds = new Set(cases.map((c) => c.id))
   const rows = await tx.named('specs.depth.pages')<PageRow>`
     select d.id, d.requirement_count as requirements, d.criterion_count as criteria, d.case_counts as cases
     from spec_documents d
@@ -102,7 +102,7 @@ export async function featuresTotal(tx: OrgTx, projectId: string): Promise<Proje
 /** The numbers of every live feature of the project that `tx` may read. `tests`: the reader may read the project's test cases. */
 export async function featureNumbers(tx: OrgTx, projectId: string, reader: { userId: string; tests: boolean }): Promise<FeaturesNumbers> {
   const { cases } = await casesFor(tx, projectId)
-  const caseIds = cases.map((c) => c.id)
+  const caseIds = new Set(cases.map((c) => c.id))
   const rows = await tx.named('specs.depth.features')<FeatureRow>`
     select d.id, d.name, d.title, d.parent_id as "parentId", d.requirement_count as requirements, d.criterion_count as criteria, d.case_counts as cases,
       d.id_letters as letters, d.opening_sentence as sentence, coalesce(${ownerOf(tx)} = ${reader.userId}::uuid, false) as "isMine"

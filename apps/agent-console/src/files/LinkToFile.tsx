@@ -1,6 +1,7 @@
 /** The other way to hand in a file: where it lies in a system that the area knows. A large one stays there, and the Runtime reads only the parts of it that somebody needs. */
 import { type SyntheticEvent, useId, useRef, useState } from 'react'
 import { ApiError, type Answer, Unreachable } from '../api/client.ts'
+import type { NamedClass } from '../classes/words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { useConsole, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
@@ -15,6 +16,8 @@ interface LinkToFileProps {
   /** The name of the field. */
   of: string
   isOff: boolean
+  /** What the person says of the class of the file, where the area has classes. */
+  classOf(): NamedClass['id'] | undefined
   onTaken(file: LinkedFile): void
 }
 
@@ -23,7 +26,7 @@ const ANSWER_MS = 90_000
 /** From where the person took a file last, by its area. */
 const last = new Map<string, string>()
 
-export function LinkToFile({ area, links, of, isOff, onTaken }: LinkToFileProps) {
+export function LinkToFile({ area, links, of, isOff, classOf, onTaken }: LinkToFileProps) {
   const { t } = useTexts()
   const { client, voice } = useConsole()
   const id = useId()
@@ -46,7 +49,7 @@ export function LinkToFile({ area, links, of, isOff, onTaken }: LinkToFileProps)
     setProblem(null)
     last.set(area, place)
     try {
-      const file = await client('files.link', { params: { area }, body: { place, path: at } }, { timeoutMs: ANSWER_MS })
+      const file = await client('files.link', { params: { area }, body: { place, path: at, ...(classOf() && { class: classOf()! }) } }, { timeoutMs: ANSWER_MS })
       setPath('')
       onTaken(file)
     } catch (error) {

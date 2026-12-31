@@ -413,13 +413,13 @@ test('a program says for which company it asks, and only a program has to know i
 
 test('a function hears whose account it is without asking again, and another key is another account', async () => {
   const system = await systemOf('mia', 'eddie')
-  let [secret, time] = ['key-of-mia', Date.parse('2027-03-30T11:00:00Z')]
+  let [secret, mail, time] = ['key-of-mia', 'mia@acme.test', Date.parse('2027-03-30T11:00:00Z')]
   const heard: string[] = []
   const lookInside: AppFunction = async ({ me }) => {
     heard.push(await me(), await me())
     return { id: 'r-1', name: 'x', note: 'x' }
   }
-  const connector = connectorTo({ get odd() { return { settings: settingsAt(system.url), secret } } }, { functions: { odd: { 'look-inside': lookInside } }, now: () => new Date(time) })
+  const connector = connectorTo({ get odd() { return { settings: { ...settingsAt(system.url), fields: { site: 'acme', mail } }, secret } } }, { functions: { odd: { 'look-inside': lookInside } }, now: () => new Date(time) })
   const read = async () => {
     done(await connector.read(callOf('look-inside', { id: 'r-1' })))
     return system.calls.map(({ account, path }) => `${account} ${path}`)
@@ -429,9 +429,12 @@ test('a function hears whose account it is without asking again, and another key
   expect(heard).toEqual(['mia', 'mia', 'mia', 'mia'])
   secret = 'key-of-eddie'
   expect(await read()).toEqual(['mia /api/v2/me', 'eddie /api/v2/me'])
+  // the same key with other settings can be another account
+  mail = 'mia@globex.test'
+  expect(await read()).toHaveLength(3)
   time += 60 * 60_000
   await read()
-  expect(await read()).toHaveLength(3)
+  expect(await read()).toHaveLength(4)
 })
 
 test('a system that refuses with a line of text is heard, and its words can say what it means', async () => {

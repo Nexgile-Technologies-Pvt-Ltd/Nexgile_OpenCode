@@ -11,7 +11,8 @@
       "webhook": [8,".StartRequest.Webhook"],
       "try_again": [9,".StartRequest.TryAgain"],
       "key": [10,"string"],
-      "connections": [11,"map string"]
+      "connections": [11,"map string"],
+      "class": [12,"string"]
     },
     "StartRequest.Webhook": {
       "address": [1,"string"],
@@ -30,7 +31,8 @@
       "run_id": [1,"string"],
       "is_new": [2,"bool"],
       "waits_for": [3,".LimitWait"],
-      "calls_webhook": [4,"bool"]
+      "calls_webhook": [4,"bool"],
+      "is_seen": [5,"bool"]
     },
     "LimitWait": {
       "for_what": [1,"string"],
@@ -394,7 +396,8 @@
       "type": [5,"string"],
       "file": [6,"string"],
       "received": [7,"int64"],
-      "data": [8,"bytes"]
+      "data": [8,"bytes"],
+      "class": [9,"string"]
     },
     "File": {
       "id": [1,"string"],

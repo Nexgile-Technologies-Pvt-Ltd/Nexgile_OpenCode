@@ -258,7 +258,7 @@ export async function writeOrder(tx: OrgTx, runId: string, ids: readonly string[
     where a.org_id = ${tx.orgId} and a.run_id = ${runId} and a.id = o.id and a.position <> o.n`
 }
 
-export type NewArea = Pick<AreaRow, 'id' | 'position' | 'repositoryId' | 'repositoryName' | 'name' | 'paths' | 'files' | 'state' | 'reason' | 'commitSha'> & Partial<Pick<AreaRow, 'words' | 'branch' | 'page'>>
+export type NewArea = Pick<AreaRow, 'id' | 'position' | 'repositoryId' | 'repositoryName' | 'name' | 'paths' | 'files' | 'state' | 'reason' | 'commitSha'> & Partial<Pick<AreaRow, 'words' | 'branch' | 'page' | 'lastError'>>
 
 /** Areas in one statement: a chunk with the many file names of flat folders stays a few megabytes. */
 const AREAS_AT_ONCE = 200
@@ -266,10 +266,10 @@ const AREAS_AT_ONCE = 200
 export async function insertAreas(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>, areas: readonly NewArea[], at: Date): Promise<void> {
   for (let i = 0; i < areas.length; i += AREAS_AT_ONCE) {
     await tx.named('specs.recovery.areas_insert')`
-      insert into recovery_areas (id, org_id, project_id, run_id, position, repository_id, repository_name, name, paths, files, state, reason, commit_sha, words, branch, page, page_key, page_name, created_at, updated_at)
-      select w.id, ${tx.orgId}, ${run.projectId}, ${run.id}, w.position, r.id, w."repositoryName", w.name, w.paths, w.files, w.state, w.reason, w."commitSha", coalesce(w.words, '{}'), nullif(w.branch, 'null'::jsonb), w.page ->> 'kind', w.page ->> 'key', w.page ->> 'name', ${at}, ${at}
+      insert into recovery_areas (id, org_id, project_id, run_id, position, repository_id, repository_name, name, paths, files, state, reason, last_error, commit_sha, words, branch, page, page_key, page_name, created_at, updated_at)
+      select w.id, ${tx.orgId}, ${run.projectId}, ${run.id}, w.position, r.id, w."repositoryName", w.name, w.paths, w.files, w.state, w.reason, w."lastError", w."commitSha", coalesce(w.words, '{}'), nullif(w.branch, 'null'::jsonb), w.page ->> 'kind', w.page ->> 'key', w.page ->> 'name', ${at}, ${at}
       from jsonb_to_recordset((${{ v: areas.slice(i, i + AREAS_AT_ONCE) }}::jsonb) -> 'v')
-        as w(id uuid, position int, "repositoryId" uuid, "repositoryName" text, name text, paths jsonb, files int, state text, reason text, "commitSha" text, words text[], branch jsonb, page jsonb)
+        as w(id uuid, position int, "repositoryId" uuid, "repositoryName" text, name text, paths jsonb, files int, state text, reason text, "lastError" text, "commitSha" text, words text[], branch jsonb, page jsonb)
       -- a repository that was disconnected while its files were read has no row any more
       left join spec_project_repositories r on r.org_id = ${tx.orgId} and r.id = w."repositoryId"`
   }

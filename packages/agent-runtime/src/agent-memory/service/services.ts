@@ -46,8 +46,8 @@ export interface MemoryServicesParts {
   withinMs?(areaId: string): number
   /** The key of the service. Rejects with `ServiceProblem` when there is none, or nobody can read it (`keys.ts`). */
   key(areaId: string, kind: string, settings: MemoryServiceSettings): Promise<string>
-  /** What of a text may leave the network, by the rules of the area. Null: nothing. */
-  forOutside(areaId: string, text: string, release?: string): Promise<string | null>
+  /** What of a text may leave the network, by the rules of the area. Null: nothing. `to`: the kind of the service, for the rules about classes such as PROTECTED. */
+  forOutside(areaId: string, text: string, about: { to: string; release?: string | undefined }): Promise<string | null>
   /** Hears why a question went without the service, for the log. Never a word of the question. */
   onAway?(areaId: string, why: string): void
   /** An entry was not found there: somebody looks at it now. */
@@ -130,7 +130,7 @@ export class MemoryServices {
       const within = { space: open.row.space, about, memory }
       // one that cannot find is not asked, and this database compares
       const isAsked = words !== null && open.service.find !== undefined
-      const question = isAsked ? await this.parts.forOutside(areaId, words, release) : null
+      const question = isAsked ? await this.parts.forOutside(areaId, words, { to: open.row.kind, release }) : null
       const [listed, found] = await Promise.allSettled([this.listed(areaId, open, within, over), question === null ? null : open.service.find!(within, question, MOST_FOUND, over)])
       if (listed.status === 'rejected') throw listed.reason
       const near = found.status === 'fulfilled' ? found.value : null
@@ -185,7 +185,7 @@ export class MemoryServices {
     // one that finds in one person alone, or not at all, leaves the whole area to this database, which has a copy of every text
     if (!open || open.promises.area === 'here') return null
     const got = await this.within(areaId, signal, async (over) => {
-      const question = await this.parts.forOutside(areaId, words)
+      const question = await this.parts.forOutside(areaId, words, { to: open.row.kind })
       return question === null ? ('kept' as const) : { open, found: await open.service.find!({ space: open.row.space }, question, most, over) }
     })
     return typeof got === 'string' ? { without: got } : got

@@ -269,6 +269,8 @@ const EXPECTED_CHANNELS: string[] = [
   'codeRelease:search',
   'codeRelease:status',
   'codebaseIndex:apiCalls',
+  'codebaseIndex:pack',
+  'codebaseIndex:packRead',
   'codebaseIndex:refresh',
   'codebaseIndex:search',
   'codebaseIndex:status',

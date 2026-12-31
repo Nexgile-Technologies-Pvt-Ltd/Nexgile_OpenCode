@@ -62,7 +62,8 @@ describe('OpenAPI document', () => {
       expect([kind, Object.keys(several!), Object.keys(one!)]).toEqual([kind, ['get', ...(info.may.includes('create') ? ['post'] : [])], ['get', ...(info.may.includes('change') ? ['patch'] : []), ...(info.may.includes('delete') ? ['delete'] : [])]])
       const fields = schemas[`Setting.${kind}`].properties.value.properties
       for (const field of info.writeOnly ?? []) expect([kind, field, Object.hasOwn(fields, field)]).toEqual([kind, field, false])
-      expect(Object.keys(fields).length).toBeGreaterThan(0)
+      // what can only be read says everything in `about`
+      expect([kind, Object.keys(fields).length > 0]).toEqual([kind, info.may.length > 0])
       for (const op of [several!.get, one!.get]) expect(op['x-required-scopes']).toEqual([read, write])
       const writes = [several!.post, one!.patch, one!.delete].filter(Boolean)
       for (const op of writes) expect([kind, op['x-required-scopes']]).toEqual([kind, [write, ...(info.isProtected ? ['settings_protected:write'] : [])]])

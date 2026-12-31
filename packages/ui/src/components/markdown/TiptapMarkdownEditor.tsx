@@ -202,6 +202,8 @@ export interface TiptapMarkdownEditorProps {
   onUpdate?: (markdown: string) => void
   /** Placeholder text when empty */
   placeholder?: string
+  /** What a screen reader calls the field: whose text it is */
+  label?: string
   className?: string
   /** Whether the editor is editable */
   editable?: boolean
@@ -223,6 +225,7 @@ export function TiptapMarkdownEditor({
   content,
   onUpdate,
   placeholder = 'Write something...',
+  label,
   className,
   editable = true,
   markdownEngine = 'legacy',
@@ -252,7 +255,8 @@ export function TiptapMarkdownEditor({
         nested: true,
       }),
       tiptapCodeBlock.configure({
-        themes: { light: 'github-light', dark: 'github-dark' },
+        // The editor colours the code itself, by the name of a theme: these two can be read on the page as they are
+        themes: { light: 'github-light-high-contrast', dark: 'github-dark-default' },
       }),
       MermaidBlock,
       LatexBlock,
@@ -326,6 +330,8 @@ export function TiptapMarkdownEditor({
     editorProps: {
       attributes: {
         class: 'tiptap-prose outline-none',
+        'aria-multiline': 'true',
+        ...(label ? { 'aria-label': label } : {}),
       },
       handlePaste: (_view, event) => {
         if (!editable) return false

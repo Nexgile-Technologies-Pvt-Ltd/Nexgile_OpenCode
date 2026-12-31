@@ -74,6 +74,40 @@ export const UpdateMemberBody = z
 
 export type Member = z.infer<typeof MemberItem>
 
+/**
+ * LST-5 (#2419): the org-scoped things a member created that outlive their membership, so an admin can see them at
+ * removal time and withdraw them. None is the member's own elevated access (that is revoked when they leave); each is
+ * org-scoped and keeps working with whoever's rights made it, which is why it is a deliberate choice, not a silent
+ * revocation. Task-start addresses (`nxs_`), still-open invitations the member sent, and feedback-alarm addresses
+ * (`nfa_`) the member made and that still accept posts.
+ */
+/** A cowork task id is free text (not a UUID), as `cowork_tasks.task_id` is. */
+const TaskId = z.string().min(1).max(100)
+
+export const MemberCreatedAccess = z.strictObject({
+  taskStarts: z
+    .array(z.strictObject({ workspaceId: Id, taskId: TaskId, ends: z.string().length(4), madeAt: Timestamp, lastUsedAt: Timestamp.nullable() }))
+    .max(1000),
+  invitations: z
+    .array(z.strictObject({ id: Id, email: z.string().max(320), role: OrgRoleSchema, createdAt: Timestamp, expiresAt: Timestamp }))
+    .max(1000),
+  alarms: z
+    .array(z.strictObject({ projectId: Id, projectName: z.string().max(200).nullable(), ends: z.string().length(4), madeAt: Timestamp, lastHeardAt: Timestamp.nullable() }))
+    .max(1000),
+})
+export type MemberCreatedAccess = z.infer<typeof MemberCreatedAccess>
+
+/**
+ * Which leftover to withdraw. The server scopes every withdrawal to the member named in the path, so an admin can only
+ * withdraw what that member created, never another person's.
+ */
+export const WithdrawCreatedAccessBody = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('task_start'), workspaceId: Id, taskId: TaskId }),
+  z.strictObject({ kind: z.literal('invitation'), invitationId: Id }),
+  z.strictObject({ kind: z.literal('alarm'), projectId: Id }),
+])
+export type WithdrawCreatedAccessBody = z.infer<typeof WithdrawCreatedAccessBody>
+
 export const MEMBER_ROUTES = {
   'orgs.members.list': defineRoute({
     id: 'orgs.members.list',
@@ -106,6 +140,25 @@ export const MEMBER_ROUTES = {
     status: 204,
     auth: 'session_or_token',
     scopes: ['members:write'],
+    scope: 'org',
+  }),
+  'orgs.members.createdAccess': defineRoute({
+    id: 'orgs.members.createdAccess',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/members/:userId/created-access',
+    params: MemberParams,
+    response: MemberCreatedAccess,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.members.withdrawAccess': defineRoute({
+    id: 'orgs.members.withdrawAccess',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/members/:userId/created-access/withdraw',
+    params: MemberParams,
+    body: WithdrawCreatedAccessBody,
+    response: MemberCreatedAccess,
+    auth: 'session',
     scope: 'org',
   }),
 } as const

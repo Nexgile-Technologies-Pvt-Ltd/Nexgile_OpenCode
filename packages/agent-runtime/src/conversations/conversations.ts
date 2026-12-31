@@ -85,6 +85,8 @@ export interface AnswerForOthers {
   message: Extract<MessageView, { role: 'agent' }>
   /** The title of the agent. */
   agent: string
+  /** The case of the conversation. */
+  caseId: string
   /** Others may read it: the agent works in nobody's name. */
   isForAll: boolean
   /** It is for others too, and could not do something for that alone. Nothing was changed yet, so it can be asked once more for the person alone. */
@@ -657,7 +659,7 @@ export class Conversations {
     const message = (await this.read(areaId, found.row, { after: turn - 1, limit: 1 }, found.turn.isInTheirName)).messages.find((one) => one.role === 'agent')
     if (message?.role !== 'agent') return null
     const agent = (await this.options.releases.load(areaId, found.row.releaseDigest))?.agents[found.row.agent]
-    return { message, agent: agent?.title ?? found.row.agent, isForAll: !found.turn.isInTheirName, lacksPerson: found.lacksPerson }
+    return { message, agent: agent?.title ?? found.row.agent, caseId: found.row.caseId, isForAll: !found.turn.isInTheirName, lacksPerson: found.lacksPerson }
   }
 
   /** What an answer of this person's conversation has read or done under this number. The caller asks what they may see of it. Null: there is none. */

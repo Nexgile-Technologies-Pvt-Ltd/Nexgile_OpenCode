@@ -9,11 +9,12 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import type { Json } from '../../json.ts'
+import { filled, textOrNull } from '../common.ts'
 import type { AppFunction, Prepare } from '../index.ts'
 import type { Show, ShownVersion } from '../shown.ts'
 import { sameIn } from '../texts/same.ts'
-import { beforeChange, markOf, nextVersion } from './changes.ts'
-import { madeAndChanged, nameIn, openPage, type Page, pageIn, read, type Version, versionAt, type Way } from './shared.ts'
+import { beforeChange, markOf, nextVersion, wholeText } from './changes.ts'
+import { madeAndChanged, nameIn, openPage, type Page, pageIn, read, type Version, versionAt, versionOf, type Way } from './shared.ts'
 
 const versionIn = (value: Json | undefined, name: string): number => {
   const number = typeof value === 'number' ? value : typeof value === 'string' && /^\d{1,9}$/.test(value.trim()) ? Number(value) : Number.NaN
@@ -28,14 +29,14 @@ const listVersions = (way: Way): AppFunction => async ({ input, limit, ask }) =>
   let left = limit + 1
   const all = await way.versions({ ask }, page.id, () => left-- > 0)
   const names = await way.named({ ask }, all.map(({ by }) => by))
-  return { versions: all.map((one) => ({ version: String(one.number), at: one.at, by: one.by?.id ?? null, byName: nameIn(names, one.by), note: noteOf(one.message), isNow: one.number === page.last.number })) }
+  return { versions: all.map((one) => ({ version: textOrNull(one.number), at: one.at, by: one.by?.id ?? null, byName: nameIn(names, one.by), note: noteOf(one.message), isNow: one.number === page.last.number })) }
 }
 const readVersion = (way: Way): AppFunction => async ({ input, ask }) => {
   const page = await openPage(way, { ask }, pageIn(input))
   const one = await versionAt(way, { ask }, page, versionIn(input.version, 'version'))
   const names = await way.named({ ask }, [one.last.by])
   const { changedAt, changedBy, changedByName } = madeAndChanged(names, { ...page, last: one.last })
-  return { page: page.id, version: String(one.last.number), title: one.title, text: read(way, one.text), note: noteOf(one.last.message), changedAt: changedAt!, changedBy: changedBy!, changedByName: changedByName!, isNow: one.last.number === page.last.number }
+  return { page: page.id, version: textOrNull(one.last.number), title: one.title, text: read(way, one.text), note: noteOf(one.last.message), changedAt: changedAt!, changedBy: changedBy!, changedByName: changedByName!, isNow: one.last.number === page.last.number }
 }
 
 // ── Two beside each other ─────────────────────────────────────────────────────
@@ -85,12 +86,12 @@ export function besideEachOther(before: string, after: string): { changes: strin
 }
 const compareVersions = (way: Way): AppFunction => async ({ input, ask, note }) => {
   const page = await openPage(way, { ask }, pageIn(input))
-  const [from, to] = [versionIn(input.version, 'version'), input.with === undefined ? page.last.number : versionIn(input.with, 'with')]
+  const [from, to] = [versionIn(input.version, 'version'), input.with === undefined ? versionOf(page) : versionIn(input.with, 'with')]
   const [one, other] = [await versionAt(way, { ask }, page, from), await versionAt(way, { ask }, page, to)]
   const names = await way.named({ ask }, [one.last.by, other.last.by])
   const found = besideEachOther(read(way, one.text), read(way, other.text))
   if (found.isCut) note('So much is different that not all of it stands here. Read the two versions.')
-  const about = ({ title, last }: Pick<Page, 'title' | 'last'>) => ({ version: String(last.number), title, at: last.at, byName: nameIn(names, last.by), note: noteOf(last.message) })
+  const about = ({ title, last }: Pick<Page, 'title' | 'last'>) => ({ version: textOrNull(last.number), title, at: last.at, byName: nameIn(names, last.by), note: noteOf(last.message) })
   return { page: page.id, one: about(one), other: about(other), changes: found.changes, linesNew: found.new, linesGone: found.gone, isSame: found.new === 0 && found.gone === 0 && one.title === other.title }
 }
 
@@ -99,21 +100,21 @@ const compareVersions = (way: Way): AppFunction => async ({ input, ask, note }) 
 const olderOne = (way: Way) => async (parts: Parameters<Prepare>[0]) => {
   const page = await beforeChange(way, parts)
   const version = versionIn(parts.input.version, 'version')
-  if (version === page.last.number) throw new BadInput(`Version ${version} is the one that "${page.title}" has now.`)
-  return { page, old: await versionAt(way, parts, page, version) }
+  if (version === versionOf(page)) throw new BadInput(`Version ${version} is the one that "${page.title}" has now.`)
+  return { page, version, old: await versionAt(way, parts, page, version) }
 }
 const versionBack = (way: Way): Prepare => async (parts) => {
-  const { page, old } = await olderOne(way)(parts)
-  return { page: nextVersion(way, { ...page, title: old.title }, old.text ?? way.texts.written(''), { message: `Back to version ${old.last.number} ${markOf(parts.run)}`, above: null }) }
+  const { page, version, old } = await olderOne(way)(parts)
+  return { page: nextVersion(way, { ...page, title: old.title }, wholeText(old), { message: `Back to version ${version} ${markOf(parts.run)}`, above: null }) }
 }
 const shownBack = (way: Way): Show => async (parts) => {
   // when it is tried again it may be done already, and then the page has the version after
   if (parts.known !== null) return { parts: [] }
   const { page, old } = await olderOne(way)(parts)
   const names = await way.named(parts, [page.last.by, old.last.by])
-  const shown = (one: Version): ShownVersion => ({ version: String(one.number), by: nameIn(names, one.by), at: one.at, comment: noteOf(one.message) || null })
+  const shown = (one: Version): ShownVersion => ({ version: String(versionOf({ last: one })), by: nameIn(names, one.by), at: one.at, comment: noteOf(one.message) || null })
   const [before, text] = [read(way, page.text), read(way, old.text)]
-  return { parts: [{ title: old.title === page.title ? page.title : `${page.title} → ${old.title}`, before, text }], versions: [{ ...shown(page.last), isNow: true }, shown(old.last)], facts: [{ kind: 'keeps', value: String(page.last.number) }] }
+  return { parts: [{ title: old.title === page.title ? page.title : (filled`${page.title} → ${old.title}` ?? page.title ?? old.title), before, text }], versions: [{ ...shown(page.last), isNow: true }, shown(old.last)], facts: [{ kind: 'keeps', value: String(versionOf(page)) }] }
 }
 
 export const versionFunctions = (way: Way): Readonly<Record<string, AppFunction>> => ({ 'list-versions': listVersions(way), 'read-version': readVersion(way), 'compare-versions': compareVersions(way) })

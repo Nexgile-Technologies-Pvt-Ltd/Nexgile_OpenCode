@@ -17,6 +17,8 @@ export interface SortingModel {
   readonly isHere: boolean
   /** What holds for all that it reads, by the settings of its connection, such as `eu`. */
   readonly labels: readonly string[]
+  /** The name of its connection in the settings. Missing: it has none, and is on this machine. */
+  readonly connection?: string
   /** So many of the best parts it reads. */
   readonly reads: number
   /** So long a text it reads. Null: a whole part. */

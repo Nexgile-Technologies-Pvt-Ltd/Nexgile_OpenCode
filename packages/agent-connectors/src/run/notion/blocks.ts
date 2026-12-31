@@ -10,7 +10,7 @@ import { beforeIn, isText, NOTHING_BEGUN } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { inBold, inRuns, markdownOf, treeOf } from '../texts/there.ts'
 import { inlineFrom, richFrom } from '../texts/notion.ts'
-import { type Asks, dashed, Everybody, fileOf, get, idOf, idsIn, lettersIn, list, maybe, msOf, namedBy, namesOf, one, ourselves, pageAt, pageIn, pagesOf, partOf, peopleBy, sinceAttempt, storeOf, UUID } from './shared.ts'
+import { type Asks, dashed, Everybody, fileOf, get, idOf, idsIn, idsOf, itsId, lettersIn, list, maybe, msOf, namedBy, namesOf, one, ourselves, pageAt, pageIn, pagesOf, partOf, peopleBy, sinceAttempt, storeOf, UUID } from './shared.ts'
 
 const BLOCK = '/blocks/{block}'
 const CHILDREN = '/blocks/{block}/children'
@@ -19,7 +19,8 @@ const KINDS: Readonly<Record<string, string>> = {
   bulleted_list_item: 'bullet', numbered_list_item: 'number', to_do: 'todo', child_page: 'page', child_database: 'database', bookmark: 'link', embed: 'link', link_preview: 'link', link_to_page: 'link', column_list: 'columns', synced_block: 'synced',
 }
 const kindOf = (type: string): string => KINDS[type] ?? type
-const typeOf = (block: JsonObject): string => String(block.type)
+const typeOf = (block: JsonObject): string => (isText(block.type) ? block.type : 'unsupported')
+const blockId = (block: JsonObject): string => itsId(block, 'the number of a block')
 const aboutOf = (block: JsonObject): JsonObject => (block[typeOf(block)] as JsonObject | undefined) ?? {}
 const FILES: ReadonlySet<string> = new Set(['image', 'video', 'audio', 'pdf', 'file'])
 /** What stands below these has a page or a database of its own. */
@@ -81,7 +82,7 @@ interface Seen { block: JsonObject; under: string | null; level: number; isCut: 
 const readBlocks: AppFunction = async (parts) => {
   const { input, limit, note } = parts
   const page = pageIn(input)
-  const from = input.block === undefined ? page : idOf(await blockOf(parts, page, blockIn(input.block)))
+  const from = input.block === undefined ? page : blockId(await blockOf(parts, page, blockIn(input.block)))
   const all: Seen[] = []
   let asked = 0
   const read = async (at: string, under: string | null, level: number): Promise<void> => {
@@ -91,7 +92,7 @@ const readBlocks: AppFunction = async (parts) => {
       const hasInside = block.has_children === true && !OWN.has(typeOf(block))
       const isCut = hasInside && (level + 1 >= MOST_LEVELS || asked >= MOST_INSIDE)
       all.push({ block, under, level, isCut })
-      if (hasInside && !isCut) await read(idOf(block), idOf(block), level + 1)
+      if (hasInside && !isCut) await read(blockId(block), blockId(block), level + 1)
     }
   }
   await read(from, input.block === undefined ? null : from, 0)
@@ -159,31 +160,31 @@ async function spotFor(parts: Pick<FunctionParts, 'input' | 'ask'>, page: string
   if (parts.input.after === undefined) return { above: page, position: { type: parts.input.atStart === true ? 'start' : 'end' } }
   const after = await blockAt(parts, blockIn(parts.input.after, 'after'))
   if ((await pageAround(parts, after)) !== page) throw new BadInput('The block in "after" stands in another page.')
-  return { above: String(partOf(after.parent, 'block_id') ?? page), position: { type: 'after_block', after_block: { id: idOf(after) } } }
+  return { above: String(partOf(after.parent, 'block_id') ?? page), position: { type: 'after_block', after_block: { id: blockId(after) } } }
 }
 /** Its letters, whatever Notion makes of the signs around them. */
 const lettersOf = (block: JsonObject): string => `${typeOf(block)} ${lettersIn(richIn(block))}`
 /** The blocks at this place that our account has made since our attempt, in their order. */
 async function newOnes(parts: Asks & Pick<FunctionParts, 'run'>, above: string): Promise<JsonObject[]> {
   const [us, since] = [await ourselves(parts), sinceAttempt(parts.run)]
-  return pagesOf(parts, { path: CHILDREN, values: { block: above } }, {}, { isWanted: (each) => us.has(idOf(each.created_by)) && msOf(each.created_time) >= since })
+  return pagesOf(parts, { path: CHILDREN, values: { block: above } }, {}, { isWanted: (each) => us.has(idOf(each.created_by) ?? '') && msOf(each.created_time) >= since })
 }
 const addBlocks: AppFunction = async (parts) => {
   const page = pageIn(parts.input)
   const children = await blocksFor(parts)
   await openPage(parts, page)
   const { above, position } = await spotFor(parts, page)
-  await parts.writeDown({ before: (await newOnes(parts, above)).map(idOf) })
+  await parts.writeDown({ before: idsOf(await newOnes(parts, above)) })
   const made = one(await parts.ask({ method: 'PATCH', path: CHILDREN, body: '${input.data}' }, { block: above, data: { children, position } }))
-  return { page, blocks: list<JsonObject>(made.results).slice(0, children.length).map(idOf) }
+  return { page, blocks: idsOf(list<JsonObject>(made.results).slice(0, children.length)) }
 }
 const addedBlocks: AppFunction = async (parts) => {
   if (parts.known === null) return NOTHING_BEGUN
   const [page, before, children] = [pageIn(parts.input), beforeIn(parts.known), await blocksFor(parts)]
   const { above } = await spotFor(parts, page)
-  const there = (await newOnes(parts, above)).filter((each) => !before.has(idOf(each)))
+  const there = (await newOnes(parts, above)).filter((each) => !before.has(blockId(each)))
   const wanted = children.map(lettersOf).join('\n')
-  const found = there.flatMap((_, at) => { const some = there.slice(at, at + children.length); return some.map(lettersOf).join('\n') === wanted ? [{ page, blocks: some.map(idOf) }] : [] })
+  const found = there.flatMap((_, at) => { const some = there.slice(at, at + children.length); return some.map(lettersOf).join('\n') === wanted ? [{ page, blocks: idsOf(some) }] : [] })
   return { found }
 }
 

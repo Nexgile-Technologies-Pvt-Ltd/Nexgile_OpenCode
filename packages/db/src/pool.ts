@@ -34,7 +34,7 @@ const SECOND_LOOK_MS = 100
 /** While the server takes no changes, new connections are made this often: until the name leads elsewhere, they lead to the same one. */
 export const COPY_LOOK_MS = 5_000
 
-export type PoolOptions = { max: number; idleTimeout: number; connectionTimeout: number; maxLifetime?: number }
+export type PoolOptions = { max: number; idleTimeout: number; connectionTimeout: number; maxLifetime?: number; connection?: Record<string, string | number> }
 
 /** `silent`: no answer came. `no_changes`: the server refuses every change. */
 export type WhyReplaced = 'silent' | 'no_changes'

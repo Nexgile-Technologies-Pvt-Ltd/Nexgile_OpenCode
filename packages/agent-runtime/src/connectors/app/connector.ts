@@ -10,7 +10,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
 import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded, rightsThereOf } from '@nexgile/agent-connectors/rights'
-import { type AppFunctions, type AppPrepares, type AppShows, type AskedAnswer, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, isNotThere, type KindName, MOST_SHOWN, NotAllowed, NotDone, PLACE_READERS, type PlaceReaders, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
+import { type AppFile, type AppFunctions, type AppPrepares, type AppShows, type AskedAnswer, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FileThere, type FunctionParts, FUNCTIONS, isNotThere, type KindName, MOST_SHOWN, NotAllowed, NotDone, PLACE_READERS, type PlaceReaders, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, leavesRecord, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { isProgram, unsaidFor } from '@nexgile/agent-connectors/settings'
@@ -19,11 +19,14 @@ import { AppActionCallSchema, AppReadCallSchema, type DataSchema, durationMs, Id
 import { Turns } from '../../clock/index.ts'
 import { type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type FoundWrite, isBusy, type Json, type JsonObject, type LeavesRecord, type ShownBefore, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { filePlaces } from '../../files/in-input.ts'
+import { USUAL_MOST_OF_AN_AREA } from '../../files/rules.ts'
 import { lengthOf } from '../../interpreter/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
+import { arriving } from '../coming-files.ts'
 import { CallFailure } from '../failure.ts'
 import { failureIn, isPage, noIn, ofItsKind, type Meant, type Means, valueIn, xmlValueIn } from '../http/answer.ts'
 import { nameIn } from '../http/file.ts'
+import { FileBody } from '../http/file-body.ts'
 import { checked, type HttpRequest } from '../http/request.ts'
 import type { SharedPace } from '../http/paces.ts'
 import { envelopeOf, soapHeaders, type SoapMessage } from '../http/soap.ts'
@@ -34,7 +37,7 @@ import { outputSchemaOf } from '../output.ts'
 import { asRefusal, entriesIn, entryIn, meantBy, outputFrom, personalIn, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
 import { bodyOf, type FilesOfCall } from './body.ts'
 import { boundProblem, mayLieWithin } from './bounds.ts'
-import { answerFor, type Answered, appFileOf, beforeChange, byFunction, NoRightHelps, refusedBefore, saidByQuestion, WrongFunction } from './by-function.ts'
+import { answerFor, type Answered, appFileOf, beforeChange, byFunction, NoRightHelps, otherAnswer, refusedBefore, saidByQuestion, WrongFunction, nameOfCame, typeOfCame } from './by-function.ts'
 import { LEAST_OWN_BYTES, MARK_OF_SECRET } from './events.ts'
 import { CompanyFields } from './fields.ts'
 import { choiceProblem, entryFor, isWanted, startOf } from './happened.ts'
@@ -187,6 +190,8 @@ interface Sending {
   means?: Means
   /** See `HeardAnswer`. */
   line?: string
+  /** For a file that the function hands on as it came. */
+  into?: Pick<ToolCall, 'takeFile' | 'mostOfAFile'>
 }
 
 /** With what the system counts the calls to an address. A made-up copy or a proxy of the company counts for itself. */
@@ -199,7 +204,7 @@ function togetherOf({ app, addresses }: OpenApp, part: string): SharedPace | nul
 }
 
 export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, shows = SHOWS, places = PLACE_READERS, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, hears, ...options }: AppConnectorOptions): AppConnector {
-  const way = new HttpWay(openAppSchema(apps), options)
+  const way = new HttpWay(openAppSchema(apps), options, ({ app: { id }, ...own }) => [id, own])
   const now = options.now ?? (() => new Date())
   const company = new CompanyFields(fieldReaders, now)
   const accounts = new Map<string, { id: string; until: number }>()
@@ -255,7 +260,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const url = how.link === undefined ? checked(`${base}${path}${search === '' ? '' : `?${search}`}`, base) : linkIn(system, request, how.link, 'what comes next')
     const isSoap = typeof body === 'object' && body !== null && 'soap' in body
     const soap: SoapMessage | null = isSoap ? { version: '1.1', header: '', body: body.soap, session: { space: body.space, at: body.session } } : null
-    const ready = how.bytes ? { body: how.bytes.data, type: how.bytes.type } : isSoap ? { body: envelopeOf(soap!), type: null } : await bodyOf(body, files, badOf(kind), system.signal)
+    const ready = how.bytes ? { body: goingOut(how.bytes.data), type: how.bytes.type } : isSoap ? { body: envelopeOf(soap!), type: null } : bodyOf(body, files, badOf(kind))
     // some systems give the bytes of a file only to a request that names their word for it
     const namesType = Object.keys(request.headers ?? {}).some((name) => name.toLowerCase() === 'accept')
     const all = headersOf({ ...headers, ...(ready.type !== null && { 'content-type': ready.type }), ...(soap && soapHeaders({ version: '1.1' })), ...(how.asFile !== undefined && !namesType && { accept: '*/*' }), ...(how.ifVersion !== undefined && { 'if-match': how.ifVersion }) })
@@ -298,7 +303,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     }
   }
 
-  function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false, means, part, line }: Sending): Promise<Answered> {
+  function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false, means, part, line, into }: Sending): Promise<Answered> {
     const { refusals } = system.settings.app
     const heard = (status: number, value: unknown) => void (line !== undefined && hears?.({ line, status, value }))
     const isChange = !isRead && how.prepares !== true && (how.costs === true || (request.method !== 'GET' && request.method !== 'HEAD'))
@@ -326,7 +331,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       }
       if (how.asFile !== undefined && isAnswer) {
         heard(status, undefined)
-        return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
+        return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name, how.goesOn, into) }
       }
       // where a file is not there, whoever keeps the files says it with a page for people
       if (how.asFile !== undefined && isPage(headers)) {
@@ -421,7 +426,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     } catch (error) {
       if (error instanceof BadInput) throw badOf(kind)(error.message)
       if (error instanceof ChangedThere || error instanceof NotAllowed) throw refusedBefore(error)
-      const failure = error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : saidByQuestion(error)
+      const failure = otherAnswer(error, `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) ?? saidByQuestion(error)
       throw kind === 'write' ? beforeChange(failure) : failure
     }
   }
@@ -438,7 +443,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     } catch (error) {
       if (error instanceof BadInput) throw badOf(kind)(error.message)
       if (error instanceof ChangedThere || error instanceof NotAllowed) throw refusedBefore(error)
-      throw error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : saidByQuestion(error)
+      throw otherAnswer(error, `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) ?? saidByQuestion(error)
     }
   }
 
@@ -459,7 +464,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       there = new Set(seen ?? (await company.of(app, call, kind, { ask: readsOnly(system, { input: {}, run: {} }), settings: system.settings.fields }, missing)).fields.map(({ name }) => name))
     } catch (error) {
       // the answer is there, and counts without this
-      if (!(error instanceof CallFailure || error instanceof BadInput || error instanceof TypeError)) throw error
+      if (!(error instanceof CallFailure || error instanceof BadInput || otherAnswer(error, ''))) throw error
       return { entries, notes: [`${leftOut(missing)}, and nobody can say now whether ${missing.length === 1 ? 'it is' : 'they are'} empty: ${app.name} did not tell which fields there are.`] }
     }
     const [empty, away] = [missing.filter((name) => there.has(name)), missing.filter((name) => !there.has(name))]
@@ -471,13 +476,13 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** What the description has a function for. */
-  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, more: Pick<FunctionParts, 'told' | 'agreed' | 'isAgreed' | 'remembered'> = {}): ReturnType<typeof byFunction> {
+  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory' | 'takeFile' | 'mostOfAFile'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, more: Pick<FunctionParts, 'told' | 'agreed' | 'isAgreed' | 'remembered'> = {}): ReturnType<typeof byFunction> {
     const named = Object.hasOwn(functions, app.id) && Object.hasOwn(functions[app.id]!, action.code!) ? functions[app.id]![action.code!]! : null
     if (!named) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${action.code}" for ${app.name}.`)
     const notes = new Set<string>()
     const done = await byFunction({
       ...partsFor(system, call, given, own, notes), ...more, kind, what: app.name, named, action, limit, call, signal: system.signal, ...(options.pause && { pause: options.pause }),
-      ask: (request, values, how, isRead) => asked(system, request, { ...given, input: values }, action.answer, { isRead, hasKey, files: call.files, how }),
+      ask: (request, values, how, isRead) => asked(system, request, { ...given, input: values }, action.answer, { isRead, hasKey, files: call.files, how, into: call }),
     })
     return { ...done, notes: [...notes, ...done.notes] }
   }
@@ -767,8 +772,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
           if (error instanceof NotAllowed) throw refusedBefore(error)
           if (error instanceof BadInput) throw new CallFailure('refused', 'not_found', error.message)
           if (error instanceof NotDone) throw new CallFailure('refused', 'server_refused', error.message)
-          if (error instanceof TypeError) throw new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what the catalogue expects.`)
-          throw error
+          throw otherAnswer(error, `The answer of ${system.name} is not what the catalogue expects.`) ?? error
         }
         return { kind: 'done', output: null, at: now().toISOString(), version: null, more: false, notes: [] }
       })
@@ -1130,7 +1134,20 @@ function linkIn({ settings: { hosts, made_up }, name }: System, { at = 'api' }: 
 }
 const elsewhere = (name: string, what: string): CallFailure => new CallFailure('refused', 'redirected', `${name} says that ${what} is at another address, which does not belong to it. It was not called.`)
 
-/** An answer that is a file, whatever stands in it. */
-async function fileIn({ headers, body }: Response, most: number, system: string): Promise<Answered['file']> {
-  return { name: nameIn(headers.get('content-disposition')), type: headers.get('content-type')?.split(';')[0]!.trim() || null, bytes: await bytesOf(body, { maxBytes: most, system }) }
+/** What a function sends as it is. A file in it is read while it leaves. */
+function goingOut(data: NonNullable<AskHow['bytes']>['data']): Uint8Array | FileBody {
+  if (data instanceof Uint8Array) return data
+  const pieces = Array.isArray(data) ? (data as ReadonlyArray<Uint8Array | AppFile>) : [data as AppFile]
+  return new FileBody(pieces.map((one) => (one instanceof Uint8Array ? one : { file: one, as: 'bytes' })))
+}
+
+/** An answer that is a file, whatever stands in it. One that the function only hands on goes into the case part by part when it is large. */
+async function fileIn({ headers, body }: Response, most: number, system: string, goesOn: AskHow['goesOn'], { takeFile, mostOfAFile = USUAL_MOST_OF_AN_AREA }: Pick<ToolCall, 'takeFile' | 'mostOfAFile'> = {}): Promise<FileThere> {
+  const said = { name: nameIn(headers.get('content-disposition')), type: headers.get('content-type')?.split(';')[0]!.trim() || null }
+  if (!goesOn) return { ...said, bytes: await bytesOf(body, { maxBytes: most, system }) }
+  const { name, type = said.type } = goesOn({ ...said, headerOf: (one) => headers.get(one) })
+  const length = headers.has('content-encoding') ? null : headers.get('content-length')
+  const arrived = body && (await arriving({ name: nameOfCame(name), mediaType: typeOfCame(name, type), size: length === null ? null : Number(length), bytes: body as unknown as AsyncIterable<Uint8Array> }, { most: Math.min(most, mostOfAFile), system, ...(takeFile && { takeFile }) }))
+  if (!arrived) return { name, type, bytes: new Uint8Array(), size: 0 }
+  return { name, type, size: arrived.size, ...('taken' in arrived.file ? { bytes: new Uint8Array(), taken: arrived.file.taken } : { bytes: arrived.file.bytes }) }
 }

@@ -167,6 +167,8 @@ export class HttpWay<S extends WaySettings> {
   constructor(
     private readonly schema: z.ZodType<S>,
     private readonly options: HttpWayOptions,
+    /** What tells one sign-in from another. Without this, all of the settings. Settings that carry a long text of ours leave it out here, because each call reads this. */
+    private readonly signedInBy: (settings: S) => unknown = (settings) => settings,
   ) {
     this.fetch = options.fetch ?? globalThis.fetch
     this.now = options.now ?? (() => new Date())
@@ -213,7 +215,7 @@ export class HttpWay<S extends WaySettings> {
         const openWith = (settings: S): OpenSystem<S> => {
           // one for the whole call: what one request has learned about a token holds for the others
           let own: SignIn | null = null
-          const signedInAs = digestOf(settings, secret, ownSecret)
+          const signedInAs = digestOf(this.signedInBy(settings), secret, ownSecret)
           const signInOnce = (): SignIn => (own ??= this.signIns.of({ ...connection, settings }, call, name, hide))
           const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [], prepares = false, means, part = '', hasOwnDay = false, hasOwnLimit = false, spaced = null, together = null } = {}) => {
             const signIn: SignIn = withoutSignIn ? async () => null : signInOnce()
@@ -367,7 +369,11 @@ async function follow(fetch: Fetch, first: HttpRequest, { way, signal, system, t
     // a server of other days takes nothing without its length
     const headers = body instanceof FileBody ? new Headers([...request.headers, ['content-length', String(body.size)]]) : request.headers
     // on a line that stood open, a write can be lost without anybody knowing whether it arrived
-    const response = await fetch(at, { method, headers, body: (body instanceof FileBody ? body.stream(signal) : body) as RequestInit['body'], signal, redirect: 'manual', keepalive: way === 'read' })
+    const leaving = body instanceof FileBody ? await body.leaving(signal) : null
+    const response = await fetch(at, { method, headers, body: (leaving ? leaving.bytes : body) as RequestInit['body'], signal, redirect: 'manual', keepalive: way === 'read' }).catch((error: unknown) => {
+      leaving?.end()
+      throw error
+    })
     if (!isMoved(response) || takesRedirects || way === 'write' || method === 'POST') return response
     await response.body?.cancel()
     const place = response.headers.get('location')

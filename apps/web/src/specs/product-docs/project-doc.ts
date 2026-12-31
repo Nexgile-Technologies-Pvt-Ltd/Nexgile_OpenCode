@@ -37,5 +37,8 @@ export interface NamedDoc {
   formerNames?: string[]
 }
 
+/** The most characters of a document's name. */
+export const MOST_NAME = 64
+
 /** The document that an address names: the one called `name` now, else the one that was called so before. */
 export const docCalled = <T extends NamedDoc>(items: readonly T[], name: string): T | undefined => items.find(item => item.name === name) ?? items.find(item => item.formerNames?.includes(name))

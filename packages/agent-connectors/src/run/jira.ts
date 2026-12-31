@@ -17,7 +17,8 @@ import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { allOrMore, isFileNamed, isInTime, numberIn, oneOrMore, ownQuestion, quoted, textsIn } from './atlassian.ts'
 import { type ChoicesOf, eachOnce, mayBeWithin, MOST_CHOICES, withinOne } from './choices.ts'
-import { attemptAt, CLOCKS_MS, isNotThere, isText } from './common.ts'
+import { attemptAt, CLOCKS_MS, inAnswer, isNotThere, isText, textOrNull } from './common.ts'
+import { fits, MOST_OF_A_FILE } from './files.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from './index.ts'
 import { BOARD_CHOICES, BOARD_SHOWS, BOARDS } from './jira/boards.ts'
 import { allIsThere, below, choicesOf, fieldReader, labelsAreRight, type Metas, newIssue, ownFields, usualFields } from './jira/fields.ts'
@@ -26,7 +27,7 @@ import { LINK_CHOICES, LINK_SHOWS, LINKS } from './jira/links.ts'
 import { MANY } from './jira/many.ts'
 import { kindsIn, PROJECT_CHOICES, PROJECT_SHOWS, PROJECTS, projectsOf } from './jira/projects.ts'
 import {
-  type Asks, attemptsIn, belowIt, CATEGORIES, CLOUD_WAY, eachPage, get, type Held, type History, idsOf, type Issue, issueFrom, issueIn, isWithin, keptTo, keptWhere, MARK, marked, type Meta, opened, OWN_WAY, peopleBy, personIn, placed, projectOf, searched,
+  type Asks, attemptsIn, belowIt, CATEGORIES, CLOUD_WAY, eachPage, get, type Held, type History, idsOf, type Issue, issueFrom, issueIn, isWithin, keptTo, keptWhere, keyOf, MARK, marked, type Meta, opened, OWN_WAY, peopleBy, personIn, placed, projectOf, searched,
   send, since, stageOf, USUAL, wantedOnes, type Way, within, wordOf, wordsOf,
 } from './jira/shared.ts'
 import { WORK } from './jira/work.ts'
@@ -74,7 +75,7 @@ const readIssue = (way: Way): AppFunction => async (parts) => {
         return other && isWithin(parts, projectOf(other.key)) ? [{ relation: side === 'outwardIssue' ? type.outward : type.inward, issue: other.key, title: other.fields.summary ?? '', state: wordOf(other.fields.status) }] : []
       })
     }),
-    files: files.map(({ id, filename, mimeType, size, created }) => ({ file: String(id), name: filename!, type: mimeType ?? null, bytes: size!, addedAt: created! })),
+    files: files.map(({ id, filename, mimeType, size, created }) => ({ file: textOrNull(id), name: filename!, type: mimeType ?? null, bytes: size!, addedAt: created! })),
     version: issue.fields.updated!,
   }
 }
@@ -183,24 +184,23 @@ const moved = (way: Way): Prepare => async (parts) => {
   const issue = await beforeChange(way, parts, ['status'])
   const now = wordOf(issue.fields.status)
   const moves = await movesOf({ ask }, issueIn(input))
-  const fits = moves.filter((move) => move.id === wanted || move.name.toLowerCase() === wanted || wordOf(move.to)?.toLowerCase() === wanted)
+  const fits = moves.filter((move) => move.id === wanted || move.name?.toLowerCase() === wanted || wordOf(move.to)?.toLowerCase() === wanted)
   // more than one can lead there: the one that asks for the least
   const move = fits.sort((a, b) => needsOf(a).length - needsOf(b).length)[0]
   if (!move) {
     if (now?.toLowerCase() === wanted) throw new BadInput(`The issue is in the state "${now}" already.`)
-    const names = [...new Set(moves.map((one) => wordOf(one.to)!))]
+    const names = [...new Set(moves.flatMap((one) => wordOf(one.to) ?? []))]
     throw new BadInput(`From the state "${now}", nobody can move this issue to "${String(input.to)}". ${names.length === 0 ? 'Its workflow leads nowhere from here, or the account may not move it.' : `It can go to: ${names.map((one) => `"${one}"`).join(', ')}.`}`)
   }
   const metas = move.fields ?? {}
   const more: JsonObject = { ...(isObject(input.more) ? input.more : {}), ...(isText(input.resolution) && { resolution: input.resolution }) }
   const fields = await ownFields(way, metas, more, { ask })
-  allIsThere(metas, fields, `The way to "${wordOf(move.to)}"`)
+  allIsThere(metas, fields, `The way to "${wordOf(move.to) ?? move.name}"`)
   return { move: { transition: { id: move.id }, ...(Object.keys(fields).length > 0 && { fields }), properties: marked(attemptsIn(issue.properties), run) } }
 }
 
 // ── Files, people and projects ───────────────────────────────────────────────────────
 
-const MOST_BYTES = 50 * 1024 * 1024
 /** Jira does not say to which issue a file belongs, so a connection that is held to some projects has to be told. */
 async function fileIn(parts: Held & Pick<FunctionParts, 'input'>): Promise<string> {
   const { input } = parts
@@ -217,11 +217,13 @@ const readFile = (way: Way): AppFunction => async (parts) => {
   const file = await fileIn(parts)
   const { value } = await ask({ method: 'GET', path: '/attachment/{file}' }, { file })
   const { filename, mimeType, size, content } = value as { filename: string; mimeType?: string; size: number; content: string }
-  if (size > MOST_BYTES) throw new BadInput('The file is larger than 50 MB.')
-  const got = way.isCloud
-    ? await ask({ method: 'GET', path: '/attachment/content/{file}', query: { redirect: false } }, { file }, { asFile: MOST_BYTES })
-    : await ask({ method: 'GET', at: 'site', path: '/' }, {}, { asFile: MOST_BYTES, link: content })
-  return { file, name: filename, content: keep({ name: filename, type: mimeType ?? got.file!.type, bytes: got.file!.bytes }) }
+  inAnswer(filename, 'the name of the file')
+  fits(size)
+  const how = { asFile: MOST_OF_A_FILE, goesOn: () => ({ name: filename, ...(mimeType !== undefined && { type: mimeType }) }) }
+  const { file: came } = way.isCloud
+    ? await ask({ method: 'GET', path: '/attachment/content/{file}', query: { redirect: false } }, { file }, how)
+    : await ask({ method: 'GET', at: 'site', path: '/' }, {}, { ...how, link: content })
+  return { file, name: filename, content: keep(came!) }
 }
 /** The same file by its name and its size, and younger than the attempt. */
 const addedFile: AppFunction = async ({ input, run, ask, file }) => {
@@ -229,14 +231,14 @@ const addedFile: AppFunction = async ({ input, run, ask, file }) => {
   const { value } = await ask({ method: 'GET', path: '/issue/{issue}', query: { fields: 'attachment' } }, { issue: issueIn(input) })
   const from = Date.parse(attemptAt(run)) - CLOCKS_MS
   const files = (value as unknown as Issue).fields.attachment as Array<{ id: string; filename: string; size: number; created: string }>
-  return { found: files.filter((one) => isFileNamed(one.filename, name) && one.size === size && Date.parse(one.created) >= from).slice(-1).map(({ id }) => ({ file: String(id) })) }
+  return { found: files.filter((one) => isFileNamed(one.filename, name) && one.size === size && Date.parse(one.created) >= from).slice(-1).map(({ id }) => ({ file: textOrNull(id) })) }
 }
 const addFile: AppFunction = async (parts) => {
   const { input, ask } = parts
   const issue = await opened(parts, issueIn(input))
   // without the header Jira takes it for a page that somebody else has made the browser send
   const { value } = await ask({ method: 'POST', path: '/issue/{issue}/attachments', headers: { 'X-Atlassian-Token': 'no-check' }, as: 'multipart', body: { file: { file: '${input.file}' } } }, { issue, file: input.file! })
-  return { file: String((value as unknown as Array<{ id: string }>)[0]!.id) }
+  return { file: textOrNull((value as unknown as Array<{ id: string }>)[0]!.id) }
 }
 const removeFile: AppFunction = async (parts) => { await send(parts, 'DELETE', '/attachment/{file}', { file: await fileIn(parts) }); return {} }
 const deleteIssue: AppFunction = async (parts) => { await send(parts, 'DELETE', '/issue/{issue}', { issue: await opened(parts, issueIn(parts.input)) }); return {} }
@@ -257,7 +259,7 @@ const goneFile: AppFunction = async ({ input, ask }) => {
 const findPeople = (way: Way): AppFunction => async ({ input: { words }, limit, ask }) => {
   if (!isText(words)) throw new BadInput('Give a name or a mail address to look for.')
   const all = await peopleBy(way, words.trim(), { ask }, limit + 1)
-  return { people: all.map((one) => ({ person: String(one[way.person]), name: (one.displayName ?? '') as Json, mail: isText(one.emailAddress) ? one.emailAddress : null })) }
+  return { people: all.map((one) => ({ person: textOrNull(one[way.person]), name: (one.displayName ?? '') as Json, mail: isText(one.emailAddress) ? one.emailAddress : null })) }
 }
 
 /** What a company has set up. Types and states can be other ones in each project, and without one they are those of all. */
@@ -294,12 +296,13 @@ const inTime = (field: 'created' | 'updated', { run, now }: Pick<FunctionParts, 
 }
 const chosenBy = ({ input, ...parts }: Held & Pick<FunctionParts, 'input'>): string => `${keptWhere(parts).map((one) => `${one} AND `).join('')}${isText(input.project) ? `project = ${quoted(input.project)} AND ` : ''}${isText(input.kind) ? `issuetype = ${quoted(input.kind)} AND ` : ''}`
 
-/** What this connection has done itself would start work that does the same again. */
+const OWN_ACCOUNT = 'the number of our own account'
+/** What this connection has done itself would start work that does the same again. Who it is matters only when there is something new. */
 async function byOthers(way: Way, { input, ask }: Pick<FunctionParts, 'input' | 'ask'>): Promise<(author: Json | undefined) => boolean> {
   if (input.alsoOwn === true) return () => true
   const { value } = await ask({ method: 'GET', path: '/myself' }, {})
   const me = (value as JsonObject)[way.person]
-  return (author) => !isObject(author) || author[way.person] !== me
+  return (author) => !isObject(author) || author[way.person] !== inAnswer(me, OWN_ACCOUNT)
 }
 
 /** Those of this connection count too until they are read. */
@@ -335,10 +338,10 @@ const changes = (way: Way, pick: (history: History, issue: Issue) => JsonObject[
   }
   return { changes: allOrMore(entries, isWhole, limit) }
 }
-async function historyOf({ ask, run }: Pick<FunctionParts, 'ask' | 'run'>, { key }: Issue): Promise<History[]> {
+async function historyOf({ ask, run }: Pick<FunctionParts, 'ask' | 'run'>, issue: Issue): Promise<History[]> {
   const all: History[] = []
   for (;;) {
-    const { value } = await ask({ method: 'GET', path: '/issue/{issue}/changelog', query: { startAt: all.length, maxResults: 100 } }, { issue: key })
+    const { value } = await ask({ method: 'GET', path: '/issue/{issue}/changelog', query: { startAt: all.length, maxResults: 100 } }, { issue: keyOf(issue) })
     const { values, isLast } = value as unknown as { values: History[]; isLast?: boolean }
     all.push(...values)
     if (isLast !== false || values.length === 0) return all.filter(({ created }) => Date.parse(created) >= Date.parse(run.since!))
@@ -356,7 +359,7 @@ const newComments = (way: Way): AppFunction => async (parts) => {
   const from = Date.parse(run.since!)
   const entries: JsonObject[] = []
   for (const issue of all) {
-    const comments = await commentsOf(parts, issue.key, { most: 5_000, isNewestFirst: true, goesOn: (page) => Date.parse(page.at(-1)!.created) >= from })
+    const comments = await commentsOf(parts, keyOf(issue), { most: 5_000, isNewestFirst: true, goesOn: (page) => Date.parse(page.at(-1)!.created) >= from })
     entries.push(...comments.filter(({ created, author }) => isInTime(created, run) && isOther(author)).map((one) => ({ issue: issue.key, project: (issue.fields.project as JsonObject).key!, kind: wordOf(issue.fields.issuetype), title: issue.fields.summary ?? '', ...commentFrom(way, one) })))
   }
   return { comments: allOrMore(entries, isWhole, limit) }

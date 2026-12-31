@@ -6537,6 +6537,20 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       mixed: { params: { orgId: B(ctx), userId: ctx.members.A.editor.userId } },
     }),
   },
+  'orgs.members.createdAccess': {
+    setup: async (ctx) => ({
+      input: { params: { orgId: A(ctx), userId: ctx.members.A.editor.userId } },
+      ids: [ctx.members.A.editor.userId],
+      mixed: { params: { orgId: B(ctx), userId: ctx.members.A.editor.userId } },
+    }),
+  },
+  'orgs.members.withdrawAccess': {
+    setup: async (ctx) => ({
+      input: { params: { orgId: A(ctx), userId: ctx.members.A.editor.userId }, body: { kind: 'invitation', invitationId: ctx.members.A.editor.userId } },
+      ids: [ctx.members.A.editor.userId],
+      mixed: { params: { orgId: B(ctx), userId: ctx.members.A.editor.userId }, body: { kind: 'invitation', invitationId: ctx.members.A.editor.userId } },
+    }),
+  },
   'orgs.people.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [ctx.members.A.editor.userId] }) },
   'orgs.people.file': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [ctx.members.A.editor.userId] }) },
   'orgs.people.get': {

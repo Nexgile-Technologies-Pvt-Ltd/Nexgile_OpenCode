@@ -1201,6 +1201,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codebaseIndex.REFRESH,
   RPC_CHANNELS.codebaseIndex.SEARCH,
   RPC_CHANNELS.codebaseIndex.API_CALLS,
+  RPC_CHANNELS.codebaseIndex.PACK,
+  RPC_CHANNELS.codebaseIndex.PACK_READ,
   // codeGraph — DBR-4: what uses a piece of code or data; IMP-1: what a change reaches; DBR-2: tables that look like settings; on the cloud runner, for the same service
   RPC_CHANNELS.codeGraph.USES,
   RPC_CHANNELS.codeGraph.REACH,

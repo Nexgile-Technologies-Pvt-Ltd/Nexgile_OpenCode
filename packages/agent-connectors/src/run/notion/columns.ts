@@ -13,7 +13,7 @@ import { fieldNameOf } from '../../names.ts'
 import { isText } from '../common.ts'
 import { isHeldAsNumber } from '../fields.ts'
 import type { FunctionParts } from '../index.ts'
-import { type Asks, calledAs, dateFor, databaseNamed, type Everybody, idOf, isLike, isTimeOf, list, named, numberIn, partOf, piecesOf, type Person, sourceAt, titleOf } from './shared.ts'
+import { type Asks, calledAs, dateFor, databaseNamed, type Everybody, idOf, idsOf, isLike, isTimeOf, list, named, numberIn, partOf, piecesOf, type Person, sourceAt, sourceId, titleOf } from './shared.ts'
 
 /** Our word for a kind of column, and the one of Notion. */
 export const KINDS = {
@@ -35,7 +35,7 @@ const LONGEST_CHOICE = 100
 
 /** A column as an agent describes it. */
 export interface Wanted extends JsonObject { name: string; kind: string }
-export const columnsIn = (source: JsonObject): JsonObject[] => Object.values(source.properties as Record<string, JsonObject>)
+export const columnsIn = (source: JsonObject): JsonObject[] => Object.entries(source.properties as Record<string, JsonObject>).map(([name, prop]) => ({ name, ...prop }))
 /** By its number, by its name in Notion, or by the name that a package has for it. */
 export function columnAt(source: JsonObject, given: Json | undefined): JsonObject {
   const [wanted, all] = [isText(given) ? given.trim() : '', columnsIn(source)]
@@ -90,7 +90,7 @@ export async function configOf(parts: Asks, column: Wanted, source: JsonObject |
     case 'relation': {
       const to = databaseNamed(String(column.to))
       if (to === null) throw new BadInput(`"to" of "${column.name}" has to be the number of a database, as "find-databases" gives it, or its address.`)
-      const other = idOf(source !== null && to.id === idOf(source) ? source : await sourceAt(parts, to))
+      const other = sourceId(source !== null && to.id === idOf(source) ? source : await sourceAt(parts, to))
       return { relation: { data_source_id: other, ...(column.isTwoWay === true ? { type: 'dual_property', dual_property: {} } : { type: 'single_property', single_property: {} }) } }
     }
     case 'sum': return { rollup: { relation_property_name: column.through!, rollup_property_name: column.field!, function: column.how! } }
@@ -148,7 +148,7 @@ export async function heldBy({ from, to, everybody, choices }: Move, raw: Json, 
     case 'phone_number': return /\d/.test(words) && /^[\d\s()+/.x-]{3,200}$/i.test(words) ? words : null
     case 'people': {
       const there = Array.isArray(raw) ? raw : [raw]
-      if (there.every((one) => isObject(one) && one.object === 'user')) return there.map((one) => ({ object: 'user', id: idOf(one) }))
+      if (there.every((one) => isObject(one) && one.object === 'user')) return idsOf(there as JsonObject[]).map((id) => ({ object: 'user', id }))
       const ids: string[] = []
       for (const one of piecesOf(words)) {
         try {

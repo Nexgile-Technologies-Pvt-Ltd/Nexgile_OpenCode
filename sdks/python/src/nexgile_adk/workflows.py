@@ -1515,6 +1515,7 @@ def workflow(
     time_zone: str,
     case_key: Condition[Given],
     case_keep: Duration | None = None,
+    case_class: Condition[Given] | None = None,
     triggers: Sequence[Trigger] = (),
     input: Fields,
     kept: Sequence[Kept] = (),
@@ -1539,7 +1540,8 @@ def workflow(
             return {"refundId": booked.output.refundId}
 
     What the function returns is the output of the workflow. ``case_key`` says what makes two starts the same case, and for ``case_keep`` the
-    same key gives the run that is there. ``kept`` is what one run keeps for the next one, see `Steps.remember`. ``open_to`` names the packages
+    same key gives the run that is there. ``case_class`` is the class of its information for the rules of the organisation: one that every case has,
+    such as ``"protected"``, or the field that says it. ``kept`` is what one run keeps for the next one, see `Steps.remember`. ``open_to`` names the packages
     that may use this workflow as a step: without it, no other package can. After the ``deadline`` the case is overdue: the run ends, and ``w.on_failure()`` is done.
     ``budget`` is for all agents of one case together; without it, only the budget of each agent counts. ``safe_again`` says how a run that failed
     can be tried again although it has changed something outside: ``from_start``, because the systems take the same work twice without harm, or
@@ -1556,7 +1558,7 @@ def workflow(
         value = {
             **written(
                 id=checked_id(id, "a workflow"), title=title_from(id, title), description=description, time_zone=time_zone,
-                case=written(key=expression_text(case_key, Given()), keep=maybe_duration(case_keep)),
+                case=written(key=expression_text(case_key, Given()), keep=maybe_duration(case_keep), **{"class": maybe_expression(case_class, Given())}),
                 triggers=[trigger.value for trigger in triggers], input=shape_of(input), kept=kept_by(id, kept),
             ),
             "steps": w._list,

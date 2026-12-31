@@ -26,7 +26,7 @@ const LONGEST_TOKEN = 16_000
 
 export async function askerOf(runtime: Runtime, request: Request, area: string): Promise<Asker> {
   const asker = await whoSends(runtime, request, area)
-  noteCaller(request, asker.key)
+  noteCaller(request, asker.key, asker.person ?? asker.key)
   return asker
 }
 

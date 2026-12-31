@@ -8,7 +8,8 @@
  */
 import { forEachOf, type MemoryServices, type OpenService, readTalkId, ServiceProblem, type StandingMessage, talkId, type TalkService, type TalkWork, USER } from '../agent-memory/service/index.ts'
 import { withoutSigns } from '../agent-step/index.ts'
-import type { Clock } from '../contracts/index.ts'
+import { withTextsOf } from '../classes/index.ts'
+import type { Clock, WhyNotTo } from '../contracts/index.ts'
 import { addAreaEvent, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import {
   addHeard, countTalksOutside, dropTalkOutside, endTalksOutside, fillTalksOutside, findTalkOutside, getTalkToCarry, type HeardRow, listHeardNames, lostTalksOutside, noteNoLostTalks, noteTalkLookedAt, noteTalkOutside, renewTalkOutside, type Store, takeTalkOutside, type TalkCarried, type TalkOutsideRow, type TalkToCarry,
@@ -45,7 +46,9 @@ export interface OutsideTalksOptions {
   keys: RuntimeKeys
   texts: TalkTexts
   /** What of a text may leave the network, by the rules of the area. Null: nothing. */
-  forOutside(areaId: string, text: string): Promise<string | null>
+  forOutside(areaId: string, text: string, about: { to: string }): Promise<string | null>
+  /** Why nothing of these texts may go to the service of this kind, because of their class. Without it, no text has a class. */
+  whyNotTo?: WhyNotTo
 }
 
 interface Message {
@@ -141,7 +144,7 @@ export class OutsideTalks implements TalkWork {
   }
 
   private async carry(place: Place, one: TalkOutsideRow): Promise<void> {
-    const { areaId, service, space, talks, signal } = place
+    const { areaId, service, kind, space, talks, signal } = place
     const { store, clock, keys } = this.options
     const found = await store.inArea(areaId, async (tx) => {
       const talk = await getTalkToCarry(tx, one.conversation, { said: one.saidThere, answers: one.answersThere })
@@ -150,12 +153,17 @@ export class OutsideTalks implements TalkWork {
     // it is being deleted, or nobody can read it any more: then there is nothing to bring
     if (!found?.key) return void (await this.note(place, one, { isThere: true, ...(one.begunAt === null && { isNotBegun: true }) }))
     const { talk, key } = found
+    const of = { textsOf: [talk.caseId] }
+    if (((await this.options.whyNotTo?.(areaId, of, kind)) ?? null) !== null) {
+      // its class went up when it stood there already: the copy goes, and nothing takes its place
+      return void (one.begunAt === null ? await this.note(place, one, { isThere: true, isNotBegun: true }) : await this.renew(place, one, false))
+    }
     const id = talkId(one.conversation, one.part)
     const later = (): Promise<boolean> => this.note(place, one, { after: this.again(one.tries), isInVain: true })
     const known = { said: new Set(one.saidThere), answers: new Set(one.answersThere) }
     const isEmpty = known.said.size + known.answers.size === 0
 
-    const all = (await this.messagesOf(areaId, talk, key, id)).filter(({ of, turn }) => !known[of].has(turn))
+    const all = (await withTextsOf(of, () => this.messagesOf(areaId, kind, talk, key, id))).filter(({ of, turn }) => !known[of].has(turn))
     // nothing of it has an answer yet
     if (one.begunAt === null && all.length === 0) return void (await this.note(place, one, { isThere: true, isNotBegun: true }))
     if (isEmpty) {
@@ -212,9 +220,9 @@ export class OutsideTalks implements TalkWork {
   }
 
   /** What the service does not have yet, as it goes there. */
-  private async messagesOf(areaId: string, { turns, agent }: TalkToCarry, key: Uint8Array, id: string): Promise<Array<Message & { isThere: boolean }>> {
+  private async messagesOf(areaId: string, to: string, { turns, agent }: TalkToCarry, key: Uint8Array, id: string): Promise<Array<Message & { isThere: boolean }>> {
     const all: Array<Message & { isThere: boolean }> = []
-    const texts = async (text: string): Promise<string> => (await this.options.forOutside(areaId, text)) ?? KEPT_HERE
+    const texts = async (text: string): Promise<string> => (await this.options.forOutside(areaId, text, { to })) ?? KEPT_HERE
     const nameOfAgent = agent === USER ? `agent-${agent}` : agent
     for (const { number: turn, runId, said: closed, saidAt, answered, answeredAt } of turns) {
       const place = { areaId, runId }

@@ -268,7 +268,7 @@ export const RecoveryArea = z.strictObject({
   /** What it cost until now, tries that failed included. */
   costUsd: Usd,
   tries: Count,
-  /** Why the last try failed: a code. */
+  /** Why the last try failed: a code. Of a page that is left out `unchanged`: nobody left it out, its code is as the last run read it (WLK-3). */
   lastError: z.string().nullable(),
   /** The documents it proposed, how many of them a person created, and the questions it asked. */
   documents: Count,

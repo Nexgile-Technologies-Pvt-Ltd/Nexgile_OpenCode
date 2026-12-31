@@ -618,8 +618,11 @@ describe('Undo', () => {
     } finally {
       w.clock.now = start
     }
+    const before = await get(projectId, id)
     const both = await Promise.all([1, 2].map(() => api.call(P.editor, 'POST', at(projectId, `/${id}/undo`))))
     expect(both.map((r) => [r.status, r.body.state])).toEqual([[200, 'undoing'], [200, 'undoing']])
+    // an answer from before the press may arrive after it: each change is later than the one before, also while the clock stands still
+    expect(both.map((r) => r.body.changedAt > before.changedAt!)).toEqual([true, true])
     expect(await code(api.call(P.editor, 'POST', at(projectId, `/${id}/again`)))).toEqual([409, 'conflict', 'taken_back'])
     await Promise.all([work(id), work(id)])
     expect((await get(projectId, id)).counts).toEqual({ waiting: 0, taken: 0, flagged: 0, failed: 0, back: 2, stays: 0 })

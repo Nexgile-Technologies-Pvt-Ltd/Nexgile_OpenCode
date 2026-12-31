@@ -12,7 +12,7 @@
 import { BadInput, ChangedThere, NotReady } from '../../calls/fill.ts'
 import { asText } from '../../calls/html.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { asHtml, attemptAt, CLOCKS_MS, isText, NOTHING_BEGUN, stillComing, versionOf } from '../common.ts'
+import { asAsked, asHtml, attemptAt, CLOCKS_MS, filled, inAnswer, isText, NOTHING_BEGUN, stillComing, versionOf, withId } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import { amountFrom, quantityFrom } from '../money.ts'
 import type { Show, ShownBefore, ShownPart } from '../shown.ts'
@@ -74,7 +74,7 @@ const changedCampaign: AppFunction = async (parts) => {
 }
 /** What belongs to it stays: its emails, its forms and its pages. */
 const deleteCampaign: AppFunction = async (parts) => {
-  const { id } = await readOne(parts, campaignOf(parts.input.campaign))
+  const { id } = withId(await readOne(parts, campaignOf(parts.input.campaign)), 'the number of the campaign')
   await parts.ask({ method: 'DELETE', path: `${CAMPAIGNS}/{campaign}` }, { campaign: id })
   return { campaign: id }
 }
@@ -164,7 +164,7 @@ const findEmails: AppFunction = async (parts) => {
   if (words.length > 0 && all.length > FIND_AT_MOST) parts.note(`Looked for in the ${FIND_AT_MOST} newest emails. There are more: say since when it was made.`)
   return { emails: all.filter(({ name = '', subject = '' }) => words.every((word) => `${name} ${subject}`.toLowerCase().includes(word))).map((one) => { const { texts: _, ...head } = emailFrom(one, now()); return head }) }
 }
-const emailOf = async ({ ask }: Asks, email: string): Promise<Email> => (await ask({ method: 'GET', path: `${EMAILS}/{email}` }, { email })).value as unknown as Email
+const emailOf = async ({ ask }: Asks, email: string): Promise<Email> => asAsked((await ask({ method: 'GET', path: `${EMAILS}/{email}` }, { email })).value as unknown as Email, email)
 /** The other version of a test, or null. */
 async function otherOf({ ask }: Asks, { id, isAb, testing }: Email): Promise<Email | null> {
   if (isAb !== true && testing?.testId === undefined) return null
@@ -263,7 +263,7 @@ const makeTestVersion: AppFunction = async (parts) => {
   isDraft(there, parts.now())
   const before = await otherOf(parts, there)
   // the one of the call before, whose answer was lost
-  if (before && !(known !== null && before.name === input.name)) throw new BadInput(`This email has a second version already: ${before.id}. Change that one.`)
+  if (before && !(known !== null && before.name === input.name)) throw new BadInput(`This email has a second version already${filled`: ${before.id}` ?? ''}. Change that one.`)
   emailValues({ ...(input.texts !== undefined && { texts: input.texts }) }, there)
   if (!isText(input.subject) && listOf(input.texts).length === 0) throw new BadInput('Say what is different in the second version: its "subject" or its "texts".')
   await parts.writeDown({ email: there.id })
@@ -271,7 +271,7 @@ const makeTestVersion: AppFunction = async (parts) => {
   const other = before ?? ((await ask({ method: 'POST', path: `${EMAILS}/ab-test/create-variation`, body: { contentId: '${input.email}', variationName: '${input.name}' } }, { email: there.id, name: input.name! }, { prepares: true })).value as unknown as Email)
   const { share, hours, winsBy } = input
   if ([share, hours, winsBy].some((one) => one !== undefined)) await patch(parts, there.id, { testing: { ...(typeof share === 'number' && { abTestPercentage: share }), ...(typeof hours === 'number' && { hoursToWait: hours }), ...(isText(winsBy) && { abSuccessMetric: WINS_BY[winsBy]! }) } }, { prepares: true, mayRepeat: true })
-  const { value } = await patch(parts, other.id, emailValues({ ...(input.subject !== undefined && { subject: input.subject }), ...(input.texts !== undefined && { texts: input.texts }) }, { ...there, ...other, content: other.content ?? there.content! }), { mayRepeat: true })
+  const { value } = await patch(parts, inAnswer(other.id, 'the number of the second version'), emailValues({ ...(input.subject !== undefined && { subject: input.subject }), ...(input.texts !== undefined && { texts: input.texts }) }, { ...there, ...other, content: other.content ?? there.content! }), { mayRepeat: true })
   return emailFrom(value as unknown as Email, parts.now())
 }
 const madeTestVersion: AppFunction = async (parts) => {
@@ -320,7 +320,7 @@ export async function membersOf({ ask }: Asks, list: string, most = MOST_PEOPLE)
   for (let after: string | undefined; ;) {
     const { value } = await ask({ method: 'GET', path: `${LISTS}/{list}/memberships`, query: { limit: MEMBERS, after: '${input.after}' } }, { list, ...(after !== undefined && { after }) })
     const { results, paging } = value as unknown as Paged<{ recordId: string }>
-    for (const { recordId } of results) all.add(String(recordId))
+    for (const { recordId } of results) all.add(String(inAnswer(recordId, 'the number of a contact')))
     after = paging?.next?.after
     if (after === undefined || all.size > most) return all
   }
@@ -413,9 +413,9 @@ async function ownList(parts: FunctionParts, name: string, people: readonly stri
   let list: string | null = isObject(known) ? textOr(known.list) : null
   if (list === null && known !== null) {
     const { status, value } = await ask({ method: 'GET', path: `${LISTS}/object-type-id/0-1/name/{name}` }, { name }, { takes: [404] })
-    if (status !== 404) list = String((value as unknown as { list: ListHead }).list.listId)
+    if (status !== 404) list = String(inAnswer((value as unknown as { list: ListHead }).list.listId, 'the number of the list'))
   }
-  list ??= String(((await ask({ method: 'POST', path: `${LISTS}/`, body: { name: '${input.name}', objectTypeId: '0-1', processingType: 'MANUAL' } }, { name }, { prepares: true })).value as unknown as { list: ListHead }).list.listId)
+  list ??= String(inAnswer(((await ask({ method: 'POST', path: `${LISTS}/`, body: { name: '${input.name}', objectTypeId: '0-1', processingType: 'MANUAL' } }, { name }, { prepares: true })).value as unknown as { list: ListHead }).list.listId, 'the number of the list'))
   for (const some of inParts(people, 1_000)) {
     const { value } = await ask({ method: 'PUT', path: `${LISTS}/{list}/memberships/add`, body: '${input.people}' }, { list, people: [...some] }, { prepares: true, mayRepeat: true })
     const { recordIdsMissing: lost = [] } = value as unknown as { recordIdsMissing?: string[] }

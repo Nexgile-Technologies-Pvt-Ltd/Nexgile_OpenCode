@@ -4,6 +4,7 @@ import { JudgedRules } from '../rules/pages/JudgedRules.tsx'
 import { useAnswer, useTexts } from '../state/console.tsx'
 import { Link } from '../ui/Link.tsx'
 import { CloudChecks } from './CloudChecks.tsx'
+import { ClassRules } from '../classes/ClassRules.tsx'
 import { FitRules } from './FitRules.tsx'
 import { HarmfulContent } from './HarmfulContent.tsx'
 import { type ConsolePageProps, isHere, maySee } from './index.ts'
@@ -108,6 +109,7 @@ export function ContentRules({ area, me, content, refresh }: Props) {
         </>
       )}
       <FitRules {...content} />
+      <ClassRules {...content} />
       <JudgedRules {...content} area={area} />
       {sources && (
         <>

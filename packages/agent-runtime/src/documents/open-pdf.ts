@@ -62,6 +62,11 @@ export class PdfFile {
     return this.document.getPage(index)
   }
 
+  /** What its author has written about it, such as `Title`. Empty: nothing. */
+  property(name: string): string {
+    return this.document.getMetaText(name) ?? ''
+  }
+
   close(): void {
     this.document.destroy()
   }

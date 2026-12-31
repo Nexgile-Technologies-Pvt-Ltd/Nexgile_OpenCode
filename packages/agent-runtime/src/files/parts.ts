@@ -139,6 +139,21 @@ export class FileParts {
     return at === file.size && createHash('sha256').update(all).digest('hex') === file.digest ? all : null
   }
 
+  /** Whether all parts together are the file that somebody has looked into, with one part after the other in the memory. False also when its bytes are lost. */
+  async isItself(areaId: string, file: Bytes & Pick<FileRow, 'digest'>): Promise<boolean> {
+    const digest = createHash('sha256')
+    try {
+      for await (const bytes of this.read(areaId, file)) {
+        digest.update(bytes)
+        giveBack(bytes)
+      }
+    } catch (error) {
+      if (error instanceof FileLost) return false
+      throw error
+    }
+    return digest.digest('hex') === file.digest
+  }
+
   /** For whoever looks at a few places of it. The last parts stay at hand. Of a file that stays elsewhere, whoever is done asks whether it is still the same one (`isLinked`). */
   readable(areaId: string, file: Bytes, signal?: AbortSignal, { isWaited = false }: { /** Somebody waits for it before a page, so a system that is away is not asked again. */ isWaited?: boolean } = {}): Readable {
     if (staysElsewhere(file)) {

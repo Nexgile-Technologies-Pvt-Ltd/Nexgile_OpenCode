@@ -189,6 +189,8 @@ const AREA_ERROR_KEYS: Readonly<Record<string, string>> = {
 const PAGE_ERROR_KEYS: Readonly<Record<string, string>> = {
   cost_limit: 'specs.recovery.failed.pageCostLimit',
   context_full: 'specs.recovery.failed.pageContextFull',
+  // no try failed: the program left it out (WLK-3)
+  unchanged: 'specs.recovery.failed.pageUnchanged',
 }
 /** WHL-3: the same of a branch of a tree, which nobody divides and which goes on where it stopped. */
 const BRANCH_ERROR_KEYS: Readonly<Record<string, string>> = {

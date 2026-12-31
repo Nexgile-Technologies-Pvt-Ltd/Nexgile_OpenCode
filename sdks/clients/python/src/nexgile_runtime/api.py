@@ -80,6 +80,8 @@ quality_rounds.stop POST /api/v1/areas/{area}/quality/rounds/{round}/stop
 quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
 case_tests.list GET /api/v1/areas/{area}/case-tests
 case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+runs.class GET /api/v1/areas/{area}/runs/{run}/class
+class_changes.list GET /api/v1/areas/{area}/class-changes
 case_sets.list GET /api/v1/areas/{area}/case-sets
 case_sets.get GET /api/v1/areas/{area}/case-sets/{set}
 case_sets.runs GET /api/v1/areas/{area}/case-sets/{set}/runs
@@ -370,8 +372,16 @@ class MeAreasSees(_MeAreasSees):
     runs: bool
 
 
+class MeAreasClasses(TypedDict):
+    """Of `me.get`."""
+
+    id: Literal["unofficial", "official", "official-sensitive", "protected", "secret", "top-secret"] | str
+    name: str
+
+
 class _MeAreas(TypedDict, total=False):
     features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
+    classes: list[MeAreasClasses]
     isCheck: Any
 
 
@@ -840,6 +850,13 @@ class StartFormConnections(TypedDict):
     choices: list[StartFormConnectionsChoices]
 
 
+class StartFormClasses(TypedDict):
+    """Of `starts.form`."""
+
+    id: Literal["unofficial", "official", "official-sensitive", "protected", "secret", "top-secret"] | str
+    name: str
+
+
 class StartForm(TypedDict):
     """Of `starts.form`."""
 
@@ -857,6 +874,7 @@ class StartForm(TypedDict):
     files: StartFormFiles | None
     examples: list[StartFormExamples]
     connections: list[StartFormConnections]
+    classes: list[StartFormClasses]
 
 
 class _StartRequestWebhook(TypedDict, total=False):
@@ -884,14 +902,7 @@ class StartRequestTryAgain(_StartRequestTryAgain):
     times: int
 
 
-class _StartRequest(TypedDict, total=False):
-    connections: dict[str, str]
-    package: str
-    trigger: str
-    inMyName: bool
-    trial: bool
-    webhook: StartRequestWebhook
-    tryAgain: StartRequestTryAgain
+_StartRequest = TypedDict("_StartRequest", {"connections": "dict[str, str]", "class": "Literal['unofficial', 'official', 'official-sensitive', 'protected', 'secret', 'top-secret'] | str", "package": "str", "trigger": "str", "inMyName": "bool", "trial": "bool", "webhook": "StartRequestWebhook", "tryAgain": "StartRequestTryAgain"}, total=False)
 
 
 class StartRequest(_StartRequest):
@@ -931,6 +942,7 @@ class StartedWaitsFor(_StartedWaitsForAlways, _StartedWaitsFor):
 class _Started(TypedDict, total=False):
     waitsFor: StartedWaitsFor
     callsWebhook: bool
+    isSeen: Any
 
 
 class Started(_Started):

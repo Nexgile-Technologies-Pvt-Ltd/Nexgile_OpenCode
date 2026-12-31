@@ -9,14 +9,14 @@
  * Fingerprints leave the workspace, no code: the platform compares them. The two first lines of a passage that was found follow, for the record.
  */
 import { existsSync } from 'node:fs'
-import { isAbsolute, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { setPullRequestGate, type GatedCall, type PullRequestGate } from '@nexgile/shared/agent/pull-request-gate'
 import type { CodeCheck } from '@nexgile/shared/threads/code-check'
 import type { ThreadPr } from '@nexgile/shared/threads/types'
 import type { CodeToCheck } from '@nexgile/server-core/github-host-hooks'
 import type { RunnerPublicCode, RunnerPublicCodeCheck } from '@nexgile/platform-client/internal'
 import { PUBLIC_CODE_LIMITS } from '@nexgile/platform-client'
-import { isFeatureEnabled } from '../disabled-features.ts'
+import { isFeatureEnabled, onEnabledFeaturesChanged } from '../disabled-features.ts'
 import type { GitHubAccessHandle } from '../github/access.ts'
 import { logEvent } from '../log.ts'
 import type { PlatformApi } from '../platform-api.ts'
@@ -28,6 +28,8 @@ import { heldWords, rewriteWords, sectionOf } from './words.ts'
 export const PUBLIC_CODE_FEATURE = 'cloud.public_code_check'
 /** When a pull request that a session was let open is looked for, to write what was found into its text. A command may take a while before it opens it. */
 const FOLLOW_MS = [15_000, 60_000, 300_000] as const
+/** How often the organisation's choice is asked for ahead, so that it is known when a pull request comes while the platform is away. */
+const AHEAD_MS = 600_000
 
 export interface PublicCodeOptions {
   connection: PublicCodeConnection
@@ -40,18 +42,26 @@ export interface PublicCodeOptions {
   keepSection: (cwd: string, pr: { number: number; url: string; repo: string }, section: string) => Promise<void>
   /** The pull requests of threads are followed by their watcher. */
   isThread: (sessionId: string) => boolean
+  /** The ids of the connected repositories. */
+  repositories?: () => string[]
   timeScale?: number
 }
 
 export interface PublicCodeCheck {
   gate: PullRequestGate
   codeCheck: (cwd: string, change: CodeToCheck) => Promise<CodeCheck | undefined>
+  /** Asks what the organisation chose for each repository. */
+  askAhead(): Promise<void>
   stop(): void
 }
 
 /** `isOpen`: it is asked again. */
 const notCompared = (isPushed: boolean, waits: boolean | undefined): CodeCheck =>
   ({ section: sectionOf({ state: 'not_checked', hits: [] }), isOpen: true, ...(waits ? { refusal: heldWords(isPushed) } : {}) })
+const commitOf = async (top: string, ref: string): Promise<string | undefined> => {
+  const { code, stdout } = await gitIn(top, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`])
+  return code === 0 ? stdout.trim() : undefined
+}
 const isOpen = (pr: ThreadPr | undefined): pr is ThreadPr => pr?.state === 'open' || pr?.state === 'draft'
 
 /** The folders in which a command may work: the session's own, and those that it changes to. */
@@ -64,6 +74,14 @@ export function baseOf(command: string, branch?: string): string | undefined {
   const base = (/\bglab\b/.test(command) ? /\s(?:--target-branch|-b)(?:\s+|=)["']?([\w./-]+)/ : /\s(?:--base|-B|--target-branch)(?:\s+|=)["']?([\w./-]+)/).exec(command)?.[1]?.replace(/^(?:refs\/heads\/|origin\/)/, '')
   return base === branch ? undefined : base
 }
+
+/** `--head work`, `-H owner:work`, `-f head=work` and `"head": "work"`; `--source-branch` and `-s` of the other programs. Undefined: the branch that is checked out. */
+export function headOf(command: string): string | undefined {
+  const isGh = /\bgh\b/.test(command)
+  const found = (isGh ? /\s(?:--head|-H)(?:\s+|=)["']?(?:[\w.-]+:)?([\w./-]+)/ : /\s(?:--source-branch|-s)(?:\s+|=)["']?([\w./-]+)/).exec(command) ?? /["'\s](?:head|source_branch)["']?\s*[=:]\s*["']?(?:[\w.-]+:)?([\w./-]+)/.exec(command)
+  return found?.[1]?.replace(/^refs\/heads\//, '')
+}
+const PUSHES = /\bgit\b[^\n;&|]*\spush\b|\s--push\b/
 
 export function createPublicCodeCheck(o: PublicCodeOptions): PublicCodeCheck {
   /** How often a branch was told to write lines anew, until it was free. */
@@ -79,7 +97,8 @@ export function createPublicCodeCheck(o: PublicCodeOptions): PublicCodeCheck {
     await o.connection.lines({ checkId: answer.checkId, lines, pullRequest: pr ? { number: pr.number, url: pr.url } : null })
   }
 
-  async function codeCheck(cwd: string, change: CodeToCheck): Promise<CodeCheck | undefined> {
+  /** `isBehind`: what the Git server has of a branch whose newest commits did not go there yet. */
+  async function codeCheck(cwd: string, change: CodeToCheck, isBehind = false): Promise<CodeCheck | undefined> {
     if (!o.isOn()) return undefined
     const repository = await o.repositoryAt(cwd)
     if (!repository) return undefined
@@ -88,7 +107,7 @@ export function createPublicCodeCheck(o: PublicCodeOptions): PublicCodeCheck {
     if (!choice) return { section: '', isOpen: true }
     if (!choice.isOn) return undefined
     try {
-      return await compared(cwd, change, repository, choice)
+      return await compared(cwd, change, repository, choice, isBehind)
     } catch (error) {
       // a check that breaks says neither yes nor no: what the organisation chose for that case holds
       logEvent('public_code.check', { result: 'error', repositoryId: repository.id, reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'error')
@@ -96,7 +115,7 @@ export function createPublicCodeCheck(o: PublicCodeOptions): PublicCodeCheck {
     }
   }
 
-  async function compared(cwd: string, change: CodeToCheck, repository: { id: string; defaultBranch: string }, choice: RunnerPublicCode): Promise<CodeCheck> {
+  async function compared(cwd: string, change: CodeToCheck, repository: { id: string; defaultBranch: string }, choice: RunnerPublicCode, isBehind: boolean): Promise<CodeCheck> {
     const began = performance.now()
     let code: NewCode
     try {
@@ -126,6 +145,7 @@ export function createPublicCodeCheck(o: PublicCodeOptions): PublicCodeCheck {
       told.delete(branch)
       return { section }
     }
+    if (isBehind) return { section, refusal: rewriteWords(answer.hits, 0, { isBehind }) }
     const before = told.get(branch)
     // the same lines looked at again, by the app after the gate, are no other try
     const key = change.head ?? `${performance.now()}`
@@ -162,18 +182,32 @@ export function createPublicCodeCheck(o: PublicCodeOptions): PublicCodeCheck {
       if (!repository || seen.has(repository.top)) continue
       const { top } = repository
       seen.add(top)
-      const head = await gitIn(top, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
-      const branch = head.stdout.trim()
-      if (head.code !== 0 || !branch) continue
+      const here = await gitIn(top, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
+      const current = here.code === 0 ? here.stdout.trim() : ''
+      const named = call.what === 'opens' ? headOf(call.command) : undefined
+      // another branch than the one that is checked out: its commit is compared, not the folder
+      const other = named && named !== current ? ((await commitOf(top, `refs/heads/${named}`)) ?? (await commitOf(top, `refs/remotes/origin/${named}`))) : undefined
+      const branch = other ? named! : current
+      if (!branch) continue
       let pr: ThreadPr | undefined
       if (call.what === 'pushes') {
+        // most pull requests follow a push: what the organisation wants now is known then, also when the platform is away in that moment
+        void o.connection.choice(repository.id)
         pr = await o.pullRequestOf(top, branch).catch(() => undefined)
         if (!isOpen(pr)) continue
       }
       const base = baseOf(call.command, branch)
       const change: CodeToCheck = { branch, ...(base ? { base } : {}), ...(pr ? { pr } : {}) }
-      const checked = await codeCheck(top, change)
+      const checked = await codeCheck(top, { ...change, ...(other ? { head: other } : {}) })
       if (checked?.refusal) return checked.refusal
+      if (checked && call.what === 'opens' && !PUSHES.test(call.command)) {
+        // the pull request shows what the Git server has, and that may be the commit before the lines were written anew
+        const there = await commitOf(top, `refs/remotes/origin/${branch}`)
+        if (there && there !== (other ?? (await commitOf(top, 'HEAD')))) {
+          const behind = await codeCheck(top, { ...change, head: there }, true)
+          if (behind?.refusal && !behind.isOpen) return behind.refusal
+        }
+      }
       if (checked && !o.isThread(call.sessionId)) follow(top, change)
     }
     return undefined
@@ -181,7 +215,10 @@ export function createPublicCodeCheck(o: PublicCodeOptions): PublicCodeCheck {
 
   return {
     gate,
-    codeCheck,
+    codeCheck: (cwd, change) => codeCheck(cwd, change),
+    async askAhead() {
+      for (const id of o.repositories?.() ?? []) if (o.isOn() && !stopped) await o.connection.choice(id)
+    },
     stop() {
       stopped = true
       for (const timer of timers) clearTimeout(timer)
@@ -191,8 +228,9 @@ export function createPublicCodeCheck(o: PublicCodeOptions): PublicCodeCheck {
 }
 
 /** The check of a runner: what it asks the platform, and where it stands in the way. */
-export function startPublicCodeCheck({ github, api, token, isThread, timeScale }: {
+export function startPublicCodeCheck({ github, configDir, api, token, isThread, timeScale }: {
   github: GitHubAccessHandle
+  configDir: string
   api: (timeoutMs: number, retries: number) => PlatformApi
   token: () => string
   isThread: (sessionId: string) => boolean
@@ -200,7 +238,7 @@ export function startPublicCodeCheck({ github, api, token, isThread, timeScale }
 }): PublicCodeCheck {
   const service = createPublicCodeCheck({
     // an outside service has its own limit of time, and the platform answers after it in any case
-    connection: createPublicCodeConnection({ api: api(4_000, 1), checkApi: api(60_000, 0), token }),
+    connection: createPublicCodeConnection({ api: api(4_000, 1), checkApi: api(60_000, 0), token, file: join(configDir, 'public-code.json') }),
     isOn: () => isFeatureEnabled(PUBLIC_CODE_FEATURE),
     repositoryAt: async (folder) => {
       const at = await github.checkouts.repositoryAt(folder)
@@ -209,13 +247,20 @@ export function startPublicCodeCheck({ github, api, token, isThread, timeScale }
     pullRequestOf: github.pullRequestOf,
     keepSection: github.keepCodeCheck,
     isThread,
+    repositories: () => github.checkouts.connected().map((r) => r.id),
     timeScale,
   })
   setPullRequestGate(service.gate)
   github.setCodeCheck(service.codeCheck)
+  const ahead = (): void => void service.askAhead()
+  const unheard = onEnabledFeaturesChanged(ahead)
+  const timers = [setTimeout(ahead, 30_000 * timeScale), setInterval(ahead, AHEAD_MS * timeScale)]
+  for (const timer of timers) timer.unref()
   return {
     ...service,
     stop() {
+      unheard()
+      for (const timer of timers) clearTimeout(timer)
       setPullRequestGate(null)
       github.setCodeCheck(undefined)
       service.stop()

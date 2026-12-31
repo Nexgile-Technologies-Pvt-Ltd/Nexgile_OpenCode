@@ -45,6 +45,7 @@ const BEFORE: OrganizationRules = {
   content: {
     places: { input: { birth_date: 'note' }, to_model: { birth_date: 'note' } }, marks: { invisible_characters: 'note' }, harm: { places: { input: { hate: { medium: 'refuse' } } } },
     own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'] }, { name: 'Old', words: ['Magpie'], then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices that are not public.' }], readable: ['Example Corp'], outsideCheckFails: 'note',
+    classes: { scheme: 'pspf', rules: [{ from: 'protected', models: { connections: ['own-au'], labels: ['australia'] }, systems: [], roles: ['case-officer'] }] },
   },
   checks: { http: { away: 'stop' } }, models: { names: ['claude-*'], labels: ['eu'] }, memory: { services: [] }, outside: { places: [] }, clouds: { services: [] },
 }
@@ -57,6 +58,7 @@ const AFTER: OrganizationRules = {
     sense: { least: '0.9', then: 'say', says: { any: 'What did you mean?' } },
     severity: { then: { medium: 'ask', critical: 'refuse' }, asks: 'auditor', of: { iban: 'critical', speaks_to_model: 'critical', 'claims-human': 'critical' } },
     judged: { sets: { gdpr: ['asks-health-data'], common: ['legal-advice'] }, own: [{ name: 'Discounts', rule: 'No discount above 10 percent is promised.', severity: 'high' }], places: ['input'], away: 'go_on', most: { usd: '0.02', seconds: 8 } },
+    classes: { scheme: 'pspf', unmarked: 'official', rules: [{ from: 'protected', models: { connections: ['own-au', 'own-nz'] }, systems: ['registry'], roles: ['case-officer', 'approver'] }] },
   },
   checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'], notFrom: ['groq', 'azure'], notIn: ['china', 'unknown'] }, memory: { services: ['agentcore', 'house'] }, outside: { places: ['e2b', 'house'] }, clouds: { services: ['azure-ai-language', 'house'] },
 }
@@ -89,6 +91,20 @@ describe('what is different', () => {
       ['What a model still reads of a hidden link', 'All but the part that names a person', 'Nothing'],
     ])
     expect(summary({}, is)).toBe('what is never kept changed and what a model still reads of hidden dates and links changed')
+  })
+  test('which models read a class, where it goes, and who sees it (GRD-3)', () => {
+    const rules = (classes: object): WrittenRules => ({ content: { classes } as WrittenRules['content'] })
+    const old = rules({ scheme: 'pspf', rules: [{ from: 'protected', models: { connections: ['own-au'] }, systems: [], roles: ['case-officer'] }] })
+    const now = rules({ scheme: 'pspf', unmarked: 'official', rules: [{ from: 'official-sensitive', models: { labels: ['australia'] } }, { from: 'protected', models: { connections: ['own-au'] }, systems: ['registry'], roles: ['approver'] }] })
+    expect(lines(old, now)).toEqual([
+      ['Class of a case in which nothing names one', 'No class', 'OFFICIAL'],
+      ['Models that may read OFFICIAL: Sensitive: with the label “australia”', 'Not named', 'Named'],
+      ['PROTECTED goes to no other system', 'Named', 'Not named'],
+      ['Systems to which PROTECTED may go: “registry”', 'Not named', 'Named'],
+      ['Who sees PROTECTED: case-officer', 'Named', 'Not named'],
+      ['Who sees PROTECTED: Approvers', 'Not named', 'Named'],
+    ])
+    expect(summary(old, now)).toBe('the rules for classes of information changed')
   })
   test('how bad a find is, what follows from it, and what a model looks for (GRD-4)', () => {
     const content = (more: object): WrittenRules => ({ content: more as WrittenRules['content'] })

@@ -89,6 +89,8 @@ What stands in the settings file is the most that a person can choose on the pag
 
 A larger file is handed in [by a link](#a-link-to-a-larger-file).
 
+[Files of connected systems](#how-large-they-can-be) go up to 100 MB too, where the system takes that much.
+
 **What stays at 50 MB:** a file in an [answer to a question](approvals.md), and a file that the Runtime [makes itself](written-files.md). **What stays at 25 MB:** what comes in by a [chat program](conversations.md).
 
 ### What it takes to read one
@@ -636,6 +638,28 @@ A read or an action can hand a file of the case to its system, and get files bac
 - **On the page of a run**, below its files, stands where they went: "Put into SharePoint, folder Claims/2026, at 09:12", with a way to the page over there. A person opens it with their own account.
 - **When something fails while a file is on its way,** the rules of every call hold, and no file is in the other system twice ([The same work is done once](gateway.md#the-same-work-is-done-once)). When the line breaks after 80 of 90 MB, a system that knows our key gets everything once more. With another one the Runtime looks whether the file is there, and the run ends when it is not. When the system says that a file is too large, nothing is sent again, and the run says what the system said. A [stop](stops.md) lets the file that is on its way arrive, and sends nothing new.
 - **A database of the Runtime that is away for a moment** ends no run. The time for which it holds a file up, 5 minutes at most, does not count as a part of the 30 seconds that a system has for a read, or of the 60 for an action.
+
+### How large they can be
+
+As much as [the area takes](#how-large-files-can-be): 50 MB as it comes, and up to 100 MB. A large file goes part by part in both directions, so it does not fill the memory of the Runtime. Some systems take less, and the step says so before anything leaves:
+
+| System | It comes from there | It goes there |
+| --- | --- | --- |
+| Box, Dropbox, Google Drive, OneDrive, SharePoint and the entries of its lists | 100 MB | 100 MB. Box gets one above 50 MB in parts, and nobody sees it there before the last one |
+| [SFTP, ServiceNow, SharePoint](file-places.md), and [your own API](http.md#files) | 100 MB | 100 MB |
+| Jira, Confluence | 100 MB | 100 MB, or what their administrators allow |
+| Asana, ClickUp, Trello, Linear | 100 MB | 100 MB, or what your plan with them allows. Linear gets none |
+| Notion | 100 MB | 20 MB |
+| GitHub: a file of a release, what a workflow has made | 100 MB | 100 MB, of a release only |
+| GitHub: a file of a branch | 50 MB | 50 MB for one commit |
+| Salesforce | 100 MB | 20 MB, because it wants the file as a text |
+| Slack, Contentful, a video for YouTube, a document for LinkedIn | - | 100 MB |
+| Mails of Microsoft 365 and Gmail, Docusign | What a mail or an envelope holds | 25 MB together |
+| Dynamics 365, SAP | 20 MB | 20 MB for Dynamics 365. SAP gets none |
+| [Tools of an MCP server](mcp.md#files-in-an-answer) | 50 MB, because it comes as a text | - |
+| [Chat programs](conversations.md) | 25 MB, or what the program gives | What the program takes |
+
+A document that Google makes out of its own ones (Word, Excel, PowerPoint, PDF) ends at 10 MB: Google sets that limit.
 
 ### Links to a file
 

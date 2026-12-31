@@ -89,7 +89,7 @@ export {
   type PersonalWord,
   type RevealedValue,
 } from './content.ts'
-export type { LeftCall, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelMeasured, ModelMessage, ModelPicture, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage, ModelWatch, PassedOver, PassedOverReason, RequestLevel } from './model.ts'
+export type { LeftCall, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelMeasured, ModelMessage, ModelPicture, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage, ModelWatch, OfTexts, PassedOver, PassedOverReason, RequestLevel, WhyNotTo } from './model.ts'
 export { type CodeFile, WORKBENCH_DOES, WORKBENCH_ENDS, type WorkbenchDoes, type WorkbenchEnd, COMPUTER_DOES, COMPUTER_ENDS, type ComputerDoes, type ComputerEnd, type ComputerPicture, type JudgeSaid, neverEvent, NOT_ASKED, type NotAsked, PROBLEM_SAID_BY, type RecordedProblem, recordedProblem, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
 export type { KeptEvent, NewerEvent, RunRecord } from './record.ts'
 export { type LinkedBy, type LinkedFile, type LinkedFound, LinkedRefused, type LinkedSystems, type LinkedWhy } from './linked-files.ts'

@@ -7,16 +7,16 @@
 import { BadInput, NotDone } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { ADF, numberIn, PAGE_ADF, PAGE_STORAGE, quoted, STORAGE, type TextWay } from '../atlassian.ts'
-import { isText, squeezed } from '../common.ts'
+import { inAnswer, isText, squeezed, textOrNull } from '../common.ts'
 import type { AskedAnswer, AskHow, PrepareParts } from '../index.ts'
 
 export type Asks = Pick<PrepareParts, 'ask'>
 export interface Person { id: string; name: string | null }
 export interface Version { number: number; message: string; at: string; by: Person | null }
 export interface Page {
-  id: string
+  id: string | null
   title: string
-  space: string
+  space: string | null
   state: string
   /** The page above it. A folder of the cloud is none. */
   parent: string | null
@@ -26,8 +26,8 @@ export interface Page {
   madeBy: Person | null
   last: Version
 }
-export interface Comment { id: string; answers: string | null; text: Json | undefined; at: string; by: Person | null; /** Words of the page that it is about. */ on: string | null; isResolved: boolean; isNew: boolean }
-export interface File { id: string; /** The cloud: the number under which a text shows it. */ media: string | null; name: string; type: string | null; bytes: number | null; at: string; by: Person | null; version: number }
+export interface Comment { id: string | null; answers: string | null; text: Json | undefined; at: string; by: Person | null; /** Words of the page that it is about. */ on: string | null; isResolved: boolean; isNew: boolean }
+export interface File { id: string | null; /** The cloud: the number under which a text shows it. */ media: string | null; name: string; type: string | null; bytes: number | null; at: string; by: Person | null; version: number }
 export interface Space { key: string; name: string; isPersonal: boolean; home: string | null }
 
 /** What the two have in common in our words, and how each of them is asked for it. */
@@ -44,7 +44,7 @@ export interface Way {
   /** What Confluence keeps of a text, and what our side makes of it. */
   opened(value: string): Json
   closed(text: Json): JsonObject
-  me(parts: Asks): Promise<string>
+  me(parts: Asks): Promise<string | undefined>
   /** Whoever has no name in an answer gets it here. */
   named(parts: Asks, people: ReadonlyArray<Person | null>): Promise<Map<string, string>>
   page(parts: Asks, page: string, isTrashed?: boolean): Promise<Page>
@@ -54,7 +54,7 @@ export interface Way {
   called(parts: Asks, space: string, title: string): Promise<Page[]>
   /** The newest first, as long as `goesOn`. */
   versions(parts: Asks, page: string, goesOn: (version: Version) => boolean): Promise<Version[]>
-  below(parts: Asks, page: string, most: number): Promise<Array<{ id: string; title: string }>>
+  below(parts: Asks, page: string, most: number): Promise<Array<{ id: string | null; title: string }>>
   /** `only`: the notes that stand at some words of the page and are not settled, or all such notes. */
   comments(parts: Asks, page: string, how: { isNewestFirst: boolean; most: number; only?: 'open notes' | 'notes' }): Promise<Comment[]>
   /** The answers to one comment, or without one the comments below the page that answer nothing. The newest first. */
@@ -115,7 +115,7 @@ export interface FileV2 { id: string; fileId?: string; status: string; title: st
 export const unnamed = (id: string | undefined): Person | null => (isText(id) ? { id, name: null } : null)
 export const versionV2 = ({ number, message = '', createdAt, authorId }: VersionV2): Version => ({ number, message, at: createdAt, by: unnamed(authorId) })
 export const textV2 = (body: BodyV2 | undefined): Json | undefined => (body?.atlas_doc_format === undefined ? undefined : openedAdf(body.atlas_doc_format.value))
-export const pageV2 = (one: PageV2, space: string): Page => ({
+export const pageV2 = (one: PageV2, space: string | null): Page => ({
   id: one.id, title: one.title, space, state: one.status, parent: one.parentType === 'page' && isText(one.parentId) ? one.parentId : null, text: textV2(one.body),
   labels: (one.labels?.results ?? []).map(({ name }) => name), madeAt: one.createdAt, madeBy: unnamed(one.authorId), last: versionV2(one.version),
 })
@@ -128,7 +128,7 @@ export const fileV2 = (one: FileV2): File => ({ id: one.id, media: one.fileId ??
 
 /** The keys of spaces, by their numbers. */
 export async function keysOf(parts: Asks, ids: readonly string[]): Promise<Map<string, string>> {
-  const all = [...new Set(ids)]
+  const all = [...new Set(ids.filter(isText))]
   const keys = new Map<string, string>()
   for (let at = 0; at < all.length; at += MOST_AT_ONCE) {
     const found = await some<{ id: string; key: string }>(parts, { path: '/api/v2/spaces', query: { ids: all.slice(at, at + MOST_AT_ONCE).join(',') } }, MOST_AT_ONCE)
@@ -140,14 +140,14 @@ export const MOST_AT_ONCE = 100
 export async function spaceIdOf(parts: Asks, key: string): Promise<string> {
   const found = await some<{ id: string; key: string }>(parts, { path: '/api/v2/spaces', query: { keys: key } }, 1)
   if (found[0] === undefined) throw new BadInput(`There is no space "${key}", or the account may not see it.`)
-  return found[0].id
+  return inAnswer(found[0].id, 'the number of the space')
 }
 /** Comments below the page, and those that stand at some words of it, with all their answers. */
 export const PLACES = ['footer', 'inline'] as const
 export const MOST_COMMENTS = 5_000
 export async function withAnswers(parts: Asks, place: (typeof PLACES)[number], comment: CommentV2, most: number): Promise<CommentV2[]> {
   const all = [comment]
-  for (const answer of await some<CommentV2>(parts, { path: `/api/v2/${place}-comments/{comment}/children`, values: { comment: comment.id }, query: { ...TEXT, sort: 'created-date' } }, most)) {
+  for (const answer of await some<CommentV2>(parts, { path: `/api/v2/${place}-comments/{comment}/children`, values: { comment: inAnswer(comment.id, 'the number of a comment') }, query: { ...TEXT, sort: 'created-date' } }, most)) {
     if (all.length >= most) break
     all.push(...await withAnswers(parts, place, answer, most - all.length))
   }
@@ -169,7 +169,7 @@ const cloudWay = (kind: Kind, at: 'pages' | 'blogposts'): Way => ({
   remarks: ADF,
   opened: openedAdf,
   closed: (text) => ({ representation: 'atlas_doc_format', value: JSON.stringify(text) }),
-  me: async (parts) => String(((await get(parts, '/rest/api/user/current', {})).value as JsonObject).accountId),
+  me: async (parts) => ((await get(parts, '/rest/api/user/current', {})).value as JsonObject).accountId as string | undefined,
   async named({ ask }, people) {
     const ids = [...new Set(people.flatMap((one) => (one === null ? [] : [one.id])))]
     const names = new Map<string, string>()
@@ -182,8 +182,8 @@ const cloudWay = (kind: Kind, at: 'pages' | 'blogposts'): Way => ({
   async page(parts, page) {
     const { value } = await get(parts, `/api/v2/${at}/{page}`, { page }, { ...TEXT, 'include-labels': true })
     const one = value as unknown as PageV2
-    const { value: space } = await get(parts, '/api/v2/spaces/{space}', { space: one.spaceId })
-    const all = pageV2(one, String((space as JsonObject).key))
+    const { value: space } = await get(parts, '/api/v2/spaces/{space}', { space: inAnswer(one.spaceId, 'the space of the page') })
+    const all = pageV2(one, textOrNull((space as JsonObject).key))
     return one.labels?.meta?.hasMore === true ? { ...all, labels: (await some<{ name: string }>(parts, { path: `/api/v2/${at}/{page}/labels`, values: { page } }, 1_000)).map(({ name }) => name) } : all
   },
   async older(parts, page, version) {
@@ -247,7 +247,7 @@ export const CLOUD_POSTS = cloudWay('post', 'blogposts')
 export interface User { userKey?: string; username?: string; displayName?: string }
 export interface VersionOwn { number: number; message?: string | null; when: string; by?: User }
 export interface Content {
-  id: string
+  id: string | null
   type: string
   status: string
   title: string
@@ -264,14 +264,14 @@ export interface Content {
 export const userOf = (user: User | undefined): Person | null => (isText(user?.userKey) ? { id: user.userKey, name: user.displayName ?? user.username ?? null } : null)
 export const versionOwn = ({ number, message, when, by }: VersionOwn): Version => ({ number, message: message ?? '', at: when, by: userOf(by) })
 export const pageOwn = (one: Content): Page => ({
-  id: String(one.id), title: one.title, space: one.space!.key, state: one.status, parent: one.ancestors?.at(-1)?.id === undefined ? null : String(one.ancestors.at(-1)!.id), text: one.body?.storage?.value,
+  id: textOrNull(one.id), title: one.title, space: one.space!.key, state: one.status, parent: textOrNull(one.ancestors?.at(-1)?.id), text: one.body?.storage?.value,
   labels: (one.metadata?.labels?.results ?? []).map(({ name }) => name), madeAt: one.history!.createdDate, madeBy: userOf(one.history!.createdBy), last: versionOwn(one.version),
 })
 export const commentOwn = (one: Content): Comment => ({
-  id: String(one.id), answers: one.ancestors?.at(-1)?.id === undefined ? null : String(one.ancestors.at(-1)!.id), text: one.body?.storage?.value, at: one.history!.createdDate, by: userOf(one.history!.createdBy),
+  id: textOrNull(one.id), answers: textOrNull(one.ancestors?.at(-1)?.id), text: one.body?.storage?.value, at: one.history!.createdDate, by: userOf(one.history!.createdBy),
   on: one.extensions?.inlineProperties?.originalSelection ?? null, isResolved: one.extensions?.resolution?.status === 'resolved', isNew: one.version.number === 1,
 })
-export const fileOwn = (one: Content): File => ({ id: String(one.id), media: null, name: one.title, type: one.extensions?.mediaType ?? one.metadata?.mediaType ?? null, bytes: one.extensions?.fileSize ?? null, at: one.version.when, by: userOf(one.version.by), version: one.version.number })
+export const fileOwn = (one: Content): File => ({ id: textOrNull(one.id), media: null, name: one.title, type: one.extensions?.mediaType ?? one.metadata?.mediaType ?? null, bytes: one.extensions?.fileSize ?? null, at: one.version.when, by: userOf(one.version.by), version: one.version.number })
 export const OF_PAGE = 'space,version,history,ancestors,metadata.labels'
 export const OF_COMMENT = 'version,history,ancestors,body.storage,extensions.inlineProperties,extensions.resolution'
 
@@ -292,7 +292,7 @@ const ownWay = (kind: Kind, type: 'page' | 'blogpost'): Way => ({
   remarks: STORAGE,
   opened: (value) => value,
   closed: (text) => ({ storage: { representation: 'storage', value: text } }),
-  me: async (parts) => String(((await get(parts, '/rest/api/user/current', {})).value as JsonObject).userKey),
+  me: async (parts) => ((await get(parts, '/rest/api/user/current', {})).value as JsonObject).userKey as string | undefined,
   // every answer says the names
   named: async (_, people) => new Map(people.flatMap((one) => (one?.name ? [[one.id, one.name]] : []))),
   page: async (parts, page, isTrashed) => pageOwn(checkedKind(await contentOf(parts, page, { ...(isTrashed && { status: 'any' }), expand: `${OF_PAGE},body.storage` }), type, page)),
@@ -308,11 +308,11 @@ const ownWay = (kind: Kind, type: 'page' | 'blogpost'): Way => ({
     while (one.number >= 1 && goesOn(one)) {
       all.push(one)
       if (one.number === 1) break
-      one = versionOwn((await contentOf(parts, page, { status: 'historical', version: one.number - 1, expand: 'version' })).version)
+      one = versionOwn((await contentOf(parts, page, { status: 'historical', version: inAnswer(one.number, 'the number of a version') - 1, expand: 'version' })).version)
     }
     return all
   },
-  below: async (parts, page, most) => (await some<Content>(parts, { path: '/rest/api/content/{page}/child/page', values: { page } }, most)).map(({ id, title }) => ({ id: String(id), title })),
+  below: async (parts, page, most) => (await some<Content>(parts, { path: '/rest/api/content/{page}/child/page', values: { page } }, most)).map(({ id, title }) => ({ id: textOrNull(id), title })),
   async comments(parts, page, { isNewestFirst, most, only }) {
     const all = await commentsOwn(parts, page)
     const isOne = ({ on, isResolved }: Comment) => on !== null && (only === 'notes' || !isResolved)
@@ -323,14 +323,14 @@ const ownWay = (kind: Kind, type: 'page' | 'blogpost'): Way => ({
   answersTo: async (parts, page, comment) => (await commentsOwn(parts, page)).filter(({ answers }) => answers === comment),
   files: async (parts, page, most, name) => (await some<Content>(parts, { path: '/rest/api/content/{page}/child/attachment', values: { page }, query: { expand: 'version', ...(name !== undefined && { filename: name }) } }, most)).map(fileOwn),
   async spaces(parts, most, fits) {
-    const spaceOf = ({ key, name, type, homepage }: { key: string; name: string; type: string; homepage?: { id: string | number } }): Space => ({ key, name, isPersonal: type === PERSONAL, home: homepage ? String(homepage.id) : null })
+    const spaceOf = ({ key, name, type, homepage }: { key: string; name: string; type: string; homepage?: { id: string | number } }): Space => ({ key, name, isPersonal: type === PERSONAL, home: textOrNull(homepage?.id) })
     return (await some<Parameters<typeof spaceOf>[0]>(parts, { path: '/rest/api/space', query: { status: 'current', expand: 'homepage' } }, most, (one) => fits(spaceOf(one)))).map(spaceOf)
   },
   // its search knows no people, so the list of all is read. Nobody but an administrator sees a mail address
   people: async (parts, words, most) => (await some<User & { status?: string }>(parts, { path: '/rest/api/user/list', query: { expand: 'status' }, each: 200 }, most, ({ displayName, username, status }) => (status ?? 'current') === 'current' && isIn(words, displayName, username))).map((one) => ({ ...userOf(one)!, mail: null })),
   async asked(parts, person) {
     const { value } = await get(parts, '/rest/api/user', {}, { key: person })
-    return String((value as JsonObject).username)
+    return inAnswer((value as JsonObject).username, 'the name with which somebody signs in') as string
   },
 })
 export const OWN = ownWay('page', 'page')
@@ -344,6 +344,10 @@ export function threads(all: readonly Comment[], isNewestFirst: boolean): Commen
 }
 /** One with its answers, and with theirs. The oldest answer first. */
 const withThem = (all: readonly Comment[], one: Comment): Comment[] => [one, ...all.filter(({ answers }) => answers === one.id).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).flatMap((answer) => withThem(all, answer))]
+
+/** Our own account. What it has done itself is known by it. */
+export const ownAccount = async (way: Way, parts: Asks): Promise<string> => inAnswer(await way.me(parts), OWN_ACCOUNT)
+export const OWN_ACCOUNT = 'the number of our own account'
 
 // ── What an answer has ─────────────────────────────────────────────────────────────────
 
@@ -363,9 +367,12 @@ export const spaceIn = ({ space }: JsonObject): string => {
   return space
 }
 
+/** One that was asked for by its number, so it has one. */
+export type OpenPage = Page & { id: string }
+export const pageAt = async (way: Way, parts: Asks, page: string, isTrashed?: boolean): Promise<OpenPage> => ({ ...(await way.page(parts, page, isTrashed)), id: page })
 /** Nobody reads or changes a page that lies in the trash or is not published by mistake. */
-export async function openPage(way: Way, parts: Asks, page: string): Promise<Page> {
-  const found = await way.page(parts, page)
+export async function openPage(way: Way, parts: Asks, page: string): Promise<OpenPage> {
+  const found = await pageAt(way, parts, page)
   const noun = NOUNS[way.kind]
   if (found.state !== 'current') throw new BadInput(found.state === 'trashed' ? `The ${noun} "${found.title}" lies in the trash.` : found.state === 'archived' ? `The ${noun} "${found.title}" is in the archive.` : `This ${noun} is not published.`)
   return found
@@ -376,14 +383,18 @@ export async function shownFiles(way: Way, parts: Asks, page: string | null, mar
   for (const name of way.texts.shows(markdown)) {
     const [file] = page === null ? [] : await way.files(parts, page, 1, name)
     if (!file) throw new BadInput(`The ${NOUNS[way.kind]} has no file "${name.slice(0, 200)}". ${way.kind === 'page' ? 'Add the file to the page first, and then show it.' : 'A picture in a blog post needs its address.'}`)
-    files.set(name, { id: file.media ?? file.id, collection: `contentId-${page}` })
+    files.set(name, { id: file.media ?? inAnswer(file.id, 'the number of the file'), collection: `contentId-${page}` })
   }
   return files
 }
+/** The number that a page has now, without which nobody knows what may be changed. */
+/** The space that a page is in: who may open it depends on that. */
+export const spaceOf = ({ space }: Pick<Page, 'space'>): string => inAnswer(space, 'the space of the page')
+export const versionOf = ({ last }: Pick<Page, 'last'>): number => inAnswer(last.number, 'the version of the page')
 /** The number of the version that is open now is no older one. */
-export async function versionAt(way: Way, parts: Asks, now: Page, version: number): Promise<Pick<Page, 'title' | 'text' | 'last'>> {
-  if (version === now.last.number) return now
-  if (version > now.last.number || version < 1) throw new BadInput(`"${now.title}" has no version ${version}. "list-versions" says which there are.`)
+export async function versionAt(way: Way, parts: Asks, now: OpenPage, version: number): Promise<Pick<Page, 'title' | 'text' | 'last'>> {
+  if (version === versionOf(now)) return now
+  if (version > versionOf(now) || version < 1) throw new BadInput(`"${now.title}" has no version ${version}. "list-versions" says which there are.`)
   return way.older(parts, now.id, version)
 }
 

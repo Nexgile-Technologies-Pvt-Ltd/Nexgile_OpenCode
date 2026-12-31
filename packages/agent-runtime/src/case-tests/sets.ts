@@ -152,7 +152,9 @@ export class CaseSetDesk {
     const { store, releases } = this.options
     const found = await store.inArea(areaId, (tx) => findForSet(tx, asked), 'case_sets.find')
     const packages = new Map(await Promise.all([...new Set(found.candidates.map(({ releaseDigest }) => releaseDigest))].map(async (digest) => [digest, await releases.load(areaId, digest)] as const)))
-    const there = found.candidates.filter(({ releaseDigest }) => packages.get(releaseDigest))
+    const closed = await store.inArea(areaId, async (tx) => this.options.classes?.closedRuns(tx, found.candidates.map(({ id }) => id)), 'case_sets.classed')
+    const open = found.candidates.filter(({ id }) => !closed?.has(id))
+    const there = open.filter(({ releaseDigest }) => packages.get(releaseDigest))
     const candidates: Candidate[] = []
     for (let at = 0; at < there.length; at += MAY_READ_AT_ONCE) {
       signal.throwIfAborted()
@@ -160,9 +162,9 @@ export class CaseSetDesk {
       const readable = await mayRead(some.map(({ id }) => id))
       for (const one of some) if (readable.has(one.id)) candidates.push({ ...one, result: this.resultOf(one, packages) })
     }
-    const [noRelease, others] = [found.candidates.length - there.length, there.length - candidates.length]
-    const leftOut: LeftOutOfSet = { ...found.leftOut, ...(noRelease > 0 && { no_release: noRelease }), ...(others > 0 && { others_data: others }) }
-    return { found: found.found, able: (found.packages.find((one) => one.package === found.package)?.able ?? 0) - noRelease - others, leftOut, packages: found.packages, package: found.package, candidates, reasons }
+    const [classed, noRelease, others] = [found.candidates.length - open.length, open.length - there.length, there.length - candidates.length]
+    const leftOut: LeftOutOfSet = { ...found.leftOut, ...(classed > 0 && { classed }), ...(noRelease > 0 && { no_release: noRelease }), ...(others > 0 && { others_data: others }) }
+    return { found: found.found, able: (found.packages.find((one) => one.package === found.package)?.able ?? 0) - classed - noRelease - others, leftOut, packages: found.packages, package: found.package, candidates, reasons }
   }
   private resultOf({ releaseDigest, workflow, endStep, state }: FoundCandidate, packages: ReadonlyMap<string, Awaited<ReturnType<CaseSetDeskOptions['releases']['load']>>>): string {
     return resultOfStep(packages.get(releaseDigest)!, workflow, endStep) ?? state

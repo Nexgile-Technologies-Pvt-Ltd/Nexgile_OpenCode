@@ -1,6 +1,6 @@
 /** SCN-7: new code against a set: what is a copy, of which project, and what is none. The code here is made up. */
 import { describe, expect, it } from 'bun:test'
-import { compare, NotASet, readSet, writeSet, type OpenProject, type PublicCodeSet } from '../compare.ts'
+import { compare, MIN_TOKENS, NotASet, readSet, writeSet, type OpenProject, type PublicCodeSet } from '../compare.ts'
 import { languageOf, printsOf, tokensOf } from '../fingerprints.ts'
 
 const QUEUE = `export class WaitingLine {
@@ -101,11 +101,37 @@ describe('a copy is found', () => {
   })
 })
 
+describe('two halves that are far apart there', () => {
+  it('are two passages, not one over everything between them', () => {
+    const between = Array.from({ length: 60 }, (_, i) => `export const setting${i} = ${i}`).join('\n')
+    const [first, second] = [QUEUE, PARSER]
+    const found = hits(`${first}\n${second}`, setOf([{ project: project('apart', 'GPL-3.0-only'), files: { 'all.js': `${first}\n${between}\n${second}` } }]))
+    expect(found).toHaveLength(2)
+    for (const hit of found) expect(hit.theirTo - hit.theirFrom).toBeLessThan(40)
+    expect(found[1]!.theirFrom).toBeGreaterThan(80)
+  })
+})
+
 describe('what is no copy', () => {
   it('own code, a usual loop, a part of a few lines', () => {
     expect(hits('export function sum(list) {\n  let all = 0\n  for (const n of list) all += n\n  return all\n}\n')).toEqual([])
     expect(hits(QUEUE.split('\n').slice(7, 12).join('\n'))).toEqual([])
     expect(hits('')).toEqual([])
+  })
+
+  it('a passage of twelve short lines, though every word of it is there', () => {
+    // eight fingerprints of the project, over fewer words than many people write the same
+    const short = QUEUE.split('\n').slice(0, 12).join('\n')
+    expect(tokensOf(short, 'js').count).toBeLessThan(MIN_TOKENS)
+    expect(printsOf(tokensOf(short, 'js')).hash.length).toBeGreaterThanOrEqual(6)
+    expect(hits(short)).toEqual([])
+    expect(hits(QUEUE.split('\n').slice(0, 18).join('\n'))).toHaveLength(1)
+  })
+
+  it('a passage of which less than half stands there', () => {
+    // a line of our own after each four of theirs: a chain of the same numbers goes over all of it, and most numbers are others
+    const mixed = QUEUE.split('\n').flatMap((line, i) => (i % 5 === 4 ? [line, '    if (!row.id) return'] : [line])).join('\n')
+    expect(hits(mixed)).toEqual([])
   })
 
   it('an empty set gives nothing', () => expect(hits(QUEUE, setOf([]))).toEqual([]))

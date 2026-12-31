@@ -11,6 +11,7 @@
  * - `tables`, the type and an order: all tables of the file, with what stands in their columns (DAT-6)
  * - `begin`, the type and an order: the first rows of a table, as they are shown
  * - `lines`, the type and an order: the lines of the file as a person reads them (FIL-4)
+ * - `edges` and the type: what stands around its text, such as the head of a page (GRD-3)
  * - `print` and the type of a file of Word, Excel or PowerPoint: the file as a PDF (FIL-4)
  *
  * The first two take two numbers more: how long the parts are, and how much of one stands in the next one again (KBS-4). An order has them in it.
@@ -49,6 +50,7 @@ else if (form === 'rows') {
   const { readTableBegin } = await import('./whole/table-begin.ts')
   await say(await readTableBegin(bytes, others[0]!, JSON.parse(others[1]!) as TableBeginOrder))
 } else if (form === 'lines') await say(await (await import('./whole/lines.ts')).readLines(bytes, others[0] as ReadableContentType, JSON.parse(others[1]!) as LinesOrder))
+else if (form === 'edges') await say(await (await import('./edges.ts')).readEdges(bytes, others[0]!))
 else if (form === 'print') await say(await (await import('./office/printed.ts')).printFile(wholeOf(bytes), others[0] as PrintedType))
 else {
   const type = form === 'whole' ? others.shift()! : ''

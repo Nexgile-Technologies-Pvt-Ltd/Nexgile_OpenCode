@@ -2,12 +2,13 @@
 import { pause } from '@nexgile/agent-runtime/clock'
 import { createDocumentReader, createPrinter, type DocumentReader, PrintedFiles, type Printer, RemoteOffice } from '@nexgile/agent-runtime/documents'
 import { AreaFiles } from '@nexgile/agent-runtime/area-files'
+import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import { type ContentChecksOptions, keepsFromModels, rulesForFiles, type RulesForFiles } from '@nexgile/agent-runtime/content-checks'
-import type { Clock, ContentOf, ContentPlace, DurableEngine, LinkedSystems, RunScope } from '@nexgile/agent-runtime/contracts'
-import { BroughtFiles, type FetchFile, type FileRules, Files, type LinksOfAreas, ScannerAway, USUAL_FILE_RULES, USUAL_MOST_OF_AN_AREA } from '@nexgile/agent-runtime/files'
+import { type Clock, type ContentOf, type ContentPlace, type DurableEngine, LinkedRefused, type LinkedSystems, type RunScope } from '@nexgile/agent-runtime/contracts'
+import { BroughtFiles, type FetchFile, type FileRules, Files, type FilesOptions, type LinksOfAreas, ScannerAway, USUAL_FILE_RULES, USUAL_MOST_OF_AN_AREA } from '@nexgile/agent-runtime/files'
 import { MOST_PICTURES, MOST_PICTURES_OF_LARGE, type ShownToModels } from '@nexgile/agent-runtime/people'
-import { AskedPages, createPageReader, createPageShower, type Languages, type LaterPages, type PagePieces, type PageReader, type PageShower, PageWaits, PapersOfFiles, PieceCorrections, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
+import { AskedPages, createPageReader, createPageShower, type Languages, type LaterPages, type PagePieces, type PageReader, type PageShower, PageWaits, PapersOfFiles, PieceCorrections, ReadPages, textsOfFile, WordCorrections } from '@nexgile/agent-runtime/recognition'
 import type { ForgettingEngine, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type FileGiver, listAreas, loadFile, settleTroubles, type Store, type WholeRoom } from '@nexgile/agent-runtime/store'
 import { fileOfSheet, type SheetFile, type SheetFileKind, type SheetToFile } from '@nexgile/agent-runtime/sheets'
@@ -78,7 +79,7 @@ export type FileDesk = Files & {
 }
 
 /** `fetchFile`: that of the connectors. `fetch`: that of the network. */
-export function createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf, companyLooks, pieces, fetchFile, links, fetch, room }: { links: LinksOfAreas;  settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; areaSettings: Pick<AreaSettingsNow, 'of' | 'onChange'>; engine: ForgettingEngine & Pick<DurableEngine, 'signal'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf: ContentChecksOptions['policyOf']; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; pieces: PagePieces; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response>; /** The storage of the whole Runtime, where it has a limit. */ room?: WholeRoom | undefined }): { part: Part; files: FileDesk } {
+export function createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf, companyLooks, classes, pieces, fetchFile, links, fetch, room }: { classes: ClassDesk; links: LinksOfAreas; settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; areaSettings: Pick<AreaSettingsNow, 'of' | 'onChange'>; engine: ForgettingEngine & Pick<DurableEngine, 'signal'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf: ContentChecksOptions['policyOf']; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; pieces: PagePieces; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response>; /** The storage of the whole Runtime, where it has a limit. */ room?: WholeRoom | undefined }): { part: Part; files: FileDesk } {
   const rules = new Map(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
   const from = new Map(settings.areas.map(({ id, files }) => [id, files.from]))
   const picturesIn = (areaId: string) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures
@@ -98,9 +99,21 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
   const words = createPageReader()
   const languagesOf = (areaId: string): Languages => picturesIn(areaId).languages
   const pagesRead = new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf, reader: words, pieces })
+  /** One that takes too much to read, or that a reader breaks at, counts as one that nobody can read. */
+  const classOf: FilesOptions['classOf'] = async (areaId, { name, type, digest, hasPassword, bytes, stated }, signal) => {
+    if (!classes.isOn(areaId)) return null
+    const texts = await textsOfFile({ documents, reader: words }, { name, type, bytes, hasPassword }, languagesOf(areaId), signal).catch((error: unknown) => {
+      signal.throwIfAborted()
+      // its system does not give it now, or not at all
+      if (error instanceof LinkedRefused) throw error
+      log.warn('file_class_not_read', { area: areaId, ...errorWords(error) })
+      return null
+    })
+    return classes.classOfFile(areaId, digest, texts, stated)
+  }
   const papers = new PapersOfFiles(documents)
   const openedOf: FileDesk['openedOf'] = async (area, found) => (found.kind === 'start' ? files.opened(area, found.file) : loadFile(store.objects, area, found.file))
-  const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, links, hasRoom: (area, size) => ofArea.hasRoom(area, size), room, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
+  const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, classOf, rulesOf: rulesIn, links, hasRoom: (area, size) => ofArea.hasRoom(area, size), room, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
     ofArea,
     linked: links.systems,

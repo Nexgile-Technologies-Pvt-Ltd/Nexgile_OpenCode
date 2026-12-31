@@ -114,13 +114,23 @@ function HelperMark({ state }: { state: RecoveryHelper['state'] }) {
 }
 
 /** Stops one helper, or lets it go on. When its area changed since the last look, it is read again and the press counts once more. */
-function useHelperPress(client: SpecsClient, params: RunParams, store: RunWorkStore, isNew: boolean, onSaid: (words: string) => void) {
+function useHelperPress(client: SpecsClient, params: RunParams, store: RunWorkStore, helpers: readonly RecoveryHelper[] | undefined, isNew: boolean, onSaid: (words: string) => void) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<RecoveryProblem | null>(null)
   const { orgId, projectId, runId } = params
+  // "it is in the line again" holds until it is done
+  const again = useRef<string | null>(null)
+  useEffect(() => {
+    const helper = again.current === null ? undefined : helpers?.find((h) => h.id === again.current)
+    if (again.current === null || !helpers || helper?.state === 'waiting' || helper?.state === 'running') return
+    again.current = null
+    onSaid('')
+  }, [helpers, onSaid])
   const onPress = async (helper: RecoveryHelper, what: 'stop' | 'goOn') => {
     if (busy) return
+    let goesOn = what === 'goOn'
+    again.current = null
     setBusy(helper.id)
     setProblem(null)
     const send = async (h: RecoveryHelper) =>
@@ -136,8 +146,10 @@ function useHelperPress(client: SpecsClient, params: RunParams, store: RunWorkSt
       onSaid(t(what === 'stop' ? 'specs.recovery.work.stopped' : 'specs.recovery.work.goesOn', { name: helperName(t, helper, isNew) }))
     } catch (error) {
       setProblem(recoveryProblem(error))
+      goesOn = false
     }
     await store.readAnew()
+    again.current = goesOn ? helper.id : null
     setBusy(null)
   }
   return { busy, problem, onPress }
@@ -430,7 +442,7 @@ export function WritingBoard({ org, project, client, params, run, userId, seq, i
 
   const [said, onSaid] = useSaid()
   const { asking, problems, onAsk } = useAskLine(reports, onSaid)
-  const { problem: refused, ...press } = useHelperPress(client, params, store, run.isNew === true, onSaid)
+  const { problem: refused, ...press } = useHelperPress(client, params, store, work?.helpers, run.isNew === true, onSaid)
   const sheet = useSheet()
   const shown = sheet?.kind === LINE_SHEET ? sheet : null
   const rest = useRef<HTMLDetailsElement>(null)

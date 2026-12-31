@@ -128,6 +128,12 @@ export class WithStatus<T> {
   ) {}
 }
 
+/** An answer that the handler has as JSON already, because most of it is kept so. Where answers are checked against their schema, it is read for that. */
+export class JsonText<T> {
+  declare readonly of: T
+  constructor(readonly json: string) {}
+}
+
 export interface RedirectOutput {
   location: string
   /**
@@ -163,7 +169,7 @@ export interface HtmlOutput {
   status?: 200 | 404
 }
 
-type JsonOutput<Route> = Route extends { response: infer S extends z.ZodType } ? z.input<S> | WithStatus<z.input<S>> : never
+type JsonOutput<Route> = Route extends { response: infer S extends z.ZodType } ? z.input<S> | WithStatus<z.input<S>> | JsonText<z.input<S>> : never
 
 export type RouteOutput<Route extends AnyRouteDef = AnyRouteDef> = IsAnyRoute<Route> extends true
   ? unknown
@@ -765,7 +771,8 @@ function buildResponse(
       return new Response((out as HtmlOutput).html, { status: (out as HtmlOutput).status ?? route.status ?? 200, headers })
     }
     default: {
-      const value = out instanceof WithStatus ? out.body : out
+      const isText = out instanceof JsonText
+      const value = isText ? (config.validateResponses ? JSON.parse(out.json) : undefined) : out instanceof WithStatus ? out.body : out
       const status = out instanceof WithStatus ? out.status : (route.status ?? 200)
       if (config.validateResponses && status !== 204) {
         const result = (route.response as z.ZodType).safeParse(value)
@@ -783,7 +790,7 @@ function buildResponse(
       let json: string
       try {
         // a name that was cut to a length for this answer may end with half of an emoji
-        json = value === undefined ? JSON.stringify(value) : wholeJson(JSON.stringify(value))
+        json = isText ? wholeJson(out.json) : value === undefined ? JSON.stringify(value) : wholeJson(JSON.stringify(value))
       } catch (err) {
         ctx.log.error('Response is not serialisable', { event: 'response_invalid', route: route.id, err })
         throw new ApiError('internal', undefined, { cause: err })

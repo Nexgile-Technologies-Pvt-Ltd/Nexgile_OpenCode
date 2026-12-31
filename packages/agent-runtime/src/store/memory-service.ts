@@ -173,6 +173,8 @@ export interface CarriedRow extends MemoryEntryKey {
 export interface EntryToCarry extends CarriedRow, Pick<MemoryRow, 'package' | 'agent' | 'field' | 'subject'> {
   newest: number
   text: string
+  /** Of the newest version. Null: a person or a program has written it. */
+  runId: string | null
   at: Date
   until: Date
 }
@@ -200,9 +202,20 @@ export async function takeMemoryToCarry(tx: AreaTx, service: string, { holder, u
       returning o.memory_id, o.number, o.about, o.state, o.there, o.version, o.sent, due.tried_at, o.seen_at, o.tries
     )
     select t.memory_id as memory, t.number, t.about, t.state, t.there, t.version, t.sent, t.tried_at as "triedAt", t.seen_at as "seenAt", t.tries, m.package, m.agent, nullif(m.field, '') as field, m.subject,
-      s.version as newest, e.text, e.written_at as at, e.until
+      s.version as newest, e.text, e.run_id as "runId", e.written_at as at, e.until
     from taken t join agent_memories m on m.area_id = ${tx.area} and m.id = t.memory_id join agent_memory_state s on s.area_id = ${tx.area} and s.memory_id = t.memory_id and s.number = t.number
       join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version = s.version`)
+}
+
+/** What is there from cases that have one of these classes by now is looked at once more: it comes back, and the service deletes it. `null`: cases without a class. Gives how many. */
+export async function takeMemoryBack(tx: AreaTx, classes: ReadonlyArray<string | null>): Promise<number> {
+  return (await sqlOf(tx)`
+    update memory_outside o set state = 'waits', tries = 0, after = null
+    from agent_memory_state s join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version = s.version
+      cross join lateral (select case_id from runs where area_id = e.area_id and id = e.run_id limit 1) r
+    where o.area_id = ${tx.area} and o.state in ('there', 'differs') and s.area_id = o.area_id and s.memory_id = o.memory_id and s.number = o.number
+      and coalesce((select class from case_classes where area_id = ${tx.area} and case_id = r.case_id), '-') in (select jsonb_array_elements_text(${JSON.stringify(classes.map((one) => one ?? '-'))}::text::jsonb))
+    returning o.number`).length
 }
 
 /** Takes what the service has to delete about one subject. */

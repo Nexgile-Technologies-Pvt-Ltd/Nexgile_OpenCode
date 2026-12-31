@@ -2,6 +2,7 @@
 import type { RouteResponse, Routes } from '@nexgile/platform-client'
 import type { SettingsValue } from '@nexgile/platform-client/schemas/settings-kinds'
 import { readOrgPause } from '../../../automations/store.ts'
+import { ApiError } from '../../../http/errors.ts'
 import { driver, everyPage, only, those, type Calls, type Found } from '../driver.ts'
 import { afterMade, needed, refused } from './shared.ts'
 
@@ -108,7 +109,15 @@ export const workspaces = [
     list: async (c) => ({ items: await automations(c) }),
     // two projects can have an automation of the same name
     twin: async (c, value) => (await automations(c)).find((a) => a.value.projectId === value.projectId && a.value.name.toLowerCase() === value.name.toLowerCase())?.id ?? null,
-    create: async (c, { projectId, isOn, ...value }) => (await c.call('specs.automations.create', { params: { projectId }, body: { ...value, enabled: isOn } })).automation.id,
+    async create(c, { projectId, isOn, ...value }) {
+      try {
+        return (await c.call('specs.automations.create', { params: { projectId }, body: { ...value, enabled: isOn } })).automation.id
+      } catch (err) {
+        // the page is inside the project; here the project is a field
+        if (err instanceof ApiError && err.code === 'not_found') refused('projectId', 'is not a project that you may see')
+        throw err
+      }
+    },
     async change(c, was, value, changed) {
       const fields = those(value, changed, 'name', 'triggers', 'action', 'restrictions')
       if (Object.keys(fields).length > 0) await c.call('specs.automations.update', { params: { automationId: was.id }, body: { ...fields, expectedUpdatedAt: was.seen as string } })

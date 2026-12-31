@@ -224,7 +224,7 @@ describe('the record', () => {
   })
   test('the table for the legal department: a line for each passage, the words of the page, no formula of a spreadsheet, and who took it', async () => {
     await three()
-    await x.f.w.t.admin`update public_code_checks set hits = jsonb_set(hits, '{0,project,name}', '"=HYPERLINK(1)"') where branch = 'feature/pairs'`
+    await x.f.w.t.admin`update public_code_checks set hits = jsonb_set(jsonb_set(hits, '{0,project,name}', '"=HYPERLINK(1)"'), '{0,isAllowed}', 'true') where branch = 'feature/pairs'`
     const file = await x.ask(P().viewer, 'GET', '/checks/file')
     expect([file.status, file.headers.get('content-type'), file.headers.get('cache-control')]).toEqual([200, 'text/csv; charset=utf-8', 'private, no-store'])
     expect(file.headers.get('content-disposition')).toMatch(/^attachment; .*public-code-checks-\d{4}-\d\d-\d\d\.csv/)
@@ -232,7 +232,7 @@ describe('the record', () => {
     expect(lines).toHaveLength(4)
     expect(lines[0]).toBe('Checked at,Repository,Branch,Pull request,Commit,What came of it,Compared,Compared with,New lines,File,Lines,Alike,Open source project,Licence,File there,Also in,Your rule,Address of the project')
     expect(lines[1]).toContain('Nothing found,Checked.,2026-12-01')
-    expect(lines[2]).toMatch(/Named in the pull request.*'=HYPERLINK/)
+    expect(lines[2]).toMatch(/Named in the pull request.*'=HYPERLINK.*This project may be used\./)
     expect(lines[3]).toContain('https://github.com/acme/shop/pull/219')
     for (const word of ['To be written anew', 'waiting-line 2.1.0', 'GPL-3.0-only', 'lib/waiting-line.js:', 'Write it anew', 'https://waiting-line.example.test']) expect(lines[3]).toContain(word)
     expect((await x.ask(P().viewer, 'GET', '/checks/file?separator=semicolon&show=hits&q=feature/line')).text.trimEnd().split('\r\n')).toHaveLength(2)

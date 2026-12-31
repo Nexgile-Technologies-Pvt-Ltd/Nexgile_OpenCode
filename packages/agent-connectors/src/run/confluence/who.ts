@@ -12,10 +12,10 @@
  */
 import { BadInput, KeptClosed, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { isText, NOTHING_BEGUN } from '../common.ts'
+import { inAnswer, isText, NOTHING_BEGUN, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show, ShownRight } from '../shown.ts'
-import { type Asks, contentOf, get, openPage, type Page, pageIn, type PageV2, type Person, some, type Way } from './shared.ts'
+import { type Asks, contentOf, get, openPage, type OpenPage, ownAccount, pageIn, type PageV2, type Person, some, spaceOf, type User, type Way } from './shared.ts'
 
 /** Somebody who is named at a page. `id`: what stands in an input: the number of a person, or `group:` and the name of a group. */
 interface Named { id: string; name: string; isGroup: boolean; /** How the system itself names them in a change. */ key: string }
@@ -30,20 +30,26 @@ const MOST_NAMED = 200
 
 const groupsById = async (parts: Asks, ids: readonly string[]): Promise<Map<string, string>> => new Map(await Promise.all([...new Set(ids)].map(async (id): Promise<[string, string]> => {
   const { value, status } = await get(parts, '/rest/api/group/by-id', {}, { id }, { takes: [403, 404] })
-  return [id, status === 200 ? String((value as JsonObject).name) : id]
+  return [id, (status === 200 ? textOrNull((value as JsonObject).name) : null) ?? id]
 })))
 async function groupCalled(way: Way, parts: Asks, name: string): Promise<Named> {
   const none = () => new BadInput(`Confluence has no group "${name.slice(0, 200)}", or the account may not see it.`)
   if (way.isCloud) {
     const all = await some<{ id: string; name: string }>(parts, { path: '/rest/api/group/picker', query: { query: name }, each: 200 }, 1, (one) => one.name.toLowerCase() === name.toLowerCase())
     if (!all[0]) throw none()
-    return { id: `${GROUP}${all[0].name}`, name: all[0].name, isGroup: true, key: all[0].id }
+    return { id: `${GROUP}${all[0].name}`, name: all[0].name, isGroup: true, key: inAnswer(all[0].id, 'the number of the group') }
   }
   const { value, status } = await get(parts, '/rest/api/group/{group}', { group: name }, {}, { takes: [404] })
   if (status === 404) throw none()
-  const its = String((value as JsonObject).name)
-  return { id: `${GROUP}${its}`, name: its, isGroup: true, key: its }
+  const its = inAnswer((value as { name?: string }).name, 'the name of the group')
+  return groupNamed(its)
 }
+/** Own servers name a person by one thing in an answer and by another in a change, so both have to be there. */
+const userNamed = ({ userKey, username, displayName }: User): Named => {
+  const key = inAnswer(username, 'the name with which somebody signs in')
+  return { id: inAnswer(userKey, 'the number of a person'), name: displayName ?? key, isGroup: false, key }
+}
+const groupNamed = (name: string): Named => ({ id: `${GROUP}${name}`, name, isGroup: true, key: name })
 async function personCalled(way: Way, parts: Asks, id: string): Promise<Named> {
   const none = () => new BadInput(`"${id.slice(0, 200)}" is nobody in Confluence. Give the number of a person from "find-people", or a group as "${GROUP}Finance".`)
   if (!/^[\w:-]{1,128}$/.test(id)) throw none()
@@ -54,8 +60,7 @@ async function personCalled(way: Way, parts: Asks, id: string): Promise<Named> {
   }
   const { value, status } = await get(parts, '/rest/api/user', {}, { key: id }, { takes: [404] })
   if (status === 404) throw none()
-  const { userKey, username, displayName } = value as JsonObject
-  return { id: String(userKey), name: String(displayName ?? username), isGroup: false, key: String(username) }
+  return userNamed(value as User)
 }
 /** The two lists of one page name the same people again and again: each of them is asked for once. */
 const namesOf = (way: Way, parts: Asks) => {
@@ -76,15 +81,15 @@ async function namedIn(way: Way, parts: Asks, list: Json | undefined, field: str
   return all
 }
 export async function ourselves(way: Way, parts: Asks): Promise<Named> {
-  const me = await way.me(parts)
-  return personCalled(way, parts, me)
+  return personCalled(way, parts, await ownAccount(way, parts))
 }
 
 // ── What holds now ────────────────────────────────────────────────────────────
 
 const KINDS = { open: 'read', change: 'update' } as const
 type State = 'OPEN' | 'EDIT_RESTRICTED' | 'VIEW_RESTRICTED'
-const stateOf = async (parts: Asks, kind: string, id: string): Promise<State> => ((await get(parts, `/api/v2/${kind}/{id}/restriction-state`, { id })).value as { state: State }).state
+const stateOf = async (parts: Asks, kind: string, id: string): Promise<State> =>
+  inAnswer(((await get(parts, `/api/v2/${kind}/{id}/restriction-state`, { id })).value as { state?: State }).state, 'who may open the page')
 interface Entry { operation: 'read' | 'update'; principal: { principalType: 'user' | 'group'; principalId: string } }
 interface Restrictions { restrictions?: { user?: { results?: Array<{ userKey?: string; username?: string; displayName?: string }> }; group?: { results?: Array<{ name: string }> } } }
 const EXPAND = Object.values(KINDS).flatMap((kind) => ['user', 'group'].map((who) => `${kind}.restrictions.${who}`)).join(',')
@@ -93,10 +98,11 @@ async function doorsOf(way: Way, parts: Asks, page: string): Promise<Doors> {
   if (!way.isCloud) {
     const { value } = await get(parts, '/rest/api/content/{page}/restriction/byOperation', { page }, { expand: EXPAND })
     const of = (kind: 'read' | 'update'): Named[] | null => {
-      const { user, group } = (value as unknown as Record<string, Restrictions | undefined>)[kind]?.restrictions ?? {}
+      // a list that is not there is no list with nobody in it
+      const { user, group } = inAnswer((value as unknown as Record<string, Restrictions | undefined>)[kind]?.restrictions, `who may ${kind === 'read' ? 'open' : 'change'} the page`)
       const all = [
-        ...(user?.results ?? []).map(({ userKey, username, displayName }): Named => ({ id: String(userKey), name: displayName ?? String(username), isGroup: false, key: String(username) })),
-        ...(group?.results ?? []).map(({ name }): Named => ({ id: `${GROUP}${name}`, name, isGroup: true, key: name })),
+        ...inAnswer(user?.results, 'the people whom a page names').map(userNamed),
+        ...inAnswer(group?.results, 'the groups that a page names').map(({ name }): Named => groupNamed(inAnswer(name, 'the name of a group'))),
       ]
       return all.length === 0 ? null : all
     }
@@ -105,7 +111,7 @@ async function doorsOf(way: Way, parts: Asks, page: string): Promise<Doors> {
   const state = await stateOf(parts, 'pages', page)
   if (state === 'OPEN') return OPEN
   const entries = await some<Entry>(parts, { path: '/api/v2/pages/{page}/permissions', values: { page }, each: 250 }, 1_000)
-  const ids = (type: 'user' | 'group') => [...new Set(entries.filter(({ principal }) => principal.principalType === type).map(({ principal }) => principal.principalId))]
+  const ids = (type: 'user' | 'group') => [...new Set(entries.filter(({ principal }) => principal.principalType === type).map(({ principal }) => inAnswer(principal.principalId, 'the number of a person')))]
   const [people, groups] = [await way.named(parts, ids('user').map((id): Person => ({ id, name: null }))), await groupsById(parts, ids('group'))]
   const of = (kind: 'read' | 'update'): Named[] => entries.filter(({ operation }) => operation === kind).map(({ principal: { principalType, principalId } }): Named => {
     const isGroup = principalType === 'group'
@@ -117,10 +123,13 @@ async function doorsOf(way: Way, parts: Asks, page: string): Promise<Doors> {
 }
 
 /** What stands above a page and is closed itself, the highest first. */
-export async function closedAbove(way: Way, parts: Asks, page: Pick<Page, 'id'>): Promise<Array<{ page: string; title: string }>> {
+export async function closedAbove(way: Way, parts: Asks, page: Pick<OpenPage, 'id'>): Promise<Array<{ page: string; title: string }>> {
   if (!way.isCloud) {
-    const above = (await contentOf(parts, page.id, { expand: 'ancestors' })).ancestors ?? []
-    const all = await Promise.all(above.map(async ({ id, title }) => ({ page: String(id), title: title ?? '', isClosed: (await doorsOf(way, parts, String(id))).open !== null })))
+    const above = inAnswer((await contentOf(parts, page.id, { expand: 'ancestors' })).ancestors, 'what stands above the page')
+    const all = await Promise.all(above.map(async ({ id: its, title }) => {
+      const id = String(inAnswer(its, 'the number of a page above it'))
+      return { page: id, title: title ?? '', isClosed: (await doorsOf(way, parts, id)).open !== null }
+    }))
     return all.filter(({ isClosed }) => isClosed).map(({ page: id, title }) => ({ page: id, title }))
   }
   // from the page up, with the rights that reading a page needs anyway
@@ -141,7 +150,7 @@ const MOST_LEVELS = 50
  * What is below a closed page is closed with it. So a page that goes elsewhere, and a copy of it, would be open to more people than before. Nobody hears of
  * that when a page is moved, so it is refused, unless the page names its own people or the new place is below the same closed pages.
  */
-export async function staysClosed(way: Way, parts: Asks, page: Pick<Page, 'id' | 'title'>, below: string | null): Promise<void> {
+export async function staysClosed(way: Way, parts: Asks, page: Pick<OpenPage, 'id' | 'title'>, below: string | null): Promise<void> {
   const above = await closedAbove(way, parts, page)
   if (above.length === 0 || (await doorsOf(way, parts, page.id)).open !== null) return
   const there = new Set(below === null ? [] : [...(await closedAbove(way, parts, { id: below })).map((one) => one.page), ...((await doorsOf(way, parts, below)).open === null ? [] : [below])])
@@ -172,7 +181,7 @@ const isSame = (one: Doors, other: Doors): boolean => ([['open', one.open, other
   return key(a) === key(b)
 })
 /** What an action wants: exactly these, or what was there before one of ours. */
-interface Wanted { page: Page; now: Doors; then: Doors; us: Named }
+interface Wanted { page: OpenPage; now: Doors; then: Doors; us: Named }
 type Reads = Asks & Pick<FunctionParts, 'input'>
 async function beforeIn(way: Way, parts: Asks, before: Json): Promise<Doors> {
   const { mayOpen, mayChange } = isObject(before) ? before : {}
@@ -250,7 +259,7 @@ const shownChange = (way: Way, wanted: (way: Way, parts: Reads) => Promise<Wante
   const { page, now, then: asked, us } = await wanted(way, { input, ask })
   const then = asItWillBe(way, asked)
   const rows: ShownRight[] = [
-    { who: page.space, standsFor: 'everybody', before: everyone(now), after: everyone(then) },
+    { who: spaceOf(page), standsFor: 'everybody', before: everyone(now), after: everyone(then) },
     ...allNamed(now, then).map((one): ShownRight => ({ who: one.name, ...(one.id === us.id ? { standsFor: 'us' as const } : one.isGroup ? { standsFor: 'group' as const } : {}), before: mayOf(now, one.id), after: mayOf(then, one.id) })),
   ]
   const isOther = ({ before, after }: ShownRight) => before !== after

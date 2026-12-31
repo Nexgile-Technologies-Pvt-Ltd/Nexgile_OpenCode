@@ -9,10 +9,10 @@
  */
 import { BadInput, NotDone, NotYet } from '../../calls/fill.ts'
 import type { JsonObject } from '../../json.ts'
-import { afterAnOrder, attemptAt, CLOCKS_MS, isText, NOTHING_BEGUN, stillComing } from '../common.ts'
+import { afterAnOrder, attemptAt, CLOCKS_MS, inAnswer, isText, NOTHING_BEGUN, stillComing, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
-import { markOf, nextVersion } from './changes.ts'
-import { MOST_OF_A_TITLE, type Asks, get, isSameWords, lacks, openPage, type Page, pageIn, read, some, spaceIdOf, spaceIn, titleIn, type Way } from './shared.ts'
+import { markOf, nextVersion, wholeText } from './changes.ts'
+import { MOST_OF_A_TITLE, type Asks, get, isSameWords, lacks, openPage, type OpenPage, ownAccount, type Page, pageIn, read, some, spaceIdOf, spaceIn, spaceOf, titleIn, type Way } from './shared.ts'
 import { staysClosed } from './who.ts'
 
 // ── Another place ─────────────────────────────────────────────────────────────
@@ -23,15 +23,16 @@ const placeIn = ({ place = 'below' }: JsonObject): Place => {
   if (typeof place !== 'string' || !Object.hasOwn(PLACES, place)) throw new BadInput('"place" is "below", "before" or "after".')
   return place as Place
 }
+const BESIDE = 'the number of the page beside it'
 /** Where a page stands now, so that it can go back there: beside its neighbour, or below the page above it. */
-async function whereIs(way: Way, parts: Asks, page: Page): Promise<{ target: string | null; place: Place | null; space: string }> {
-  const { space } = page
+async function whereIs(way: Way, parts: Asks, page: OpenPage): Promise<{ target: string | null; place: Place | null; space: string }> {
+  const space = spaceOf(page)
   if (page.parent === null) return { target: null, place: null, space }
   if (way.isCloud) {
     const beside = await way.below(parts, page.parent, 1_000)
     const at = beside.findIndex(({ id }) => id === page.id)
-    if (at > 0) return { target: beside[at - 1]!.id, place: 'after', space }
-    if (at === 0 && beside.length > 1) return { target: beside[1]!.id, place: 'before', space }
+    if (at > 0) return { target: inAnswer(beside[at - 1]!.id, BESIDE), place: 'after', space }
+    if (at === 0 && beside.length > 1) return { target: inAnswer(beside[1]!.id, BESIDE), place: 'before', space }
   }
   return { target: page.parent, place: 'below', space }
 }
@@ -42,8 +43,8 @@ const movePage = (way: Way): AppFunction => async ({ input, run, known, writeDow
   const [page, other] = [await openPage(way, { ask }, id), await openPage(way, { ask }, target)]
   const above = place === 'below' ? target : other.parent
   if (above === null) throw new BadInput(`"${other.title}" stands at the top of its space. Beside it nobody would find the page, so say below which page it goes.`)
-  const space = isText(input.toSpace) ? spaceIn({ space: input.toSpace }) : page.space
-  if (other.space.toUpperCase() !== space.toUpperCase()) throw new BadInput(`"${other.title}" is in the space ${other.space}, and "${page.title}" in ${page.space}. Whoever may open the other space would see the page. If that is meant, say so with "toSpace".`)
+  const space = isText(input.toSpace) ? spaceIn({ space: input.toSpace }) : spaceOf(page)
+  if (spaceOf(other).toUpperCase() !== space.toUpperCase()) throw new BadInput(`"${other.title}" is in the space ${other.space}, and "${page.title}" in ${page.space}. Whoever may open the other space would see the page. If that is meant, say so with "toSpace".`)
   if (!way.isCloud && page.space !== other.space) throw lacks(way, 'moves a page into another space only in the browser.')
   const before = known === null ? await whereIs(way, { ask }, page) : (known.before as unknown as Awaited<ReturnType<typeof whereIs>>)
   // a second try finds it there already. Its place among the others is said once more, which ends the same
@@ -51,9 +52,9 @@ const movePage = (way: Way): AppFunction => async ({ input, run, known, writeDow
     if (page.parent !== above) await staysClosed(way, { ask }, page, above)
     if (known === null) await writeDown({ before: { ...before } }, 'before')
     if (way.isCloud) await ask({ method: 'PUT', path: `/rest/api/content/{page}/move/${PLACES[place]}/{target}` }, { page: id, target }, { mayRepeat: true })
-    else await ask({ method: 'PUT', path: '/rest/api/content/{page}', body: '${input.next}' }, { page: id, next: nextVersion(way, page, page.text ?? way.texts.written(''), { message: markOf(run), above }) })
+    else await ask({ method: 'PUT', path: '/rest/api/content/{page}', body: '${input.next}' }, { page: id, next: nextVersion(way, page, wholeText(page), { message: markOf(run), above }) })
   }
-  return { page: id, title: page.title, parent: above, wasAt: before.target, wasPlace: before.place, fromSpace: before.space === other.space ? null : before.space }
+  return { page: id, title: page.title, parent: above, wasAt: before.target, wasPlace: before.place, fromSpace: before.space === spaceOf(other) ? null : before.space }
 }
 /** Seen by the page above it, or by its neighbour. One that stands elsewhere goes once more, which ends the same. */
 const movedPage = (way: Way): AppFunction => async ({ input, known, ask }) => {
@@ -65,7 +66,7 @@ const movedPage = (way: Way): AppFunction => async ({ input, known, ask }) => {
     const at = beside.findIndex(({ id }) => id === target)
     if (at < 0 || beside[at + (place === 'after' ? 1 : -1)]?.id !== page.id) return NOTHING_BEGUN
   }
-  return { found: [{ page: page.id, title: page.title, parent: page.parent, wasAt: before.target!, wasPlace: before.place!, fromSpace: before.space === page.space ? null : before.space! }] }
+  return { found: [{ page: page.id, title: page.title, parent: page.parent, wasAt: before.target!, wasPlace: before.place!, fromSpace: before.space === spaceOf(page) ? null : before.space! }] }
 }
 /** To where it stood: the names of what goes in are those of what the other one has given. */
 const isBack = (one: AppFunction): AppFunction => async ({ input: { wasAt, wasPlace, fromSpace, ...input }, ...parts }) => {
@@ -84,7 +85,7 @@ const PARTS = { copyAttachments: true, copyPermissions: true, copyProperties: tr
 
 /** Made by us since this attempt began, with this title and these words. */
 async function madeByUs(way: Way, parts: Asks, run: FunctionParts['run'], { space, title, isOne }: { space: string; title: string; isOne(page: Page): boolean }): Promise<Page | null> {
-  const [from, me] = [Date.parse(attemptAt(run)) - CLOCKS_MS, await way.me(parts)]
+  const [from, me] = [Date.parse(attemptAt(run)) - CLOCKS_MS, await ownAccount(way, parts)]
   return (await way.called(parts, space, title)).find((one) => one.madeBy?.id === me && Date.parse(one.madeAt) >= from && isOne(one)) ?? null
 }
 async function howMany(parts: Asks, page: string, most: number): Promise<number> {
@@ -93,7 +94,7 @@ async function howMany(parts: Asks, page: string, most: number): Promise<number>
   while (open.length > 0 && all <= most) {
     const found = await some<{ id: string }>(parts, { path: '/api/v2/pages/{page}/children', values: { page: open.pop()! }, each: 250 }, most + 1)
     all += found.length
-    open.push(...found.map(({ id }) => id))
+    open.push(...found.map(({ id }) => inAnswer(id, 'the number of a page')))
   }
   return all
 }
@@ -118,13 +119,13 @@ const copyPage = (way: Way): AppFunction => async (parts) => {
   if (target === null && input.alsoBelow === true) throw new BadInput('This page stands at the top of its space. Say in "below" under which page the copies go.')
   const other = target === null ? page : await openPage(way, { ask }, target)
   if (known === null) {
-    if (other.space !== page.space && input.toSpace !== other.space) throw new BadInput(`"${other.title}" is in the space ${other.space}, and "${page.title}" in ${page.space}. Whoever may open the other space would see the copy. If that is meant, say so with "toSpace".`)
+    if (spaceOf(other) !== spaceOf(page) && input.toSpace !== other.space) throw new BadInput(`"${other.title}" is in the space ${other.space}, and "${page.title}" in ${page.space}. Whoever may open the other space would see the copy. If that is meant, say so with "toSpace".`)
     await staysClosed(way, { ask }, page, target)
   }
   if (input.alsoBelow !== true) {
     if (known === null) await writeDown({ isBegun: true })
     const { value } = await ask({ method: 'POST', path: '/rest/api/content/{page}/copy', body: '${input.copy}' }, { page: page.id, copy: { ...PARTS, destination: target === null ? { type: 'space', value: page.space } : { type: 'parent_page', value: target }, pageTitle: title } })
-    return { page: String((value as JsonObject).id), title, pages: 1 }
+    return { page: textOrNull((value as JsonObject).id), title, pages: 1 }
   }
   let task = isText(known?.task) ? known.task : null
   const count = typeof known?.count === 'number' ? known.count : (await howMany({ ask }, page.id, MOST_COPIED)) + 1
@@ -132,7 +133,7 @@ const copyPage = (way: Way): AppFunction => async (parts) => {
   if (task === null) {
     if (known !== null) {
       // the order went out, and nobody heard under which number
-      const found = await madeByUs(way, { ask }, run, { space: other.space, title, isOne: () => true })
+      const found = await madeByUs(way, { ask }, run, { space: spaceOf(other), title, isOne: () => true })
       if (found !== null) return whole(way, parts, found, count)
       const left = stillComing(now(), known.begunAt)
       if (left > 0) throw new NotYet('No answer came from Confluence, and it may have begun with the copy.', left)
@@ -140,11 +141,13 @@ const copyPage = (way: Way): AppFunction => async (parts) => {
     const begunAt = now().toISOString()
     await writeDown({ count, begunAt })
     const { value } = await ask({ method: 'POST', path: '/rest/api/content/{page}/pagehierarchy/copy', body: '${input.copy}' }, { page: page.id, copy: { ...PARTS, copyDescendants: true, destinationPageId: target, titleOptions: { prefix } } })
-    task = String((value as JsonObject).id)
+    task = textOrNull((value as JsonObject).id)
+    // without a number of the order nobody can ask how far it is, so it is looked for later as if no answer had come
+    if (task === null) throw new NotYet(COPYING)
     await afterAnOrder(() => writeDown({ count, begunAt, task }), COPYING)
   }
   await finished(parts, task)
-  const made = await afterAnOrder(() => madeByUs(way, { ask }, run, { space: other.space, title, isOne: () => true }), COPYING)
+  const made = await afterAnOrder(() => madeByUs(way, { ask }, run, { space: spaceOf(other), title, isOne: () => true }), COPYING)
   if (made === null) throw new NotYet(`Confluence has not shown the copy "${title}" yet.`)
   return { page: made.id, title, pages: count }
 }
@@ -163,7 +166,7 @@ async function finished({ ask, wait }: FunctionParts, task: string): Promise<voi
 }
 /** All of them have to be there before anybody hears that it is done. */
 async function whole(way: Way, { ask }: Asks, { id, title }: Page, count: number): Promise<JsonObject> {
-  if ((await howMany({ ask }, id, MOST_COPIED)) + 1 < count) throw new NotYet(`Confluence is still copying the pages below "${title}".`)
+  if ((await howMany({ ask }, inAnswer(id, 'the number of the copy'), MOST_COPIED)) + 1 < count) throw new NotYet(`Confluence is still copying the pages below "${title}".`)
   return { page: id, title, pages: count }
 }
 const copied = (way: Way): AppFunction => async (parts) => {
@@ -172,7 +175,7 @@ const copied = (way: Way): AppFunction => async (parts) => {
   if (known === null || input.alsoBelow === true) return NOTHING_BEGUN
   const page = await openPage(way, { ask }, pageIn(input))
   const ours = read(way, page.text)
-  const space = input.below === undefined ? page.space : (await openPage(way, { ask }, pageIn(input, 'below'))).space
+  const space = input.below === undefined ? spaceOf(page) : spaceOf(await openPage(way, { ask }, pageIn(input, 'below')))
   const found = await madeByUs(way, { ask }, run, { space, title: titleIn(input), isOne: ({ last, text }) => last.number > 1 || isSameWords(read(way, text), ours) })
   return found === null ? NOTHING_BEGUN : { found: [{ page: found.id, title: found.title, pages: 1 }] }
 }
@@ -215,7 +218,7 @@ const templatesIn = async (parts: Asks, space: string | null): Promise<Template[
 const findTemplates = (way: Way): AppFunction => async ({ input, limit, ask }) => {
   const space = input.space === undefined ? null : spaceIn(input)
   const words = isText(input.words) ? input.words.toLowerCase().trim().split(/\s+/) : []
-  const all = [...(space === null ? [] : await templatesIn({ ask }, space)), ...(await templatesIn({ ask }, null))].filter(({ name, description = '' }) => words.every((word) => `${name} ${description}`.toLowerCase().includes(word)))
+  const all = [...(space === null ? [] : await templatesIn({ ask }, space)), ...(await templatesIn({ ask }, null))].filter(({ name, description = '' }) => words.every((word) => [name, description].join(' ').toLowerCase().includes(word)))
   return { templates: all.slice(0, limit + 1).map(({ templateId, name, description, space: its, body }) => ({ template: templateId, name, about: isText(description) ? description : null, space: its?.key ?? null, fields: fieldsOf(body?.storage?.value ?? '').map((one) => ({ ...one })) })) }
 }
 const templateIn = ({ template }: JsonObject): string => {
@@ -235,7 +238,7 @@ const fromTemplate = (way: Way): AppFunction => async ({ input, known, writeDown
   const page: JsonObject = { spaceId: await spaceIdOf({ ask }, space), status: 'current', title, ...(above !== null && { parentId: above }), body: { representation: 'storage', value: body } }
   if (known === null) await writeDown({ isBegun: true })
   const { value } = await ask({ method: 'POST', path: '/api/v2/pages', body: '${input.next}' }, { next: page })
-  return { page: String((value as JsonObject).id), title }
+  return { page: textOrNull((value as JsonObject).id), title }
 }
 /** The cloud keeps the text in a form of its own, so it is held against ours by its letters. */
 const letters = (text: string): string => text.replace(/\[\[.*?\]\]/g, '').replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase()

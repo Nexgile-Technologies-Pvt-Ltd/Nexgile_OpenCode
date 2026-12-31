@@ -59,12 +59,13 @@ import { KnowledgeWindows, type KnowledgeWindow } from './KnowledgeWindows'
 import { canManageKnowledge, knowledgeProblem } from './model'
 import { KNOWLEDGE_OWNERS_FLAG } from './owner-model'
 import { PagesBelow } from './PagesBelow'
+import { PlanFromFiles } from './PlanFromFiles'
 import { countOf, countsWords, downloadProblem, standsIn, takesPage, treeProblem, withoutItself, wouldOpen } from './pages-model'
 import { usePrivate } from './private/usePrivate'
 import { canEraseKnowledge } from './removal-model'
 import { useCopies } from './SimilarFiles'
 import { canDecideKnowledge } from './sources-model'
-import { itemOf, keepsSomething, levelKey, ONLY_YOU, openAt, placeHere, placeInTree, refOf, rulesOf, type KnowledgeRow, type NewPlace } from './tree-model'
+import { itemOf, keepsSomething, knowsSomething, levelKey, ONLY_YOU, openAt, placeHere, placeInTree, refOf, rulesOf, type KnowledgeRow, type NewPlace } from './tree-model'
 import { useArrivals } from './use-arrivals'
 import { useCanAskForSources, useCanConnectPlaces } from './use-can-connect'
 import { useFileActions } from './useFileActions'
@@ -793,6 +794,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
                 focusHere()
               }}
             />
+            {(isStart || isListOpen) && knowsSomething(data) && <PlanFromFiles org={org} project={project} client={client} />}
             {movedTo === null && middle()}
           </DocumentFrame>
           {(canManage || mayKeep) && uploads.field}

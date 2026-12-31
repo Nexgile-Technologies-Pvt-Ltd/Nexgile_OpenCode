@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1052 channels.
+1054 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 821 | 0 |
+| Served by runner | 823 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 166 | |
@@ -1318,7 +1318,7 @@ Works in the cloud:
 
 ### codebaseIndex
 
-4 channels: 4 work.
+6 channels: 6 work.
 
 Works in the cloud:
 
@@ -1328,6 +1328,8 @@ Works in the cloud:
 | `codebaseIndex:refresh` | Served by runner | platform services only | SAG-07: moves a repository's code index to a pushed commit of its default branch, or rebuilds it, from platform-api's code-index service (runner only). |
 | `codebaseIndex:search` | Served by runner | platform services only | SAG-07: searches a repository's code index for agent jobs, from platform-api's code-index service (runner only). |
 | `codebaseIndex:apiCalls` | Served by runner | platform services only | IMP-4: who calls the routes of an API in a repository's files, as names, files and lines, from platform-api's code-index service (runner only). |
+| `codebaseIndex:pack` | Served by runner | platform services only | WIS-1: makes a repository's code index, or its code graph, into one file for platform-api's code-index service, and says how far that is (runner only). |
+| `codebaseIndex:packRead` | Served by runner | platform services only | WIS-1: a piece of that file, for platform-api's code-index service (runner only). |
 
 ### codeGraph
 

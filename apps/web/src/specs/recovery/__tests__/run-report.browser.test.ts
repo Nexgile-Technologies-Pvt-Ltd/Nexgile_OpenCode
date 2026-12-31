@@ -558,6 +558,9 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     expect(await text(page, '[data-report-head]')).toStartWith('23 feature pages and 4 pages about the product, written in 52 minutes of work')
     expect(await text(page, '[data-report-written]')).toContain('About the product 4 pages')
     expect(await text(page, '[data-report-left-out]')).toBe('What was left out Not wanted, says a source: Paying invoices is not part of the product Left out by a person (Export as a table)')
+    // WLK-6: what the second agent asks at pages that wait is no line yet: the report names them and leads there
+    expect(await text(page, '[data-report-missing]')).toBe('What is missing 2 pages have more flags, from the agent that looked for missing cases: Send an invoice, Remind a customer')
+    expect(await page.locator('[data-report-missing-of="flags"]').getAttribute('href')).toContain('/take-over?run=')
     expect(await page.locator('[data-report-left-out] a').count()).toBe(0)
     await page.locator('[data-recovery-models-did] summary').click()
     expect(await text(page, '[data-recovery-models-did]')).toContain('Comparing what the documents say')

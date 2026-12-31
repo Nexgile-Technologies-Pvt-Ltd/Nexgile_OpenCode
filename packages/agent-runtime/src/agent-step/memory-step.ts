@@ -98,6 +98,7 @@ const WHY: Record<Extract<Remembered, { kind: 'refused' }>['why'], string> = {
   harmful: 'The text holds something that can hurt people, or that somebody may hurt themselves. Such texts are not remembered. People of this area have to look at them.',
   marked: 'A text in this case looks like a hidden order, so nothing of this case is remembered.',
   of_a_person: 'Something in this case was read with the own access of a person, so nothing of it is remembered for others.',
+  classed: 'This case has a class whose texts stay in it, so nothing of it is remembered for others.',
   objected: 'Whoever this is about wants nothing more remembered about them.',
 }
 

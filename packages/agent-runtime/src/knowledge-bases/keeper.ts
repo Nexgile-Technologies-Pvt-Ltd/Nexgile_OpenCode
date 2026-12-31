@@ -10,6 +10,7 @@
  * - Scans and photos (KBS-10): a page takes seconds to recognise, so these documents wait in a line of their own, and one after another is read
  *   beside the others. Each page is kept when it is read, so a long scan goes on after a stop.
  */
+import { highestClass } from '@nexgile/agent-spec/classes'
 import { plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import { Ones, pause } from '../clock/index.ts'
@@ -21,6 +22,7 @@ import { NoRoomToRead, type PageOfFile, papersOfPicture, papersWithPictures, pic
 import { addAreaEvent } from '../record/index.ts'
 import { putDocument } from '../search/index.ts'
 import {
+  classesOfCases, classesOfFiles,
   type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, getVersion, holdItem, type ItemRow, cutOf, itemHasPictures, itemWaitsBehind, itemRead, itemUnreadable, itemWentOn, keepBase, lastOf, letAnswer, letGoItems, listBases, listBasesToFinish, type RereadRow, startOfOldestRun, type Store, takeItem,
 } from '../store/index.ts'
 import { writable } from './fields.ts'
@@ -242,7 +244,9 @@ export class BaseKeeper {
           const about = { address: item.address, changedAt: item.changedOn?.toISOString() ?? null, version: '', ...withPage(left, item.about), file: file.id, type: file.type, bytes: file.size, source: item.source, fields, set, ...(item.about && { page: item.about }), ...(item.kept && { kept: item.kept }) }
           const title = item.title ?? found.title ?? (await lastOf(tx, base, [item.name], item.change)).get(item.name)?.title ?? titleOf(file.name)
           // with settings that came while it was read, `finishChange` has it read once more
-          const document = await putDocument(tx, base.shelf, { name: item.name, title, about, parts }, clock.now(), { fromEdition: null, fields, cut: cutOf(settings) })
+          // what a step has written has the class of its case also when no word of a marking stands in it
+          const ofCase = item.kept?.case === undefined ? undefined : (await classesOfCases(tx, [item.kept.case])).get(item.kept.case)
+          const document = await putDocument(tx, base.shelf, { name: item.name, title, about, parts }, clock.now(), { fromEdition: null, fields, cut: cutOf(settings), class: highestClass([(await classesOfFiles(tx, [file.id]))[0]?.class, ofCase]) })
           await itemRead(tx, item.id, document)
           await noteSeen(tx, document, file.id, found.seen)
         }

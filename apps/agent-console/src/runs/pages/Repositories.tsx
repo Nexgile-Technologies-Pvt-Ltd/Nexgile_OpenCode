@@ -41,7 +41,12 @@ export function Repositories({ repositories, isGoing }: { repositories: readonly
         </tbody>
       </table>
       <ul className="mt-2 space-y-1.5 empty:hidden">
-        {repositories.map((one) => <Line key={`${one.connection} ${one.repository}`} one={one} isGoing={isGoing} isAlone={repositories.length === 1} />)}
+        {repositories.map((one) => (
+          <Fragment key={`${one.connection} ${one.repository}`}>
+            <Line one={one} isGoing={isGoing} isAlone={repositories.length === 1} />
+            {one.unsent !== null && (one.state === 'open' || one.state === 'pushed') && <li className="break-words" data-unsent>{t('workbenches.repositories.unsent', { on: nameOf(one, repositories.length === 1) })}</li>}
+          </Fragment>
+        ))}
       </ul>
     </section>
   )
@@ -50,12 +55,16 @@ export function Repositories({ repositories, isGoing }: { repositories: readonly
 /** A long name goes on in the next line behind a stroke, and not in the middle of a word. */
 const Breaks = ({ text }: { text: string }) => text.split(/(?<=[/])/).map((part, nth) => <Fragment key={nth}>{nth > 0 && <wbr />}{part}</Fragment>)
 
+/** What the server has of it. A number alone could be that of every repository here. */
+function nameOf({ repository, pullRequest, branch }: Pick<Repository, 'repository' | 'pullRequest' | 'branch'>, isAlone: boolean): string {
+  const name = visible(pullRequest ?? branch ?? repository)
+  return isAlone || pullRequest === null ? name : `${visible(repository)} ${name}`
+}
+
 /** What the table has no room for: that it waits, what the checks have said, and why something did not work. */
 function Line({ one: { repository, state, checks, pullRequest, branch, tries, mostTries, waitsSince, why }, isGoing, isAlone }: { one: Repository; isGoing: boolean; isAlone: boolean }) {
   const { t } = useTexts()
-  const name = visible(pullRequest ?? branch ?? repository)
-  // a number alone could be that of every repository here
-  const on = isAlone || pullRequest === null ? name : `${visible(repository)} ${name}`
+  const on = nameOf({ repository, pullRequest, branch }, isAlone)
   if (state === 'failed' || why !== null) return why === null ? null : <li className="break-words text-destructive">{isAlone ? visible(why) : t('workbenches.repositories.why', { repository: visible(repository), why: visible(why) })}</li>
   if (waitsSince !== null && isGoing) return <li className="flex gap-2"><Icon name="clock" className="mt-0.5" /><span className="min-w-0 break-words">{t(tries === 0 ? 'workbenches.repositories.waits' : 'workbenches.repositories.waits.again', { on, nth: tries, most: mostTries })}</span></li>
   const says = CHECKS[checks]

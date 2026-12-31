@@ -7,7 +7,7 @@
 import { BadInput, NotDone, NotReady } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { numberIn } from '../messages/index.ts'
-import { isText } from './common.ts'
+import { inAnswer, isText, textOrNull } from './common.ts'
 import { wholeOf } from './files.ts'
 import type { AppFile, AppFunction, AppFunctions, AppPrepares, FunctionParts, PrepareParts } from './index.ts'
 import { isPicture, sizeOfPicture } from './pictures.ts'
@@ -47,7 +47,7 @@ const resultOf = <Of>(value: Json | undefined): Of => (value as { result: Of }).
 const nameOf = ({ first_name: first, last_name: last }: User): string => [first, last].filter(isText).join(' ')
 /** Telegram counts whole seconds. */
 const atOf = (seconds: number): string => new Date(seconds * 1000).toISOString().replace('.000Z', 'Z')
-const sentAs = ({ message_id: id, date, chat }: Message): JsonObject => ({ message: String(id), chat: String(chat.id), at: atOf(date) })
+const sentAs = ({ message_id: id, date, chat }: Message): JsonObject => ({ message: textOrNull(id), chat: textOrNull(chat.id), at: date === undefined ? null : atOf(date) })
 
 // ── What goes out ───────────────────────────────────────────────────────────────
 
@@ -61,7 +61,7 @@ const send: AppFunction = async ({ input, ask }) => {
     const { value } = await ask({ method: 'POST', path: '/sendMessage', body }, { chat, text: part.text, ...entitiesIn(part), ...more })
     all.push(resultOf<Message>(value))
   }
-  return { ...sentAs(all[0]!), ...(all.length > 1 && { messages: all.map(({ message_id: id }) => String(id)) }) }
+  return { ...sentAs(all[0]!), ...(all.length > 1 && { messages: all.map(({ message_id: id }) => textOrNull(id)) }) }
 }
 
 const MB = 1024 * 1024
@@ -195,7 +195,7 @@ const readPoll: AppFunction = async ({ input, ask }): Promise<JsonObject> => {
     if (one?.poll_id !== id || one.user === undefined) continue
     answers.delete(one.user.id)
     // an empty list: somebody has taken the vote back
-    if (one.option_ids.length > 0) answers.set(one.user.id, { person: String(one.user.id), name: nameOf(one.user), choices: one.option_ids.flatMap((index) => last.options[index]?.text ?? []) })
+    if (one.option_ids.length > 0) answers.set(one.user.id, { person: textOrNull(one.user.id), name: nameOf(one.user), choices: one.option_ids.flatMap((index) => last.options[index]?.text ?? []) })
   }
   return { isHeard: true, ...resultIn(last), answers: [...answers.values()] }
 }
@@ -205,7 +205,7 @@ const readChoice: AppFunction = async ({ input, ask }) => {
   const presses = new Map<string, JsonObject>()
   for (const { callback_query: one } of await heard(ask)) {
     if (one?.message?.message_id !== message || String(one.message.chat.id) !== chat || !one.data?.startsWith(PRESSED)) continue
-    const press = { choice: one.data.slice(PRESSED.length), person: String(one.from.id), name: nameOf(one.from) }
+    const press = { choice: one.data.slice(PRESSED.length), person: String(inAnswer(one.from.id, 'the number of who has pressed')), name: nameOf(one.from) }
     const key = `${press.person}/${press.choice}`
     if (!presses.has(key)) presses.set(key, press)
   }
@@ -291,8 +291,8 @@ const facts: AppFunction = async ({ input, me, ask }) => {
   const own = isGroup ? resultOf<JsonObject & Member>((await ask({ method: 'GET', path: '/getChatMember', query: { chat_id: '${input.chat}', user_id: '${input.me}' } }, { chat, me: await me() })).value) : null
   const { pinned_message: pinned } = there
   return {
-    chat: String(there.id), kind: there.type === 'private' ? 'person' : there.type, name: there.title ?? nameOf(there as unknown as User), about: there.description ?? null, userName: there.username ?? null, hasTopics: there.is_forum === true,
-    pinned: pinned ? { message: String(pinned.message_id), text: pinned.text ?? pinned.caption ?? pinned.poll?.question ?? '' } : null, secondsBetween: there.slow_mode_delay ?? null,
+    chat: textOrNull(there.id) ?? chat, kind: there.type === 'private' ? 'person' : there.type, name: there.title ?? nameOf(there as unknown as User), about: there.description ?? null, userName: there.username ?? null, hasTopics: there.is_forum === true,
+    pinned: pinned ? { message: textOrNull(pinned.message_id), text: pinned.text ?? pinned.caption ?? pinned.poll?.question ?? '' } : null, secondsBetween: there.slow_mode_delay ?? null,
     membersMay: isGroup ? mayIn(MAY, (there.permissions as JsonObject | undefined) ?? {}) : null, botIs: own === null ? null : own.status === 'administrator' ? 'administrator' : 'member',
     botMay: own === null ? null : own.status === 'administrator' ? mayIn(MAY_ADMIN, own) : [],
   }
@@ -301,7 +301,7 @@ const facts: AppFunction = async ({ input, me, ask }) => {
 const admins: AppFunction = async ({ input, ask }) => {
   const { value } = await ask({ method: 'GET', path: '/getChatAdministrators', query: { chat_id: '${input.chat}', return_bots: 'true' } }, { chat: chatIn(input.chat) })
   return resultOf<Array<JsonObject & Member>>(value).map((one) => ({
-    person: String(one.user.id), name: nameOf(one.user), title: one.custom_title ?? null, isOwner: one.status === 'creator', isBot: one.user.is_bot === true, may: mayIn(MAY_ADMIN, one.status === 'creator' ? Object.fromEntries(MAY_ADMIN.map(([, field]) => [field, true])) : one),
+    person: textOrNull(one.user.id), name: nameOf(one.user), title: one.custom_title ?? null, isOwner: one.status === 'creator', isBot: one.user.is_bot === true, may: mayIn(MAY_ADMIN, one.status === 'creator' ? Object.fromEntries(MAY_ADMIN.map(([, field]) => [field, true])) : one),
   }))
 }
 

@@ -7,7 +7,7 @@
 import { BadInput, NotAllowed } from '../../calls/fill.ts'
 import type { JsonObject } from '../../json.ts'
 import { each, instant, isAddress, jsonIn, refusalIn, sent, timeIn } from '../asking.ts'
-import { isNotThere, isText, squeezed } from '../common.ts'
+import { inAnswer, isNotThere, isText, squeezed } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { boxOf, listed, quoted } from './common.ts'
 import { attachedTo, contentOf, folderNamed, type Mail, MOST_PAGE, SHOWN, shown } from './mail.ts'
@@ -39,7 +39,7 @@ const mailsSince: AppFunction = async (parts) => {
   const quiet = { ...parts, note: () => undefined }
   const read = await each(all, async (one): Promise<JsonObject | null> => {
     try {
-      const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body` } }, { ...box.values, mail: one.id }, { asFile: MOST_PAGE })) as unknown as Mail
+      const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body` } }, { ...box.values, mail: inAnswer(one.id, 'the number of a mail') }, { asFile: MOST_PAGE })) as unknown as Mail
       const { text, files } = await contentOf(quiet, box, mail, await attachedTo(parts, box, mail))
       return { ...shown(mail), text: text.slice(0, MOST_TEXT).toWellFormed(), files: files.map(({ about }) => about.name) }
     } catch (error) {

@@ -12,7 +12,7 @@
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
-import { asHtml, attemptAt, CLOCKS_MS, isNotThere, isSameText, isText, squeezed } from './common.ts'
+import { asHtml, attemptAt, CLOCKS_MS, inAnswer, isNotThere, isSameText, isText, squeezed } from './common.ts'
 import { type FieldType, noKind, type RecordField, writtenFields } from './fields.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 
@@ -251,7 +251,7 @@ const madeCompany: AppFunction = async ({ input, run, ask }) => {
   const { value } = await ask({ method: 'GET', path: '/companies/autocomplete', query: { name: '${input.name}' } }, { name })
   const same = (value as unknown as { companies: Array<{ id: number; name: string }> }).companies.find((one) => squeezed(one.name).toLowerCase() === squeezed(name).toLowerCase())
   if (!same) return { found: [] }
-  const { value: company } = await ask({ method: 'GET', path: '/companies/{company}' }, { company: String(same.id) })
+  const { value: company } = await ask({ method: 'GET', path: '/companies/{company}' }, { company: inAnswer(same.id, 'the number of the company') })
   return { found: [company as unknown as Made].filter(isYoung(run)) as unknown as Json }
 }
 
@@ -266,7 +266,7 @@ const preparedAnswers: AppFunction = async ({ input: { words }, ask, note }) => 
   const wanted = isText(words) ? squeezed(words).toLowerCase().split(' ') : []
   const answers: JsonObject[] = []
   for (const { id, name: folder } of full.slice(0, MOST_FOLDERS)) {
-    const { value: inside } = await ask({ method: 'GET', path: '/canned_response_folders/{folder}/responses' }, { folder: String(id) })
+    const { value: inside } = await ask({ method: 'GET', path: '/canned_response_folders/{folder}/responses' }, { folder: String(inAnswer(id, 'the number of a folder')) })
     for (const one of inside as unknown as Array<JsonObject & { title: string; content: string }>) {
       const text = `${one.title}\n${one.content}`.toLowerCase()
       if (wanted.every((word) => text.includes(word))) answers.push({ ...one, folder })

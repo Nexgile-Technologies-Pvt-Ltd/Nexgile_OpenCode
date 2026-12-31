@@ -14,21 +14,22 @@ import { BadInput, ChangedThere, NotAllowed } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { type ChoicesOf, nameOrNumber, withinOne } from './choices.ts'
-import { isNotThere, isText } from './common.ts'
+import { filled, inAnswer, isNotThere, isText } from './common.ts'
+import { fits, MOST_OF_A_FILE } from './files.ts'
 import { type FieldType, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
 import type { AppFunction, FieldReader, FunctionParts } from './index.ts'
 import type { AppShows } from './shown.ts'
 import { AROUND, asWords } from './trello/around.ts'
 import { BOARD_SHOWS, BOARDS, workspacesOf } from './trello/boards.ts'
 import {
-  type Asks, type Board, BOARD, boardAt, boardFrom, boardIn, boardsOf, cardIn, checkedText, DEED, get, idOf, isLike, keptTo, labelIn, labelName, labelsIn, list, listIn, listOf, madeAt, many, MOST_BOARDS, MOST_BYTES, MOST_PAGES, named, type Named, nameIn, numberIn, numbersIn, one, PAGE, pagesOf, type Paging,
+  type Asks, type Board, BOARD, boardAt, boardFrom, boardIn, boardsOf, cardIn, checkedText, DEED, get, idOf, isLike, itsNumber, keptTo, labelIn, labelName, labelsIn, list, listIn, listOf, madeAt, many, MOST_BOARDS, MOST_PAGES, named, type Named, nameIn, numberIn, numbersIn, one, PAGE, pagesOf, type Paging,
   partOf, peopleIn, personIn, remove, send, sinceAttempt, textAt, textsIn, titleOf, type Values, within, withoutEnd, writtenText,
 } from './trello/shared.ts'
 
 // ── Fields of the company ─────────────────────────────────────────────────────
 
 const TYPES: Readonly<Record<string, FieldType>> = { text: 'text', number: 'decimal', list: 'choice', date: 'date-time', checkbox: 'boolean' }
-const optionsOf = (field: JsonObject): Array<{ id: string; name: string }> => list<JsonObject>(field.options).map((option) => ({ id: idOf(option), name: String(partOf(option.value, 'text') ?? '') }))
+const optionsOf = (field: JsonObject): Array<{ id: string | null; name: string }> => list<JsonObject>(field.options).map((option) => ({ id: filled`${option.id}`, name: String(partOf(option.value, 'text') ?? '') }))
 const fieldsAt = async (parts: Asks, board: string): Promise<JsonObject[]> => listOf(one(await get(parts, '/boards/{board}', { board }, { fields: 'name', customFields: true })), 'customFields')
 
 /** Every board has fields of its own. Those with one name and one type are one field here, with the numbers of all of them in `key`. */
@@ -41,7 +42,8 @@ export const FIELDS: FieldReader = {
     const boards = all.toSorted((a, b) => String(b.dateLastActivity ?? '').localeCompare(String(a.dateLastActivity ?? ''))).slice(0, MOST_BOARDS)
     const groups = new Map<string, JsonObject[]>()
     for (const board of boards) for (const field of many(await get(parts, '/boards/{board}/customFields', { board: idOf(board) }))) {
-      const key = `${String(field.type)} ${fieldNameOf(String(field.name))}`
+      if (!isText(field.name)) continue
+      const key = `${String(field.type)} ${fieldNameOf(field.name)}`
       groups.set(key, [...(groups.get(key) ?? []), field])
     }
     const taken = new Set<string>()
@@ -53,14 +55,14 @@ export const FIELDS: FieldReader = {
       taken.add(name)
       const type = TYPES[String(first.type)] ?? 'other'
       const choices = [...new Set(same.flatMap(optionsOf).map((option) => option.name))]
-      return { name, key: same.map(idOf).join(' '), title: String(first.name), type, ...(type === 'choice' && { choices: choices.map((choice) => ({ value: choice, title: choice })) }), ...(type === 'other' && { isFixed: true as const }) }
+      return { name, key: same.map(({ id }) => id!).filter(isText).join(' '), title: String(first.name), type, ...(type === 'choice' && { choices: choices.map((choice) => ({ value: choice, title: choice })) }), ...(type === 'other' && { isFixed: true as const }) }
     })
     return { kind: 'card', title: 'Card', fields }
   },
 }
 /** Which of the fields of a board is meant. */
 const fieldAt = (there: readonly JsonObject[], { key, name, type }: RecordField): JsonObject | undefined =>
-  there.find((field) => key!.split(' ').includes(idOf(field))) ?? there.find((field) => fieldNameOf(String(field.name)) === name && TYPES[String(field.type)] === type)
+  there.find((field) => key!.split(' ').includes(String(field.id))) ?? there.find((field) => isText(field.name) && fieldNameOf(field.name) === name && TYPES[String(field.type)] === type)
 /** "All Values Are Strings". A field without a value is not there at all. */
 function valueIn(field: JsonObject | undefined, items: Json | undefined): Json {
   if (!field) return null
@@ -85,24 +87,26 @@ async function checkedMore({ input, fields }: Pick<FunctionParts, 'input' | 'fie
 /** The same values as Trello wants them, for the board on which the card is. */
 function itemFor(there: readonly JsonObject[], { field, value }: { field: RecordField; value: Json }): JsonObject {
   const found = fieldAt(there, field)
-  if (!found) throw new BadInput(`The board of this card has no field "${field.name}".${there.length > 0 ? ` There is ${named(there.map((each) => fieldNameOf(String(each.name))))}.` : ''}`)
-  const idCustomField = idOf(found)
+  if (!found) throw new BadInput(`The board of this card has no field "${field.name}".${there.length > 0 ? ` There is ${named(there.map(nameIn).filter(isText).map(fieldNameOf))}.` : ''}`)
+  const idCustomField = String(inAnswer(found.id, 'the number of a field'))
   if (value === null || (found.type === 'checkbox' && value === false)) return { idCustomField, value: '', idValue: '' }
   if (found.type === 'list') {
     const option = optionsOf(found).find(({ name }) => name === value)
     if (!option) throw new BadInput(`"${field.name}" has no such choice on this board. There is ${named(optionsOf(found).map(({ name }) => name))}.`)
-    return { idCustomField, idValue: option.id }
+    return { idCustomField, idValue: inAnswer(option.id, `the number of the choice "${option.name}"`) }
   }
-  return { idCustomField, value: { [found.type === 'checkbox' ? 'checked' : String(found.type)]: found.type === 'date' ? new Date(String(value)).toISOString() : String(value) } }
+  return { idCustomField, value: { [found.type === 'checkbox' ? 'checked' : String(inAnswer(found.type, 'the kind of a field'))]: found.type === 'date' ? new Date(String(value)).toISOString() : String(value) } }
 }
 
 // ── A card in our words ───────────────────────────────────────────────────────
 
 const CARD = 'name,desc,closed,due,dueComplete,start,idBoard,idList,idMembers,labels,dateLastActivity,shortUrl'
+const OF_CARD = 'the number of the board of a card'
+const itsBoard = (card: JsonObject): string => String(inAnswer(card.idBoard, OF_CARD))
 const personFrom = (member: JsonObject): JsonObject => ({ person: idOf(member), name: member.fullName ?? null, account: member.username ?? null })
 interface Around { boardName: string | null; listName: string | null; people: readonly JsonObject[] }
 const cardFrom = (card: JsonObject, { boardName, listName, people }: Around): JsonObject => ({
-  card: idOf(card), title: card.name ?? '', text: isText(card.desc) ? card.desc : null, board: card.idBoard!, boardName, list: card.idList!, listName, people: list<string>(card.idMembers).map((id) => { const found = people.find((each) => idOf(each) === id); return found ? personFrom(found) : { person: id, name: null, account: null } }),
+  card: idOf(card), title: card.name ?? '', text: isText(card.desc) ? card.desc : null, board: card.idBoard!, boardName, list: card.idList!, listName, people: list<string>(card.idMembers).map((id) => { const found = people.find((each) => itsNumber(each) === id); return found ? personFrom(found) : { person: id, name: null, account: null } }),
   labels: list<JsonObject>(card.labels).map(labelName), start: card.start ?? null, due: card.due ?? null, isDone: card.dueComplete === true, isArchived: card.closed === true, madeAt: madeAt(idOf(card)), changedAt: card.dateLastActivity!, link: card.shortUrl!,
 })
 const aroundIn = (card: JsonObject): Around => ({ boardName: nameIn(card.board), listName: nameIn(card.list), people: list(card.members) })
@@ -130,23 +134,23 @@ const find: AppFunction = async (parts) => {
   const isWanted = (card: JsonObject): boolean => {
     const members = list<string>(card.idMembers)
     if (only !== null && !only.has(String(card.idBoard))) return false
-    if (!isArchived && (partOf(card.list, 'closed') ?? board?.lists.find((each) => idOf(each) === card.idList)?.closed) === true) return false
+    if (!isArchived && (partOf(card.list, 'closed') ?? board?.lists.find((each) => itsNumber(each) === card.idList)?.closed) === true) return false
     return (card.closed === true) === isArchived && (place === null || card.idList === place.id) && (typeof input.isDone !== 'boolean' || (card.dueComplete === true) === input.isDone)
-      && (label === null ? !isText(input.label) || list<JsonObject>(card.labels).some((each) => isLike(labelName(each), String(input.label))) : list<JsonObject>(card.labels).some((each) => idOf(each) === label))
+      && (label === null ? !isText(input.label) || list<JsonObject>(card.labels).some((each) => isLike(labelName(each), String(input.label))) : list<JsonObject>(card.labels).some((each) => itsNumber(each) === label))
       && (person !== null ? members.includes(person) : !isText(input.person) || list<JsonObject>(card.members).some((each) => [each.id, each.username, each.fullName].some((name) => isLike(name, String(input.person).replace(/^@/, '')))))
       && (dueBefore === null || (isText(card.due) && Date.parse(card.due) <= dueBefore)) && (changedSince === null || Date.parse(String(card.dateLastActivity)) >= changedSince) && (madeSince === null || Date.parse(madeAt(idOf(card))) >= madeSince)
   }
   const paging = { most: limit + 1, isWanted, onCut: () => note('There are more cards than were read. Name a list, or ask for fewer.') }
   const found = words !== '' ? await searched(parts, words, board?.id ?? (only === null ? 'mine' : [...only].join(',')), paging) : await listed(parts, place ? `/lists/${place.id}` : board ? `/boards/${board.id}` : '/members/me', isArchived, own.length > 0, paging)
   const cards = found.slice(0, limit + 1)
-  const names = board === null && words === '' && cards.length > 0 ? new Map((await boardsOf(parts, 'name', 'all')).map((each) => [idOf(each), nameIn(each)])) : null
+  const names = board === null && words === '' && cards.length > 0 ? new Map((await boardsOf(parts, 'name', 'all')).map((each) => [partOf(each, 'id'), nameIn(each)])) : null
   const definitions = new Map<string, JsonObject[]>()
   const out: JsonObject[] = []
   for (const card of cards) {
-    const around = board ? { boardName: board.name, listName: nameIn(board.lists.find((each) => idOf(each) === card.idList)), people: board.members } : { ...aroundIn(card), ...(names && { boardName: names.get(String(card.idBoard)) ?? null }) }
+    const around = board ? { boardName: board.name, listName: nameIn(board.lists.find((each) => itsNumber(each) === card.idList)), people: board.members } : { ...aroundIn(card), ...(names && { boardName: names.get(String(card.idBoard)) ?? null }) }
     const shown = cardFrom(card, around)
     if (own.length > 0) {
-      const id = String(card.idBoard)
+      const id = itsBoard(card)
       if (!definitions.has(id)) definitions.set(id, await fieldsAt(parts, id))
       // the search gives no own fields
       const items = card.customFieldItems ?? one(await get(parts, '/cards/{card}', { card: idOf(card) }, { fields: 'id', customFieldItems: true })).customFieldItems
@@ -173,7 +177,7 @@ async function searched(parts: Asks, query: string, idBoards: string, { most = P
   }
 }
 
-const itemFrom = (item: JsonObject, people: readonly JsonObject[]): JsonObject => ({ item: idOf(item), title: item.name ?? '', isDone: item.state === 'complete', due: item.due ?? null, person: item.idMember ?? null, personName: (people.find((each) => idOf(each) === item.idMember)?.fullName ?? null) as Json })
+const itemFrom = (item: JsonObject, people: readonly JsonObject[]): JsonObject => ({ item: idOf(item), title: item.name ?? '', isDone: item.state === 'complete', due: item.due ?? null, person: item.idMember ?? null, personName: (people.find((each) => itsNumber(each) === item.idMember)?.fullName ?? null) as Json })
 const inPlace = (all: readonly JsonObject[]): JsonObject[] => all.toSorted((a, b) => Number(a.pos ?? 0) - Number(b.pos ?? 0))
 const read: AppFunction = async (parts) => {
   const card = await cardIn(parts, parts.input)
@@ -181,9 +185,9 @@ const read: AppFunction = async (parts) => {
   const found = one(await get(parts, '/cards/{card}', { card }, { fields: CARD, board: true, board_fields: 'name', list: true, members: true, member_fields: 'fullName,username', checklists: 'all', attachments: true, ...(own.length > 0 && { customFieldItems: true }) }))
   const checklists = inPlace(listOf(found, 'checklists'))
   // whoever has an item need not be on the card
-  const others = checklists.flatMap((each) => list<JsonObject>(each.checkItems)).some((item) => isText(item.idMember) && !list<JsonObject>(found.members).some((each) => idOf(each) === item.idMember))
-  const people = others ? (await boardAt(parts, String(found.idBoard))).members : list<JsonObject>(found.members)
-  const definitions = own.length > 0 ? await fieldsAt(parts, String(found.idBoard)) : []
+  const others = checklists.flatMap((each) => list<JsonObject>(each.checkItems)).some((item) => isText(item.idMember) && !list<JsonObject>(found.members).some((each) => itsNumber(each) === item.idMember))
+  const people = others ? (await boardAt(parts, itsBoard(found))).members : list<JsonObject>(found.members)
+  const definitions = own.length > 0 ? await fieldsAt(parts, itsBoard(found)) : []
   return {
     ...cardFrom(found, aroundIn(found)), ...(own.length > 0 && { more: moreFrom(own, definitions, found.customFieldItems) }),
     checklists: checklists.map((each) => ({ checklist: idOf(each), title: each.name ?? '', items: inPlace(list(each.checkItems)).map((item) => itemFrom(item, people)) })),
@@ -205,16 +209,16 @@ const readFile: AppFunction = async (parts) => {
   const [card, number] = [await cardIn(parts, input), numberIn(input, 'file', 'the number of a file')]
   const file = one(await get(parts, '/cards/{card}/attachments/{file}', { card, file: number }))
   if (file.isUpload !== true) throw new BadInput('This is a link to something at another place, and Trello has only the link.')
-  if (Number(file.bytes ?? 0) > MOST_BYTES) throw new BadInput('The file is larger than 50 MB.')
+  fits(Number(file.bytes ?? 0))
   const path = '/cards/{card}/attachments/{file}/download/{name}'
   const values = { card, file: number, name: isText(file.fileName) ? file.fileName : decodeURIComponent(String(file.url).split('/').at(-1)!) }
   // Trello sends whoever asks to the place where the bytes lie, and that link holds the right to them
-  const { headerOf } = await ask({ method: 'GET', path }, values, { takes: [302], asFile: MOST_BYTES })
+  const { headerOf } = await ask({ method: 'GET', path }, values, { takes: [302], asFile: MOST_OF_A_FILE })
   const link = headerOf('location')
   if (link === null) throw new TypeError('no address of the file')
-  const { file: there } = await ask({ at: 'files', method: 'GET', path: '/' }, {}, { link, asFile: MOST_BYTES })
   const name = isText(file.name) ? file.name : values.name
-  return { file: number, name, content: keep({ name, type: isText(file.mimeType) ? file.mimeType : there!.type, bytes: there!.bytes }) }
+  const { file: there } = await ask({ at: 'files', method: 'GET', path: '/' }, {}, { link, asFile: MOST_OF_A_FILE, goesOn: () => ({ name, ...(isText(file.mimeType) && { type: file.mimeType }) }) })
+  return { file: number, name, content: keep(there!) }
 }
 
 const findBoards: AppFunction = async (parts) => {
@@ -229,7 +233,7 @@ const readBoard: AppFunction = async (parts) => {
   const { lists, labels, members } = boardFrom(found)
   return {
     ...boardShown(found), lists: inPlace(lists).filter((each) => each.closed !== true).map((each) => ({ list: idOf(each), name: nameIn(each) ?? '' })), labels: labels.map((each) => ({ label: idOf(each), name: labelName(each), color: each.color ?? null })), people: members.map(personFrom),
-    fields: listOf(found, 'customFields').map((field) => ({ field: fieldNameOf(String(field.name)), name: field.name!, choices: optionsOf(field).map(({ name }) => name) })),
+    fields: listOf(found, 'customFields').filter(({ name }) => isText(name)).map((field) => ({ field: fieldNameOf(String(field.name)), name: field.name!, choices: optionsOf(field).map(({ name }) => name) })),
   }
 }
 
@@ -304,7 +308,7 @@ const changeCard: AppFunction = async (parts) => {
   if (isText(input.addText) && input.text !== undefined) throw new BadInput('Give "text" or "addText", and not both.')
   const [name, card] = [input.title === undefined ? null : titleOf(input.title), await cardIn(parts, input)]
   const before = await cardNow(parts, card, 'desc,idBoard,idMembers,labels')
-  const board = once(() => boardAt(parts, String(before.idBoard)))
+  const board = once(() => boardAt(parts, itsBoard(before)))
   const { people, labels } = await changesIn(parts, input, board)
   const text = isText(input.addText) ? `${String(before.desc ?? '').trimEnd()}\n\n${await writtenText(parts, input.addText, board, 'The text of a card')}`.trimStart() : input.text === undefined ? null : await writtenText(parts, String(input.text ?? ''), board, 'The text of a card')
   await writeDown({ changedAt: before.dateLastActivity! })
@@ -317,7 +321,7 @@ const changeCard: AppFunction = async (parts) => {
 const changedCard: AppFunction = async (parts) => {
   const { input, known } = parts
   const there = one(await get(parts, '/cards/{card}', { card: await cardIn(parts, input) }, { fields: CARD }))
-  const board = once(() => boardAt(parts, String(there.idBoard)))
+  const board = once(() => boardAt(parts, itsBoard(there)))
   const { people, labels } = await changesIn(parts, input, board)
   const isTouched = there.dateLastActivity !== partOf(known, 'changedAt')
   const text = async (field: 'text' | 'addText'): Promise<string> => withoutEnd(await writtenText(parts, String(input[field] ?? ''), board, 'The text of a card'))
@@ -331,7 +335,7 @@ const moveCard: AppFunction = async (parts) => {
   const { input, note, writeDown } = parts
   const card = await cardIn(parts, input)
   const before = await cardNow(parts, card, 'idBoard,idList')
-  const [from, to] = [String(before.idBoard), isText(input.board) ? await boardAt(parts, await boardIn(parts, input.board)) : await boardAt(parts, String(before.idBoard))]
+  const [from, to] = [itsBoard(before), isText(input.board) ? await boardAt(parts, await boardIn(parts, input.board)) : await boardAt(parts, itsBoard(before))]
   const { id } = listIn(to, input.list)
   const was = { card: idOf(before), boardBefore: from, listBefore: textAt(before, 'idList') }
   if (to.id !== from) note('The card is on another board now. Labels, own fields and people that the new board does not have are not on it any more.')
@@ -342,7 +346,7 @@ const moveCard: AppFunction = async (parts) => {
 const movedCard: AppFunction = async (parts) => {
   const { input, known } = parts
   const there = one(await get(parts, '/cards/{card}', { card: await cardIn(parts, input) }, { fields: 'idBoard,idList' }))
-  const to = await boardAt(parts, isText(input.board) ? await boardIn(parts, input.board) : String(there.idBoard))
+  const to = await boardAt(parts, isText(input.board) ? await boardIn(parts, input.board) : itsBoard(there))
   return { found: there.idList === listIn(to, input.list).id && isObject(known?.was) ? [known.was] : [] }
 }
 
@@ -350,14 +354,14 @@ const fillIn: AppFunction = async (parts) => {
   const { input } = parts
   const [more, card] = [await checkedMore(parts), await cardIn(parts, input)]
   const before = await cardNow(parts, card, 'idBoard')
-  const there = await fieldsAt(parts, String(before.idBoard))
+  const there = await fieldsAt(parts, itsBoard(before))
   await parts.ask({ method: 'PUT', path: '/cards/{card}/customFields', body: { customFieldItems: '${input.items}' } }, { card, items: more.map((each) => itemFor(there, each)) })
   return { card: idOf(before) }
 }
 const filledIn: AppFunction = async (parts) => {
   const more = await checkedMore(parts)
   const found = one(await get(parts, '/cards/{card}', { card: await cardIn(parts, parts.input) }, { fields: 'idBoard', customFieldItems: true }))
-  const there = await fieldsAt(parts, String(found.idBoard))
+  const there = await fieldsAt(parts, itsBoard(found))
   const isThere = more.every(({ field, value }) => {
     const [definition, now] = [fieldAt(there, field), valueIn(fieldAt(there, field), found.customFieldItems)]
     if (value === null || value === false) return now === null || now === false
@@ -390,7 +394,7 @@ async function sameComments(parts: Pick<FunctionParts, 'ask' | 'me' | 'run' | 's
 }
 const commentFor = async (parts: Named & Pick<FunctionParts, 'input'>): Promise<{ card: string; text: string }> => {
   const found = one(await get(parts, '/cards/{card}', { card: await cardIn(parts, parts.input) }, { fields: 'idBoard' }))
-  return { card: idOf(found), text: await writtenText(parts, String(parts.input.text), once(() => boardAt(parts, String(found.idBoard))), 'A comment') }
+  return { card: idOf(found), text: await writtenText(parts, String(parts.input.text), once(() => boardAt(parts, itsBoard(found))), 'A comment') }
 }
 const writeComment: AppFunction = async (parts) => {
   const { card, text } = await commentFor(parts)
@@ -414,25 +418,25 @@ const deleteComment: AppFunction = async (parts) => {
 
 // ── Checklists ────
 
-const checklistsOf = async (parts: Asks, card: string): Promise<{ card: string; board: string; checklists: JsonObject[] }> => {
+const checklistsOf = async (parts: Asks, card: string): Promise<{ card: string; board: string | null; checklists: JsonObject[] }> => {
   const found = one(await get(parts, '/cards/{card}', { card }, { fields: 'idBoard', checklists: 'all' }))
-  return { card: idOf(found), board: String(found.idBoard), checklists: inPlace(listOf(found, 'checklists')) }
+  return { card: filled`${found.id}` ?? card, board: filled`${found.idBoard}`, checklists: inPlace(listOf(found, 'checklists')) }
 }
 /** Without a name, the only one. */
 function checklistIn(all: readonly JsonObject[], value: Json | undefined): JsonObject {
   if (all.length === 0) throw new BadInput('This card has no checklist. Make one first.')
-  const same = isText(value) ? all.filter((each) => idOf(each) === value.trim() || isLike(each.name, value)) : all
+  const same = isText(value) ? all.filter((each) => itsNumber(each) === value.trim() || isLike(each.name, value)) : all
   if (same.length === 1) return same[0]!
-  if (same.length > 1) throw new BadInput(`Say which checklist is meant: ${same.slice(0, 20).map((each) => `"${String(each.name)}" (${idOf(each)})`).join(', ')}.`)
-  throw new BadInput(`This card has no checklist "${String(value)}". There is ${named(all.map((each) => String(each.name)))}.`)
+  if (same.length > 1) throw new BadInput(`Say which checklist is meant: ${same.slice(0, 20).map((each) => `"${nameIn(each) ?? ''}" (${idOf(each)})`).join(', ')}.`)
+  throw new BadInput(`This card has no checklist "${String(value)}". There is ${named(all.map(nameIn).filter(isText))}.`)
 }
 function itemIn(all: readonly JsonObject[], input: JsonObject): JsonObject {
   const name = String(input.item).trim()
   const items = (isText(input.checklist) ? [checklistIn(all, input.checklist)] : all).flatMap((each) => list<JsonObject>(each.checkItems))
-  const same = items.filter((each) => idOf(each) === name || isLike(each.name, name))
+  const same = items.filter((each) => itsNumber(each) === name || isLike(each.name, name))
   if (same.length === 1) return same[0]!
   if (same.length > 1) throw new BadInput(`The card has more than one item "${name}". Give the number of one: ${same.slice(0, 10).map(idOf).join(', ')}.`)
-  throw new BadInput(`The card has no item "${name}". There is ${named(items.map((each) => String(each.name)))}.`)
+  throw new BadInput(`The card has no item "${name}". There is ${named(items.map(nameIn).filter(isText))}.`)
 }
 const addChecklist: AppFunction = async (parts) => {
   const { input, writeDown } = parts
@@ -450,7 +454,7 @@ const addItem: AppFunction = async (parts) => {
   const name = titleOf(input.title)
   const { card, board, checklists } = await checklistsOf(parts, await cardIn(parts, input))
   const into = checklistIn(checklists, input.checklist)
-  const person = isText(input.person) ? idOf(await personIn(parts, await boardAt(parts, board), input.person)) : null
+  const person = isText(input.person) ? idOf(await personIn(parts, await boardAt(parts, inAnswer(board, OF_CARD)), input.person)) : null
   await writeDown({ before: list<JsonObject>(into.checkItems).map(idOf) })
   const made = await send(parts, 'POST', '/checklists/{checklist}/checkItems', { checklist: idOf(into) }, { name, checked: input.isDone === true, ...(isText(input.due) && { due: timeFor(input.due) }), ...(person !== null && { idMember: person }) })
   return { card, checklist: idOf(into), item: idOf(made) }
@@ -467,7 +471,7 @@ const changeItem: AppFunction = async (parts) => {
   const name = input.title === undefined ? null : titleOf(input.title)
   const { card, board, checklists } = await checklistsOf(parts, await cardIn(parts, input))
   const item = idOf(itemIn(checklists, input))
-  const person = isText(input.person) ? idOf(await personIn(parts, await boardAt(parts, board), input.person)) : null
+  const person = isText(input.person) ? idOf(await personIn(parts, await boardAt(parts, inAnswer(board, OF_CARD)), input.person)) : null
   // it can have another name afterwards
   await writeDown({ item })
   await send(parts, 'PUT', '/cards/{card}/checkItem/{item}', { card, item }, { ...(typeof input.isDone === 'boolean' && { state: input.isDone ? 'complete' : 'incomplete' }), ...(name !== null && { name }), ...(input.due !== undefined && { due: timeFor(input.due) }), ...(input.person !== undefined && { idMember: person ?? '' }) })
@@ -476,9 +480,9 @@ const changeItem: AppFunction = async (parts) => {
 const changedItem: AppFunction = async (parts) => {
   const { input, known } = parts
   const { card, board, checklists } = await checklistsOf(parts, await cardIn(parts, input))
-  const there = checklists.flatMap((each) => list<JsonObject>(each.checkItems)).find((each) => idOf(each) === partOf(known, 'item'))
+  const there = checklists.flatMap((each) => list<JsonObject>(each.checkItems)).find((each) => itsNumber(each) === partOf(known, 'item'))
   if (!there) return { found: [] }
-  const person = isText(input.person) ? idOf(await personIn(parts, await boardAt(parts, board), input.person)) : null
+  const person = isText(input.person) ? idOf(await personIn(parts, await boardAt(parts, inAnswer(board, OF_CARD)), input.person)) : null
   const isThere = (typeof input.isDone !== 'boolean' || (there.state === 'complete') === input.isDone) && (input.title === undefined || there.name === titleOf(input.title)) && (input.person === undefined || (there.idMember ?? null) === person)
     && (input.due === undefined || (input.due === null ? (there.due ?? null) === null : Date.parse(String(there.due)) === Date.parse(String(input.due))))
   return { found: isThere ? [{ card, item: idOf(there) }] : [] }
@@ -550,7 +554,7 @@ async function deedsOn(parts: FunctionParts, filter: string): Promise<{ board: B
 }
 const eventFrom = (deed: JsonObject): JsonObject => {
   const card = partOf(deed.data, 'card')
-  return { card: idOf(card), title: String(partOf(card, 'name') ?? ''), change: idOf(deed), by: deed.idMemberCreator ?? null, byName: partOf(deed.memberCreator, 'fullName'), at: deed.date!, link: `https://trello.com/c/${String(partOf(card, 'shortLink'))}` }
+  return { card: idOf(card), title: String(partOf(card, 'name') ?? ''), change: idOf(deed), by: deed.idMemberCreator ?? null, byName: partOf(deed.memberCreator, 'fullName'), at: deed.date!, link: filled`https://trello.com/c/${partOf(card, 'shortLink')}` }
 }
 
 const newCards: AppFunction = async (parts) => {
@@ -558,10 +562,10 @@ const newCards: AppFunction = async (parts) => {
   const place = isText(parts.input.list) ? listIn(board, parts.input.list) : null
   const cards: JsonObject[] = []
   for (const deed of deeds) {
-    if (place && idOf(partOf(deed.data, 'list')) !== place.id) continue
+    if (place && itsNumber(partOf(deed.data, 'list')) !== place.id) continue
     try {
       const card = one(await get(parts, '/cards/{card}', { card: idOf(partOf(deed.data, 'card')) }, { fields: CARD }))
-      cards.push({ ...cardFrom(card, { boardName: board.name, listName: nameIn(board.lists.find((each) => idOf(each) === card.idList)), people: board.members }), by: deed.idMemberCreator ?? null, byName: partOf(deed.memberCreator, 'fullName'), at: deed.date! })
+      cards.push({ ...cardFrom(card, { boardName: board.name, listName: nameIn(board.lists.find((each) => itsNumber(each) === card.idList)), people: board.members }), by: deed.idMemberCreator ?? null, byName: partOf(deed.memberCreator, 'fullName'), at: deed.date! })
     } catch (error) {
       // somebody has deleted it in the meantime, or taken it to a board that we do not see
       if (!(error instanceof Error && 'code' in error && (error.code === 'not_found' || error.code === 'not_allowed'))) throw error
@@ -602,15 +606,15 @@ const newComments: AppFunction = async (parts) => {
 /** What a company has set up. Every board has lists and labels of its own. */
 const boardOf = async (parts: Parameters<ChoicesOf[string]>[0]): Promise<Board> => boardAt(parts, await boardIn(parts, withinOne(parts, 'board')))
 export const CHOICES: ChoicesOf = {
-  board: async (parts) => nameOrNumber((await boardsOf(parts, 'name')).map((each) => ({ id: idOf(each), name: nameIn(each) ?? '' }))),
-  list: async (parts) => nameOrNumber((await boardOf(parts)).lists.filter(({ closed }) => closed !== true).sort((a, b) => Number(a.pos) - Number(b.pos)).map((each) => ({ id: idOf(each), name: nameIn(each) ?? '' }))),
+  board: async (parts) => nameOrNumber((await boardsOf(parts, 'name')).map((each) => ({ id: filled`${each.id}`, name: nameIn(each) ?? '' }))),
+  list: async (parts) => nameOrNumber((await boardOf(parts)).lists.filter(({ closed }) => closed !== true).sort((a, b) => Number(a.pos) - Number(b.pos)).map((each) => ({ id: filled`${each.id}`, name: nameIn(each) ?? '' }))),
   async label(parts) {
     const all = (await boardOf(parts)).labels
     const isTwice = (label: JsonObject) => all.filter((one) => isLike(labelName(one), labelName(label))).length > 1
-    return all.map((label) => { const name = isTwice(label) ? `${labelName(label)} (${String(label.color)})` : labelName(label); return { value: name, title: name, ...(nameIn(label) !== null && isText(label.color) && { about: label.color }) } })
+    return all.map((label) => { const name = isTwice(label) ? (filled`${labelName(label)} (${label.color})` ?? labelName(label)) : labelName(label); return { value: name, title: name, ...(nameIn(label) !== null && isText(label.color) && { about: label.color }) } })
   },
-  field: async (parts) => nameOrNumber((await fieldsAt(parts, await boardIn(parts, withinOne(parts, 'board')))).map((each) => ({ id: idOf(each), name: nameIn(each) ?? '' }))),
-  workspace: async (parts) => nameOrNumber((await workspacesOf(parts)).map((each) => ({ id: idOf(each), name: isText(each.displayName) ? each.displayName : String(each.name ?? '') }))),
+  field: async (parts) => nameOrNumber((await fieldsAt(parts, await boardIn(parts, withinOne(parts, 'board')))).map((each) => ({ id: filled`${each.id}`, name: nameIn(each) ?? '' }))),
+  workspace: async (parts) => nameOrNumber((await workspacesOf(parts)).map((each) => ({ id: filled`${each.id}`, name: isText(each.displayName) ? each.displayName : String(each.name ?? '') }))),
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
@@ -619,7 +623,7 @@ export const RUN: Readonly<Record<string, AppFunction>> = {
   'make-card': makeCard, 'made-card': madeCard, 'change-card': changeCard, 'changed-card': changedCard, 'move-card': moveCard, 'moved-card': movedCard, 'fill-in-fields': fillIn, 'filled-in': filledIn,
   'delete-card': deleteCard, 'gone-card': gone('/cards/{card}', async (parts) => ({ card: await cardIn(parts, parts.input) })), 'write-comment': writeComment, commented, 'delete-comment': deleteComment, 'gone-comment': gone('/actions/{comment}', async (parts) => ({ comment: await commentIn(parts) })),
   'add-checklist': addChecklist, 'added-checklist': addedChecklist, 'add-checklist-item': addItem, 'added-checklist-item': addedItem, 'change-checklist-item': changeItem, 'changed-checklist-item': changedItem,
-  'remove-checklist': removeChecklist, 'gone-checklist': goneFrom((all, { checklist }) => !all.some((each) => idOf(each) === checklist)), 'remove-checklist-item': removeItem, 'gone-checklist-item': goneFrom((all, { item }) => !all.some((each) => list<JsonObject>(each.checkItems).some((one) => idOf(one) === item))),
+  'remove-checklist': removeChecklist, 'gone-checklist': goneFrom((all, { checklist }) => !all.some((each) => itsNumber(each) === checklist)), 'remove-checklist-item': removeItem, 'gone-checklist-item': goneFrom((all, { item }) => !all.some((each) => list<JsonObject>(each.checkItems).some((one) => itsNumber(one) === item))),
   'add-file': addFile, 'added-file': addedFile, 'add-link': addLink, 'added-link': addedLink, 'remove-file': removeFile, 'gone-file': gone('/cards/{card}/attachments/{file}', fileOf),
   'new-cards': newCards, 'changed-cards': changedCards, 'moved-cards': movedCards, 'new-comments': newComments,
 }

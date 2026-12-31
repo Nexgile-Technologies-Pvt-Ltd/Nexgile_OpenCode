@@ -12,6 +12,7 @@ import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-hea
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { KeptInCode } from '../../settings/kept-in-code/KeptInCode'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { flagsStore } from '../../shell/flags'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -132,6 +133,7 @@ export function ScannersPage({ client, orgId, slug }: { client: SecurityClient; 
         {value && value.items.length > 0 && add}
       </header>
       <p role="status" className="sr-only" data-said="">{said}</p>
+      <KeptInCode page="security" kinds={['security-sources', 'security-projects']} />
       {read.error !== null && <NotRead error={read.error} reading={read.reading} onRetry={again} />}
       {!value && read.error === null && <LoadingRows label={t('web.security.scanners.loading')} />}
       {value?.items.length === 0 && (

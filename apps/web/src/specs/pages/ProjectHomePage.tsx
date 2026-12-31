@@ -71,6 +71,7 @@ import { useMayAsk } from '../agent/may-ask'
 import { GET_STARTED_SOURCE, runUnderWay, startGetStarted } from '../agent/chat/get-started'
 import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
+import { WritesIn } from '../agent/chat/WritesIn'
 import { HomeOffers } from '../automations/OfferCards'
 import { WaitingLine } from '../differences/WaitingLinks'
 import { peopleAsKnown } from '../areas/model'
@@ -238,7 +239,8 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
         {(!areasShown(areas) || isPlanned) && (!holdsBack || isPlanned) && (
           <GetStartedBlock
             view={getStarted}
-            onStart={from => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), from })}
+            onStart={from => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), asks: getStarted?.asks, from })}
+            note={<WritesIn client={client} orgId={org.orgId} project={project} language={getStarted?.language} onChanged={refreshGetStarted} />}
           />
         )}
         {asksFirst && <WholeProductBlock place={place} isSecond />}

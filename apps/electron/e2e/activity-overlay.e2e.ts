@@ -57,7 +57,7 @@ test("a tool call's overlay shows its parameters as a table and its output once,
   await expect(output.getByText('echo activity-ok')).toHaveCount(0)
   await expect(output.getByText('Failed', { exact: true })).toHaveCount(0)
   // The cards start under the header, not halfway down an empty overlay; the input card fits its content
-  const header = (await overlay.getByRole('button', { name: 'Close (Esc)' }).boundingBox())!
+  const header = (await overlay.getByRole('button', { name: 'Close Esc' }).boundingBox())!
   const inputBox = (await input.boundingBox())!
   expect(inputBox.y - (header.y + header.height)).toBeLessThan(60)
   expect(inputBox.height).toBeLessThan(260)

@@ -9,7 +9,7 @@ export { NEXGILE_MODEL, NOTIFY_CHANNEL, SYSTEM_TASKS, UNKNOWN_MODEL, type Db, ty
 export { DbClosedError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, sqlState } from './errors.ts'
 export { OUTAGE_MS, patiently, throughOutage, type OutageOptions } from './outage.ts'
 export { checkMigrations, MIGRATIONS_DIR, readMigrationFiles, runMigrations, verifyMigrations, type MigrationCheck } from './migrate.ts'
-export { backoffMs, createJobQueue, errorText, JOB_KIND, JOBS_SOON_CHANNEL, MAX_PAYLOAD_BYTES, scheduleKey, type ClaimedJob, type EnqueueInput, type JobQueue, type Schedule } from './jobs.ts'
+export { backoffMs, createJobQueue, errorText, JOB_KIND, JOBS_SOON_CHANNEL, MAX_PAYLOAD_BYTES, scheduleKey, type ClaimedJob, type EnqueueInput, type JobQueue, type JobsRan, type Schedule } from './jobs.ts'
 export { openTransaction } from './open.ts'
 export { ownRolesOn, ownRolesSetting, useOwnRolesSwitch } from './own-roles.ts'
 export { asPlatform, asReader, currentlyLeftOut, currentModel, currentPrivateArea, currentReader, forModel, forNobody, wholeProject, withoutFiles, withoutPrivateArea, withPrivateArea, type Reader } from './reader.ts'

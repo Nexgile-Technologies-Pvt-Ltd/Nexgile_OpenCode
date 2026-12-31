@@ -6,10 +6,10 @@
 import { BadInput, KeptClosed } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { refusalIn } from '../asking.ts'
-import { isNotThere, isText } from '../common.ts'
+import { filled, isNotThere, isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import {
-  type Board, boardAt, boardIn, cardIn, DEED, get, idOf, isWithin, keptTo, list, listIn, listOf, many, MOST_PAGES, nameIn, numbersIn, one, PAGE, pagesOf, partOf, personIn, send, sinceAttempt, textAt, textsIn, titleOf, within,
+  type Board, boardAt, boardIn, cardIn, DEED, get, idOf, isWithin, itsNumber, keptTo, list, listIn, listOf, many, MOST_PAGES, nameIn, numbersIn, one, PAGE, pagesOf, partOf, personIn, send, sinceAttempt, textAt, textsIn, titleOf, within,
 } from './shared.ts'
 
 // ── Votes ─────────────────────────────────────────────────────────────────────
@@ -24,7 +24,7 @@ const readVotes: AppFunction = async (parts) => {
 const voting = (isFor: boolean): AppFunction => async (parts) => {
   const { known, writeDown } = parts
   const [card, me] = [await cardIn(parts, parts.input), await parts.me()]
-  const hasVoted = (await votersOf(parts, card)).some((each) => idOf(each) === me)
+  const hasVoted = (await votersOf(parts, card)).some((each) => itsNumber(each) === me)
   // whoever takes it back shall not take away a vote that was there before
   if (known === null && hasVoted === isFor) throw new BadInput(isFor ? 'This account has voted for the card already.' : 'This account has not voted for the card.')
   if (known === null) await writeDown({ begun: true }, 'before')
@@ -37,7 +37,7 @@ const voting = (isFor: boolean): AppFunction => async (parts) => {
 }
 const hasVoted = (isFor: boolean): AppFunction => async (parts) => {
   const [card, me] = [await cardIn(parts, parts.input), await parts.me()]
-  return { found: parts.known !== null && (await votersOf(parts, card)).some((each) => idOf(each) === me) === isFor ? [{ card }] : [] }
+  return { found: parts.known !== null && (await votersOf(parts, card)).some((each) => itsNumber(each) === me) === isFor ? [{ card }] : [] }
 }
 
 // ── Copies ────────────────────────────────────────────────────────────────────
@@ -50,7 +50,7 @@ async function newestOf(parts: Pick<FunctionParts, 'ask' | 'run' | 'settings' | 
   const me = await parts.me()
   return pagesOf(parts, '/boards/{board}/actions', { board }, { filter: type, since: sinceAttempt(parts.run), ...DEED, memberCreator: false }, { isWanted: (deed) => deed.idMemberCreator === me })
 }
-const linkOf = (card: Json | undefined): string => `https://trello.com/c/${String(partOf(card, 'shortLink'))}`
+const linkOf = (card: Json | undefined): string | null => filled`https://trello.com/c/${partOf(card, 'shortLink')}`
 async function copying(parts: FunctionParts): Promise<{ source: JsonObject; board: Board; list: string; name: string }> {
   const { input } = parts
   const source = one(await get(parts, '/cards/{card}', { card: await cardIn(parts, input) }, { fields: 'name,idBoard,idList' }))
@@ -58,7 +58,7 @@ async function copying(parts: FunctionParts): Promise<{ source: JsonObject; boar
   const board = await boardAt(parts, isText(input.board) ? await boardIn(parts, input.board) : textAt(source, 'idBoard'))
   return { source, board, list: isText(input.list) ? listIn(board, input.list).id : textAt(source, 'idList'), name: input.title === undefined ? (nameIn(source) ?? '') : titleOf(input.title) }
 }
-const isCopyOf = (source: JsonObject, name: string) => ({ data }: JsonObject): boolean => partOf(partOf(data, 'cardSource'), 'id') === idOf(source) && partOf(partOf(data, 'card'), 'name') === name
+const isCopyOf = (source: JsonObject, name: string) => ({ data }: JsonObject): boolean => itsNumber(partOf(data, 'cardSource')) === itsNumber(source) && partOf(partOf(data, 'card'), 'name') === name
 const copyCard: AppFunction = async (parts) => {
   const { input, note, writeDown } = parts
   const { source, board, list: into, name } = await copying(parts)
@@ -79,12 +79,12 @@ interface Item { item: string; name: string; due: Json; person: Json; isDone: bo
 async function itemOf(parts: FunctionParts, card: string): Promise<{ source: JsonObject; found: Item }> {
   const { input } = parts
   const source = one(await get(parts, '/cards/{card}', { card }, { fields: 'idBoard,idList', checklists: 'all' }))
-  const lists = listOf(source, 'checklists').filter((each) => !isText(input.checklist) || idOf(each) === input.checklist.trim() || String(each.name).trim().toLowerCase() === input.checklist.trim().toLowerCase())
+  const lists = listOf(source, 'checklists').filter((each) => !isText(input.checklist) || itsNumber(each) === input.checklist.trim() || String(each.name).trim().toLowerCase() === input.checklist.trim().toLowerCase())
   const name = String(input.item).trim()
   const items = lists.flatMap((each) => list<JsonObject>(each.checkItems))
-  const same = items.filter((each) => idOf(each) === name || String(each.name).trim().toLowerCase() === name.toLowerCase())
+  const same = items.filter((each) => itsNumber(each) === name || String(each.name).trim().toLowerCase() === name.toLowerCase())
   if (same.length > 1) throw new BadInput(`The card has more than one item "${name}". Give the number of one: ${same.slice(0, 10).map(idOf).join(', ')}.`)
-  if (same.length === 0) throw new BadInput(`The card has no item "${name}". There is ${items.slice(0, 30).map((each) => `"${String(each.name)}"`).join(', ') || 'none'}.`)
+  if (same.length === 0) throw new BadInput(`The card has no item "${name}". There is ${items.slice(0, 30).map(nameIn).filter(isText).map((each) => `"${each}"`).join(', ') || 'none'}.`)
   const [each] = same as [JsonObject]
   return { source, found: { item: idOf(each), name: nameIn(each) ?? '', due: each.due ?? null, person: each.idMember ?? null, isDone: each.state === 'complete' } }
 }
@@ -107,7 +107,7 @@ const itemBecomes: AppFunction = async (parts) => {
     // the answer to an order of before was lost: a new card with these words is the one
     const lost = Array.isArray(noted.before) ? newest.find((each) => !numbersIn(noted).includes(idOf(each))) : undefined
     if (!Array.isArray(noted.before)) await write({ before: newest.map(idOf), item: found.item })
-    const isOnBoard = isText(found.person) && board.members.some((each) => idOf(each) === found.person)
+    const isOnBoard = isText(found.person) && board.members.some((each) => itsNumber(each) === found.person)
     const made = lost ? { id: idOf(lost), shortUrl: linkOf(lost) } : await send(parts, 'POST', '/cards', {}, { idList: into, name: found.name, pos: 'bottom', ...(found.due !== null && { due: found.due }), ...(isOnBoard && { idMembers: String(found.person) }), ...(found.isDone && { dueComplete: true }) })
     await write({ card: idOf(made), link: textAt(made, 'shortUrl') })
   }
@@ -169,7 +169,7 @@ const readHistory: AppFunction = async (parts) => {
     const card = partOf(deed.data, 'card')
     return {
       change: index === 0 ? idOf(deed) : `${idOf(deed)}-${index}`, kind: kindOf.get(String(deed.type)) ?? 'other', deed: told.deed, field: told.field, from: told.from, to: told.to, card: isObject(card) ? idOf(card) : null, title: nameIn(card), list: nameIn(partOf(deed.data, 'list')) ?? nameIn(partOf(deed.data, 'listAfter')),
-      text: String(deed.type).endsWith('ommentCard') ? shown(partOf(deed.data, 'text')) : null, by: deed.idMemberCreator ?? null, byName: partOf(deed.memberCreator, 'fullName'), at: deed.date!, link: isObject(card) && isText(card.shortLink) ? linkOf(card) : `https://trello.com/b/${String(partOf(partOf(deed.data, 'board'), 'shortLink'))}`,
+      text: String(deed.type).endsWith('ommentCard') ? shown(partOf(deed.data, 'text')) : null, by: deed.idMemberCreator ?? null, byName: partOf(deed.memberCreator, 'fullName'), at: deed.date!, link: isObject(card) && isText(card.shortLink) ? linkOf(card) : filled`https://trello.com/b/${partOf(partOf(deed.data, 'board'), 'shortLink')}`,
     }
   }))
   return { history: history.slice(0, limit + 1) }

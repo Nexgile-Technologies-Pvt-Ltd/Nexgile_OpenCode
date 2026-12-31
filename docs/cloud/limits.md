@@ -430,10 +430,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.keepRecordings.get` (GET /api/v1/orgs/:orgId/settings/keep-recordings) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-14 |
 | `orgs.keepRecordings.set` (PUT /api/v1/orgs/:orgId/settings/keep-recordings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-14 |
 | `orgs.list` (GET /api/v1/orgs) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.members.createdAccess` (GET /api/v1/orgs/:orgId/members/:userId/created-access) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.list` (GET /api/v1/orgs/:orgId/members) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.remove` (DELETE /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.rights` (GET /api/v1/orgs/:orgId/members/:userId/rights) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.update` (PATCH /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.members.withdrawAccess` (POST /api/v1/orgs/:orgId/members/:userId/created-access/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.people.change` (POST /api/v1/orgs/:orgId/people/change) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-5 |
 | `orgs.people.file` (GET /api/v1/orgs/:orgId/people/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-5 |
 | `orgs.people.get` (GET /api/v1/orgs/:orgId/people/:userId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-5 |

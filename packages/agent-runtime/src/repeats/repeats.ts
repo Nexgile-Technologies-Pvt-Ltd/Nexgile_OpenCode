@@ -22,6 +22,7 @@ import {
   addRun, addStart, type AreaTx, FINAL_RUN_STATES, findActiveDigest, findReleaseByDigest, getRelease, getRun, giveCaseTo, holdRelease, holdRun, isRunDeleted, type Kept, listRuns, listSameWork, listTriggers, releaseForNewRun, type ReleaseRow,
   type RepeatOf, type RunRow, type RunState, RUNTIME_FULL, startOfRun, stepsThatLeft,
 } from '../store/index.ts'
+import { classByWorkflow } from '../triggers/checked-start.ts'
 import { hasLimit } from '../triggers/rows.ts'
 import { runStart } from '../triggers/starts.ts'
 import type { StartsOptions } from '../triggers/types.ts'
@@ -126,7 +127,7 @@ export type RepeatResult =
   | { kind: 'started'; runId: string; isNew: boolean; waitsFor?: BudgetStopTold }
   | RepeatRefused
 
-export interface RepeatsOptions extends Pick<StartsOptions, 'store' | 'releases' | 'content' | 'clock' | 'budgets' | 'onReady' | 'onWaits' | 'isTest' | 'room'> {
+export interface RepeatsOptions extends Pick<StartsOptions, 'store' | 'releases' | 'content' | 'clock' | 'budgets' | 'onReady' | 'onWaits' | 'isTest' | 'room' | 'classes'> {
   record: Pick<StoredRunRecord, 'read' | 'appendIn'>
   /** A person repeats the run `from` as `to`: in the same transaction. */
   onRepeated?(tx: AreaTx, runs: { from: string; to: string; by: string }): Promise<void>
@@ -290,6 +291,7 @@ export class Repeats {
       await addStart(tx, {
         runId, triggerId: start.triggerId, forPerson: start.forPerson, accessKey, content: (saysSomething(note) ? note : null) as unknown as Json, at: beginner.askedAt ?? at, begunAt: at, waits: isInLine || (budgets?.stops(areaId) ?? false),
       })
+      await classByWorkflow(tx, this.options.classes, pkg, { runId, caseId: outer.caseId, workflow: outer.workflow, input, at })
       await giveCaseTo(tx, outer.caseId, { from: await listSameWork(tx, outer.id), to: runId })
       const scope: RunScope = { areaId, runId, caseId: outer.caseId, releaseDigest: release.digest }
       if (!(await beginner.note(tx, scope, { ...scope, runId: outer.id, releaseDigest: held!.releaseDigest }))) throw new Taken()

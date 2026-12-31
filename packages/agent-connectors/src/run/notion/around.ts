@@ -7,12 +7,12 @@
  */
 import { BadInput, NotYet } from '../../calls/fill.ts'
 import type { JsonObject } from '../../json.ts'
-import { beforeIn, isText, NOTHING_BEGUN } from '../common.ts'
+import { beforeIn, inAnswer, isText, NOTHING_BEGUN } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { richFrom } from '../texts/notion.ts'
 import { treeOf } from '../texts/there.ts'
 import {
-  type Asks, asTitle, dashed, databaseIn, Everybody, get, idOf, inDatabase, lettersIn, linked, maybe, msOf, namedBy, newOnes, one, ourselves, pageAt, pageIn, pagesOf, pageTitle, partOf, personFrom, post, sinceAttempt, sourceAt, sourceOf, textAt, titleIn, titleOf, underPage, UUID,
+  type Asks, asTitle, dashed, databaseIn, Everybody, get, idOf, idsOf, inDatabase, lettersIn, linked, maybe, msOf, namedBy, newOnes, one, ourselves, pageAt, pageId, pageIn, pagesOf, pageTitle, partOf, personFrom, post, sinceAttempt, sourceAt, sourceId, sourceOf, textAt, titleIn, titleOf, underPage, UUID,
 } from './shared.ts'
 
 // ── A copy ────────────────────────────────────────────────────────────────────
@@ -28,8 +28,8 @@ async function targetOf(parts: FunctionParts, page: JsonObject): Promise<Target>
   const [source, above] = [isText(input.toPage) ? null : sourceOf(page), isText(input.toDatabase) ? null : (isText(input.toPage) ? pageIn(input, 'toPage') : partOf(page.parent, 'page_id'))]
   if (isText(input.toDatabase) || source !== null) {
     const found = await sourceAt(parts, isText(input.toDatabase) ? databaseIn(input, 'toDatabase') : { id: source!, isAddress: false })
-    const kind = { kind: idOf(found), title: titleOf(found), fields: [] }
-    return { parent: { type: 'data_source_id', data_source_id: idOf(found) }, made: (title) => inDatabase(parts, kind, title) }
+    const kind = { kind: sourceId(found), title: titleOf(found), fields: [] }
+    return { parent: { type: 'data_source_id', data_source_id: sourceId(found) }, made: (title) => inDatabase(parts, kind, title) }
   }
   if (!isText(above)) throw new BadInput('This page stands below no other page, so say where the copy goes: "toPage" or "toDatabase".')
   return { parent: { type: 'page_id', page_id: above }, made: () => underPage(parts, above) }
@@ -42,18 +42,18 @@ const copyPage: AppFunction = async (parts) => {
   let copy = isText(known?.made) ? await pageAt(parts, known.made) : null
   if (copy === null) {
     const { parent, made } = await targetOf(parts, page)
-    const before = (await newOnes(parts, { title, text: undefined, made: made(title) })).map(idOf)
+    const before = idsOf(await newOnes(parts, { title, text: undefined, made: made(title) }))
     await writeDown({ before })
-    copy = one(await post(parts, { path: '/pages' }, { parent, properties: { title: asTitle(title) }, template: { type: 'template_id', template_id: idOf(page) } }))
-    await writeDown({ before, made: idOf(copy) })
+    copy = one(await post(parts, { path: '/pages' }, { parent, properties: { title: asTitle(title) }, template: { type: 'template_id', template_id: pageId(page) } }))
+    await writeDown({ before, made: pageId(copy) })
   }
   // "The page is returned as blank initially", and Notion fills it in the background
-  if (await isFilled(parts, idOf(page))) {
-    let isThere = await isFilled(parts, idOf(copy))
+  if (await isFilled(parts, pageId(page))) {
+    let isThere = await isFilled(parts, pageId(copy))
     for (const pause of PAUSES_MS) {
       if (isThere) break
       await wait(pause)
-      isThere = await isFilled(parts, idOf(copy))
+      isThere = await isFilled(parts, pageId(copy))
     }
     if (!isThere) throw new NotYet('Notion has made the copy and still fills it.')
   }
@@ -65,13 +65,13 @@ const copiedPage: AppFunction = async (parts) => {
   const page = await pageAt(parts, pageIn(input))
   const title = input.title === undefined ? titleIn(pageTitle(page) || 'Untitled') : titleIn(input.title)
   const before = beforeIn(known)
-  const found = isText(known.made) ? [await pageAt(parts, known.made)] : (await newOnes(parts, { title, text: undefined, made: (await targetOf(parts, page)).made(title) })).filter((each) => !before.has(idOf(each)))
-  const isWhole = !(await isFilled(parts, idOf(page)))
+  const found = isText(known.made) ? [await pageAt(parts, known.made)] : (await newOnes(parts, { title, text: undefined, made: (await targetOf(parts, page)).made(title) })).filter((each) => !before.has(pageId(each)))
+  const isWhole = !(await isFilled(parts, pageId(page)))
   const all: JsonObject[] = []
   for (const each of found) {
     // it is there and still empty: another one would be one too many, so somebody looks again
-    if (!isWhole && !(await isFilled(parts, idOf(each)))) throw new NotYet('Notion has made the copy and still fills it.')
-    all.push(linked(isText(each.url) ? each : await pageAt(parts, idOf(each))))
+    if (!isWhole && !(await isFilled(parts, pageId(each)))) throw new NotYet('Notion has made the copy and still fills it.')
+    all.push(linked(isText(each.url) ? each : await pageAt(parts, pageId(each))))
   }
   return { found: all }
 }
@@ -110,12 +110,12 @@ async function answerIn(parts: Pick<FunctionParts, 'input' | 'ask'>): Promise<An
   if (rich.length === 0) throw new BadInput('"text" has no word in it.')
   const found = one(await get(parts, { path: '/comments/{comment}', values: { comment: dashed(given) } }))
   if ((await pageOfComment(parts, found)) !== page) throw new BadInput('This comment stands at another page.')
-  return { page, at: String(partOf(found.parent, 'block_id') ?? page), thread: String(found.discussion_id), rich }
+  return { page, at: String(partOf(found.parent, 'block_id') ?? page), thread: inAnswer(found.discussion_id as string | undefined, 'the number of the talk that the comment is in'), rich }
 }
 async function sameAnswers(parts: Asks & Pick<FunctionParts, 'run'>, { at, thread, rich }: Answer): Promise<string[]> {
   const [us, since] = [await ourselves(parts), sinceAttempt(parts.run)]
-  const all = await pagesOf(parts, { path: '/comments' }, { block_id: at }, { isWanted: (each) => each.discussion_id === thread && us.has(idOf(each.created_by)) && msOf(each.created_time) >= since })
-  return all.filter((each) => lettersIn(each.rich_text ?? null) === lettersIn(rich)).map(idOf)
+  const all = await pagesOf(parts, { path: '/comments' }, { block_id: at }, { isWanted: (each) => each.discussion_id === thread && us.has(idOf(each.created_by) ?? '') && msOf(each.created_time) >= since })
+  return idsOf(all.filter((each) => lettersIn(each.rich_text ?? null) === lettersIn(rich)))
 }
 const answerComment: AppFunction = async (parts) => {
   const answer = await answerIn(parts)

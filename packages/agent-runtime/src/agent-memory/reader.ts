@@ -3,6 +3,7 @@
  * the model of the area, and the words of entries from before there was a search. Several programs with one database share the work, and after a
  * stop at any place the next one goes on.
  */
+import { type ClassDesk, OF_NO_CASE, withTextsOf } from '../classes/index.ts'
 import { AreaRounds } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { indexWords, passageVectors, type PassageVectorsParts, type VectorModel, VectorProblem } from '../search/index.ts'
@@ -16,6 +17,8 @@ const WORDS_AT_ONCE = 500
 
 export interface MemoryReaderParts extends PassageVectorsParts {
   store: Store
+  /** Which runs belong to a case with a class whose texts stay in it. */
+  classes?: Pick<ClassDesk, 'closedRuns'>
   clock: Clock
   /** The areas that have this part switched on. */
   areas(): readonly string[]
@@ -96,7 +99,10 @@ export class MemoryReader {
   }
 
   private async vectorsOf(areaId: string, model: VectorModel, entries: readonly MemoryToRead[], signal: AbortSignal): Promise<Parameters<typeof addMemoryVectors>[2]> {
-    const { vectors } = await passageVectors(this.parts, areaId, model, entries.map(({ text }) => ({ heading: '', text })), signal)
-    return entries.map(({ memory, number, version }, at) => ({ memory, number, version, vector: vectors[at] ?? null }))
+    // what no other case reads is found by its words alone, should it be open again one day
+    const closed = model.isHere ? undefined : await this.parts.store.inArea(areaId, async (tx) => this.parts.classes?.closedRuns(tx, entries.map(({ runId }) => runId)), 'memory.classed')
+    const open = entries.filter(({ runId }) => runId === null || !closed?.has(runId))
+    const { vectors } = open.length === 0 ? { vectors: [] } : await withTextsOf(OF_NO_CASE, () => passageVectors(this.parts, areaId, model, open.map(({ text }) => ({ heading: '', text })), signal))
+    return entries.map((entry) => ({ memory: entry.memory, number: entry.number, version: entry.version, vector: vectors[open.indexOf(entry)] ?? null }))
   }
 }

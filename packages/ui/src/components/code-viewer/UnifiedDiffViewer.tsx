@@ -11,9 +11,10 @@
 import * as React from 'react'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { FileDiff, type FileDiffProps } from '@pierre/diffs/react'
-import { parsePatchFiles, DIFFS_TAG_NAME, registerCustomTheme, resolveTheme, type FileDiffMetadata } from '@pierre/diffs'
+import { parsePatchFiles, DIFFS_TAG_NAME, type FileDiffMetadata } from '@pierre/diffs'
 import { cn } from '../../lib/utils'
 import { diffHeaderCss } from './diff-header-css'
+import { readableDiffTheme, useLoadedDiffTheme } from './registerShikiThemes'
 
 // Custom themes are registered in ShikiDiffViewer and shared across components
 
@@ -100,8 +101,9 @@ export function UnifiedDiffViewer({
   }, [unifiedDiff, filePath])
 
   // Diff options - use the app's Shiki theme if available, otherwise fall back
-  // to craft-dark/craft-light which have transparent bg for CSS variable theming
-  const resolvedThemeName = shikiTheme || (theme === 'dark' ? 'craft-dark' : 'craft-light')
+  // to craft-dark/craft-light which have transparent bg for CSS variable theming. Its colours are made readable on
+  // the tints of added and removed lines
+  const resolvedThemeName = useLoadedDiffTheme(shikiTheme ? readableDiffTheme(shikiTheme) : theme === 'dark' ? 'craft-dark' : 'craft-light')
 
   // With onFileHeaderClick the header looks clickable
   const unsafeCSS = diffHeaderCss(!!onFileHeaderClick)

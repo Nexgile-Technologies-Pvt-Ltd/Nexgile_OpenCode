@@ -6,7 +6,7 @@ import { open } from 'node:fs/promises'
 import type { Json } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { areaEventLine, PrivatePartLost, openCase, type OpenedCase, runEventLine, type RuntimeKeys } from '../record/index.ts'
-import { StoreError, type Store, type UnsentEvent } from '../store/index.ts'
+import { type AreaTx, StoreError, type Store, type UnsentEvent } from '../store/index.ts'
 import type { Receiver } from './follow.ts'
 import { NotSent, post, type Post, type Target } from './post.ts'
 
@@ -15,6 +15,8 @@ export interface RecordStreamOptions {
   to: { kind: 'https'; target: Target } | { kind: 'file'; path: string }
   /** With them, the lines hold the personal data of the cases. Without them it is left out, and each line says so. */
   keys: RuntimeKeys | null
+  /** Whether nothing that a case holds may go there, because of its class (GRD-3). Then it is left out as without `keys`. */
+  staysHere?(tx: AreaTx, caseId: string): Promise<boolean>
   send?: Post
 }
 
@@ -56,7 +58,7 @@ export function recordStream(options: RecordStreamOptions): Receiver {
 
       let entries: Entry[] = []
       let bytes = 0
-      const cases = new Map<string, OpenedCase>()
+      const cases = new Map<string, OpenedCase | null>()
       for (const event of events) {
         const line = textOf(await lineOf(options, areaId, event, cases))
         const size = Buffer.byteLength(line)
@@ -75,12 +77,12 @@ export function recordStream(options: RecordStreamOptions): Receiver {
 
 const textOf = (line: Json | null): string => (line === null ? '' : `${canonicalJson(line)}\n`)
 
-async function lineOf({ store, keys }: RecordStreamOptions, areaId: string, unsent: UnsentEvent, cases: Map<string, OpenedCase>): Promise<Json | null> {
+async function lineOf({ store, keys, staysHere }: RecordStreamOptions, areaId: string, unsent: UnsentEvent, cases: Map<string, OpenedCase | null>): Promise<Json | null> {
   const { about } = unsent
   if (about.kind === 'gone') return null
   if (about.kind === 'area') return areaEventLine(areaId, about.event)
   const run = { areaId, runId: about.runId, caseId: about.caseId }
-  if (keys && !cases.has(run.caseId)) cases.set(run.caseId, await store.inArea(areaId, (tx) => openCase(keys, tx, run), 'telemetry.case-key'))
+  if (keys && !cases.has(run.caseId)) cases.set(run.caseId, await store.inArea(areaId, async (tx) => ((await staysHere?.(tx, run.caseId)) ? null : openCase(keys, tx, run)), 'telemetry.case-key'))
   try {
     return await runEventLine(store, run, about.event, keys ? cases.get(run.caseId)! : null)
   } catch (err) {

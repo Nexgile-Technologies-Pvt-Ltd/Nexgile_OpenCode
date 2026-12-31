@@ -15,7 +15,7 @@ import type { CameAlongFiles, FilesToSend } from '../gateway/parts.ts'
 import { checkedFile, foundIn } from '../gateway/in-files.ts'
 import { startersOf } from '../gateway/facts.ts'
 import { type WebRules, webRulesOf } from '../gateway/web-rules.ts'
-import { type Actor, type ApprovalRequest, type Approvals, type AskedPeople, type ComputerAct, type ComputerAnswer, type ComputerAsks, type ComputerCall, type ComputerEnd, type ComputerHand, type ComputerPage, type ComputerPicture, type ComputerReason, type Computers, type ComputerSaid, type ContentChecks, type DurableEngine, type FoundInFile, isHiddenFromAgents, type JsonObject, type Problem, type Questions, type RunEvent, type RunScope, type Stops } from '../contracts/index.ts'
+import { type Actor, type ApprovalRequest, type Approvals, type AskedPeople, type ComputerAct, type ComputerAnswer, type ComputerAsks, type ComputerCall, type ComputerEnd, type ComputerHand, type ComputerPage, type ComputerPicture, type ComputerReason, type Computers, type ComputerSaid, type ContentChecks, type DurableEngine, type FoundInFile, isHiddenFromAgents, type JsonObject, type Problem, type Questions, type RunEvent, type RunScope, type Stops, type WhyNotTo } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { approvalDigest, mayDecide, type RecordInTx, whoOf } from '../people/index.ts'
@@ -52,6 +52,8 @@ export interface SiteSignIn { name: string; password: string }
 
 export interface ComputersOptions {
   store: Store
+  /** Why nothing of this run may go to a system of that name: the class of its case (GRD-3). Without it, it may. */
+  whyNotTo?: WhyNotTo
   objects: ObjectStore
   clock: { now(): Date }
   keys: RuntimeKeys
@@ -587,6 +589,8 @@ export class StoredComputers {
     const { row, run } = await this.options.store.inArea(areaId, async (tx) => ({ row: await getConnection(tx, connection), run: await getRun(tx, runId) }), 'computers.connection')
     if (row?.kind !== 'web') return { problem: `This area has no connection "${connection}" of the kind "web".` }
     if (run?.isTry && !row.forTests) return { problem: notForTests(connection) }
+    const ofClass = await this.options.whyNotTo?.(areaId, { runId }, connection)
+    if (ofClass) return { problem: ofClass }
     const rules = webRulesOf(row.settings, sites)
     if (rules === null) return { problem: `The connection "${connection}" opens no pages in a browser: its settings do not say "browser: true".` }
     if (rules.sites.length === 0) return { problem: `The connection "${connection}" does not let anybody open ${sites.join(', ')}.` }

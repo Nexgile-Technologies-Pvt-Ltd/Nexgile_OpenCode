@@ -9,6 +9,7 @@
  */
 
 import { WAY_ONLY } from '@nexgile/agent-ontology/questions'
+import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
 import { FIT_BY, FIT_RULES, FOLLOWS, SENSELESS, SEVERITIES, TOPIC_FITS } from '@nexgile/agent-spec/content-rules'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
@@ -410,7 +411,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       found: z.strictObject({ words: count, meaning: count, both: count }).optional(),
       only_words: name.optional(),
       model: name.optional(),
-      refused: z.enum(['known', 'not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person', 'changed', 'objected']).nullable(),
+      refused: z.enum(['known', 'not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person', 'classed', 'changed', 'objected']).nullable(),
       input: personal(jsonObject),
       output: personal(jsonObject),
     }),
@@ -1037,6 +1038,21 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     }),
   },
   'case.kept_back': { 1: z.strictObject({ type: z.literal('case.kept_back'), v: v1, test: name, mayHaveLeft: z.boolean() }) },
+  'case.classed': {
+    1: z.strictObject({
+      type: z.literal('case.classed'), v: v1, class: z.enum(INFORMATION_CLASSES), before: z.enum(INFORMATION_CLASSES).nullable(),
+      because: z.enum(['text', 'file', 'not_read', 'document', 'workflow', 'person', 'run', 'kept']), source: name.nullable(),
+    }),
+  },
+  'case.class_asked': {
+    1: z.strictObject({ type: z.literal('case.class_asked'), v: v1, change: name, file: name.nullable(), before: z.enum(INFORMATION_CLASSES), class: z.enum(INFORMATION_CLASSES).nullable(), person: name, reason: personal(words) }),
+  },
+  'case.class_decided': {
+    1: z.strictObject({
+      type: z.literal('case.class_decided'), v: v1, change: name, file: name.nullable(), before: z.enum(INFORMATION_CLASSES), class: z.enum(INFORMATION_CLASSES).nullable(),
+      decision: z.enum(['approved', 'rejected', 'withdrawn', 'outdated']), askedBy: name, person: name.nullable(), note: personal(words.nullable()),
+    }),
+  },
   'run.stopped': {
     1: z.strictObject({
       type: z.literal('run.stopped'),

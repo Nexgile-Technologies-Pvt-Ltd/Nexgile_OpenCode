@@ -8,6 +8,7 @@ import { sourceIn } from '@nexgile/agent-runtime/knowledge-sources'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { baseCondition, changedSettings, fixedConditions } from '@nexgile/agent-runtime/search'
 import { type BaseDocumentRow, type ChangeRow, type FileRow, isWebPage, type MadeBy, type SearchSettings, type SourceOfDocument } from '@nexgile/agent-runtime/store'
+import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
 import { valuesOf } from '@nexgile/agent-spec/documents'
 import { KIND_WORDS, typesOfWord, wordOfType } from '@nexgile/agent-spec/file-kinds'
 import { DocumentFieldsSchema, READING_LEVELS, SEARCH_WAYS } from '@nexgile/agent-spec/schema'
@@ -24,6 +25,7 @@ import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import type { Runtime } from '../runtime.ts'
 import { contentOf, lengthOf, refusedFile } from './files.ts'
 import { namesIn, personOf } from './people.ts'
+import { classStated } from './classes.ts'
 
 const CODES: Record<BaseRefusal, HttpErrorCode> = {
   not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', too_many_files: 'too_many', area_full: 'conflict', runtime_full: 'conflict', in_use: 'conflict', has_index: 'conflict', has_graph: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
@@ -635,6 +637,8 @@ export const knowledgeBaseRoutes = [
       size: z.coerce.number().int().min(0).optional(),
       digest: z.string().regex(/^[0-9a-fA-F]{64}$/, 'is not a SHA-256 in hexadecimal: 64 signs').transform((v) => v.toLowerCase()).optional(),
       type: z.string().max(200).optional(),
+      /** The class of its information, such as `protected`, where the area has rules for classes. A marking in the file can say a higher one. */
+      class: z.enum(INFORMATION_CLASSES).optional(),
     }),
     pieces: BYTES,
     answer: GivenFile,
@@ -644,7 +648,7 @@ export const knowledgeBaseRoutes = [
       const { runtime, area, query, request } = ctx
       const [, asker, base] = at(ctx)
       await asked(runtime.bases.mayChange(area, asker, base))
-      const begun = await runtime.files.begin({ areaId: area, by: giverOf(asker), ...query, size: query.size ?? lengthOf(request), forBase: true })
+      const begun = await runtime.files.begin({ areaId: area, by: giverOf(asker), ...query, class: classStated(runtime, area, query.class), size: query.size ?? lengthOf(request), forBase: true })
       if (begun.kind === 'refused') throw refusedFile(begun)
       return afterBytes(ctx, asker, begun.file.id, 0)
     },
@@ -927,6 +931,7 @@ export const knowledgeBaseRoutes = [
   }),
   route({
     id: 'knowledge_bases.search',
+    asks: true,
     method: 'POST',
     path: `${ONE}/search`,
     who,

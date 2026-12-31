@@ -9,6 +9,9 @@ This is behind the switch `cloud.task_starts`, off until the test walk of
 ([the runbook](../runbooks/kill-switches.md#cloudtask_starts)). While it is off, a task looks and works as before, and every
 address answers 403. The desktop app has no address: nobody can reach a computer behind its router from outside.
 
+The tools of a team were tried with made-up services so far, which send, answer and refuse as the documents of each vendor say, not yet with
+a real account. The steps for that are in [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294).
+
 ## Make an address
 
 The owner of the workspace, who also makes and changes its tasks, makes the address on the task's page. It is shown once:

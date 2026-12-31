@@ -7,7 +7,7 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { NOTHING_BEGUN } from '../common.ts'
+import { inAnswer, NOTHING_BEGUN } from '../common.ts'
 import type { AppFunction } from '../index.ts'
 import { commented, writeCloudComment, writeOwnComment } from './comments.ts'
 import { type Asks, checkedKind, commentIn, type CommentV2, commentOwn, contentOf, get, isSettled, OF_COMMENT, openPage, pageIn, some, TEXT, type Way } from './shared.ts'
@@ -45,8 +45,8 @@ const settleNote = (way: Way, toSettled: boolean): AppFunction => async ({ input
   if (one.resolutionStatus === 'dangling') throw new BadInput('The words at which this note stood are gone from the page, so it is settled for good.')
   if (isSettled(one) !== toSettled) {
     if (known === null) await writeDown({ isSettled: !toSettled })
-    const body = { representation: 'atlas_doc_format', value: one.body?.atlas_doc_format?.value ?? '' }
-    await ask({ method: 'PUT', path: '/api/v2/inline-comments/{note}', body: '${input.data}' }, { note, data: { version: { number: one.version.number + 1 }, body, resolved: toSettled } })
+    const body = { representation: 'atlas_doc_format', value: inAnswer(one.body?.atlas_doc_format?.value, 'the text of the note') }
+    await ask({ method: 'PUT', path: '/api/v2/inline-comments/{note}', body: '${input.data}' }, { note, data: { version: { number: inAnswer(one.version.number, 'the version of the note') + 1 }, body, resolved: toSettled } })
   } else if (known === null) throw new BadInput(toSettled ? 'This note is settled already.' : 'This note is open.')
   return { note, page: one.pageId ?? null, isSettled: toSettled }
 }
@@ -100,8 +100,8 @@ const writeProperty = (way: Way): AppFunction => async ({ input, known, writeDow
   const before = known === null ? (there === null ? { value: null, isJson: null } : said(there.value)) : (known.before as JsonObject)
   if (known === null) await writeDown({ before }, 'before')
   if (!isSameValue(there, wanted)) {
-    const at = way.isCloud ? { path: '/api/v2/pages/{page}/properties', its: '/api/v2/pages/{page}/properties/{property}', property: there?.id ?? '' } : { path: '/rest/api/content/{page}/property', its: '/rest/api/content/{page}/property/{property}', property: key }
-    const next = { ...(there?.id !== undefined && !way.isCloud && { id: there.id }), key, ...(wanted !== null && { value: wanted.value }), ...(there !== null && { version: { number: (there.version?.number ?? 1) + 1 } }) }
+    const at = way.isCloud ? { path: '/api/v2/pages/{page}/properties', its: '/api/v2/pages/{page}/properties/{property}', property: there === null ? '' : inAnswer(there.id, 'the number of the property') } : { path: '/rest/api/content/{page}/property', its: '/rest/api/content/{page}/property/{property}', property: key }
+    const next = { ...(there?.id !== undefined && !way.isCloud && { id: there.id }), key, ...(wanted !== null && { value: wanted.value }), ...(there !== null && { version: { number: inAnswer(there.version?.number, 'the version of the property') + 1 } }) }
     if (there === null) await ask({ method: 'POST', path: at.path, body: '${input.next}' }, { page: page.id, next })
     else if (wanted === null) await ask({ method: 'DELETE', path: at.its }, { page: page.id, property: at.property })
     else await ask({ method: 'PUT', path: at.its, body: '${input.next}' }, { page: page.id, property: at.property, next })

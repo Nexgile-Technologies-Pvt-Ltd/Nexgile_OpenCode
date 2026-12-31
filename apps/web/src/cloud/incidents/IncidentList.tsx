@@ -7,6 +7,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import { formatDateTime, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
+import { KeptInCode } from '../../settings/kept-in-code/KeptInCode'
 import { LoadingRows } from '../../shell/LoadingState'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
@@ -76,6 +77,7 @@ export function IncidentList({ client, orgId, orgSlug, asked, read, agents, onAs
   return (
     <>
       {agents.error !== null && <NotRead error={agents.error} reading={agents.reading} onRetry={agents.again} />}
+      <KeptInCode page="incidents" />
       {agents.value && agents.value.items.length > 0 && (
         <section className="flex min-w-0 flex-col gap-3" aria-label={t('web.incidents.agents')} data-incident-agents={agents.value.items.length}>
           <div className="grid min-w-0 gap-4 lg:grid-cols-2 2xl:grid-cols-3">

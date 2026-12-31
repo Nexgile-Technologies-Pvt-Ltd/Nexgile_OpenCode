@@ -6,7 +6,7 @@ import { inlineOf, partOf as markOf, plainOf, type Block } from '@nexgile/agent-
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
-import { attemptAt, beforeIn, CLOCKS_MS, isNotThere, isText } from '../common.ts'
+import { attemptAt, beforeIn, CLOCKS_MS, filled, inAnswer, isNotThere, isText } from '../common.ts'
 import { type FieldType, type RecordField, type RecordKind, writtenFields } from '../fields.ts'
 import type { AskedAnswer, AskHow, FieldReader, FunctionParts } from '../index.ts'
 import { fileNameIn, inlineFrom, type NotionThere, plainFrom, readNotion, richFrom, whoIn, withoutSignature, writeNotion } from '../texts/notion.ts'
@@ -24,14 +24,22 @@ const MOST_NAMES = 25
 const MOST_REFERENCES = 25
 /** "20 MB" with one request, and more of them only for whoever pays for Notion. */
 export const MOST_SENT = 20 * 1024 * 1024
-export const MOST_BYTES = 50_000_000
 const MINUTE_MS = 60_000
 /** Files of a workspace lie in the first one, and those of other days in the second one. */
 const FILE_HOSTS = [['space-files', /^https:\/\/[a-z0-9-]+\.s3\.us-west-2\.amazonaws\.com\//], ['files', /^https:\/\/s3\.us-west-2\.amazonaws\.com\//]] as const
 
 export const list = <T>(value: Json | undefined): T[] => (Array.isArray(value) ? (value as T[]) : [])
 export const partOf = (one: Json | undefined, field: string): Json => (isObject(one) ? (one[field] ?? null) : null)
-export const idOf = (one: Json | undefined): string => String(partOf(one, 'id'))
+/** Null: the answer comes without it. */
+export const idOf = (one: Json | undefined): string | null => filled`${partOf(one, 'id')}`
+/** `what`: "the number of the page". */
+export const itsId = (one: Json | undefined, what: string): string => inAnswer(idOf(one), what)
+export const pageId = (page: JsonObject): string => itsId(page, 'the number of a page')
+export const sourceId = (source: JsonObject): string => itsId(source, 'the number of the database')
+export const columnId = (prop: JsonObject): string => itsId(prop, 'the number of a column')
+/** The numbers of these. One that comes without it is not in the list. */
+export const idsOf = (all: readonly JsonObject[]): string[] => all.map(idOf).filter(isText)
+export const namesIn = (all: readonly JsonObject[]): string[] => all.map(({ name }) => name).filter(isText)
 export const named = (names: readonly string[]): string => names.slice(0, 30).map((one) => `"${one}"`).join(', ') + (names.length > 30 ? ` and ${names.length - 30} more` : '')
 export const isLike = (one: Json | undefined, name: string): boolean => isText(one) && one.trim().toLowerCase() === name.trim().toLowerCase()
 export const msOf = (value: Json | undefined): number => Date.parse(String(value))
@@ -118,17 +126,17 @@ export function databaseIn(input: JsonObject, field = 'database'): Named {
 export async function sourceAt(parts: Asks, { id, isAddress }: Named, write: (id: string) => string = (same) => same): Promise<JsonObject> {
   const sources = isAddress ? list<JsonObject>(partOf((await get(parts, { path: '/databases/{database}', values: { database: write(id) } })).value, 'data_sources')) : [{ id }]
   if (sources.length === 0) throw new BadInput('This database shows the table of another one. Give the number or the address of that one.')
-  if (sources.length > 1) throw new BadInput(`This database has more than one table. Give the number of the one that you mean: ${sources.map((each) => `"${String(each.name)}" is ${idOf(each)}`).join(', ')}.`)
-  const found = one(await get(parts, { path: '/data_sources/{source}', values: { source: write(idOf(sources[0])) } }))
+  if (sources.length > 1) throw new BadInput(`This database has more than one table. Give the number of the one that you mean: ${sources.map((each) => filled`"${each.name}" is ${idOf(each)}` ?? idOf(each)).filter(isText).join(', ')}.`)
+  const found = one(await get(parts, { path: '/data_sources/{source}', values: { source: write(itsId(sources[0], 'the number of its table')) } }))
   if (!isText(found.id) || !isObject(found.properties)) throw new TypeError('Notion gave a database without fields.')
   return found
 }
 
 // ── People ────────────────────────────────────────────────────────────────────
 
-export interface Person { id: string; name: string | null; mail: string | null }
+export interface Person { id: string | null; name: string | null; mail: string | null }
 export const personFrom = (user: JsonObject): Person => ({ id: idOf(user), name: isText(user.name) ? user.name : null, mail: isText(partOf(user.person, 'email')) ? String(partOf(user.person, 'email')) : null })
-export const calledAs = ({ id, name, mail }: Person): string => mail ?? name ?? id
+export const calledAs = ({ id, name, mail }: Person): string => mail ?? name ?? id ?? ''
 /** Whom an answer names only by number. Without the right to see people, the number has to do. */
 export async function peopleBy(parts: Asks, ids: Iterable<string>): Promise<Map<string, Person>> {
   const known = new Map<string, Person>()
@@ -143,7 +151,7 @@ export const namesOf = (people: ReadonlyMap<string, Person>): Map<string, string
 export async function ourselves(parts: Asks): Promise<Set<string>> {
   const me = one(await get(parts, { path: '/users/me' }))
   const owner = partOf(partOf(me.bot, 'owner'), 'user')
-  return new Set([idOf(me), ...(isObject(owner) ? [idOf(owner)] : [])])
+  return new Set([inAnswer(idOf(me), 'the number of our own account'), idOf(owner)].filter(isText))
 }
 /** Finds people by what somebody calls them. Everybody is asked for once, and only when a number does not say it. */
 export class Everybody {
@@ -164,7 +172,7 @@ export class Everybody {
     const all = await (this.all ??= this.list())
     const same = all.filter(({ mail }) => isLike(mail, name))
     const found = same.length > 0 ? same : all.filter((each) => isLike(each.name, name))
-    if (found.length === 1) return found[0]!.id
+    if (found.length === 1) return inAnswer(found[0]!.id, 'the number of a person')
     if (found.length > 1) throw new BadInput(`There is more than one "${name}" in Notion. Give the mail address: ${named(found.map(calledAs))}.`)
     throw new BadInput(`Nobody "${name}" is in Notion. There is ${named(all.map(calledAs))}.`)
   }
@@ -194,15 +202,16 @@ const ABOUT: Readonly<Record<string, string>> = {
 }
 /** "URL: 2000 characters. Email: 200. Phone number: 200." */
 const LENGTHS: Readonly<Record<string, number>> = { url: 2_000, email: 200, phone_number: 200 }
-export const optionsOf = (prop: JsonObject): string[] => list<JsonObject>(partOf(prop[String(prop.type)], 'options')).map((each) => String(each.name))
-/** What a field of ours is over there: its kind and its number. */
-const keyOf = (prop: JsonObject): string => `${String(prop.type)} ${idOf(prop)}`
+export const optionsOf = (prop: JsonObject): string[] => namesIn(list(partOf(prop[String(prop.type)], 'options')))
+/** What a field of ours is over there: its kind and its number. What the answer comes without is empty in it. */
+const keyOf = (prop: JsonObject): string => `${isText(prop.type) ? prop.type : ''} ${idOf(prop) ?? ''}`
 export const thereOf = (key: string): { type: string; id: string } => { const at = key.indexOf(' '); return { type: key.slice(0, at), id: key.slice(at + 1) } }
+export const numberOf = ({ name, key }: Pick<RecordField, 'name' | 'key'>): string => inAnswer(thereOf(key!).id, `the number of the field "${name}"`)
 export const titleOf = (source: JsonObject): string => plainFrom(source.title)
 
 export function kindFrom(source: JsonObject): RecordKind {
   const taken = new Set<string>()
-  const props = Object.values(source.properties as Record<string, JsonObject>)
+  const props = Object.entries(source.properties as Record<string, JsonObject>).map(([name, prop]): JsonObject => ({ name, ...prop }))
   const fields = props.filter(({ type }) => type !== 'title').map((prop): RecordField => {
     const [type, plain] = [String(prop.type), fieldNameOf(String(prop.name))]
     let name = plain
@@ -215,7 +224,7 @@ export function kindFrom(source: JsonObject): RecordKind {
       ...(LENGTHS[type] !== undefined && { most: LENGTHS[type] }), ...(!WRITTEN.has(type) && { isFixed: true as const }), ...(about !== '' && { about }),
     }
   })
-  return { kind: idOf(source), title: titleOf(source), called: String(props.find(({ type }) => type === 'title')?.name ?? 'title'), fields }
+  return { kind: itsId(source, 'the number of the database'), title: titleOf(source), called: String(props.find(({ type }) => type === 'title')?.name ?? 'title'), fields }
 }
 export const DATABASES = { filter: { property: 'object', value: 'data_source' } } as const
 /** Notion takes a number with and without dashes. */
@@ -225,7 +234,7 @@ export const FIELDS: FieldReader = {
   async kinds({ ask }) {
     const parts = { ask: ask as FunctionParts['ask'] }
     const found = await foundBy(parts, { path: '/search' }, { ...DATABASES, sort: { timestamp: 'last_edited_time', direction: 'ascending' } })
-    return found.map((source) => ({ kind: idOf(source), title: titleOf(source) }))
+    return found.map((source) => ({ kind: itsId(source, 'the number of a database'), title: titleOf(source) }))
   },
   async of(kind, { ask }) {
     const named = databaseNamed(kind)
@@ -243,7 +252,7 @@ export async function wholeOf(parts: Asks, page: string, prop: JsonObject): Prom
   const value = prop[type] ?? null
   const isCut = prop.has_more === true || (['people', 'rich_text', 'title'].includes(type) && list<JsonObject>(value).filter((each) => type === 'people' || each.type === 'mention').length >= MOST_REFERENCES)
   if (!isCut) return value
-  const items = await pagesOf(parts, { path: '/pages/{page}/properties/{field}', values: { page, field: decodedId(idOf(prop)) } })
+  const items = await pagesOf(parts, { path: '/pages/{page}/properties/{field}', values: { page, field: decodedId(itsId(prop, 'the number of a field')) } })
   return items.map((item) => item[type] ?? null)
 }
 /** The number of a field comes with signs such as "%3B", which stand for one sign each. */
@@ -262,14 +271,14 @@ export function valueOf(type: string, value: Json, people: ReadonlyMap<string, P
     case 'number': return String(value)
     case 'select':
     case 'status': return partOf(value, 'name')
-    case 'multi_select': return list<JsonObject>(value).map((each) => String(each.name))
+    case 'multi_select': return namesIn(list(value))
     case 'checkbox': return value === true
     case 'date': return dateFrom(value)
-    case 'people': return list<JsonObject>(value).map((each) => calledAs(people.get(idOf(each)) ?? personFrom(each))).join(', ') || null
+    case 'people': return list<JsonObject>(value).map((each) => calledAs(people.get(idOf(each) ?? '') ?? personFrom(each))).join(', ') || null
     case 'created_by':
-    case 'last_edited_by': return calledAs(people.get(idOf(value)) ?? personFrom(value as JsonObject))
-    case 'relation': return list<JsonObject>(value).map(idOf).join(', ') || null
-    case 'files': return list<JsonObject>(value).map((each) => String(each.name)).join(', ') || null
+    case 'last_edited_by': return calledAs(people.get(idOf(value) ?? '') ?? personFrom(value as JsonObject)) || null
+    case 'relation': return list<JsonObject>(value).map(idOf).filter(isText).join(', ') || null
+    case 'files': return namesIn(list(value)).join(', ') || null
     case 'unique_id': return partOf(value, 'number') === null ? null : `${isText(partOf(value, 'prefix')) ? `${String(partOf(value, 'prefix'))}-` : ''}${String(partOf(value, 'number'))}`
     case 'formula':
     case 'rollup': {
@@ -286,8 +295,8 @@ export function valueOf(type: string, value: Json, people: ReadonlyMap<string, P
 }
 const asWords = (value: Json): string => (value === null ? '' : Array.isArray(value) ? value.join(', ') : String(value))
 export const idsIn = (type: string, value: Json): string[] =>
-  type === 'people' ? list<JsonObject>(value).filter((each) => !isText(each.name)).map(idOf) : type === 'created_by' || type === 'last_edited_by' ? (isText(partOf(value, 'name')) ? [] : [idOf(value)])
-    : type === 'rich_text' ? list<JsonObject>(value).flatMap((each) => (isObject(partOf(each.mention, 'user')) ? [idOf(partOf(each.mention, 'user'))] : [])) : []
+  type === 'people' ? list<JsonObject>(value).filter((each) => !isText(each.name)).map(idOf).filter(isText) : type === 'created_by' || type === 'last_edited_by' ? (isText(partOf(value, 'name')) ? [] : [idOf(value)].filter(isText))
+    : type === 'rich_text' ? list<JsonObject>(value).flatMap((each) => (isObject(partOf(each.mention, 'user')) ? [idOf(partOf(each.mention, 'user'))].filter(isText) : [])) : []
 export const propOf = (page: JsonObject, id: string): JsonObject | undefined => Object.values(page.properties as Record<string, JsonObject>).find((prop) => idOf(prop) === id)
 
 /** The wanted fields of these pages, by our names. */
@@ -295,9 +304,10 @@ export async function moreOf(parts: Asks, pages: readonly JsonObject[], own: rea
   const read: Array<Array<[name: string, type: string, value: Json]>> = []
   for (const page of pages) {
     const values: Array<[string, string, Json]> = []
-    for (const { name, key } of own) {
-      const prop = propOf(page, thereOf(key!).id)
-      if (prop) values.push([name, String(prop.type), await wholeOf(parts, idOf(page), prop)])
+    for (const field of own) {
+      const { name } = field
+      const prop = propOf(page, numberOf(field))
+      if (prop) values.push([name, String(prop.type), await wholeOf(parts, pageId(page), prop)])
     }
     read.push(values)
   }
@@ -333,7 +343,7 @@ export function checkedMore({ input }: Pick<FunctionParts, 'input'>, kind: Recor
   const written = writtenFields(kind, more, { isNew })
   return Object.keys(more).flatMap((name) => {
     const field = kind.fields.find((each) => each.name === name)!
-    const { type, id } = thereOf(field.key!)
+    const { type, id } = { ...thereOf(field.key!), id: numberOf(field) }
     const value = written[field.key!]!
     // a state is never empty: Notion puts its first one there, and nobody would know which
     if (type === 'status' && isNothing(value)) {
@@ -397,7 +407,7 @@ export function isAs(type: string, there: Json, asked: Json): boolean {
 export async function areAs(parts: Asks, page: JsonObject, asked: JsonObject): Promise<boolean> {
   for (const [id, value] of Object.entries(asked)) {
     const prop = propOf(page, id)
-    if (!prop || !isAs(String(prop.type), await wholeOf(parts, idOf(page), prop), partOf(value, String(prop.type)))) return false
+    if (!prop || !isAs(String(prop.type), await wholeOf(parts, pageId(page), prop), partOf(value, String(prop.type)))) return false
   }
   return true
 }
@@ -421,12 +431,12 @@ const unsigned = (text: string): string => text.replace(/(https:\/\/[a-z0-9.-]+\
 export function versionOf(page: JsonObject, { markdown }: Text): string {
   const values = Object.values(page.properties as Record<string, JsonObject>).filter(({ type }) => WRITTEN.has(String(type)) || type === 'title' || type === 'files').map((prop) => [idOf(prop), prop[String(prop.type)] ?? null])
   const said = JSON.stringify([values.sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)), page.parent ?? null, page.in_trash === true], (name, value: unknown) => (name === 'expiry_time' ? undefined : value))
-  return `${String(page.last_edited_time)} ${markOf('', unsigned(said)).id}${markOf('', unsigned(markdown)).id}`
+  return `${String(inAnswer(page.last_edited_time, 'the time of the last change'))} ${markOf('', unsigned(said)).id}${markOf('', unsigned(markdown)).id}`
 }
 /** The table that a row stands in. */
 export const sourceOf = (page: JsonObject): string | null => (isText(partOf(page.parent, 'data_source_id')) ? String(partOf(page.parent, 'data_source_id')) : null)
 export const placeOf = (page: JsonObject): JsonObject => ({ parent: partOf(page.parent, 'page_id'), database: sourceOf(page) })
-export const pageFrom = (page: JsonObject): JsonObject => ({ page: idOf(page), title: pageTitle(page), ...placeOf(page), link: String(page.url), madeAt: page.created_time ?? null, changedAt: page.last_edited_time ?? null, by: isObject(page.created_by) ? idOf(page.created_by) : null })
+export const pageFrom = (page: JsonObject): JsonObject => ({ page: idOf(page), title: pageTitle(page), ...placeOf(page), link: filled`${page.url}`, madeAt: page.created_time ?? null, changedAt: page.last_edited_time ?? null, by: isObject(page.created_by) ? idOf(page.created_by) : null })
 
 export const storeOf = (link: string): string | null => FILE_HOSTS.find(([, pattern]) => pattern.test(link))?.[0] ?? null
 /** What stands in the address of a file before its signature. It stays the same. */
@@ -442,13 +452,13 @@ const pagesIn = (markdown: string): JsonObject[] => [...markdown.matchAll(/<page
 
 /** A page with everything that stands on it, and the people whom it names. */
 export async function wholePage(parts: Asks & Pick<FunctionParts, 'note'>, page: JsonObject): Promise<JsonObject> {
-  const text = await textAt(parts, idOf(page))
+  const text = await textAt(parts, pageId(page))
   const [maker, changer] = [idOf(page.created_by), idOf(page.last_edited_by)]
-  const people = await peopleBy(parts, [maker, changer, ...whoIn(text.markdown)])
+  const people = await peopleBy(parts, [...[maker, changer].filter(isText), ...whoIn(text.markdown)])
   if (text.isCut) parts.note('Not everything on this page can be read: it is too long, or parts of it are not shared with the account of the connection.')
   const files = filesIn(page, text)
   return {
-    ...pageFrom(page), text: markdownOf(readNotion(text.markdown, namesOf(people)).blocks), byName: people.get(maker)?.name ?? null, changedBy: changer, changedByName: people.get(changer)?.name ?? null,
+    ...pageFrom(page), text: markdownOf(readNotion(text.markdown, namesOf(people)).blocks), byName: people.get(maker ?? '')?.name ?? null, changedBy: changer, changedByName: people.get(changer ?? '')?.name ?? null,
     isInTrash: page.in_trash === true, files: files.map(({ file, name }) => ({ file, name })), pages: pagesIn(text.markdown), version: versionOf(page, text),
   }
 }
@@ -461,7 +471,7 @@ export function fieldIn(kind: RecordKind, name: string): RecordField {
 /** The rows that fit, and of each only its title and the fields that somebody wants. */
 export async function rowsOf(parts: Asks & Pick<FunctionParts, 'note'>, kind: RecordKind, { filters, sorts, own = [], most }: { filters: readonly JsonObject[]; sorts: readonly JsonObject[]; own?: readonly RecordField[]; most?: number }): Promise<JsonObject[]> {
   return foundBy(parts, { path: '/data_sources/{source}/query', values: { source: kind.kind } }, { ...(filters.length > 0 && { filter: filters.length === 1 ? filters[0]! : { and: [...filters] } }), sorts: [...sorts] }, { ...(most !== undefined && { most }), onCut: () => parts.note(`Only the first ${MOST_PAGES * PER_PAGE} rows were read.`) },
-    { filter_properties: ['title', ...own.map(({ key }) => thereOf(key!).id)] })
+    { filter_properties: ['title', ...own.map(numberOf)] })
 }
 // ── What we make ──────────────────────────────────────────────────────────────
 
@@ -480,21 +490,21 @@ export async function markdownFor(everybody: Everybody, text: Json | undefined, 
 }
 /** The letters and digits of a text. Notion writes the signs around them in its own way, and a name can be another one than the one that somebody wrote. */
 export const lettersOf = (blocks: readonly Block[]): string => plainOf(inlineOf(blocks).filter(({ kind }) => kind !== 'mention')).replaceAll(/[^\p{L}\p{N}]+/gu, '').toLowerCase()
-export const linked = (page: JsonObject): JsonObject => ({ page: idOf(page), link: String(page.url) })
+export const linked = (page: JsonObject): JsonObject => ({ page: idOf(page), link: filled`${page.url}` })
 
 /** The pages with this title that our account has made since our attempt. */
 interface Made { title: string; text: Json | undefined; made(): Promise<JsonObject[]> }
 export async function newOnes(parts: Asks & Pick<FunctionParts, 'run'>, { title, made }: Made): Promise<JsonObject[]> {
   const [us, since] = [await ourselves(parts), sinceAttempt(parts.run)]
-  return (await made()).filter((each) => us.has(idOf(each.created_by)) && msOf(each.created_time) >= since && titleThere(each) === title)
+  return (await made()).filter((each) => us.has(idOf(each.created_by) ?? '') && msOf(each.created_time) >= since && titleThere(each) === title)
 }
 export const titleThere = (each: JsonObject): string => (isObject(each.child_page) ? String(each.child_page.title ?? '') : pageTitle(each)).replace(/\s+/g, ' ').trim()
 export async function madeBefore(parts: Asks & Pick<FunctionParts, 'run' | 'known'>, wanted: Made): Promise<JsonObject> {
   const [before, letters] = [beforeIn(parts.known), lettersOf(treeOf(isText(wanted.text) ? wanted.text : ''))]
   const found: JsonObject[] = []
   for (const each of await newOnes(parts, wanted)) {
-    const page = before.has(idOf(each)) ? null : await maybe(() => pageAt(parts, idOf(each)))
-    if (page && page.in_trash !== true && lettersOf(readNotion((await textAt(parts, idOf(page))).markdown).blocks) === letters) found.push(linked(page))
+    const page = before.has(pageId(each)) ? null : await maybe(() => pageAt(parts, pageId(each)))
+    if (page && page.in_trash !== true && lettersOf(readNotion((await textAt(parts, pageId(page))).markdown).blocks) === letters) found.push(linked(page))
   }
   return { found }
 }

@@ -5,6 +5,7 @@
  * - Nothing is written over. Who has read version 2 of an entry and wants to replace it hears when there is a version 3 by now.
  * - What the area hides is never kept, and nothing out of a case that holds what looks like a hidden order.
  */
+import type { ClassDesk } from '../classes/desk.ts'
 import { sameValueKey } from '../content-checks/find.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
 import { signsIn } from '../content-checks/signs.ts'
@@ -116,8 +117,8 @@ export type Remembered =
   | { kind: 'known'; memory: string; number: number; version: number }
   /** Somebody else was faster. */
   | { kind: 'changed'; memory: string; now: MemoryEntry }
-  /** `objected`: whoever it is about wants nothing more remembered about them. */
-  | { kind: 'refused'; why: 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'objected' }
+  /** `objected`: whoever it is about wants nothing more remembered about them. `classed`: the case has a class whose texts stay in it (GRD-3). */
+  | { kind: 'refused'; why: 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'classed' | 'objected' }
 
 /** What an agent step needs. */
 export interface AgentMemory {
@@ -149,6 +150,8 @@ export interface AgentMemoryOptions {
   search?: MemorySearch
   /** The memory services of other companies that areas use (#2083). Without it, every memory is read from this database alone. */
   services?: MemoryServices
+  /** Which runs belong to a case with a class such as PROTECTED: nothing of it is remembered, and what it left before is read by no other case. Without it, no case has one. */
+  classes?: Pick<ClassDesk, 'closedRuns'>
   /** Which fields name a customer or a person, for what programs have written about them. Null: the area has this part switched off. Without it, agents read their own memory alone. */
   rulesOf?(areaId: string): MemoryRules | null
   /** Hears that something new stands in the memory of this area. */
@@ -334,7 +337,7 @@ export class StoredAgentMemory implements AgentMemory, OwnerFinder {
       const likeness = new Map<number, number>()
       const without = new Map<string, number>()
       for (const of of memories) {
-        const all = await listMemoryEntries(tx, of.id, now)
+        const all = await openEntries(this.options, tx, await listMemoryEntries(tx, of.id, now))
         const outside = (await services?.standing(tx, of.id, looked.get(of.id) ?? null, new Map(all.map(({ number, text }) => [number, text])))) ?? null
         const numbers = new Map<number, number>()
         for (const row of all) {
@@ -396,6 +399,7 @@ export class StoredAgentMemory implements AgentMemory, OwnerFinder {
     const before = await findMemoryEntryOfCall(tx, runId, requestKey)
     if (before) return { kind: 'kept', memory: before.memoryId, number: before.number, version: before.version }
     if (await isRunMarked(tx, runId)) return { kind: 'refused', why: 'marked' }
+    if (await isClosed(this.options, tx, runId)) return { kind: 'refused', why: 'classed' }
     if (await restsOnPerson(tx, scope, personalReads, observationIds)) return { kind: 'refused', why: 'of_a_person' }
     const owner = await this.ownerOf(tx, place, subject)
     if (await hasObjected(tx, owner)) return { kind: 'refused', why: 'objected' }
@@ -426,6 +430,13 @@ export class StoredAgentMemory implements AgentMemory, OwnerFinder {
     return this.proposals.propose(place, what)
   }
 }
+
+/** Without those that a case has left which has got a class since then. */
+export async function openEntries({ classes }: Pick<AgentMemoryOptions, 'classes'>, tx: AreaTx, rows: MemoryEntryRow[]): Promise<MemoryEntryRow[]> {
+  const closed = await classes?.closedRuns(tx, rows.map(({ runId }) => runId))
+  return closed && closed.size > 0 ? rows.filter(({ runId }) => runId === null || !closed.has(runId)) : rows
+}
+export const isClosed = async ({ classes }: Pick<AgentMemoryOptions, 'classes'>, tx: AreaTx, runId: string): Promise<boolean> => (await classes?.closedRuns(tx, [runId]))?.has(runId) ?? false
 
 /** What a new entry is: what its writer says, when this is a kind of the area that the writer may have, and otherwise what a word in the text says. */
 export function kindOf(rules: MemoryRules | null, text: string, said: string | null, who: Pick<MemoryPlace, 'package' | 'agent'>): { kind?: string; isByRule?: boolean } {

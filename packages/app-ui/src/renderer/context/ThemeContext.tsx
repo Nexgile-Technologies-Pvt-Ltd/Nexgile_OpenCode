@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react'
+import { codeSurfacesChanged } from '@nexgile/ui/code-surface'
 import { MotionPreferenceProvider, isMotionPreference, type MotionPreference } from '@nexgile/ui/motion'
 import * as storage from '@/lib/local-storage'
 import {
@@ -389,6 +390,9 @@ export function ThemeProvider({
     // Base colors + contrast-solved roles for the preset and/or theme.json overrides
     styleEl.textContent = `:root {\n  ${themeToCSS(resolvedTheme, isDark)}\n}`
   }, [effectiveColorTheme, presetTheme, appThemeOverrides, themeLoadError, resolvedTheme, isDark])
+
+  // The page has its new colours: code on it is coloured for them
+  useEffect(codeSurfacesChanged, [presetTheme, appThemeOverrides, themeLoadError, resolvedTheme, isScenic, isDark])
 
   // === System preference listener ===
   useEffect(() => {

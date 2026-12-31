@@ -6,7 +6,7 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isSameText, isText } from '../common.ts'
+import { isSameText, isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import { changedIn, namedBy, nameFrom, objectOf } from './kinds.ts'
 import { kindToWrite } from './many.ts'
@@ -83,7 +83,7 @@ const make: AppFunction = async (parts) => {
   const object = kindToWrite(parts.input.object)
   const values = await wanted(parts, object, true)
   const { value } = await parts.ask({ method: 'POST', path: `${CRM}/{object}`, body: { properties: '${input.values}' } }, { object, values: { ...values, [HUBSPOT_MARK]: parts.run.attempt! } })
-  return { record: String((value as JsonObject).id) }
+  return { record: textOrNull((value as JsonObject).id) }
 }
 const made: AppFunction = async (parts) => {
   const object = kindToWrite(parts.input.object)

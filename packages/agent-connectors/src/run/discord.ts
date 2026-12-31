@@ -7,7 +7,7 @@
 import { BadInput, KeptClosed, NotAllowed } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { numberIn } from '../messages/index.ts'
-import { attemptAt, beforeIn, CLOCKS_MS, isNotThere, isText, squeezed } from './common.ts'
+import { attemptAt, beforeIn, CLOCKS_MS, inAnswer, isNotThere, isText, squeezed } from './common.ts'
 import type { AppFunction, AppFunctions, AppPrepares, FunctionParts, PlaceReader, PrepareParts } from './index.ts'
 import type { Show } from './shown.ts'
 import { piecesOf } from './texts/cut.ts'
@@ -293,7 +293,7 @@ const QUIET_MINUTES: Readonly<Record<string, number>> = { hour: 60, day: 1_440, 
 const threadAs = ({ id, name, parent_id: under }: Channel): JsonObject => ({ thread: id, name, channel: under ?? null })
 const threadsNamed = async (input: JsonObject, channel: string, run: Run, ask: Ask, me: () => Promise<string>): Promise<Channel[]> => {
   const { guild_id: server } = as<Channel>((await ask({ method: 'GET', path: '/channels/{channel}' }, { channel })).value)
-  const [{ threads }, own] = [as<{ threads: Channel[] }>((await ask({ method: 'GET', path: '/guilds/{server}/threads/active' }, { server: server! })).value), await me()]
+  const [{ threads }, own] = [as<{ threads: Channel[] }>((await ask({ method: 'GET', path: '/guilds/{server}/threads/active' }, { server: inAnswer(server, 'the server of the channel') })).value), await me()]
   return threads.filter((one) => one.parent_id === channel && one.owner_id === own && one.name === String(input.name).trim() && isOfAttempt(run, one.id))
 }
 const makeThread: AppFunction = async ({ input, run, writeDown, ask, me }) => {
@@ -377,7 +377,7 @@ const changesRole = (method: 'PUT' | 'DELETE'): AppFunction => async ({ input, k
 }
 const showsRole = (gives: boolean): Show => async ({ input, ask }) => {
   const { role, member, had } = await roleChange({ input, ask })
-  return { parts: [], rights: [{ who: nameOf(member), about: `@${member.user.username}`, before: had ? role.name : null, after: gives ? role.name : null }], facts: [] }
+  return { parts: [], rights: [{ who: nameOf(member), ...(isText(member.user.username) && { about: `@${member.user.username}` }), before: had ? role.name : null, after: gives ? role.name : null }], facts: [] }
 }
 
 /** A thread lies in a channel, and a channel may lie in a category. */

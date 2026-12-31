@@ -1,5 +1,5 @@
 /**
- * What a request sends when a file is in it (docs/agents/http.md#files). The bytes are read while they are sent, so a file of 50 MB never lies in
+ * What a request sends when a file is in it (docs/agents/http.md#files). The bytes are read while they are sent, so a file of 100 MB never lies in
  * the memory as a whole. The same body can be read again: for its signature, and when the request goes once more.
  */
 import { createHash } from 'node:crypto'
@@ -8,7 +8,10 @@ import { FileLost } from '../../files/parts.ts'
 import { CallFailure } from '../failure.ts'
 
 /** A text as it is, or a file: its bytes, or all of it as Base64. `escaped`: as Base64 in a form of single values, where "+", "/" and "=" mean something. */
-export type BodyPiece = string | { file: SentFile; as: 'bytes' | 'base64' | 'escaped' }
+export type BodyPiece = string | Uint8Array | { file: Pick<SentFile, 'name' | 'size' | 'read'>; as: 'bytes' | 'base64' | 'escaped' }
+
+/** One that is here already, and leaves as one part. */
+const isWhole = (piece: BodyPiece): piece is string | Uint8Array => typeof piece === 'string' || piece instanceof Uint8Array
 
 /** So much of a text of Base64 leaves at once. Every three bytes are four signs. */
 const AT_ONCE = 3 * 64 * 1024
@@ -24,6 +27,7 @@ export class FileBody {
     let size = 0
     for (const piece of this.pieces) {
       if (typeof piece === 'string') size += Buffer.byteLength(piece, 'utf8')
+      else if (piece instanceof Uint8Array) size += piece.length
       else if (piece.as === 'bytes') size += piece.file.size
       else if (piece.as === 'base64') size += Math.ceil(piece.file.size / 3) * 4
       else return null
@@ -49,24 +53,30 @@ export class FileBody {
     this.measured = { size, digest: digest.digest('hex') }
   }
 
-  /** For `fetch`, which takes the next part only when the last one has left. */
-  stream(signal: AbortSignal): ReadableStream<Uint8Array> {
+  /**
+   * For `fetch`, which takes the next part only when the last one has left. The first bytes of the first file are here before anything leaves, so a
+   * request with a file that is gone is never begun. `end`: nobody reads on, when the request has not even left.
+   */
+  async leaving(signal: AbortSignal): Promise<{ bytes: ReadableStream<Uint8Array>; end(): void }> {
     const parts = this.read(signal)
-    return new ReadableStream<Uint8Array>({
+    const early: Array<IteratorResult<Uint8Array, void>> = []
+    for (let left = this.pieces.findIndex((piece) => !isWhole(piece)) + 1; left > 0; left--) early.push(await parts.next())
+    const end = async () => void (await parts.return(undefined))
+    const bytes = new ReadableStream<Uint8Array>({
       async pull(controller: ReadableStreamDefaultController<Uint8Array>) {
-        const { done, value } = await parts.next()
+        const { done, value } = early.shift() ?? (await parts.next())
         if (done) controller.close()
-        else controller.enqueue(value)
+        else controller.enqueue(value!)
       },
-      async cancel() {
-        await parts.return(undefined)
-      },
+      cancel: end,
     }, { highWaterMark: 0 })
+    return { bytes, end: () => void end().catch(() => {}) }
   }
 
   async *read(signal: AbortSignal): AsyncGenerator<Uint8Array> {
     for (const piece of this.pieces) {
       if (typeof piece === 'string') yield Buffer.from(piece, 'utf8')
+      else if (piece instanceof Uint8Array) yield piece
       else if (piece.as === 'bytes') yield* readFile(piece.file, signal)
       else for await (const text of base64Of(piece.file, signal)) yield Buffer.from(piece.as === 'escaped' ? text.replaceAll(/[+/=]/g, encodeURIComponent) : text, 'latin1')
     }
@@ -74,7 +84,7 @@ export class FileBody {
 }
 
 /** Its bytes. When they cannot be read to the end, the request has not arrived as a whole, so nobody over there has done anything with it. */
-export async function* readFile(file: SentFile, signal: AbortSignal): AsyncGenerator<Uint8Array> {
+export async function* readFile(file: Pick<SentFile, 'name' | 'size' | 'read'>, signal: AbortSignal): AsyncGenerator<Uint8Array> {
   const lost = (): CallFailure => new CallFailure('not_sent', 'file_lost', `The bytes of the file "${file.name}" are gone here, so it cannot be sent.`)
   let size = 0
   try {
@@ -83,6 +93,8 @@ export async function* readFile(file: SentFile, signal: AbortSignal): AsyncGener
       yield bytes
     }
   } catch (error) {
+    // a function of the catalogue hands on a file that says it already
+    if (error instanceof CallFailure) throw error
     if (error instanceof FileLost) throw lost()
     signal.throwIfAborted()
     throw new CallFailure('not_sent', 'file_not_read', `The file "${file.name}" could not be read here just now, so it was not sent.`, true)
@@ -91,7 +103,7 @@ export async function* readFile(file: SentFile, signal: AbortSignal): AsyncGener
   if (size !== file.size) throw lost()
 }
 
-async function* base64Of(file: SentFile, signal: AbortSignal): AsyncGenerator<string> {
+async function* base64Of(file: Pick<SentFile, 'name' | 'size' | 'read'>, signal: AbortSignal): AsyncGenerator<string> {
   let rest = Buffer.alloc(0)
   for await (const bytes of readFile(file, signal)) {
     const all = rest.length === 0 ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) : Buffer.concat([rest, bytes])

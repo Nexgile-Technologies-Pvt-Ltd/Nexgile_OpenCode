@@ -218,7 +218,7 @@ actions:
     version: "1"
     part: beside
     title: { en: Get a file, de: Eine Datei holen }
-    about: { en: "Up to 50 MB.", de: "Bis 50 MB." }
+    about: { en: "Up to 100 MB.", de: "Bis 100 MB." }
     words:
       en: [download an attachment, open a document of a page]
       de: [Anhang herunterladen, Dokument einer Seite öffnen]
