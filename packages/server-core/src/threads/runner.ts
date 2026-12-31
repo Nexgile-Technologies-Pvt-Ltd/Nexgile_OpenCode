@@ -47,7 +47,7 @@ import { budgetEndText } from '../sessions/session-manager/budget-end'
 import { BudgetTimers, endOfBudget } from './budget-waits'
 import { loadArtifactConfig, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve as resolvePath } from 'node:path'
 import { expandPath, LONG_RESPONSES_DIR } from '@nexgile/shared/utils'
@@ -56,6 +56,7 @@ import { saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { builtinSkillsDir } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf, loadSession as readStoredSession, type StoredSession } from '@nexgile/shared/sessions'
+import { PREVIEW_COMMENTS_KEPT, withPreviewLink } from '@nexgile/shared/threads/previews'
 import { isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText } from '@nexgile/shared/threads/outside'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
@@ -120,6 +121,7 @@ import {
   landingForReviewer,
   landingOfThread,
   THREAD_PR_INSTRUCTIONS,
+  prRepoOf,
   threadPrBody,
   threadPrButtons,
   threadPrInstruction,
@@ -178,6 +180,7 @@ import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import type { SessionWork } from '../sessions/session-manager/turn-persons'
 import { setSubtaskModels, type SubtaskModels } from '../sessions/subtask-models'
+import type { ThreadAppToShare, ThreadPreviewHost } from './preview-host'
 import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
 import type { ShownJobLog } from '@nexgile/shared/threads/failed-jobs'
 import { cardJobLog, failedChecksAnswer, failedLogs, type CardJob, type OwnRequest } from './failed-checks'
@@ -189,10 +192,12 @@ import { tryFilmsPath } from './work-item-events'
 import {
   nextRecordings,
   pageFiles,
+  readsItsFiles,
   screenshotsSentBackMessage,
   THREAD_APP_ANSWER_MS,
   THREAD_SCREENSHOTS_MAX,
   threadAppCommand,
+  threadAppOwner,
   threadAppPort,
   threadAppRefusal,
   threadAppRefusalText,
@@ -289,6 +294,8 @@ export interface ThreadRunnerHost {
   github?: ThreadGitHost
   /** THR-16: a thread has a pull request new to it, or one that was open is merged or closed now: the PR watcher reads it at once. */
   prFound?(workspaceId: string, project: LoadedProject, threadId: string): void
+  /** SHW-2: gives the thread's app an address that others can open (`preview-host.ts`). Absent, or undefined: this app has none to give. */
+  sharePreview?(app: ThreadAppToShare): ReturnType<ThreadPreviewHost> | undefined
   /**
    * THR-10: something the coordinator is told about a thread: a `thread_message` it wrote to the
    * coordinator, or `budget_reached`.
@@ -637,6 +644,10 @@ export class ThreadRunner {
   private readonly prRefresh = new Map<string, Promise<ThreadRecord | undefined>>()
   /** THR-13: the sets of linked PRs whose bodies already link each other (this run of the app). */
   private readonly linkedPrs = new Set<string>()
+  /** SHW-2: what the text of each thread's pull request says of its app now. */
+  private readonly linkedPreviews = new Map<string, string>()
+  /** SHW-2: the commit for which each shared app was started again last. */
+  private readonly shownCommits = new Map<string, string>()
   /** THR-24: threads waiting to try a failed request again (`<projectId>/<threadId>`). */
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   /** CTL-1: the threads that wait for money. Their turn comes when they get a place again (`goOnAfterBudget`). */
@@ -3118,7 +3129,8 @@ export class ThreadRunner {
   }
 
   private async lookUpPr(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadRecord | undefined> {
-    const own = await this.lookUpOwnPr(workspaceId, project, threadId)
+    const own = await this.shareWithRequest(workspaceId, project, await this.lookUpOwnPr(workspaceId, project, threadId))
+    if (own?.preview) await this.linkPreview(project, own)
     // THR-13: the PRs of its other repositories, and the links between them all.
     if (!own?.repos?.length) return own
     return this.lookUpRepoPrs(workspaceId, project, own)
@@ -3189,6 +3201,92 @@ export class ThreadRunner {
       }
     }
     if (done) this.linkedPrs.add(key)
+  }
+
+  /**
+   * SHW-2: the address at which others open the thread's app, in the text of its open pull request, with the commit that the app shows. Read and written
+   * when the address or the commit changed, not at each look. False when the text could not be read or written.
+   */
+  private async linkPreview(project: LoadedProject, thread: ThreadRecord): Promise<boolean> {
+    const { pr, preview } = thread
+    const cwd = this.prPlace(project, thread)
+    if (!pr || !openPr(pr) || !cwd || !existsSync(cwd)) return true
+    const key = `${project.config.id}/${thread.id}`
+    try {
+      const commit = preview ? (await gitText(cwd, ['rev-parse', 'HEAD'])) || undefined : undefined
+      const wanted = `${pr.url} ${preview?.url ?? ''} ${preview?.until ?? ''} ${commit ?? ''}`
+      if (this.linkedPreviews.get(key) === wanted) return true
+      const address = { number: pr.number, url: pr.url, repo: pr.repo || prRepoOf(pr.url) || '' }
+      const body = await this.github.prBody(cwd, address)
+      const next = withPreviewLink(body, preview, commit)
+      if (next.trim() !== body.trim()) {
+        await this.github.prEditBody(cwd, address, next)
+        this.host.log?.info(`[threads] ${project.config.slug}: #${pr.number} ${preview ? 'has' : 'no longer has'} the address of the app of thread ${thread.id}`)
+      }
+      this.linkedPreviews.set(key, wanted)
+      return true
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${project.config.slug}: the pull request of thread ${thread.id} does not say how its app is shared now: ${error instanceof Error ? error.message : String(error)}`)
+      return false
+    }
+  }
+
+  /** SHW-2: where the workstream says so, a thread whose pull request is open shares its app, once. */
+  private async shareWithRequest(workspaceId: string, project: LoadedProject, thread: ThreadRecord | undefined): Promise<ThreadRecord | undefined> {
+    const { config, workspaceRootPath: root } = project
+    if (!thread?.pr || !openPr(thread.pr) || !thread.sessionId || thread.preview || thread.previewShared || !projectThreadSettings(config).previewInPullRequest) return thread
+    if (threadAppRefusal(config, thread, this.appPlace(project, thread))) return thread
+    try {
+      const app = { sessionId: thread.sessionId, owner: threadAppOwner(thread.id), port: threadAppPort(config, thread.id, readThreadsIndex(root, config.slug).threads), title: thread.title, command: threadAppCommand(config)!, ...(thread.branch && { branch: thread.branch }) }
+      const asked = this.host.sharePreview?.(app)
+      if (!asked) return thread
+      const preview = await asked
+      const saved = this.patch(project, thread.id, th => { Object.assign(th, { previewShared: true, ...(preview && { preview }) }) })
+      this.host.log?.info(`[threads] ${config.slug}: the app of thread ${thread.id} was ${preview ? 'shared' : 'not shared: its people may not'}`)
+      this.host.changed(workspaceId, config.id)
+      return saved ?? thread
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${config.slug}: the app of thread ${thread.id} could not be shared now: ${error instanceof Error ? error.message : String(error)}`)
+      return thread
+    }
+  }
+
+  /**
+   * SHW-2: whoever opens the address of a thread's app sees its newest commit. An app that does not read its files again by itself, such as one that was
+   * built first, is started once more when there is a commit that is newer than its start.
+   */
+  private async showNewState(workspaceId: string, project: LoadedProject, threadId: string): Promise<void> {
+    const thread = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === threadId)
+    const cwd = thread?.preview && this.appPlace(project, thread)
+    const app = cwd ? await this.apps.status(threadId) : undefined
+    if (!cwd || !app?.running) return
+    let scripts: Record<string, unknown> = {}
+    try {
+      scripts = (JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')) as { scripts?: Record<string, unknown> }).scripts ?? {}
+    } catch {
+      // no package.json, or none that can be read
+    }
+    if (readsItsFiles(app.command, scripts)) return
+    const [commit = '', seconds = ''] = (await gitText(cwd, ['log', '-1', '--format=%H %ct']).catch(() => '')).trim().split(' ')
+    if (!commit || Number(seconds) * 1000 <= app.startedAt || this.shownCommits.get(threadId) === commit) return
+    // A commit whose clock is ahead starts it once, not after each turn
+    this.shownCommits.set(threadId, commit)
+    this.host.log?.info(`[threads] ${project.config.slug}: the shared app of thread ${threadId} starts again to show ${commit.slice(0, 7)}`)
+    await this.runApp(workspaceId, project.config.id, threadId, 'thread', true)
+  }
+
+  /** SHW-2: the address of the thread's app, for its report and its pull request; null takes it out of both. Fails while an address that ended still stands there. */
+  async keepPreview(workspaceId: string, projectIdOrSlug: string, threadId: string, preview: ThreadRecord['preview'] | null): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.patch(project, threadId, th => { th.preview = preview ?? undefined })
+    this.host.changed(workspaceId, project.config.id)
+    // One that goes in is tried again whenever the pull request is looked at; nobody looks for one that ended
+    if (thread && !(await this.linkPreview(project, thread)) && !preview) throw new Error('The address still stands in the pull request.')
+  }
+
+  /** SHW-2: a comment from the address of its app is the thread's now: the same one does not come again. */
+  previewCommentTaken(workspaceId: string, projectIdOrSlug: string, threadId: string, id: string): void {
+    this.patch(this.resolve(workspaceId, projectIdOrSlug), threadId, th => { th.previewComments = [...(th.previewComments ?? []).filter(known => known !== id), id].slice(-PREVIEW_COMMENTS_KEPT) })
   }
 
   private async lookUpOwnPr(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadRecord | undefined> {
@@ -4856,6 +4954,11 @@ export class ThreadRunner {
     if (thread) this.tellWaiters(workspaceId, project, thread, report)
     // THR-15: the PR it may have opened from its branch, or its branch pushed (THR-13: in each of its repositories).
     const looked = thread?.branch || thread?.repos?.length ? this.refreshPr(workspaceId, config.id, threadId) : undefined
+    if (thread?.preview) {
+      void this.showNewState(workspaceId, project, threadId).catch((error: unknown) => {
+        this.host.log?.warn(`[threads] ${config.slug}: the shared app of thread ${threadId} was not started again: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }
     // CWK-2: its steps end with what is true of them now, the pull request once it was looked for.
     if (thread?.runSteps) {
       void this.runSteps.settle(threadId, report.outcome)

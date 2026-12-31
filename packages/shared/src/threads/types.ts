@@ -613,6 +613,14 @@ export const threadRecordSchema = z.object({
   stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional() }).optional(),
   /** RUN-08: when the cloud runner resumed it by itself after a stop cut it off, oldest first (the last 10). */
   autoResumes: z.array(isoTime).max(10).optional().catch(undefined),
+  /**
+   * SHW-2: the address at which others open its app, for the text of its pull request and its report; `previewComments`: the ids of the comments
+   * from there that it has, also after the address went. `previewShared`: the app was shared once by itself, as the workstream says; whoever ends
+   * that address means it.
+   */
+  preview: z.object({ url: nonEmpty.max(400), until: isoTime }).optional().catch(undefined),
+  previewComments: z.array(nonEmpty).max(1_000).optional().catch(undefined),
+  previewShared: z.boolean().optional().catch(undefined),
   /** Resolved: by the person, by the coordinator, or after 7 idle days. */
   resolvedAt: isoTime.optional(),
   resolvedBy: z.enum(['person', 'coordinator', 'auto']).optional(),

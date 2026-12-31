@@ -163,6 +163,8 @@ export const projectThreadSettingsSchema = z.object({
   landing: z.enum(THREAD_LANDINGS).optional(),
   /** The person's own landing prompt, used while `landing` is `custom`; kept when another is chosen. */
   landingPrompt: z.string().max(LANDING_PROMPT_MAX).optional(),
+  /** SHW-2: **Share the app of each thread in its pull request**, in a cloud workspace. Absent: off. */
+  previewInPullRequest: z.boolean().optional(),
   /** **Coordinator profile and effort**. */
   coordinator: projectModelChoiceSchema.optional(),
   /** **Thread profile and effort**. */
@@ -196,6 +198,7 @@ export interface ProjectThreadSettings {
   statusBoard: boolean
   landing: ThreadLanding
   landingPrompt: string
+  previewInPullRequest: boolean
   coordinator: ProjectModelChoice
   threads: ProjectModelChoice
   approvals: ThreadApprovals
@@ -265,6 +268,7 @@ export function projectThreadSettings(config: SettingsSource): ProjectThreadSett
     statusBoard: stored.statusBoard ?? false,
     landing: threadLanding(config),
     landingPrompt: stored.landingPrompt ?? '',
+    previewInPullRequest: stored.previewInPullRequest ?? false,
     coordinator: { effort: DEFAULT_COORDINATOR_EFFORT, ...stored.coordinator },
     threads: { ...stored.threads },
     approvals: { ...stored.approvals },

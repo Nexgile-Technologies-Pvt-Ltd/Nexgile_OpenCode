@@ -59,6 +59,7 @@ import { RunnerEventsBody, RunnerEventsResponse } from './runner-events.ts'
 import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest, RunnerPersonReadRequest } from './person-git.ts'
 import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
 import { RUN_FILMS_ROUTE, RUN_PICTURE_TYPE, RunFilmBegin, RunFilmCompleted, RunFilmParams, RunFilmPartParams, RunFilmPictureParams, RunFilmReceived, RunFilmWanted } from './run-films.ts'
+import { RUNNER_PREVIEWS_ROUTE, RunnerPreviewRequest, RunnerPreviewResponse } from './runner-previews.ts'
 import {
   RunnerTransferClaimedRequest,
   RunnerTransferClaimedResponse,
@@ -246,6 +247,17 @@ export const RUNNER_ROUTES = {
     auth: 'runner',
     scope: 'none',
     idempotency: 'supported',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // SHW-2: an address for the app of a thread whose pull request is open (internal/runner-previews.ts).
+  'runner.previews.create': defineRoute({
+    id: 'runner.previews.create',
+    method: 'POST',
+    path: `/internal/v1/runner/${RUNNER_PREVIEWS_ROUTE}`,
+    body: RunnerPreviewRequest,
+    response: RunnerPreviewResponse,
+    auth: 'runner',
+    scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
   // WEB-17: the organisation's AI connections and policies for this workspace (internal/ai-settings.ts).

@@ -23,6 +23,7 @@ import { bitbucketAddressOfUrl } from './bitbucket.ts'
 import type { ThreadPr, ThreadRecord } from './types.ts'
 import type { ThreadState } from './state.ts'
 import { LANDING_PROMPT_MAX, projectThreadSettings, threadLanding, type ThreadLanding } from './project-settings.ts'
+import { withPreviewLink } from './previews.ts'
 import { workItemPrBodyLine } from './work-items.ts'
 
 // ─── How threads land their work ────────────────────────────────────────────
@@ -309,9 +310,10 @@ export function threadPrInstruction(action: ThreadPrButton, pr: Pick<ThreadPr, '
  * The body **Create PR** writes: the thread's last summary, the work item it works on (HND-02), and that Nexgile
  * OpenCode opened it.
  */
-export function threadPrBody(thread: Pick<ThreadRecord, 'title' | 'lastReport'> & Partial<Pick<ThreadRecord, 'workItem'>>): string {
+export function threadPrBody(thread: Pick<ThreadRecord, 'title' | 'lastReport'> & Partial<Pick<ThreadRecord, 'workItem' | 'preview'>>): string {
   const summary = thread.lastReport?.report.summary.trim()
-  return [summary, thread.workItem ? workItemPrBodyLine(thread.workItem) : undefined, `Opened by Nexgile OpenCode from the thread "${thread.title}".`].filter(Boolean).join('\n\n')
+  const body = [summary, thread.workItem ? workItemPrBodyLine(thread.workItem) : undefined, `Opened by Nexgile OpenCode from the thread "${thread.title}".`].filter(Boolean).join('\n\n')
+  return thread.preview ? withPreviewLink(body, thread.preview) : body
 }
 
 /** RUN-19: a GitLab merge request's address: `https://<host>[/<sub-path>]/<group>[/<subgroup>…]/<project>/-/merge_requests/<iid>`. */

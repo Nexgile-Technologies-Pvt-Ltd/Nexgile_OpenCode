@@ -44,7 +44,7 @@ beforeEach(() => {
 describe('an address', () => {
   test('is made for an app that listens, and is the same for the same app', async () => {
     const path = `/api/v1/orgs/${all.ctx.orgA.id}/workspaces/${workspaceId}/previews`
-    const again = await all.app.call(people().editor, 'POST', path, { port: PORT, sessionId: CHAT, audience: 'workspace' })
+    const again = await all.app.call(people().editor, 'POST', path, { port: PORT, sessionId: CHAT, audience: 'org' })
     expect(again.status).toBe(200)
     expect(again.body.preview).toMatchObject({ id: shared.id, name: shared.name, audience: 'org', port: PORT, sessionId: CHAT, title: 'The start page', endedAt: null, createdBy: { userId: people().owner.userId } })
     expect(shared.url).toBe(`http://${shared.name}.${PREVIEWS_HOST}/`)
@@ -119,7 +119,7 @@ describe('whoever is signed in and may open it', () => {
     expect(headers.getSetCookie()[0]).toMatch(/^nexgile_preview=[\w-]{43}; Path=\/; Max-Age=\d+; HttpOnly; SameSite=Lax$/)
     all.seen.length = 0
     const answer = await all.go(shared, '/todos/7?tab=open&q=%C3%A4', { cookie: `${cookie}; theirs=1`, headers: { ...PAGE, 'accept-language': 'de', 'x-forwarded-for': '6.6.6.6', 'cf-connecting-ip': '6.6.6.6', 'x-nexgile-visitor': 'a lie', 'x-nexgile-preview-token': 'a lie', forwarded: 'for=6.6.6.6' } })
-    expect([answer.status, await answer.text()]).toEqual([200, 'an app at /todos/7'])
+    expect([answer.status, await answer.text()]).toEqual([200, expect.stringMatching(/an app at \/todos\/7$/)])
     expect(answer.headers.get('cdn-cache-control')).toBe('no-store')
     expect(answer.headers.get('origin-agent-cluster')).toBe('?1')
     expect([...answer.headers.keys()].filter((name) => name.startsWith('x-nexgile'))).toEqual([])
@@ -488,7 +488,7 @@ describe('when the app is not there', () => {
     closing.close()
   })
 
-  test('a workspace that sleeps wakes for its people when they come to look, and for nobody else', async () => {
+  test('a workspace that sleeps wakes for whoever may open the address, when they come to look and not by itself', async () => {
     const asleep = await all.workspace({ access: [[people().editor, 'editor']] })
     const there = await all.share(asleep)
     const [owner, admin] = [await all.enter(there, people().owner), await all.enter(there, people().admin)]
@@ -509,8 +509,6 @@ describe('when the app is not there', () => {
     later()
     const wanted = async () => (await all.w.t.admin`select desired_state from workspaces where id = ${asleep}`)[0]!.desired_state as string
     await stop()
-    const read = await all.go(there, '/', { cookie: admin.cookie, headers: PAGE })
-    expect([read.status, await read.text()]).toEqual([503, expect.stringMatching(/can wake it up/)])
     // Neither a picture nor a page that asks again by itself
     expect((await all.go(there, '/a.png', { cookie: owner.cookie, headers: { 'sec-fetch-dest': 'image', 'sec-fetch-site': 'same-origin' } })).status).toBe(503)
     const byItself = await all.go(there, '/', { cookie: owner.cookie, headers: { ...PAGE, 'sec-fetch-site': 'same-origin', 'sec-fetch-user': '' } })
@@ -524,6 +522,15 @@ describe('when the app is not there', () => {
     await all.settle(asleep)
     later()
     expect((await all.go(there, '/', { cookie: admin.cookie, headers: PAGE })).status).toBe(200)
+    // Somebody of the organisation who has no place in the workspace, in their own name (SHW-2)
+    await stop()
+    expect((await all.go(there, '/', { headers: PAGE })).status).not.toBe(503)
+    expect(await wanted()).toBe('stopped')
+    const guest = await all.go(there, '/', { cookie: admin.cookie, headers: PAGE })
+    expect([guest.status, await guest.text()]).toEqual([503, expect.stringContaining('The workspace starts')])
+    expect(await wanted()).toBe('running')
+    const [by] = await all.w.t.admin`select actor_type, actor_id from audit_events where action = 'workspace.started' and target_id = ${asleep} order by occurred_at desc limit 1`
+    expect(by).toMatchObject({ actor_type: 'user', actor_id: people().admin.userId })
   })
 })
 
@@ -709,7 +716,7 @@ describe('the switch', () => {
     const copy = all.serve({ previews: null })
     await copy.app.deps.flags.refresh()
     expect((await copy.app.call(people().owner, 'POST', `/api/v1/orgs/${all.ctx.orgA.id}/workspaces/${workspaceId}/previews`, { port: PORT })).body.error).toMatchObject({ code: 'unavailable', details: { reason: 'previews_not_configured' } })
-    expect((await copy.app.call(people().owner, 'GET', `/api/v1/orgs/${all.ctx.orgA.id}/workspaces/${workspaceId}/previews`)).body).toEqual({ previews: [] })
+    expect((await copy.app.call(people().owner, 'GET', `/api/v1/orgs/${all.ctx.orgA.id}/workspaces/${workspaceId}/previews`)).body).toEqual({ previews: [], may: { audiences: [], days: 0 } })
   })
 
   test('behind an edge, the host that the visitor asked for counts only from the edge', async () => {

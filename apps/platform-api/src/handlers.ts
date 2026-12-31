@@ -31,7 +31,7 @@ import { runnerControlHandlers } from './modules/runners/control-handlers.ts'
 import { workspaceHandlers } from './modules/runners/handlers.ts'
 import { threadMachineHandlers } from './modules/runners/threads/handlers.ts'
 import { storageHandlers } from './modules/storage/handlers.ts'
-import { previewHandlers } from './modules/previews/index.ts'
+import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './modules/previews/index.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
 import { sourceSignInHandlers } from './modules/source-sign-ins/handlers.ts'
 import { ssoAuthHandlers } from './modules/sso/auth-handlers.ts'
@@ -236,6 +236,8 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...storageHandlers(deps),
     ...fileTransferHandlers(deps),
     ...previewHandlers(deps),
+    ...orgPreviewHandlers(deps),
+    ...runnerPreviewHandlers(deps),
     ...sourceSignInHandlers(deps),
     ...notificationHandlers(deps),
     ...pushHandlers(deps),

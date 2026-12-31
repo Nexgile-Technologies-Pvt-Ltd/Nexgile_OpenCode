@@ -17,7 +17,8 @@
  * [::1]:<n>, and answers `OK\n` and pipes both ways, or answers `ERR\n` and
  * closes. Its own proxy port is not the command's, so it answers `ERR\n` for
  * it without connecting (RUN-22): the browser never gets the runner's egress
- * proxy through a sandbox. Any other first line, a longer one or none in time closes the
+ * proxy through a sandbox. The line `LIST\n` asks which ports a command listens on inside (SHW-2): the answer is
+ * `PORTS <n> <n>…\n`, from 1024 up, without its own. Any other first line, a longer one or none in time closes the
  * connection without connecting. At most 64 connections are open at once (the
  * next is closed at once), and a piped one idle for 10 minutes is closed. The
  * variable is removed from the command's environment.
@@ -238,6 +239,20 @@ function pipeInbound(client, upstream, rest) {
   upstream.pipe(client);
   client.pipe(upstream);
 }
+// The kernel's own table of this network: state 0A is a socket that listens. Lower ports are not a command's.
+function listeningPorts() {
+  const found = new Set();
+  for (const table of ['/proc/net/tcp', '/proc/net/tcp6']) {
+    let text = '';
+    try { text = fs.readFileSync(table, 'latin1'); } catch (_) { continue; }
+    for (const line of text.split('\n').slice(1)) {
+      const parts = line.trim().split(/ +/);
+      const target = parts[3] === '0A' ? parseInt((parts[1] || '').split(':')[1], 16) : 0;
+      if (target >= 1024 && target !== ownPort()) found.add(target);
+    }
+  }
+  return [...found].sort((a, b) => a - b).slice(0, 100);
+}
 function startInbound(done) {
   if (!inboundPath) { done(); return; }
   try { fs.unlinkSync(inboundPath); } catch (_) {}
@@ -262,7 +277,9 @@ function startInbound(done) {
       clearTimeout(timer);
       client.pause();
       client.removeListener('data', onData);
-      const match = /^PORT (.*)$/.exec(buffered.subarray(0, end).toString('latin1'));
+      const asked = buffered.subarray(0, end).toString('latin1');
+      if (asked === 'LIST') { client.end(['PORTS'].concat(listeningPorts()).join(' ') + '\n'); return; }
+      const match = /^PORT (.*)$/.exec(asked);
       if (!match) { client.destroy(); return; }
       const target = /^[0-9]{1,5}$/.test(match[1]) ? Number(match[1]) : 0;
       if (target < 1 || target > 65535 || target === ownPort()) { client.end('ERR\n'); return; }

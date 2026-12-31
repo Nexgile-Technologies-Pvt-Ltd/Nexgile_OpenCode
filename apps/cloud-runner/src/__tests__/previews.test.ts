@@ -124,7 +124,7 @@ async function start(options: Partial<RunnerPreviewsOptions> & { served?: Parame
   const chats = new Set([CHAT, OTHER_CHAT])
   const previews = createRunnerPreviews({
     verify: previewTokenVerifier({ jwks, issuer: ISSUER, workspaceId: WS, runnerId: RUNNER }),
-    ports,
+    ports: { ...ports, ports: async () => served.map(({ owner, port }) => ({ owner, port, terminalId: `t-${port}` })) },
     chatExists: id => chats.has(id),
     chatTitle: id => (id === CHAT ? 'Order page' : undefined),
     used: () => { used++ },
