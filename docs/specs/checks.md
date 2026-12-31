@@ -320,7 +320,8 @@ That happens three times at most.
 - What no source answers is an **open question** under its requirement, with up to three ready answers and who might know. One question stands for several
   cases only when whoever answers it has to say what happens in each of them. An answer writes its criterion
   as a suggestion. Nobody is told of a question until a person asks somebody. The questions that stand open in the document already, such as those of
-  [a draft](agent-jobs.md#a-person-always-decides), are read first and not asked again.
+  [a draft](agent-jobs.md#a-person-always-decides), are read first and not asked again; so are those that the agent asked with a new page that nobody took over
+  yet. In the list of cases, a case that such a question asks leads to its comment.
 - When the two agents do not agree, the question says what each of them thinks.
 - After an answer with one page or two, nobody is asked about another part of the product that the sources leave open: that has its turn with the page about it.
 - Of a run that writes a whole product, what the sources leave open comes up on one page: each page has a check of its own, so the first of
