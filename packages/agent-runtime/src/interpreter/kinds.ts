@@ -29,7 +29,7 @@ import { stopThatCounts } from './next.ts'
 import { aboveOther, asksOther, broughtByOther, failedThere, isOther, lookedAtByOther, MOST_LEVELS, nameOfCalled, otherFor, tooDeep, whenThereIsRoom } from './others.ts'
 import { notReadable, placeOf, StepProblem } from './problems.ts'
 import { readAgain } from './read-again.ts'
-import { personDecided, ruleDecidedBy } from './rule-decided.ts'
+import { personDecided, ruleDecidedBy, whyNotVariant } from './rule-decided.ts'
 import { classify, improve, rank } from './scores.ts'
 import { computer } from './computers.ts'
 import { keepInKnowledge } from './keeping.ts'
@@ -594,6 +594,8 @@ async function rule(run: WorkflowRun, work: Work<RuleStep>): Promise<Done> {
     const { value, rests } = input as Extract<typeof input, { value: unknown }>
     const known = await run.forRule(value)
     const result = evaluateRule(checked, known.value, known.run, known.hides)
+    const whyNot = await whyNotVariant(run.services.rules, run.scope, checked, result)
+    if (whyNot !== null) throw new StepProblem('rule_not_in_use', whyNot)
     if (!result.ok) throw new StepProblem(result.code, result.message)
     const output = known.hide(result.output)
     await ruleDecided(run, work, ruleDecidedBy(checked, { step: work.name.key, rule: step.rule }, value, result, known.hide))

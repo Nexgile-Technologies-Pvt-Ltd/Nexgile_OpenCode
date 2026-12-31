@@ -383,6 +383,12 @@ export const CODES = codes({
     why: 'Somebody wrote this row for a reason, and the rule does not do what they think.',
   },
 
+  VARIANT_HOLDS_AGAINST_CHANGE: {
+    group: 'tables', severity: 'warning',
+    says: 'The basis of a decision table was changed in a cell in which a variant has a value of its own.',
+    why: 'The variant keeps its own value, and that may be right. But nobody has looked since, and the other variants all follow the basis.',
+  },
+
   WRITE_WITHOUT_HANDOVER: {
     group: 'teams', severity: 'error',
     says: 'A helper can change an object, and the agent that asks it does not hand the right to it over.',

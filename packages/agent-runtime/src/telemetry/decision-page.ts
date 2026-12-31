@@ -14,7 +14,7 @@ const TEXTS = {
     case: 'Case', about: 'What it was about', on: 'Decided on', ended: 'Ended on',
     what: 'What was decided', none: 'Nothing was decided. The work on your case ended before that.', noYes: 'No. A person was asked and did not say yes. The work on your case ended there.', noWords: (result: string) => `The result is “${result}”.`,
     why: 'Why', noReasons: 'No reason was written down.', more: (count: number) => `There are ${count} more before these.`,
-    rule: (title: string) => `There is a rule for this: ${title}.`, ruleSaid: 'For your case it says:', person: (role: string) => `A person decided this (${role}).`,
+    rule: (title: string) => `There is a rule for this: ${title}.`, variant: (title: string) => `It has its own values for “${title}”, and they hold for your case.`, ruleSaid: 'For your case it says:', person: (role: string) => `A person decided this (${role}).`,
     given: (title: string, role: string) => `A person (${role}) was asked and said yes: “${title}”.`, refused: (title: string, role: string) => `A person (${role}) was asked and said no: “${title}”.`,
     over: (title: string) => `A person had to say yes, and nobody answered in time: “${title}”. That counts as a no.`, withdrawn: (title: string) => `A person was asked, and the question was taken back: “${title}”.`,
     words: 'Their reason:', way: (title: string, way: string) => `${title} ${way}.`, noWay: (title: string, ways: string) => `${title} None of these: ${ways}.`, fromAi: 'This follows from what an artificial intelligence (AI) had written down.',
@@ -36,7 +36,7 @@ const TEXTS = {
     case: 'Fall', about: 'Worum es ging', on: 'Entschieden am', ended: 'Beendet am',
     what: 'Was entschieden wurde', none: 'Es wurde nichts entschieden. Die Arbeit an Ihrem Fall endete vorher.', noYes: 'Nein. Ein Mensch wurde gefragt und hat nicht Ja gesagt. Die Arbeit an Ihrem Fall endete dort.', noWords: (result: string) => `Das Ergebnis ist „${result}“.`,
     why: 'Warum', noReasons: 'Es wurde kein Grund festgehalten.', more: (count: number) => `Davor gibt es ${count} weitere.`,
-    rule: (title: string) => `Dafür gibt es eine Regel: ${title}.`, ruleSaid: 'Für Ihren Fall sagt sie:', person: (role: string) => `Ein Mensch hat das entschieden (${role}).`,
+    rule: (title: string) => `Dafür gibt es eine Regel: ${title}.`, variant: (title: string) => `Für „${title}“ hat sie eigene Werte, und die gelten für Ihren Fall.`, ruleSaid: 'Für Ihren Fall sagt sie:', person: (role: string) => `Ein Mensch hat das entschieden (${role}).`,
     given: (title: string, role: string) => `Ein Mensch (${role}) wurde gefragt und hat Ja gesagt: „${title}“.`, refused: (title: string, role: string) => `Ein Mensch (${role}) wurde gefragt und hat Nein gesagt: „${title}“.`,
     over: (title: string) => `Ein Mensch musste Ja sagen, und niemand hat rechtzeitig geantwortet: „${title}“. Das zählt als Nein.`, withdrawn: (title: string) => `Ein Mensch wurde gefragt, und die Frage wurde zurückgenommen: „${title}“.`,
     words: 'Der Grund:', way: (title: string, way: string) => `${title} ${way}.`, noWay: (title: string, ways: string) => `${title} Nichts davon: ${ways}.`, fromAi: 'Das folgt aus dem, was eine künstliche Intelligenz (KI) aufgeschrieben hatte.',
@@ -99,7 +99,7 @@ export function decisionPage(record: DecisionRecord, { language, names, reviewer
     switch (one.kind) {
       case 'rule':
         return [
-          line(t.rule(inside(one.title))), one.description === null ? '' : line(one.description), one.role === null ? '' : line(t.person(roleInWords(one.role))),
+          line(t.rule(inside(one.title))), one.description === null ? '' : line(one.description), one.variant === undefined ? '' : line(t.variant(inside(one.variant))), one.role === null ? '' : line(t.person(roleInWords(one.role))),
           one.said.length === 0 ? '' : `<p>${escape(t.ruleSaid)}</p>${list(one.said)}`, one.note === null ? '' : line(one.note),
         ].join('')
       case 'approval': {

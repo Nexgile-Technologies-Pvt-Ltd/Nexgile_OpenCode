@@ -1161,9 +1161,29 @@ export interface RunInfoNamesSteps {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoNamesRulesVariantsBy {
+  field: string
+  title: string
+}
+
+/** Of `runs.get`. */
+export interface RunInfoNamesRulesVariantsOf {
+  title: string
+  note?: string
+  notes: Record<string, string>
+}
+
+/** Of `runs.get`. */
+export interface RunInfoNamesRulesVariants {
+  by: RunInfoNamesRulesVariantsBy
+  of: Record<string, RunInfoNamesRulesVariantsOf>
+}
+
+/** Of `runs.get`. */
 export interface RunInfoNamesRules {
   title: string
   notes: Record<string, string>
+  variants?: RunInfoNamesRulesVariants
 }
 
 /** Of `runs.get`. */

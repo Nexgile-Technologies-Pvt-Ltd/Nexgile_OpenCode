@@ -15,7 +15,7 @@ import { questionName } from '../content-rules/severity-words'
 const said = (t: TFunction, key: string): string => (i18n.exists(key) ? t(key) : '')
 
 /** Names that a person chose stand between two fields: `connections › ledger › kind`. */
-const FREE_BELOW = new Set(['properties', 'fields', 'connections', 'models', 'things', 'results', 'kept', 'columns'])
+const FREE_BELOW = new Set(['properties', 'fields', 'connections', 'models', 'things', 'results', 'kept', 'columns', 'but', 'cells'])
 
 /** The names around a field, from the inside to the outside, without places in lists and names that a person chose. */
 function around(part: PartName, path: StepPath): string[] {
@@ -41,7 +41,7 @@ const wordOf = (t: TFunction, key: string): string | null => capital(said(t, key
 /** The words of STU-7 that say the same, by the name of the field. */
 const SAID_ALREADY: Readonly<Record<string, string>> = {
   access: 'access', answer: 'answer', asks_back: 'asksBack', call_by: 'searchBy', change: 'change', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', image: 'image', from_person: 'ofPerson', history_older: 'older', is: 'is',
-  git: 'git', approvals: 'wishApprovals', browser_sign_in: 'signIn', many: 'many', mode: 'mode', safe_again: 'safeAgain', person: 'person', proof: 'proof', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', then: 'failure', as: 'written', when_missed: 'missed', call_as: 'sentFile',
+  git: 'git', approvals: 'wishApprovals', browser_sign_in: 'signIn', many: 'many', mode: 'mode', safe_again: 'safeAgain', person: 'person', proof: 'proof', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', but_state: 'end', when_none: 'whenNone', then: 'failure', as: 'written', when_missed: 'missed', call_as: 'sentFile',
   data_then: 'textRule', own_then: 'textRule', topics_then: 'textRule', harm_then: 'textRule',
   amounts: 'amounts', layout: 'layout',
   only_topics_sure: 'sureness', only_topics_several: 'severalTopics', only_topics_then: 'fitThen', only_topics_away: 'fitAway', sense_then: 'fitThen',

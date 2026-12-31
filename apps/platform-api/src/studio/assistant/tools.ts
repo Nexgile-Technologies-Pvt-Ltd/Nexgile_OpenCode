@@ -8,6 +8,7 @@
 import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
 import type { Db, OrgTx } from '@nexgile/db'
 import { ENTRY_KINDS, type EntryKind } from '@nexgile/agent-ontology'
+import { wholeRule } from '@nexgile/agent-ontology/entry'
 import { cutText } from '@nexgile/agent-spec/changes'
 import { bytesOfDraft, isNoText, lookAt, sizeOfWords, wordsOf } from '@nexgile/agent-spec/files'
 import { rangeFrom } from '@nexgile/agent-spec/others'
@@ -18,7 +19,7 @@ import { ApiError } from '../../http/errors.ts'
 import { questionsCardOf } from '../../specs/agent-chat/questions.ts'
 import { locksNow, type LocksEnv } from '../locks/check.ts'
 import { currentMap, fileOf } from '../ontology/catch-up.ts'
-import { readEntries, stateOf, type MapRow } from '../ontology/store.ts'
+import { readEntries, readVariants, stateOf, type MapRow } from '../ontology/store.ts'
 import { openProject } from '../projects/service.ts'
 import { packagesFor } from '../packages/store.ts'
 import { packageReading } from '../reading/index.ts'
@@ -227,10 +228,12 @@ export async function readMap(env: ToolsEnv, turn: StudioTurnRef, { find, entrie
     const [kind, id] = name.split('/') as [string, string]
     return isKind(kind) ? [{ kind, id }] : []
   })
-  const rows = await inTurn(env, turn, 'read_business_map', async (tx) => {
+  const { rows, variants } = await inTurn(env, turn, 'read_business_map', async (tx) => {
     const project = await openProject(tx, turn.projectId)
     await currentMap(tx, project)
-    return (await readEntries(tx, project.id, entries ? keys : null)).filter(({ removed }) => !removed)
+    const rules = entries ? keys.flatMap(({ kind, id }) => (kind === 'rule' ? [id] : [])) : []
+    const there = (row: MapRow) => !row.removed
+    return { rows: (await readEntries(tx, project.id, entries ? keys : null)).filter(there), variants: new Map((await readVariants(tx, project.id, rules)).filter(there).map((row) => [row.entry.content.id, row.entry])) }
   })
   if (entries) {
     const found = new Map(rows.map((row) => [nameOf(row), row]))
@@ -238,7 +241,9 @@ export async function readMap(env: ToolsEnv, turn: StudioTurnRef, { find, entrie
     const parts = [...new Set(entries)].map((name) => {
       const row = found.get(name)
       if (!row) return `${name}: the map has no such entry.`
-      const { kind, content, state } = row.entry
+      const { kind, state } = row.entry
+      // a decision table is shown as its file has it, with everything that its variants say (STP-2)
+      const content = kind === 'rule' ? wholeRule(row.entry.content, (id) => variants.get(id)) : row.entry.content
       const path = fileOf(kind, content.id)
       const text = wordsOf(bytesOfDraft(path, { ...content, state }))
       if (text.length > left) return `${name}: there was no more room. Ask for it in another call.`

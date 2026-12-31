@@ -427,6 +427,32 @@ export const row: Phrase = (value, say) => {
   return say.t('studio.changes.value.row', { when: fits.length > 0 ? formatList(fits) : say.t('studio.changes.value.always'), then: fieldList(then, say) })
 }
 
+/** The condition of a variant for one field. Null says that the field can be anything there. */
+export const variantCell: Phrase = (value, say) => (value === null ? say.t('studio.changes.value.anything') : cell(value, say))
+/** What a variant has of its own in a row of the basis. */
+export const variantRow: Phrase = (value, say) => {
+  const { when, then } = fieldsOf(value)
+  const fits = Object.entries(fieldsOf(when)).map(([name, one]) => say.t('studio.changes.value.cell', { field: name, value: variantCell(one, say) }))
+  const parts = [...(fits.length > 0 ? [say.t('studio.changes.value.variantRow', { when: formatList(fits) })] : []), ...(has(then) ? [say.t('studio.changes.value.variantRowThen', { then: fieldList(then, say) })] : [])]
+  return parts.length > 0 ? parts.join(', ') : say.t('studio.changes.value.none')
+}
+/** "“Austria” for AT" */
+export const variant: Phrase = (value, say) => {
+  const { id, title, values } = fieldsOf(value)
+  return say.t('studio.changes.value.variant', { title: raw(title ?? id), values: formatList(itemsOf(values).map((one) => any(one, say))) })
+}
+export const variants: Phrase = (value, say) => {
+  const { by, of } = fieldsOf(value)
+  return say.t('studio.changes.value.variants', { by: raw(by), list: formatList(itemsOf(of).map((one) => variant(one, say))) })
+}
+/** The variants for which a test runs, by their names in the files. */
+export const variantsInTest: Phrase = (value, say) => {
+  const { in: which, but } = fieldsOf(value)
+  const names = Array.isArray(which) ? formatList(which.map(raw)) : say.t('studio.changes.value.variantsAll')
+  const others = Object.keys(fieldsOf(but))
+  return others.length === 0 ? names : say.t('studio.changes.value.variantsBut', { which: names, but: formatList(others) })
+}
+
 // --- Workflows --------------------------------------------------------------------------------------------------------------------------
 
 /** What a step does, with the name of what it uses. */

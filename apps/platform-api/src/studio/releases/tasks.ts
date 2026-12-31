@@ -12,7 +12,7 @@ import { sayWhat } from '@nexgile/agent-spec/fairness'
 import { allOffersOf, type PackageOffer } from '@nexgile/agent-spec/others'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import { seesPeople } from '@nexgile/agent-spec/judges'
-import { checkReport, comparedGroupsOf, comparedWithOneAgent, judgesBeside, judgesOf, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { checkReport, comparedGroupsOf, comparedWithOneAgent, judgesBeside, judgesOf, mainPart, readReport, variantsOf, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { type TrialOf, trialOf } from '@nexgile/agent-spec/trial'
 import { STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReportRefusal, type StudioTestReport } from '@nexgile/platform-client'
 import { findingJson } from '../reading/finding.ts'
@@ -165,7 +165,8 @@ export function showReport(report: TestReportFile, now: number, rows: ReadonlyMa
     counts: { cases: report.test_set.cases, must: report.test_set.must, locked: report.test_set.locked - rows.size, runs: main.cases.reduce((sum, { runs }) => sum + runs.length, 0), ...(rows.size > 0 && { rows: rows.size }) },
     notPassed: inOrder.slice(0, L.cases).map(({ id, title, must, locked, runs }) => {
       const [row, passed] = [rows.get(id), runs.filter(({ result }) => result === 'passed').length]
-      if (!row) return { id, title, must, locked, passed, runs: runs.length, why: whyOf(runs) }
+      const variants = variantsJson({ runs })
+      if (!row) return { id, title, must, locked, passed, runs: runs.length, why: whyOf(runs), ...(variants && { variants }) }
       return { id, title: row.title, must, locked: false, passed, runs: runs.length, why: runs.map(sayOfRow).find((says) => says !== null) ?? null, row: { setId: row.setId, caseId: row.caseId } }
     }),
     more: inOrder.length > L.cases,
@@ -177,6 +178,11 @@ export function showReport(report: TestReportFile, now: number, rows: ReadonlyMa
     compared: comparedJson(main.cases),
     ranIn: `${report.program.name} ${report.program.version}`,
   }
+}
+
+function variantsJson(one: Pick<ReportCase, 'runs'>): StudioTestReport['notPassed'][number]['variants'] | null {
+  const found = variantsOf(one)
+  return found && { all: found.all, wrong: found.wrong.slice(0, L.variants).map(({ variant, ...more }) => ({ id: variant, ...more })) }
 }
 
 /** What the judges did not find good, with the reason. What nobody could judge comes last. A locked case has none of it in the report. */

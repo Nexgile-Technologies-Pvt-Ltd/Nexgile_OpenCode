@@ -1310,6 +1310,49 @@ exports[`every event has a sentence in every language en 1`] = `
     Version: refund 1.4.0"
 ,
   
+"rule.decided: The rule “refund-by-country”, in its variant “austria”, decided by its row “medium”.
+    (plain)
+    With: amount 450.00 · customer.region AT
+    Result: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: The rule “refund-by-country”, in its basis, decided by its row “medium”.
+    (plain)
+    With: amount 450.00 · customer.region AT
+    Result: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: No row of the rule “refund-by-country”, in its variant “austria”, fitted, so what it says for all other cases holds.
+    (plain)
+    With: amount 450.00 · customer.region AT
+    Result: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 2 rows of the rule “refund-by-country”, in its variant “austria”, fitted: “small” and “medium”.
+    (plain)
+    What each row gave: small 10 · medium 30
+    With: amount 450.00 · customer.region AT
+    Result: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: No row of the rule “refund-by-country”, in its variant “austria”, fitted.
+    (plain)
+    With: amount 450.00 · customer.region AT
+    Result: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: The rule “refund-by-country”, in its variant “nobody-knows”, decided by its row “medium”.
+    (plain)
+    With: amount 450.00 · customer.region AT
+    Result: decision ask
+    Version: refund 1.4.0"
+,
+  
 "memory.used: “Letter reader” looked into its memory, which is empty.
     (plain)
     With: words letters
@@ -4570,6 +4613,49 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example · amount 300.00
     Ergebnis: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Die Regel „refund-by-country“, in ihrer Variante „austria“, hat mit ihrer Zeile „medium“ entschieden.
+    (plain)
+    Mit: amount 450.00 · customer.region AT
+    Ergebnis: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Die Regel „refund-by-country“, in ihrer Basis, hat mit ihrer Zeile „medium“ entschieden.
+    (plain)
+    Mit: amount 450.00 · customer.region AT
+    Ergebnis: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Keine Zeile der Regel „refund-by-country“, in ihrer Variante „austria“, passte. Deshalb gilt, was sie für alle anderen Fälle sagt.
+    (plain)
+    Mit: amount 450.00 · customer.region AT
+    Ergebnis: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 2 Zeilen der Regel „refund-by-country“, in ihrer Variante „austria“, passten: „small“ und „medium“.
+    (plain)
+    Was jede Zeile ergab: small 10 · medium 30
+    Mit: amount 450.00 · customer.region AT
+    Ergebnis: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Keine Zeile der Regel „refund-by-country“, in ihrer Variante „austria“, passte.
+    (plain)
+    Mit: amount 450.00 · customer.region AT
+    Ergebnis: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Die Regel „refund-by-country“, in ihrer Variante „nobody-knows“, hat mit ihrer Zeile „medium“ entschieden.
+    (plain)
+    Mit: amount 450.00 · customer.region AT
+    Ergebnis: decision ask
     Version: refund 1.4.0"
 ,
   
