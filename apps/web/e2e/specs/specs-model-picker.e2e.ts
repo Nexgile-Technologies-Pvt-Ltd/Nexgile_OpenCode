@@ -135,6 +135,8 @@ test('in a chat: a word with what it is good for and what it costs, the names un
     await now.click()
     const said = await inDollars(cost(page, word))
     await page.keyboard.press('Escape')
+    // an Enter in the same moment would still meet the open list
+    await expect(entry(page, word)).toHaveCount(0)
     return said
   }
   const [write, find] = [await costOf('Write a deep specification for trying a payment again.', 'strong'), await costOf('Where is the retry of a payment described?', 'strong')]

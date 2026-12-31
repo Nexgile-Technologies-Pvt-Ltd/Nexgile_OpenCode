@@ -58,7 +58,7 @@ import { REPO_ROOT } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { editorSpec, seedDocument, writeFromOutside } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectOpenTab } from './support/project-tabs.ts'
 import { openPanel } from './support/side-panel.ts'
 
@@ -302,8 +302,7 @@ test.describe('automations with runner containers', () => {
     const page = team.owner.page
 
     // the editor: Run the agent with a prompt
-    await page.goto(`${automationsPath(team.orgSlug, project.key)}/new`)
-    await expect(page.locator('[data-automation-form]')).toBeVisible()
+    await openShown(page, team, `${automationsPath(team.orgSlug, project.key)}/new`, page.locator('[data-automation-form]'))
     await field(page, 'name').fill(AP_NAME)
     await field(page, 'triggerType').selectOption('document_edited')
     await field(page, 'kinds').getByLabel(en('specs.automations.documentKind.design'), { exact: true }).check()
@@ -356,8 +355,8 @@ test.describe('automations with runner containers', () => {
     await expectNoSeriousViolations(page)
 
     // the run page: the call waiting, the conversation; Approve
-    await page.goto(`${automationsPath(team.orgSlug, project.key)}/runs/${runId}`)
     const call = page.locator('[data-run-call]')
+    await openShown(page, team, `${automationsPath(team.orgSlug, project.key)}/runs/${runId}`, call)
     await expect(call).toHaveCount(1)
     await expect(call).toHaveAttribute('data-run-call-status', 'pending')
     await expect(call).toContainText(en('specs.automations.tool.suggestSpecChange'))
@@ -388,8 +387,9 @@ test.describe('automations with runner containers', () => {
 
     // comment_on_document on Deny in the editor, then Run now: the run makes no comment, its conversation names the
     // tool as not allowed, and its waiting suggestion, rejected with a note, makes nothing
-    await page.goto(`${automationsPath(team.orgSlug, project.key)}/${automationId}`)
-    await page.locator('[data-agent-tool="comment_on_document"] [data-agent-tool-option="deny"]').check()
+    const deny = page.locator('[data-agent-tool="comment_on_document"] [data-agent-tool-option="deny"]')
+    await openShown(page, team, `${automationsPath(team.orgSlug, project.key)}/${automationId}`, deny)
+    await deny.check()
     await page.locator('[data-automation-save]').click()
     await expect(page.locator('[data-automation-saved]')).toBeVisible()
     const denying = await client.call('specs.automations.get', { params: { orgId: team.orgId, automationId } })
@@ -410,8 +410,8 @@ test.describe('automations with runner containers', () => {
     const commentsAfter = (await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId: ids.design }, query: { status: 'all' } })).items.flatMap(t => t.comments).length
     expect(commentsAfter, 'the run on Deny made no comment').toBe(commentsBefore)
 
-    await page.goto(`${automationsPath(team.orgSlug, project.key)}/runs/${deniedRunId}`)
     const asked = page.locator('[data-run-conversation-messages] [data-run-message="person"]').first()
+    await openShown(page, team, `${automationsPath(team.orgSlug, project.key)}/runs/${deniedRunId}`, asked)
     await expect(asked).toContainText(DENIED_LINE)
     await expect(asked).toContainText('comment_on_document')
     await expect(page.locator('[data-run-conversation-messages] [data-run-message="agent"]').first()).toContainText(DENIED_ANSWER)
@@ -473,8 +473,9 @@ test.describe('automations with runner containers', () => {
     const page = team.owner.page
     const url = `${automationsPath(team.orgSlug, target.project.key)}/${automation.id}`
     const runNow = async (count: number) => {
-      await page.goto(url)
-      await page.locator('[data-automation-run-now]').click()
+      const now = page.locator('[data-automation-run-now]')
+      await openShown(page, team, url, now)
+      await now.click()
       await expect(page.locator('[data-automation-run]')).toHaveCount(count)
       await expect(page.locator('[data-automation-run] [data-run-status]').first()).toHaveAttribute('data-run-status', 'succeeded', { timeout: 300_000 })
     }
