@@ -167,6 +167,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** Those that take a signature with other words. */
   const signed = signsAt(app)
   const keyInPath = typeof as === 'object' && 'path' in as ? `${as.path}${SECRET}` : ''
+  /** Where a key is asked about itself, it stands behind the path, and the examples have it without. */
+  const ofItself = (request: SentExample): SentExample => (typeof as === 'object' && 'header' in as && as.asks_itself === request.path ? { ...request, path: `${request.path}/${SECRET}` } : request)
   /** The addresses at the made-up copy, without the part of the scene: `/api.todoist.com/api/v1`. */
   const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}${name === 'api' ? keyInPath : ''}`]))
 
@@ -257,7 +259,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     const { also } = app.account
     let refuses = false
     const { connector, seen } = connected((one, count) => {
-      const wrong = also && count % 2 === 0 ? strict(app, addresses, also.at, one, { method: also.method, path: also.path, ...(also.query && { query: also.query }) } as SentExample) : strict(app, addresses, app.account.request.at, one, withRun(examples.account.request, RUN))
+      const wrong = also && count % 2 === 0 ? strict(app, addresses, also.at, one, { method: also.method, path: also.path, ...(also.query && { query: also.query }) } as SentExample) : strict(app, addresses, app.account.request.at, one, ofItself(withRun(examples.account.request, RUN)))
       if (also && count % 2 === 0 && refuses) return { status: 403 }
       return wrong === null ? { body: count % 2 === 0 && also ? {} : examples.account.answer } : { status: 400, body: { message: wrong } }
     })

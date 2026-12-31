@@ -192036,6 +192036,7 @@
                                     "enum": [
                                       "ledgerly",
                                       "servicenow",
+                                      "algolia",
                                       "apollo",
                                       "arxiv",
                                       "asana",
@@ -192428,6 +192429,7 @@
                                             "enum": [
                                               "ledgerly",
                                               "servicenow",
+                                              "algolia",
                                               "apollo",
                                               "arxiv",
                                               "asana",
@@ -255757,6 +255759,7 @@
                                             "enum": [
                                               "ledgerly",
                                               "servicenow",
+                                              "algolia",
                                               "apollo",
                                               "arxiv",
                                               "asana",

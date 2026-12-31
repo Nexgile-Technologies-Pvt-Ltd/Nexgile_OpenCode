@@ -39,6 +39,7 @@ const graph = (type: string, message: string): Pick<Refusal, 'status' | 'body'> 
 /** https://linear.app/developers/graphql#error-handling: `userPresentableMessage` is for a person, and `message` for a programmer. */
 const linear = (status: number, code: string, message: string, said: string): Pick<Refusal, 'status' | 'body'> => ({ status, body: { data: null, errors: [{ message, extensions: { code, type: code.toLowerCase().replaceAll('_', ' '), userPresentableMessage: said } }] } })
 const clickup = (status: number, ECODE: string, err: string): Pick<Refusal, 'status' | 'body'> => ({ status, body: { err, ECODE } })
+const algolia = (status: number, message: string) => ({ status, body: { message, status } })
 const contentful = (status: number, id: string, message: string, details?: Json) => ({ status, body: { requestId: '85f-5fc7-6c80-0a1a-ad3e', sys: { type: 'Error', id }, message, ...(details !== undefined && { details }) } })
 const notion = (status: number, code: string, message: string, more: JsonObject = {}): Pick<Refusal, 'status' | 'body'> => ({ status, body: { object: 'error', status, code, message, ...more } })
 type Means = Refusal['means']
@@ -300,6 +301,16 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   ] as const).map(([code, means, status, said, subcode, message]) => ({ entry: `codes.${code}`, status, body: { error: { message, type: 'OAuthException', code: said, ...(subcode !== undefined && { error_subcode: subcode }), fbtrace_id: 'A-made-up' } }, means })).concat([
     { entry: 'not a professional account', status: 400, body: { error: { message: '(#10) The Instagram account is not a professional account.', type: 'OAuthException', code: 10, fbtrace_id: 'A-made-up' } }, means: 'server_refused' } as never,
   ]),
+  // https://www.algolia.com/doc/rest-api/search and /rest-api/analytics: an error has a message and its status, and no code
+  algolia: [
+    { entry: 'codes.402', ...algolia(402, 'Feature not enabled for this application'), means: 'server_refused' },
+    { entry: 'codes.403', ...algolia(403, 'Method not allowed with this API key'), means: 'not_allowed' },
+    { entry: 'codes.404', ...algolia(404, 'Index products does not exist'), means: 'not_found' },
+    { entry: 'codes.429', ...algolia(429, 'Too many requests'), means: 'too_many_calls' },
+    { entry: 'Invalid Application-ID or API key', ...algolia(403, 'Invalid Application-ID or API key'), means: 'sign_in_needed' },
+    { entry: 'replica', ...algolia(403, 'cannot write to a replica index, write to its primary instead'), means: 'server_refused' },
+    { entry: 'quota', ...algolia(403, 'Record quota exceeded. Change plan or delete records.'), means: 'server_refused' },
+  ],
   // https://www.contentful.com/developers/docs/references/errors/
   contentful: [
     { entry: 'codes.AccessTokenInvalid', ...contentful(401, 'AccessTokenInvalid', 'The access token you sent could not be found or is invalid.'), means: 'sign_in_needed' },

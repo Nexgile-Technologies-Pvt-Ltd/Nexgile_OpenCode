@@ -1,5 +1,5 @@
 /** What somebody does in the system before anything can be filled in here: they make a key, or register the Runtime as a program. */
-import { type Chosen, rightsNeeded } from '@nexgile/agent-connectors/rights'
+import { type Chosen, openedByFirst, openIn, rightsNeeded } from '@nexgile/agent-connectors/rights'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import { agreePage, isInstalled, isKeyMadeThere, type PageThere, pageThere, setUpPage, type SignInWay } from '@nexgile/agent-connectors/settings'
 import type { ReactNode } from 'react'
@@ -30,8 +30,38 @@ function Step({ as: As, children }: Pick<OverThereProps, 'as'> & { children: Rea
   return <As className="space-y-2 text-label break-words">{children}</As>
 }
 
+/** The smallest key that is of use comes first. Whoever allows more reads here what the larger one has to have, and no more than that. */
+function SmallestKey({ as, app, own, chosen }: PropsOfWay) {
+  const { t, language } = useTexts()
+  const opened = openedByFirst(app)!
+  const [system, key] = [app.name, app.sign_in.key!.first!.title[language]]
+  const page = <PageOf app={app} page={setUpPage(app, 'key', own)} />
+  const { actions, starts } = openIn(app, chosen ?? { actions: new Set(opened), starts: new Set() })
+  const isEnough = [...(actions ?? Object.keys(app.actions))].every((id) => opened.includes(id)) && (starts?.size ?? Object.keys(app.starts ?? {}).length) === 0
+  if (isEnough) {
+    return (
+      <Step as={as}>
+        <p>
+          {t('connections.setUp.smallKey', { system, key, actions: opened.map((id) => app.actions[id]!.title[language]).join(', ') })} {page}
+        </p>
+        <p className="text-secondary">{t('connections.setUp.smallKey.more', { system })}</p>
+      </Step>
+    )
+  }
+  const words = t('connections.setUp.largerKey', { system, key })
+  return (
+    <Step as={as}>
+      <p>
+        {words} {page}
+      </p>
+      <CopyText text={rightsNeeded(app, chosen).join('\n')} name={words} label={t('connections.setUp.service_account.copy')} copied="connections.setUp.service_account.copied" notCopied="connections.setUp.copied.not" />
+    </Step>
+  )
+}
+
 function InSystem({ as, app, way, own, chosen }: PropsOfWay & { way: Exclude<SignInWay, 'channel' | 'service_account' | 'certificate'> }) {
   const { t, language } = useTexts()
+  if (way === 'key' && app.sign_in.key!.first) return <SmallestKey as={as} app={app} own={own} chosen={chosen} />
   const register = (
     <Step as={as}>
       <p>

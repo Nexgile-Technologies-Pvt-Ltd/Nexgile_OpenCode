@@ -2180,6 +2180,34 @@ It follows these documents, read on 2026-12-31: [www.contentful.com/developers/d
 | `POST /_dev/contentful/delete` | `{ entry, space?, environment? }` somebody deletes an entry or an asset |
 | `POST /_dev/contentful/many` | `{ entries, space?, environment? }` so many more pages |
 
+### Algolia: indexes, their records and what people look for
+
+`algolia`, at `/fbrk1shop9.algolia.net`, `/glbx2shop7.algolia.net`, `/analytics.us.algolia.com`, `/analytics.de.algolia.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| No key, a wrong one, or the key of another application | 403 "Invalid Application-ID or API key" | [www.algolia.com](https://www.algolia.com/doc/guides/security/api-keys) |
+| A call for which the key lacks the right | 403 "Method not allowed with this API key" | [www.algolia.com](https://www.algolia.com/doc/guides/security/api-keys) |
+| An index for which the key does not hold | 403 "Index not allowed with this API key" | [www.algolia.com](https://www.algolia.com/doc/guides/security/api-keys) |
+| An index that is not there | 404 "Index … does not exist" | [www.algolia.com](https://www.algolia.com/doc/rest-api/search) |
+| A record that is not there | 404 "ObjectID does not exist" | [www.algolia.com](https://www.algolia.com/doc/rest-api/search) |
+| A record that is too big: then nothing of the whole call is written | 400 "Record at the position … is too big" | [www.algolia.com](https://www.algolia.com/doc/guides/sending-and-managing-data/send-and-update-your-data/how-to/recover-from-ingestion-failures) |
+| A filter that cannot be read | 400 "filters: Syntax error" | [www.algolia.com](https://www.algolia.com/doc/api-reference/api-parameters/filters) |
+| Writing into a copy that only sorts otherwise | 403 with the reason | [www.algolia.com](https://www.algolia.com/doc/rest-api/search) |
+| More than 100 questions for numbers in a minute | 429 with x-ratelimit-reset | [www.algolia.com](https://www.algolia.com/doc/rest-api/analytics) |
+
+It does not play: words that are typed wrong, synonyms, rules, and the order of the results beyond one number; changing settings, keys and whole indexes, and reading an index from end to end (browse); places on a map, tags and A/B tests; secured keys, and keys that end; clicks, conversions and countries in the numbers.
+
+It follows these documents, read on 2026-12-31: [www.algolia.com/doc/rest-api/search](https://www.algolia.com/doc/rest-api/search), [www.algolia.com/doc/rest-api/analytics](https://www.algolia.com/doc/rest-api/analytics), [www.algolia.com/doc/guides/security/api-keys](https://www.algolia.com/doc/guides/security/api-keys), [www.algolia.com/doc/api-reference/api-parameters/filters](https://www.algolia.com/doc/api-reference/api-parameters/filters), [www.algolia.com/doc/guides/managing-results/refine-results/filtering](https://www.algolia.com/doc/guides/managing-results/refine-results/filtering), [www.algolia.com/doc/guides/scaling/algolia-service-limits](https://www.algolia.com/doc/guides/scaling/algolia-service-limits), [www.algolia.com/doc/guides/sending-and-managing-data/send-and-update-your-data/how-to/recover-from-ingestion-failures](https://www.algolia.com/doc/guides/sending-and-managing-data/send-and-update-your-data/how-to/recover-from-ingestion-failures), [www.algolia.com/doc/guides/sending-and-managing-data/send-and-update-your-data/in-depth/index-operations-are-asynchronous](https://www.algolia.com/doc/guides/sending-and-managing-data/send-and-update-your-data/in-depth/index-operations-are-asynchronous).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/algolia/put` | `{ record, values, index?, company? }` somebody else writes these values into a record, or makes it |
+| `POST /_dev/algolia/delete` | `{ record, index?, company? }` somebody deletes a record |
+| `POST /_dev/algolia/works_for` | `{ ms }` so long Algolia needs from now on until a change is searched |
+| `POST /_dev/algolia/alike` | `{ records, index?, company? }` so many more records, which are only counted and made when somebody reads them |
+| `POST /_dev/algolia/search` | `{ words, index?, company? }` a visitor of the shop looks for something |
+
 <!-- end of services -->
 
 ## What this does not prove

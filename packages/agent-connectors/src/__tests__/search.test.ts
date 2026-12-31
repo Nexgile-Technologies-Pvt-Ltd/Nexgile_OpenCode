@@ -89,6 +89,9 @@ test('over all systems, a task in the words of an office finds an action that do
     // contents of a website
     ['correct a text on our website', ['contentful/change-entry']], ['Text auf der Website berichtigen', ['contentful/change-entry']], ['publish a blog post in Contentful', ['contentful/publish-entry']], ['which translation is missing', ['contentful/read-entry']],
     ['draft a news item for the website', ['contentful/make-entry']], ['Bild in die Medienbibliothek legen', ['contentful/put-asset']], ['take a page of the website offline', ['contentful/take-back-entry']], ['Seite der Website finden', ['contentful/find-entries']],
+    // the search of a shop or of a website
+    ['look something up in the search index', ['algolia/find']], ['im Suchindex nachsehen', ['algolia/find']], ['put a product into the search', ['algolia/add-records']], ['Preis im Suchindex ändern', ['algolia/change-records']],
+    ['searches of visitors without a result', ['algolia/read-numbers-of-search']], ['Suchen ohne Treffer', ['algolia/read-numbers-of-search']], ['take a product out of the search', ['algolia/delete-records']], ['which fields can be filtered in the search', ['algolia/read-settings-of-index']],
     // research
     ['find papers about agents', ['arxiv/find-papers']], ['wissenschaftliche Artikel suchen', ['arxiv/find-papers']], ['read a paper as text', ['arxiv/read-paper']], ['was ist neu auf arXiv', ['arxiv/newest-papers']], ['newest papers in a subject', ['arxiv/newest-papers']],
     ['who wrote this paper', ['arxiv/read-paper-facts']], ['Fachgebiete von arXiv', ['arxiv/list-subjects']], ['top stories on Hacker News', ['hacker-news/top-stories']], ['Kommentare auf Hacker News lesen', ['hacker-news/read-story']],

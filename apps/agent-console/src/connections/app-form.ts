@@ -2,7 +2,7 @@
  * The form of a connection to a ready system. The Runtime says which settings the kind has. What this one system wants beside them, such as the name of the
  * site, how somebody signs in there, and what of it an area can allow, its description says (docs/agents/ready-connections.md).
  */
-import { openIn } from '@nexgile/agent-connectors/rights'
+import { openedByFirst, openIn } from '@nexgile/agent-connectors/rights'
 import type { AppDescription, Words as Said } from '@nexgile/agent-connectors/schema'
 import { fieldProblems, isInstalled, isKeyMadeThere, mailboxesOf, secretsOfWay, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
 import { type Draft, emptyDraft, type Form, type FormField, linesOf, PEOPLE, type SecretPart } from '../http-services/form.ts'
@@ -34,7 +34,12 @@ export function formOfApp(form: Form, app: AppDescription): Form {
     secretsOf: (way): SecretPart[] => (ways.includes(way) ? secretsOfWay(app, way as SignInWay).filter(({ name }) => name !== 'key_password' || !(way === 'service_account' || isKeyMadeThere(app, way as SignInWay))) : []),
   }
 }
-export const draftForApp = (form: Form, app: AppDescription): Draft => ({ ...emptyDraft(form), more: { app: app.id } })
+/** Where a smaller key opens some of the actions, a connection begins with these. */
+export function draftForApp(form: Form, app: AppDescription): Draft {
+  const draft: Draft = { ...emptyDraft(form), more: { app: app.id } }
+  const first = openedByFirst(app)
+  return first === null ? draft : withRules(draft, { actions: new Set(first), starts: new Set() })
+}
 
 /** Something that a system wants only so that it can tell by itself what is new. */
 const isOnlyForEvents = ({ starts = {} }: AppDescription, setting: string): boolean => Object.values(starts).some(({ event }) => event !== undefined && JSON.stringify(event).includes(setting))
